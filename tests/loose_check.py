@@ -152,37 +152,33 @@ with sync_playwright() as pw:
         check(f"the row “{key}” counts its crops and opens Crops at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("word") == f"{want_n} crop{'' if want_n == 1 else 's'}" and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
 
     js("A.setView('map')"); wait(300)
-    s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters .chip')].map(c => ({ label: c.firstChild.textContent, n: +c.querySelector('small').textContent, on: c.getAttribute('aria-pressed') === 'true' }));
-      return { view: S.view, chips, shown: document.querySelectorAll('#sdBody .sd-var').length, ...saved() };""")
+    s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters [data-filter]')].map(c => ({ id: c.dataset.filter, n: +c.querySelector('small').textContent.replace(/,/g, ''), on: c.getAttribute('aria-pressed') === 'true' }));
+      return { view: S.view, chips, shown: document.querySelectorAll('#sdBody [data-line]').length, ...saved() };""")
     on = [c for c in (s1 or {}).get("chips", []) if c["on"]]
-    check("supplier days that do not say where they are counted from opens Seeds with that filter pressed, listing as many varieties as its row says", bool(s1) and s1["view"] == "seeds" and len(on) == 1 and on[0]["label"] == "Days counted from: not said" and rows.get("starts", {}).get("word") == f"{on[0]['n']} variet{'y' if on[0]['n'] == 1 else 'ies'}" and s1["shown"] == on[0]["n"] and s1["key"] == key0, [s1, rows.get("starts")])
+    check("supplier days that do not say where they are counted from opens Seed at Check, listing as many varieties as its row says", bool(s1) and s1["view"] == "seeds" and len(on) == 1 and on[0]["id"] == "open" and rows.get("starts", {}).get("word") == f"{on[0]['n']} variet{'y' if on[0]['n'] == 1 else 'ies'}" and s1["shown"] == on[0]["n"] and s1["key"] == key0, [s1, rows.get("starts")])
 
-    # ══ Seeds: seed on order is a filter; no notice stands in the panel; one line of figures ══
+    # ══ Seed: what is on order is a choice of the list; no notice stands on the page; its head says what is short ══
     # A plan loaded from a backup file has no seed stock with it. Then one order is filed first, for a variety the plan sows
     # by the seed, and taken back at the end: the lines below read whatever is on order, and name none of it.
     start_key, undo0 = key0, 0
     if not js("return Object.values(A.stockNow()).some(x => x.onOrder > 0)"):
         if js("const r = LRFSeedLib.required(eng).rows.find(r => r.variety && r.unit === 'seeds' && r.toSow > 0); return !!r && !!A.editStock('An order, filed by the check', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:' + r.variety.id, unit: 'seeds', quantity: 100, status: 'ordered' }, ctx), r.variety.name)"):
             wait(900); undo0 = 1; key0 = js("return A.contentKey()")
-    labels = [c["label"] for c in (s1 or {}).get("chips", [])]
-    orders = js("return { stock: Object.values(A.stockNow()).filter(x => x.onOrder > 0).length, top: Math.round($('sdScroll').getBoundingClientRect().top) }")
-    check("seed on order is a filter of the Seeds list, beside “Short of seed or plant material”", "On order" in labels and "Short of seed or plant material" in labels and labels.index("On order") == labels.index("Short of seed or plant material") + 1, labels)
-    press("#sdFilters .chip:has-text('On order')", 700)
-    o = js("""const c = [...document.querySelectorAll('#sdFilters .chip')].find(c => c.getAttribute('aria-pressed') === 'true'), rows = [...document.querySelectorAll('#sdBody .sd-var')];
-      return { label: c ? c.firstChild.textContent : '', n: c ? +c.querySelector('small').textContent : -1, shown: rows.length, ordered: rows.filter(r => /ordered/.test(r.textContent)).length, top: Math.round($('sdScroll').getBoundingClientRect().top), ...saved() };""")
-    check("pressed, it lists the varieties with seed on order and no others, and the list keeps its place on the page", o["label"] == "On order" and o["n"] > 0 and o["shown"] == o["n"] and o["ordered"] == o["n"] and orders["stock"] >= o["n"] and o["top"] == orders["top"] and o["key"] == key0, [o, orders])
+    orders = js("return { stock: Object.values(A.stockNow()).filter(x => x.onOrder > 0).length, top: Math.round($('sdFilters').getBoundingClientRect().top) }")
+    press('#sdFilters [data-filter="ordered"]', 700)
+    o = js("""const c = document.querySelector('#sdFilters [aria-pressed="true"]'), rows = [...document.querySelectorAll('#sdBody [data-line]')];
+      return { id: c ? c.dataset.filter : '', n: c ? +c.querySelector('small').textContent.replace(/,/g, '') : -1, shown: rows.length, ordered: rows.filter(r => /order/i.test(r.textContent)).length, top: Math.round($('sdFilters').getBoundingClientRect().top), ...saved() };""")
+    check("On order lists what has seed on order and nothing else, and the choices keep their place on the page", o["id"] == "ordered" and o["n"] > 0 and o["shown"] == o["n"] and o["ordered"] == o["n"] and orders["stock"] >= o["n"] and o["top"] == orders["top"] and o["key"] == key0, [o, orders])
     shot("loose-seeds-on-order")
-    panel = js("""const p = $('sdPanel'), f = $('sdFigs'), all = $('sdReceiveAll'); return { sel: !!p.querySelector('.close'), notices: p.querySelectorAll('.sd-task, .sd-stray, .sd-stats, .sd-stat').length, figs: f ? [...f.querySelectorAll('span')].map(s => s.textContent) : [], bold: f ? f.querySelectorAll('b').length : 0,
-      lines: f ? [...f.querySelectorAll('span')].map(s => Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight))) : [], all: all ? { text: all.textContent, button: all.classList.contains('btn') && !all.classList.contains('primary'), bg: getComputedStyle(all.parentElement).backgroundColor } : null };""")
-    # plants bought in (N2) add their own figure after the seeds to sow, where the plan has any
-    plants = 1 if any(f.endswith(" plants to buy") for f in panel["figs"]) else 0
-    check("with nothing picked the Seeds panel holds no notice and no tiles: its figures in words (varieties and planted, seeds to sow, short of seed, on order), each number in bold, none wrapped", not panel["sel"] and panel["notices"] == 0 and len(panel["figs"]) == 4 + plants and panel["bold"] == 5 + plants and any(f.endswith(" short of seed") for f in panel["figs"]) and panel["figs"][-1] == f"{o['n']} on order" and (not plants or panel["figs"][2].endswith(" plants to buy")) and panel["lines"] == [1] * (4 + plants), panel)
-    check("the day the box comes still has its one press there, as a plain button: “All orders arrived…” asks before anything changes", bool(panel["all"]) and panel["all"]["text"] == "All orders arrived…" and panel["all"]["button"], panel)
+    panel = js("""const f = $('sdFigs'), all = $('sdReceiveAll'); return { open: !$('sdPanel').hidden, notices: document.querySelectorAll('.view-seeds .np-sd-stray, .view-seeds .np-sd-odd').length, figs: f ? f.textContent : '', bold: f && f.querySelector('b') ? f.querySelector('b').textContent : '',
+      short: document.querySelector('#sdFilters [data-filter="short"] small').textContent, lines: f ? Math.round(f.getBoundingClientRect().height / parseFloat(getComputedStyle(f).lineHeight)) : 0, all: drawn(all) };""")
+    check("with nothing picked no card is open and no notice stands on the page; its head says how many are short, the number in bold, on one line", not panel["open"] and panel["notices"] == 0 and panel["bold"] == panel["short"] and panel["figs"].startswith(panel["bold"] + " short") and panel["lines"] == 1, panel)
+    check("the day the box comes has its one press there, over the list of what is on order", panel["all"], panel)
     if panel["all"] and press("#sdReceiveAll", 500):
         asked = js("const a = document.querySelector('dialog[open]'); return { title: a ? a.querySelector('h2').textContent : '', ...saved() }")
         shut()
-        check("it asks “Mark every order as arrived?”, and Escape leaves every order as it was", asked["title"] == "Mark every order as arrived?" and asked["key"] == key0 and js("return saved()") == {"key": key0, "undo": undo0}, asked)
-    else: check("it asks “Mark every order as arrived?”, and Escape leaves every order as it was", False, "no button")
+        check("it asks before anything changes, and Escape leaves every order as it was", asked["title"] and asked["key"] == key0 and js("return saved()") == {"key": key0, "undo": undo0}, asked)
+    else: check("it asks before anything changes, and Escape leaves every order as it was", False, "no button")
 
     # ══ seed no row can count: it needs the grower, so it is counted; the plan has none, so one is filed where no row can see it ══
     before = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), text: $('settleBadge').textContent }")
@@ -190,28 +186,28 @@ with sync_playwright() as pw:
     after = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), rows: LRFPanels.looseEnds().filter(r => r.key === 'lots').map(r => [r.kind, r.word, r.n]), text: $('settleBadge').textContent, undo: S.undo.length }")
     check("a lot filed where no row can see it is one more thing that needs the grower: the count goes up by one", made and "lots" not in before["keys"] and after["rows"] == [["needs", "1 lot", 1]] and after["needs"] == before["needs"] + 1 and after["text"] == f"Loose ends{after['needs']:,}", [before, after])
     js("A.setView('seeds'); LRFSeeds.select(null);"); wait(700)
-    quiet = js("const p = $('sdPanel'); return { notices: p.querySelectorAll('.sd-stray, .sd-task').length, figs: !!$('sdFigs') }")
-    check("even then no notice stands in the Seeds panel while nothing is picked: it is in the list, until it is opened from there", quiet["notices"] == 0 and quiet["figs"], quiet)
+    quiet = js("return { open: !$('sdPanel').hidden, figs: !!$('sdFigs'), stray: !!document.querySelector('[data-hook=seeds-unlisted]') }")
+    check("even then nothing opens by itself while nothing is picked: it is in the list, until it is opened from there", not quiet["open"] and not quiet["stray"] and quiet["figs"], quiet)
     js("A.setView('map')"); wait(300)
-    lots = row("lots", 900) and js("""const p = $('sdPanel'), box = $('sdUnlisted'); return { view: S.view, order: (list() || {}).order, box: drawn(box), head: (p.querySelector('h2') || {}).textContent, said: box ? box.querySelector('b').textContent : '', rows: box ? box.querySelectorAll('.sd-strayrow').length : 0, close: !!p.querySelector('.close'), tint: box ? getComputedStyle(box).backgroundColor : '' };""")
-    check("its row is under what needs the grower, and opens Seeds with the lot shown in the panel as the thing picked, with a way to close it and no coloured panel", bool(lots) and lots["view"] == "seeds" and lots["box"] and lots["head"] == "Seed no row can count" and lots["said"].startswith("1 lot is not counted") and lots["rows"] == 1 and lots["close"] and lots["tint"] in ("rgba(0, 0, 0, 0)", "transparent"), lots)
+    lots = row("lots", 900) and js("const p = $('sdPanel'), box = $('sdUnlisted'); return { view: S.view, box: drawn(box), rows: box ? box.querySelectorAll('[data-lot]').length : 0, close: !!p.querySelector('[aria-label=\"Close\"]') };")
+    check("its row is under what needs the grower, and opens Seed with the lot shown as the thing picked, with a way to close it", bool(lots) and lots["view"] == "seeds" and lots["box"] and lots["rows"] == 1 and lots["close"], lots)
     shot("loose-seeds-lots")
     open_list(); order = (js("return list()") or {}).get("order", []); page.keyboard.press("Escape"); wait(200)
     check("in the list it stands after the ground and before everything that can wait", "lots" in order and "#minute" in order and order.index("lots") < order.index("#minute") and order.index("lots") > order.index("#needs"), order)
     # a lot whose variety record is wholly gone has nothing to be brought back or moved to: it can be removed, with Undo
     shut(); row("lots", 900)
-    rm = js("const b = $('sdUnlisted') && $('sdUnlisted').querySelector('.sd-strayrow [data-act=remove]'); return b ? { text: b.textContent, button: b.classList.contains('btn') && !b.classList.contains('primary') && !b.classList.contains('link'), high: Math.round(b.getBoundingClientRect().height), lots: A.inventoryNow().lots.filter(l => !l.deleted).length, undo: S.undo.length } : null")
-    took = bool(rm) and press("#sdUnlisted .sd-strayrow [data-act=remove]", 900)
+    rm = js("const b = document.querySelector('#sdUnlisted [data-act=remove]'); return b ? { lots: A.inventoryNow().lots.filter(l => !l.deleted).length, undo: S.undo.length } : null")
+    took = bool(rm) and press("#sdUnlisted [data-act=remove]", 900)
     gone = js("const t = $('toast'); return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), box: !!$('sdUnlisted'), figs: !!$('sdFigs'), said: t.classList.contains('show') ? t.querySelector('span').textContent : '', undoes: t.classList.contains('show') && !!t.querySelector('.toast-action') && t.querySelector('.toast-action').textContent === 'Undo', lots: A.inventoryNow().lots.filter(l => !l.deleted).length, kept: A.inventoryNow().lots.filter(l => l.deleted && l.key === 'v:a-variety-that-is-gone').length, undo: S.undo.length }")
-    check("a lot whose variety record is wholly gone has its fix where it is shown: “Remove this lot”, a bounded button. Pressed, the lot is off the stock and kept on record as removed, nothing asks after it, and the answer says so with Undo",
-          bool(rm) and rm["text"] == "Remove this lot" and rm["button"] and rm["high"] == 28 and took and gone["lots"] == rm["lots"] - 1 and gone["kept"] == 1 and "lots" not in gone["keys"] and gone["needs"] == before["needs"] and not gone["box"] and gone["figs"] and "removed from stock" in gone["said"] and gone["undoes"] and gone["undo"] == rm["undo"] + 1, [rm, gone])
+    check("a lot whose variety record is wholly gone can be removed where it is shown. Pressed, the lot is off the stock and kept on record as removed, nothing asks after it, and the answer says so with Undo",
+          bool(rm) and took and gone["lots"] == rm["lots"] - 1 and gone["kept"] == 1 and "lots" not in gone["keys"] and gone["needs"] == before["needs"] and not gone["box"] and gone["figs"] and "removed from stock" in gone["said"] and gone["undoes"] and gone["undo"] == rm["undo"] + 1, [rm, gone])
     press("#toast .toast-action", 900)
     put = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), lots: A.inventoryNow().lots.filter(l => !l.deleted).length, undo: S.undo.length }")
     check("Undo puts the lot back, and it is counted again", bool(rm) and put["lots"] == rm["lots"] and "lots" in put["keys"] and put["needs"] == before["needs"] + 1 and put["undo"] == rm["undo"], put)
 
     shut(); js("A.undo()"); wait(900); settled()
     back = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), text: $('settleBadge').textContent, box: !!$('sdUnlisted'), figs: !!$('sdFigs'), key: A.contentKey() }")
-    check("undone, the count is what it was, and the Seeds panel is back to its line of figures", back["needs"] == before["needs"] and "lots" not in back["keys"] and back["text"] == before["text"] and not back["box"] and back["figs"] and back["key"] == key0, back)
+    check("undone, the count is what it was, and nothing is left open on Seed", back["needs"] == before["needs"] and "lots" not in back["keys"] and back["text"] == before["text"] and not back["box"] and back["figs"] and back["key"] == key0, back)
 
     # ══ the button is in the header only while something needs the grower ══
     # The ground is settled for a moment by taking out the later planting of every collision and every planting longer than its

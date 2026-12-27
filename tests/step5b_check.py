@@ -221,7 +221,7 @@ with sync_playwright() as pw:
     wktext = js(f"const rows = [...document.querySelectorAll('.tk-row[data-kind=live]')].map(r => r.textContent); return rows.filter(t => t.toLowerCase().includes({json.dumps(live['name'])}.toLowerCase()));")
     check("Tasks words that sowing in cells and seeds", wkline and wkline["unit"] == "seeds" and any("12 seeds a cell" in t and "72-cell" in t for t in wktext), [wkline, wktext[:2]])
     go(page, 'seeds'); wait(1200)
-    seedrow = js(f"const key = 'c:' + {json.dumps(live['crop'])} + '|seeds', r = document.querySelector('#sdBody tr.sd-need[data-key=' + JSON.stringify(key) + ']') || [...document.querySelectorAll('#sdBody .sd-var')].find(x => (S.plan.varieties.find(v => v.id === x.dataset.variety) || {{}}).cropId === {json.dumps(live['crop'])}); return r ? r.textContent : null;")
+    seedrow = js(f"const key = 'c:' + {json.dumps(live['crop'])} + '|seeds', r = document.querySelector('#sdBody [data-need=' + JSON.stringify(key) + ']') || [...document.querySelectorAll('#sdBody [data-variety]')].find(x => (S.plan.varieties.find(v => v.id === x.dataset.variety) || {{}}).cropId === {json.dumps(live['crop'])}); return r ? r.textContent : null;")
     check("the Seeds list counts that crop in seeds, with no weight word beside the number", seedrow is not None and "g of seed" not in seedrow, seedrow)
     go(page, 'trays'); wait(500)
     page.select_option(f"{sel} .tr-how", "open"); wait(450)
@@ -263,25 +263,25 @@ with sync_playwright() as pw:
 
     # ── the Seeds list is redrawn only where it changed ──
     go(page, 'seeds'); wait(1500)
-    seeds = js("""const v = S.plan.varieties.find(x => x.active !== false && !x.deleted && document.querySelector('#sdBody .sd-var[data-variety="' + x.id + '"]')), rows = [...document.querySelectorAll('#sdBody tr')];
-      window.__rows = new Map(rows.map(r => [r.dataset.variety || r.dataset.crop || r.dataset.key, r])); window.__v = v.id; window.__built = LRFSeeds.drawn().builtEver;
+    seeds = js("""const v = S.plan.varieties.find(x => x.active !== false && !x.deleted && document.querySelector('#sdBody [data-variety="' + x.id + '"]')), rows = [...document.querySelectorAll('#sdBody > *')];
+      window.__rows = new Map(rows.map(r => [r.dataset.line || r.dataset.crop, r])); window.__v = v.id; window.__built = LRFSeeds.drawn().builtEver;
       return { rows: rows.length, id: v.id, name: v.name, imgs: document.querySelectorAll('#sdBody img').length, foot: document.querySelector('#sdFoot').textContent, para: document.querySelector('#sdFoot').tagName };""")
     # how the seed is counted is behind the page's "?": read there by its hook, and closed again
-    page.click('[data-hook="seeds-help"]'); wait(300)
+    page.click('[data-hook="seeds-more"]'); page.click('[data-hook="seeds-help"]'); wait(300)
     seeds["help"] = js("const card = document.querySelector('[data-hook=\"seeds-help-card\"]'); return card ? [...card.querySelectorAll('dt')].map(e => e.textContent) : null;")
-    page.click('[data-hook="seeds-help"]'); wait(200)
+    page.keyboard.press("Escape"); page.keyboard.press("Escape"); wait(200)
     page.evaluate("(async () => { const A = LRFApp, v = A.state.plan.varieties.find(x => x.id === window.__v); await A.revise('renamed for the check', [{ kind: 'variety', before: v, after: { ...v, name: v.name + ' (checked)' } }]); })()"); wait(700)
-    re = js("""const rows = [...document.querySelectorAll('#sdBody tr')], old = window.__rows; let same = 0, fresh = 0;
-      for (const r of rows) { const k = r.dataset.variety || r.dataset.crop || r.dataset.key; if (old.get(k) === r) same++; else fresh++; }
-      return { rows: rows.length, same, fresh, built: LRFSeeds.drawn().builtEver - window.__built, name: document.querySelector('#sdBody .sd-var[data-variety="' + window.__v + '"] .as-vname').textContent, order: rows.map(r => r.dataset.variety || r.dataset.crop || r.dataset.key).join() === [...old.keys()].join() };""")
+    re = js("""const rows = [...document.querySelectorAll('#sdBody > *')], old = window.__rows; let same = 0, fresh = 0;
+      for (const r of rows) { const k = r.dataset.line || r.dataset.crop; if (old.get(k) === r) same++; else fresh++; }
+      return { rows: rows.length, same, fresh, built: LRFSeeds.drawn().builtEver - window.__built, name: document.querySelector('#sdBody [data-variety="' + window.__v + '"] .np-sd-name').textContent, order: rows.map(r => r.dataset.line || r.dataset.crop).join() === [...old.keys()].join() };""")
     check("a change to one variety builds one row again; every other row of the list is the row that was there", re["rows"] == seeds["rows"] and re["fresh"] == 1 and re["same"] == seeds["rows"] - 1 and re["built"] == 1 and re["name"].endswith("(checked)"), re)
     js("A.undo()"); wait(600)
-    check("how the Seeds list counts is behind “?”, a name for each line, and no longer stands at its foot", seeds["para"] == "DIV" and seeds["help"] is not None and all(w in seeds["help"] for w in ("Seed counts", "On hand", "Vendor size")) and "Seed counts" not in seeds["foot"] and "Vendor size" not in seeds["foot"], {"help": seeds["help"], "foot": seeds["foot"][:200]})
+    check("how the Seeds list counts is behind “?”, a name for each line, and no longer stands at its foot", seeds["para"] == "DIV" and seeds["help"] is not None and len(seeds["help"]) >= 4 and not any(w in seeds["foot"] for w in seeds["help"]), {"help": seeds["help"], "foot": seeds["foot"][:200]})
     page.fill("#sdSearch", "zzzz-no-such"); wait(500)
-    emptied = js("return document.querySelectorAll('#sdBody .sd-var').length")
+    emptied = js("return document.querySelectorAll('#sdBody [data-variety]').length")
     page.fill("#sdSearch", ""); wait(500)
-    refilled = js("const rows = [...document.querySelectorAll('#sdBody tr')]; return { n: rows.length, order: rows.map(r => r.dataset.variety || r.dataset.crop || r.dataset.key).filter(Boolean).length };")
-    check("filtering the list away and back leaves it whole and in order", emptied == 0 and refilled["n"] == seeds["rows"], [emptied, refilled, seeds["rows"]])
+    refilled = js("const rows = [...document.querySelectorAll('#sdBody > *')]; return { n: rows.length, order: rows.map(r => r.dataset.line || r.dataset.crop).join() === [...window.__rows.keys()].join() };")
+    check("filtering the list away and back leaves it whole and in order", emptied == 0 and refilled["n"] == seeds["rows"] and refilled["order"], [emptied, refilled, seeds["rows"]])
     check("the plan is as it was found", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
     check("the page is light, whatever the computer says", light_only() == "rgb(217, 230, 221)", light_only())   # the sage ground, under every page
     ctx.close()

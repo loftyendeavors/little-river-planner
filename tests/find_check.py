@@ -13,7 +13,7 @@ import functools, http.server, json, os, re, sys, threading, unicodedata
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar, farm_page, more
+from pages import bar, farm_page, more, seed_photos
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -132,6 +132,25 @@ def open_all(page, kind=None):
             break
         page.click(sel)
     return page.evaluate("__fd.rows()")
+
+
+def fold_seed(page, shut):
+    """On Seed, by crop: every crop folded, or opened. True when they stand so after."""
+    if page.locator('#sdHeadings [data-sort="crop"][aria-pressed="false"]').count():
+        page.click('#sdHeadings [data-sort="crop"]')
+        page.wait_for_timeout(150)
+    for _ in range(2):
+        states = page.evaluate("[...document.querySelectorAll('[data-hook=\"seeds-crop-fold\"]')].map(b => b.getAttribute('aria-expanded'))")
+        if states and all(x == ("false" if shut else "true") for x in states):
+            return True
+        page.click('[data-hook="seeds-more"]')
+        page.wait_for_timeout(100)
+        if not page.locator("#sdFold").count():
+            page.click('[data-hook="seeds-more"]')
+            return False
+        page.click("#sdFold")
+        page.wait_for_timeout(200)
+    return False
 
 
 def enter_on(page, kind, id_, wait=500):
@@ -410,12 +429,13 @@ def run_page(page):
     # on Seeds beforehand: every crop's group collapsed, a filter that hides the variety, a search that hides everything
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(300)
     page.fill("#sdSearch", ""); page.wait_for_timeout(200)
-    page.evaluate("(b => { if (b && /Collapse/.test(b.textContent)) b.click(); })(document.querySelector('[data-hook=\"seeds-fold\"]'))"); page.wait_for_timeout(200)
-    folded = page.evaluate("(b => !!b && /Expand/.test(b.textContent))(document.querySelector('[data-hook=\"seeds-fold\"]'))")
+    folded = fold_seed(page, True)
     page.evaluate("__fd.chipTo('^On order')"); page.wait_for_timeout(200)
-    page.evaluate("(b => { if (b && /Expand/.test(b.textContent)) b.click(); })(document.querySelector('[data-hook=\"seeds-fold\"]'))"); page.wait_for_timeout(200)
+    fold_seed(page, False)
     hid = page.evaluate("id => ![...document.querySelectorAll('#seedsView [data-variety]')].some(r => r.dataset.variety === id && r.offsetHeight > 0)", pick["variety"]["id"])
-    page.evaluate("(b => { if (b && /Collapse/.test(b.textContent)) b.click(); })(document.querySelector('[data-hook=\"seeds-fold\"]'))"); page.wait_for_timeout(200)
+    page.evaluate("__fd.chipTo('^All')"); page.wait_for_timeout(200)
+    fold_seed(page, True)
+    page.evaluate("__fd.chipTo('^On order')"); page.wait_for_timeout(200)
     page.fill("#sdSearch", "zzzz"); page.wait_for_timeout(200)
     page.evaluate("LRFApp.setView('map')")
     went = {}
@@ -430,7 +450,7 @@ def run_page(page):
         ok_first = bool(first) and first["kind"] == kind and first["id"] == t["id"]
         enter_on(page, kind, t["id"])
         went[kind] = {"first": ok_first, **page.evaluate("""t => ({ view: LRFApp.state.view, sel: LRFApp.state.sel, open: __fd.open(),
-          variety: (r => r && __fd.seen(r) && document.activeElement === r)(document.querySelector('#seedsView [data-variety="' + t.id + '"]')),
+          variety: (r => !!r && __fd.seen(r) && r.contains(document.activeElement))(document.querySelector('#seedsView [data-variety="' + t.id + '"]')),
           card: (c => !!c && __fd.seen(c.querySelector('h2, h3') || c))(document.querySelector('[data-hook="seed-card"][data-variety="' + t.id + '"]')),
           filter: __fd.chip(), search: (document.getElementById('sdSearch') || {}).value })""", t)}
         if kind == "garden":
@@ -762,6 +782,7 @@ def run_header(context):
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
     check("Escape closes a modal dialog and returns focus to the button that opened it (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "buildChip", [dlg_open, dlg_esc])
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(300)
+    page.click('[data-hook="seeds-more"]'); page.wait_for_timeout(100)
     help_btn = page.locator("[data-hook='seeds-help']").first
     help_ok = help_btn.count() > 0
     both_open = {"find": False, "hint": False}
@@ -953,16 +974,16 @@ def run_actions(page):
 
     # Seed stock -> opens Seed inventory (Seeds List tab) above flower varieties of Stock
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(200)
-    page.click('[data-sd-tab="gallery"]'); page.wait_for_timeout(150)
+    seed_photos(page); page.wait_for_timeout(150)
     page.fill("#sdSearch", "zzzz"); page.wait_for_timeout(150)
     page.evaluate("LRFApp.setView('map')")
     ss_rows = find(page, "Seed stock")
     ss_first = bool(ss_rows) and ss_rows[0]["kind"] == "action" and ss_rows[0]["id"] == "action:seed-stock"
     ss_go = enter_on(page, "action", "action:seed-stock", 300)
-    ss_there = page.evaluate("""(() => { const tab = document.querySelector('[data-sd-tab="list"]'), tbl = document.querySelector('[data-hook="seeds-table"]'), box = document.getElementById('sdSearch');
-      return { view: LRFApp.state.view, listPressed: tab && tab.getAttribute('aria-pressed'), tableShown: !!tbl && !tbl.hidden, query: box && box.value, focus: document.activeElement === box, prints: window.__fdPrintCount }; })()""")
+    ss_there = page.evaluate("""(() => { const photos = document.querySelector('[data-sd-tab="gallery"]'), box = document.getElementById('sdSearch');
+      return { view: LRFApp.state.view, photos: photos && photos.getAttribute('aria-pressed'), lines: document.querySelectorAll('#sdBody [data-line]').length > 0, query: box && box.value, focus: document.activeElement === box, prints: window.__fdPrintCount }; })()""")
     check("Seed stock ranks above Stock flower varieties and opens Seed inventory (Seeds List) with search cleared (#756)",
-          ss_first and ss_go and ss_there == {"view": "seeds", "listPressed": "true", "tableShown": True, "query": "", "focus": True, "prints": 0},
+          ss_first and ss_go and ss_there == {"view": "seeds", "photos": "false", "lines": True, "query": "", "focus": True, "prints": 0},
           {"ss_rows": [(r["kind"], r["id"], r["name"]) for r in ss_rows[:4]], "ss_there": ss_there})
 
     # Active buyer name (Corner Bistro) -> opens existing Weekly buyer demand view while Accounts (#713) is unavailable

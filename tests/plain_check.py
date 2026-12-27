@@ -142,20 +142,21 @@ with sync_playwright() as pw:
 
     # ── links: nothing to set up on the Seeds bar ──
     go(page, 'seeds'); wait(900)
-    bar = js("const b = [...document.querySelectorAll('#seedsView button, .view-seeds button')].map(x => x.textContent.trim()); return { add: txt('sdAddLink'), reader: b.filter(t => /Link reader/.test(t)), how: LRFSeeds.linkHow(), ready: LRFSeeds.serviceReady() };")
-    check('the Seeds bar adds a variety from a link, and has no “Link reader” on it', bar['add'] == 'Add from a link' and bar['reader'] == [] and bar['how'] == 'none' and bar['ready'] is False, bar)
+    click('[data-hook="seeds-add"]'); wait(200)
+    bar = js("return { add: !!$('sdAddLink'), how: LRFSeeds.linkHow(), ready: LRFSeeds.serviceReady() };")
+    check('Add on Seed offers a variety from its page', bar['add'] and bar['how'] == 'none' and bar['ready'] is False, bar)
     click('#sdAddLink'); wait(500)
     im = js("const d = document.querySelector('dialog[open]'); return d ? { link: !!d.querySelector('input[name=url], input[type=url]'), hint: (d.querySelector('label.fld small') || {}).textContent || '', how: ($('sdLinkHow') || {}).dataset ? $('sdLinkHow').dataset.how : null, own: txt('sdSettings'), paste: !!($('sdFallback') && !$('sdFallback').hidden && $('sdFallback').getClientRects().length) } : null;")
     check('the importer leads with the link alone (0.33), says links are read through Cloud sync once connected, and keeps the copied-text route out of sight until a link fails', im is not None and 'Cloud sync' in im['hint'] and im['how'] == 'none' and not im['paste'] and im['own'] is not None and 'fetch service of your own' in im['own'], im)
     page.keyboard.press('Escape'); wait(300)
     # a device signed in to a sync service that reads links (version 2): nothing more to set up
     js("A.linkService = () => ({ base: 'https://sync.example', key: 'v1.1234567890.abcdefghijklmnopqrstuvwx', v: 2 });")
-    click('#sdAddLink'); wait(500)
+    click('[data-hook="seeds-add"]'); wait(200); click('#sdAddLink'); wait(500)
     c2 = js("const d = document.querySelector('dialog[open]'), s = LRFSeeds.service(); return { how: LRFSeeds.linkHow(), ready: LRFSeeds.serviceReady(), base: s.base, keyed: s.key.startsWith('v1.'), hint: (d.querySelector('label.fld small') || {}).textContent || '', paste: !!($('sdFallback') && !$('sdFallback').hidden && $('sdFallback').getClientRects().length) };")
     check('signed in to Cloud sync, a link is read through it with nothing else to set up', c2['how'] == 'cloud' and c2['ready'] and c2['base'] == 'https://sync.example' and c2['keyed'] and 'read through your Cloud sync' in c2['hint'] and not c2['paste'], c2)
     page.keyboard.press('Escape'); wait(300)
     js("A.linkService = () => ({ base: 'https://sync.example', key: 'v1.1234567890.abcdefghijklmnopqrstuvwx', v: 1 });")
-    click('#sdAddLink'); wait(500)
+    click('[data-hook="seeds-add"]'); wait(200); click('#sdAddLink'); wait(500)
     c1 = js("const d = document.querySelector('dialog[open]'); return { how: LRFSeeds.linkHow(), ready: LRFSeeds.serviceReady(), hint: (d.querySelector('label.fld small') || {}).textContent || '' };")
     check('with the older sync service it says what one paste in Cloudflare would do, and does not pretend to read links', c1['how'] == 'cloud-old' and not c1['ready'] and 'Cloudflare' in c1['hint'], c1)
     page.fill('dialog[open] input[name="url"]', 'https://www.johnnyseeds.com/vegetables/kale/zz.html'); page.locator('dialog[open] button', has_text='Read page').first.click(); wait(400)   # 0.33: the fetch service is offered once a link has failed

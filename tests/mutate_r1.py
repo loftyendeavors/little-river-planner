@@ -25,7 +25,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-BN, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seeds.js", "index.html", "css/app.css"
+BN, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seedpage.js", "index.html", "css/app.css"
 PAGE = [
  ("the view is still called Trays", IX, 'data-word-btn="nursery" data-hook="word">Nursery</button>', 'data-word-btn="nursery" data-hook="word">Trays</button>'),
  ("a page stands under the wrong word", IX, '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>', '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Seeds</button>'),
@@ -81,7 +81,7 @@ PAGE = [
  ("a later week in the Nursery is lost on the way to Tasks by the top bar", SV, "ui.week !== T.monday(now), to = arrive", "false, to = arrive"),
  ("the way in from the Nursery leaves the list as it was", SV, "{ ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); }\n    const week", "{ keepPrefs(); }\n    const week"),
  ("towers' sowing is listed with the field", SV, "['plugs', 'rockwool', 'live'], ['potup', 'harden']],\n    ['field', 'Field', 'Planting, wherever the plant goes: beds, tunnels, greenhouses, towers and crates. And seed sown in the ground.', ['direct'], ['plant', 'move', 'out']]", "['plugs', 'live'], ['potup', 'harden']],\n    ['field', 'Field', 'Planting, wherever the plant goes: beds, tunnels, greenhouses, towers and crates. And seed sown in the ground.', ['direct', 'rockwool'], ['plant', 'move', 'out']]"),
- ("the Seeds filter still says starting point", SE, "['open', 'Days counted from: not said']];", "['open', 'No starting point']];"),
+ ("Seed still says starting point", SE, "['open', 'Check',", "['open', 'No starting point',"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

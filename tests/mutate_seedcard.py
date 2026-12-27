@@ -1,6 +1,6 @@
-"""Deliberate faults for a variety's card on Seeds (js/seedcard.js, and the steps js/seeds.js hands it): how its days are counted
-against the Seeds row, its answer, the day's switch, its lots, its Details and its rows. Each is put into a copy of the app folder,
-and a line of seedcard_check.py that passed with no fault in it must fail.
+"""Deliberate faults for Seed: a variety's card (js/seedcard.js, and the steps js/seeds.js hands it) and the list beside it
+(js/seedpage.js): how its days are counted against the plan's figures, its answer, the switches, its packets, its details, and what the
+list counts and opens. Each is put into a copy of the app folder, and a line of seedcard_check.py that passed with no fault in it must fail.
 usage: python3 -I mutate_seedcard.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
 page: about forty seconds a fault. list: how many faults there are, and nothing else.
 """
@@ -8,28 +8,29 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"; words = [w.lower() for w in sys.argv[5:]]
-SC, SD = "js/seedcard.js", "js/seeds.js"
+SC, SD, SP = "js/seedcard.js", "js/seeds.js", "js/seedpage.js"
 PAGE = [
  ("plantings sown on one day are counted once", SC, "d.need.set(r, (d.need.get(r) || 0) + it.amount);", "d.need.set(r, it.amount);"),
  ("seed on order is not counted against the days", SC, "const order = Math.min(l.order, q(need - hand));", "const order = 0;"),
- ("the answer leads with the shortfall, not the order sheet's cover", SC, "return block('short', `Buy ${buyText(r, u)}`", "return block('short', `Buy ${u.txt(r.short)} ${u.word}`"),
- ("covered with seed on order has no Arrived", SC, "ordered.length ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }", "false ? h('button.btn.small', { type: 'button', dataset: { hook: 'seed-card-arrived' }"),
- ("a variety with no plantings shows an answer", SC, "    if (!live.length) return null;", "    if (!live.length) return h('section.sc-answer', { dataset: { hook: 'seed-card-answer', state: 'covered' } });"),
- ("the switch sets only the first planting of the day", SC, "setFrom(kit, d.items, id, when)", "setFrom(kit, d.items.slice(0, 1), id, when)"),
- ("the switch takes a step for each planting", SC, "    if (await App.revise(`${kit.v.name}, ${when(ops.length)}: ${what}`, ops)) kit.redraw();", "    for (const op of ops) await App.revise(`${kit.v.name}, ${when(ops.length)}: ${what}`, [op]); kit.redraw();"),
- ("a lot added from the card is put on order", SD, "quantity: a.amount, unit, status: a.status }, ctx); }", "quantity: a.amount, unit, status: 'ordered' }, ctx); }"),
- ("Details shows a value the variety follows in bold", SC, "mine ? h('b', mine) : follows || '—'", "mine || follows ? h('b', mine || follows) : '—'"),
- ("Arrived receives only the first thing's order (Codex on #122)", SC, "ordered = rows.filter(x => x.onOrder > 0);", "ordered = rows.slice(0, 1).filter(x => x.onOrder > 0);"),
- ("the lots' totals add seeds and plants together (Codex on #122)", SC, "const units = [...new Set(counted.map(l => l.unit))]", "const units = [...new Set(counted.map(l => l.unit))].slice(0, 1), _u = 0"),
- ("a planting's own switch sets its whole day (the coordinator's review of #122)", SC, "setFrom(kit, [it], id, () => day(c.field))", "setFrom(kit, kit.rows.flatMap(r => r.items).filter(x => x.start && it.start && +x.start === +it.start), id, () => day(c.field))"),
- ("plantings with no day to sow are not on the card", SC, "also.length ? h('div.sc-also'", "false ? h('div.sc-also'"),
- ("a double press on Add adds two lots", SC, "if (a.spent) return; a.spent = true;", "a.spent = true;"),
- ("a lot the plan does not count is counted on the closed row", SC, "const counted = lots.filter(l => !odd.has(l.id))", "const counted = lots.filter(l => !!l)"),
+ ("the answer says what is short and not what to buy", SC, "buy = plug(kit.buySaid(r));", "buy = '';"),
+ ("covered with seed on order has no It came", SC, "ordered.length ? key('It came', () => kit.receive(ordered)", "false ? key('It came', () => kit.receive(ordered)"),
+ ("a variety with no plantings shows an answer", SC, "    if (!live.length) return null;\n    const short", "    if (!live.length) return h('section.np-sd-answer', { dataset: { hook: 'seed-card-answer', state: 'covered' } });\n    const short"),
+ ("the switch sets only the first planting of the day", SC, "id => setFrom(items, id, when)", "id => setFrom(items.slice(0, 1), id, when)"),
+ ("the switch takes a step for each planting", SC, "    if (await App.revise(`${kit.name}, ${when(ops.length)}: ${what}`, ops)) kit.redraw();", "    for (const op of ops) await App.revise(`${kit.name}, ${when(ops.length)}: ${what}`, [op]); kit.redraw();"),
+ ("a planting's own switch sets its whole day", SC, "id => setFrom([it], id, () => day(c.field))", "id => setFrom(kit.rows.flatMap(r => r.items).filter(x => x.start && it.start && +x.start === +it.start), id, () => day(c.field))"),
+ ("plantings with no day to sow are not on the card", SC, "also.length ? h('div.np-sd-also', { dataset: { hook: 'seed-also' } }", "false ? h('div.np-sd-also', { dataset: { hook: 'seed-also' } }"),
+ ("It came receives only the first thing's order", SC, "ordered = rows.filter(x => x.onOrder > 0);", "ordered = rows.slice(0, 1).filter(x => x.onOrder > 0);"),
+ ("a double press on Save adds two packets", SC, "      if (state.entry !== e) return;", ""),
+ ("a packet being typed is lost when the list is drawn again", SC, "    if (state.id !== id) state = fresh(id);", "    state = fresh(id);"),
+ ("a packet entered on the card is not in the season's count", SD, "return SL.countAdd(lib, { key: stockKey, unit: u.unit, quantity: a.quantity, packSize: a.packSize,", "return SL.addLot(lib, { status: 'usable', key: stockKey, unit: u.unit, quantity: a.quantity, packSize: a.packSize,"),
+ ("a lot the plan does not count is counted in what there is", SC, "counted = lots.filter(l => !odd.has(l.id));", "counted = lots.filter(l => !!l);"),
  ("seed on order is counted before seed on hand", SC, "        const hand = Math.min(l.hand, need); l.hand = q(l.hand - hand);\n        const order = Math.min(l.order, q(need - hand)); l.order = q(l.order - order);", "        const order = Math.min(l.order, need); l.order = q(l.order - order);\n        const hand = Math.min(l.hand, q(need - order)); l.hand = q(l.hand - hand);"),
- ("“short from” names the last day short", SC, "short = waiting.find(d => d.short);", "short = [...waiting].reverse().find(d => d.short);"),
- ("the rows open are forgotten on a reload", SC, "open: new Set(readOpen())", "open: new Set()"),
- ("the place goes back into the line of the amount, and is cut", SC, "h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)),\n          h('span.sc-day-detail', h('span', { dataset: { hook: 'seed-day-amount' } }, amount)", "h('span.sc-day-detail', h('span.sc-day-place', { dataset: { hook: 'seed-day-place' } }, placeOf(d)), h('span', { dataset: { hook: 'seed-day-amount' } }, amount)"),
- ("the card's rows stand open", SC, "    const open = state.open.has(name);", "    const open = true;"),
+ ("its details show what follows the crop in bold", SC, "mine ? h('b', mine) : follows || '–'", "mine || follows ? h('b', mine || follows) : '–'"),
+ ("a variety short with some on hand reads as enough in the list", SP, "return { kind: 'short', soon, hand, order,", "return { kind: 'enough', soon, hand, order,"),
+ ("a crop with no variety chosen is left out of the list", SP, "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.toSow > 0 || r.onOrder > 0) out.push(", "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.onOrder > 0) out.push("),
+ ("the head names the first sowing though there is seed for it", SP, "    if (!(r.short > 0) || !(r.onHand > 0 || r.onOrder > 0)) return r.first;", "    if (r) return r.first;"),
+ ("the arrow keys do not open the next line", SP, "    if (to) open(to, true);", ""),
+ ("closing the card leaves the keyboard nowhere", SP, "    if (!ui.sel && ui.restore) {", "    if (false) {"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

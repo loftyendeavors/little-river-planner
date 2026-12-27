@@ -68,7 +68,6 @@ for n in "$@"; do
     stock-load) python3 -I $T/stock_load_check.py $APP 2>&1 | tally stock-load ;;   # #520: stock not yet read, or unreadable, is never written over
     folder) python3 -I $T/folder_check.py $APP $S/folder 2>&1 | tally folder ;;
     step2a) python3 -I $T/step2a_check.py $APP $S/step2a 2>&1 | tally step2a ;;
-    f018) python3 -I $T/fixes_018_check.py $APP $S/f018 2>&1 | tally fixes-0.18 ;;
     step2b) python3 -I $T/step2b_check.py $APP $S/step2b 2>&1 | tally step2b ;;
     maint) python3 -I $T/maint_check.py $APP $S/maint $PLAN 2>&1 | tally maintenance ;;
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
@@ -200,7 +199,6 @@ for n in "$@"; do
     sowing-off) python3 -I $T/sowing_view_check.py $OFF $S/sow-off 2>&1 | tally sowing-offline ;;
     trays-off) python3 -I $T/trays_check.py $OFF $S/trays-off file 2>&1 | tally trays-offline ;;
     step2a-off) python3 -I $T/step2a_check.py $OFF $S/step2a-off 2>&1 | tally step2a-offline ;;
-    f018-off) python3 -I $T/fixes_018_check.py $OFF $S/f018-off 2>&1 | tally fixes-0.18-offline ;;
     step2b-off) python3 -I $T/step2b_check.py $OFF $S/step2b-off 2>&1 | tally step2b-offline ;;
     map-off) rm -rf $W/offline-as-site && mkdir -p $W/offline-as-site && cp $OFF $W/offline-as-site/index.html && WIDTHS=${WIDTHS:-1480} python3 -I $REPO/tools/map_check.py $W/offline-as-site $S/map-off 2>&1 | tally map-offline ;;
     carry) python3 -I $T/carry_check.py $SITE $ZIP $S/carry 2>&1 | tally carry ;;

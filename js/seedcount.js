@@ -677,7 +677,9 @@
     page().hidden = true;
     clear(page());
     for (const el of [...behind(), document.querySelector('header.np-bar')]) el.inert = false;
-    if (back && back.isConnected) back.focus({ preventScroll: true });
+    // the page behind is drawn again as packets are counted: the key that opened this is found by its id
+    const to = back && (back.isConnected ? back : back.id && $(back.id));
+    if (to) to.focus({ preventScroll: true });
   }
   function init() {
     const again = () => {
@@ -705,7 +707,6 @@
       if (ui.page === 'list' || ui.page === 'end') close();
       else toList();
     });
-    $('sdCount').addEventListener('click', open);
   }
-  root.LRFSeedCount = { init, open, close };
+  root.LRFSeedCount = { init, open, close, SIZES, packet, choices };
 })(window);

@@ -29,7 +29,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, PN, CD, BN, SD, TL, HV, IX, CSS = "js/app.js", "js/panels.js", "js/card.js", "js/bench.js", "js/seeds.js", "js/timeline.js", "js/harvestview.js", "index.html", "css/app.css"
+AP, PN, CD, BN, SP, TL, HV, IX, CSS = "js/app.js", "js/panels.js", "js/card.js", "js/bench.js", "js/seedpage.js", "js/timeline.js", "js/harvestview.js", "index.html", "css/app.css"
 PAGE = [
  # a planting's panel
  ("the panel has no “⋯” at its head", PN, "        h('button.icon-btn.insp-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'panel-more' }, onclick: e => root.LRFCard.menu(plantingMore(p, bed, r), e.currentTarget) }, '⋯'),\n", ""),
@@ -60,12 +60,9 @@ PAGE = [
  ("the trays' tick sets the opposite", BN, "on => App.setOwn('trays', on ? null : 'variety',", "on => App.setOwn('trays', on ? 'variety' : null,"),
  ("the crates' tick changes nothing", BN, "on => App.setOwn('crates', on ? null : 'bench',", "on => App.setOwn('crates', null,"),
  # Seeds
- ("the heading's buttons stand at rest", CSS, ".sd-crop .sd-crop-act { margin-block: -6px; opacity: 0;", ".sd-crop .sd-crop-act { margin-block: -6px; opacity: 1;"),
- ("the heading's buttons never come under the pointer", CSS, ".sd-crop:hover .sd-crop-act, .sd-crop:focus-within .sd-crop-act { opacity: 1; }", ".sd-crop:focus-within .sd-crop-act { opacity: 1; }"),
- ("the heading's buttons never come with the keyboard", CSS, ".sd-crop:hover .sd-crop-act, .sd-crop:focus-within .sd-crop-act { opacity: 1; }", ".sd-crop:hover .sd-crop-act { opacity: 1; }"),
- ("Edit crop folds the heading as well", SD, "if (e.target.closest('.sd-crop-act')) return;", "if (e.target.closest('.link')) return;"),
- ("Edit crop is underlined text again", SD, "h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }", "h('button.link.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }"),
- ("Add a variety opens nothing", SD, "dataset: { hook: 'seeds-add-variety' }, onclick: () => openVariety(null, g.id) }", "dataset: { hook: 'seeds-add-variety' }, onclick: () => {} }"),
+ ("Its figures opens Every crop at no crop", SP, "() => S.toStart(c.id)", "() => App.setView('assume')"),
+ ("Its figures folds the heading as well", SP, "() => S.toStart(c.id)", "() => { ui.closed.add(g.id); S.toStart(c.id); }"),
+ ("Add a variety opens nothing", SP, "() => S.openVariety(null, c.id)", "() => {}"),
  # a plant's yield box
  # words that read
  ("“your day” reads faint again", CSS, "letter-spacing: 0.04em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */", "letter-spacing: 0.04em; color: var(--flag); }"),

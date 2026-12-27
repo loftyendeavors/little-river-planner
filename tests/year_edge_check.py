@@ -144,12 +144,11 @@ def run(pw):
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(800)
     s = js(page, """const sl = hook('seeds-later'), se = hook('seeds-earlier'), withOut = S.plan.plantings.filter(p => p.id !== arg.batch);
       const without = E.create({ ...S.plan, plantings: withOut }, LRFLibrary);
-      const shown = el => !!el && drawn(el.lastElementChild);   // a line of the foot is laid out by its parts
       const noEnd = E.create({ ...S.plan, plantings: S.plan.plantings.filter(p => p.id !== arg.end) }, LRFLibrary), endKey = SL.sowing(S.engine, S.engine.planting(arg.end)).key + '|seeds';
-      return { later: shown(sl) ? sl.textContent : null, earlier: shown(se) ? se.textContent : null, diff: toSow(S.engine, arg.key) - toSow(without, arg.key), amount: arg.amount,
+      return { later: drawn(sl) ? sl.textContent : null, earlier: drawn(se) ? se.textContent : null, diff: toSow(S.engine, arg.key) - toSow(without, arg.key), amount: arg.amount,
         out: SL.required(S.engine, { today: A.today() }).outside, endUp: toSow(S.engine, endKey) - toSow(noEnd, endKey), endAmount: SL.sowing(S.engine, S.engine.planting(arg.end)).amount, leftOut: !!hook('seeds-left-out') };""", case)
     check("Seeds counts the batch's seed to sow once, for the plan's year", s["amount"] > 0 and abs(s["diff"] - s["amount"]) < 1e-6, s)
-    check("Seeds' foot says two plantings dated in the plan's year are first picked in later seasons, and one of the year before is earlier work not recorded", s["later"] and s["later"].startswith(f"For {YEAR + 1} and {YEAR + 2}2 plantings dated in {YEAR} give their first harvest in {YEAR + 1} or {YEAR + 2}. Their seed is counted here") and s["earlier"] and str(YEAR - 1) in s["earlier"] and s["out"]["later"] == 2 and s["out"]["earlier"] == 1, s)
+    check("Seeds' foot says two plantings dated in the plan's year are first picked in later seasons, and one of the year before is earlier work not recorded", s["later"] and s["later"].startswith(f"2 plantings dated in {YEAR} give their first harvest in {YEAR + 1} or {YEAR + 2}. Their seed is counted here") and s["earlier"] and str(YEAR - 1) in s["earlier"] and s["out"]["later"] == 2 and s["out"]["earlier"] == 1, s)
     check("Seeds still counts to sow the seed of a sowing late in the plan's year for the next: nothing dated in the year is taken away", s["endAmount"] > 0 and abs(s["endUp"] - s["endAmount"]) < 1e-6, s)
     check("Seeds' foot does not count the earlier work as already sown", not s["leftOut"], s)
 

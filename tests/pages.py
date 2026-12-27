@@ -25,7 +25,7 @@ def press_page(page, view):
         if page.evaluate("LRFApp.state.view") != view:
             page.click(f'.np-sides:visible [data-side="{view}"]')
         return
-    tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
+    tab, beside = f'[data-view-btn="{view}"]', f'.np-head [data-page="{view}"]:visible'
     here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
     if not here.is_visible() and page.locator(beside).is_visible():
         page.click(beside)
@@ -139,6 +139,14 @@ def full_planner(page):
     """On a phone, to the whole planner. Anywhere else it is there already."""
     if on_phone(page):
         more(page, 'full-planner')
+
+
+def seed_photos(page):
+    """Seed: press Photos, which turns the list to photos and back. In a narrower window it is a line of the page's own More."""
+    key = page.locator('[data-sd-tab="gallery"]')
+    if not key.is_visible():
+        page.click('[data-hook="seeds-more"]')
+    key.click()
 
 
 def farm_page(page):

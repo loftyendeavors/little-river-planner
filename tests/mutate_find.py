@@ -31,7 +31,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-FD, SD, CSS, EN = "js/find.js", "js/seeds.js", "css/app.css", "js/engine.js"
+FD, SP, CSS, EN = "js/find.js", "js/seedpage.js", "css/app.css", "js/engine.js"
 PAGE = [
  ("the header's control loses its hint", FD, "button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;", "button.title = 'Search';"),
  ("the header's control has no magnifier", "index.html", ' id="findBtn" data-sign="find"', ' id="findBtn"'),
@@ -91,12 +91,12 @@ PAGE = [
  ("review of #128: a bench opens on the Map, which does not draw it", FD, "go: () => (bench ? goNursery(null) : goBed(b.id))", "go: () => goBed(b.id)"),
  ("review of #128: a planting on a bench opens on the Map", FD, "go: () => (bench ? goNursery(p) : goPlanting(p.id))", "go: () => goPlanting(p.id)"),
  ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMapPage.garden(id)));", ""),
- ("a search on Seeds that hides the variety is kept", SD, "    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }\n", ""),
- ("review of #128: a filter on Seeds that hides the variety is kept", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';\n", ""),
- ("review of #128: a filter on Seeds is cleared though it hides nothing", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';", "    ui.filter = 'all';"),
- ("a variety opens Seeds with nothing picked, so no card", SD, "select(v ? { type: 'variety', id: v.id } : null, !!v);", "select(null, !!v);"),
- ("Codex on #128: a supplier's varieties stay in their collapsed groups", SD, "    for (const x of shown) ui.closed.delete(x.cropId);\n", ""),
- ("review of #128: a supplier's list keeps Seeds' earlier scroll", SD, "    if (!v) requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdScroll'); if (el) el.scrollTop = 0; }));\n", ""),
+ ("a search on Seed that hides the variety is kept", SP, "    else if (wanted.some(x => !found(x))) ui.query = $('sdSearch').value = '';\n", ""),
+ ("a choice on Seed that hides the variety is kept", SP, "    if (wanted.some(x => !passes(x, ui.filter))) ui.filter = 'all';\n", ""),
+ ("a choice on Seed is cleared though it hides nothing", SP, "    if (wanted.some(x => !passes(x, ui.filter))) ui.filter = 'all';", "    ui.filter = 'all';"),
+ ("a variety opens Seed with nothing picked, so no card", SP, "select(v ? { type: 'variety', id: v.id, line: `v:${v.id}` } : null, !!v);", "select(null, !!v);"),
+ ("a supplier's varieties stay in their folded crops", SP, "    for (const x of wanted) if (x.crop) ui.closed.delete(x.crop.id);\n", ""),
+ ("a supplier's list keeps the page's earlier place", SP, "    if (!v) requestAnimationFrame(() => requestAnimationFrame(() => { $('sdScroll').scrollTop = 0; }));\n", ""),
  ("Codex on #128: a press on a row goes nowhere", FD, "list.addEventListener('click', e => { const el = e.target.closest('[role=\"option\"]'); if (el) go(+el.dataset.at); });", ""),
  ("a supplier opens Seeds with an empty search", FD, "root.LRFSeeds.showFound({ query: name });", "root.LRFSeeds.showFound({ query: '' });"),
  ("Openings opens the Timeline without its list", FD, "root.LRFOpenings.open({ cropId: '' }); } }));", "} }));"),

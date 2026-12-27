@@ -166,7 +166,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
 *From here on: for the pages not yet built again.*
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
+   tab to tab. Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
    course beside it and the period in hand at the right (the Forecast: projected revenue, revenue by week as ink bars on the
@@ -196,7 +196,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   sizes in points.
 - **Two densities on those steps.**
 
-| | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Seeds, Successions) |
+| | Roomy: a list that is ticked (Tasks, Loose ends, a card's rows) | Dense: a table or a chart (Timeline, Forecast, Successions) |
 |---|---|---|
 | Page title | 24 | 24 |
 | Card or section title | 24 | 18 |
@@ -216,12 +216,11 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
-  panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
-  short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
+  panel.
 - **Depth**: what the planner draws on the ground is an off-white plate with a soft fall and a hairline ring, never a border. The
   ground of Edit layout runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the farm's photo runs under them, never over them, and the page never
-  scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
+  scrolls sideways. Water is cards on the ground; Forecast, Nursery and Successions are one white
   sheet. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
@@ -256,8 +255,6 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Timeline's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
-| The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
-| A meter | `.sc-meter` | 6 high, a pill: what is on hand in ink, what is on order in lighter ink, on the neutral track. Under a line of figures on a variety's card |
 | A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and soil from above. It keeps its height whatever it shows |
 | A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
 | Loose ends | `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The list its key in the bar opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
@@ -277,8 +274,6 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 ## Where the frame stands
 
 The bar is described above. On a phone, and on a window 860 high or less, the plates stand closer to the edge.
-
-Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the title at 24 with "?" beside it, and one line of figures.
 
 **Today** (`js/today.js`) fills the window and draws what `LRFSowView.desk.page()` gives it; it works out no figure of its own.
 
@@ -362,9 +357,7 @@ the white sheet, one for each house and kind of bench, each bench a white top dr
 their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A line of
 filter pills, never two, lights a crop's trays; the crops with no room on it are in a menu at its end. The day stands over the benches with an arrow at each
 side and the calendar under it: past the week's end the jobs go with it. How full the benches are is a row for each kind, a column a week: the top of a column is
-all the room that kind has, the fuller the darker, the week in hand in orange and a week over its room in red, with the day in hand at the left and the fullest day at the right. On Seeds the figures are in the side panel
-while nothing is picked, one to a line, because that panel still stands there. A variety picked there opens the card of rule 2
-(`js/seedcard.js`): the first of the side panels to become it. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
+all the room that kind has, the fuller the darker, the week in hand in orange and a week over its room in red, with the day in hand at the left and the fullest day at the right. The Forecast page (once Harvest) stands in it too: projected revenue leads at 32 with revenue by week drawn beside it,
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the
 chart, Nov 20).
 
@@ -396,6 +389,19 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
 - A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.
 
+**Seed** (`js/seedpage.js`, `js/seedcard.js`, `css/page-seed.css`) answers one question: is there enough seed, and what has to be bought. `js/seeds.js` works out the figures and takes every step.
+
+- **A line is one thing bought**: a variety's seed, the plugs of a variety that is bought in as well as sown, or a crop planted with no variety chosen. The list stands by first sowing, so what is needed first is at the top; the Crop heading gathers
+  it by crop, each with its own line to fold.
+- **"Is there enough?" is a bar and its words**: strong green is on hand, pale green is ordered, the rest is still to buy. **Orange means the first day there is no seed for is late or within two weeks**, because an order takes that long to come. The same shortage further off is
+  amber, and none on hand at all is pale salmon. The Buy column says it in the sizes that supplier sells.
+- **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
+  short that day, and its days and figures. Up and Down go from variety to variety with the card open.
+- **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.
+- **Seed or plugs is one switch**, on a day for all its plantings and on a planting for itself. A day whose plantings differ says so and nothing is pressed.
+- **One green key**: Count seed while no card is open, and the card's own once the grower opens one.
+- **Below 1,400 px** the kinds of crop and Photos go under More. From 2,400 a variety always stands open beside the whole list, until it is closed.
+
 ## Words
 
 The grower's word of Nov 20: every word on a screen is technical or financial, brief, and makes sense on its own. Money is
@@ -415,13 +421,13 @@ first kind.
 |---|---|---|
 | Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
 | | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
-| | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
+| | Seed no row can count | Seed, with the lots as the card beside the list |
 | When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |
-| | Supplier days that do not say where they are counted from | Seeds, filtered to them |
+| | Supplier days that do not say where they are counted from | Seed, at Check |
 
 A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`); the list asks each page and
-sorts what comes back. A state of things is not a loose end: seed on order is a filter of the Seeds list, and late work is on
+sorts what comes back. A state of things is not a loose end: seed on order is a choice of the Seed list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 
 ## Leave alone
@@ -449,7 +455,7 @@ check on the day it no longer matches anything:
   grows with its tile.
 - **Sizes in points**: the printed sheets. Paper is not a screen.
 - **Space inside the parts listed under "Leave alone"**: the Forecast table, the bench chart and the supplies
-  table, the seed gallery, the printed week. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
+  table, the printed week. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,
   the flourish of a tick.

@@ -9,7 +9,7 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
-EN, SW, SL, PI, SD, SC, LB = "js/engine.js", "js/sowing.js", "js/seedlib.js", "js/planio.js", "js/seeds.js", "js/seedcard.js", "js/library.js"
+EN, SW, SL, PI, SD, SC, SP, LB = "js/engine.js", "js/sowing.js", "js/seedlib.js", "js/planio.js", "js/seeds.js", "js/seedcard.js", "js/seedpage.js", "js/library.js"
 NODE = [
  ("a planting's own word is not read", EN, "return SOURCES.includes(p.startedFrom) ? p.startedFrom : said;", "return said;"),
  ("a planting's word is read over a bulb crop's", EN, "if (!SOURCES.includes(said)) return said;", ""),
@@ -56,24 +56,24 @@ NODE = [
  ("sowingPlan sows plug trays for a TP bulb/clove/piece crop", "js/sowing.js", "if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (bulbMat && !tower) || (crop.method !== 'TP' && !tower)) return null;", "if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (crop.material === 'bulb' && !tower) || (crop.method !== 'TP' && !tower)) return null;"),
 ]
 PAGE = [
- ("the switch is not drawn", SC, "      sw.el, sw.note),", "      null, sw.note),"),
+ ("the switch is not drawn", SC, "sw.note) : null), sw.el,", "sw.note) : null), null,"),
  ("Seed on a planting writes bought in", SC, "after: kit.fromOf(plain) === to ? plain : { ...plain, startedFrom: to } });", "after: { ...plain, startedFrom: 'plant' } });"),
- ("the switch says the crop's word, not the planting's", SC, "fixed = !!(s && s.sown), now = kit.fromOf(p), word", "fixed = !!(s && s.sown), now = kit.fromOf({ ...p, startedFrom: undefined }), word"),
+ ("the switch says the crop's word, not the planting's", SC, "const s = App.sowingOf(p), now = kit.fromOf(p);", "const s = App.sowingOf(p), now = kit.fromOf({ ...p, startedFrom: undefined });"),
  ("the switch reads the crop's word, not whether the planting is bought in", SD, "return eng.boughtInOf(q) ? 'plant' : eng.startedFrom(q) === 'plant' ? 'kept' : 'seed'; };", "return eng.startedFrom(q); };"),
  ("a planting kept as planned shows Seed pressed", SD, "eng.startedFrom(q) === 'plant' ? 'kept' : 'seed'; };", "eng.startedFrom(q) === 'plant' ? 'seed' : 'seed'; };"),
- ("a planting kept as planned has no line saying so", SC, "const note = now === 'kept' ? h('p.sc-note', { dataset: { hook: 'planting-from-kept' } },", "const note = false ? h('p.sc-note', { dataset: { hook: 'planting-from-kept' } },"),
+ ("a planting kept as planned has no line saying so", SC, "note: now === 'kept' ? `Kept as planned", "note: false ? `Kept as planned"),
  ("the answer does not say the sowing that goes", SC, "${sows.length ? `, no sowing on ${day(sows[0])}` : ''}", ""),
  ("the \"?\" gives one term", SD, "const fromHelp = () => UI.help(null, null, FROM_WORDS,", "const fromHelp = () => UI.help(null, null, FROM_WORDS.slice(0, 1),"),
- ("the box shows the crop's supplier as the grower", SD, "const from = h('input', { type: 'text', maxLength: 120, value: v.buyFrom || '',", "const from = h('input', { type: 'text', maxLength: 120, value: v.supplier || '',"),
+ ("the box shows the crop's supplier as the grower", SD, "unit, from: v.buyFrom || '',", "unit, from: v.supplier || '',"),
  ("the box saves from the variety as the panel was drawn", SD, "const was = App.state.engine.variety(v.id) || v, after = { ...was };", "const was = v, after = { ...was };"),
  ("the switch saves from the planting as the panel was drawn", SC, "const cur = eng.planting(it.p.id), c = cur && eng.calc(cur)", "const cur = it.p, c = cur && eng.calc(cur)"),
  ("the lot typed is not kept", SD, "put('buyLot', t === '' ? '' : n,", "put('buyLot', '',"),
- ("a variety counted two ways shows one line", SD, "const shownAlts = altsOf(m, v, ui.filter);", "const shownAlts = [];"),
- ("no lot on file is not said", SD, "'lot not on file') : h('td.sd-num.sd-size');", "'') : h('td.sd-num.sd-size');"),
- ("the plants to buy count what is on order too", SD, "plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.short || 0 : 0), 0)", "plants = m.need.rows.reduce((n, r) => n + (r.unit === 'plants' ? r.toSow : 0), 0)"),
+ ("a variety counted two ways shows one line", SP, "      for (const a of r.alt || []) out.push({ key: a.key, v, crop, r: a });\n", ""),
+ ("plants bought in lots are listed one by one", SP, "[{ n: Math.round(c.total / c.lot), size: num(c.lot), lot: true }]", "[{ n: c.total, size: '1', lot: true }]"),
+ ("the plants to buy count what is on order too", SP, "(x.r.unit === 'plants' ? x.r.short : 0)", "(x.r.unit === 'plants' ? x.r.toSow : 0)"),
  ("a new lot of a variety bought in goes by its old seed stock", SD, "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return own === 'plants' ? own : SL", "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return false ? own : SL"),
- ("the plants to buy are not among the page's figures", SD, "plants ? h('span', { dataset: { hook: 'seeds-plants-figure' } }", "false ? h('span', { dataset: { hook: 'seeds-plants-figure' } }"),
- ("a planting bought in is recorded as sown", SC, "s.kind === 'sow' ? 'Sown…' : 'Planted…'", "'Sown…'"),
+ ("the plants to buy are not among the page's figures", SP, "still to sow${plants ? ", "still to sow${false ? "),
+ ("a planting bought in is recorded as sown", SC, "s.kind === 'sow' ? 'Record sowing' : 'Record planting'", "'Record sowing'"),
  ("planting card omits Bulbs/Cloves/Seed pieces quantity", "js/cropcard.js", "r.bulbs ? [from === 'piece' ? 'Seed pieces' : from === 'clove' ? 'Cloves' : 'Bulbs', r.bulbs] : null", "null"),
  ("inspector panel omits Bulbs/Cloves/Seed pieces quantity", "js/panels.js", "r.bulbs ? stat(matLabel, num(r.bulbs)) : null", "null"),
 ]

@@ -1,4 +1,4 @@
-"""Seeds, "Add a seed lot" (js/seeds.js initQuick), in a real browser: the row stays usable at every width.
+"""Seed, Add, A packet (js/seeds.js initQuick), in a real browser: the row it opens stays usable at every width.
 
 A grower types a variety the library does not have; the row gains the crop picker and grows. At 1366 wide it once ran under the
 side panel, and Add could not be clicked. Here, at phone, laptop (1280, 1366, 1440), desktop and ultrawide widths, with a new
@@ -35,7 +35,7 @@ PROBE = """() => { const out = {}, page = document.documentElement.clientWidth;
   out.page = page; out.scrollW = document.documentElement.scrollWidth; return out; }"""
 def open_seeds(page):
     full_planner(page); page.wait_for_timeout(400)   # a phone opens on Today; the whole planner is under More
-    page.evaluate("LRFApp.setView('seeds')"); page.wait_for_selector("#qlVariety", state="attached", timeout=10000); page.wait_for_timeout(500)
+    page.evaluate("LRFApp.setView('seeds')"); page.click('[data-hook="seeds-add"]'); page.click("#sdAddLot"); page.wait_for_selector("#qlVariety", timeout=10000); page.wait_for_timeout(300)
 def type_new(page, name):
     page.fill("#qlVendor", "Test Seed Co"); page.fill("#qlVariety", name); page.wait_for_timeout(250)
     page.keyboard.press("Escape"); page.wait_for_timeout(100)

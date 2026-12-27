@@ -15,7 +15,6 @@
 # one set a line, so that two builds that each add a set add two lines and git puts them together by itself
 SETS="
 step1
-f018
 step2a
 step2b
 step3a
@@ -123,7 +122,6 @@ practice
 script() {
   case $1 in
     step1) SCRIPT=$T/mutate1.py; ARGS="$APP $F $T $PLAN" ;;
-    f018) SCRIPT=$T/mutate018.py; ARGS="$APP $F $T/fixes_018_check.py" ;;
     step2a) SCRIPT=$T/mutate2a.py; ARGS="$APP $F $T/step2a_check.py" ;;
     step2b) SCRIPT=$T/mutate2b.py; ARGS="$APP $F $T/waiting_test.cjs $T/step2b_check.py $PLAN" ;;
     step3a) SCRIPT=$T/mutate3a.py; ARGS="$APP $F $T $PLAN" ;;

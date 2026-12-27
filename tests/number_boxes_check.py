@@ -60,7 +60,8 @@ SCREENS = [
     ("the Nursery’s live trays", "A.setView('trays'); LRFTraysView.setTab('live');", True),
     ("the Nursery’s supplies", "A.setView('trays'); LRFTraysView.setTab('supplies');", True),
     ("the Nursery’s set-up", "A.setView('trays'); LRFTraysView.setTab('setup');", True),
-    ("Seeds", "A.setView('seeds');", True),
+    # a packet's amount and its year, on the card of a variety that has one
+    ("Seed, a packet opened", "A.setView('seeds'); const lot = A.inventoryNow().lots.find(l => l.deleted !== true && l.unit === 'seeds' && S.plan.varieties.some(v => 'v:' + v.id === l.key && v.active !== false && !v.deleted)); LRFSeeds.select({ type: 'variety', id: lot.key.slice(2) }); setTimeout(() => { const el = document.querySelector('[data-hook=\"seed-lot\"]'); if (el) el.click(); }, 400);", True),
     ("Crop data", "LRFCropView.open('farm');", False),
 ]
 with sync_playwright() as pw:
@@ -179,19 +180,20 @@ with sync_playwright() as pw:
     # ══ (f) the handlers that use the arrow keys for something else ══
     # Seeds: a variety's row with the focus, and the arrows walk the list
     js("A.select(null); A.setView('seeds'); LRFSeeds.select(null);"); wait(700)
-    rows = js("return [...document.querySelectorAll('#sdBody .sd-var')].slice(0, 3).map(tr => tr.dataset.variety)")
+    rows = js("return [...document.querySelectorAll('#sdBody [data-line]')].slice(0, 3).map(l => l.dataset.line)")
     walk = []
     if len(rows) == 3:
-        js("LRFSeeds.select({ type: 'variety', id: arg }, true);", rows[0]); wait(500)
-        js("const tr = document.querySelector('#sdBody .sd-var'); tr.focus();")
+        page.click("#sdBody [data-line] .np-sd-name"); wait(500)
+        js("document.querySelector('#sdBody [data-line] .np-sd-name').focus();")
         for key in ("ArrowDown", "ArrowDown", "ArrowUp"):
             page.keyboard.press(key); wait(500)
-            walk.append(js("const t = document.activeElement; return t && t.dataset ? t.dataset.variety || null : null"))
+            walk.append(js("const t = document.activeElement.closest('[data-line]'); return t ? t.dataset.line : null"))
     check("on Seeds, with a variety’s row in focus, ArrowDown goes to the next variety and ArrowUp back, as before", len(rows) == 3 and walk == [rows[1], rows[2], rows[1]], {"rows": rows, "walk": walk})
     # the quick line: the arrows walk the suggestions under the variety's name
     js("LRFSeeds.select(null);"); wait(400)
     word = js("const names = S.plan.varieties.filter(v => !v.deleted && v.name).map(v => String(v.name).trim().toLowerCase()), by = {}; for (const n of names) { const k = n.slice(0, 2); if (/^[a-z]{2}$/.test(k)) by[k] = (by[k] || 0) + 1; } return Object.entries(by).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || null;")
     sug = []
+    page.click('[data-hook="seeds-add"]'); page.click("#sdAddLot"); wait(300)
     if word and page.locator("#qlVariety").count():
         page.click("#qlVariety"); page.keyboard.type(word[0]); wait(500)
         on = "const l = $('qlList'), on = l && !l.hidden ? [...l.children].findIndex(li => li.getAttribute('aria-selected') === 'true') : -1; return { open: !!l && !l.hidden, n: l ? l.children.length : 0, on, typed: $('qlVariety').value };"

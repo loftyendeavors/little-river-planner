@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     def show(): return js(SHOW) or {}
     def open_importer():
         js("A.setView('seeds');"); wait(500)
-        if page.locator("#sdAddLink").count(): page.click("#sdAddLink"); wait(400)
+        page.click('[data-hook="seeds-add"]'); page.click("#sdAddLink"); wait(400)
     def close_all():
         for _ in range(3):
             if js("return !!dlg()"): page.keyboard.press("Escape"); wait(200)

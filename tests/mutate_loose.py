@@ -26,7 +26,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-PN, SE, CSS = "js/panels.js", "js/seeds.js", "css/app.css"
+PN, SE, SP, CSS = "js/panels.js", "js/seeds.js", "js/seedpage.js", "css/app.css"
 LISTEN = "    document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);\n  }\n  function drawSettle"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
@@ -39,16 +39,16 @@ PAGE = [
  ("a click elsewhere leaves the list open", PN, LISTEN, LISTEN.replace("document.addEventListener('pointerdown', looseAway, true); ", "")),
  ("the list is too narrow for its rows", CSS, "width: min(480px, calc(100vw - 24px)); overflow: auto;", "width: min(300px, calc(100vw - 24px)); overflow: auto;"),
  ("seed no row can count is listed with what can wait, and not counted", SE, "{ key: 'lots', kind: 'needs',", "{ key: 'lots', kind: 'minute',"),
- ("seed no row can count stands in the Seeds panel with nothing picked", SE, "onOrder ? h('span', h('b', num(onOrder)), ' on order') : null),\n", "onOrder ? h('span', h('b', num(onOrder)), ' on order') : null), m.unlisted.length ? unlistedBox(m) : null,\n"),
- ("seed on order is no filter of the Seeds list", SE, "['short', 'Short of seed or plant material'], ['ordered', 'On order'], ", "['short', 'Short of seed or plant material'], "),
- ("the filter for seed on order lists what is short of seed or plant material", SE, "if (id === 'ordered') return !!(r && r.onOrder > 0);", "if (id === 'ordered') return !!(r && r.short > 0);"),
+ ("seed no line can count is said over the list with nothing chosen", SP, "const strays = () => (ui.filter === 'open' && !ui.query.trim() ? m.unlisted.length : 0);", "const strays = () => m.unlisted.length;"),
+ ("seed on order is no choice of the Seed list", SP, "['ordered', 'On order', x => x.r.onOrder > 0], ", ""),
+ ("the choice for seed on order lists what is short of seed or plants", SP, "['ordered', 'On order', x => x.r.onOrder > 0]", "['ordered', 'On order', x => x.r.short > 0]"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
  ("the list stays open when the last thing that needed the grower is settled", PN, "      if (link && looseFrom === link && k) fillLoose();\n      else closeLoose();\n", "      if (link && looseFrom === link && k) fillLoose();\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),
- ("a lot whose variety is gone has no way to be removed", SE, "}, 'Remove this lot'));", "}, 'Remove this lot').firstChild);"),
- ("“Remove this lot” removes nothing", SE, "if (App.editStock(said, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(said", "if (App.editStock(said, lib => lib, was)) toast(said"),
- ("a lot removed offers no Undo", SE, "toast(said, { label: 'Undo', run: App.undo }); } }, 'Remove this lot')", "toast(said); } }, 'Remove this lot')"),
+ ("a lot whose variety is gone has no way to be removed", SP, "ways = [{ words: 'Remove this lot', act: 'remove',", "ways = []; void [{ words: 'Remove this lot', act: 'remove',"),
+ ("“Remove this lot” removes nothing", SP, "if (App.editStock(done, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(done", "if (App.editStock(done, lib => lib, was)) toast(done"),
+ ("a lot removed offers no Undo", SP, "was)) toast(done, { label: 'Undo', run: App.undo }); } }];", "was)) toast(done); } }];"),
  # #256: the count is worked out when the page is at rest, once for a run of edits; the list is worked out before it opens
  ("the count is worked out inside every edit again", PN, "    if (!settleSoon) settleSoon = idle(drawSettle);\n", "    drawSettle();\n"),
  ("each edit of a run asks for a count of its own", PN, "    if (!settleSoon) settleSoon = idle(drawSettle);\n", "    idle(drawSettle);\n"),
@@ -56,7 +56,6 @@ PAGE = [
  ("the list opens on the count from before the edit", PN, "    if (settleSoon) drawSettle();\n    if (!looseWhole) {", "    if (!looseWhole) {"),
  ("the checks are told the count is drawn while it is still to come", PN, "    if (settleSoon || settleDone !== settleAsked) return;", "    if (false) return;"),
  ("the list holds only what needs the grower when it is opened", PN, "    if (!looseWhole) {\n      looseRows = looseEnds();", "    if (false) {\n      looseRows = looseEnds();"),
- ("“Remove this lot” is underlined text, not a button", SE, "h('button.btn.small', { type: 'button', dataset: { act: 'remove' },", "h('button.link', { type: 'button', dataset: { act: 'remove' },"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE
