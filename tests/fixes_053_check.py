@@ -39,10 +39,10 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
-       "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), done = $('changesDone');"
+       "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), cross = $('changesClose').getBoundingClientRect();"
        " return { title: (d.querySelector('h2') || {}).textContent, lead: (hook('changes-lead', d) || {}).textContent || '', builds: hooks('changes-build', d).map(b => ({ label: b.dataset.build, head: hook('changes-head', b).firstChild.textContent, when: (hook('changes-when', b) || {}).textContent || '', fresh: !!hook('changes-new', b), did: (hook('changes-did', b) || {}).textContent || '', steps: hooks('changes-step', b).length })),"
-       " dark: [...d.querySelectorAll('.btn.primary')].map(b => b.textContent), close: d.querySelectorAll('.icon-btn.close').length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, scrolls: !!l && l.scrollHeight > l.clientHeight + 20, foot: !!done && done.getBoundingClientRect().bottom <= r.bottom && done.getBoundingClientRect().bottom <= innerHeight,"
-       " newer: $('changesNewer') ? { text: $('changesNewer').querySelector('span').textContent, press: [...$('changesNewer').querySelectorAll('button')].map(b => [b.textContent, b.classList.contains('primary')]) } : null }; };")
+       " done: [...d.querySelectorAll('button')].filter(b => b.textContent === 'Done').length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, scrolls: d.scrollHeight > d.clientHeight + 20, cross: (d.scrollTop = 1e6, $('changesClose').getBoundingClientRect().top === cross.top && cross.top >= r.top), foot: l.getBoundingClientRect().bottom <= r.bottom,"
+       " newer: $('changesNewer') ? { text: $('changesNewer').querySelector('span').textContent, press: [...$('changesNewer').querySelectorAll('button')].map(b => b.textContent) } : null }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
@@ -98,16 +98,16 @@ with sync_playwright() as pw:
           bool(opened) and opened["title"] == "What’s new" and 20 < len(opened["lead"]) < 120 and len(labels) >= 7 and len(order) == len(labels) and order == sorted(order, reverse=True) and len(set(order)) == len(order)
           and labels[0] == LABEL and opened["builds"][0]["when"].endswith("this build") and sum(b["when"].endswith("this build") for b in opened["builds"]) == 1 and all(b["head"] == f"Preview {b['label']}" for b in opened["builds"]), opened)
     check("each build has one line on what it did, at most three things to try, and the day it was merged", bool(opened) and all(5 < len(b["did"]) <= 260 and 0 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
-    check("it is a sheet that changes nothing: “Done” is its one dark button and it has no × as well; it fits the window, and its list scrolls between the title and the foot", bool(opened) and opened["dark"] == ["Done"] and opened["close"] == 0 and opened["inside"] and opened["scrolls"] and opened["foot"] and opened["newer"] is None, opened)
+    check("it is a window that changes nothing, with the cross as its one way out: it fits the page, and the cross stays where it is while the list scrolls", bool(opened) and opened["done"] == 0 and opened["cross"] and opened["inside"] and opened["scrolls"] and opened["foot"] and opened["newer"] is None, opened)
     shot("what-changed")
     first_time = bool(opened) and all(b["fresh"] for b in opened["builds"])
-    press("#changesDone", 400)
+    press("#changesClose", 400)
     done = js("return { open: !!$('changesDlg'), focus: document.activeElement === $('buildChip'), ...saved() }")
     again = press_build() and js("return sheet()")
     page.keyboard.press("Escape"); wait(400)
     esc = js("return { open: !!$('changesDlg'), ...saved() }")
     check("the first time in a browser every build is marked “New”; opened again, none is", first_time and bool(again) and len(again["builds"]) == len(labels) and not any(b["fresh"] for b in again["builds"]), [opened, again])
-    check("“Done” closes it and gives the focus back to the key that opened it; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
+    check("the cross closes it and gives the focus back to the key that opened it; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
     # a build newer than the one this browser has opened the list for is marked, and no other
     older = labels[1] if len(labels) > 1 else ""
     js("try { localStorage.setItem('lrf.changes.seen', arg); } catch (e) {}", older)
@@ -122,9 +122,9 @@ with sync_playwright() as pw:
     told = press_build() and js("return sheet()")
     shot("what-changed-newer")
     shut()
-    check("when a newer build is ready the farm's name carries a dot, its page says so, and the sheet says it with “Reload”, a plain button: “Done” is still the one dark one",
+    check("when a newer build is ready the farm's name carries a dot, its page says so, and the window says it with “Reload”",
           quiet["dot"] in ("none", "normal") and "newer" not in quiet["words"] and waiting["dot"] not in ("none", "normal") and "newer" in waiting["words"]
-          and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [quiet, waiting, told])
+          and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == ["Reload"], [quiet, waiting, told])
     js("for (const id of ['dataBtn', 'buildChip']) delete $(id).dataset.newer;")
     size(390, 800); wait(500)
     farm_page(page); wait(300)

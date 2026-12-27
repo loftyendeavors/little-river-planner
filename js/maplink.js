@@ -65,11 +65,11 @@
       if (App.windowState()) return await here(hash);
       const ok = await UI.confirm({
         title: 'Arrange your gardens?',
-        body: `The link has ${[gardens && `places on the Map for ${count(gardens, 'garden', 'gardens')}`, names && `short names for ${count(names, 'variety', 'varieties')}`].filter(Boolean).join(' and ')}. No crop, bed or date changes. A snapshot is kept first, and Undo takes it back.`,
+        body: `The link has ${[gardens && `places on the Map for ${count(gardens, 'garden', 'gardens')}`, names && `short names for ${count(names, 'variety', 'varieties')}`].filter(Boolean).join(' and ')}. No crop, bed or date changes. The plan is kept first, under Earlier versions, and Undo takes it back.`,
         confirmLabel: 'Arrange them',
       });
       if (!ok) return false;
-      if (!(await App.snapshot(SNAPSHOT, { quiet: true }))) return told('A snapshot could not be kept, so nothing was moved. Download a backup, then open the link again.');
+      if (!(await App.snapshot(SNAPSHOT, { quiet: true }))) return told('The plan could not be kept first, so nothing was moved. Download a copy, then open the link again.');
       const ops = changes(link);   // the plan may have changed on another device while the question stood
       if (!ops.length || !App.commit('Gardens arranged from a link', ops, { unchecked: true })) return false;
       App.setView('map');

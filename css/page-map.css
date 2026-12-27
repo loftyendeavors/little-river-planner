@@ -420,9 +420,10 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map :is(.np-farm-map, .np-over-map) { border-radius: 0; }
 .phone > .np-map > .np-head { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--np-space-8); height: 76px; padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); pointer-events: none; }
 .phone > .np-map > .np-head::before { content: ""; position: absolute; inset: 0 0 -8px; z-index: -1; background: linear-gradient(var(--np-sage) 86%, transparent); opacity: 0; transition: opacity var(--speed-move) var(--ease); }
-.phone > .np-map:is([data-near], [data-open]) > .np-head::before { opacity: 1; }
+.phone > .np-map:is([data-near], [data-under], [data-open]) > .np-head::before { opacity: 1; }
 .phone > .np-map > .np-head > h1 { display: none; }
 .phone > .np-map > .np-head .np-key { pointer-events: auto; }
+.phone > .np-map :is(.np-head, .np-map-three) .np-key { touch-action: none; } /* two fingers that start on a key would enlarge the page, and the farm under it takes every pinch that could undo that */
 .phone > .np-map > .np-head > .np-keys { flex: 1; gap: var(--np-space-8); margin: 0; }
 .phone > .np-map > .np-head > .np-keys .np-key { padding: 0 var(--np-space-12); }
 .phone > .np-map > .np-head > .np-keys .np-key .np-icon { width: 16px; height: 16px; stroke-width: 2.4; }
@@ -546,12 +547,12 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 [data-small] .np-part b { font-size: var(--np-type-13); line-height: 16px; letter-spacing: -0.02em; }
 .np-tower { position: absolute; display: grid; place-items: center; }
 [data-lies="towers"] :is(.np-ground, .np-pit) { border-radius: var(--np-corner-round); }
-[data-lies="towers"] .np-words-of { position: absolute; right: 0; color: var(--np-ink); }
+[data-lies="towers"] .np-words-of { position: absolute; right: 0; color: var(--np-ground-ink); }
 [data-lies="towers"] .np-words-of > * { overflow: hidden; text-overflow: ellipsis; }
-[data-lies="towers"] .np-words-of em { font-size: var(--np-type-15); line-height: 19px; color: var(--np-mut); }
+[data-lies="towers"] .np-words-of em { font-size: var(--np-type-15); line-height: 19px; color: var(--np-ground-mut); }
 [data-lies="towers"] .np-words-of b em { display: inline; margin-left: var(--np-space-8); }
-[data-lies="crates"] > .np-words-of { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; color: var(--np-ink); }
-[data-lies="crates"] > .np-words-of em { font-size: var(--np-type-15); line-height: 20px; color: var(--np-mut); }
+[data-lies="crates"] > .np-words-of { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; color: var(--np-ground-ink); }
+[data-lies="crates"] > .np-words-of em { font-size: var(--np-type-15); line-height: 20px; color: var(--np-ground-mut); }
 [data-lies="crates"] .np-tower { place-items: center start; padding-left: var(--np-space-4); }
 .phone > .np-map > .np-behind-choices { inset: auto 0 0; width: auto; max-height: 78%; padding: var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; overflow-y: auto; overscroll-behavior: contain; translate: none; }
 .phone .np-behind-looks { grid-template-columns: repeat(3, 1fr); gap: var(--np-space-12); }

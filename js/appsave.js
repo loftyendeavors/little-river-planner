@@ -15,6 +15,7 @@
       day,
       state,
       shared,
+      on,
       emit,
       elsewhere,
       rebuild,
@@ -51,8 +52,8 @@
     async function loadAttic() {
       if (state.attic) return state.attic;
       const source = (state.plan.lrfNext && state.plan.lrfNext.attic) || 'none';
-      if (source === 'cloud') { const text = await shared.store.loadBlob('attic'); if (text) return (state.attic = JSON.parse(text)); throw new Error('The stored backup records are missing. Load the backup again before downloading one.'); }
-      if (source === 'session') throw new Error('Some records that came with the backup were only held for the session they were loaded in. Load the backup again before downloading one.');
+      if (source === 'cloud') { const text = await shared.store.loadBlob('attic'); if (text) return (state.attic = JSON.parse(text)); throw new Error('The records that came with the loaded file are missing. Load it again before downloading a copy.'); }
+      if (source === 'session') throw new Error('Some records that came with the loaded file were held only until the page closed. Load it again before downloading a copy.');
       return (state.attic = emptyAttic());
     }
     async function exportBackup() {
@@ -62,16 +63,16 @@
         const filename = `${fileStem()}-${planYear()}-${E.d2s(new Date())}.json`;
         const downloads = root.claude && root.claude.use ? await root.claude.use('downloads') : null;
         const planOnly = !(state.plan.lrfNext && state.plan.lrfNext.attic === 'cloud');
-        const done = planOnly ? 'Plan file saved. It holds the plan only: not the saved supplier pages or the photos.' : 'Backup saved.';
+        const done = planOnly ? 'Plan file saved. It holds the plan only: not the saved supplier pages or the photos.' : 'Copy saved.';
         const noted = () => adopt({ ...state.plan, lrfNext: { ...(state.plan.lrfNext || {}), lastExport: new Date().toISOString() } }, state.engine);
         if (downloads) { await downloads.save({ filename, data: new Blob([text], { type: 'application/json' }) }); noted(); toast(done); return true; }
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = h('a', { href: url, download: filename });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
-        noted(); toast('Backup download started.');
+        noted(); toast('The copy is downloading.');
         return true;
       } catch (error) {
         if (error && error.code === 'declined') return false;
-        toast(`Backup not saved: ${(error && error.message) || 'downloads are not available in this view'}`);
+        toast(`Copy not saved: ${(error && error.message) || 'downloads are not available in this view'}`);
         return false;
       }
     }
@@ -80,7 +81,7 @@
       const bytes = new Uint8Array(await file.arrayBuffer()), Zip = root.LRFZip;
       if (!Zip.isZip(bytes)) return { plan: JSON.parse(new TextDecoder().decode(bytes)), image: null, zip: null };
       const entries = Zip.directory(bytes), planEntry = entries.get('plan.json');
-      if (!planEntry) throw new Error('This zip has no plan.json. Use a backup made by the planner.');
+      if (!planEntry) throw new Error('This zip has no plan.json. Use a copy made by the planner.');
       const plan = JSON.parse(new TextDecoder().decode(await Zip.read(bytes, planEntry))), ref = plan.map && plan.map.imageFile;
       const imageEntry = ref && ref.sha256 ? entries.get('files/' + ref.sha256) : null;
       const image = imageEntry ? { sha256: ref.sha256, mime: /^image\/(jpeg|png|webp)$/.test(ref.mime || '') ? ref.mime : 'image/jpeg', bytes: await Zip.read(bytes, imageEntry) } : null;
@@ -210,12 +211,12 @@
         if (carried.replacedWater && !extra.fresh) {
           const canSnap = !!(Snaps && typeof Snaps.available === 'function' && await Snaps.available().catch(() => false));
           const detail = carried.replacedWater.summary ? `: ${carried.replacedWater.summary}` : '';
-          const snapNote = canSnap ? ' A snapshot of this plan is kept first, so you can go back.' : '';
-          waterWarning = `This backup has its own water and feed records. They replace the ones on this device${detail}.${snapNote} `;
+          const snapNote = canSnap ? ' This plan is kept first, under Earlier versions.' : '';
+          waterWarning = `This copy has its own water and feed records. They replace the ones on this device${detail}.${snapNote} `;
         }
         const ok = await UI.confirm({
           title: 'Replace the plan in this app?',
-          body: `The backup holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the backup’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${waterWarning}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The backup file itself is not changed.`,
+          body: `The copy holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the copy’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${waterWarning}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The file itself is not changed.`,
           confirmLabel: 'Replace plan', danger: true
         });
         if (!ok) return false;
@@ -223,9 +224,12 @@
       // Whatever replaces a whole plan, the plan that was open is kept as a snapshot first, so it can be gone back to.
       // When it cannot be kept, nothing is replaced until the grower has a copy: the plan is downloaded first, or the load stops.
       // (Not when what was stored could not be opened: the grower has already agreed that it is gone.)
-      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true });
+      // A plan that opens by itself (extra.may) may come many times a day: what it replaces is kept with the plans from before a
+      // taking-in, so the start-of-day ones are not pushed out. Where it can't be kept, the plan is left to be asked for.
+      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true, join: !!extra.may });
+      if (extra.may && replacing && !state.lastAuto) return false;
       if (replacing && !state.lastAuto && !wasUnreadable) {
-        const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept as a snapshot, so it has not been replaced. Download it as a backup first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
+        const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept under Earlier versions, so it has not been replaced. Download a copy of it first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
         if (!go) { toast('Nothing was loaded. The plan here is as it was.'); return false; }
         if (!(await exportBackup())) { toast('The plan here was not downloaded, so nothing was loaded. It is as it was.'); return false; }
       }
@@ -258,7 +262,9 @@
       const unsentThumbs = Object.fromEntries(Object.entries(carriedThumbs).filter(([id]) => named.has(id) && !sentThumbs.has(id)));
       // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
-      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
+      // A plan started in the planner names no photo it was drawn on. From the cloud (extra.sameMap) it keeps the one here, which is the one the cloud holds beside it.
+      const drawnOn = plan => (plan && plan.map && plan.map.imageFile) || null;
+      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && (sameRef(drawnOn(core), drawnOn(was)) || (!!extra.sameMap && !drawnOn(core)));
       core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
@@ -267,6 +273,7 @@
       const picks = extra.exact ? null : root.LRFForecast.keptPicks({ ...split.core, lrfNext: ownKeep }, core);
       if (picks) core.lrfNext.harvestEntries = picks;
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
+      if (extra.may && !extra.may()) return false;   // nothing below waits: the plan replaced is the one just asked about
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
@@ -307,7 +314,7 @@
       // The plan itself is saved first; the bulky extras follow and may fail without harming it.
       try { await shared.store.saveNow(state.plan); } catch (error) {
         if (shared.store.failing === shared.store.full) {
-          toast(`The plan is open. ${shared.store.full}`, { label: 'Backup', run: () => exportBackup() });
+          toast(`The plan is open. ${shared.store.full}`, { label: 'Download a copy', run: () => exportBackup() });
         } else toast('The plan is open but could not be saved here yet. Use the save indicator to retry.');
         return opened;
       }
@@ -320,7 +327,7 @@
         }
       } catch (error) {
         imported.attic = 'session';
-        toast('The plan is saved, but the extra backup records could not be stored here. Keep the backup file.');
+        toast('The plan is saved, but the extra records that came with the file could not be stored here. Keep the file.');
       }
       await importPhotos(parsed, where);
       await ownThumbs();
@@ -408,11 +415,11 @@
       const f = folderInfo();
       if (state.unreadable) { toast('Not saved: the plan stored in this browser could not be opened and is kept as it is. The choices are at the top of the page.'); return null; }
       if (elsewhere()) { refuse(elsewhere()); return null; }
-      if (isSample()) { toast('This is the sample plan. Load your backup first.'); return null; }
+      if (isSample()) { toast('This is the sample plan. Load your own first.'); return null; }
       if (f.needsPermission) { await reconnectFolder(); return null; }
       if (f.conflict) { toast('The folder holds a different plan. Choose which to keep under Take a copy, on the farm’s page.'); return null; }
       const cloud = !!(sync && sync.info().configured);
-      const backup = { label: 'Backup', run: () => exportBackup() };
+      const backup = { label: 'Download a copy', run: () => exportBackup() };
       if (!f.connected && cloud) {
         // no folder, but a cloud: the manual save sends the plan there now
         let localFailed = false;
@@ -444,16 +451,16 @@
           if (localSaved) {
             toast('The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.');
           } else if (localFull) {
-            toast('Not saved: the cloud could not be reached, and this browser has no room left. Download a backup now.', backup);
+            toast('Not saved: the cloud could not be reached, and this browser has no room left. Download a copy now.', backup);
           } else {
-            toast('Not saved: the cloud could not be reached, and the plan could not be saved in this browser. Download a backup now.', backup);
+            toast('Not saved: the cloud could not be reached, and the plan could not be saved in this browser. Download a copy now.', backup);
           }
         } else if (localSaved) {
           toast('Not sent to the cloud: see Devices and sync, on the farm’s page.');
         } else if (localFull) {
-          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and this browser has no room left so the plan is not saved here. Download a backup now.', backup);
+          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and this browser has no room left so the plan is not saved here. Download a copy now.', backup);
         } else {
-          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and the plan could not be saved in this browser. Download a backup now.', backup);
+          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and the plan could not be saved in this browser. Download a copy now.', backup);
         }
         return { cloud: c.status === 'in-step', local: localSaved };
       }
@@ -487,9 +494,9 @@
       } else if (!localSaved) {
         const whyFolder = done.error ? `the plan folder could not be written (${done.error})` : done.conflict ? 'the folder holds a different plan' : 'the plan was not written to the folder';
         if (localFull) {
-          toast(`Not saved: ${whyFolder}, and this browser has no room left. Download a backup now.`, backup);
+          toast(`Not saved: ${whyFolder}, and this browser has no room left. Download a copy now.`, backup);
         } else {
-          toast(`Not saved: ${whyFolder}, and the plan could not be saved in this browser. Download a backup now.`, backup);
+          toast(`Not saved: ${whyFolder}, and the plan could not be saved in this browser. Download a copy now.`, backup);
         }
       }
       return done;
@@ -525,7 +532,7 @@
      * carries on in that folder. Nothing is written until the plan is open, and a folder with no plan in it is let go again.
      */
     async function openMyFolder() {
-      if (!Folder || !Folder.supported()) { toast('This browser cannot open a folder. Chrome and Edge on a computer can. Load a backup file instead.'); return false; }
+      if (!Folder || !Folder.supported()) { toast('This browser cannot open a folder. Chrome and Edge on a computer can. Load a copy instead.'); return false; }
       if (!isSample() && !state.unreadable) { toast('A plan is already open here. The folder’s choices are under Take a copy, on the farm’s page.'); return false; }
       let f, held = null;
       try { f = await Folder.choose(); } catch (error) { if (!error || error.name !== 'AbortError') toast(`That folder could not be used: ${(error && error.message) || 'the browser refused'}`); return false; }
@@ -533,7 +540,7 @@
       if (held) { const ok = await openFolderPlan(); if (!ok && (isSample() || state.unreadable)) await Folder.forget(); return ok; }
       const name = f.name, broken = !!(f.conflict && f.conflict.broken);
       await Folder.forget();
-      toast(broken ? `The plan file in “${name}” cannot be read. It was left as it is.` : `“${name}” holds no plan (no ${Folder.PLAN}). Nothing was changed. Choose the folder your plan is kept in, or load a backup file.`);
+      toast(broken ? `The plan file in “${name}” cannot be read. It was left as it is.` : `“${name}” holds no plan (no ${Folder.PLAN}). Nothing was changed. Choose the folder your plan is kept in, or load a copy.`);
       return false;
     }
     /** What is stored in this browser, exactly as it is, as a file: for a plan that would not open. */
@@ -708,7 +715,7 @@
           return record;
         } catch (error) {
           refreshRecordKeys();
-          if (!options.auto && !options.quiet) toast(`The snapshot could not be kept: ${(error && error.message) || 'the browser refused'}`);
+          if (!options.auto && !options.quiet) toast(`The version could not be kept: ${(error && error.message) || 'the browser refused'}`);
           return null;
         }
       };
@@ -760,9 +767,9 @@
           for (const c of there) {
             if (c.kind === 'snap' && byId.has(c.id)) continue;
             const m = c.meta || {}, d = c.kind === 'day' ? E.s2d(c.id) : null;
-            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : m.name || 'Snapshot', at: m.savedAt || m.at || c.uploaded || '', auto: c.kind === 'day' || !!m.auto, why: m.why || '', plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
+            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : m.name || 'Kept version', at: m.savedAt || m.at || c.uploaded || '', auto: c.kind === 'day' || !!m.auto, why: m.why || '', plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
           }
-        } catch (error) { cloudNote = error.kind === 'offline' ? 'The cloud could not be reached, so only the snapshots in this browser are listed.' : `The cloud’s snapshots could not be listed: ${error.message}`; }
+        } catch (error) { cloudNote = error.kind === 'offline' ? 'The cloud could not be reached, so only the versions on this device are listed.' : `The cloud’s versions could not be listed: ${error.message}`; }
       }
       rows.sort((a, b) => (String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0));
       // Two devices can each keep a Plan of record for the same year: the newer stands on both, and any older one is shown under another name (#485).
@@ -780,17 +787,17 @@
       return { rows, cloudNote, available: !!Snaps && await Snaps.available() };
     }
     const snapshotText = row => (row.here ? Snaps.text(row.id) : sync.getSnap(row.kind, row.id));
-    /** Make the plan what it was at a snapshot. The plan as it is now is kept as a snapshot first. */
+    /** Make the plan what it was at a snapshot. The plan as it is now is kept first. */
     async function restoreSnapshot(row, options = {}) {
       if (elsewhere()) return refuse(elsewhere());
       let text = null;
-      try { text = await snapshotText(row); } catch (error) { toast(`That snapshot could not be read: ${(error && error.message) || 'it is out of reach'}`); return false; }
-      if (!text) { toast('That snapshot is no longer kept.'); return false; }
+      try { text = await snapshotText(row); } catch (error) { toast(`That version could not be read: ${(error && error.message) || 'it is out of reach'}`); return false; }
+      if (!text) { toast('That version is no longer kept.'); return false; }
       if (!options.asked) {
-        const at = new Date(row.at), ok = await UI.confirm({ title: `Go back to “${row.name}”?`, body: `The plan becomes what it was ${Number.isFinite(+at) ? `on ${day(at)} at ${clock(row.at)}` : 'then'}${Number.isFinite(+row.plantings) ? `, with ${row.plantings} plantings` : ''}. The plan as it is now is kept as a snapshot first, so this can be taken back. The undo list starts again.`, confirmLabel: 'Go back to it' });
+        const at = new Date(row.at), ok = await UI.confirm({ title: `Go back to “${row.name}”?`, body: `The plan becomes what it was ${Number.isFinite(+at) ? `on ${day(at)} at ${clock(row.at)}` : 'then'}${Number.isFinite(+row.plantings) ? `, with ${row.plantings} plantings` : ''}. The plan as it is now is kept first, so this can be taken back. The undo list starts again.`, confirmLabel: 'Go back to it' });
         if (!ok) return false;
       }
-      const done = await importBackup(new File([text], `the snapshot “${row.name}”`, { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: `Before going back to “${row.name}”`, entry: 'snapshot' });
+      const done = await importBackup(new File([text], `the version “${row.name}”`, { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: `Before going back to “${row.name}”`, entry: 'snapshot' });
       if (!done) return false;
       const before = state.lastAuto;   // the plan as it was a moment ago, kept by importBackup
       if (options.asked) toast('Taken back: the plan is as it was before.');
@@ -814,15 +821,15 @@
         const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = h('a', { href: url, download: filename });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
         return true;
-      } catch (error) { toast(`That snapshot could not be downloaded: ${(error && error.message) || 'it is out of reach'}`); return false; }
+      } catch (error) { toast(`That version could not be downloaded: ${(error && error.message) || 'it is out of reach'}`); return false; }
     }
 
     // ───────────────────────────── cloud sync ─────────────────────────────
     // js/sync.js does the talking; this is what it may ask of the app.
     let photoMemo = { at: '', key: '' };
     const thumbList = () => { const all = Thumbs.all(); return (all instanceof Map ? Object.fromEntries(all) : all) || {}; };
-    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. */
-    async function extrasKey() {
+    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. Answers at once: js/sync.js asks in the turn a plan is swapped. */
+    function extrasKey() {
       const mine = state.plan.lrfNext || {}, list = thumbList(), n = Object.keys(list).length, photo = (mine.mapImage && (mine.mapImage.sha256 || 'photo')) || 'none', at = `${photo}|${shared.thumbsRev}|${n}`;
       if (photoMemo.at !== at) {
         const text = JSON.stringify(list);
@@ -854,8 +861,21 @@
       emit('plan'); folderSoon();
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
-    /** May another device's changes be taken in now? Not in the middle of a drag, with a window open, or within a moment of a change, a key or a press. */
-    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
+    /**
+     * Is something typed on the page that the plan has not been given yet? Drawing the page again would lose it: a form half
+     * filled in, or a figure that waits for its button. It counts for as long as it is on the screen and says something else than
+     * it did, wherever the cursor has gone, until the plan changes: what is still in its box after that is not lost by drawing.
+     * A pick outside a form is given as it is made. A search, and the line to Scout, hold nothing the plan is owed.
+     */
+    const typed = new Set(), found = new WeakMap(), picked = el => el.matches('select, [type="checkbox"], [type="radio"], [type="range"]');
+    const holds = el => (el.matches('[type="checkbox"], [type="radio"]') ? el.checked : el.value);
+    const halfTyped = () => [...typed].some(el => el.getClientRects().length && holds(el) !== found.get(el));
+    const boxOf = e => (e.target instanceof Element && e.target.matches('input, textarea, select') && !e.target.matches('[type="search"], [aria-label^="Find"], dialog *, #pbar *') ? e.target : null);
+    root.addEventListener('focusin', e => { const el = boxOf(e); if (el && !typed.has(el)) found.set(el, holds(el)); }, true);
+    root.addEventListener('input', e => { const el = boxOf(e); if (el && (el.form || !picked(el))) typed.add(el); }, true);
+    on('plan', () => typed.clear());
+    /** May another device's plan or changes be taken in now? Not in the middle of a drag or of typing, with a window open (but the one for syncing, which shows it), or within a moment of a change, a key or a press. */
+    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]:not(#syncDlg)') && !halfTyped() && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
     /** Pairs of plantings booked on the same ground at the same time, as the overview counts them. */
     function bookedTwice(eng) { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set.size; }
@@ -896,7 +916,7 @@
           attic = split.attic; core = tidy({ ...split.core, lrfNext: note });
         } catch (error) { return { ok: false, why: `The joined plan could not be opened (${(error && error.message) || 'unreadable'}).` }; }
         const before = await snapshot(`Before taking in changes from ${o.from || 'another device'}`, { auto: true, join: true, plan });
-        if (!before) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no database for snapshots), so nothing was taken in.' };
+        if (!before) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no room for earlier versions), so nothing was taken in.' };
         if (state.plan !== plan) continue;
         if (!idle()) return { ok: false, later: true, why: '' };   // a window was opened or a drag begun during the wait: at the next pause
         // The records the planner does not edit travel in the plan's file: where the joined file's differ from the ones kept here, they are kept first.
@@ -918,7 +938,7 @@
             await shared.store.saveBlob('attic', text); core = { ...core, lrfNext: { ...core.lrfNext, attic: 'cloud' } };
           }
         } catch (error) { await putBack(); return { ok: false, stop: true, why: 'The records kept beside the plan could not be saved in this browser, so nothing was taken in.' }; }
-        const lost = { ok: false, stop: true, why: 'The records kept beside the plan could not be put back as they were after a joined plan was not saved. Download a backup now, under Take a copy on the farm’s page.' };
+        const lost = { ok: false, stop: true, why: 'The records kept beside the plan could not be put back as they were after a joined plan was not saved. Download a copy now, under Take a copy on the farm’s page.' };
         if (state.plan !== plan) { if (!(await putBack())) return lost; continue; }
         try { await shared.store.saveNow(core); }
         catch (error) { shared.store.save(state.plan); if (!(await putBack())) return lost; return { ok: false, stop: true, why: `The joined plan could not be saved in this browser (${(error && error.message) || 'the browser refused'}), so nothing was taken in.` }; }
@@ -1038,7 +1058,7 @@
         key: () => contentKey(),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
-        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, entry: 'cloud' }),
+        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
@@ -1055,13 +1075,13 @@
       if (info.state === 'error' && info.detail === shared.store.full) {
         if (fullSaid) return;
         fullSaid = true;
-        toast(info.detail, { label: 'Backup', run: () => exportBackup() });
+        toast(info.detail, { label: 'Download a copy', run: () => exportBackup() });
         return;
       }
       if (info.state !== 'saved' || info.backend !== 'device' || roomSaid || !(info.size > shared.store.room)) return;
       roomSaid = true;
       const millions = Math.round(info.size / 1e5) / 10;
-      toast(`This browser may be close to full: the plan takes ${millions} million characters, and some browsers keep no more than about 2.5 million. Download a backup, then keep the plan in a folder or in the cloud.`, { label: 'Backup', run: () => exportBackup() });
+      toast(`This browser may be close to full: the plan takes ${millions} million characters, and some browsers keep no more than about 2.5 million. Download a copy, then keep the plan in a folder or in the cloud.`, { label: 'Download a copy', run: () => exportBackup() });
     }
     /** The save indicator status reflected by the store itself: never reports "saved" while failing, pending, held or memory-only. */
     function storeStatus() {
@@ -1110,7 +1130,7 @@
         else if (c.status === 'error') { text = 'Cloud sync failed · click'; state2 = 'error'; ask = 'cloud'; title = c.error; }
         else if (c.status === 'sending') { text = 'Sending to the cloud…'; state2 = 'saving'; }
         else if (c.status === 'receiving') { text = 'Opening from the cloud…'; state2 = 'saving'; }
-        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. Its changes are joined with the plan here when you pause.'; }
+        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. What it saved comes in here when you pause.'; }
         else if (c.status === 'waiting' && info.state === 'saved') { text = filed ? `Saved · ${f.name} · cloud waiting` : 'Saved here · cloud waiting'; title = 'The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.'; }
         else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ? `Saved · folder + cloud ${clock(c.savedAt)}` : `Saved · cloud ${clock(c.savedAt)}`; title = `Kept in this browser${filed ? `, written to the folder “${f.name}” at ${clock(f.savedAt)}` : ''}, and sent to the cloud at ${clock(c.savedAt)}.`; }
       }

@@ -266,7 +266,7 @@
         const previous = saved ? await App.varietyRecord(saved.id) : null;
         const kept = await App.keepVarietyRecord(after.id, SL.record(data, o, previous));
         d.close();
-        if (!kept) toast(`${after.name} is saved. This view has nowhere to keep the page text itself, so a backup made here will carry the variety without it.`);
+        if (!kept) toast(`${after.name} is saved. This view has nowhere to keep the page text itself, so a copy made here will carry the variety without it.`);
         ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; ui.closed.delete(after.cropId); ui.sel = { type: 'variety', id: after.id }; schedule();
         if (!T.get(after.id)) App.rebuildThumbs([after.id]);   // fetched and kept when it can be; shown from the supplier's site until then
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
@@ -376,7 +376,7 @@
 
   // ───────────────────────── link reader settings ─────────────────────────
   function openSettings() {
-    const now = ownService(), d = openDialog('A fetch service of your own', 'A web page may not read another website’s pages, so links are read through your own fetch service. Its address and key are kept in this browser only. They are never put in the plan or in a backup.');
+    const now = ownService(), d = openDialog('A fetch service of your own', 'A web page may not read another website’s pages, so links are read through your own fetch service. Its address and key are kept in this browser only. They are never put in the plan or in a copy.');
     const base = inp('base', now.base, { type: 'text', inputMode: 'url', placeholder: 'https://… .workers.dev', spellcheck: false }), key = inp('key', now.key, { type: 'password', spellcheck: false, autocomplete: 'off' });
     const show = h('label.sd-check', h('input', { type: 'checkbox', onchange: e => { key.type = e.target.checked ? 'text' : 'password'; } }), ' Show the key');
     const typed = () => ({ base: base.value.trim(), key: key.value.trim() });

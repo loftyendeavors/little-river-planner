@@ -273,7 +273,7 @@
           : 'Their records name a photo but not where it came from.'));
     add(host, h('section.insp-section.photos', { id: 'photoGaps' }, h('h3', 'Pictures missing'), h('ul.how', lines),
       h('button.btn', { type: 'button', id: 'photoGapsAdd', onclick: () => $('photosFile').click() }, 'Add photos…'),
-      h('p.help', 'A picture file for the farm photo; for varieties, your complete backup (.zip) or the plan folder’s thumbnails.json. Or drop them anywhere on the page. The plan is not replaced.')));
+      h('p.help', 'A picture file for the farm photo; for varieties, your complete copy (.zip) or the plan folder’s thumbnails.json. Or drop them anywhere on the page. The plan is not replaced.')));
   }
   function renderCleanup(host) {
     const eng = App.seenEngine(), todo = cleanupOf(eng);
@@ -392,9 +392,9 @@
       add(host, h('section.welcome',
         h('p.eyebrow', 'No plan in this browser'), h('h2', 'Load your plan'),
         h('p', 'This is a sample layout so the page is not empty. A plan stays in the browser it was made in, so one made on another computer or in another browser is not here until you bring it.'),
-        h('p', 'Load a backup (.zip or .json), and your gardens, beds, plantings, varieties and map photo appear here.'),
+        h('p', 'Load a copy (.zip or .json), and your gardens, beds, plantings, varieties and map photo appear here.'),
         h('div.welcome-actions',
-          h('button.btn.primary', { type: 'button', onclick: () => $('importFile').click() }, 'Load a backup…'),
+          h('button.btn.primary', { type: 'button', onclick: () => $('importFile').click() }, 'Load a copy…'),
           App.folder().supported ? h('button.btn', { type: 'button', id: 'welcomeFolder', onclick: () => App.openMyFolder() }, 'Open my plan folder…') : null),
         h('p.help', 'You can also drop the file anywhere on this page. The file itself is not changed.')));
     }

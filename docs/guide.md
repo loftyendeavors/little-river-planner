@@ -16,13 +16,13 @@ Many pages are being drawn again, one at a time. This guide keeps to what stays 
 - [The Forecast](#the-forecast)
 - [Climate, water and orders](#climate-water-and-orders)
 - [Scout](#scout)
-- [Saving, backup and sync](#saving-backup-and-sync)
+- [Saving, copies and sync](#saving-copies-and-sync)
 - [Photos](#photos)
 
 ## Starting
 
 1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). The first time, it shows a small sample, and a strip across the top says there is no plan in this browser yet.
-2. Bring a plan in with **Get it from the cloud** (if cloud sync is set up), **Load a backup** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**.
+2. Bring a plan in with **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**.
 3. To keep it as an app, press the install button in the browser's address bar. After the first visit it opens with no connection.
 
 If a stored plan can't be opened, the strip says so. Nothing is saved over it, and **Download what is stored** gives it to you as a file.
@@ -48,7 +48,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 - **The farm's name**, at the left, opens the farm's page:
   - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map. **Behind the Map** chooses what you see there.
   - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
-  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
+  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (a file, or the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
 - **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Count seed, the farm's page, Scout and the full planner.
@@ -197,14 +197,14 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 - **Scout's voice** is made by ElevenLabs, through the same Cloudflare account, so the words Scout says aloud are sent there. A reply that names a customer or a price is not.
 - There is a daily limit on questions to the AI.
 
-## Saving, backup and sync
+## Saving, copies and sync
 
 **The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its earlier versions, so keep a copy somewhere else in at least one of these ways. All of them are on the farm's page, behind the farm's name.
 
 | Way | What it does |
 |---|---|
 | **Take a copy**, **Keep the plan in a folder** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
-| **Take a copy**, **Download a backup** | One `.json` file with the plan. **It holds no photos and no earlier versions** |
+| **Take a copy**, **Download a copy** | One `.json` file with the plan. **It holds no photos and no earlier versions** |
 | **Devices and sync** | The plan and its photos in the farm's own storage, for a second computer or a phone |
 
 **Save now**, or Ctrl+S, writes at once.
@@ -215,19 +215,19 @@ The plan in the browser stays the one you work on, with or without a connection.
 
 **When two devices have both changed the plan**, each device follows its own setting under **Devices and sync**:
 
-- **Ask me which plan to keep.** Every device starts this way. Nothing is replaced until you choose.
-- **Keep both, record by record.** The two plans are joined while the page is idle, with a snapshot kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
+- **Ask me.** Every device starts this way. Nothing is replaced until you choose.
+- **Join both.** The two plans are joined while the page is idle, with the plan here kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
 
-On a device set to ask, a newer plan is opened by itself only when the planner starts, and only if nothing has changed on this device since it last synced.
+When only the other device has changed the plan, there is nothing to ask. The newer plan opens by itself, when the planner starts and on a page you left open: as you come back to the page, or within about five minutes. It waits until you pause, it keeps the plan that was here under **Earlier versions**, and it never replaces a change that has not reached the cloud.
 
 The passphrase is typed once on each device and not kept. The browser holds a sign-in instead, which ends if the passphrase is changed. Five wrong tries lock the service for a quarter of an hour, and longer each time after.
 
 ### Earlier versions
 
-**Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
+**Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan first, so it can be undone.
 
-These snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
+These versions stay in this browser. They are not in a downloaded copy or the plan folder, and clearing the browser's site data removes them. One you name while sync is on is also kept in the cloud; one taken before that is not.
 
 ## Photos
 
-The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Photos**, on the farm's page, adds pictures without replacing the plan, and never writes over a variety photo you already have.
+The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded copy doesn't, so a farm that relies on downloads should keep its photos somewhere too. The planner can load an older `.zip` copy, which has photos in it, but doesn't make one. **Photos**, on the farm's page, adds pictures without replacing the plan, and never writes over a variety photo you already have.

@@ -10,8 +10,8 @@ The rules under test:
   - the plan open in a browser is the one worked on, connection or none; a change is sent a moment after it is made;
   - a write never lands on a plan the sender has not seen: when both have changed, nothing is sent and nothing is replaced,
     the page says so in every view, and the choice is his (on a device left on "Ask me which plan to keep", as every device starts; joining is tests/join_check.py);
-  - a newer plan is opened by itself only at start-up and only over a plan that has not been changed; while the page is in
-    use it is offered;
+  - a newer plan is opened by itself, at start-up and on a page left open, only over a plan that has not been changed, and
+    never in the middle of something; one that cannot be opened by itself is offered;
   - whatever replaces a whole plan (the cloud's plan, a snapshot, a backup file), the plan that was open is kept as a
     snapshot first, and can be gone back to from the page;
   - the passphrase is typed once and is not kept in the browser;
@@ -227,11 +227,11 @@ with sync_playwright() as pw:
         check('the plan that was sent is kept in the browser\'s database to compare with later, under the cloud\'s stamp for it', k1['there'] and k1['etag'] == held['plan']['etag'] and k1['etag'] == k1['base'] and k1['via'] == k1['etag'] and k1['says'] is True and k1['n'] == n0 and k1['length'] == k1['bytes'] and k1['length'] == held['plan']['meta']['bytes'], k1)
         check('it is a plan the merge can read: every list of records in it has ids, and joined with itself it comes back as it is', k1['odd'] == 0 and k1['self'] is True, k1)
         check('the photos went with it', held['files']['map'] and held['files']['map']['size'] == os.path.getsize(PHOTO) and held['files']['thumbs'] and held['files']['thumbs']['size'] > 100000, [held['files'], os.path.getsize(PHOTO)])   # the farm photo is sent as it is: the cloud's copy is as large as the file given above, whatever photo the farm has
-        dlg = A.evaluate("({ host: document.getElementById('syncHost').innerText, cloud: document.getElementById('syncCloud').innerText.replace(/\\s+/g, ' '), here: document.getElementById('syncHere').innerText.replace(/\\s+/g, ' '), state: document.getElementById('syncState').dataset.state, say: document.getElementById('syncSay').textContent, label: document.getElementById('syncLabel').value })")
-        check('the window then says what each side holds', dlg['host'] == SYNC.replace('http://', '') and 'Work laptop' in dlg['cloud'] and str(n0) in dlg['cloud'] and str(n0) in dlg['here'] and 'In step' in dlg['here'] and dlg['state'] == 'in-step' and 'in step' in dlg['say'] and dlg['label'] == 'Work laptop', dlg)
+        dlg = A.evaluate("({ host: document.getElementById('syncHost').innerText, cloud: document.getElementById('syncCloud').parentElement.innerText.replace(/\\s+/g, ' '), here: document.getElementById('syncHere').innerText.replace(/\\s+/g, ' '), says: document.getElementById('syncState').textContent, state: document.getElementById('syncState').dataset.state, say: document.getElementById('syncSay').textContent, label: document.getElementById('syncLabel').value })")
+        check('the window then says what each side holds', dlg['host'] == SYNC.replace('http://', '') and 'Work laptop' in dlg['cloud'] and str(n0) in dlg['cloud'] and str(n0) in dlg['here'] and 'In step' in dlg['says'] and dlg['state'] == 'in-step' and 'in step' in dlg['say'] and dlg['label'] == 'Work laptop', dlg)
         check('and fits', A.evaluate(FIT) == [], A.evaluate(FIT))
         A.screenshot(path=os.path.join(shots, 'sync-connected.png'))
-        A.click('#syncDone')
+        A.click('#syncClose')
         appears(A, "!document.querySelector('#syncDlg')")
         settle(A)
         ind = A.evaluate("({ text: document.getElementById('saveState').textContent, state: document.getElementById('saveState').dataset.state, title: document.getElementById('saveState').title })")
@@ -281,30 +281,91 @@ with sync_playwright() as pw:
         settled(B)
         check('opening it there sends nothing back', state()['plan']['etag'] == e2 and B.evaluate("LRFApp.syncInfo().status") == 'in-step', [e2, state()['plan']['etag']])
         check('the window fits at 1280 too', B.evaluate(FIT) == [], B.evaluate(FIT))
-        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncDone').click()")
+        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncClose').click()")
         B.reload(); ready(B); bs = settled(B, 'in-step')
         appears(B, "LRFApp.state.mapImageUrl.startsWith('blob:')")
         check('after a reload it is still there, still in step, and nothing is sent', B.evaluate("LRFApp.state.plan.plantings.length") == n0 and state()['plan']['etag'] == e2 and B.evaluate("LRFApp.state.mapImageUrl.slice(0, 5)") == 'blob:', bs['status'])
 
-        # ── 5. a newer plan is offered, not swapped in ──
-        change(A, 2); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e2, timeout=30000)
-        e3 = state()['plan']['etag']
+        # ── 5. a newer plan opens by itself on a page left open ──
+        change(A); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e2, timeout=30000)
+        note_of = "(id) => LRFApp.state.plan.plantings.find(p => p.id === id).note || ''"
+        kept_joins = "LRFSnaps.list().then(l => l.filter(s => s.auto && s.join).map(s => ({ n: s.plantings, name: s.name })))"
+        B.evaluate("LRFSync.timing.idle = 300; 0")
+        # on the Map, the seed used typed on a planting's card, waiting for its button: nothing is drawn over it, however long the pause
+        B.evaluate("""() => { const A = LRFApp, e = A.state.engine; A.setView('map'); A.select({ type: 'planting', id: A.state.plan.plantings.find(q => { const r = e.calc(q), s = A.sowingOf(q);
+          return r && !e.isPool(r.b) && !q.failed && s && !s.done && !s.sown && !s.failed && (s.unit === 'seeds' || s.unit === 'g'); }).id }); }""")
+        B.get_by_role('button', name='All details', exact=True).click()
+        B.click('#mapPage [data-hook="gc-worth"]')
+        B.fill('[data-hook="card-sow-quantity"]', '7'); B.keyboard.press('Tab')
+        B.wait_for_timeout(1700)   # proves the figure itself holds the page: past the 1500 ms touch pause
+        look = "['joining', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy"
+        B.evaluate("LRFApp.sync().run('focus')"); appears(B, look, 20000)
+        B.wait_for_timeout(900)   # past three idle retries
+        figure = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, used: (document.querySelector('[data-hook=\"card-sow-quantity\"]') || {}).value })")
+        check('with a figure typed on a card on the Map and not yet recorded, the newer plan waits', figure == {'status': 'joining', 'n': n0, 'used': '7'}, figure)
+        B.evaluate("LRFSync.timing.idle = 1e8"); B.wait_for_timeout(400)   # no retry between the two pages: the next look is asked for below
+        # a variety's Details half filled in, the cursor already in another box: the same
+        B.evaluate("() => { LRFApp.setView('seeds'); LRFSeeds.select({ type: 'variety', id: LRFApp.state.plan.varieties.find(v => v.active !== false && !v.deleted).id }); }"); settle(B)
+        if not B.evaluate("!!document.querySelector('[data-hook=\"seed-card-edit\"]')"):
+            B.click('[data-hook="seed-card-details-open"]')
+        B.click('[data-hook="seed-card-edit"]')
+        B.fill('[data-hook="seed-card-form"] [name="dtmMin"]', '58')
+        B.select_option('[data-hook="seed-card-form"] [name="basis"]', 'transplant'); B.focus('[data-hook="seed-card-form"] [name="notes"]')
+        B.wait_for_timeout(1700)   # proves the form itself holds the page: past the 1500 ms touch pause
+        B.evaluate("LRFSync.timing.idle = 300; LRFApp.sync().run('focus')"); appears(B, look, 20000)
+        B.wait_for_timeout(900)   # past three idle retries
+        held = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, days: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"dtmMin\"]') || {}).value, basis: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"basis\"]') || {}).value, strip: document.getElementById('syncStrip').hidden })")
+        check('with a form half filled in, the newer plan waits, and the page asks nothing', held['status'] == 'joining' and held['n'] == n0 and held['days'] == '58' and held['basis'] == 'transplant' and held['strip'], held)
+        B.click('[data-hook="seed-card-form"] .btn:not(.primary)')
+        # the cursor left in a filled box that says nothing new does not hold it
+        B.evaluate("LRFApp.setView('farm')"); B.click('#farmName')
+        settled(B, 'in-step')
+        appears(B, "/newer plan was opened from the cloud/.test(document.getElementById('toast').textContent)")
+        came = B.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').textContent, strip: document.getElementById('syncStrip').hidden, view: LRFApp.state.view, box: document.activeElement.id, asked: document.querySelectorAll('dialog[open]').length })")
+        check('left alone, the page opens the newer plan by itself, with no press and no question, says so, and stays on its view', came['n'] == n0 - 1 and A.evaluate(PLANTS) == B.evaluate(PLANTS) and 'Work laptop' in came['toast'] and 'Earlier versions' in came['toast'] and came['strip'] and came['view'] == 'farm' and came['box'] == 'farmName' and came['asked'] == 0, came)
+        kj = B.evaluate(kept_joins)
+        check('the plan that was there is kept, beside the 20 automatic snapshots rather than among them', any(s['n'] == n0 and 'Before opening the plan from the cloud' in s['name'] for s in kj), kj)
+
+        # a change made here in the very moment before the swap, while the plan here is being kept: it is not replaced
+        pid = A.evaluate("LRFApp.state.plan.plantings[0].id")
+        A.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'from the laptop' }, 'A note')", pid); settled(A, 'in-step')
+        A.wait_for_function("LRFApp.contentKey() === JSON.parse(localStorage.getItem('lrf-next:sync')).key && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy", timeout=30000)
+        laptop = state()['plan']['etag']
+        B.evaluate("""(id) => { const add = LRFSnaps.add; LRFSnaps.add = async (...a) => { LRFSnaps.add = add; const r = await add(...a); LRFApp.updatePlanting(id, { note: 'typed just before' }, 'A note'); window.changedIn = true; return r; }; }""", pid)
+        B.evaluate("LRFApp.setView('seeds')"); B.click('#sdSearch'); B.keyboard.type('a')   # the cursor stays in the search
+        B.wait_for_timeout(1700)   # past the 1500 ms touch pause
+        B.evaluate("LRFApp.sync().run('poll')")
+        check('a search left with the cursor in it does not hold the newer plan back', appears(B, "window.changedIn === true", 20000) and B.evaluate("document.activeElement.id") == 'sdSearch')
+        appears(B, "['conflict', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy", 20000); settle(B)
+        late = B.evaluate("(id) => ({ note: (LRFApp.state.plan.plantings.find(p => p.id === id) || {}).note, n: LRFApp.state.plan.plantings.length, strip: (document.getElementById('syncStripText') || { innerText: '' }).innerText })", pid)
+        check('a change made as the newer plan was about to open is still here, nothing is sent, and the page asks which plan to keep', late['note'] == 'typed just before' and 'different plans' in late['strip'] and state()['plan']['etag'] == laptop and A.evaluate(note_of, pid) == 'from the laptop', late)
+        B.click('#stripOpen'); answer(B, True); settled(B, 'in-step')
+        check('and the choice of the cloud’s plan is made there', B.evaluate(note_of, pid) == 'from the laptop', B.evaluate(note_of, pid))
+        e2 = state()['plan']['etag']
+
+        # one that cannot be opened by itself, since the plan here cannot be kept first: it is offered
         B.evaluate("LRFApp.setView('timeline')")
-        B.evaluate("LRFApp.sync().run('focus')"); bn = settled(B, 'newer')
-        offer = B.evaluate("({ n: LRFApp.state.plan.plantings.length, strip: !document.getElementById('syncStrip').hidden, text: (document.getElementById('syncStripText') || { innerText: '' }).innerText.replace(/\\s+/g, ' '), buttons: [...document.querySelectorAll('#syncStrip button')].map(b => b.textContent), save: document.getElementById('saveState').textContent, ask: document.getElementById('saveState').dataset.ask, view: document.body.dataset.view })")
-        check('while the page is in use, a newer plan is offered across the page and the plan here stays', bn['status'] == 'newer' and offer['n'] == n0 and offer['strip'] and 'newer plan is in the cloud' in offer['text'] and 'Work laptop' in offer['text'] and str(n0 - 2) in offer['text'] and offer['buttons'] == ['Open it', 'Not now'] and offer['view'] == 'timeline', offer)
-        check('the indicator says so and a click on it opens Cloud sync', offer['save'] == 'Newer plan in the cloud · click' and offer['ask'] == 'cloud', offer['save'])
+        change(A); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e2, timeout=30000)
+        e3 = state()['plan']['etag']
+        B.evaluate("window.addSnap = LRFSnaps.add; LRFSnaps.add = async () => { throw new Error('no room'); }; 0")
+        B.wait_for_timeout(1700)   # past the 1500 ms touch pause after the press above
+        B.evaluate("void LRFApp.sync().run('focus')")
+        appears(B, "LRFApp.syncInfo().status === 'newer' || !!document.querySelector('dialog[open]')", 40000); bn = B.evaluate("LRFApp.syncInfo()")
+        offer = B.evaluate("({ n: LRFApp.state.plan.plantings.length, strip: !document.getElementById('syncStrip').hidden, text: (document.getElementById('syncStripText') || { innerText: '' }).innerText.replace(/\\s+/g, ' '), buttons: [...document.querySelectorAll('#syncStrip button')].map(b => b.textContent), save: document.getElementById('saveState').textContent, ask: document.getElementById('saveState').dataset.ask, view: LRFApp.state.view, asked: document.querySelectorAll('dialog[open]').length })")
+        check('a newer plan that cannot be opened by itself, since the plan here cannot be kept first, is offered across the page; the plan here stays and no question is put up', bn['status'] == 'newer' and offer['asked'] == 0 and offer['n'] == n0 - 1 and offer['strip'] and 'newer plan is in the cloud' in offer['text'] and 'Work laptop' in offer['text'] and str(n0 - 2) in offer['text'] and offer['buttons'] == ['Open it', 'Not now'] and offer['view'] == 'timeline', offer)
+        check('the indicator says so and a click on it opens Devices and sync', offer['save'] == 'Newer plan in the cloud · click' and offer['ask'] == 'cloud', offer['save'])
         check('strip and indicator fit at 1280', B.evaluate(FIT) == [], B.evaluate(FIT))
         B.screenshot(path=os.path.join(shots, 'newer-strip.png'))
         B.evaluate("document.getElementById('stripLater') && document.getElementById('stripLater').click()")
         appears(B, "document.getElementById('syncStrip').hidden")
         settle(B)
-        check('"Not now" puts the strip away; the indicator still says it', B.evaluate("document.getElementById('syncStrip').hidden") and save_text(B) == 'Newer plan in the cloud · click' and B.evaluate("LRFApp.state.plan.plantings.length") == n0)
+        check('"Not now" puts the strip away; the indicator still says it', B.evaluate("document.getElementById('syncStrip').hidden") and save_text(B) == 'Newer plan in the cloud · click' and B.evaluate("LRFApp.state.plan.plantings.length") == n0 - 1)
         B.click('#saveState')
         appears(B, "!!document.querySelector('#syncDlg[open]')")
         settle(B)
         win = B.evaluate("({ open: !!document.querySelector('#syncDlg[open]'), note: (document.getElementById('syncNote2') || {}).innerText, btn: (document.getElementById('syncOpen') || {}).textContent, state: document.getElementById('syncState').textContent })")
         check('the window explains it and has the one button', win['open'] and 'newer plan' in (win['note'] or '') and win['btn'] == 'Open it' and 'Older than' in win['state'], win)
+        B.evaluate("LRFSnaps.add = window.addSnap; 0")
         B.click('#syncOpen')
         bo = settled(B, 'in-step')
         plan_store.wait_for(B, "(t, n) => !!t && JSON.parse(t).plantings.length === n && document.getElementById('saveState').textContent.startsWith('Saved · cloud')", n0 - 2, timeout=8.0)
@@ -313,8 +374,8 @@ with sync_playwright() as pw:
         after['stored'] = stored_len(B)
         check('"Open it" brings the newer plan over, with no further question since nothing here had changed', after['n'] == n0 - 2 and after['stored'] == n0 - 2 and after['strip'] and after['save'].startswith('Saved · cloud') and A.evaluate(PLANTS) == B.evaluate(PLANTS), after)
         bsn = snaps(B)
-        check('the plan that was there is kept as a snapshot', any(s['auto'] and s['here'] and s['n'] == n0 and 'Before opening the plan from the cloud' in s['name'] for s in bsn), bsn)
-        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncDone').click()")
+        check('the plan that was there is kept as a snapshot', any(s['auto'] and s['here'] and s['n'] == n0 - 1 and 'Before opening the plan from the cloud' in s['name'] for s in bsn), bsn)
+        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncClose').click()")
 
         # ── 6. both changed: nothing is sent, nothing is replaced ──
         change(A); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e3, timeout=30000)
@@ -349,24 +410,22 @@ with sync_playwright() as pw:
         B.click('#saveState')
         appears(B, "!!document.querySelector('#syncDlg[open]')")
         settle(B)
-        cw = B.evaluate("({ note: document.getElementById('syncNote2').innerText, buttons: [...document.querySelectorAll('.bk-choice button')].map(b => b.textContent), now: document.getElementById('syncNow').disabled, fit: %s })" % FIT)
-        check('the window offers the same two choices, and "Sync now" is off until one is taken', 'Nothing is sent or replaced until you choose one' in cw['note'] and 'never merged' not in cw['note'] and cw['buttons'] == ['Open the cloud’s plan', 'Keep this plan, and save it over the cloud’s'] and cw['now'] and cw['fit'] == [], cw)
+        cw = B.evaluate("({ note: document.getElementById('syncNote2').innerText, buttons: [...document.querySelectorAll('.np-sync-keys button')].map(b => b.textContent), now: document.getElementById('syncNow').disabled, fit: %s })" % FIT)
+        check('the window offers the same two choices, and "Sync now" is off until one is taken', 'Nothing is sent or replaced until you choose one' in cw['note'] and 'never merged' not in cw['note'] and cw['buttons'] == ['Open the cloud’s plan', 'Keep this device’s plan'] and cw['now'] and cw['fit'] == [], cw)
         B.screenshot(path=os.path.join(shots, 'conflict-window.png'))
         B.click('#syncKeep'); asked = answer(B, False)
-        check('"Keep this plan" asks first, in figures; Cancel changes nothing', asked and str(n0 - 6) in asked and str(n0 - 3) in asked and 'keeps the replaced plan as a snapshot' in asked and state()['plan']['etag'] == e4 and B.evaluate("LRFApp.syncInfo().status") == 'conflict', asked)
+        check('"Keep this plan" asks first, in figures; Cancel changes nothing', asked and str(n0 - 6) in asked and str(n0 - 3) in asked and 'keeps the replaced plan as an earlier version' in asked and state()['plan']['etag'] == e4 and B.evaluate("LRFApp.syncInfo().status") == 'conflict', asked)
         B.click('#syncKeep'); answer(B, True); settled(B, 'in-step')
         s6 = state(); kept = [k for k in dev()['keys'] if k.startswith('snap/auto-')]
         check('confirmed, the cloud holds this plan', s6['plan']['etag'] != e4 and s6['plan']['meta']['plantings'] == n0 - 6 and s6['plan']['meta']['label'] == 'Second computer', s6['plan'])
         check('and the cloud has kept the plan it replaced', len(kept) == 1, dev()['keys'])
-        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncDone').click()")
+        B.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncClose').click()")
         e5 = s6['plan']['etag']
-        # A, unchanged since its last send, is offered that plan; then changes before answering
-        A.evaluate("LRFApp.sync().run('focus')"); settled(A, 'newer')
-        check('the other computer, unchanged since, is offered it', A.evaluate("!document.getElementById('syncStrip').hidden && LRFApp.state.plan.plantings.length") == n0 - 3)
-        check('the strip fits at 1480', A.evaluate(FIT) == [], A.evaluate(FIT))
+        # A, not told of that plan yet, is changed: it becomes a choice there too
         change(A)
         ac = settled(A, 'conflict')
-        check('changed before answering, it becomes a choice between two plans, and nothing is sent', ac['status'] == 'conflict' and state()['plan']['etag'] == e5 and 'different plans' in A.evaluate("document.getElementById('syncStripText').innerText"), ac['status'])
+        check('changed before it had looked, the other computer is given the choice between two plans, and nothing is sent', ac['status'] == 'conflict' and state()['plan']['etag'] == e5 and 'different plans' in A.evaluate("document.getElementById('syncStripText').innerText"), ac['status'])
+        check('the strip fits at 1480', A.evaluate(FIT) == [], A.evaluate(FIT))
         A.click('#stripOpen'); asked = answer(A, False)
         check('"Open the cloud’s plan" over changed work asks first, and says the plan here is kept as a snapshot', asked and 'The plan here is kept first' in asked and str(n0 - 4) in asked and A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 4, asked)
         A.click('#stripOpen')
@@ -428,14 +487,14 @@ with sync_playwright() as pw:
         check('when the connection is back the change is sent, with no question', state()['plan']['meta']['plantings'] == n0 - 9 and state()['plan']['etag'] != e7)
 
         # ── 9. snapshots ──
-        A.click('#dataBtn'); A.click('#snapBtn'); appears(A, "document.querySelectorAll('#snapList .snap-row').length > 0")
-        lst = A.evaluate("({ rows: [...document.querySelectorAll('#snapList .snap-row')].map(r => [r.querySelector('.snap-name').textContent, r.dataset.auto, r.dataset.where]), rules: document.getElementById('snapRules').textContent, fit: %s })" % FIT)
-        check('Snapshots lists what has been kept so far: this browser’s automatic ones, and what the cloud keeps', any(r[1] == '1' and r[2] == 'this browser' for r in lst['rows']) and any(r[2] == 'cloud' and 'before it was replaced' in r[0] for r in lst['rows']) and 'copied to the cloud' in lst['rules'] and lst['fit'] == [], lst)
-        check('the first change of the day kept the plan as it stood before it, once, however often the page was opened since', len([r for r in lst['rows'] if r[0].startswith('Start of ') and r[1] == '1' and r[2] == 'this browser']) == 1, lst['rows'])
+        A.click('#dataBtn'); A.click('#snapBtn'); appears(A, "document.querySelectorAll('#snapList .np-version').length > 0")
+        lst = A.evaluate("({ rows: [...document.querySelectorAll('#snapList .np-version')].map(r => [r.querySelector('b').textContent, r.dataset.auto, r.dataset.where]), rules: document.getElementById('snapRules').textContent, fit: %s })" % FIT)
+        check('Earlier versions lists what has been kept so far: this browser’s automatic ones, and what the cloud keeps', any(r[1] == '1' and r[2] == 'this device' for r in lst['rows']) and any(r[2] == 'the cloud' and 'before it was replaced' in r[0] for r in lst['rows']) and 'stays until you delete it' in lst['rules'] and lst['fit'] == [], lst)
+        check('the first change of the day kept the plan as it stood before it, once, however often the page was opened since', len([r for r in lst['rows'] if r[0].startswith('Start of ') and r[1] == '1' and r[2] == 'this device']) == 1, lst['rows'])
         A.fill('#snapName', 'Before releasing pins'); A.click('#snapTake')
-        appears(A, "[...document.querySelectorAll('#snapList .snap-row')].some(r => r.querySelector('.snap-name').textContent === 'Before releasing pins' && r.dataset.where === 'this browser + cloud')", 15000)
-        row = A.evaluate("(() => { const r = [...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins'); return r && { where: r.dataset.where, auto: r.dataset.auto, text: r.innerText.replace(/\\s+/g, ' '), first: r === document.querySelector('#snapList .snap-row'), say: document.getElementById('snapSay').textContent, name: document.getElementById('snapName').value }; })()")
-        check('a named snapshot is taken with one click, listed first, and copied to the cloud', row and row['where'] == 'this browser + cloud' and row['auto'] == '' and str(n0 - 9) in row['text'] and row['first'] and 'Kept' in row['say'] and row['name'] == '', row)
+        appears(A, "[...document.querySelectorAll('#snapList .np-version')].some(r => r.querySelector('b').textContent === 'Before releasing pins' && r.dataset.where === 'this device and the cloud')", 15000)
+        row = A.evaluate("(() => { const r = [...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins'); return r && { where: r.dataset.where, auto: r.dataset.auto, text: r.innerText.replace(/\\s+/g, ' '), first: r === document.querySelector('#snapList .np-version'), say: document.getElementById('snapSay').textContent, name: document.getElementById('snapName').value }; })()")
+        check('a named snapshot is taken with one click, listed first, and copied to the cloud', row and row['where'] == 'this device and the cloud' and row['auto'] == '' and str(n0 - 9) in row['text'] and row['first'] and 'Kept' in row['say'] and row['name'] == '', row)
         check('the list fits at 1480', A.evaluate(FIT) == [], A.evaluate(FIT))
         A.screenshot(path=os.path.join(shots, 'snapshots.png'))
         A.keyboard.press('Escape')
@@ -445,11 +504,11 @@ with sync_playwright() as pw:
         change(A, 4)
         settle(A)
         before_restore = A.evaluate(PLANTS)
-        A.evaluate("LRFBackupUI.openSnaps()"); appears(A, "[...document.querySelectorAll('#snapList .snap-name')].some(n => n.textContent === 'Before releasing pins')")
-        A.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
+        A.evaluate("LRFBackupUI.openSnaps()"); appears(A, "[...document.querySelectorAll('#snapList .np-version b')].some(n => n.textContent === 'Before releasing pins')")
+        A.evaluate("[...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
         asked = answer(A, False)
-        check('going back asks first and says what will happen; Cancel changes nothing', asked and 'Go back to “Before releasing pins”?' in asked and str(n0 - 9) in asked and 'kept as a snapshot first' in asked and A.evaluate(PLANTS) == before_restore, asked)
-        A.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
+        check('going back asks first and says what will happen; Cancel changes nothing', asked and 'Go back to “Before releasing pins”?' in asked and str(n0 - 9) in asked and 'is kept first' in asked and A.evaluate(PLANTS) == before_restore, asked)
+        A.evaluate("[...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
         answer(A, True); appears(A, "/as it was at/.test(document.getElementById('toast').textContent)", 20000)
         back = A.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').innerText, dlg: !!document.querySelector('#snapDlg'), map: LRFApp.state.mapImageUrl.slice(0, 5), thumbs: LRFThumbs.count(), undo: LRFApp.state.undo.length })")
         back['stored'] = stored_len(A)
@@ -459,30 +518,28 @@ with sync_playwright() as pw:
         sent = appears(A, "LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 13), 60000)
         check('and what is open is what the cloud holds', sent and state()['plan']['meta']['plantings'] == n0 - 13, state()['plan']['meta'])
         # the other computer sees the named snapshot, and can go back to it
-        B.evaluate("LRFApp.sync().run('focus')"); settled(B); B.evaluate("document.getElementById('stripOpen') && document.getElementById('stripOpen').click()"); settled(B, 'in-step')
-        B.evaluate("LRFBackupUI.openSnaps()"); appears(B, "[...document.querySelectorAll('#snapList .snap-name')].some(n => n.textContent === 'Before releasing pins')", 15000)
-        brow = B.evaluate("(() => { const r = [...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins'); return r && { where: r.dataset.where, text: r.innerText.replace(/\\s+/g, ' '), fit: %s }; })()" % FIT)
-        check('a named snapshot taken on one computer is listed on the other', brow and brow['where'] == 'cloud' and 'from Work laptop' in brow['text'] and brow['fit'] == [], brow)
+        B.evaluate("LRFApp.sync().run('focus')"); settled(B, 'in-step')
+        B.evaluate("LRFBackupUI.openSnaps()"); appears(B, "[...document.querySelectorAll('#snapList .np-version b')].some(n => n.textContent === 'Before releasing pins')", 15000)
+        brow = B.evaluate("(() => { const r = [...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins'); if (r) r.open = true; return r && { where: r.dataset.where, text: r.innerText.replace(/\\s+/g, ' '), fit: %s }; })()" % FIT)
+        check('a named snapshot taken on one computer is listed on the other', brow and brow['where'] == 'the cloud' and 'from Work laptop' in brow['text'] and brow['fit'] == [], brow)
         B.screenshot(path=os.path.join(shots, 'snapshots-1280.png'))
-        B.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
+        B.evaluate("[...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins').querySelector('[data-act=restore]').click()")
         answer(B, True); appears(B, "LRFApp.state.plan.plantings.length === %d" % (n0 - 9), 20000)
         check('and can be gone back to from there', B.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9)
         B.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 9), timeout=40000)
         A.evaluate("LRFApp.sync().run('focus')")
-        settled(A, 'newer')
-        A.click('#stripOpen')
         settled(A, 'in-step')
         appears(A, "LRFApp.state.plan.plantings.length === %d" % (n0 - 9))
         settle(A)
-        check('which the first computer is then offered in its turn', A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9 and A.evaluate(PLANTS) == B.evaluate(PLANTS))
+        check('which the first computer then opens in its turn', A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9 and A.evaluate(PLANTS) == B.evaluate(PLANTS))
         with A.expect_download() as dl:
-            A.evaluate("LRFBackupUI.openSnaps()"); appears(A, "[...document.querySelectorAll('#snapList .snap-name')].some(n => n.textContent === 'Before releasing pins')")
-            A.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=download]').click()")
+            A.evaluate("LRFBackupUI.openSnaps()"); appears(A, "[...document.querySelectorAll('#snapList .np-version b')].some(n => n.textContent === 'Before releasing pins')")
+            A.evaluate("[...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins').querySelector('[data-act=download]').click()")
         path = dl.value.path(); text = open(path, encoding='utf-8').read(); filed = json.loads(text)
         check('a snapshot downloads as an ordinary plan file', dl.value.suggested_filename.endswith('Before-releasing-pins.json') and len(filed['plantings']) == n0 - 9 and 'lrfNextKeep' in filed, dl.value.suggested_filename)
-        A.evaluate("[...document.querySelectorAll('#snapList .snap-row')].find(r => r.querySelector('.snap-name').textContent === 'Before releasing pins').querySelector('[data-act=delete]').click()")
+        A.evaluate("[...document.querySelectorAll('#snapList .np-version')].find(r => r.querySelector('b').textContent === 'Before releasing pins').querySelector('[data-act=delete]').click()")
         asked = answer(A, True)
-        appears(A, "![...document.querySelectorAll('#snapList .snap-row')].some(r => r.querySelector('.snap-name').textContent === 'Before releasing pins' && r.dataset.where === 'this browser + cloud')", 15000)
+        appears(A, "![...document.querySelectorAll('#snapList .np-version')].some(r => r.querySelector('b').textContent === 'Before releasing pins' && r.dataset.where === 'this device and the cloud')", 15000)
         settle(A)
         check('deleting one asks first and removes it here and in the cloud; the plan is not touched', asked and 'Delete “Before releasing pins”?' in asked and not any(s['name'] == 'Before releasing pins' for s in snaps(A)) and not any('s-' in k and k.startswith('snap/s-') for k in dev()['keys']) and A.evaluate("LRFApp.state.plan.plantings.length") == n0 - 9, [asked, dev()['keys']])
         A.click('#snapClose')
@@ -499,7 +556,7 @@ with sync_playwright() as pw:
         A.wait_for_function("async () => (await LRFApp.snapshots()).rows.some(r => /^Plan of record /.test(r.name) && r.plantings === %d && r.cloud)" % (n0 - 9), timeout=20000)
         A.evaluate("LRFApp.undo()")
         A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d && LRFApp.contentKey() === (JSON.parse(localStorage.getItem('lrf-next:sync') || '{}').key)" % (n0 - 9), timeout=40000)
-        B.evaluate("LRFApp.sync().run('focus')"); settled(B); B.evaluate("document.getElementById('stripOpen') && document.getElementById('stripOpen').click()"); settled(B, 'in-step')
+        B.evaluate("LRFApp.sync().run('focus')"); settled(B, 'in-step')
         rB = B.evaluate("""(() => {
           const eng = LRFApp.state.engine, today = LRFApp.today();
           const p = LRFApp.state.plan.plantings.find(x => !x.established && x.date && x.date < '2027-06-01' && LRFSeedLib.sowing(eng, x));
@@ -525,7 +582,7 @@ with sync_playwright() as pw:
         # put B and A back in step at n0 - 9 for the rest of the check
         B.evaluate("LRFApp.undo(); LRFApp.undo()")
         B.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 9), timeout=40000)
-        A.evaluate("LRFApp.sync().run('focus')"); settled(A); A.evaluate("document.getElementById('stripOpen') && document.getElementById('stripOpen').click()"); settled(A, 'in-step')
+        A.evaluate("LRFApp.sync().run('focus')"); settled(A, 'in-step')
         # a backup file loaded over the plan
         change(A, 2); A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 11), timeout=40000)
         autos_before = len([k for k in dev()['keys'] if k.startswith('snap/auto-')])
@@ -536,7 +593,7 @@ with sync_playwright() as pw:
         check('loading a backup file over the plan keeps the plan that was open as a snapshot first', any(s['auto'] and s['n'] == n0 - 11 and s['name'].startswith('Before loading ') for s in snaps(A)), snaps(A))
         A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && LRFApp.syncInfo().cloud.meta.plantings === %d" % (n0 - 9), timeout=40000)
         check('and the cloud keeps the plan it held before the loaded one was sent', len([k for k in dev()['keys'] if k.startswith('snap/auto-')]) == autos_before + 1, dev()['keys'])
-        many = A.evaluate("(async () => { for (let i = 0; i < 24; i++) { LRFApp.removePlantings([LRFApp.state.plan.plantings[0].id]); await LRFApp.snapshot('auto ' + i, { auto: true }); } const s = (await LRFApp.snapshots()).rows.filter(r => r.here); LRFApp.state.undo.length && 0; return { autos: s.filter(r => r.auto).length, named: s.filter(r => !r.auto).length }; })()")
+        many = A.evaluate("(async () => { for (let i = 0; i < 24; i++) { LRFApp.removePlantings([LRFApp.state.plan.plantings[0].id]); await LRFApp.snapshot('auto ' + i, { auto: true }); } const s = (await LRFSnaps.list()).filter(r => !r.join); return { autos: s.filter(r => r.auto).length, named: s.filter(r => !r.auto).length }; })()")
         check('the newest 20 automatic snapshots are kept', many['autos'] == 20, many)
         for _ in range(24):
             A.evaluate("LRFApp.undo()")
@@ -556,11 +613,11 @@ with sync_playwright() as pw:
         A.click('#saveState')
         appears(A, "!!document.querySelector('#syncDlg[open]')")
         settle(A)
-        again = A.evaluate("({ url: document.getElementById('syncUrl').value, btn: document.getElementById('syncConnect').textContent, lead: document.querySelector('#syncDlg .dlg-lead').textContent, label: document.getElementById('syncLabel').value, fit: %s })" % FIT)
-        check('a click opens the window with the address already there, asking for the passphrase only', again['url'] == SYNC and again['btn'] == 'Sign in' and 'passphrase again' in again['lead'] and again['label'] == 'Work laptop' and again['fit'] == [], again)
+        again = A.evaluate("({ url: document.getElementById('syncUrl').value, btn: document.getElementById('syncConnect').textContent, lead: document.querySelector('#syncDlg p').textContent, label: document.getElementById('syncLabel').value, fit: %s })" % FIT)
+        check('a click opens the window with the address already there, asking for the passphrase only', again['url'] == SYNC and again['btn'] == 'Sign in' and 'passphrase once more' in again['lead'] and again['label'] == 'Work laptop' and again['fit'] == [], again)
         A.fill('#syncKey', 'another phrase entirely'); A.click('#syncConnect'); settled(A, 'in-step')
         check('signed in again, the waiting change is sent with no question', state()['plan']['meta']['plantings'] == sg['n'] and state()['plan']['meta']['label'] == 'Work laptop', state()['plan']['meta'])
-        A.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncDone').click()")
+        A.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncClose').click()")
 
         # ── 11. too many wrong passphrases ──
         C = device(1280, sample=True)
@@ -619,7 +676,7 @@ with sync_playwright() as pw:
         settle(A)
         A.evaluate("void LRFBackupUI.openCloud()"); asked = answer(A, True); settled(A, 'in-step', 60000)
         check('the cloud’s plan can be asked for from there; it asks before replacing what is stored', asked and 'could not be opened' in asked and not A.evaluate("!!LRFApp.state.unreadable") and A.evaluate("LRFApp.state.plan.plantings.length") == state()['plan']['meta']['plantings'] and A.evaluate("document.getElementById('firstRun').hidden"), asked)
-        A.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncDone').click()")
+        A.evaluate("document.querySelector('#syncDlg') && document.getElementById('syncClose').click()")
 
         # ── 14. with a plan folder as well ──
         A.evaluate("(async () => { const root = await navigator.storage.getDirectory(); const dir = await root.getDirectoryHandle('plan-folder', { create: true }); await LRFFolder.use(dir, { keep: false }); await LRFApp.saveToFolder(); })()")
@@ -729,7 +786,7 @@ with sync_playwright() as pw:
             appears(F_pg, "!!document.querySelector('#syncDlg[open]')")
             F_pg.fill('#syncUrl', SYNC + '/f/meadow'); F_pg.fill('#syncKey', MEADOW_KEY); F_pg.fill('#syncLabel', 'Friend laptop'); F_pg.click('#syncConnect')
             settled(F_pg, 'in-step', 60000)
-            F_pg.click('#syncDone')
+            F_pg.click('#syncClose')
             appears(F_pg, "!document.querySelector('#syncDlg')")
             F_pg.evaluate("LRFApp.setView('harvest')")
             appears(F_pg, "!!document.getElementById('hvShareBtn')")

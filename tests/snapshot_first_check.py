@@ -123,7 +123,7 @@ with sync_playwright() as pw:
         key = page.evaluate("LRFApp.contentKey()")
         done = page.evaluate("(async () => { const s = LRFApp.auditStudy(); return await LRFApp.auditApply(s.rows, {}); })()")
         check("with no snapshot kept, no planting follows the list", done is False and page.evaluate("LRFApp.contentKey()") == key, done)
-        check("and the page says why", "could not be kept as a snapshot" in (page.evaluate("(LRFApp.state.last || {}).text") or ""))
+        check("and the page says why", "could not be kept under Earlier versions" in (page.evaluate("(LRFApp.state.last || {}).text") or ""))
         page.evaluate(MEND)
         done = page.evaluate("(async () => { const s = LRFApp.auditStudy(); return !!(await LRFApp.auditApply(s.rows, {})); })()")
         check("with the snapshot kept, they follow it", done is True and page.evaluate("LRFApp.contentKey()") != key)

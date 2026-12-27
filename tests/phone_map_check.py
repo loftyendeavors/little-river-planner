@@ -23,7 +23,7 @@ SCATTERED = """() => { const flat = LRFMapPage.flat(), v = LRFMapPage.view(), ov
   for (let farm = 1; farm <= 60; farm++) { let r = farm * 7919; const chance = () => (r = r * 16807 % 2147483647) / 2147483647 - .5, set = [];
     const gardens = flat.gardens.map((g, n) => { const [x, y, w, h] = g.sheet; let q = null; for (let i = 0; i < 4000 && !q; i++) { q = [x + chance() * (80 + i / 20), y + chance() * (60 + i / 20), w, h]; if (set.some(t => over(q, t, 18.5))) q = null; }
       set.push(q = q || [x + 3000 + n * 400, y, w, h]); return { ...g, sheet: q, beds: g.beds.map(b => ({ ...b, q: [b.q[0] - x + q[0], b.q[1] - y + q[1], b.q[2], b.q[3]] })) }; });
-    const out = LRFMapPocket.fold({ gardens, box: flat.box, bed: flat.bed }, v.w - 24, v.h - LRFMapPocket.TOP - 24 - LRFMapPocket.FOOT - 10).gardens;
+    const out = LRFMapPocket.fold({ ...flat, gardens }, v.w - 24, v.h - LRFMapPocket.TOP - 24 - LRFMapPocket.FOOT - 10).gardens;
     out.forEach((a, i) => out.slice(i + 1).forEach(b => { if (over(a.sheet, b.sheet, -.2)) bad.push(farm + ': ' + a.name + ' over ' + b.name); })); }
   return bad; }"""
 # every garden opened, and every bed, tower and crop of crates in it pressed: its card, the crops that can go in, or its details
@@ -35,6 +35,19 @@ PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = [], w = ms
       const f = A.face(); if (open ? A.mode() !== 'crops' : !f || f.bed !== id) bad.push([g.name, id, f && f.kind, A.mode()]); if (open) A.esc(); else LRFApp.select(null); }
     A.whole(); }
   return bad.slice(0, 5); }"""
+# every name on the page: none over another garden's beds or another name, and no two gardens called the same
+NAMED = """() => { const v = LRFMapPage.view(), bad = [], at = v.host.getBoundingClientRect(), hit = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
+  const names = [...v.names.values()].filter(n => n.text && n.seen !== false).map(n => { const r = n.el.getBoundingClientRect(); return { text: n.text, box: [r.left, r.top + 2, r.right, r.bottom - 2] }; });
+  names.forEach((n, i) => { for (const g of v.lay.gardens) { const q = v.screen(g.sheet); if (hit(n.box, [q[0] + at.left, q[1] + at.top, q[0] + q[2] + at.left, q[1] + q[3] + at.top])) bad.push(n.text + ' over the beds of ' + g.name); }
+    for (const m of names.slice(i + 1)) { if (m.text === n.text) bad.push('two are called ' + n.text); if (hit(n.box, m.box)) bad.push(n.text + ' over ' + m.text); } });
+  return bad; }"""
+# gardens whose names begin alike: with less room each still says what tells it from the others
+SAYS = """() => { const names = ['Glass GH Garden (East) - Shade', 'Glass GH Front', 'Glass GH Garden South', 'Production House A', 'Production House B', 'Front Field South', 'Hoop (Lower) Left', 'Hoop (Lower) Right'], lay = LRFMapLay.whole(names.map((name, i) => ({ id: 'g' + i, name, beds: [], sheet: [i * 9, 0, 5, 5] })));
+  return lay.gardens.map(g => lay.says(g)[lay.says(g).length - 1]); }"""
+# one finger draws the farm: up as far as it goes on, and never off the side of the screen
+DRAWN = """async ([dx, dy]) => { const v = LRFMapPage.view(), el = v.host, w = ms => new Promise(r => setTimeout(r, ms)), to = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: x, clientY: y, buttons: 1 }));
+  const kept = el.setPointerCapture; el.setPointerCapture = () => {}; to('pointerdown', 200, 400); for (let i = 1; i <= 12; i++) { to('pointermove', 200 + dx * i / 12, 400 + dy * i / 12); await w(16); } await w(120); to('pointerup', 200 + dx, 400 + dy); el.setPointerCapture = kept;
+  for (let i = 0; i < 100 && v.mode; i++) await w(50); const q = v.screen(v.lay.box); return [Math.round(q[0]), Math.round(q[0] + q[2]), Math.round(q[1])]; }"""
 PLACES = "id => LRFApp.state.engine.plantingsIn(id).map(p => p.id)"
 
 with sync_playwright() as p:
@@ -51,6 +64,11 @@ with sync_playwright() as p:
         page.wait_for_selector("#mapPage[data-ready]")
         at, sheet = f"{width} wide: ", page.locator(".np-doing")
         bad = page.evaluate(FARM); check(at + "the whole farm stands between the sides of the screen, no garden over another", not bad and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), bad)
+        bad = page.evaluate(NAMED); check(at + "a garden's name lies on no other garden and no other name, and is its own", not bad, bad)
+        said = page.evaluate(SAYS); check(at + "gardens whose names begin alike are told apart by a short name", said == ["East", "Glass Front", "South", "House A", "House B", "Front South", "Left", "Right"], said)
+        was = page.evaluate("(() => { const v = LRFMapPage.view(), q = v.screen(v.lay.box); return [Math.round(q[0]), Math.round(q[0] + q[2])]; })()"); drawn = page.evaluate(DRAWN, [-150, -60]); check(at + "a finger can't draw the farm off the side of the screen", drawn[:2] == was, [was, drawn])
+        under = page.evaluate("[document.querySelector('#mapPage').hasAttribute('data-under'), (v => v.screen(v.lay.box)[1] - 24 < v.phone.top)(LRFMapPage.view())]"); check(at + "the head has ground of its own once a garden is under it", under[0] == under[1], under); page.evaluate("LRFMapPage.view().stand(LRFMapPage.view().home())")
+        small = page.evaluate("['text', 'number', 'date', 'search'].map(type => { const i = document.createElement('input'); i.type = type; document.body.append(i); const s = parseFloat(getComputedStyle(i).fontSize); i.remove(); return s; }).filter(s => s < 16)"); check(at + "a box has letters an iPhone doesn't enlarge the page for", not small, small)
         bad = page.evaluate(SCATTERED); check(at + "however the gardens were set down by hand, none lies on another", not bad, bad[:5])
         bad = page.evaluate(PRESSED, 200); check(at + "every garden fills the screen under the keys at the top, and every bed, tower and crate in it answers a press", not bad, bad)
 
