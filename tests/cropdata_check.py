@@ -847,6 +847,24 @@ def main():
             heads.append(page.evaluate(HEADS))
         check('in the list each heading stands over its own column and the season has room, with crops ready this week and with none', all(h['n'][0] == h['n'][1] and not h['off'] and h['season'] > 300 for h in heads) and heads[0]['n'] != heads[1]['n'], heads)
 
+        # a phone: beside two or three boxes the name still says whose they are, and a crop's own sums open the phone's pages
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(300)
+        page.evaluate("() => LRFSowView.openPage('assume')")
+        unread = {}
+        for figure in ('price', 'yield', 'days', 'spacing', 'trays', 'seed'):
+            page.evaluate("f => { Object.assign(LRFCropView.state, { table: true, figure: f, cur: null }); LRFCropView.focusNext(null); }", figure)
+            page.wait_for_timeout(120)
+            unread[figure] = page.evaluate("() => { const L = [...document.querySelectorAll('.np-cr-table .np-cr-name')]; return L.length ? L.filter(e => e.scrollWidth > e.clientWidth + 1).length : 'no list'; }")
+        check('on a phone every crop’s name is read beside its boxes, for each figure', not any(unread.values()), unread)
+        open_crop('Tomato')
+        page.click('.np-cr-phone-sums .np-cr-sums button')
+        settle()
+        check('on a phone a crop’s revenue opens the phone’s Forecast', page.evaluate("() => LRFApp.state.view === 'harvest' && document.body.classList.contains('phone')"))
+        page.set_viewport_size({'width': WIDTH, 'height': 900})
+        page.wait_for_timeout(200)
+        page.evaluate("() => LRFApp.setView('assume')")
+
         check('no script stopped', not errors, errors[:3])
         open_crop('Tomato')
         page.screenshot(path=str(shots / f'cropdata-{WIDTH}.png'))

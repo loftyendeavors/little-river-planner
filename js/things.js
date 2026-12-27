@@ -96,10 +96,11 @@
    * what that brings. The second price is said in the crop's own unit too, so that the two can be compared. While there are two
    * lines either share is typed and the other follows; with more, the first has what the others leave. Below it, what a line waits on.
    */
+  const TITLES = { u: 'Sold by', p: 'Price', s: 'Share of the harvest', t: 'To sell', r: 'Revenue' };
   function table(m, kit) {
     if (!m.lines.length) return null;
     const { box, pick, issue, firstPrice, firstUnit } = kit, [first, ...more] = m.lines, two = more.length === 1 ? more[0].t : null, unit = first.unit;
-    const cell = (cls, value, under) => h(`div${cls}`, { role: 'cell' }, value, h('small', under));
+    const cell = (cls, value, under) => h(`div${cls}`, { role: 'cell', dataset: { title: TITLES[cls.slice(-1)] } }, value, h('small', under));
     const said = line => (line.part == null ? '' : m.n ? `${amount(line.part)} of ${worded(line.pool, unit)}` : 'of the harvest');
     const dash = () => h('span.np-cr-sv', '–');
     const sells = line => cell('.np-cr-st', line.total == null ? dash() : h('span.np-cr-sv', amount(line.total)), line.total == null || line.unit === 'each' ? '' : F.unitWord(line.total, line.unit) || line.unit);
@@ -119,7 +120,7 @@
     const asks = m.issues.filter(i => i.kind === 'product' && i.t).map(i => issue(m, i));
     return h('section.np-cr-sold', { dataset: { hook: 'cd-sold' } },
       h('div.np-cr-stab', { role: 'table', 'aria-label': `How ${m.c.name} is sold` },
-        h('div.np-cr-sl.np-cr-shd', { role: 'row' }, ['Sold by', 'Price', 'Share of the harvest', 'To sell', 'Revenue'].map((text, i) => h(`span.${['np-cr-su', 'np-cr-sp', 'np-cr-ss', 'np-cr-st', 'np-cr-sr'][i]}`, { role: 'columnheader' }, text))), top, rest),
+        h('div.np-cr-sl.np-cr-shd', { role: 'row' }, Object.entries(TITLES).map(([at, text]) => h(`span.np-cr-s${at}`, { role: 'columnheader' }, text))), top, rest),
       asks.length ? h('div.np-cr-issues', asks) : null, h('p.np-cr-add', addUnit(m)));
   }
   /** What a line waits on, as a question with its answers: [words, [[bold, text, run]]]. */

@@ -614,22 +614,24 @@
   }
   /** The figures there are to show: water leaves with its part of the farm. */
   const figures = () => [['price', 'Price'], ['yield', 'Yield'], ['days', 'Days'], ['spacing', 'Spacing'], ['trays', 'Trays'], ['seed', 'Seed'], App.feature('water') ? ['water', 'Water'] : null].filter(Boolean);
+  /** On a phone wide boxes leave a crop's name no room beside them: it stands on a line of its own, and where there are several each says what it is. */
+  const stacked = C => PHONE.matches && C.reduce((all, c) => all + c[2], 0) > 160;
   function figureRow(m, C, most) {
     const several = m.places.filter(x => x.n).length > 1 && ['yield', 'days'].includes(ui.figure), money_ = ui.figure === 'price';
     const note = foundVariety(m) ? under(m) : several ? h('small', `${SHORT[m.main.env]}, ${num(m.main.n)} of ${plural(m.n, 'planting')}`) : m.n || m.cover ? null : h('small', 'Not planted');
     return h('div.np-cr-r', { role: 'row', dataset: { crop: m.id } },
       h('div.np-cr-who', { role: 'cell' }, photo(m, PHONE.matches ? 40 : 28, foundVariety(m)), h('div', h('button.np-cr-name', { type: 'button', title: 'Open this crop', dataset: { hook: 'cd-open', key: `name|${m.id}` }, onclick: () => open(m.id) }, shownName(m)), note)),
-      C.map(([, , , of]) => h('div.np-cr-n', { role: 'cell' }, [of(m)].flat().map(x => (x && ui.sources ? annotated(x) : x)))),
+      C.map(([text, , , of]) => h('div.np-cr-n', { role: 'cell' }, stacked(C) && C.length > 1 ? h('small.np-cr-over', text) : null, [of(m)].flat().map(x => (x && ui.sources ? annotated(x) : x)))),
       PHONE.matches ? null : [money_ && !LESS.matches ? share(most ? m.worth / most : 0) : null, h('div.np-cr-n.c-rev', { role: 'cell' }, h('b', m.worth ? money(m.worth) : '–'))],
       money_ ? h('div.np-cr-ticks', { role: 'cell' }, tick(m)) : null);
   }
   function figureTable(L, C, most) {
     const money_ = ui.figure === 'price', bars = money_ && !LESS.matches, phone = PHONE.matches;
-    const cols = ['minmax(0, 1fr)', ...C.map(c => `${c[2]}px`), phone ? '' : bars ? '96px' : '', phone ? '' : '72px', money_ ? '24px' : ''].filter(Boolean).join(' ');
-    return h('section.np-cr-card.np-cr-table', { role: 'table', 'aria-label': `${figures().find(x => x[0] === ui.figure)[1]} of every crop`, style: { '--np-cr-cols': cols } },
+    const cols = stacked(C) ? `repeat(${C.length}, minmax(0, 1fr))` : ['minmax(0, 1fr)', ...C.map(c => `${c[2]}px`), phone ? '' : bars ? '96px' : '', phone ? '' : '72px', money_ ? '24px' : ''].filter(Boolean).join(' ');
+    return h('section.np-cr-card.np-cr-table', { role: 'table', dataset: stacked(C) ? { stacked: '1' } : {}, 'aria-label': `${figures().find(x => x[0] === ui.figure)[1]} of every crop`, style: { '--np-cr-cols': cols } },
       phone ? null : h('div.np-cr-r.np-cr-hd', { role: 'row' }, h('div', { role: 'columnheader', 'aria-sort': sorted('name') }, by('name', 'Crop')),
         C.map(([text, id]) => (id ? h('div.np-cr-lead', { role: 'columnheader', 'aria-sort': sorted(id) }, by(id, text)) : h('div.np-cr-lead', { role: 'columnheader' }, h('span', text)))),
-        bars ? h('span') : null, col('.c-rev', 'revenue', 'Season'), money_ ? h('span', { role: 'columnheader', 'aria-label': 'Price confirmed' }) : null),
+        bars ? h('span') : null, col('.c-rev', 'revenue', 'Revenue'), money_ ? h('span', { role: 'columnheader', 'aria-label': 'Price confirmed' }) : null),
       rows(L, m => figureRow(m, C, most)));
   }
   function drawFigure(host) {
@@ -675,6 +677,12 @@
     const n = crops().open.length;
     return n || ui.show === 'ask' ? key(PHONE.matches || n === 1 ? `Confirm ${plural(n, 'price')}` : `Confirm ${num(n)} prices`, () => showOnly('ask'), { look: ui.show === 'ask' ? undefined : look, on: ui.show === 'ask' }, { show: 'ask', key: 'show|ask' }) : null;
   }
+  /** What narrows the list while the control that says so is out of sight: each is said in the head, and a press takes it off. */
+  function narrowed() {
+    const kind = kinds().find(([g]) => g && g === ui.kind), off = kind && key(kind[1], () => { ui.kind = ''; ui.pinned = null; schedule(); }, { icon: 'close', on: true, label: `${kind[1]} only: show every kind` }, { hook: 'cd-kind-off', key: 'kind-off' });
+    if (off) off.classList.add('np-cr-off');
+    return [off, ui.show === 'check' ? checkKey() : PHONE.matches && ui.show === 'ask' ? confirmKey() : null].filter(Boolean);
+  }
   const finder = () => h('label.np-cr-find', P.icon('find'), h('input', { type: 'search', id: 'cdFind', placeholder: 'Find a crop or variety', 'aria-label': 'Find a crop or variety', autocomplete: 'off', value: ui.query, dataset: { key: 'find' }, oninput: e => { ui.query = e.target.value; ui.pinned = null; schedule(); } }),
     P.key('', () => { ui.finding = false; ui.query = ''; schedule(); }, { icon: 'close', look: 'quiet', label: 'Close Find' }));
   const findPress = () => { ui.finding = true; ui.menu = false; ui.focus = 'find'; schedule(); };
@@ -683,7 +691,7 @@
     const el = key('', () => { ui.menu = !ui.menu; schedule(); }, { icon: 'more', look: 'white', label: 'More of Crops' }, { hook: 'cd-more', key: 'dots' });
     el.setAttribute('aria-expanded', String(ui.menu));
     if (!ui.menu) return h('div.np-cr-dots', el);
-    const phone = PHONE.matches, less = LESS.matches || phone, one = (name, note, press, hook) => h('button', { type: 'button', dataset: { hook, key: hook }, onclick: () => { ui.menu = false; press(); } }, h('b', name), note ? h('small', note) : null);
+    const phone = PHONE.matches, less = LESS.matches || phone, one = (name, note, press, hook) => h('button', { type: 'button', dataset: { hook, key: hook }, onclick: () => { ui.menu = false; schedule(); press(); } }, h('b', name), note ? h('small', note) : null);
     const put = less && !ui.table ? [phone ? null : checkKey(), kindSeg()] : [];
     return h('div.np-cr-dots', el, h('div.np-pop', { role: 'group', 'aria-label': 'More of Crops' },
       phone ? [ui.table ? one('Every crop', 'Season and revenue', () => goTo('assume'), 'cd-all') : one('One figure', 'Prices, yields and days, down one column', () => goTo('one'), 'cd-table'), checkKey(), confirmKey()] : null, put,
@@ -702,10 +710,10 @@
       const name = ui.table ? { price: 'Prices', yield: 'Yields' }[ui.figure] || figures().find(x => x[0] === ui.figure)[1] : 'Crops';
       const note = ui.table ? ui.figure === 'price' ? `${num(priced.length - all.open.length)} of ${num(priced.length)} confirmed` : 'Of every crop' : `${num(all.list.filter(m => m.n).length)} this season`, any = all.list.length > 0;
       const back = ui.table ? () => goTo('assume') : own ? () => root.LRFPhoneBar.open() : null, find = key('', findPress, { icon: 'find', look: 'white', label: 'Find a crop or variety' }, { hook: 'cd-finding', key: 'finding' });
-      return UI.add(host, P.phoneHead(name, { note: any ? note : null, back, keys: [finding || !any ? null : find, dots()] }), finding ? finder() : null, ui.table && any ? h('div.np-cr-segs', figureSeg()) : null);
+      return UI.add(host, P.phoneHead(name, { note: any ? note : null, back, keys: [finding || !any ? null : find, dots()] }), finding ? finder() : null, ui.table && any ? h('div.np-cr-segs', figureSeg()) : null, any && narrowed().length ? h('div.np-cr-only', narrowed()) : null);
     }
     const tabs = P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'One figure']] : [t]));
-    const head = P.head('Crops', { tabs, view: ui.table ? 'one' : 'assume', open: goTo, keys: [finding ? finder() : !all.list.length ? null : ui.table ? figureSeg() : LESS.matches ? null : [kindSeg(), checkKey('white')], ui.table || WIDEST.matches ? null : confirmKey('white'), dots()] });
+    const head = P.head('Crops', { tabs, view: ui.table ? 'one' : 'assume', open: goTo, keys: [finding ? finder() : !all.list.length ? null : ui.table ? [narrowed(), figureSeg()] : LESS.matches ? narrowed() : [kindSeg(), checkKey('white')], ui.table || (WIDEST.matches && ui.show !== 'ask') ? null : confirmKey('white'), dots()] });
     head.querySelector('h1').id = 'cdTitle';
     head.querySelectorAll('nav button').forEach((b, i) => Object.assign(b.dataset, tabs[i][0] === 'one' ? { hook: 'cd-table', key: 'table' } : tabs[i][0] === 'assume' ? { hook: 'cd-table-close', key: 'list' } : { hook: 'cd-to-seed', key: 'seed' }));
     if (!ui.table && all.list.length) head.querySelector('nav').after(h('p.np-cr-figs', S.worth > 0 ? h('span', h('b', money(S.worth)), ' ready this week') : null, h('span', h('b', money(all.worth)), ' projected')));
@@ -1335,8 +1343,12 @@
     return h('div.np-cr-sums', m.cover ? null : to('harvest', 'Open the Forecast', money(m.worth), 'projected'), main ? to('harvest', 'Open the Forecast', F.amount(main.total, main.unit, main.group), 'this season') : null,
       to('timeline', `${day(m.from)} to ${day(m.to)}: open the Timeline`, num(m.n), m.n === 1 ? 'planting' : 'plantings'));
   }
-  /** Another page of the planner. One a phone has no place for opens in the full planner, as Find does. */
-  const goView = view => { if (onPhone()) root.LRFSowView.leavePhone(); App.setView(view); };
+  /** Another page of the planner: on a phone its own page there, and one a phone has no page for opens in the full planner, as Find does. */
+  const goView = view => {
+    if (onPhone() && ['harvest', 'timeline'].includes(view)) { root.LRFSowView.openPage(view); return; }
+    if (onPhone()) root.LRFSowView.leavePhone();
+    App.setView(view);
+  };
   function cropSheet(m) {
     const from = ui.from && ui.from.cropId === m.id ? ui.from : null, phone = PHONE.matches, own = m.issues.filter(i => !i.t), ask = L => (L.length ? h('div.np-cr-issues', L.map(i => issue(m, i))) : null), bedded = m.places.some(p => p.env !== 'tower');
     const back = from ? key(from.label, goBack, { icon: 'left' }, { hook: 'cd-back-card' }) : null;
