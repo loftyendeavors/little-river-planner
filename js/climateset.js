@@ -299,18 +299,14 @@
       const mine = of(h.id);
       const d = mine.d;
       const twin = { vent3: 'vent4', vent4: 'vent3' }[key];
-      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) {
-        delete d[twin];
-        mine.suggested.delete(twin);
-      }
-      /* a vent's set points without the heat's distance that moved with them would let the heat start colder */
-      for (const k of mine.together.has(key) ? mine.together : [key]) {
+      const gone = new Set([key]);
+      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) gone.add(twin);
+      if (key === 'steer') gone.add('prog1');
+      /* set points that go back without the heat's distance that moved with them would let the heat start colder */
+      if ([...gone].some(k => mine.together.has(k))) for (const k of mine.together) gone.add(k);
+      for (const k of gone) {
         delete d[k];
         mine.suggested.delete(k);
-      }
-      if (key === 'steer') {
-        delete d.prog1;
-        mine.suggested.delete('prog1');
       }
       mine.wait = null;
       draw(h);

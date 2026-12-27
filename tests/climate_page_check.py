@@ -1179,6 +1179,22 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('.cl-foot .cl-move').click()")
     check("set points and a heat's distance that moved together are let go together", len(chips) > 1 and not page.evaluate("() => document.querySelector('.cl-foot .cl-move, [data-hook=climate-send]')") and not service["sent"], chips)
     context.close()
+    # the same with a steering change in the draft: letting that go takes the set points with it, so the heat's distance goes too
+    service.update({"open": True, "crop": {"a": {"key": "tomato", "name": "tomatoes", "sun": 1, "sky": "Bright"}}, "modes": {**summer, "steer": {"lean": 0, "speed": 0}}, "can_extra": ["prog1", "steer"]})
+    context, page = opened()
+    show(page, "51°")
+    open_starts(page, "House A")
+    press(page, "day.vent3")
+    press(page, "day.vent31", 2)
+    press(page, "controls")
+    press(page, "steer")
+    press(page, "speed1")
+    chips = page.evaluate("() => [...document.querySelectorAll('.cl-foot .cl-move')].map(b => b.textContent)")
+    page.evaluate("() => [...document.querySelectorAll('.cl-foot .cl-move')].find(b => b.textContent.startsWith('Speed')).click()")
+    left = page.evaluate("() => [...document.querySelectorAll('.cl-foot .cl-move')].map(b => b.textContent)")
+    check("letting a steering change go lets the heat's distance go with the set points", any(c.startswith("Main heat") for c in chips) and not left, {"before": chips, "left": left})
+    context.close()
+    service.update({"open": False, "crop": {}, "modes": summer, "can_extra": ["prog1"]})
 
     # a house that is locked, and one whose reading is old: the numbers stand to be read, and the page says why none can be changed
     service["hold"] = True
