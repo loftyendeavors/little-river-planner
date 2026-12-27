@@ -189,3 +189,52 @@ def feature(page, key, on):
     page.click(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-switch]')
     if not on:
         page.click('dialog[open] .btn.primary')
+
+
+class Watering:
+    """The card a watering is written down on, opened as the grower opens it: Water's own key, or the key of one valve (opener)."""
+
+    def __init__(self, page, garden=None, valve=None, opener='[data-hook=wf-phone-run], [data-hook=wf-log-watering]'):
+        self.page = page
+        page.locator(opener).locator('visible=true').first.click()
+        if garden and self.hook('gw-garden').count():
+            page.locator(f'[data-hook=gw-garden][data-garden="{garden}"]').click()
+        if valve:
+            self.press('gw-valve', valve)
+
+    def hook(self, name):
+        return self.page.locator(f'#waterWeek [data-hook={name}]')
+
+    def press(self, name, words=None):
+        el = self.hook(name).first
+        (el.get_by_role('button', name=words, exact=True) if words else el).click()
+
+    def pressed(self, name):
+        return self.hook(name).locator('[aria-pressed=true]').all_inner_texts()
+
+    def fill(self, name, value):
+        self.hook(name).fill(str(value))
+
+    def minutes(self, value):
+        self.press('gw-by', 'Minutes')
+        self.fill('gw-figure', value)
+
+    def gallons(self, value):
+        self.press('gw-by', 'Gallons')
+        self.fill('gw-figure', value)
+
+    def started(self, stamp):
+        self.press('gw-when', 'Earlier')
+        self.fill('gw-start', stamp)
+
+    def more(self):
+        self.press('gw-more-about')
+
+    def text(self):
+        return self.page.locator('#waterWeek').inner_text()
+
+    def save(self):
+        self.press('gw-save')
+
+    def close(self):
+        self.press('gw-close')

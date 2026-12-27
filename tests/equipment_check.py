@@ -7,7 +7,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water
+from pages import water, Watering
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -54,18 +54,17 @@ try:
         page.get_by_label('Hydrawise controller name').fill('Trial clock')
         page.get_by_label('Hunter station number').fill('2')
         btn('Save equipment').click()
-        btn('Record run').first.click()
-        page.get_by_text('Use actual minutes',exact=True).click()
-        page.get_by_label('Actual minutes').fill('8')
-        dialog.get_by_role('button',name='Save watering',exact=True).click()
-        page.get_by_text('Irrigation history · 1',exact=True).click()
-        page.locator('details.wf-history > summary').filter(has_text='Test station').click()
-        btn('Attach Hunter meter reading').click()
+        card = Watering(page, opener='[data-hook=wf-run]')
+        card.minutes(8)
+        card.save()
+        page.locator('[data-hook=gw-entry]').first.click()
+        page.locator('[data-hook=gw-meter]').click()
         page.get_by_label('Measured run volume').fill('37.85411784')
         page.get_by_label('Volume unit').select_option('L')
         page.get_by_label('I matched this zone', exact=False).check()
         btn('Attach reading').click()
-        assert '10 gal metered' in page.locator('#wfWrap').inner_text()
+        assert '10 gal' in card.text() and 'gallons metered' in card.text(), card.text()
+        card.close()
         assert page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length") == 1
         # #306: legacy garden-only readings, dated placement, move at noon (08:00 EDT = 12:00 UTC), and Undo
         page.get_by_text('Soil readings · 3', exact=True).click()

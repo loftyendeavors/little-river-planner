@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature, water
+from pages import go, bar, farm_page, feature, water, Watering
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -28,6 +28,13 @@ try:
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
+        def tap(found):
+            """Presses the first thing found and gives 1; 0 where it isn't there or can't be pressed, so the line after it fails by name instead of the check stopping."""
+            ready = found.count() > 0 and found.first.is_enabled()
+            if ready:
+                found.first.click()
+            return int(ready)
+
         def press(label):
             page.get_by_role('button', name=label, exact=True).first.click()
         def fill(label, value):
@@ -121,20 +128,45 @@ try:
         page.evaluate('LRFApp.undo()')
         check('With the second report taken back the mix is counted again',
               ('%.1f lb/acre' % (0.9 * 43560 / floor)) in page.locator('[data-hook=wf-nitrogen]').first.inner_text())
-        press('Garden details')
-        page.get_by_text('Season plan · '+str(year), exact=True).click()
-        press('View full season')
-        dialog=page.get_by_role('dialog')
-        check('Full season gives the chart and budget room on desktop', dialog.bounding_box()['width'] >= 800
-              and dialog.get_by_text('Nitrogen applied by week · '+str(year),exact=True).is_visible()
-              and dialog.get_by_role('row',name='Field applied',exact=False).is_visible())
-        dialog.get_by_text('Weekly amounts', exact=True).click()
-        check('The season’s picture counts the mix with the field application, in the week each went on',
-              'Week of Jun 7 · 0.9 lb N' in dialog.inner_text() and 'A tank mix counts as fed when it is recorded.' in dialog.inner_text(), dialog.inner_text()[-400:])
-        press('Back to garden')
-        check('Garden card brings the grower back to its four sections', all(word in dialog.inner_text()
-              for word in ('This week', 'Season plan', 'Lab tests', 'Setup')))
-        dialog.get_by_text('Setup · 0 zones', exact=True).click()
+        press('What it got')
+        got = page.locator('#waterWeek')
+        check('A garden’s page counts its spread fertilizer and its tank mix once each, over the ground its goal is worked out over',
+              '%.0f lb/acre' % (0.9 * 43560 / floor) in got.locator('[aria-label="This week"]').inner_text().replace('\n', ' ')
+              and got.locator('[data-hook=gw-entry]').count() == 2, got.inner_text())
+        page.locator('[data-hook=gw-set-goal]').click()
+        page.locator('[data-hook=gw-goal-n]').fill('40')
+        page.locator('[data-hook=gw-goal-k]').fill('0')
+        page.locator('[data-hook=gw-save-goals]').click()
+        goal = page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.targets || {})")
+        check('The year’s goal is set there in pounds an acre, nothing asked for a nutrient left empty, and its share is what was fed',
+              len(goal) == 1 and [goal[0][k] for k in ('n', 'p', 'k', 'basis')] == [40, None, 0, 'floor']
+              and got.locator('.np-w-ring').first.get_attribute('aria-label') == 'Nitrogen, %.0f%% of the year’s goal' % (100 * 0.9 * 43560 / floor / 40), [goal, got.inner_text()])
+        page.evaluate('LRFApp.undo()')
+        # in December, with the plan open on the season to come
+        page.evaluate('''([id, at]) => { const b = LRFApp.state.plan.lrfNext.waterFeed, spread = Object.values(b.reports).find(r => r.kind === 'spread');
+            LRFApp.saveWaterFeed({ ...b, reports: { ...b.reports, last: { ...spread, id: 'last', job: 'last', at, entered: at } } }, 'A spread of the year before'); }''', [garden_id, f'{year - 1}-12-20T14:00:00.000Z'])
+        page.clock.set_fixed_time(f'{year - 1}-12-27T14:00:00Z')
+        page.evaluate('id => LRFWaterView.openGarden(id)', garden_id)
+        fed_now = got.locator('.np-w-goal').first.locator('xpath=..').inner_text()
+        tap(page.locator('[data-hook=gw-set-goal]'))
+        ahead = got.locator('.np-w-goals').all_inner_texts()
+        page.locator('[data-hook=gw-goal-n]').fill('40')
+        page.locator('[data-hook=gw-save-goals]').click()
+        goal = page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.targets || {}).map(t => t.year)")
+        check('While the plan is open on next season the page shows what this year was fed, and the goal set is that season’s, by name, with that season’s feed',
+              '%.0f' % (0.5 * 43560 / floor) in fed_now and str(year) in fed_now and len(ahead) == 1 and str(year) in ahead[0] and '%.0f so far' % (0.9 * 43560 / floor) in ahead[0] and goal == [year], [fed_now, ahead, goal])
+        page.evaluate('LRFApp.undo()')
+        page.evaluate('LRFApp.undo()')
+        page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
+        page.evaluate('id => LRFWaterView.openGarden(id)', garden_id)
+        page.locator('[data-hook=gw-entry]').filter(has_text='Spread').click()
+        page.locator('[data-hook=gw-take-back]').click()
+        taken = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'spread').length")
+        page.evaluate('LRFApp.undo()')
+        check('An entry is taken back in one press, and one Undo brings it back',
+              taken == 0 and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'spread').length") == 1)
+        page.locator('[data-hook=gw-setup]').click()
+        dialog = page.get_by_role('dialog')
         size_was = page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id)
         press('Edit floor size')
         fill('Floor width (ft)', '')
@@ -146,15 +178,17 @@ try:
         key_before = page.evaluate('LRFApp.contentKey()')
         press('Save floor')
         size_now = page.evaluate("(id) => LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize", garden_id)
-        check('A garden’s floor is typed on its card: what it comes to is said before it is saved, and the rates are worked out over it',
+        sheet = dialog.inner_text()
+        press('Done')
+        check('A garden’s floor is typed in its set-up: what it comes to is said before it is saved, and the rates are worked out over it',
               'rates use the bed tops' in empty and '3,000 sq ft floor' in said and size_now == {'v': 1, 'widthFt': 30, 'lengthFt': 100}
-              and '30 × 100 ft' in dialog.inner_text() and ('%.1f of' % (0.9 * 43560 / 3000) in dialog.inner_text() or '%.1f lb/acre' % (0.9 * 43560 / 3000) in dialog.inner_text())
-              and page.evaluate('LRFApp.contentKey()') != key_before, [empty, said, size_now, dialog.inner_text()[:300]])
+              and '30 × 100 ft' in sheet and '%.0f lb/acre' % (0.9 * 43560 / 3000) in got.inner_text().replace('\n', ' ')
+              and page.evaluate('LRFApp.contentKey()') != key_before, [empty, said, size_now, sheet, got.inner_text()])
         page.evaluate('LRFApp.undo()')
         check('Undo puts the floor back as it was',
               page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id) == size_was
               and page.evaluate('LRFApp.contentKey()') == key_before)
-        press('Done')
+        page.locator('[data-hook=gw-close]').click()
         press('Fertilizers')
         check('Fertilizers shows each product’s analysis', '10%' in dialog.get_by_role('row',name='Test feed',exact=False).inner_text())
         press('Done')
@@ -187,29 +221,31 @@ try:
         press('Add zone')
         fill('Zone name', 'Test zone')
         press('Save equipment')
-        press('Record run')
-        page.get_by_text('Use actual minutes',exact=True).click()
-        fill('Actual minutes', '8')
-        page.get_by_text('Time, status and controller details',exact=True).click()
-        fill('Planned minutes (optional)', '20')
-        page.get_by_label('Run status', exact=True).select_option('Interrupted')
-        page.get_by_role('dialog').get_by_role('button', name='Save watering', exact=True).click()
+        card = Watering(page, garden_id, opener='[data-hook=wf-run]')
+        card.minutes(8)
+        card.more()
+        card.press('gw-status', 'Cut short')
+        card.fill('gw-planned', 20)
+        card.save()
+        card.close()
         dashboard = page.locator('#wfWrap').inner_text()
         check('The dashboard names the interruption and leaves unmeasured gallons unknown',
               'Interrupted · 8 of 20 min' in dashboard and 'gallons unknown' in dashboard)
-        press('Record run')
-        page.get_by_text('Time, status and controller details',exact=True).click()
-        fill('Run started at', f'{year}-06-12T07:15')
-        page.get_by_label('Run status', exact=True).select_option('Skipped')
-        page.get_by_role('dialog').get_by_role('button', name='Save watering', exact=True).click()
+        card = Watering(page, garden_id, opener='[data-hook=wf-run]')
+        card.started(f'{year}-06-12T07:15')
+        card.more()
+        card.press('gw-status', 'Skipped')
+        card.save()
+        card.close()
         dashboard = page.locator('#wfWrap').inner_text()
         check('A skipped run can be recorded without typing zero, and adds no start or minutes',
               '1 started · 1 interrupted · 1 skipped · 8 min' in dashboard)
         page.get_by_text('Run list · 2',exact=True).click()
         page.locator('[data-hook=wf-open-run]').filter(has_text='Skipped · 0 min').click()
         check('The run list offers the same evidence as the short skipped timeline mark',
-              page.locator('[data-hook=wf-open-run]').count() == 2 and page.get_by_role('dialog').get_by_text('Test zone',exact=True).is_visible())
-        press('Done')
+              page.locator('[data-hook=gw-entry]').count() >= 2 and 'Skipped' in page.locator('.np-w-entry[data-open=true]').inner_text()
+              and 'Test zone' in page.locator('.np-w-entry[data-open=true]').inner_text())
+        page.locator('[data-hook=gw-close]').click()
         press('Season')
         season = page.locator('#wfWrap').inner_text()
         check('The Season lens says the season’s water and runs, with no null placeholder where the chart is hidden',
@@ -220,15 +256,14 @@ try:
         fill('Rated flow (gal/min, optional)', '2')
         press('Save equipment')
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.locator('[data-hook=wf-phone-run]').click()
-        page.get_by_label('Garden watered',exact=True).select_option(garden_id)
-        picker = page.get_by_label('Irrigation zone', exact=True)
-        check('The phone asks for a specific zone when more than one is configured', picker.input_value() == '')
-        picker.select_option(label=next(name for name in picker.locator('option').all_text_contents() if 'Second line' in name))
-        page.get_by_text('Use actual minutes',exact=True).click()
-        fill('Actual minutes', '3')
-        page.get_by_label('Use 2 gal/min to estimate unmetered water for this run').uncheck()
-        page.get_by_role('dialog').get_by_role('button', name='Save watering', exact=True).click()
+        card = Watering(page, garden_id)
+        check('The card opens on the valve last run', card.pressed('gw-valve') == ['Test zone'], card.pressed('gw-valve'))
+        card.press('gw-valve', 'Second line')
+        card.minutes(3)
+        card.more()
+        card.press('gw-estimate')
+        card.save()
+        card.close()
         check('A phone run preserves unknown volume when the configured rate did not apply',
               page.evaluate("""() => { const r = LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run')
                 .find(g => g.chosen.label === 'Second line'); return r.chosen.elapsed === 3 && LRFWaterFeed.water(r).gallons === null; }"""))
@@ -364,25 +399,24 @@ try:
         first_id = dosatron('Dosatron', selected, 1, 5, 100)
         water(page, 'Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
-        press('Record watering')
-        fill('Metered gallons','200')
+        card = Watering(page, selected)
+        card.gallons(200)
         check('The Dosatron that feeds the garden, its scale and ppm are visible without opening a second control',
-              'Dosatron · 1:100' in page.get_by_role('dialog').inner_text()
-              and not page.get_by_label('Dosatron used').is_visible() and '0.04 lb N estimated' in page.get_by_role('dialog').inner_text())
-        page.get_by_text('Change feed for this watering',exact=True).click()
-        page.get_by_label('Dosatron used').select_option(index=2)
-        page.get_by_label('When was the Dosatron on?').select_option('part')
-        fill('Gallons with fertilizer','250')
-        press('Save watering')
+              all(t in card.text() for t in ('Dosatron', '1 to 100', 'ppm in the water', '6.4 oz')) and card.pressed('gw-feed') == ['With feed'], card.text())
+        card.more()
+        card.press('gw-part', 'Part of it')
+        card.fill('gw-treated', 250)
+        card.save()
         check('Too many fertilized gallons are explained before anything is saved',
-              'exceed' in page.get_by_role('alert').inner_text() and page.evaluate("!LRFApp.state.plan.lrfNext.waterFeed.reports"))
-        fill('Gallons with fertilizer','100')
-        check('The grower sees the partial-run nutrient estimate before saving',
-              '0.02 lb N estimated' in page.get_by_role('dialog').inner_text() and page.get_by_role('dialog').get_by_role('alert').count()==0)
-        press('Save watering')
+              'exceed' in ' '.join(page.locator('#waterWeek [role=alert]').all_inner_texts()) and page.evaluate("!LRFApp.state.plan.lrfNext.waterFeed.reports"), card.text())
+        card.fill('gw-treated', 100)
+        check('The grower sees what a partly fed watering takes from the tank before saving',
+              '3.2 oz' in card.text() and page.locator('#waterWeek [role=alert]').inner_text() == '', card.text())
+        card.save()
         check('A gallons-only watering preserves its unknown duration and needs no zone setup',
-              '200 gal metered' in page.locator('#wfWrap').inner_text() and 'Duration unknown' in page.locator('#wfWrap').inner_text()
+              '200 gal' in page.locator('[data-hook=gw-entry]').first.inner_text() and 'min' not in page.locator('[data-hook=gw-entry]').first.inner_text()
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.zones || {}).length===0"))
+        card.close()
         water(page, 'Fertility')
         check('Season records the watering estimate separately from dry product and tank mixing',
               '0.02 lb' in page.get_by_role('row',name='Logged waterings (estimate)').inner_text()
@@ -394,36 +428,63 @@ try:
         page.set_viewport_size({'width':390,'height':844})
         page.locator('[data-hook=wf-phone-week]').wait_for()
         page.locator('[data-hook=wf-phone-run]').click()
-        page.get_by_label('Garden watered').select_option(selected)
-        fill('Metered gallons','40')
-        page.get_by_text('Change feed for this watering',exact=True).click()
-        page.get_by_label('Dosatron used').select_option('plain')
+        check('The phone lists the garden watered last first', page.locator('[data-hook=gw-garden]').first.get_attribute('data-garden') == selected)
+        page.locator('[data-hook=gw-close]').click()
+        card = Watering(page, selected)
+        card.gallons(40)
+        card.press('gw-feed', 'Plain water')
         check('Phone watering fits the viewport and labels a water-only run',
-              'Water only' in page.get_by_role('dialog').get_by_role('status').inner_text()
+              'No feed went in' in card.text()
               and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
-        press('Cancel')
-        check('Cancelling on the phone leaves the garden with one physical run',
+        card.close()
+        check('Closing the card on the phone leaves the garden with one physical run',
               page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===1") and not errors)
         page.clock.set_fixed_time(f'{year}-06-12T15:00:00Z')
-        press('Record watering')
-        check('The phone remembers the last watered garden and opens with gallons focused',
-              page.get_by_label('Garden watered').input_value()==selected
-              and page.get_by_label('Metered gallons').evaluate('el=>el===document.activeElement'))
-        fill('Metered gallons','100')
-        press('Save watering')
+        card = Watering(page, selected)
+        card.gallons(100)
+        card.save()
+        card.close()
         check('A gallons-only save records whole-run dosing and leaves stock debits to physical work',
-              page.evaluate("""() => {const b=LRFApp.state.plan.lrfNext.waterFeed;const gs=LRFWaterFeed.groups(b,'run');
+              page.evaluate("""() => {const b=LRFApp.state.plan.lrfNext.waterFeed;const gs=LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run');
               return gs.length===2 && gs.some(g=>g.chosen.feed.mode==='whole' && LRFWaterFeed.feedDelivery(g).stockGallons===1)
                 && LRFWaterFeed.stock(b,Object.keys(b.products)[0]).used===0;}"""))
-        press('Record watering')
-        fill('Metered gallons','20')
-        press('Save watering')
-        check('A different amount in the same minute opens the time before another report can change totals',
-              page.get_by_label('Run started at').is_visible() and page.get_by_label('Add another report to this same watering').is_visible()
-              and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===2"))
-        press('Cancel')
+        card = Watering(page, selected)
+        card.gallons(20)
+        card.save()
+        check('A different amount in the same minute is asked about before another report can change totals',
+              card.hook('gw-same').is_visible() and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===2"))
+        card.press('gw-same')
+        asked = page.locator('[data-hook=gw-accept]').all_inner_texts()
+        held = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').filter(g => g.unsettled.length).length")
+        page.locator('[data-hook=gw-accept]').filter(has_text='20 gal').click()
+        stood = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').map(g => [g.unsettled.length, LRFWaterFeed.water(g).gallons]).at(-1)")
+        again = tap(page.locator('[data-hook=gw-accept]'))
+        turned = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').map(g => [g.unsettled.length, LRFWaterFeed.water(g).gallons]).at(-1)")
+        page.evaluate('times => { for (let i = 0; i < times; i++) LRFApp.undo(); }', 1 + again)
+        page.locator('[data-hook=gw-both]').click()
+        two = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length")
+        page.evaluate('LRFApp.undo(); LRFApp.undo()')
+        card.close()
+        check('Two reports that disagree are asked about at once: one of them stands, or both do as two waterings',
+              len(asked) == 2 and held == 1 and stood == [0, 20] and turned[0] == 0 and turned[1] != 20 and two == 3 and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===2"), [asked, held, stood, turned, two])
         page.set_viewport_size({'width':1280,'height':840})
         go(page, 'water')
+        # the garden goes from the farm while two reports of one of its waterings still disagree, once with its page open and once not
+        card = Watering(page, selected)
+        card.gallons(20)
+        card.save()
+        card.press('gw-same')
+        listed = page.locator('#waterWeek [data-hook=gw-entry]').count()
+        page.evaluate("id => { LRFApp.state.plan.gardens.find(g => g.id === id).active = false; LRFWaterView.render(); }", selected)
+        gone = page.locator('#waterWeek [data-hook=gw-entry]').count()
+        water(page, 'Irrigation')
+        tap(page.locator('[data-hook=wf-review]'))
+        evidence = page.get_by_role('dialog')
+        both = evidence.locator('[data-hook=wf-use-report]').count()
+        chose = tap(evidence.locator('[data-hook=wf-use-report]'))
+        settled = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').every(g => !g.unsettled.length)")
+        page.evaluate("([id, times]) => { for (let i = 0; i < times; i++) LRFApp.undo(); LRFApp.state.plan.gardens.find(g => g.id === id).active = true; LRFWaterView.render(); }", [selected, 1 + chose])
+        check('A garden gone from the farm closes its page, and its waterings that disagree are still settled', [listed > 0, gone, both, settled] == [True, 0, 2, True], [listed, gone, both, settled])
         water(page, 'Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
         page.get_by_text('Logged waterings by week and season',exact=True).click()
@@ -431,42 +492,51 @@ try:
               page.get_by_text('Estimated lb/acre over',exact=False).is_visible()
               and 'Unknown' in page.get_by_role('row',name='Week of',exact=False).inner_text())
         page.evaluate('''id => { const b = LRFApp.state.plan.lrfNext.waterFeed; LRFApp.saveWaterFeed(LRFDosatrons.feedPlace(b, 'garden', id, ''), 'Plain water'); }''', selected)
-        press('Record watering')
+        card = Watering(page, selected)
         check('A garden moved to plain water is offered water only, and the doses already saved stand',
-              'Water only' in page.get_by_role('dialog').inner_text()
+              card.pressed('gw-feed') == ['Plain water']
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').every(g=>g.chosen.feed)"))
-        press('Cancel')
+        card.close()
         page.evaluate('LRFApp.undo()')
-        press('Record watering')
-        page.get_by_text('Time, status and controller details',exact=True).click()
-        fill('Run started at',f'{year}-06-11T15:00')
+        page.evaluate('''id => { const b = LRFApp.state.plan.lrfNext.waterFeed;
+          LRFApp.saveWaterFeed({ ...b, zones: { loose: { id: 'loose', gardenId: id, name: 'Loose', beds: [], rate: 3 } }, setups: { [id]: { gardenId: id, tape: LRFWaterFeed.STANDARD.tapes } },
+            walks: { w: { gardenId: id, date: LRFEngine.d2s(new Date()), leaks: { l: { id: 'l', zoneId: 'loose', result: 'found', foundAt: new Date(Date.now() - 36e5 * 2).toISOString() } } } } }, 'A leak'); }''', selected)
+        card = Watering(page, selected)
+        card.minutes(45)
+        card.save()
+        loose = page.evaluate('''() => { const r = LRFWaterFeed.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.zoneId === 'loose'); return [r.beds, r.flow ?? null, LRFWaterFeed.water({ chosen: r, reports: [r] }).gallons]; }''')
+        check('A valve with no beds said keeps its own flow and no bed list, and water run through its open leak is told and not counted',
+              loose == [[], None, 135] and card.text().lower().count('leak') >= 2, [loose, card.text()])
+        page.evaluate('LRFApp.undo(); LRFApp.undo()')
+        card.close()
+        card = Watering(page, selected)
+        card.started(f'{year}-06-11T15:00')
         check('Backdating asks what ran and keeps a previous day out of the automatic feed',
-              page.get_by_label('Dosatron used').input_value()=='' and 'choose what ran' in page.get_by_role('dialog').inner_text())
-        press('Cancel')
+              card.pressed('gw-feed') == [] and 'Was feed on?' in card.text(), card.text())
+        card.close()
         second = page.evaluate('''first => LRFApp.state.plan.gardens.filter(g => g.active !== false && g.id !== first && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id''', selected)
         dosatron('Second', second, page.evaluate("LRFWaterFeed.stockWeight(100, 10, 5, 200)"), 5, 200, 2.7)
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         go(page, 'water')
         water(page, 'Fertility')
-        press('Record watering')
-        page.get_by_label('Garden watered').select_option(second)
+        card = Watering(page, second)
         check('Reload keeps the second garden’s 100 ppm mix at 1:200 and its own Dosatron',
-              'Second · 1:200 · 100 ppm N' in page.get_by_role('dialog').inner_text())
-        fill('Metered gallons','20')
-        page.get_by_text('Change feed for this watering',exact=True).click()
-        fill('Ratio used','1:400')
-        press('Save watering')
-        page.get_by_text('Run list · 1',exact=True).click()
-        page.get_by_role('button',name='Completed · Duration unknown',exact=False).last.click()
-        check('A one-off dial change shows its actual ppm and ratio in irrigation history',
-              '1:400 · 50 ppm N' in page.get_by_role('dialog').inner_text() and 'at 1:200 at 1:400' not in page.get_by_role('dialog').inner_text())
-        press('Done')
-        press('Record watering')
-        page.get_by_label('Garden watered').select_option(selected)
+              all(t in card.text() for t in ('Second', '1 to 200', '100')), card.text())
+        card.gallons(20)
+        card.more()
+        card.fill('gw-ratio', 400)
+        turned = card.text()
+        card.save()
+        page.locator('[data-hook=gw-entry]').first.click()
+        check('A one-off dial change shows its actual ppm before it is saved, and its scale on the entry after',
+              '1 to 400' in turned and '50' in turned.split('\n') and '1 to 400' in page.locator('.np-w-entry[data-open=true]').inner_text(), [turned, card.text()])
+        card.close()
+        page.get_by_label('Garden',exact=True).select_option('')
+        card = Watering(page, selected)
         check('Changing gardens restores the selected garden’s own dial',
-              '1:100' in page.get_by_role('dialog').inner_text() and '1:200' not in page.get_by_role('dialog').inner_text() and not errors)
-        press('Cancel')
+              '1 to 100' in card.text() and '1 to 200' not in card.text() and not errors, card.text())
+        card.close()
         water(page, 'Fertility')
         target_info = page.evaluate("""() => {
             const p = LRFApp.state.plan, bedGarden = new Map(p.beds.map(b => [b.id, b.gardenId]));
@@ -762,15 +832,15 @@ try:
         beside_text = page.locator('#wfWrap').inner_text()
         card_text = ''
         if untimed_beside_err is None and not errors:
-            press('Garden details')
-            card_text = page.get_by_role('dialog').text_content() or ''
-            press('Done')
+            press('What it got')
+            card_text = page.locator('#waterWeek').inner_text()
+            page.locator('[data-hook=gw-close]').click()
         page.evaluate('LRFApp.undo()')
         check('A watering with no time never stops Irrigation sums and Water names it',
               untimed_alone_err is None and untimed_beside_err is None
               and '1 watering with no time' in alone_note
               and '1 watering with no time' in beside_note
-              and 'started' in beside_text and 'No time' in card_text and 'Invalid Date' not in card_text and not errors,
+              and 'started' in beside_text and 'No day' in card_text and 'Invalid Date' not in card_text and not errors,
               {'aloneErr': untimed_alone_err, 'besideErr': untimed_beside_err, 'aloneNote': alone_note, 'besideNote': beside_note, 'errors': errors})
         # #636 Done-when #1: Soil test typed once appears in history, baselines board, farm week, and beside paired probe
         page.clock.set_fixed_time(f'{year}-05-13T14:00:00Z')
@@ -1838,7 +1908,7 @@ try:
               and not errors,
               {'before': before_join, 'afterJoin': after_join_before_cancel, 'afterCancel': after_cancel, 'sameHeading': same_heading, 'afterDisconnect': after_disconnect, 'errors': errors})
         phone_ctx.close()
-        # #760: visible Run started at, Ended now back-calculation, 11:40 am – noon preview, controller matching, midnight flow/feed, and fall-back DST
+        # a watering that just ended started its minutes ago: the clock's own record of it is the same watering, whichever comes first
         ny_ctx = browser.new_context(viewport={'width': 390, 'height': 844}, timezone_id='America/New_York')
         ny_page = ny_ctx.new_page()
         ny_page.on('pageerror', lambda err: errors.append(str(err)))
@@ -1864,40 +1934,15 @@ try:
             LRFApp.saveWaterFeed(b, 'Setup 760');
             return { gardenId: g.id, bedId: b1.id };
         }""")
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
-        start_vis_on_open = ny_dlg.get_by_label('Run started at').is_visible()
-        start_val_on_open = ny_dlg.get_by_label('Run started at').input_value()
-        ended_hidden_initial = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
-        ny_dlg.get_by_label('Metered gallons').fill('40')
-        ended_hidden_gallons = not ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible()
-        preview_gallons = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
-        ny_dlg.get_by_label('Metered gallons').fill('')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        start_unchanged_before_tap = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-25T12:00'
-        ended_btn = ny_dlg.locator('[data-hook="wf-ended-now"]')
-        ended_vis_completed = ended_btn.is_visible()
-        ended_height_390 = ended_btn.bounding_box()['height'] if ended_vis_completed else 0
-        no_overflow_390 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
-        ny_page.set_viewport_size({'width': 430, 'height': 932})
-        no_overflow_430 = ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth')
-        ny_page.set_viewport_size({'width': 390, 'height': 844})
-        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
-        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
-        ended_hidden_interrupted = not ended_btn.is_visible()
-        ny_dlg.get_by_label('Run status', exact=True).select_option('Skipped')
-        ended_hidden_skipped = not ended_btn.is_visible()
-        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
-        if ended_btn.is_visible():
-            ended_btn.click()
-        start_after_tap = ny_dlg.get_by_label('Run started at').input_value()
-        preview_after_tap = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
-        feed_kept_same_day = 'Dosatron 760' in ny_dlg.inner_text()
-        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
-        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        card = Watering(ny_page, setup_760['gardenId'], 'House zone A')
+        card.minutes(20)
+        no_overflow = []
+        for width, height in ((430, 932), (390, 844)):
+            ny_page.set_viewport_size({'width': width, 'height': height})
+            no_overflow.append(ny_page.evaluate('document.documentElement.scrollWidth === document.documentElement.clientWidth'))
+        feed_kept_same_day = card.pressed('gw-feed') == ['With feed'] and 'Dosatron 760' in card.text()
+        card.save()
+        card.close()
         # Manual-first: add matching controller report for zone A, then reload
         after_manual_first = ny_page.evaluate("""() => {
             const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1913,207 +1958,89 @@ try:
         ny_page.wait_for_function('window.LRFApp?.state.ready')
         reloaded_at = ny_page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.zoneId === 'z760-a' && !String(r.id).startsWith('hw:'))?.at")
         # Controller-first: zone B already has hw:760b:1 at 15:40Z; record manual at noon with Ended now
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-b')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
-            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
-        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        card = Watering(ny_page, setup_760['gardenId'], 'House zone B')
+        card.minutes(20)
+        card.save()
+        card.close()
         after_ctrl_first = ny_page.evaluate("""() => {
             const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
             const gsB = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-b');
             const sumB = W.runSummary(gsB);
             return { groups: gsB.length, started: sumB.started, minutes: sumB.minutes, reviews: sumB.reviews.length };
         }""")
-        check('Record watering shows editable start, offers Ended now only for Completed runs with duration, previews 11:40 am – noon, keeps entry time distinct, and deduplicates controller runs in both arrival orders',
-              start_vis_on_open and start_val_on_open == f'{year}-06-25T12:00'
-              and ended_hidden_initial and ended_hidden_gallons and '–' not in preview_gallons
-              and start_unchanged_before_tap and ended_vis_completed and ended_height_390 >= 44
-              and no_overflow_390 and no_overflow_430
-              and ended_hidden_interrupted and ended_hidden_skipped
-              and start_after_tap == f'{year}-06-25T11:40'
-              and '11:40 am \u2013 noon' in preview_after_tap and feed_kept_same_day
+        check('Said to have just ended, a watering starts its minutes ago, and it and the clock’s record are one watering in both arrival orders',
+              all(no_overflow) and feed_kept_same_day
               and after_manual_first == {'at': f'{year}-06-25T15:40:00.000Z', 'entered': f'{year}-06-25T16:00:00.000Z', 'started': 1, 'minutes': 20}
               and reloaded_at == f'{year}-06-25T15:40:00.000Z'
               and after_ctrl_first == {'groups': 1, 'started': 1, 'minutes': 20, 'reviews': 0}
               and not errors,
-              {'start_vis_on_open': start_vis_on_open, 'ended_height_390': ended_height_390,
-               'start_after_tap': start_after_tap, 'preview_after_tap': preview_after_tap,
-               'after_manual_first': after_manual_first, 'reloaded_at': reloaded_at,
+              {'no_overflow': no_overflow, 'feed_kept_same_day': feed_kept_same_day, 'after_manual_first': after_manual_first, 'reloaded_at': reloaded_at,
                'after_ctrl_first': after_ctrl_first, 'errors': errors})
-        # Deliberate retrospective start time preserved, crossing midnight updates date-dependent flow & feed defaults, and fall-back DST preserves exact EST instant
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
-        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-24T08:00')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        retro_kept = ny_dlg.get_by_label('Run started at').input_value() == f'{year}-06-24T08:00'
-        retro_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
-        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
-        # Crossing midnight (00:10 am EDT -> 11:50 pm previous day): date-dependent feed default drops to 'choose what ran'
+        # ten past midnight, twenty minutes ran: it started yesterday, so today's feed is not taken for granted, and yesterday's beds are the ones watered
         ny_page.clock.set_fixed_time(f'{year}-06-26T04:10:00Z')
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
-        feed_before_midnight = 'Dosatron 760' in ny_dlg.inner_text()
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        midnight_start = ny_dlg.get_by_label('Run started at').input_value()
-        midnight_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
-        midnight_asks_feed = ny_dlg.get_by_label('Dosatron used').input_value() == '' and 'choose what ran' in ny_dlg.inner_text()
-        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
-        # Date-dependent drip-tape flow across midnight: on a bed's first planting day (00:10 am EDT), rate is offered; tapping Ended now (20 min -> 11:50 pm previous day) switches to Nothing was planted
+        card = Watering(ny_page, setup_760['gardenId'], 'House zone A')
+        card.minutes(5)
+        feed_before_midnight = card.pressed('gw-feed')
+        card.minutes(20)
+        feed_past_midnight = card.pressed('gw-feed')
+        card.close()
         tape_midnight = ny_page.evaluate("""() => {
-            const plan = LRFApp.state.plan, eng = LRFApp.state.engine, W = LRFWaterFeed;
-            const y = LRFApp.planYear();
-            let picked = null;
+            const plan = LRFApp.state.plan, W = LRFWaterFeed, y = LRFApp.planYear();
             for (const b of plan.beds) {
-                if (b.active === false || !eng.isSoilBed(b) || eng.isPool(b)) continue;
-                const g = plan.gardens.find(x => x.id === b.gardenId && x.active !== false);
-                if (!g) continue;
-                const ps = eng.plantingsIn(b.id).map(p => ({ p, r: eng.calc(p), from: +eng.occupancyFrom(p, eng.calc(p)) })).filter(o => o.r && Number.isFinite(o.from)).sort((a, c) => a.from - c.from);
-                if (!ps.length) continue;
-                const d = new Date(ps[0].from);
-                const first = LRFEngine.d2s(d);
-                if (first < y + '-04-01' || first > y + '-10-15') continue;
-                const beforeDay = W.zoneFlowOn(eng, { beds: [b.id] }, 0.34, new Date(+d - 86400000));
-                if (beforeDay.gpm == null) {
-                    LRFApp.updatePlanting(ps[0].p.id, { tapeLines: 2, tapeLinesAt: y + '-03-01T10:00:00.000Z' }, 'Set tape lines');
-                    const onDay = W.zoneFlowOn(LRFApp.state.engine, { beds: [b.id] }, 0.34, d);
-                    if (onDay.gpm != null) {
-                        picked = { gardenId: g.id, bedId: b.id, date: first };
-                        break;
-                    }
-                }
+                const eng = LRFApp.state.engine;
+                if (b.active === false || !eng.isSoilBed(b) || eng.isPool(b) || !plan.gardens.find(g => g.id === b.gardenId && g.active !== false)) continue;
+                const first = eng.plantingsIn(b.id).map(p => ({ p, from: +eng.occupancyFrom(p, eng.calc(p)) })).filter(o => Number.isFinite(o.from)).sort((a, c) => a.from - c.from)[0];
+                const day = first && LRFEngine.d2s(new Date(first.from));
+                if (!day || day < y + '-04-01' || day > y + '-10-15' || W.zoneFlowOn(eng, { beds: [b.id] }, 0.34, new Date(first.from - 86400000)).gpm != null) continue;
+                LRFApp.updatePlanting(first.p.id, { tapeLines: 2, tapeLinesAt: y + '-03-01T10:00:00.000Z' }, 'Set tape lines');
+                if (W.zoneFlowOn(LRFApp.state.engine, { beds: [b.id] }, 0.34, new Date(first.from)).gpm == null) continue;
+                let bk = W.put(LRFApp.state.plan.lrfNext.waterFeed, 'zones', { id: 'z760-tape', gardenId: b.gardenId, name: 'Tape midnight zone', beds: [b.id], rate: 1 });
+                bk = { ...bk, setups: { ...(bk.setups || {}), [b.gardenId]: { tape: 'fc-12-034' } } };
+                LRFApp.saveWaterFeed(bk, 'Setup 760 tape');
+                return { gardenId: b.gardenId, date: day, valves: Object.values(bk.zones).filter(z => z.gardenId === b.gardenId).length };
             }
-            if (!picked) return null;
-            let bk = LRFApp.state.plan.lrfNext.waterFeed || {};
-            bk = W.put(bk, 'zones', { id: 'z760-tape', gardenId: picked.gardenId, name: 'Tape midnight zone', beds: [picked.bedId], rate: 1 });
-            bk = { ...bk, setups: { ...(bk.setups || {}), [picked.gardenId]: { tape: 'fc-12-034' } } };
-            LRFApp.saveWaterFeed(bk, 'Setup 760 tape');
-            return picked;
+            return null;
         }""")
-        tape_flow_switched = False
+        flow_words = []
         if tape_midnight:
             ny_page.clock.set_fixed_time(f"{tape_midnight['date']}T04:10:00Z")
             ny_page.reload()
             ny_page.wait_for_function('window.LRFApp?.state.ready')
-            ny_page.locator('[data-hook=wf-phone-run]').click()
-            ny_dlg = ny_page.get_by_role('dialog')
-            ny_dlg.get_by_label('Garden watered').select_option(tape_midnight['gardenId'])
-            ny_dlg.get_by_label('Irrigation zone').select_option('z760-tape')
-            ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-            rate_on_day = ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
-            ny_dlg.get_by_label('Actual minutes').fill('20')
-            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-            rate_prev_day_hidden = not ny_dlg.locator('[data-hook="wf-run-rate"]').is_visible()
-            flow_prev_day_note = ny_dlg.locator('[data-hook="wf-run-flow"]').inner_text()
-            tape_flow_switched = rate_on_day and rate_prev_day_hidden and 'Nothing was planted' in flow_prev_day_note
-            ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
+            card = Watering(ny_page, tape_midnight['gardenId'], 'Tape midnight zone' if tape_midnight['valves'] > 1 else None)
+            for ran in (5, 20):
+                card.minutes(ran)
+                flow_words.append(card.text())
+            card.close()
         # Fall-back DST (Nov 7 01:55 am EST = 06:55Z, 20 min -> 01:35 am EST = 06:35Z, NOT 05:35Z EDT)
         ny_page.clock.set_fixed_time(f'{year}-11-07T06:55:00Z')
         ny_page.reload()
         ny_page.wait_for_function('window.LRFApp?.state.ready')
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-a')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
-        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
+        card = Watering(ny_page, setup_760['gardenId'], 'House zone A')
+        card.minutes(20)
+        card.save()
+        card.close()
         dst_saved_at = ny_page.evaluate("""() => {
             const rs = Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).filter(r => r.at && r.at.includes('-11-07T'));
             return rs.length ? rs[rs.length - 1].at : null;
         }""")
-        check('Retrospective starts stay intact, crossing midnight updates date-dependent flow and feed defaults, and fall-back DST keeps the exact EST start',
-              retro_kept and '8 am \u2013 8:20 am' in retro_preview
-              and feed_before_midnight and midnight_start == f'{year}-06-25T23:50'
-              and 'June 25, 11:50 pm \u2013 June 26, 12:10 am' in midnight_preview and midnight_asks_feed
-              and bool(tape_midnight) and tape_flow_switched
-              and dst_saved_at == f'{year}-11-07T06:35:00.000Z'
-              and not errors,
-              {'retro_kept': retro_kept, 'retro_preview': retro_preview,
-               'midnight_start': midnight_start, 'midnight_preview': midnight_preview,
-               'midnight_asks_feed': midnight_asks_feed, 'tape_midnight': tape_midnight,
-               'tape_flow_switched': tape_flow_switched, 'dst_saved_at': dst_saved_at, 'errors': errors})
-        # Editing Actual minutes after tapping Ended now recomputes start and matches controller; status change or manual start edit unbinds Ended now
-        ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
-        ny_page.reload()
-        ny_page.wait_for_function('window.LRFApp?.state.ready')
-        ny_page.evaluate("""() => {
-            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
-            const gId = b.zones['z760-a'].gardenId, beds = b.zones['z760-a'].beds;
-            let next = W.put(b, 'zones', { id: 'z760-c', gardenId: gId, name: 'House zone C', beds, rate: 2 });
-            const hwC = { ...W.run(next.zones['z760-c'], { id: 'hw:760c:1', at: LRFApp.planYear() + '-06-25T15:30:00.000Z', entered: LRFApp.planYear() + '-06-25T16:00:00.000Z', elapsed: 30, status: 'Completed', source: 'Controller record' }), job: JSON.stringify(['z760-c', LRFApp.planYear() + '-06-25T15:30:00.000Z', 'hw']) };
-            next = W.put(next, 'reports', hwC);
-            LRFApp.saveWaterFeed(next, 'Setup 760 zone C');
-        }""")
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
-            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        # Clearing minutes transiently restores pre-tap start; retyping 30 recomputes 11:30 am
-        ny_dlg.get_by_label('Actual minutes').fill('')
-        cleared_start = ny_dlg.get_by_label('Run started at').input_value()
-        ny_dlg.get_by_label('Actual minutes').fill('30')
-        edited_start = ny_dlg.get_by_label('Run started at').input_value()
-        edited_preview = ny_dlg.locator('[data-hook="wf-run-preview"]').inner_text()
-        ny_dlg.get_by_role('button', name='Save watering', exact=True).click()
-        ny_page.wait_for_function("!document.querySelector('dialog[open]')")
-        edited_saved = ny_page.evaluate("""() => {
-            const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed;
-            const m = Object.values(b.reports).find(r => r.zoneId === 'z760-c' && !String(r.id).startsWith('hw:'));
-            const gs = W.groups(b, 'run').filter(g => g.chosen.zoneId === 'z760-c');
-            const sum = W.runSummary(gs);
-            return { at: m?.at, elapsed: m?.elapsed, groups: gs.length, started: sum.started, minutes: sum.minutes };
-        }""")
-        # Switching status to Interrupted clears Ended-now start; manual start edit unbinds Ended-now
-        ny_page.locator('[data-hook=wf-phone-run]').click()
-        ny_dlg = ny_page.get_by_role('dialog')
-        ny_dlg.get_by_label('Garden watered').select_option(setup_760['gardenId'])
-        ny_dlg.get_by_label('Irrigation zone').select_option('z760-c')
-        ny_dlg.get_by_text('Use actual minutes', exact=True).click()
-        ny_dlg.get_by_label('Actual minutes').fill('20')
-        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
-            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        ny_dlg.get_by_text('Time, status and controller details', exact=True).click()
-        ny_dlg.get_by_label('Run status', exact=True).select_option('Interrupted')
-        after_status_clear = ny_dlg.get_by_label('Run started at').input_value()
-        ny_dlg.get_by_label('Run status', exact=True).select_option('Completed')
-        ny_dlg.get_by_label('Actual minutes').fill('40')
-        after_status_reedit = ny_dlg.get_by_label('Run started at').input_value()
-        if ny_dlg.locator('[data-hook="wf-ended-now"]').is_visible():
-            ny_dlg.locator('[data-hook="wf-ended-now"]').click()
-        ny_dlg.get_by_label('Run started at').fill(f'{year}-06-25T09:00')
-        ny_dlg.get_by_label('Actual minutes').fill('25')
-        after_manual_edit = ny_dlg.get_by_label('Run started at').input_value()
-        ny_dlg.get_by_role('button', name='Cancel', exact=True).click()
-        check('Editing Actual minutes after Ended now recomputes start to match controller, and changing status or start clears Ended now',
-              cleared_start == f'{year}-06-25T12:00'
-              and edited_start == f'{year}-06-25T11:30'
-              and '11:30 am \u2013 noon' in edited_preview
-              and edited_saved == {'at': f'{year}-06-25T15:30:00.000Z', 'elapsed': 30, 'groups': 1, 'started': 1, 'minutes': 30}
-              and after_status_clear == f'{year}-06-25T12:00'
-              and after_status_reedit == f'{year}-06-25T12:00'
-              and after_manual_edit == f'{year}-06-25T09:00'
-              and not errors,
-              {'cleared_start': cleared_start, 'edited_start': edited_start, 'edited_preview': edited_preview,
-               'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
-               'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
+        check('A start that falls before midnight takes that day’s beds and asks about its feed, and fall-back DST keeps the exact EST start',
+              feed_before_midnight == ['With feed'] and feed_past_midnight == []
+              and bool(tape_midnight) and 'worked out' in flow_words[0] and 'not known' in flow_words[1] and 'Nothing was planted' in flow_words[1]
+              and dst_saved_at == f'{year}-11-07T06:35:00.000Z' and not errors,
+              {'feed': [feed_before_midnight, feed_past_midnight], 'tape_midnight': tape_midnight, 'flow_words': flow_words, 'dst_saved_at': dst_saved_at, 'errors': errors})
+        # a valve no watering names yet, in a garden with several, is asked for and never taken for granted
+        unasked = ny_page.evaluate("""gid => { const W = LRFWaterFeed, plan = LRFApp.state.plan, g = plan.gardens.find(x => x.active !== false && x.id !== gid && !Object.values(plan.lrfNext.waterFeed.zones).some(z => z.gardenId === x.id)
+              && plan.beds.filter(b => b.gardenId === x.id && LRFApp.state.engine.isSoilBed(b)).length > 1), beds = plan.beds.filter(b => b.gardenId === g.id);
+            let b = plan.lrfNext.waterFeed; for (const i of [0, 1]) b = W.put(b, 'zones', { id: 'ask' + i, gardenId: g.id, name: 'Valve ' + (i + 1), beds: [beds[i].id], rate: 2 });
+            LRFApp.saveWaterFeed(b, 'Two valves'); return g.id; }""", setup_760['gardenId'])
+        was = ny_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length")
+        card = Watering(ny_page, unasked)
+        none_pressed = card.pressed('gw-valve') == []
+        tap(card.hook('gw-save'))
+        check('In a garden with several valves and nothing watered yet, the card asks which one ran and saves nothing until it is said',
+              none_pressed and 'Choose the valve that ran' in ' '.join(ny_page.locator('#waterWeek [role=alert]').all_inner_texts())
+              and ny_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") == was, card.text())
+        card.close()
         ny_ctx.close()
         # Problems found on June 21 are asked about each Monday until they are gone. Thrips carry the grower's photo, and the feeding sign has a sample out.
         still = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')

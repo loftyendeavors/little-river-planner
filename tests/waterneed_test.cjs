@@ -1395,4 +1395,204 @@ t('published greenhouse tomato water-use measurements (Yang 2022 winter and Gong
   assert.ok(southJan.etoMmRaw > southJul.etoMmRaw);
 });
 
+// ── one garden's page (js/gardenwater.js, #1488) ──
+const GW = req('gardenwater.js');
+const VALVE = { id: 'z', gardenId: 'g-field', name: 'South Plot', beds: ['b-tom'], rate: 0.2 / W.inchesOver(45, 250) };   // 45 minutes put on 0.2 in
+const written = (at, more = {}) => makeRun('r' + at, 'z', 'g-field', ['b-tom'], at + 'T15:00:00.000Z', { elapsed: 45, planned: null, rate: VALVE.rate, ...more });
+const bookOf = (runs, more = {}) => ({ zones: { z: VALVE }, reports: Object.fromEntries(runs.map(r => [r.id, r])), ...more });
+const skyFor = (eng, inches) => {   // a week's weather in which the garden needs so many inches
+  const days = et0In => WEEK_DAYS.map(date => ({ date, et0In }));
+  return days(0.1 * inches / GW.need(eng, bookOf([]), 'g-field', WEEK_MON, { days: days(0.1) }).inches);
+};
+const near = (a, b, by = 0.011) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
+
+t('the expected example of #1488: 0.8 in of the 1.1 in needed is 73%, 0.3 in short, and 68 more minutes at 45 minutes for 0.2 in', () => {
+  const eng = E.create(examplePlan(), Lib), book = bookOf(['2027-07-12', '2027-07-13', '2027-07-14', '2027-07-15'].map(d => written(d)));
+  const got = GW.thisWeek(eng, book, 'g-field', '2027-07-15', { days: skyFor(eng, 1.1) });
+  near(got.need, 1.1);
+  near(got.got, 0.8);
+  near(got.short, 0.3);
+  near(got.percent, 72.7, 0.8);
+  assert.ok(Math.abs(got.runs[0].minutes - 68) <= 2, String(got.runs[0].minutes));
+  assert.equal(got.sunday, '2027-07-18');
+});
+t('a garden on a clock is told what is short, and is asked for no minutes: This week says those', () => {
+  const eng = E.create(examplePlan(), Lib), book = bookOf([written('2027-07-12')], { zones: { z: { ...VALVE, controller: 'Fields', station: 1 } } });
+  const got = GW.thisWeek(eng, book, 'g-field', '2027-07-15', { days: skyFor(eng, 1.1) });
+  assert.ok(got.clock && got.short > 0.8);
+  assert.equal(got.runs, null);
+});
+t('with a watering this week nobody has counted, no more minutes are asked for: they would go on top of water already given', () => {
+  const eng = E.create(examplePlan(), Lib), book = bookOf([written('2027-07-12'), written('2027-07-14', { rate: null, estimateBlocked: true })]);
+  const got = GW.thisWeek(eng, book, 'g-field', '2027-07-15', { days: skyFor(eng, 1.1) });
+  assert.deepEqual([got.unknown, got.runs], [1, null]);
+});
+t('what is left in a tank is its last fill less what the waterings since drew, and is not said once one of them is unknown', () => {
+  const D = req('dosatrons.js'), at = d => `2027-07-${d}T15:00:00.000Z`;
+  let book = D.save(W.put({ zones: { z: VALVE } }, 'products', W.product('grower', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 })), 'd', { name: 'South', ratio: 100, tanks: { a: { gallons: 30 } }, productId: 'grower', ppm: 100 });
+  const eng = E.create(examplePlan(), Lib), [dosatron] = D.all(book), water = (d, more) => {
+    const run = GW.run(eng, book, { zone: VALVE, beds: VALVE.beds, at: at(d), feed: { id: 'd' }, ...more });
+    book = W.put(book, 'reports', GW.entered(book, run, { id: 'w' + d, at: at(d) }));
+  };
+  assert.equal(GW.tankLeft(book, dosatron), null);
+  water('10', { gallons: 500 });
+  let made = 0;
+  book = D.refill(book, 'd', { at: at('11'), entered: at('11'), id: () => 'f' + made++ });
+  water('12', { gallons: 200 });
+  assert.deepEqual(GW.tankLeft(book, dosatron), { gallons: 28, of: 30 });
+  water('13', { minutes: 20, estimate: false });
+  assert.equal(GW.tankLeft(book, dosatron), null);
+});
+t('a week with no weather has no need and no share; a day without any takes the nearest day’s, as This week does', () => {
+  const eng = E.create(examplePlan(), Lib), sky = skyFor(eng, 1.1);
+  const none = GW.thisWeek(eng, bookOf([written('2027-07-12')]), 'g-field', '2027-07-15');
+  assert.deepEqual([none.need, none.percent, none.why, none.short], [null, null, 'weather', 0]);
+  near(none.got, 0.2);
+  near(GW.need(eng, bookOf([]), 'g-field', WEEK_MON, { days: sky.slice(3) }).inches, 1.1);
+});
+t('a zone This week has worked out gives its own figure, so the two pages agree', () => {
+  const eng = E.create(examplePlan(), Lib);
+  const row = { zoneId: 'z', gardens: ['g-field'], inches: { drew: 0.93 } };
+  assert.equal(GW.need(eng, bookOf([]), 'g-field', WEEK_MON, { days: skyFor(eng, 1.1), rows: [row] }).inches, 0.93);
+});
+t('outdoors a garden needs what This week says its zone uses, from the same weather', () => {
+  const eng = E.create(examplePlan({ garden: { type: 'field' } }), Lib), sky = skyFor(eng, 1.1), book = bookOf([], { zones: { z: { ...VALVE, tawIn: 1.2, refill: 50 } } });
+  const FW = req('farmweek.js'), at = E.create({ ...examplePlan(), lrfNext: { waterFeed: bookOf([written('2027-07-05'), written('2027-07-07')], { zones: book.zones }) } }, Lib);
+  const row = FW.weekWater(at, WEEK_MON, { forecast: { days: sky } }).rows.find(r => r.zoneId === 'z');
+  assert.ok(row.inches, JSON.stringify(row.why));
+  near(row.inches.drew, 1.1, 0.03);
+});
+t('a season’s water is by the week from the first planting, and a watering of unknown gallons is counted beside it, not in it', () => {
+  const eng = E.create(examplePlan(), Lib), book = bookOf([written('2027-05-04'), written('2027-05-12'), written('2027-05-13', { rate: null })]);
+  const s = GW.season(eng, book, 'g-field', '2027-05-20');
+  assert.equal(s.since, '2027-05-01');
+  assert.deepEqual(s.weeks.map(w => w.monday), ['2027-04-26', '2027-05-03', '2027-05-10', '2027-05-17']);
+  assert.deepEqual(s.weeks.map(w => Math.round(w.inches * 100) / 100), [0, 0.2, 0.2, 0]);
+  near(s.inches, 0.4);
+  assert.equal(s.unknown, 1);
+});
+t('the inches are over the beds with something in them, not the whole garden’s', () => {
+  const eng = E.create(examplePlan(), Lib), metered = makeRun('m', JSON.stringify(['garden watering', 'g-field']), 'g-field', [], '2027-07-13T15:00:00.000Z', { meter: 1 / W.inchesOver(1, 250), elapsed: null });
+  near(GW.season(eng, bookOf([metered]), 'g-field', '2027-07-15').weeks.at(-1).inches, 1);
+  near(GW.entries(eng, bookOf([metered]), 'g-field')[0].inches, 1);
+});
+t('a valve with a typed flow waters its open beds too: the crops are counted what landed on them, the same on the watering and in the week', () => {
+  const eng = E.create(examplePlan(), Lib), zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: 2 }, minutes = 0.5 / W.inchesOver(2, 500), book = bookOf([], { zones: { z: zone } });
+  const run = GW.run(eng, book, { zone, beds: zone.beds, at: '2027-07-13T15:00:00.000Z', minutes }), kept = { ...book, reports: { [run.id]: run } };
+  near(GW.entries(eng, kept, 'g-field')[0].inches, 0.5, 1e-6);
+  near(GW.thisWeek(eng, kept, 'g-field', '2027-07-15').got, 0.5, 1e-6);
+  near(GW.season(eng, kept, 'g-field', '2027-07-15').weeks.at(-1).inches, 0.5, 1e-6);
+  near(GW.season(eng, kept, 'g-field', '2027-07-15').gallons, 2 * minutes, 1e-6);
+});
+t('on a drip tape a metered watering counts the same on its line and in the week, though a bed has no line count yet; one on open ground counts for no crop', () => {
+  const eng = E.create(examplePlan(), Lib), gal = 1 / W.inchesOver(1, 250), at = '2027-07-13T15:00:00.000Z', zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: null };
+  const book = bookOf([], { zones: { z: zone }, setups: { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } } });
+  const after = beds => { const run = GW.run(eng, book, { zone: { ...zone, beds }, beds, at, gallons: gal }); Object.assign(run.flow.beds, beds.includes('b-tom') ? { 'b-tom': null } : {}); return { ...book, reports: { [run.id]: run } }; };
+  const both = after(['b-tom', 'b-2']), open = after(['b-2']), week = b => GW.thisWeek(eng, b, 'g-field', '2027-07-15').got;
+  assert.deepEqual(both.reports[Object.keys(both.reports)[0]].flow.beds, { 'b-tom': null, 'b-2': 0 });
+  near(GW.entries(eng, both, 'g-field')[0].inches, 1, 1e-6);
+  near(week(both), 1, 1e-6);
+  near(GW.entries(eng, open, 'g-field')[0].inches, 1, 1e-6);
+  assert.equal(week(open), 0);
+});
+t('water that went on a bed since removed is not counted for the beds that are left: the week and the season stay as they were', () => {
+  const plan = examplePlan(), whole = E.create(plan, Lib), less = E.create({ ...plan, beds: plan.beds.filter(b => b.id !== 'b-2') }, Lib), gal = inch => inch / W.inchesOver(1, 250), at = '2027-07-13T15:00:00.000Z';
+  const report = (id, beds, gallons, flow) => makeRun(id, JSON.stringify([id, at]), 'g-field', beds, at, { meter: gallons, elapsed: null, ...(flow ? { flow } : {}) });
+  const shared = { gpm: 1, beds: { 'b-tom': 0.5, 'b-2': 0.5 } };
+  const cases = [
+    [[report('a', ['b-tom'], gal(0.8)), report('b', ['b-2'], gal(0.4))], 0.8],   // a valve of its own
+    [[report('a', ['b-tom', 'b-2'], gal(1.6), shared)], 0.8],   // one valve on drip tape
+    [[report('a', ['b-tom', 'b-2'], gal(1.6))], 0.8],   // one valve with no flow kept by bed
+  ];
+  for (const [reports, inches] of cases) for (const eng of [whole, less]) {
+    near(GW.thisWeek(eng, bookOf(reports), 'g-field', '2027-07-15').got, inches, 1e-6);
+    near(GW.season(eng, bookOf(reports), 'g-field', '2027-07-15').inches, inches, 1e-6);
+  }
+  assert.equal(GW.entries(less, bookOf([report('b', ['b-2'], gal(0.4))]), 'g-field')[0].inches, null);
+  near(GW.entries(less, bookOf([report('a', ['b-tom', 'b-2'], gal(1.6))]), 'g-field')[0].inches, 0.8, 1e-6);
+});
+t('a valve on open ground is asked for nothing, and does not stop the minutes of the one with a crop', () => {
+  const eng = E.create(examplePlan(), Lib), idle = { ...VALVE, id: 'y', name: 'Open', beds: ['b-2'] }, days = skyFor(eng, 1.1);
+  for (const rate of [VALVE.rate, null]) {
+    const got = GW.thisWeek(eng, bookOf([written('2027-07-13')], { zones: { z: VALVE, y: { ...idle, rate } } }), 'g-field', '2027-07-15', { days });
+    assert.deepEqual(got.runs.map(r => r.name), ['South Plot']);
+  }
+});
+t('two reports of one watering: one of them stands, or both do as two waterings; the same start on one station can’t be two', () => {
+  const eng = E.create(examplePlan(), Lib), a = written('2027-07-13'), b = { ...a, id: 'other', elapsed: 30, entered: '2027-07-14T10:00:00.000Z' };
+  const gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0), book = bookOf([a, b]), group = W.groups(book, 'run')[0];
+  assert.equal(group.unsettled.length, 1);
+  const one = GW.accept(book, group, 'other');
+  near(gallons(one), VALVE.rate * 30, 1e-6);
+  assert.equal(W.groups(one, 'run')[0].unsettled.length, 0);
+  near(gallons(GW.apart(book, group)), VALVE.rate * 75, 1e-6);
+  const clocked = bookOf([{ ...a, controller: 'Fields', station: 1 }, { ...b, controller: 'Fields', station: 1 }]);
+  assert.equal(GW.apart(clocked, W.groups(clocked, 'run')[0]), null);
+  assert.equal(W.groups(GW.without(book, group), 'run').length, 0);
+});
+t('a typed watering and the clock’s own run of it, whichever was entered first, both count as two waterings, the run once however many devices added it', () => {
+  const eng = E.create(examplePlan(), Lib), gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0);
+  const typed = written('2027-07-13', { elapsed: 30, entered: '2027-07-13T17:00:00.000Z' }), run = { ...written('2027-07-13'), id: 'hw:9:a', at: '2027-07-13T15:02:00.000Z', job: 'clock run', source: 'Controller' };
+  for (const entered of ['2027-07-13T15:47:00.000Z', '2027-07-13T18:00:00.000Z']) for (const copies of [[{ ...run, entered }], [{ ...run, entered }, { ...run, entered, id: 'hw:9:b' }]]) {
+    const book = bookOf([typed, ...copies]), [group, ...others] = W.groups(book, 'run'), both = GW.apart(book, group);
+    assert.ok(group.unsettled.length && !others.length);
+    assert.equal(W.groups(both, 'run').length, 2);
+    near(gallons(both), VALVE.rate * 75, 1e-6);
+    assert.equal(GW.entries(eng, both, 'g-field').length, 2);
+  }
+});
+t('water run through an open leak is not counted, and no minutes are asked for until it is mended', () => {
+  const eng = E.create(examplePlan(), Lib), days = skyFor(eng, 1.1), runs = [written('2027-07-12', { elapsed: 112.5 }), written('2027-07-14', { elapsed: 67.5 })];
+  const leak = more => ({ walks: { w: { gardenId: 'g-field', date: '2027-07-13', leaks: { z: { id: 'l', zoneId: 'z', result: 'found', foundAt: '2027-07-13T14:00:00.000Z', ...more } } } } });
+  const open = bookOf(runs, leak({})), mended = bookOf(runs, leak({ fixedAt: '2027-07-15T10:00:00.000Z' }));
+  for (const book of [open, mended]) {
+    const week = GW.thisWeek(eng, book, 'g-field', '2027-07-15', { days });
+    near(week.got, 0.5, 1e-6);
+    near(week.percent, 45, 0.5);
+    assert.deepEqual([week.leaked, week.leak], [1, book === open]);
+    if (book === open) assert.equal(week.runs, null); else near(week.runs[0].minutes, 135, 3);
+    near(GW.season(eng, book, 'g-field', '2027-07-15').inches, 0.5, 1e-6);
+    assert.equal(GW.season(eng, book, 'g-field', '2027-07-15').leaked, 1);
+    assert.deepEqual(GW.entries(eng, book, 'g-field').map(x => x.lost), [true, false]);
+  }
+});
+t('a valve whose beds were never said is written down by its own flow, as its clock’s run is, tape or no tape', () => {
+  const plan = examplePlan(), eng = E.create({ ...plan, plantings: [...plan.plantings, { ...plan.plantings[0], id: 'p-2', bedId: 'b-2' }] }, Lib), zone = { ...VALVE, beds: [], rate: 3 }, at = '2027-07-15T14:00:00.000Z', planted = GW.groundOf(eng, eng.plan.gardens.find(g => g.id === 'g-field')).planted('2027-07-15');
+  for (const setups of [{}, { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } }]) {
+    const r = GW.run(eng, bookOf([], { zones: { z: zone }, setups }), { zone, beds: [], at, minutes: 45 });
+    assert.deepEqual([W.water({ chosen: r, reports: [r] }).gallons, r.beds, r.flow], [135, [], undefined]);
+    assert.ok(GW.flowOf(eng, bookOf([], { zones: { z: zone }, setups }), zone, planted.slice(1), '2027-07-15').gpm === 1.5);
+  }
+});
+t('a watering written down keeps its zone, its beds and its gallons; a bed left out takes its share of the flow with it', () => {
+  const eng = E.create(examplePlan(), Lib), zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: 2 }, book = bookOf([], { zones: { z: zone } }), at = '2027-07-15T14:00:00.000Z';
+  const all = GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45 }), one = GW.run(eng, book, { zone, beds: ['b-tom'], at, minutes: 45 });
+  const gallons = r => W.water({ chosen: r, reports: [r] }).gallons;
+  assert.deepEqual([gallons(all), gallons(one), one.beds, all.zoneId], [90, 45, ['b-tom'], 'z']);
+  assert.equal(gallons(GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45, estimate: false })), null);
+  assert.equal(gallons(GW.run(eng, book, { zone, beds: zone.beds, at, gallons: 70 })), 70);
+  const skipped = GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45, gallons: 70, status: 'Skipped' });
+  assert.deepEqual([skipped.status, skipped.elapsed, skipped.meter, gallons(skipped)], ['Skipped', 0, null, 0]);
+  assert.throws(() => GW.run(eng, book, { zone, beds: zone.beds, at }));
+});
+t('in a garden with a tape the flow is the beds planted that day, with no zone needed, and it is kept on the watering', () => {
+  const eng = E.create(examplePlan(), Lib), book = bookOf([], { zones: {}, setups: { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } } });
+  const r = GW.run(eng, book, { zone: GW.wholeGarden('g-field'), beds: ['b-tom'], at: '2027-07-15T14:00:00.000Z', minutes: 60 });
+  near(r.flow.gpm, W.bedGpm(0.34, 100, 2), 1e-9);
+  near(W.water({ chosen: r, reports: [r] }).gallons, W.bedGpm(0.34, 100, 2) * 60, 1e-6);
+});
+t('the same start twice is one watering reported twice, and only when the grower says so', () => {
+  const eng = E.create(examplePlan(), Lib), at = '2027-07-15T14:00:00.000Z', say = (book, more) => GW.run(eng, book, { zone: VALVE, beds: VALVE.beds, at, ...more });
+  const first = GW.entered(bookOf([]), say(bookOf([]), { minutes: 45 }), { id: 'one', at }), book = bookOf([first]);
+  assert.throws(() => GW.entered(book, say(book, { minutes: 45 }), { id: 'two', at }), /already written/);
+  assert.throws(() => GW.entered(book, say(book, { minutes: 45, gallons: 33 }), { id: 'two', at }), /already starts/);
+  const both = bookOf([first, GW.entered(book, say(book, { minutes: 45, gallons: 33 }), { id: 'two', at, same: true })]), group = W.groups(both, 'run');
+  assert.deepEqual([group.length, W.water(group[0]).gallons], [1, 33]);
+});
+t('the missing minutes are one job a week, and another once that one is ticked', () => {
+  const id = GW.jobId([], 'g', WEEK_MON);
+  assert.equal(GW.jobId([{ id, done: null }], 'g', WEEK_MON), id);
+  assert.notEqual(GW.jobId([{ id, done: '2027-07-14' }], 'g', WEEK_MON), id);
+});
+
 finished = true;

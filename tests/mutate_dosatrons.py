@@ -149,8 +149,11 @@ faults = {
     "page": [
         ("a pair is refilled over old stock without a word", "feedview.js", "return model.tankStates.some(ts => slots.includes(ts.slot) && ts.state !== 'empty' && !!ts.oldRatio);", "return false;", "Refilled both, with the old mix"),
         ("old-mix refill saves stale left-in-tank remainder instead of zero", "feedview.js", "if (model.emptySlots.includes(slot) || slotOldRatio(model, slot)) {", "if (model.emptySlots.includes(slot)) {", "After a scale change, confirming an old-mix refill"),
-        ("a typed scale is lost at the second change of the time", "waterview.js", "suggested=dial?'1:'+dial:'';", "suggested=ratio.get();", "A scale typed in stands"),
-        ("another start time keeps the stock of today", "waterview.js", "else selectDosatron(ratio.get()===suggested?null:ratio.get());", "else refresh();", "With the calcium out a watering now"),
+        ("a scale typed for one watering is not what it is worked out at", "gardenwaterview.js", "...(card.ratio === '' ? {} : { ratio: card.ratio })", "", "A scale typed in stands"),
+        ("a tank marked empty since is empty for the watering before it", "gardenwaterview.js", "offer(book, source, new Date(start).toISOString())", "offer(book, source, new Date(now).toISOString())", "A tank marked empty just now"),
+        ("feed is offered from a Dosatron with no mix", "gardenwaterview.js", "    } catch {\n      return '';", "    } catch {\n      return 'feed';", "A Dosatron with no mix set"),
+        ("gallons left for minutes are saved as metered", "gardenwaterview.js", "gallons: by === 'gallons' ? card.gallons : ''", "gallons: card.gallons", "Gallons typed and then left"),
+        ("another start time keeps the stock of today", "gardenwater.js", "said.feed.treated ?? null, said.at);", "said.feed.treated ?? null);", "With the calcium out a watering now"),
         ("a press is over when the finger lifts", "dosatronview.js", "document.addEventListener('pointerup', () => pressLasts(400), true);", "document.addEventListener('pointerup', pressOver, true);", "A name typed and a garden pressed at once"),
         ("a garden with one bed on this Dosatron cannot be pressed on", "dosatronview.js", "on.every(x => !x || x === d.id)", "on.every(x => !x)", "Pressing a garden with one bed"),
         ("old stock may be topped up with the new mix", "feedview.js", "const choices = model.oldRatio ? [[0, 'None']] : LEFT_CHOICES;", "const choices = LEFT_CHOICES;", "After a scale is changed"),
