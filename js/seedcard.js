@@ -86,7 +86,7 @@
       h('div.np-sd-tt', h('h2', { dataset: { hook: 'seed-card-name' } }, v ? v.name : 'No variety chosen'), h('p', cropName, from, v ? varietyTags(v).map(x => h('small', x)) : null)),
       h('div.np-sd-sums', { dataset: { hook: 'seed-card-figs' } }, figures()),
       h('div.np-sd-keys', kit.less || !crop ? null : key(figs, kit.toStart, {}, { hook: 'seed-card-crop', key: 'card-crop' }),
-        items.length ? h('div.np-sd-pop', dots, state.menu ? h('div.np-pop', { role: 'group', 'aria-label': `More of ${kit.name}`, dataset: { hook: 'seed-card-menu' } }, items.map(it => h('button', { type: 'button', dataset: { act: it.act, hook: it.hook }, onclick: () => { turn({ menu: false }); it.run(); } }, h('b', it.label)))) : null) : null,
+        items.length ? h('div.np-sd-pop', dots, state.menu ? h('div.np-pop', { role: 'group', 'aria-label': `More of ${kit.name}`, dataset: { hook: 'seed-card-menu' } }, items.map(it => h('button', { type: 'button', dataset: { act: it.act, hook: it.hook, key: `menu|${it.act}` }, onclick: () => { turn({ menu: false }); it.run(); } }, h('b', it.label)))) : null) : null,
         key('', () => kit.select(null), { icon: 'close', look: 'quiet', label: 'Close' }, { hook: 'seed-card-close', key: 'card-close' })));
   }
 
@@ -493,8 +493,9 @@
       swapSaid ? h('div.np-sd-line.np-sd-swap', { role: 'status', dataset: { hook: 'swap-said' } }, h('span.np-sd-w', swapSaid.text), swapSaid.undo ? key('Undo', swapSaid.undo, {}, { hook: 'swap-undo', key: 'swap-undo' }) : null) : null,
       h('div.np-sd-cols', h('div', answer(days), left, sowings(days)), right ? h('div', right) : null), onTheFarm())));
     host.querySelector('.np-sd-in').scrollTop = top;
+    const asked = !!state.focus;
     state.focus = '';
-    const again = k && host.querySelector(`[data-key="${CSS.escape(k)}"]`);
+    const again = el && el.isConnected && !asked ? el : k && host.querySelector(`[data-key="${CSS.escape(k)}"]`);   // a form's own boxes are kept, and stand there again
     if (!again) return;
     again.focus({ preventScroll: true });
     if (caret && again.setSelectionRange) try { again.setSelectionRange(...caret); } catch (_) { /* a field that holds no caret */ }

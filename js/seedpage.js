@@ -369,7 +369,7 @@
     host.hidden = !is;
     if (now === ui.panelKey) return;
     ui.panelKey = now;
-    root.LRFSeedCard.close();
+    if (!is || ui.sel.type === 'unlisted') root.LRFSeedCard.close();   // not on every drawing: a photo that arrives leaves an open menu as it is
     if (!is) { clear(host); return; }
     host.setAttribute('aria-label', ui.sel.type === 'unlisted' ? 'Seed to put right' : 'One variety');
     if (ui.sel.type === 'unlisted') drawStrays(host);

@@ -29,6 +29,7 @@ PAGE = [
  ("a variety short with some on hand reads as enough in the list", SP, "return { kind: 'short', soon, hand, order,", "return { kind: 'enough', soon, hand, order,"),
  ("a crop with no variety chosen is left out of the list", SP, "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.toSow > 0 || r.onOrder > 0) out.push(", "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.onOrder > 0) out.push("),
  ("the head names the first sowing though there is seed for it", SP, "    if (!(r.short > 0) || !(r.onHand > 0 || r.onOrder > 0)) return r.first;", "    if (r) return r.first;"),
+ ("a drawing of the page shuts the card's menu", SP, "if (!is || ui.sel.type === 'unlisted') root.LRFSeedCard.close();", "root.LRFSeedCard.close();"),
  ("the arrow keys do not open the next line", SP, "    if (to) open(to, true);", ""),
  ("closing the card leaves the keyboard nowhere", SP, "    if (!ui.sel && ui.restore) {", "    if (false) {"),
 ]
