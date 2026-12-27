@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
   const { Spring, LEN, still, later, drop, clamp, smooth, lerp, round3, move } = root.LRFSpring, { clearOut } = root.LRFMapView;
-  const h = root.LRFUI.h, Lay = root.LRFMapLay, Draw = root.LRFMapDraw, { Cast } = root.LRFMapCast;
+  const { h, s } = root.LRFUI, Lay = root.LRFMapLay, Draw = root.LRFMapDraw, { Cast } = root.LRFMapCast;
   /** The room over an opened garden for its crops' names, and under it for its varieties and days. */
   const TOP = 52, BELOW = 130, KEPT = 4;
   const mixed = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
@@ -95,7 +95,7 @@
 
     // ── its pieces, made ahead ──
     castKey(g) {
-      return [this.spec(g, false).key, this.words() && this.land, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
+      return [this.spec(g, false).key, this.words() && this.land, this.studio.ground, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
     }
     /** Ask the painter for a garden in pieces; then(cast) when they are there. Without `then` they are only laid ready. */
     want(g, urgency, then) {
@@ -303,7 +303,7 @@
         return;
       }
       if (then) S.then.push(then);
-      const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}`;
+      const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}|${this.studio.ground}`;
       if (S.rows) this.dayLine(S);
       if (S.key === key) {
         this.arrived(S);
@@ -328,6 +328,7 @@
     }
     arrived(S) {
       for (const f of S.then.splice(0)) f();
+      this.layDrip();   // the drawing has changed under them: its photo is there now, or the bed is of another day
     }
     dayLine(S) {
       const { from, to, pad, w } = S.laid, day = this.view.day, x = pad + (w - 2 * pad) * clamp((day - from) / (to + 1 - from));
@@ -422,6 +423,7 @@
     pick(id, room = 0) {
       const S = this.now, again = this.picked === id;
       this.picked = id;
+      if (this.dripped && this.dripped.id !== id) this.drip(id, null);
       if (!S) return;
       for (const b of S.beds.children) if (b.dataset.bed) b.toggleAttribute('data-on', b.dataset.bed === id);
       if (S.pointer) {
@@ -429,6 +431,23 @@
         if (id != null && !again && S.ok) S.pointer.release();
       }
       this.aside(id, room);
+    }
+    /** The drip lines of a picked bed, over its rows in the drawing. lines: { across: inches of the bed's top, at: each line's inches }, or null. */
+    drip(id, lines) {
+      this.dripped = lines ? { id, lines } : null;
+      this.layDrip();
+    }
+    layDrip() {
+      const S = this.now, { id, lines } = this.dripped || {};
+      if (!S) return;
+      if (S.drip) S.drip.remove();
+      S.drip = null;
+      const box = lines && !S.rows && !this.view.front && S.garden.kind === 'beds' && S.laid.boxes.find(([bed]) => bed === id);
+      if (!box) return;
+      const { kit, tape } = Draw, bed = this.spec(S.garden, false).spec.beds.find(b => b.id === id), { level, beside } = S.laid, D = this.view.dpr, q = kit.snap({ getTransform: () => ({ a: D, b: 0 }) }, box[1]);
+      const boxes = tape(q, { ...lines, level, number: level || beside ? '' : bed.number, photo: kit.pictured(bed.parts.flatMap(p => p.photos)).length > 0 }, D);
+      S.drip = s('svg', { class: 'np-drip', 'aria-hidden': 'true' }, boxes.map(([x, y, width, height]) => s('rect', { x, y, width, height, rx: Math.min(width, height) / 2 })));   // drawn, for a box of the page is rounded to pixels by the browser itself
+      S.beds.append(S.drip);
     }
     /** The whole garden goes a little to the left, as far as a bed needs to stand clear of what has slid in. */
     aside(id, room = 0) {

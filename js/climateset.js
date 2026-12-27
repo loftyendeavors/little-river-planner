@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What is changed on the Climate page and not yet sent, and how it is sent (#505, #696); with the set points of a house's day,
- * in their block. An open house's controls (js/climateboard.js) and its set points share one draft per house.
+/* What is changed on the Climate page and not yet sent, and how it is sent (#505, #696).
+ * A house's set points (js/housepage.js) and its switches (js/climateboard.js) share one draft per house.
  *
  * The grower's own change goes in one press: proposed to the greenhouse service and, if accepted, approved straight away with the
  * phrase the service returned; the service's words are shown with the result, not before. Autopilot's suggestions keep two presses
@@ -15,17 +15,15 @@
  * Until /houses/status says { changes: true } nothing here can be pressed and none is asked. What a house is set to comes with its reading
  * before that (js/climateview.js), and is then only to look at: look(h).
  *
- * start(view) gives back { fill, draft, ready } for the page, and for the board { act, all, apply, canPutBack, canUndo, changed, check,
- * clockOfText, draft, draw, drop, edit, failSafeF, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered,
- * onDraw, pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages, state, still, value, was, whole }.
- * view: oldRead (is a house's reading old), status (the service's last word on itself), ask (js/service.js), changed (draw what a draft
- * changes elsewhere on the page), reload (read the houses again), words (a change in words, from the board).
+ * start(view) gives back what the end of this file lists, for the board (js/climateboard.js) and a house's own page (js/housepage.js):
+ * act() draws what waits to be sent, onDraw(run) calls run(house) after every change.
+ * view: status (the service's last word on itself), ask (js/service.js), reload (read the houses again), words (a change in words, from the board).
  */
 (function (root) {
   'use strict';
   const K = root.LRFClimateKit;
   const HC = root.LRFHouseControls;
-  const { clamp, clr, el, heatTonight, hourText, setText, stagesOf, whenWords } = K;
+  const { clamp, clr, el, heatTonight, hourText, stagesOf, whenWords } = K;
   const DAY = 1440;
   const LEAST = 33;                          // °F: how far A/B buttons go; Glass GH stops at 50 °F via heatFloor
   const MOST = 90;
@@ -111,9 +109,8 @@
   }
 
   function start(view) {
-    const KEPT = {};         // by house: { d: { [key]: what it would be }, suggested: Set, wait, busy, arm, said, undo, blocked, as, hours, puttingBack }
-    const of = id => (KEPT[id] = KEPT[id] || { d: {}, suggested: new Set(), wait: null, busy: '', arm: '', said: null, undo: null, blocked: null, as: '', hours: '', puttingBack: null });
-    const DRAWN = { box: null, house: null };
+    const KEPT = {};         // by house: { d: { [key]: what it would be }, suggested: Set, wait, busy, arm, said, undo, blocked, as, hours, puttingBack, together: settings that moved as one }
+    const of = id => (KEPT[id] = KEPT[id] || { d: {}, suggested: new Set(), wait: null, busy: '', arm: '', said: null, undo: null, blocked: null, as: '', hours: '', puttingBack: null, together: new Set() });
     const AFTER = [];
     let WAS = loadStore(WAS_KEY, {});
     let LOCAL_HOUR = loadStore(HOUR_KEY, { hour: '', used: 0 });
@@ -245,10 +242,14 @@
       const mine = of(h.id);
       const old = was(h, key);
       if (mine.busy || mine.wait || gate(h) || old === undefined || !sendable(h, key)) return false;
-      const first = !changed(h).length;
+      change(mine, old, key, fields !== null && typeof fields === 'object' ? { ...value(h, key), ...fields } : fields, opts);
+      draw(h);
+      return true;
+    }
+    function change(mine, old, key, now, opts) {
+      if (!Object.keys(mine.d).length) mine.together.clear();
       mine.as = '';
       mine.puttingBack = null;
-      const now = fields !== null && typeof fields === 'object' ? { ...value(h, key), ...fields } : fields;
       if (HC.same(now, old)) {
         delete mine.d[key];
         mine.suggested.delete(key);
@@ -260,8 +261,18 @@
       }
       mine.said = null;
       mine.undo = null;
+    }
+    /** Several settings that have to move together (HC.moveStart), as one change: all of them or none, and drop() lets them go together too. */
+    function move(h, fields) {
+      const mine = of(h.id);
+      const keys = Object.keys(fields);
+      if (mine.busy || mine.wait || gate(h) || !keys.length || !keys.every(key => was(h, key) !== undefined && sendable(h, key))) return false;
+      for (const key of keys) {
+        const f = fields[key];
+        change(mine, was(h, key), key, typeof f === 'object' ? { ...value(h, key), ...f } : f);
+        if (keys.length > 1) mine.together.add(key);
+      }
       draw(h);
-      if (key === 'prog1') view.changed(h, first && key in mine.d);
       return true;
     }
     /** A set point by whole degrees. Night takes the pre-dawn one with it while the two are equal, unless `alone`. */
@@ -288,26 +299,23 @@
       const mine = of(h.id);
       const d = mine.d;
       const twin = { vent3: 'vent4', vent4: 'vent3' }[key];
-      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) {
-        delete d[twin];
-        mine.suggested.delete(twin);
-      }
-      delete d[key];
-      mine.suggested.delete(key);
-      if (key === 'steer') {
-        delete d.prog1;
-        mine.suggested.delete('prog1');
+      const gone = new Set([key]);
+      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) gone.add(twin);
+      if (key === 'steer') gone.add('prog1');
+      /* set points that go back without the heat's distance that moved with them would let the heat start colder */
+      if ([...gone].some(k => mine.together.has(k))) for (const k of mine.together) gone.add(k);
+      for (const k of gone) {
+        delete d[k];
+        mine.suggested.delete(k);
       }
       mine.wait = null;
       draw(h);
-      if (key === 'prog1') view.changed(h);
     }
     function put(h) {
       const mine = of(h.id);
       mine.suggested.clear();
       Object.assign(mine, { d: {}, wait: null, as: '', puttingBack: null });
       draw(h);
-      view.changed(h);
     }
     /** A whole draft at once, sent in one press: as is 'shut' (closing up for wind) or 'open' (putting it back). */
     function whole(h, fields, as) {
@@ -519,7 +527,6 @@
       mine.suggested.clear();
       Object.assign(mine, { d: {}, as: '', puttingBack: null, shut: as === 'shut' && status === 'done' && !said.part });
       draw(h);
-      view.changed(h);
       view.reload();
     }
     /** Autopilot on: a change like any other, checked and then sent in two presses, in words that say how far it may go. */
@@ -590,7 +597,6 @@
       mine.puttingBack = stageKey;
       mine.said = null;
       mine.undo = null;
-      view.changed(h);
       apply(h);
     }
     /** Back to what it was before the last change: checked against guards and sent in one press. */
@@ -604,12 +610,14 @@
       mine.undo = null;
       mine.said = null;
       mine.puttingBack = null;
-      view.changed(h);
       apply(h);
     }
+    /** Nothing changed, asked or on its way for a house: only then can its settings be locked or let go, so no change is sent to a house just locked. */
+    const quiet = h => { const mine = of(h.id); return !mine.busy && !mine.wait && !changed(h).length; };
     /** Hold a house, let it go, or allow changes again. Taking a guard away takes two presses. */
     async function guard(h, id, confirm, again) {
       const mine = of(h.id);
+      if (mine.busy || (id === 'hold' && !quiet(h))) return;
       if (again && mine.arm !== id) {
         mine.arm = id;
         draw(h);
@@ -739,117 +747,9 @@
       }
       return !!box.firstChild;
     }
-    /** Lock a house's settings, or let them go; after a change that failed, allow changes again. */
-    function lock(h, box) {
-      const mine = of(h.id);
-      if (mine.busy || mine.wait || changed(h).length) return;
-      if (isBlocked(h)) {
-        if (!view.elsewhere() && !box.querySelector('.cl-clear')) {
-          box.appendChild(clearButton(h));
-        }
-      } else if (h.sends) {
-        const b = box.appendChild(button(!h.hold ? 'Lock settings' : mine.arm === 'hold' ? 'Press again to unlock' : 'Unlock settings', 'small', () => guard(h, 'hold', h.id + (h.hold ? ' off' : ' on'), h.hold)));
-        b.title = 'Blocks every change sent from here. The house keeps running on the settings it has.';
-        b.dataset.hook = 'climate-hold';
-      }
-    }
-    /** What stands in the way of the programme, in words; nothing when the house runs as it is set. */
-    function standing(h, live) {
-      const out = [];
-      if (!h.now) return [`${root.LRFHouses.short(h)} offline. No reading from this house.`];
-      if (live) return gate(h) ? [...out, gate(h)] : out;
-      if (h.hold) out.push('Settings are locked: nothing can be sent to this house.');
-      if (isBlocked(h)) out.push('Changes to this house are stopped until you allow them on the Houses page.');
-      return [...out, 'Set points are changed on the Houses page or in HeadGrower.'];
-    }
-    const FACE = { day: 'sun', nite: 'moon', dif: 'dawn' };
-    /** The three set points of the day, a key for each: the one in force is raised. Its hours are pressed to move when it starts. */
-    function block(h) {
-      const live = offered() && stagesOf(h).length === 3;
-      const body = clr(DRAWN.box.body);
-      const stages = stagesOf(h, draft(h.id));
-      const p = value(h, 'prog1');
-      const old = was(h, 'prog1');
-      const no = still(h);
-      const mine = of(h.id);
-      const lo = minSetF(h);
-      const safe = failSafeF(h);
-      const hist = historyOf(h.id);
-      const ends = Object.fromEntries(stages.map(([, , key], i) => [key, stages[(i + 1) % stages.length][0]]));
-      const ico = root.LRFClimateCharts.ico;
-      if (safe !== null) {
-        const fs = body.appendChild(el('p', 'cl-cap cl-failsafe', `Fail-safe holds ${safe} °F.`));
-        fs.dataset.hook = 'climate-failsafe';
-      }
-      for (const [from, degrees, key] of [...stages].sort((a, b) => ORDER.indexOf(a[2]) - ORDER.indexOf(b[2]))) {
-        const r = body.appendChild(el('div', 'cl-stage ' + key + (key === running(h) ? ' now' : '')));
-        const x = r.appendChild(el('span', 'cl-stage-n'));
-        const name = STAGE[key].toLowerCase();
-        const tied = key === 'dif' && follows(h);
-        const hours = `${clock(from)} to ${clock(ends[key])}`;
-        r.prepend(ico(FACE[key], 24));
-        x.appendChild(el('b', 'row-name', STAGE[key]));
-        if (key === running(h)) x.lastChild.append(' ', el('i', 'cl-now', 'now'));
-        if (live) {
-          const t = x.appendChild(el('button', 'cl-hoursb' + (p[START[key]] !== old[START[key]] ? ' moved' : ''), hours));
-          t.type = 'button';
-          t.dataset.at = 'hours' + key;
-          t.title = 'Change when it starts';
-          t.disabled = no;
-          t.setAttribute('aria-expanded', String(mine.hours === key));
-          t.addEventListener('click', () => {
-            mine.hours = mine.hours === key ? '' : key;
-            draw(h);
-          });
-        } else {
-          x.appendChild(el('span', 'row-detail', hours));
-        }
-        if (live && tied) {
-          const b = r.appendChild(el('span', 'cl-tied', 'same as Night'));
-          const apart = b.appendChild(el('button', 'btn small', 'Change'));
-          apart.type = 'button';
-          apart.setAttribute('aria-label', 'Give pre-dawn a set point of its own');
-          apart.disabled = no;
-          apart.addEventListener('click', () => setTo(h, 'dif', degrees + 1, true));
-          r.appendChild(el('output', 'cl-set-v' + (p.difsp !== old.difsp ? ' moved' : ''), degrees + '°F')).hidden = true;
-        } else if (live) {
-          r.appendChild(stepper({ key: 'sp-' + key, cls: 'key', text: degrees + '°F', still: no, low: lo === null || degrees <= lo, high: lo === null || degrees >= MOST, moved: p[FIELD[key]] !== old[FIELD[key]] && `was ${old[FIELD[key]]}°F`,
-            down: `One degree lower by ${name}`, up: `One degree higher by ${name}`, by: way => nudge(DRAWN.house, key, way) }));
-        } else {
-          r.appendChild(el('output', 'cl-set-v', degrees + '°F'));
-        }
-        if (live && mine.hours === key) {
-          const s = body.appendChild(el('div', 'cl-starts'));
-          s.append(el('span', null, `${STAGE[key]} starts at`), stepper({ key: 'st-' + key, text: clock(from), still: no, moved: p[START[key]] !== old[START[key]] && `was ${clockOfText(old[START[key]])}`, down: `${STAGE[key]} starts earlier`, up: `${STAGE[key]} starts later`, by: way => startTo(DRAWN.house, key, minutesOf(value(h, 'prog1')[START[key]]) + way * 15) }));
-        }
-        const rec = hist[key];
-        if (live && rec && Number.isFinite(rec.was) && Number.isFinite(rec.to)) {
-          const w = body.appendChild(el('div', 'cl-was'));
-          w.dataset.hook = 'climate-was';
-          w.append(el('span', null, `${STAGE[key]} set point ${rec.to} °F, was ${rec.was} until ${clockAt(rec.at)}`));
-          if (canPutBack(h, key, rec)) {
-            const back = w.appendChild(button('Put back', 'small', () => putBack(DRAWN.house, key)));
-            back.dataset.hook = 'climate-put-back';
-            back.disabled = no;
-          }
-        }
-      }
-      if (!stages.length && h.now && h.now.setF !== null) {
-        body.appendChild(el('div', 'cl-set-r')).append(el('b', 'row-name', 'At the last reading'), el('b', 'cl-set-v', h.now.setF + '°F'));
-      }
-      if (live) {
-        const foot = body.appendChild(el('div', 'cl-set-act'));
-        if (!view.elsewhere()) act(h, foot);
-        lock(h, foot);
-      }
-      const words = standing(h, live).join(' ');
-      setText(DRAWN.box.note, words);
-      DRAWN.box.note.hidden = !words;
-    }
     /** Draws a house's controls again wherever they stand, keeping the keyboard's place. */
     function draw(h) {
       const held = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.at : '';
-      if (DRAWN.house && DRAWN.house.id === h.id && DRAWN.box && DRAWN.box.body.isConnected) block(h);
       for (const run of AFTER) run(h);
       if (!held) return;
       const again = [...document.querySelectorAll(`[data-at="${held}"]`)].find(b => b.getClientRects().length);
@@ -878,13 +778,7 @@
         }
       }
     }
-    function fill(h, box) {
-      setText(box.now, h.now && h.now.setF !== null && h.now.setF !== was(h, 'prog1')[FIELD[running(h) || 'day']] ? `${view.oldRead(h) ? 'was' : 'now'} ${h.now.setF}°F` : '');   // only where it is not the one in force
-      Object.assign(DRAWN, { box, house: h });
-      if (box.body.isConnected) draw(h);
-      else requestAnimationFrame(() => draw(h));
-    }
-    return { act, all, apply, canPutBack, canUndo, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, fill, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, read, ready, running, sendable, setTo, settings, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
+    return { act, all, apply, canPutBack, canUndo, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, follows, gate, guard, historyOf, hourly, isBlocked, look, minSetF, move, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, quiet, read, ready, running, sendable, setTo, settings, startTo, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
   }
-  root.LRFClimateSet = { start, stepper, button, holding, STAGE, FIELD, START, HOURLY_LIMIT };
+  root.LRFClimateSet = { start, stepper, button, holding, STAGE, FIELD, START, MOST, HOURLY_LIMIT };
 })(typeof window !== 'undefined' ? window : globalThis);

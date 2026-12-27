@@ -74,8 +74,8 @@ try:
         # ── the side panel ──
         js("LRFCard.turn(false); LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
         box = page.locator('[data-hook=card-lines]')
-        check('A planting with no count of its own shows its bed-mate\'s in its panel: six buttons, 2 pressed, said as the bed\'s',
-              box.count() == 1 and box.is_visible() and box.locator('button').count() == 6 and box.locator('button[aria-pressed=true]').inner_text() == '2'
+        check('A planting with no count of its own shows its bed-mate\'s in its panel: a key for each count a bed takes, 2 pressed, said as the bed\'s',
+              box.count() == 1 and box.is_visible() and box.locator('button').count() == 4 and box.locator('button[aria-pressed=true]').inner_text() == '2'
               and box.get_attribute('data-from') == 'bed', box.count() and box.inner_text())
         steps = js('LRFApp.state.undo.length')
         box.locator('button[data-lines="3"]').click()
@@ -184,12 +184,12 @@ try:
         crop = page.locator('[data-key="rec|radish|tapeLines"]')
         saved = None
         if crop.count():
-            crop.fill('5')
+            crop.fill('4')
             crop.press('Enter')
             page.wait_for_timeout(500)
             saved = js("((LRFApp.state.plan.crops || []).find(c => c.id === 'radish') || {}).tapeLines ?? null")
-        check('The crop\'s usual count is set on Crop data', saved == 5, saved)
-        if saved == 5:
+        check('The crop\'s usual count is set on Crop data', saved == 4, saved)
+        if saved == 4:
             js('LRFApp.undo()')
 
         # ── the Water page ──

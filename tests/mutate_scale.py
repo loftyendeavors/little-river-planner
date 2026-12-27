@@ -42,7 +42,7 @@ NODE = [
  ("a step is no longer named", CSS, " --corner-pill: 999px;", "", NAMED),
  ("a loop that is not listed", CSS, None, ".cl .fs-tree { animation: fs-wave 4s linear infinite; }", LOOP),
  ("a control that loops", CSS, None, ".btn.hot { animation: fs-twinkle 2s linear infinite; }", LOOP),
- ("a loop in the picture and on a figure at once", CSS, None, ".cl .fs-sun, .cl-dial b { animation: fs-breathe 2s linear infinite; }", LOOP),
+ ("a loop in the picture and on a figure at once", CSS, None, ".cl .fs-sun, .cl-brief b { animation: fs-breathe 2s linear infinite; }", LOOP),
  ("the loops go on under reduced motion", CSS, "  .cl *, .cl *::before { transition: none !important; animation: none !important; }", "  .cl *, .cl *::before { transition: none !important; }", LOOP),
  ("a loop that is listed is gone", CSS, "animation: fs-breathe 4.4s", "animation: fs-mist 4.4s", LEFT),
  ("a loop by its count, apart from its animation", CSS, None, ".btn.hot { animation-iteration-count: infinite; }", LOOP),

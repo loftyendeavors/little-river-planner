@@ -212,7 +212,7 @@ def cards(page):
         name = page.locator('[data-hook="today-house"] b').first.inner_text()
         page.locator('[data-hook="today-house"]').first.click()
         page.wait_for_timeout(900)
-        opened = js("return [...document.querySelectorAll('.cl-house h3')].map(x => x.innerText);")
+        opened = js("return [...document.querySelectorAll('[data-hook=climate-house-page] :is(h1, h2)')].map(x => x.innerText);")
         check("a press on a house opens its own page under Climate", len(opened) > 0 and name in opened[0], [name, opened])
 
 def rest(page):
@@ -309,6 +309,65 @@ def night(page):
         seen.append(card.all_inner_texts())
     check("a freezing night shows every house over the lowest outside, and a mild one is not shown", seen[0] == [] and len(seen[1]) == 1 and all(w in seen[1][0] for w in ("House A", "House B", "Glass GH", "20°")), seen)
 
+def lowered(page):
+    """Leaning and lowering: the walk asks, two of six rows are pressed, four stay on Today until they are done there."""
+    walk, house = page.locator('[data-hook="walk"]'), "g-house-a"
+    hook = lambda name: walk.locator(f'[data-hook="{name}"]')
+    row = page.locator(f'#tkRows [data-line="lower|{house}"][data-state="open"]')
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    kept = lambda: js("return LRFWalkLog.walks(S.plan.lrfNext.waterFeed, arg).filter(w => w.lowered).map(w => [w.date, Object.keys(w.lowered).sort()]);", house)
+    head = lambda: walk.locator(".np-walk-words h1").last.inner_text()
+    def at(day):
+        page.clock.set_fixed_time(f"2027-07-{day}T10:00:00-04:00")
+        js("A.setView('map'); A.setView('sow'); V.show(now);")
+        page.wait_for_timeout(400)
+    def go(target, wait=450):
+        target.click()
+        page.wait_for_timeout(wait)
+    at("05")
+    # Carry on opens at the first question not passed: every page before this one is
+    js("""let b = S.plan.lrfNext?.waterFeed || {}; for (const id of ['look:tomato', 'look:cherry', 'signs:tomato', 'signs:cherry', 'stem', 'leaks', 'mid', 'soil', 'new']) b = LRFWalkLog.page(b, arg, now, id, now + 'T12:00:00Z');
+      A.saveWaterFeed(b, 'Walked so far');""", house)
+    check("before the walk has asked, nothing about lowering is on Today", row.count() == 0)
+    js("LRFWalkView.open(arg);", house)
+    page.wait_for_timeout(400)   # a page that has just come takes no press
+    go(walk.locator(f'.np-walk-house[data-garden="{house}"] [data-hook="walk-house"]'))
+    page.screenshot(path=str(shots / f"lower-{WIDTH}.png"))
+    keys = [b.strip() for b in walk.locator(".np-walk-keys button").all_inner_texts()]
+    check("the walk asks with a picture and three keys", head() == "Leaned and lowered?" and sorted(keys) == ["Not today", "Only some rows", "Yes, all 6 rows"] and js("const i = document.querySelector('.np-walk-cover'); return i.naturalWidth > 0;"), [head(), keys])
+    go(hook("walk-lower-some"))
+    strips = hook("walk-lower-row")
+    pictures = strips.locator("i").evaluate_all("list => list.map(i => /lower-(\\w+)/.exec(i.style.backgroundImage)?.[1])")
+    check("each row is a strip of the picture, a bed of cherry tomatoes with the cherry picture, and nothing is saved before a row is touched", pictures == ["full"] * 4 + ["cherry"] * 2 and hook("walk-next").is_disabled(), pictures)
+    fits = walk.evaluate("d => [...d.querySelectorAll('.np-walk-keys button, [data-hook=walk-lower-row]')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && r.height >= 44; })")
+    for i in (0, 4): go(strips.nth(i), 60)
+    page.screenshot(path=str(shots / f"lower-rows-{WIDTH}.png"))
+    check("a touched row is marked as done, and every row and key is within reach", fits and [s == "true" for s in strips.evaluate_all("list => list.map(b => b.ariaPressed)")] == [True, False, False, False, True, False] and head() == "2 of 6 rows", head())
+    go(hook("walk-next"))
+    two = kept()
+    check("only the rows touched are saved as done that day", two == [["2027-07-05", ["house-a-1|1", "house-a-4|1"]]], two)
+    go(hook("walk-close"))
+    check("the four left are on Today", row.count() == 1 and "4 of 6 rows left" in row.inner_text(), row.all_inner_texts())
+    at("06")
+    check("and still there the next day, never late", row.count() == 1 and "4 of 6 rows left" in row.inner_text() and "late" not in row.inner_text(), row.all_inner_texts())
+    go(row.locator('[data-hook="tasks-house-tick"]'))
+    go(hook("walk-lower-not"))
+    check("its ring opens the question, and Not today leaves the job open", walk.count() == 0 and row.count() == 1 and kept() == two, kept())
+    go(row.locator('[data-hook="tasks-house-open"]'))
+    check("asked again, it is for the rows left", hook("walk-next").inner_text() == "Yes, the other 4 rows", hook("walk-next").inner_text())
+    go(hook("walk-next"))
+    rest = kept()
+    check("Yes there does the rest, today, and the job is off the list", len(rest) == 2 and rest[1][0] == "2027-07-06" and len(rest[1][1]) == 4 and row.count() == 0 and walk.count() == 0, rest)
+    fold = page.locator('[data-hook="tasks-done-fold"]')
+    if fold.get_attribute("aria-expanded") == "false": go(fold)
+    go(page.locator(f'#tkRows [data-line="lower|{house}"] [data-hook="tasks-house-open"]'))
+    said = walk.locator(".np-walk-words").last.inner_text()
+    check("the finished job tells the rows done today from the ones done the day before", "4 rows today" in said and "2 rows 1 day ago" in said, said)
+    go(hook("walk-next"))
+    js("A.undo();")
+    page.wait_for_timeout(400)
+    check("one Undo, and the four rows are back", kept() == two and row.count() == 1, kept())
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
@@ -325,6 +384,7 @@ with sync_playwright() as pw:
             screens(page)
             arrange(page)
         night(page)
+        lowered(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()

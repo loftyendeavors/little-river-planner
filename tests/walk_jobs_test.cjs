@@ -48,6 +48,7 @@ global.LRFLibrary = global.LRFLibrary || Lib;
 const F = req('farmcore.js');
 const K = req('walklog.js');
 const J = req('walkjobs.js');
+const FW = req('farmweek.js');
 const Shape = req('planshape.js');
 const M = req('merge.js');
 const SH = require('./plan_shape.cjs');
@@ -544,6 +545,107 @@ check('#1174 two offline phones creating open copies on June 28 and July 5 show 
       retickedBackTick: retickedBack.tasks[id05].tick
     }
   ];
+});
+
+// Leaning and lowering: the walk's question, the rows written down, and what is left on Today. On July 5 House A has three beds of tomatoes, two rows a bed.
+const jul5 = '2027-07-05';
+const jul6 = '2027-07-06';
+const jul12 = '2027-07-12';
+const asked = (b, day) => K.page(b, A1, day, 'lowered', `${day}T09:00:00.000Z`);
+const rowsOn = (b, day, question) => J.lowering(eng, b, A1, day, question);
+const lowerRows = (b, day, rows, time = '09:00') => K.lower(b, A1, day, { rows, at: `${day}T${time}:00.000Z` });
+const keysOf = list => list.map(row => row.key).join();
+
+check('#1491 example: of six rows two are pressed, two are done today, four still wait tomorrow, and the next walk asks about all six', () => {
+  const { rows } = rowsOn(BARE, jul5, true);
+  const some = lowerRows(asked(BARE, jul5), jul5, rows.slice(0, 2));
+  const today = rowsOn(some, jul5), tomorrow = rowsOn(some, jul6);
+  const rest = lowerRows(some, jul6, tomorrow.waiting);
+  const next = rowsOn(rest, jul12, true);
+  return [rows.length === 6 && rows.filter(row => row.cherry).length === 2
+    && today.rows.filter(row => row.last === jul5).length === 2 && keysOf(today.waiting) === keysOf(rows.slice(2))
+    && keysOf(tomorrow.waiting) === keysOf(rows.slice(2)) && tomorrow.rows[0].days === 1
+    && rowsOn(rest, jul6).waiting.length === 0 && rowsOn(rest, jul12).waiting.length === 0
+    && next.waiting.length === 6 && next.rows.map(row => row.days).join() === '7,7,6,6,6,6', { rows, today, tomorrow, next }];
+});
+
+check('#1491 Not today leaves every row open until it is lowered; before the walk has asked, nothing is', () => {
+  const not = asked(BARE, jul5);
+  const before = lowerRows(BARE, jul5, rowsOn(BARE, jul5, true).rows.slice(0, 1));
+  return [rowsOn(BARE, jul6).waiting.length === 0 && rowsOn(before, jul6).waiting.length === 0
+    && rowsOn(not, jul5).waiting.length === 6 && rowsOn(not, jul12).waiting.length === 6, [rowsOn(BARE, jul6), rowsOn(not, jul6).waiting.length]];
+});
+
+check('#1491 a row taken off again on the same day is as it was before it, and the day it was last lowered comes back', () => {
+  const [row] = rowsOn(BARE, jul5, true).rows;
+  const twice = lowerRows(lowerRows(asked(BARE, jul5), jul5, [row]), jul12, [row]);
+  const off = K.lower(twice, A1, jul12, { off: [row], at: `${jul12}T10:00:00.000Z` });
+  const was = rowsOn(twice, jul12, true).rows[0], is = rowsOn(off, jul12, true).rows[0];
+  return [was.days === 0 && was.before === 7 && is.days === 7 && is.waiting && !was.waiting, { was, is }];
+});
+
+check('#1491 only tomatoes under cover six weeks or more from planting out are asked about, by the rows the plan gives them', () => {
+  const garden = J.lowering(eng, BARE, 'g-kitchen-garden', '2027-08-20', true).rows.length;
+  const young = rowsOn(BARE, '2027-06-22', true).rows, grown = rowsOn(BARE, '2027-06-23', true).rows;   // bed 1 is planted out on May 12
+  const other = J.lowering(eng, BARE, HB, jul5, true).rows.length, stands = F.units(eng, HB, jul5).climate.occupants.filter(o => o.crop && o.crop !== 'tomato' && o.ageDays >= 42).length;
+  const half = Object.assign(Object.create(eng), { footprint: () => ({ a0: 0, a1: 48, x0: 0.5, x1: 1, rows: { start: 1, count: 1, total: 2 } }) });
+  const right = J.lowering(half, BARE, A1, jul5, true).rows;
+  return [garden === 0 && other === 0 && stands > 0 && young.length === 6 && !young.some(row => row.bedId === bedA1) && grown.length === 8
+    && right.length === 3 && right.every(row => row.row === 2 && row.of === 2), { garden, other, stands, young, right }];
+});
+
+check('#1491 a bed that comes of age after the walk asked waits for the next walk, and an earlier crop’s walk asks nothing of this one', () => {
+  const asks = '2027-06-22', next = '2027-06-23';   // bed 1 is six weeks from planting out on June 23
+  const done = lowerRows(asked(BARE, asks), asks, rowsOn(BARE, asks, true).rows);
+  const between = rowsOn(done, next), none = rowsOn(asked(BARE, asks), next), again = rowsOn(done, next, true), old = rowsOn(asked(BARE, '2026-08-03'), jul5);
+  return [between.rows.length === 6 && between.waiting.length === 0 && none.rows.length === 6 && none.waiting.length === 6 && again.waiting.length === 8 && old.waiting.length === 0, { between, none, again, old }];
+});
+
+check('#1491 the rows of an earlier crop in the same bed say nothing about this one', () => {
+  const old = K.lower(BARE, A1, '2026-08-03', { rows: [{ bedId: bedA1, row: 1 }], at: '2026-08-03T09:00:00.000Z' });
+  const [row] = rowsOn(old, jul5, true).rows;
+  return [row.bedId === bedA1 && row.last === null && row.days === null, row];
+});
+
+check('#1491 rows written down on two phones are all kept, the same row once, and one taken off on one stays off', () => {
+  const { rows } = rowsOn(BARE, jul5, true);
+  const start = asked(BARE, jul5);
+  const a = lowerRows(start, jul5, rows.slice(0, 2), '09:10');
+  const b = lowerRows(start, jul5, rows.slice(1, 4), '09:20');
+  const all = book => keysOf(rowsOn(book, jul6).waiting) === keysOf(rows.slice(4)) && book.walks[`${A1}|${jul5}`].lowered[rows[1].key].at === `${jul5}T09:20:00.000Z`;
+  const off = K.lower(a, A1, jul5, { off: [rows[0]], at: `${jul5}T09:30:00.000Z` });
+  const gone = bothWays(a, off, a, book => !book.walks[`${A1}|${jul5}`].lowered[rows[0].key]);
+  const results = [bothWays(start, a, b, all), bothWays(start, a, b, all, asFile), gone];
+  return [results.every(r => r[0]), results];
+});
+
+check('#1491 lowered rows are a known part of the plan, a row that cannot be one is said, a lost one stops the join, and the house’s week is the same with them', () => {
+  const { rows } = rowsOn(BARE, jul5, true);
+  const walked = K.plant(asked(BARE, jul5), A1, jul5, { plantingId: F.units(eng, A1, jul5).climate.occupants[0].plantingId, headScale: 1, at: `${jul5}T09:00:00.000Z` });
+  const book = lowerRows(walked, jul5, rows);
+  const later = lowerRows(walked, jul6, rows);   // written down from Today, on a day with no walk
+  const notes = p => guard(p).filter(n => /lowered/.test(JSON.stringify(n)));
+  const bad = change => {
+    const copy = structuredClone(book);
+    change(copy.walks[`${A1}|${jul5}`].lowered);
+    return notes(withBook(copy)).length;
+  };
+  const week = b => JSON.stringify(FW.farmWeek(E.create(withBook(b), Lib), jul12).weeks[A1]);
+  const shapes = [withBook(book), asFile(book)].map(p => SH.check(p));
+  const known = shapes.every(r => !r.unknown.length && !r.wrong.length);
+  const lost = structuredClone(book);
+  lost.walks[`${A1}|${jul5}`].lowered = {};
+  const stopped = M.verify(withBook(BARE), withBook(book), withBook(BARE), withBook(lost), { items: [] }).includes('lowered');
+  const wrong = [bad(l => { l[rows[0].key].row = 0; }), bad(l => { l[rows[0].key].bedId = ''; }), bad(l => { l['other|1'] = l[rows[0].key]; })];
+  let refused = 0;
+  for (const row of [{ bedId: bedA1, row: 0 }, { bedId: '', row: 1 }]) {
+    try {
+      K.lower(BARE, A1, jul5, { rows: [row], at: `${jul5}T09:00:00.000Z` });
+    } catch (e) {
+      refused++;
+    }
+  }
+  return [notes(withBook(book)).length === 0 && wrong.every(n => n > 0) && refused === 2 && known && stopped && week(book).length > 100 && week(book) === week(walked) && week(later) === week(walked), { notes: notes(withBook(book)), wrong, refused, shapes, stopped }];
 });
 
 finished = true;

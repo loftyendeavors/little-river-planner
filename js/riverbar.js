@@ -207,6 +207,7 @@
   const n0 = v => Math.round(v).toLocaleString('en-US');
   const many = (n, one, more) => `${n0(n)} ${n === 1 ? one : more || one + 's'}`;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const Say = root.LRFScoutWords;
   const bedLabel = (eng, b) => `${eng.gardenOf(b).name}${/^\d/.test(b.bed) ? ' · ' : ', '}${b.bed}`;
 
   function planIdentity() {
@@ -995,7 +996,7 @@
   }
 
   const stale = (q, opts = {}) =>
-    sayInfo(q ?? null, 'The plan or date changed', 'Ask again to review the current values.', [], opts);
+    sayInfo(q ?? null, 'The plan or date changed', 'Ask again to review the current values.', [], { ...opts, speech: 'The plan has changed since you asked. Ask me again.' });
 
   function rowValue(rows, key) {
     const hit = (rows || []).find(r => r[0] === key);
@@ -1009,96 +1010,46 @@
         const locs = new Set(info.choices.map(c => String(c.detail || '').split(' · ')[0]).filter(Boolean));
         if (locs.size > 1) return { text: 'Which bed?', listenAfter: true, confirmable: false };
       }
-      return { text: info.heading || 'Tell me which one.', listenAfter: true, confirmable: false };
+      return { text: Say.which(info.heading || 'Which one do you mean?'), listenAfter: true, confirmable: false };
     }
     if (!info.apply) {
       return { text: info.hint || info.heading || '', listenAfter: false, confirmable: false };
     }
-    const todayLbl = todayDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    const rows = info.rows || [];
-    const warn = info.warning ? ' ' + info.warning : '';
+    const rows = info.rows || [], [first = [], second = [], third = []] = rows;
+    const today = A.today(), warn = info.does ? root.LRFScoutGuide.warned(info).say : info.warning;
+    const dayIn = label => (E.validDate(new Date(label)) ? E.d2s(new Date(label)) : '');
+    const yes = text => ({ text, listenAfter: true, confirmable: true });
     if (draft.kind === 'harvest') {
-      const varName = rows[0]?.[0] || '';
-      const prodName = rows[0]?.[1] || '';
-      const loc = rowValue(rows, 'Location').replace(/ bed /i, ', bed ');
-      const amt = rowValue(rows, 'Marketable');
-      const picked = rowValue(rows, 'Picked');
-      const same = varName.toLowerCase() === prodName.toLowerCase();
-      const what = prodName ? (same ? prodName.toLowerCase() : `${prodName.toLowerCase()}, ${varName}`) : varName;
-      const when = picked && picked !== todayLbl ? `, for ${picked}` : '';
-      return {
-        text: `${amt} of ${what}, ${loc}${when}.${warn} Shall I save it?`,
-        listenAfter: true,
-        confirmable: true,
-      };
+      return yes(Say.picked({ amount: rowValue(rows, 'Marketable'), variety: first[0], product: first[1], where: rowValue(rows, 'Location'), day: dayIn(rowValue(rows, 'Picked')), warn }, today));
     }
     if (draft.kind === 'count') {
-      const variety = rows[0]?.[0] || '';
-      const nextCount = rowValue(rows, 'New count');
       // the count replaces one lot's figure, so a lot with a number is always named
-      const lot = /^Lot /.test(rows[0]?.[1]) ? ', ' + rows[0][1] : '';
-      return {
-        text: `${nextCount} on hand for ${variety}${lot}.${warn} Shall I save it?`,
-        listenAfter: true,
-        confirmable: true,
-      };
+      return yes(Say.counted({ amount: rowValue(rows, 'New count'), variety: first[0], lot: /^Lot /.test(first[1]) ? first[1].slice(4) : '', warn }));
     }
     if (draft.kind === 'done') {
-      // the job as the card has it: what, which variety, where, how many plantings, and its day when that is not today
-      const [title, name = ''] = (rows[0]?.[0] || '').split(' · ');
-      const due = rows[0]?.[1] || '';
-      const many = rows[1]?.[1] || '';
-      const job = [
-        title.toLowerCase(),
-        title.toLowerCase().includes(name.toLowerCase()) ? '' : name,
-        (rows[2]?.[0] === 'For' ? 'for ' : '') + (rows[2]?.[1] || '').replace(/ bed /gi, ', bed '),
-        /^1 /.test(many) ? '' : many,
-        due && due !== todayLbl ? 'planned for ' + due : '',
-      ].filter(Boolean).join(', ');
-      const completed = rowValue(rows, 'Completed');
-      const when = completed && completed !== todayLbl ? `, ${completed}` : '';
-      return {
-        text: `Mark ${job}, done${when}.${warn} Shall I save it?`,
-        listenAfter: true,
-        confirmable: true,
-      };
+      const [title, name = ''] = first[0].split(' · ');
+      return yes(Say.finished({ title, name, where: third[1], sow: third[0] === 'For', plantings: parseInt(second[1], 10), due: dayIn(first[1]), day: dayIn(rowValue(rows, 'Completed')), warn: info.warning ? warn : '' }, today));
     }
-    const detail = rows
-      .filter(([k]) => !['Map date', 'Planting', 'Location'].includes(k))
-      .slice(0, 3)
-      .map(([k, v]) => `${k}: ${v}`)
-      .join('. ');
-    const loc = rowValue(rows, 'Location').replace(/ bed /i, ', bed ');
-    const lead = [detail || info.heading, loc].filter(Boolean).join(', ');
-    return {
-      text: `${lead}.${warn} Press Confirm to save that.`,
-      listenAfter: false,
-      confirmable: false,
-    };
+    return { text: Say.changed({ kind: draft.kind, heading: info.heading, rows, warn }, today), listenAfter: false, confirmable: false };
   }
 
-  function commitSpeech(draft, storedFailed) {
-    if (storedFailed) return 'Saved in memory, but browser saving failed. Check the farm’s page before leaving.';
-    if (draft.kind === 'harvest') return 'Done. It’s in the harvest log.';
-    if (draft.kind === 'count') return 'Done. Seed count updated.';
-    if (draft.kind === 'done') return 'Done. Marked done in Tasks.';
-    return 'Done. Saved to the plan.';
-  }
+  const commitSpeech = (draft, storedFailed) =>
+    storedFailed ? 'That’s in the planner, but this browser couldn’t save it. Check the farm’s page before you leave.' : Say.saved(draft.kind);
 
   function undo(step, opts = {}) {
     const q = opts.q ?? null;
     if (step && lastStep === step && A.undo({ forStep: step, quiet: true })) {
       lastStep = null;
-      sayInfo(q, 'Change undone', '', [], { ...opts, speech: 'Undone. Put it back.' });
+      sayInfo(q, 'Change undone', '', [], { ...opts, speech: 'Okay, I’ve put it back the way it was.' });
     } else if (!step) {
       sayInfo(q, 'Nothing to undo', 'Ask Scout to save something first.', [], {
         ...opts,
-        speech: 'Nothing from Scout to undo.',
+        speech: 'I haven’t saved anything yet, so there’s nothing to undo.',
       });
     } else {
       sayInfo(q, 'Check Undo in the planner', 'This is no longer the last change.', [], {
         ...opts,
-        speech: 'That’s no longer the last change. Check Undo in the planner.',
+        speech: 'Something else has changed since then, so I can’t take that one back. You can still undo it in the planner.',
       });
     }
   }
@@ -1130,11 +1081,11 @@
           'Nothing changed',
           result?.refused || A.lastChange()?.text || 'Check this change in the planner.',
           [],
-          opts
+          { ...opts, speech: `That didn’t save. ${result?.refused || 'Take a look in the planner.'}` }
         );
       }
       if (!next.verify()) {
-        return sayInfo(null, 'Check the change in the planner', 'Review the record before trying again.', [], opts);
+        return sayInfo(null, 'Check the change in the planner', 'Review the record before trying again.', [], { ...opts, speech: 'I’m not sure that saved. Check it in the planner before you try again.' });
       }
       lastStep = step;
       pending = null;
@@ -1150,7 +1101,7 @@
       });
     } catch (_) {
       pending = null;
-      sayInfo(null, 'Check the planner', 'I could not verify the change. Review the record before retrying.', [], opts);
+      sayInfo(null, 'Check the planner', 'I could not verify the change. Review the record before retrying.', [], { ...opts, speech: 'I’m not sure that saved. Check it in the planner before you try again.' });
     }
   }
 
@@ -1272,14 +1223,6 @@
     return null;
   }
 
-  function speechForNeeds(k) {
-    const parts = [k.lead];
-    for (const item of k.list.slice(0, 3)) {
-      parts.push(`${item.name}. ${item.why}.`);
-    }
-    return parts.filter(Boolean).join(' ');
-  }
-
   function answerLocal(kind, s) {
     const eng = A.seenEngine();
     const T = todayDate();
@@ -1305,9 +1248,11 @@
           ],
         })
       );
-      const speech = g.length
-        ? `${head}. Longest is ${bedLabel(eng, g[0].b)}, ${g[0].full ? 'open all summer' : `${g[0].days} days from ${day(g[0].from)}`}.`
-        : head;
+      const top = g[0];
+      const speech = Say.gaps(
+        top ? { count: g.length, longest: Say.bed(eng.gardenOf(top.b).name, String(top.b.bed)), days: top.days, full: top.full, date: top.from } : { count: 0 },
+        A.today()
+      );
       return { nodes: [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null], speech };
     }
     if (kind === 'next') {
@@ -1332,14 +1277,12 @@
       const acts = F.riverRoutes().some(r => r.id === 'view:sow')
         ? h('div.sc-acts', makeBtn('Tasks', () => go('view:sow'), { small: true }))
         : null;
-      const speech = list.length
-        ? `Next is ${list[0].t.title}, ${day(E.s2d(list[0].t.due))}.`
-        : 'No jobs are planned.';
+      const speech = list.length ? Say.next(list[0].t.title, list[0].t.due, A.today()) : 'There’s nothing left to do in the plan.';
       return { nodes: [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null, acts], speech };
     }
     if (!s?.r) {
       const msg = s ? `Nothing is planted in ${s.name}.` : 'Press a bed or a planting first, or name one.';
-      return { nodes: [h('p.sc-d', msg)], speech: msg };
+      return { nodes: [h('p.sc-d', msg)], speech: s ? `There’s nothing planted in ${Say.bed(eng.gardenOf(s.b).name, String(s.b.bed))}.` : 'Which bed do you mean? Press one, or tell me its name.' };
     }
     const r = s.r;
     const v = eng.variety(s.p.varietyId);
@@ -1350,9 +1293,8 @@
       const det = E.validDate(r.field)
         ? `Goes in ${day(r.field)}${E.validDate(r.sow) && r.sow < r.field ? `, sown ${day(r.sow)}` : ''}.`
         : '';
-      const speech = E.validDate(r.first) && E.validDate(r.last)
-        ? `First picking is ${day(r.first)}, through ${day(r.last)}.${det ? ' ' + det : ''}`
-        : `${r.c.name} has no harvest dates yet.`;
+      const on = d => (E.validDate(d) ? E.d2s(d) : '');
+      const speech = Say.ready({ what: Say.kind(v?.name, r.c.name), first: on(r.first), last: on(r.last), field: on(r.field), sow: on(r.sow) }, A.today());
       return { nodes: [h('h2.sc-h', head), seasonBar(r, true, T), det ? h('p.sc-d', det) : null], speech };
     }
     if (kind === 'plants') {
@@ -1362,14 +1304,14 @@
       const countTxt = many(r.plants || 0, 'plant');
       return {
         nodes: [h('h2.sc-h', countTxt), det ? h('p.sc-d', det + '.') : null],
-        speech: det ? `${countTxt}, ${det}.` : `${countTxt}.`,
+        speech: Say.plants({ count: r.plants || 0, feet: len, apart: inRow }),
       };
     }
     if (kind === 'after') {
       if (!E.validDate(r.last)) {
         return {
           nodes: [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', 'Nothing is planned after this.')],
-          speech: 'Nothing is planned after this.',
+          speech: 'Nothing’s planned after it.',
         };
       }
       const others = eng
@@ -1393,7 +1335,7 @@
             seasonBar(stay.r, true, T),
             h('p.sc-d', `In this bed from ${day(stay.r.field)}.${also}`),
           ],
-          speech: `${stay.r.c.name} stays ${until}, in this bed from ${day(stay.r.field)}.${also}`,
+          speech: Say.after({ stays: Say.crop(stay.r.c.name), until: stay.end === Infinity ? '' : stay.end, next: following[0] && Say.crop(following[0].r.c.name), day: following[0]?.r.field }, A.today()),
         };
       }
       const next = following[0];
@@ -1401,7 +1343,7 @@
         const free = `The bed is free from ${day(E.addDays(r.last, 1))}.`;
         return {
           nodes: [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', free)],
-          speech: `Nothing yet. ${free}`,
+          speech: Say.after({ free: E.addDays(r.last, 1) }, A.today()),
         };
       }
       const gap = Math.round((next.r.field - r.last) / 864e5);
@@ -1412,22 +1354,22 @@
           seasonBar(next.r, true, T),
           h('p.sc-d', det),
         ],
-        speech: `${next.r.c.name} goes in ${day(next.r.field)}, ${det}`,
+        speech: Say.after({ next: Say.crop(next.r.c.name), day: next.r.field, gap }, A.today()),
       };
     }
     if (kind === 'seed') {
       if (!v) {
         const msg = 'No variety is chosen for this planting, so there is no seed to count.';
-        return { nodes: [h('p.sc-d', msg)], speech: msg };
+        return { nodes: [h('p.sc-d', msg)], speech: 'You haven’t picked a variety for that planting, so there’s no seed to count.' };
       }
       const reply = seedSummaryFor(v);
       if (reply.status === 'unavailable') {
         const msg = 'Seed counts aren’t available right now.';
-        return { nodes: [h('h2.sc-h', msg)], speech: msg };
+        return { nodes: [h('h2.sc-h', msg)], speech: Say.stock(reply, A.today()) };
       }
       if (reply.status === 'check_lots') {
         const msg = `${v.name} has a lot record that needs attention.`;
-        return { nodes: [h('h2.sc-h', 'Check the lot records in Seeds'), h('p.sc-d', msg)], speech: msg };
+        return { nodes: [h('h2.sc-h', 'Check the lot records in Seeds'), h('p.sc-d', msg)], speech: Say.stock({ ...reply, variety: v.name }, A.today()) };
       }
       if (reply.status !== 'stock' || !reply.summary.length) {
         const seedsAct = F.riverRoutes().some(x => x.id === 'view:seeds')
@@ -1436,16 +1378,17 @@
         const msg = `${v.name} has no lot on Seeds.`;
         return {
           nodes: [h('h2.sc-h', 'I don’t have a seed count for it'), h('p.sc-d', msg), seedsAct],
-          speech: `I don’t have a seed count for it. ${msg}`,
+          speech: Say.seed(v.name, null, A.today()),
         };
       }
       const row = reply.summary.find(x => x.next && x.next.short > 0) || reply.summary.find(x => x.unit === 'seeds') || reply.summary[0];
+      const speech = Say.seed(v.name, row, A.today(), true);
       const unitWord = n => (row.unit === 'g' ? `${n} g` : many(n, 'seed'));
       if (row.next && row.next.unknown) {
         const msg = `${unitWord(row.onHand)} of ${v.name} on hand.`;
         return {
           nodes: [h('h2.sc-h', 'Check the next sowing in Seeds'), h('p.sc-d', msg)],
-          speech: `${msg} Check the next sowing in Seeds.`,
+          speech,
         };
       }
       if (row.next && row.next.short > 0) {
@@ -1462,7 +1405,7 @@
             h('p.sc-d', det),
             orderAct,
           ],
-          speech: `Not quite, ${unitWord(row.next.short)} short. ${det}`,
+          speech,
         };
       }
       const nextNote = row.next
@@ -1471,7 +1414,7 @@
       const det = `${unitWord(row.onHand)} of ${v.name} on hand.${row.onOrder ? ` ${unitWord(row.onOrder)} on order.` : ''}${nextNote}`;
       return {
         nodes: [h('h2.sc-h', 'Yes, enough'), h('p.sc-d', det)],
-        speech: `Yes, you have enough. ${det}`,
+        speech,
       };
     }
     return null;
@@ -1564,7 +1507,7 @@
         if (res.status === 429) {
           return sayInfo(text, 'Daily AI limit reached', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))], {
             spoken,
-            speech: 'Daily AI limit reached. Local commands still work.',
+            speech: 'I’ve used up my AI answers for today, but I can still answer from the plan.',
           });
         }
         if (!res.ok) throw Error();
@@ -1616,7 +1559,7 @@
       if (request === ctl && !bar.hidden) {
         sayInfo(text, 'AI unavailable', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))], {
           spoken,
-          speech: 'AI is unavailable right now. Local commands still work.',
+          speech: 'I can’t think that one through right now, but I can still answer from the plan.',
         });
       }
     } finally {
@@ -1636,7 +1579,7 @@
     const nodes = infoNodes('Find in the planner', text, [kept ? h('p.sc-d', keptNote) : null, stack]);
     pushTurn(text, nodes, {
       spoken,
-      speech: kept ? keptNote : 'I didn’t find a match for that. Try Search the planner.',
+      speech: kept ? 'That stays in the planner, so I didn’t send it anywhere. You can search for it here.' : 'I’m not sure what you mean. Try saying it another way, or search the planner.',
     });
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
@@ -1650,7 +1593,7 @@
   function briefing(opts, state, offset = 0, list = opts.list, q = null, spoken = false) {
     if (!fresh(state)) return stale(q, { spoken });
     const route = 'tasks:' + opts.when + ':' + opts.scope;
-    if (!F.riverRoutes().some(r => r.id === route)) return sayInfo(q, 'Tasks are unavailable.', '', [], { spoken });
+    if (!F.riverRoutes().some(r => r.id === route)) return sayInfo(q, 'Tasks are unavailable.', '', [], { spoken, speech: 'I can’t see your tasks on this farm.' });
     const dayMod = root.LRFScoutDay;
     const data = dayMod.read(opts);
     const page = dayMod.page(data, offset);
@@ -1702,7 +1645,7 @@
     try {
       data = root.LRFScoutGrow.read(req, A, id, date);
     } catch {
-      return sayInfo(q, 'Check the crop plan', 'I could not read the house. Review the planting and try again.', [], { spoken });
+      return sayInfo(q, 'Check the crop plan', 'I could not read the house. Review the planting and try again.', [], { spoken, speech: 'I couldn’t make sense of that house. Take a look at its plantings and ask me again.' });
     }
     growing = true;
     pending = null;
@@ -1730,7 +1673,7 @@
       }
     }
     if (btns.length) nodes.push(h('div.sc-stack', btns));
-    const turnOpts = { kind: 'grow', speech: data.lines.join(' '), spoken: !!spoken };
+    const turnOpts = { kind: 'grow', speech: data.speech || data.lines.join(' '), spoken: !!spoken };
     if (q == null) updateTurn(nodes, turnOpts);
     else pushTurn(q, nodes, turnOpts);
     box.blur();
@@ -1791,6 +1734,38 @@
     return null;
   }
 
+  const NEW_VOICE = /^(?:(?:change|pick|choose|try) (?:your|her|scouts|a|another|a different|a new) voices?|(?:your|scouts|other) voices?|(?:hear|try) (?:other|the) voices)$/;
+  // The same work in every voice, so that the voice is all that differs: a greeting, crops, a bed, an amount and a question.
+  const SAMPLE = 'Morning! You have 7 jobs today. There’s lettuce and basil to sow, and peppers to plant out in House A, beds 2 and 3. That’s 8 and a half pounds of tomatoes from bed 4. Want me to save it?';
+  /** Hear Scout in each voice she can have, and keep one. Gives back whether this picker is still what the grower is looking at. */
+  function pickVoice(q, heard = null, note = '') {
+    const s = service();
+    if (!s) return sayInfo(q, 'I can’t reach my other voices', 'This page isn’t connected to the farm’s cloud.', [], {});
+    let shown = 0;
+    // a sound or an answer can come late, and by then a change may be waiting for the grower's yes, which nothing here may take off the screen
+    const there = () => turns.at(-1)?.id === shown && !transient && !stopVoice;
+    const nodes = infoNodes('Which voice?', note || 'Press one to hear it. They all say the same thing.');
+    const btns = root.LRFScoutVoice.VOICES.map(v =>
+      makeBtn((v === heard ? '✓ ' : '') + v.name, () => {
+        root.LRFScoutVoice.wake();
+        const still = pickVoice(null, v);
+        root.LRFScoutDay.speak(SAMPLE, { service: { ...s, voice: v.id }, onMiss: () => still?.() && pickVoice(null, null, `${v.name} didn’t come through. Press it once more.`) });
+      }, { detail: v.kind })
+    );
+    if (heard) {
+      btns.push(makeBtn('Keep ' + heard.name, async () => {
+        const kept = await root.LRFScoutVoice.keep(s, heard.id);
+        if (!there()) return;
+        if (kept) sayInfo(null, heard.name + ' is Scout’s voice now', 'On every device.', [], { speech: 'Okay, this is me from now on.', spoken: true });
+        else pickVoice(null, heard, 'That didn’t save. Try it again.');
+      }, { primary: true }));
+    }
+    nodes.push(h('div.sc-stack', btns));
+    const opts = { kind: 'info', speech: '' };
+    shown = (q == null ? updateTurn(nodes, opts) : pushTurn(q, nodes, opts)).id;
+    return there;
+  }
+
   async function runQuery(raw, opts = {}) {
     const text = String(raw || '').trim();
     if (!text) return;
@@ -1802,7 +1777,7 @@
     stopVoice?.();
     stopWork();
     if (!A.state.ready || A.state.unreadable) {
-      return sayInfo(text, 'Open a readable plan first', '', [], { spoken });
+      return sayInfo(text, 'Open a readable plan first', '', [], { spoken, speech: 'I can’t read the plan yet. Open it and ask me again.' });
     }
     const state = stamp();
     const q = actions.norm(text);
@@ -1817,14 +1792,14 @@
           if (previous.voiceAsked && previous.confirmable && VOICE_CONFIRMABLE.has(previous.draft.kind)) {
             return commit(previous, { spoken: true });
           }
-          noteOnPending('Press Confirm to save that.', true);
+          noteOnPending('Press Confirm and I’ll save it.', true);
           return;
         }
         if (SPOKEN_NO.test(qClean)) {
           pending = null;
           return sayInfo(text, 'Nothing saved', 'Left as it was.', [], {
             spoken: true,
-            speech: 'Okay, nothing saved.',
+            speech: 'Okay, I left it alone.',
           });
         }
         const revised = revisePending(previous, text, true);
@@ -1832,7 +1807,7 @@
         const freshDraft = parseDraftFor(text, true);
         if (!freshDraft && previous.voiceAsked) {
           noteOnPending(
-            'I didn’t catch yes or no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
+            'I didn’t catch a yes or a no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
             true
           );
           return;
@@ -1840,7 +1815,7 @@
       } else if (previous.info.slot) {
         if (SPOKEN_NO.test(qClean)) {
           pending = null;
-          return sayInfo(text, 'Nothing saved', 'Cancelled.', [], { spoken: true, speech: 'Okay, cancelled.' });
+          return sayInfo(text, 'Nothing saved', 'Cancelled.', [], { spoken: true, speech: 'Okay, never mind.' });
         }
         const revised = revisePending(previous, text, true);
         if (revised) return review(revised, previous, text, { spoken: true });
@@ -1852,7 +1827,7 @@
     if (!previous && spoken && SPOKEN_YES.test(qClean)) {
       return sayInfo(text, 'Nothing waiting to save', 'Ask a question or tell me a job first.', [], {
         spoken: true,
-        speech: 'Nothing is waiting to save.',
+        speech: 'There’s nothing waiting to save.',
       });
     }
 
@@ -1882,7 +1857,7 @@
       return pushTurn(text, renderNeeds(k), {
         rests: RESTS.needs,
         kind: 'local',
-        speech: speechForNeeds(k),
+        speech: Say.needs(k),
         spoken,
       });
     }
@@ -1904,8 +1879,11 @@
       const dest = routeBtn(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));
       return sayInfo(text, 'No action taken', 'Use the planner controls for this request.', dest ? [h('div.sc-stack', dest)] : [], {
         spoken,
+        speech: 'I can’t do that one for you. You’ll need to do it yourself in the planner.',
       });
     }
+
+    if (NEW_VOICE.test(qClean)) return pickVoice(text);
 
     if (actions.verb(text) === 'menu') {
       pending = null;
@@ -1921,7 +1899,7 @@
         q.startsWith('undo') && lastStep && A.state.undo.at(-1) === lastStep
           ? h('div.sc-stack', makeBtn('Undo ' + lastStep.label, () => undo(lastStep)))
           : null;
-      return sayInfo(text, 'Recent changes', 'Use the planner’s history for other changes.', undoBtn ? [undoBtn] : [], { spoken });
+      return sayInfo(text, 'Recent changes', 'Use the planner’s history for other changes.', undoBtn ? [undoBtn] : [], { spoken, speech: undoBtn ? 'Press Undo and I’ll take that back.' : 'I can only take back what I saved. Undo is in the planner for the rest.' });
     }
 
     const read = root.LRFRiver.parse(text);
@@ -1936,13 +1914,13 @@
     }
     if (draft) return review(draft, state, text, { spoken });
     if (read?.name === 'seed_stock') {
-      const rows = root.LRFRiver.results(F.river.call(read.name, read.args));
+      const reply = F.river.call(read.name, read.args);
+      const rows = root.LRFRiver.results(reply);
       const nodes = [h('h2.sc-h', 'Seed stock')];
       for (const row of rows) {
         nodes.push(h('div.sc-row-main', h('b', row.name), h('div.sc-d', row.detail)));
       }
-      const speech = rows.map(r => `${r.name}. ${r.detail}.`).join(' ');
-      return pushTurn(text, nodes, { rests: RESTS.seed, kind: 'local', speech, spoken });
+      return pushTurn(text, nodes, { rests: RESTS.seed, kind: 'local', speech: Say.stock(reply, A.today()), spoken });
     }
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
@@ -1968,7 +1946,7 @@
               `No ${cropHint} in ${bedLabel(eng, spotted.bed)}`,
               'Nothing by that name is planned in this bed.',
               [],
-              { spoken }
+              { spoken, speech: `I don’t see any ${cropHint} planned for ${Say.bed(eng.gardenOf(spotted.bed).name, String(spotted.bed.bed))}.` }
             );
           }
           adoptSubj(subject, true);
@@ -2030,8 +2008,7 @@
             )
           )
         );
-        const speech = [bed.detail, ...bed.lines].filter(Boolean).join('. ');
-        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', speech, spoken });
+        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', speech: bed.say(A.today()), spoken });
       }
     }
 

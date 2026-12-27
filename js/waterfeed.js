@@ -579,14 +579,17 @@
   const poundsAt = (ppm, gallons) => ppm * gallons / mgPerL;
   const perAcre = (pounds, sqft) => pounds * 43560 / sqft;
 
-  // ── A planting's lines (H0, design B). A press writes only the planting pressed: tapeLines (1 to 6) and tapeLinesAt (when it
-  // was set), read together. A bed has one header, so on any day its count is resolved, never copied: among the plantings in the
-  // ground in it that day that hold a count of their own, the one set latest; a tie in that time goes to the planting whose id
-  // sorts first. With none, the crop's usual count of the planting in the ground that day that went in first (a tie: id first),
-  // else none. "In the ground" runs from the day it holds its ground to its last picking, or to the day before it failed: a failed
-  // planting's count stands for the days it was in, and sets nothing from the day it failed.
+  // ── A planting's lines (H0, design B). A press writes only the planting pressed: tapeLines and tapeLinesAt (when it
+  // was set), read together. MOST_LINES is the most that can be set. A plan saved with 5 or 6 waters by that count until the grower
+  // says how many there are, for a figure lowered by itself would lengthen a run without anyone asking. A bed has one header, so on
+  // any day its count is resolved, never copied: among the plantings in the ground in it that day that hold a count of their own, the
+  // one set latest; a tie in that time goes to the planting whose id sorts first. With none, the crop's usual count of the planting
+  // in the ground that day that went in first (a tie: id first), else none. "In the ground" runs from the day it holds its ground to
+  // its last picking, or to the day before it failed: a failed planting's count stands for the days it was in, and sets nothing from
+  // the day it failed.
   const standEnd = (eng, p, r) => (typeof eng.standsThrough === 'function' ? +eng.standsThrough(p, r) : Math.min(+eng.occupancyThrough(p, r), +r.last));
   const inGround = (eng, p, r, date) => +eng.occupancyFrom(p, r) <= +date && +date <= standEnd(eng, p, r);
+  const MOST_LINES = 4;
   const ownLines = p => (Number.isInteger(p.tapeLines) && p.tapeLines >= 1 && p.tapeLines <= 6 ? p.tapeLines : null);
   const spanOf = (eng, q, x) => {
     const a = +eng.occupancyFrom(q, x);
@@ -643,7 +646,7 @@
   }
   /** The step a press makes: this planting alone, its count and when it was set. */
   function linesOps(eng, p, count, at) {
-    if (!Number.isInteger(count) || count < 1 || count > 6) throw Error('Choose from 1 to 6 lines of tape.');
+    if (!Number.isInteger(count) || count < 1 || count > MOST_LINES) throw Error(`Choose from 1 to ${MOST_LINES} lines of tape.`);
     return [{ before: p, after: { ...p, tapeLines: count, tapeLinesAt: at } }];
   }
   /** A bed's lines on a day: 0 with nothing in the ground (it is not watered), null where something is but no count is known. */
@@ -1813,7 +1816,7 @@
 
   const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
-    inGround, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
+    inGround, MOST_LINES, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
     FERTILITY_METHODS, FERTILITY_METHOD_LABELS, DEFAULT_CROP_TARGETS, cropTargetsMap, cropTargetsList, cropTargetKey, cropTargetFor, cropTarget, saveCropTarget, resetCropTarget, fertilityChecks, fertilityCheck, saveFertilityCheck, removeFertilityCheck, plantingChecks, plantingFertility };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFWaterFeed = api;

@@ -329,14 +329,14 @@ window.LRFRiverActions = (() => {
     let gardens = [];
     if (chosenGarden) {
       const picked = eng.plan.gardens.find(g => g.name === chosenGarden);
-      if (!picked) return { error: held('No garden in the plan is called “' + chosenGarden + '”. Check the name.') };
+      if (!picked) return { error: held('There’s no garden called “' + chosenGarden + '” in the plan.') };
       gardens = [picked];
     } else {
       const match = gardenMatch(q, eng.plan.gardens);
       if (match.ambiguous) return { error: askGarden(match.ambiguous) };
       gardens = match.gardens;
     }
-    if (gardens.length > 1) return { error: held('Choose one garden at a time.') };
+    if (gardens.length > 1) return { error: held('Tell me one garden at a time.') };
     const n = t.match(/\bbed (?:number )?(\d+|[a-z]+)\b/),
       bed = n ? String(numberWords[n[1]] ?? n[1]) : '';
     const rest = norm(without(q, known(q)).replace(/~/g, ' '))
@@ -348,8 +348,8 @@ window.LRFRiverActions = (() => {
       rest.match(
         /\b(?:in|into|to|from|at|off) (?:the )?((?!the\b|field\b|nursery\b|ground\b|bulk\b|total\b|cooler\b|today\b|this\b|morning\b|afternoon\b|noon\b|all\b|greenhouse\b|tomorrow\b|stock\b|\w+day\b|mon\b|tues?\b|weds?\b|thu(?:rs?)?\b|fri\b|sat\b|sun\b)[a-z]\w*(?: [a-z0-9]+)?)/
       );
-    if (lost) return { error: held('No garden in the plan is called “' + lost[1] + '”. Check the name.') };
-    if (bed && !gardens.length) return { error: held('Say which garden bed ' + bed + ' is in.') };
+    if (lost) return { error: held('There’s no garden called “' + lost[1] + '” in the plan.') };
+    if (bed && !gardens.length) return { error: held('Which garden is bed ' + bed + ' in?') };
     if (bed && !eng.plan.beds.some(b => b.gardenId === gardens[0].id && norm(b.bed) === norm(bed)))
       return { error: held(gardens[0].name + ' has no bed ' + bed + ' in the plan.') };
     return { garden: gardens[0], bed };
@@ -567,12 +567,13 @@ window.LRFRiverActions = (() => {
     return d;
   }
   function quantity(d, allowed) {
-    if (d.invalid) return held('Give one exact amount with its unit. Use the full form for splits, adjustments or culls.');
+    if (d.invalid) return held('Give me one exact amount with its unit. For splits, adjustments or culls, use the full form.');
     if (d.qty == null)
       return ask('How much?', [], 'Enter a number and unit, such as “' + (d.kind === 'count' ? '30 seeds' : '4 lb') + '”.', 'amount');
     if (d.unit === 'each' && !allowed.includes('each') && allowed.includes('head')) d.unit = 'head';
-    if (!Number.isFinite(d.qty) || d.qty < 0 || (d.kind === 'harvest' && d.qty === 0) || !allowed.includes(d.unit))
-      return held('Check the amount and unit. Available units are ' + allowed.join(', ') + '.');
+    if (!Number.isFinite(d.qty) || d.qty < 0 || (d.kind === 'harvest' && d.qty === 0)) return held('That amount doesn’t look right. Tell me the number again.');
+    if (!allowed.includes(d.unit))
+      return held('That one is recorded in ' + allowed.join(' or ') + '.');
   }
   function count(d) {
     const q = quantity(d, ['seeds', 'g']);
@@ -658,7 +659,7 @@ window.LRFRiverActions = (() => {
       if (f.gardens.includes(d.garden)) found = [d.garden];
       else if (eng.plan.gardens.some(g => g.name === d.garden))
         return { error: held('Scout can’t record in ' + d.garden + ' yet. Use the planner’s own form.') };
-      else return { error: held('No garden in the plan is called “' + d.garden + '”. Check the name.') };
+      else return { error: held('There’s no garden called “' + d.garden + '” in the plan.') };
     } else if (!d.bed) {
       const match = gardenMatch(d.raw || query, eng.plan.gardens);
       if (match.ambiguous) ambiguous = match.ambiguous;
@@ -670,7 +671,7 @@ window.LRFRiverActions = (() => {
       }
     }
     const hits = Array.from(query.matchAll(/\bbed (?:number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g));
-    if (hits.length > 1 || /\bbeds\b/.test(query)) return { error: held('Choose one bed at a time.') };
+    if (hits.length > 1 || /\bbeds\b/.test(query)) return { error: held('Tell me one bed at a time.') };
     if (ambiguous) return { error: askGarden(ambiguous) };
     if (/\bhouse [a-z]\b/.test(query) && !found.length && !d.bed) return { error: held('That house is not in the plan.') };
     if (!found.length && !d.bed && d.raw && !/\bbed\b/.test(query)) {
@@ -726,7 +727,7 @@ window.LRFRiverActions = (() => {
   function harvest(d, selected) {
     if (!farm().pages.some(p => p.id === 'harvest')) return held('Harvest recording is unavailable.');
     const date = d.date || A.today();
-    if (!farm().date(date) || date > A.today()) return held('Use a real harvest date on or before today.');
+    if (!farm().date(date) || date > A.today()) return held('I can only record a harvest from today or earlier.');
     if (d.invalid) return quantity(d, []);
     const { id, garden, error } = bedFrom(d, selected);
     if (error) return error;
@@ -769,7 +770,7 @@ window.LRFRiverActions = (() => {
     if (strange) return held(strange + ' isn’t in the ground there on ' + dateLabel(date) + ' in the plan.');
     let list = d.pick ? all.filter(r => r.key === d.pick) : match.length ? match : byCrop;
     if (!list.length) {
-      if (!all.length) return held('There’s no harvestable planting here for ' + dateLabel(date) + '. Check the map and date.');
+      if (!all.length) return held('The plan has nothing to pick there on ' + dateLabel(date) + '.');
       if (id && !d.crop && !d.pick) list = all;
       else return ask('Which crop or variety?', [], 'Name the crop or a variety from the map.', 'crop');
     }
@@ -847,7 +848,7 @@ window.LRFRiverActions = (() => {
     const now = A.today(),
       items = rows.flatMap(row => row.items()),
       data = jobRows(rows, items);
-    if (!farm().date(date) || date > now) return held('Work must be recorded on or before today.');
+    if (!farm().date(date) || date > now) return held('I can only record work done today or earlier.');
     const long = rows.find(row => date < farm().add(row.due, -120));
     if (long)
       return held(
@@ -897,7 +898,7 @@ window.LRFRiverActions = (() => {
         t
       )
     )
-      return held('Choose the specific job in its planner screen.');
+      return held('I can’t record that one from here. You can do it in the planner.');
     if (!farm().pages.some(p => p.id === 'sow')) return held('Tasks are unavailable.');
     const sow = /\b(sow|sowing|sowed|sown)\b/.test(t),
       work = /\b(transplant|transplanted|plant out|planted out)\b/.test(t)
@@ -923,9 +924,9 @@ window.LRFRiverActions = (() => {
     const names = pool.filter(x => includes(t, taskName(x)));
     const crops = pool.filter(x => includes(t, x.line.crop?.name) || includes(t, x.line.crop?.name + 's'));
     const other = d.task ? '' : otherVariety(t, n => pool.some(x => x.line.variety?.name === n));
-    if (other) return held('No open job for ' + other + (place.garden ? ' in ' + place.garden.name : '') + '. Check Tasks for its date and current status.');
+    if (other) return held('I don’t see an open job for ' + other + (place.garden ? ' in ' + place.garden.name : '') + '. Take a look in Tasks.');
     const strange = d.task || names.length ? '' : otherCrop(d.query, n => pool.some(x => plain(x.line.crop?.name || '') === n));
-    if (strange) return held('No open job for ' + strange + (place.garden ? ' in ' + place.garden.name : '') + '. Check Tasks for its date and current status.');
+    if (strange) return held('I don’t see an open job for ' + strange + (place.garden ? ' in ' + place.garden.name : '') + '. Take a look in Tasks.');
     const named = names.length ? names : crops;
     // Work told with its day is the job planned nearest that day. Two weeks off is a guess, so the grower picks.
     const nearest = said === d.date ? Math.min(14, ...named.map(gap)) : 0;
@@ -943,7 +944,7 @@ window.LRFRiverActions = (() => {
       return held(
         place.garden && sort.some(x => spots(x).some(inPlace) && (includes(t, taskName(x)) || includes(t, x.line.crop?.name)))
           ? 'That job covers other beds too. Record it in Tasks.'
-          : 'No open task matches' + (place.garden ? ' in ' + place.garden.name + (place.bed ? ' bed ' + place.bed : '') : '') + '. Check Tasks for its date and current status.'
+          : 'I don’t see an open job like that' + (place.garden ? ' in ' + place.garden.name + (place.bed ? ' bed ' + place.bed : '') : '') + '. Take a look in Tasks.'
       );
     if (list.length !== 1 || (!d.task && matches.length !== 1)) {
       const choices = list
@@ -1030,7 +1031,7 @@ window.LRFRiverActions = (() => {
       ) ||
       /\d/.test(norm(without(d.raw, known(d.raw, d.kind))).replace(/\d{4} \d{2} \d{2}/g, '').replace(/\bbed (?:number )?\d+/g, ''))
     )
-      return held('For a partial task or a custom sowing count, use the full form in Tasks.');
+      return held('For part of a job, or your own count, use the full form in Tasks.');
     return finished([row], d.date || now);
   }
   function job(d, selected) {

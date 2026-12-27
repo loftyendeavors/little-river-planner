@@ -568,7 +568,7 @@
       if (!info.apply) return { refused: info.hint || 'I couldn’t put that down.', note: 'Not saved. Check Tasks' };
       const said = info.warning ? warned(info) : null;
       if (said && !(sure && sure.date === date && sure.key === info.warning))
-        return { warn: said.say, facts: said.facts, key: info.warning, date, ask: 'Shall I still put it down?', title: 'Save it anyway?', yes: 'Yes, save it', no: 'No' };
+        return { warn: said.say, facts: said.facts, key: info.warning, date, ask: 'Do you still want me to put it down?', title: 'Save it anyway?', yes: 'Yes, save it', no: 'No' };
       const before = A.state.undo.at(-1);
       info.apply();
       const step = A.state.undo.at(-1);
@@ -717,5 +717,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned };
 })(window);

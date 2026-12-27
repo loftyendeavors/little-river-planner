@@ -27,7 +27,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Pocket = root.LRFMapPocket, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Drip = root.LRFMapDrip, Pocket = root.LRFMapPocket, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -58,7 +58,7 @@
         if (tool && tool.into) tool.into(g);
       },
       stands: () => {
-        if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) garden.pick(face.bed, Cards.WIDE);
+        if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) pickFace();
       },
       closed: () => {
         own.root.removeAttribute('data-open');
@@ -448,13 +448,32 @@
       if (mode === 'find') setMode('');
       if (face.kind === 'details') showDetails();
       else {
-        drawer.show(`${face.kind} ${face.bed}`, Cards.bed(card, keysOf()), { name: `${card.name}, ${card.sub}` });
+        showBed(card);
         if (root.LRFCard) root.LRFCard.redraw();
       }
-      if (garden.now) garden.pick(face.bed, Cards.WIDE);
+      if (garden.now) pickFace();
       else if (face.near) page.mark(face.bed);
       if (keyboard) drawer.el.focus({ preventScroll: true });
     }
+    /** A bed's card, or Adjust in its place while the grower sets its drip lines. */
+    function showBed(card) {
+      const adjust = drip.adjust(card), name = `${card.name}, ${card.sub}`;
+      if (adjust) drawer.show(`drip ${face.bed}`, adjust, { name: `Drip lines, ${name}` });
+      else drawer.show(`${face.kind} ${face.bed}`, Cards.bed(card, { ...keysOf(), drip: drip.part(card) }), { name });
+    }
+    /** The bed of the card is marked in its garden, and its drip lines lie over its rows there as the card has them. */
+    function pickFace() {
+      garden.pick(face.bed, Cards.WIDE);
+      const card = face.kind === 'bed' && cardNow();
+      garden.drip(face.bed, card ? drip.lines(card) : null);
+    }
+    function cardAgain() {
+      const card = face && face.kind === 'bed' && cardNow();
+      if (!card) return;
+      showBed(card);
+      if (garden.now) pickFace();
+    }
+    const drip = Drip.create({ close: () => shut(), moved: () => face && garden.now && pickFace(), again: cardAgain });
     /** What a bed's card can do. One planting can be moved from it; of several, the one the grower opens. */
     const keysOf = () => ({ close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });
     function cardNow() {
@@ -494,6 +513,7 @@
       if (face) {
         const { bed } = face, now = garden.now, inside = drawer.el.contains(document.activeElement);
         face = null;
+        drip.end();
         drawer.hide();
         garden.pick(null);
         page.mark(null);
@@ -514,7 +534,8 @@
         const card = cardNow();
         if (card) show({ ...face, kind: face.crate ? 'crate' : 'bed' }, card);
         else shut();   // another day since, and nothing stands there on it
-      } else if (face) shut();
+      } else if (face && drip.end()) cardAgain();
+      else if (face) shut();
       else if (mode === 'find' || mode === 'crops') back();
       else if (garden.now) closeGarden();
       else if (mode) back();
@@ -630,7 +651,10 @@
         if (!face || face.kind === 'details' || face.day != null) return;
         const card = cardNow();
         if (!card || (face.planting && card.planting !== face.planting && !(card.several || []).some(p => p.id === face.planting))) shut();
-        else drawer.show(drawer.key, Cards.bed(card, keysOf()), { name: `${card.name}, ${card.sub}` });
+        else {
+          showBed(card);
+          if (garden.now) pickFace();
+        }
       },
       asked() {
         if (mode) back();
@@ -663,7 +687,7 @@
       resize() {
         if (garden.now) garden.again();
         else garden.clear();
-        if (face && garden.now) garden.pick(face.bed, Cards.WIDE);
+        if (face && garden.now) pickFace();
         if (tool && tool.rest) tool.rest();
       },
       redraw() {

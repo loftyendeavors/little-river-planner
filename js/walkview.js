@@ -55,6 +55,8 @@
     much: 2,
     where: 2,
     photos: 2,
+    lowered: 3,
+    lowrows: 3,
     done: 3,
     worked: 4,
     set: 4,
@@ -65,7 +67,7 @@
     end: 4
   };
   const CROP_PAGES = ['look', 'signs', 'stem'];
-  const HOUSE_PAGES = ['leaks', 'mid', 'soil', 'open', 'new', 'done', 'worked', 'set', 'move', 'also'];
+  const HOUSE_PAGES = ['leaks', 'mid', 'soil', 'open', 'new', 'lowered', 'done', 'worked', 'set', 'move', 'also'];
   const registry = new Map();
 
   function register(name, def) {
@@ -89,6 +91,7 @@
   };
   /** Words to look for only: the figures the planner steers by are in the crop guide. */
   const TOMATO_SAY = ['Small, pale leaves. Stem under 8 mm.', 'Flowers near the tip. Stem 8 to 9 mm.', 'Leaves open by noon. Stem 10 to 12 mm.', 'Top starting to curl. Stem 13 or 14 mm.', 'Top curled tight. Stem 15 mm or more.'];
+  const daysAgo = n => (n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago');
   /** Every question's words in one place: the pages show them, and Scout can say them (#1217). */
   const ASK = {
     look: {
@@ -197,6 +200,57 @@
     },
     next: { word: 'Next walk', now: 'Walk now', due: 'This week’s, not walked yet' },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
+    lowered: {
+      part: 'Lean and lower',
+      job: 'Lean and lower',
+      cover: cherry => `pictures/walk-lower-${cherry ? 'cherry' : 'full'}.webp`,
+      words: {
+        ask: 'Leaned and lowered?',
+        done: 'Leaned and lowered',
+        alt: { full: 'A row of full-size tomatoes, leaned and lowered', cherry: 'A row of cherry tomatoes, leaned and lowered' },
+        today: day => 'Today, ' + day,
+        some: 'Only some rows',
+        change: 'Change the rows',
+        not: 'Not today',
+        all: n => (n === 1 ? 'The one row' : n === 2 ? 'Both rows' : `All ${n} rows`),
+        yes: n => (n === 1 ? 'Yes' : n === 2 ? 'Yes, both rows' : `Yes, all ${n} rows`),
+        rest: n => (n === 1 ? 'Yes, the last row' : `Yes, the other ${n} rows`),
+        left: (n, of) => `${n} of ${of} rows left.`,
+        /** The days since each row was lowered, null for a row with none: most rows' first, then the ones that differ. */
+        last: days => {
+          const known = days.filter(d => d != null), never = days.length - known.length;
+          if (!known.length) return 'No day written down yet.';
+          const groups = [...new Set(known)].map(d => [d, known.filter(x => x === d).length]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+          const count = n => (n === 1 ? 'One row' : n + ' rows');
+          const said = groups.length > 2 ? `Last done ${Math.min(...known)} to ${Math.max(...known)} days ago.`
+            : `Last done ${daysAgo(groups[0][0])}.` + (groups[1] ? ` ${count(groups[1][1])}, ${groups[1][0]}.` : '');
+          return said + (never ? ` ${count(never)}, no day yet.` : '');
+        },
+        /** With nothing left to do: the rows by the day each was lowered, the newest first. */
+        when: days => {
+          const groups = [...new Set(days)].sort((a, b) => a - b).map(d => [d, days.filter(x => x === d).length]);
+          return groups.length === 1 ? `${ASK.lowered.words.all(days.length)}, ${daysAgo(groups[0][0])}.` : groups.map(([d, n]) => `${n === 1 ? '1 row' : n + ' rows'} ${daysAgo(d)}`).join(', ') + '.';
+        },
+        sides: ['Left', 'Right'],
+        row: n => 'Row ' + n,
+        which: 'Which rows did you lean and lower?',
+        touch: 'Touch a row',
+        was: days => {
+          const known = days.filter(d => d != null), from = Math.min(...known), to = Math.max(...known);
+          return !known.length ? 'No day written down yet.' : from === to ? `It was ${daysAgo(from)}.` : `It was ${from} ${to - from === 1 ? 'or' : 'to'} ${to} days ago.`;
+        },
+        of: (n, all) => `${n} of ${all} rows`,
+        line: 'Touch a row when it’s done.',
+        off: 'Touch one to take it off.',
+        clear: 'Clear all',
+        save: (n, all) => (n === 1 ? 'Save 1 row' : n === all && n > 2 ? `Save all ${n} rows` : `Save ${n} rows`),
+        none: 'Save, none today',
+        now: 'Today',
+        ago: days => (days == null ? 'No day yet' : daysAgo(days)),
+        saved: n => (n === 1 ? '1 row' : n + ' rows') + ' leaned and lowered',
+        taken: n => (n === 1 ? '1 row' : n + ' rows') + ' not lowered today'
+      }
+    },
     done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
     worked: {
       ask: way => `${way}. Did last week’s move work?`,
@@ -251,7 +305,7 @@
     }
   };
   /** "You stopped at …", by page. */
-  const STOPPED = { stem: 'stems', leaks: 'leaks', mid: 'midday', soil: 'soil', open: 'open problems', new: 'new problems', done: 'last week’s jobs', worked: 'last week’s move', set: 'fruit set', move: 'the move', also: 'this week’s list' };
+  const STOPPED = { stem: 'stems', leaks: 'leaks', mid: 'midday', soil: 'soil', open: 'open problems', new: 'new problems', lowered: 'leaning and lowering', done: 'last week’s jobs', worked: 'last week’s move', set: 'fruit set', move: 'the move', also: 'this week’s list' };
   const STEM_DUE_DAYS = 12;
   const LAST_LOOK_DAYS = 14;
   const strips = {};
@@ -1098,7 +1152,7 @@
         const drawn = ++draws;
         def.render(makeContext(stop, {
           page,
-          key: (label, off) => drawn === draws && key(label, off),
+          key: (label, off, own) => drawn === draws && key(label, off, own),
           onNext,
           onCleanup,
           go,
@@ -1306,6 +1360,11 @@
     }
 
     if (item?.open) return todo(item.open);
+    if (item?.page) {
+      const stop = route(day, gardenId)[0];
+      if (!stop) return close();
+      return openWalk(stop, item.page, { standalone: true, single: true, still: true, onExit: close });
+    }
     if (item) {
       const stop = route(day, gardenId)[0];
       if (stop) {

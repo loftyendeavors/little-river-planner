@@ -5,10 +5,12 @@
  *   const studio = new LRFMapPaint.Studio();
  *   await studio.open(colors)                     starts the painter's thread. Where there can be none it paints here, between frames
  *   studio.photos(Map of key => Blob)             the pictures it may need; those it has are not sent again
- *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), or 'land' (js/mapland.js). One job for a place at a time: a newer wish takes the older one's place in the line.
+ *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), 'land' (js/mapland.js) or 'terraces' (js/mapterrace.js). One job for a place at a time: a newer wish takes the older one's place in the line.
  *                                                 done(picture, box, pieces): a canvas or bitmap, where it lies in the Map's units, and, with
  *                                                 job.run, every changed bed as it was and as it is
  *   studio.hurry(place, job, urgency), studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
+ *
+ *   await LRFMapPaint.once(job)                   one picture without words, by a thread of its own that ends with it; null where there can be none
  *
  * The thread starts from the text of the functions that draw (LRFMapDraw.make, `make` here and the two it is given), never from a file of its own, so it
  * is the same on the site and in the one-file copy, which has no second file to load.
@@ -17,7 +19,7 @@
   'use strict';
   function make(draw, open) {
     'use strict';
-    const MARGIN = 30, LARGEST = 6144;   // points along a picture's longer side: a long garden, near, on a screen with small points
+    const MARGIN = 34, LARGEST = 6144;   // points along a picture's longer side: a long garden, near, on a screen with small points
     // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
     const pen = c => c.getContext('2d', { willReadFrequently: true });
     function canvas(w, h) {
@@ -28,10 +30,10 @@
       c.height = H;
       return c;
     }
-    /** A garden and the shadow round it. job: { spec, S, dpr, run: { was: the spec before, ids } }. */
-    function garden({ spec, S, dpr, run }) {
+    /** A garden and the light round it. job: { spec, S, dpr, near: the sheets it may shine on, run: { was: the spec before, ids } }. */
+    function garden({ spec, S, dpr, run, near }) {
       const q = spec.sheet, K = S * dpr, pad = Math.ceil(MARGIN * dpr), L = Math.floor(q[0] * K) - pad, T = Math.floor(q[1] * K) - pad;
-      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad - T, f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K };
+      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad - T, f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K, near };
       const c = canvas(W * f, H * f), g = pen(c), box = [L / K, T / K, W / K, H / K];
       g.scale(f * dpr, f * dpr);
       draw.garden(g, spec, o);
@@ -58,9 +60,11 @@
     draw.photos(key => pictures[key]);
     const TAKES = {
       async start({ colors, font }) {
-        const face = new FontFace('Instrument Sans', font, { weight: '400 700' });
-        await face.load();
-        self.fonts.add(face);
+        if (font) {
+          const face = new FontFace('Instrument Sans', font, { weight: '400 700' });
+          await face.load();
+          self.fonts.add(face);
+        }
         draw.wear(colors);
         postMessage({ said: 'ready' });
       },
@@ -72,6 +76,7 @@
         postMessage({ said: 'photos', n });
       },
       paint({ job }) {
+        draw.dress(job.ground);
         const { c, box, pieces } = paint[job.what || 'garden'](job), picture = c && c.transferToImageBitmap(), small = pieces && pieces.map(p => ({ ...p, c: p.c.transferToImageBitmap() }));
         postMessage({ said: 'picture', picture, box, pieces: small }, [...(picture ? [picture] : []), ...(small || []).map(p => p.c)]);
       }
@@ -98,6 +103,39 @@
     return 'local("Instrument Sans")';
   }
 
+  /** A painter's thread, ready for work. One that can't start is ended, and its source is never kept. */
+  async function hire(colors, font) {
+    const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})() });\n(${thread})(draw, paint);`;
+    const address = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+    let worker = null;
+    try {
+      worker = new Worker(address);
+      await new Promise((ready, no) => {
+        worker.onerror = e => no(new Error(e.message || 'no painter'));
+        worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
+        worker.postMessage({ take: 'start', colors, font });
+      });
+    } catch (error) {
+      if (worker) worker.terminate();
+      throw error;
+    } finally {
+      URL.revokeObjectURL(address);
+    }
+    worker.onerror = null;
+    return worker;
+  }
+  /** One picture without words, by a thread that ends with it: { picture, pieces }, or null where there is no thread. It is never painted on the page, which someone is using, and leaves the Map's own drawing as it is. */
+  async function once(job) {
+    const worker = await hire({}).catch(() => null);
+    if (!worker) return null;
+    const m = await new Promise(done => {
+      worker.onmessage = e => done(e.data);
+      worker.postMessage({ take: 'paint', job: { ...job, ground: 'glass-plain' } });
+    });
+    worker.terminate();
+    return m.said === 'picture' ? m : null;
+  }
+
   const SOON = 1500;   // how long the first picture waits for the thread
 
   class Studio {
@@ -110,12 +148,13 @@
       this.sent = new Map();
       this.sends = 0;
       this.apart = false;
+      this.ground = 'glass-plain';   // what the gardens lie on (js/mapdraw.js, dress): set by js/mapback.js
     }
     async open(colors) {
       const Draw = root.LRFMapDraw;
       Draw.wear(colors);
       Draw.photos(key => this.here[key]);
-      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make() });
+      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make(), ...root.LRFMapTerrace.make() });
       const started = this.start(colors).catch(error => {
         this.why = String(error.message || error);
       });
@@ -123,14 +162,7 @@
     }
     /** The thread. One that comes late (a slow line, the first time) is taken up when it is there; till then the page paints. */
     async start(colors) {
-      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})() });\n(${thread})(draw, paint);`;
-      const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
-      await new Promise((ready, no) => {
-        worker.onerror = e => no(new Error(e.message || 'no painter'));
-        worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
-        worker.postMessage({ take: 'start', colors, font: fontSource() });
-      });
-      worker.onerror = null;
+      const worker = await hire(colors, fontSource());
       worker.onmessage = e => this.hears(e.data);
       this.worker = worker;
       const sent = new Map(), missing = () => [...this.has].filter(([key, blob]) => sent.get(key) !== blob);
@@ -168,6 +200,7 @@
     }
     /** urgency: the lowest goes first; among equals the one asked first. */
     ask(place, job, urgency, done) {
+      job.ground = this.ground;
       this.jobs.set(place, { job, urgency, done, n: this.count++ });
       this.next();
     }
@@ -197,6 +230,7 @@
       }
       const rest = root.requestIdleCallback || (act => root.setTimeout(act, 8));
       rest(() => {
+        root.LRFMapDraw.dress(first.job.ground);
         const { c, box, pieces } = this.paint[first.job.what || 'garden'](first.job), flat = p => (p.transferToImageBitmap ? p.transferToImageBitmap() : p);
         this.hears({ said: 'picture', picture: c && flat(c), box, pieces: pieces && pieces.map(p => ({ ...p, c: flat(p.c) })) });
       }, { timeout: 200 });
@@ -214,5 +248,5 @@
       else done(m.picture, m.box, m.pieces);
     }
   }
-  root.LRFMapPaint = { Studio, make };
+  root.LRFMapPaint = { Studio, make, once };
 })(window);

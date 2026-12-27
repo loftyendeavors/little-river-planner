@@ -5,20 +5,13 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts;
-  const { h, s, num } = UI;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, { LOW, HIGH, heldWords } = P.dial;
+  const { h, num } = UI;
   const phone = () => document.body.classList.contains('phone');
   const deg = v => `${Math.round(v)}°`;
 
   // ── the houses ──
-  const LOW = 30, HIGH = 110, FROM = 150, SWEEP = 240, MID = 120, RING = 96;   // the dial: its scale in °F, and its ring, open at the foot
-  const held = v => Math.max(LOW, Math.min(HIGH, v));
-  const turn = v => ((FROM + (SWEEP * (held(v) - LOW)) / (HIGH - LOW)) * Math.PI) / 180;
-  const spot = (v, r) => [MID + Math.cos(turn(v)) * r, MID + Math.sin(turn(v)) * r];
-  const arc = (a, b, look) => (b > a ? s('path', { d: `M${spot(a, RING)}A${RING},${RING} 0 ${((b - a) * SWEEP) / (HIGH - LOW) > 180 ? 1 : 0} 1 ${spot(b, RING)}`, 'data-look': look }) : null);
   const clock = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric' }).replace(/\s/g, ' ').toLowerCase();
-  /** Where a house is kept: "held 66° to 80°", or the one end the controller has said. */
-  const heldWords = x => (x.heatF !== null && x.openF !== null ? `held ${deg(x.heatF)} to ${deg(x.openF)}` : x.heatF !== null ? `heat from ${deg(x.heatF)}` : x.openF !== null ? `opens at ${deg(x.openF)}` : '');
   /** How far a house is over the point where it opens; 0 under it. */
   const over = x => (!x.old && x.openF !== null ? Math.max(0, x.tempF - x.openF) : 0);
   /** How far a house is under the point where its heat starts; 0 over it. */
@@ -30,12 +23,6 @@
     if (!read.length) return 'The houses have not been read lately';
     if (off(first) >= 3) return `${first.name}: ${deg(first.tempF)}, ${over(first) ? `opens at ${deg(first.openF)}` : `heat from ${deg(first.heatF)}`}`;
     return read.length < all.length ? `${num(read.length)} of ${num(all.length)} houses read, and in range` : all.length > 1 ? `All ${num(all.length)} houses are in range` : `${first.name} is in range`;
-  }
-  function dial(x) {
-    const warm = held(x.heatF ?? LOW), cool = Math.max(warm, held(x.openF ?? HIGH)), [cx, cy] = spot(x.tempF, RING);
-    return h('div.np-dial', { role: 'img', 'aria-label': [`${x.name}: ${deg(x.tempF)} inside`, heldWords(x)].filter(Boolean).join(', ') },
-      s('svg', { viewBox: '0 0 240 200', 'aria-hidden': 'true' }, arc(LOW, warm, 'heat'), arc(warm, cool, 'held'), arc(cool, HIGH, 'cool'), s('circle', { cx, cy, r: 8 })),
-      h('p.np-dial-now', h('b', deg(x.tempF)), h('span', 'inside now')), heldWords(x) ? h('p.np-dial-held', heldWords(x)) : null);
   }
   /** A house on one line: its temperature on the range it is kept in. */
   function houseRow(x) {
@@ -53,7 +40,7 @@
     const title = need ? (need.house ? `${first.name}: ${need.title}` : need.title) : calmTitle(all);
     const ahead = outside.low && !(outside.high !== null && outside.high > outside.now) ? `${deg(outside.low.v)} tonight` : outside.high !== null ? `${deg(outside.high)} today` : '';
     return h('section.np-card.np-houses', { 'aria-label': 'Houses', dataset: { hook: 'today-houses', house: first.id } }, h('header', h('h3', title), h('span', 'Houses')),
-      first.old || first.tempF === null ? null : dial(first), h('div.np-house-rows', (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))) : null),
+      first.old || first.tempF === null ? null : P.dial(first), h('div.np-house-rows', (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))) : null),
       h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
   }
 

@@ -52,7 +52,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const asLink = l => !!l && l.under && !l.edge && !l.ground && ['11px', '13px'].includes(l.size) && l.weight === '600';"
        "const asButton = (l, high) => !!l && l.tag === 'BUTTON' && !l.under && l.h === high;"
        "const ink = (() => { const i = document.createElement('i'); i.style.color = 'var(--ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();"
-       "const white = (() => { const i = document.createElement('i'); i.style.color = 'var(--raised)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();"
+       "const white = (() => { const i = document.createElement('i'); i.style.color = 'var(--np-white)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();"
        "const hush = () => { const t = hook('toast'); if (t) t.replaceChildren(); };"
        "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'); return s ? s.textContent : ''; };"
        "const offers = () => hooks('toast-action').map(b => b.textContent);"

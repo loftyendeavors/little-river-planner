@@ -391,6 +391,11 @@
     const all = [kind && kind.toLowerCase() !== 'single' ? kind : '', ...words.slice(0, -1), known].filter(Boolean).join(' ').toLowerCase();
     return [all.charAt(0).toUpperCase() + all.slice(1), ...thing].join(' · ');
   }
+  /** One of them, for a word before "beds": "Tomatoes" and "Tomato (trellised)" are tomato, "Tomato, cherry" cherry tomato. */
+  function cropOne(name) {
+    const words = cropName(String(name || '').replace(/\s*\(trellised\)/i, '')).split(' · ')[0].split(' '), last = words.pop(), one = Object.keys(MANY).find(w => MANY[w] === last.toLowerCase());
+    return [...words, one || last].join(' ');
+  }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);
