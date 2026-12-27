@@ -22,6 +22,20 @@
       root.LRFWaterWeekView?.leave();
     }
   }
+  /**
+   * The words of the bar that Water stands under: Houses while the farm has one, Field while it has ground outside. It is one page and one
+   * week for the whole farm, and the word it was opened from says whose zones come first.
+   */
+  function wordsNow() {
+    const eng = App.state.engine, houses = eng ? root.LRFCore.houseIds(eng) : [];
+    const outside = !houses.length || allGardens().some(g => g.active !== false && !houses.includes(g.id));
+    return [houses.length ? 'houses' : '', outside ? 'field' : ''].filter(Boolean);
+  }
+  /** The word it is open under: the one last pressed, or Field where neither was. */
+  const wordNow = () => {
+    const words = wordsNow();
+    return words.includes(App.state.waterWord) ? App.state.waterWord : words.at(-1);
+  };
   const allGardens = () => App.state.plan.gardens || [];
   const gardens = () => {
     const shows = App.shows();
@@ -3426,5 +3440,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,openDosatrons,on};
+  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,openDosatrons,on,wordsNow,wordNow};
 })(window);

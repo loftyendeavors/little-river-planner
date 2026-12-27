@@ -85,17 +85,48 @@ def run(page):
         check("Skip leaves the job out of the day, with nothing recorded as done", js("return job(arg).state;", sow["key"]) == "skipped" and used() == 0 and sow["key"] not in js("return keys();"))
         undo_all()
 
-    # put off through the card, to the first later day the plan takes
-    off = js("""for (const t of V.tasks().filter(t => t.due === now && open(t))) for (let i = 1; i < 15; i++) { const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)); if (to.slice(0, 7) === now.slice(0, 7) && A.delayCheck(t.items(), to).ok) return { key: t.key, to, ids: t.items().map(i => i.id) }; } return null;""")
-    check("a job of the day can go later, for the check of putting off", off)
-    if off:
-        press("tasks-open", line(off["key"]))
-        press("tasks-delay")
-        page.locator(f'#tkPop .tk-cell[data-pick="{off["to"]}"]').click()
-        settle()
-        if hook("tasks-delay-save").count(): press("tasks-delay-save")
-        check("Put it off moves the job to the day picked, off today's list", js("return V.tasks().some(t => t.due === arg.to && t.items().some(i => arg.ids.includes(i.id)));", off) and off["key"] not in js("return keys();"), off)
+    # put off through the card: a day that changes only the job is one press, a day that moves the next crop asks first
+    GOES = "return V.tasks().some(t => t.due === arg.to && t.items().some(i => arg.ids.includes(i.id)));"
+    IN = "return arg.moves.map(id => LRFEngine.d2s(S.engine.occupancyFrom(S.engine.planting(id), S.engine.calc(S.engine.planting(id)))));"
+    a_day = page.locator('[data-hook="put-off-day"]')
+    quiet = js("""const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), 1));
+      for (const t of V.tasks().filter(t => t.due === now && open(t))) { const f = V.desk.offCheck([t.key], to); if (f.ok && f.quiet) return { key: t.key, to, ids: t.items().map(i => i.id) }; } return null;""")
+    check("a job of the day can go to tomorrow with nothing else changing, for the check of putting off", quiet)
+    if quiet:
+        press("tasks-open", line(quiet["key"]))
+        a_day.first.click(); settle()
+        check("a day that moves nothing else puts the job off in one press", js(GOES, quiet) and quiet["key"] not in js("return keys();") and not hook("put-off-card").count(), quiet)
         undo_all()
+    tight = js("""for (const t of V.tasks().filter(t => t.due === now && open(t))) for (let i = 1; i < 15; i++) { const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)), f = V.desk.offCheck([t.key], to);
+      if (f.ok && f.after.length) return { key: t.key, to, ids: t.items().map(i => i.id), moves: f.after.map(x => x.id), will: f.after.map(x => x.into.now) }; } return null;""")
+    check("a job of the day has a crop after it in the bed, for the check of putting off", tight)
+    if tight:
+        was = js(IN, tight)
+        press("tasks-open", line(tight["key"]))
+        press("put-off-pick")
+        page.locator(f'[data-hook="put-off-card"] [data-day="{tight["to"]}"]').click(); settle()
+        check("a day that moves the next crop asks before anything is saved", hook("put-off-go").count() == 1 and plan() == start)
+        press("put-off-go")
+        check("a yes puts the job off and moves the crops after it to the days that were shown", js(GOES, tight) and js(IN, tight) == tight["will"] != was, tight)
+        page.evaluate("LRFApp.undo()"); settle()
+        check("one Undo takes both moves back", plan() == start and js(IN, tight) == was)
+        undo_all()
+    # several late jobs put off together, asked for while the card of one of them is open
+    both = js("""const D = V.desk, late = V.tasks().filter(t => t.due <= now && t.due > '2027-05-01' && open(t)), to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), 6));
+      for (const a of late.filter(t => t.due === now)) for (const b of late) if (a !== b) { const f = D.offCheck([a.key, b.key], to); if (f.ok && f.after.length) return { keys: [a.key, b.key], to, ids: [a, b].map(t => t.items().map(i => i.id)), after: f.after.map(x => x.id), will: f.after.map(x => x.into.now) }; } return null;""")
+    check("two jobs together have a crop after them, for the check of putting them off", both)
+    if both:
+        ask = lambda: (js("LRFTodayPutOff.press(arg.keys, arg.to, true);", both), settle())
+        press("tasks-open", line(both["keys"][0]))
+        ask()
+        asked = hook("put-off-go").count()
+        page.keyboard.press("Escape"); settle()
+        check("late jobs asked together take the place of the open card, and Escape lets go of the question", asked == 1 and not hook("put-off-card").count() and plan() == start, asked)
+        ask()
+        press("put-off-go")
+        check("a yes puts both off and moves the crops after them", all(js(GOES, {"to": both["to"], "ids": ids}) for ids in both["ids"]) and js(IN, {"moves": both["after"]}) == both["will"], both)
+        page.evaluate("LRFApp.undo()"); settle()
+        check("and one Undo takes all of it back", plan() == start)
     check("Undo has given back the plan as it was", plan() == start)
 
     # a job of last Monday's farm walk, a leak found on it and a To do with no day (May 5 is a Wednesday; the walk was April 26)

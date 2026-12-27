@@ -352,6 +352,13 @@
   const toClocks = (v, words, look) => key(words, () => v.ctx.open('Clocks'), { hook: 'ww-offline', look });
 
   // ── every zone, from now to Sunday ──
+  /** The zones in the houses and in the field, those of the word the page was opened from first. */
+  function sides(v) {
+    const houses = F.houseIds(App.state.engine), inside = z => houses.includes(z.gardenId);
+    const both = [['Houses', v.zones.filter(inside)], ['Field', v.zones.filter(z => !inside(z))]];
+    return (atField() ? both.reverse() : both).filter(([, zones]) => zones.length);
+  }
+  const atField = () => root.LRFWaterView.wordNow() === 'field';
   function farmCard(v) {
     const dry = v.zones.filter(z => sundayOf(z)?.state === 'Too dry').length, asked = v.zones.some(z => z.ask), read = v.zones.some(z => z.row.now);
     const TAG = { steer: 'steer', held: 'as last week', draft: 'draft', 'no valve': 'by hand' };
@@ -365,7 +372,7 @@
     return h('section.np-card.np-w-farm', { 'aria-label': 'Autopilot, the farm', 'data-extra': asked || null },
       h('header', P.icon('spark'), h('h3', 'Autopilot, the farm'), h('small', dry ? `${count(dry, 'zone')} too dry by Sunday if left` : v.zones.every(sundayOf) ? 'No zone goes too dry by Sunday' : '')),
       h('div.np-w-farm-row', { 'data-head': '' }, h('i'), h('i'), read ? h('span.np-w-bands', h('i', 'Too dry'), h('i', 'Ideal'), h('i', 'Too wet')) : h('i'), h('span.np-w-each', 'Each day'), asked ? h('span', 'Extra run') : null),
-      v.zones.map(row),
+      sides(v).map(([name, zones], i, all) => [all.length > 1 ? h('h4', name) : null, zones.map(row)]),
       read ? h('p.np-w-legend', h('span', h('i', { dataset: { kind: 'now' } }), 'Now'), h('span', h('i', { dataset: { kind: 'left', tone: asked ? 'hot' : 'good' } }), asked ? 'Sunday, if left' : 'Sunday, on these minutes'), asked ? h('span', h('i', { dataset: { kind: 'more' } }), 'Sunday, with the extra run') : null) : null,
       hand.length ? h('p.np-w-said', 'By hand, no valve: ' + hand.map(g => placeOf(g.gardenId)).join(', ')) : null);
   }
@@ -407,14 +414,17 @@
     const clocks = zones => [...new Set(zones.map(z => z.row.clock).filter(Boolean))].join(', ');
     const tally = way_ => outside.filter(z => z.row.change?.way === way_).length, asking = outside.filter(z => z.ask && !z.ask.answer).length;
     const said = [[tally('more'), 'more water'], [tally('less'), 'less'], [tally('same'), 'no change']].filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(', ');
-    const open = at.open.has('outside'), off = v.offline.filter(c => outside.some(z => z.row.clock === c.name)).map(c => c.name + ' offline');
+    // the field's zones are folded under the houses', and lie open where the page was opened from Field
+    const field = atField(), fold = field ? 'field:shut' : 'field', open = at.open.has(fold) !== field, off = v.offline.filter(c => outside.some(z => z.row.clock === c.name)).map(c => c.name + ' offline');
+    const housesNow = [...inside].map(([id, zones]) => placeCard(v, placeOf(id), zones, clocks(zones), zones.map(z => zoneTile(v, z))));
     return [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: v.offline.length ? toClocks(v, offlineWords(v, true), 'white') : null }),
       P.segment('Water page', TABS, 'This week', v.ctx.open),
       isBare(v) ? null : needsCard(v, v.carried.length ? h('div.np-w-over', h('header', h('b', carriedHead), h('span', 'To do on Monday')), v.carried.map(x => carriedRow(v, x))) : null, h('div.np-w-quiet', quietLines(v))),
       v.zones.length ? null : emptyCard(v),
-      [...inside].map(([id, zones]) => placeCard(v, placeOf(id), zones, clocks(zones), zones.map(z => zoneTile(v, z)))),
-      outside.length ? placeCard(v, 'Outside', outside, [count(outside.length, 'zone'), ...off].join(', '), h('button.np-w-outside', { type: 'button', 'aria-expanded': String(open), dataset: { hook: 'ww-outside' }, onclick: () => unfold(v, 'outside') },
+      field ? null : housesNow,
+      outside.length ? placeCard(v, 'Field', outside, [count(outside.length, 'zone'), ...off].join(', '), h('button.np-w-outside', { type: 'button', 'aria-expanded': String(open), dataset: { hook: 'ww-outside' }, onclick: () => unfold(v, fold) },
         h('span', outside.map(z => (z.row.change ? way(z.row.change) : null))), h('small', [said ? said + '.' : '', asking ? `${asking} ${asking === 1 ? 'needs' : 'need'} you.` : ''].filter(Boolean).join(' ')), P.icon(open ? 'up' : 'down')), open ? outside.map(z => zoneTile(v, z)) : null) : null,
+      field ? housesNow : null,
       recordsCard(v), h('div.np-w-end', h('p', standing(v)), v.week.approved ? undoKey(v) : null)];
   }
 

@@ -88,6 +88,7 @@
 .np-w-farm:not([data-extra]) .np-w-farm-row { grid-template-columns: 24px 180px minmax(0, 1fr) 152px; }
 .np-w-farm-row[data-head] { min-height: 32px; border: 0; color: var(--np-mut); }
 .np-w-farm-row[data-head] + .np-w-farm-row { border-color: transparent; }
+.np-w-farm h4 { margin: 0; padding: var(--np-space-12) var(--np-space-8) var(--np-space-4) 44px; color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-w-farm-row > b { min-width: 0; font-size: var(--np-type-16); }
 .np-w-farm-row > b small { display: block; font-weight: 400; }
 .np-w-farm-row[aria-pressed="true"] { border-color: transparent; border-radius: var(--np-corner-12); background: var(--np-g1); }

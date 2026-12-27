@@ -28,6 +28,7 @@
     today: 'M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5',
     map: 'M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20',
     houses: 'M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17',
+    field: 'M3.5 20h17M12 20v-8.5M12 11.5C12 7.8 9.5 5.5 5 5.5c0 4 2.6 6 7 6ZM12 14c0-3 2.2-5 6.8-5 0 3.4-2.6 5-6.8 5Z',
     harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
@@ -102,7 +103,7 @@
     return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
   }
   /**
-   * The row of houses, over every page of Houses & Fields. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
+   * The row of houses, over every page of Houses. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
    * what is coming or what is dry, and `bad` puts it in orange: it needs the grower now.
    */
   function places(rows, at, open) {
