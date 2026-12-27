@@ -70,7 +70,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-frost { background: var(--np-blu-soft); color: var(--np-blu-ink); }
 .np-tl-today { z-index: 1; background: var(--np-g4); color: #fff; font-weight: 600; }
 .np-tl-today::before { content: ""; position: absolute; inset: -4px -8px; }
-.np-tl-today::after { content: ""; position: absolute; top: 100%; left: calc(50% - 1px); width: 2px; height: 3px; background: var(--day-line); }
+.np-tl-today::after { content: ""; position: absolute; top: 100%; left: calc(50% - 0.75px); width: 1.5px; height: 3px; background: var(--day-line); }
 .np-tl-today[hidden], .np-tl-cursor[hidden], .np-tl-inner[data-none] :is(.np-tl-head, .np-tl-grid) { display: none; }
 .np-tl-grid { position: absolute; top: var(--axis); bottom: 0; left: var(--ll); width: calc(var(--ppd) * var(--days) * 1px); pointer-events: none; }
 .np-tl-grid i { position: absolute; top: 0; bottom: 0; left: calc(var(--a) * var(--ppd) * 1px); }
@@ -79,12 +79,12 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-grid .g-day { opacity: 0.5; }
 /* the line of the day, from its date to the foot of the chart. It is drawn three times over in one place: here for the ground below the last bed,
    on each bed so that it runs over the bars and under their names, and on the white line of each garden's name */
-.np-tl-inner { --day-line: color-mix(in srgb, var(--np-g3) 80%, #fff); --day-x: calc((var(--now, -999) + 0.5) * var(--ppd) * 1px); }
-.np-tl-cursor { position: absolute; top: var(--axis); bottom: 0; left: calc(var(--ll) + var(--day-x) - 1px); width: 2px; background: var(--day-line); pointer-events: none; }
+.np-tl-inner { --day-line: color-mix(in srgb, var(--np-g4) 60%, #edf5ef); --day-over: color-mix(in srgb, var(--np-g4) 34%, transparent); --day-x: calc((var(--now, -999) + 0.5) * var(--ppd) * 1px); }
+.np-tl-cursor { position: absolute; top: var(--axis); bottom: 0; left: calc(var(--ll) + var(--day-x) - 0.75px); width: 1.5px; background: var(--day-line); pointer-events: none; }
 .np-tl-body { position: relative; }
 
 /* the gardens and their beds. A row off the page is not drawn until it is scrolled to: the wheel changes the scale of what can be seen, not of the whole season */
-.np-tl-group, .np-tl-section { position: relative; z-index: 5; background: linear-gradient(var(--day-line), var(--day-line)) calc(var(--ll) + var(--day-x) - 1px) 0 / 2px 100% no-repeat #fff; }
+.np-tl-group, .np-tl-section { position: relative; z-index: 5; background: linear-gradient(var(--day-line), var(--day-line)) calc(var(--ll) + var(--day-x) - 0.75px) 0 / 1.5px 100% no-repeat #fff; }
 .np-tl-group > div, .np-tl-section > div { position: sticky; left: 0; display: flex; align-items: center; gap: var(--np-space-8); width: 100cqw; height: 32px; padding: var(--np-space-4) var(--np-space-16) 0; white-space: nowrap; }
 .np-tl-section > div { height: 40px; }
 .np-tl-section h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
@@ -112,16 +112,17 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-row.sel > .np-tl-label { color: var(--np-g4); }
 .np-tl-label[data-twice] b { display: inline-block; min-width: 24px; margin-right: -8px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; line-height: 24px; text-align: center; }
 .np-tl-lane { position: relative; flex: none; isolation: isolate; width: calc(var(--ppd) * var(--days) * 1px); }
-/* the ground of a bed: green while nothing freezes, turning blue about the last frost and the first; paler where the day has gone by */
+/* the ground of a bed: green while nothing freezes, turning blue about the last frost and the first; what has gone by is paler, fading in over the week on each side of the day */
 .np-tl-lane {
   --warm: rgb(79 155 100 / 0.15); --cold: var(--warm);
-  background: linear-gradient(to right, rgb(255 255 255 / 0.42) var(--day-x), transparent var(--day-x)),
+  background: linear-gradient(to right, rgb(255 255 255 / 0.42) calc(var(--day-x) - 7 * var(--ppd) * 1px), transparent calc(var(--day-x) + 7 * var(--ppd) * 1px)),
     linear-gradient(to right, var(--cold) calc((var(--thaw) - 26) * var(--ppd) * 1px), var(--warm) calc((var(--thaw) + 12) * var(--ppd) * 1px), var(--warm) calc((var(--frost) - 12) * var(--ppd) * 1px), var(--cold) calc((var(--frost) + 26) * var(--ppd) * 1px));
 }
 .np-tl-row.in-open > .np-tl-lane { --cold: rgb(104 160 192 / 0.14); }
 .np-tl-wait > .np-tl-lane { background: none; }
 .np-tl-label.words + .np-tl-lane { min-height: 36px; }   /* as tall as a name on two lines beside it */
-.np-tl-lane::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: -2px; left: calc(var(--day-x) - 1px); width: 2px; background: var(--day-line); pointer-events: none; }
+/* the line of the day: on the ground here, and lighter on each bar it crosses, so that a name over it stays dark */
+.np-tl-lane::after { content: ""; position: absolute; z-index: -1; top: 0; bottom: -2px; left: calc(var(--day-x) - 0.75px); width: 1.5px; background: var(--day-line); pointer-events: none; }
 .np-tl-row.drop-target .np-tl-lane { box-shadow: inset 0 0 0 2px var(--np-g2); }
 .np-tl-fold { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-4); width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .np-tl-fold .np-icon { width: 12px; height: 12px; color: var(--np-mut); }
@@ -134,13 +135,11 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-bar > .ph-grow { --np-from: var(--np-grow); --np-fill: var(--np-near); }
 .np-tl-bar > .ph-pick { --np-from: var(--np-pick); --np-fill: var(--np-ripe); }
 /* what has gone by of a planting is paler; its picture and its name are not */
-.np-tl-bar::before { --gone: calc((var(--now, -999) + 0.5 - var(--a)) * var(--ppd) * 1px); content: ""; position: absolute; z-index: 1; inset: 0; border-radius: inherit; background: linear-gradient(to right, rgb(255 255 255 / 0.38) var(--gone), transparent var(--gone)); pointer-events: none; }
+.np-tl-bar::before { --gone: calc((var(--now, -999) + 0.5 - var(--a)) * var(--ppd) * 1px); content: ""; position: absolute; z-index: 1; inset: 0; border-radius: inherit; background: linear-gradient(var(--day-over), var(--day-over)) calc(var(--gone) - 0.75px) 0 / 1.5px 100% no-repeat, linear-gradient(to right, rgb(255 255 255 / 0.38) calc(var(--gone) - 7 * var(--ppd) * 1px), transparent calc(var(--gone) + 7 * var(--ppd) * 1px)); pointer-events: none; }
 .np-tl-bar > .end-l { border-top-left-radius: var(--np-corner-round); border-bottom-left-radius: var(--np-corner-round); }
 .np-tl-bar > .end-r { border-top-right-radius: var(--np-corner-round); border-bottom-right-radius: var(--np-corner-round); }
 .np-tl-bar .thumb { flex: none; width: calc(var(--hb) - 4px); height: calc(var(--hb) - 4px); border-radius: var(--np-corner-round); }
 .np-tl-bar .thumb[hidden] { display: none; }
-/* a bar that stands over its neighbors carries the line of the day itself */
-.np-tl-bar:is(.sel, .np-tl-ghost-bar, .np-tl-try, .np-tl-room)::before { background: linear-gradient(to right, transparent calc(var(--gone) - 1px), var(--day-line) 0, var(--day-line) calc(var(--gone) + 1px), transparent 0), linear-gradient(to right, rgb(255 255 255 / 0.38) var(--gone), transparent var(--gone)); }
 .np-tl-name { position: sticky; z-index: 2; left: calc(var(--ll) + 2px); display: inline-flex; align-items: center; height: var(--hb); padding-left: var(--np-space-8); white-space: pre; vertical-align: top; font: 400 var(--np-type-15)/var(--hb) var(--np-face); color: var(--np-ink); }
 .np-tl-name.pic { padding-left: 2px; }
 .np-tl-name b { margin-left: var(--past, 0px); }
@@ -174,7 +173,6 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 /* a crop carried from the library: the ground it fits is lit, the crop drawn in it, the rest at half strength */
 .np-tl-body.room .np-tl-bar:not(.np-tl-room) { opacity: 0.4; }
 .np-tl-body.room .np-tl-open:not(.fit) { opacity: 0.4; }
-.np-tl-body.room .np-tl-lane::after { z-index: -1; }   /* a faded bar holds its name in one layer with it: the line of the day goes under both */
 .np-tl-open.fit { box-shadow: inset 0 0 0 2px var(--np-g4); }
 .np-tl-bar.np-tl-room { z-index: 3; cursor: pointer; box-shadow: 0 0 0 2px #fff; }
 .np-tl-bar.np-tl-room.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--np-g4); }
@@ -195,7 +193,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 /* what is drawn as one: a garden that is shut with how full its ground is, a week's trays */
 .np-tl-group.banded { padding-bottom: var(--np-space-24); }
 .np-tl-group > .np-tl-band { display: block; min-width: 0; min-height: 0; padding: 0; position: absolute; bottom: var(--np-space-8); left: var(--ll); width: calc(var(--ppd) * var(--days) * 1px); height: 8px; border-radius: var(--np-corner-round); background: var(--np-field); pointer-events: none; }
-.np-tl-group.banded::after { content: ""; position: absolute; bottom: var(--np-space-8); left: calc(var(--ll) + var(--day-x) - 1px); width: 2px; height: 8px; background: var(--day-line); pointer-events: none; }
+.np-tl-group.banded::after { content: ""; position: absolute; bottom: var(--np-space-8); left: calc(var(--ll) + var(--day-x) - 0.75px); width: 1.5px; height: 8px; background: var(--day-line); pointer-events: none; }
 .np-tl-band i { position: absolute; top: 0; bottom: 0; left: calc(var(--a) * var(--ppd) * 1px); width: calc(var(--n) * var(--ppd) * 1px); background: color-mix(in srgb, var(--np-g3) var(--p), transparent); pointer-events: auto; }
 .np-tl-band b { position: absolute; bottom: -6px; left: calc(var(--a) * var(--ppd) * 1px); width: max(4px, calc(var(--n) * var(--ppd) * 1px)); height: 4px; border-radius: var(--np-corner-round); background: var(--np-g4); }
 .np-tl-fits { color: var(--np-g4); font-weight: 600; }
