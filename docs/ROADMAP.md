@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). This page is the order of work, and says why; the labels on issues do not set it. The steering order below was approved on Dec 21, 2026, and brought up to date on Dec 26.
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). This page is the order of work, and says why; the labels on issues do not set it. The steering order below was approved on Dec 21, 2026, and brought up to date on Dec 27.
 
 ## Where things stand
 
@@ -101,7 +101,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 |---|---|---|---|---|
 | 1 | **#1302** | The shared parts: the top bar with six words, a phone's bar at the foot, letters, keys, colors, corners. Claude | nothing | **Done** December 25 (#1396, #1398) |
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
-| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Steps 1 to 3 are in the planner (#1456); the phone is built (#1469) |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | **Done** December 26 (#1456, #1469), and what its first use showed December 27 (#1483, #1499, #1509) |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | **Done** December 26 (#1452) |
 | 4 | **#1373** | What comes on when. Claude | nothing | **Done** December 27 |
 
@@ -120,10 +120,11 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
 | **#1299**, **#1304** | Today; putting off a job | nothing | **Done** December 27 (#1437 to #1492, and Water, Running out and Revenue after them) |
 | #1379 | Harvest sheet | the Map (#1391) | |
-| #1303 | Timeline | nothing | The page and the phone are **done** December 26 (#1470); planting and moving from it are next |
+| #1303 | Timeline | nothing | **Done** December 27 (#1470, #1496, #1507, #1512). Left: the season strip as a ruler, off until asked for |
 | #1305 | Successions on the Map | the Map (#1391) | |
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
-| #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 | |
+| **#1282** | Crops | nothing | **Done** December 27 (#1515, #1520, #1522) |
+| #1300 | Seed | nothing: Crops is in | |
 | #1307 | Pests and diseases | #1206 | |
 | #1380 | Feed and tanks | nothing | |
 | #1381 | Loose ends, Find, Print and the small windows | nothing | |
@@ -135,9 +136,9 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 **Work in them that has no screen** gets its own issue when its page is next. #1372, #1374 and #1388 are built, #1387 is in its last reading (#1455), #1375 comes in its turn.
 
-**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3).
+**From review book 5, after the Map's step 3, all done** December 27: a garden's own settings (#1415, in #1519), a new grower's Map (#1414, in #1521), making a garden (#1413, in #1524).
 
-**When Today, Forecast, the walk and the Map are on `main`,** the new pages are laid side by side at three widths and what doesn't match is corrected.
+**The new pages were laid side by side** at three widths on December 26. What doesn't match is corrected with each page's next change; the top of every page on a phone is done (#1510).
 
 **Four pull requests from before** (#1290, #1291, #1297, #1309) are not merged as they stand; each says on itself what becomes of it.
 
