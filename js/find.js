@@ -35,8 +35,8 @@
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
     ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed', 'field', 'fields']],
-    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
-  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
+    ['pick', ['harvest', 'pick', 'picking', 'sheet']], ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
+  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', pick: 'harvest', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
   // what two pages were called before the bar had six words (#1302): both are still found by that name
   const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
@@ -772,7 +772,7 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => /^(tasks|crop):/.test(String(id)) ||
-    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:assume', 'view:seeds', 'view:climate', 'view:water', 'view:orders', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
+    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:pick', 'view:harvest', 'view:assume', 'view:seeds', 'view:climate', 'view:water', 'view:orders', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();

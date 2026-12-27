@@ -1,7 +1,7 @@
 """The restaurant Orders page (js/orders.js), in a real browser on the made-up farm, done as a grower does it.
 
 The page talks to the order service's own code (orders_service.mjs) on a book in memory; three made-up kitchens order. He reviews
-an order line by line, reads the harvest sheet, records each pick by its bed, packs one line short, and sends it out. Inventory's
+an order line by line, picks it from the harvest sheet (js/harvestpage.js), packs one line short, and sends it out. Inventory's
 figures are the service's. A short harvest is shared, and what fails at the service is said without emptying the page.
 usage: python3 -I orders_check.py <app-dir> <shots-dir>     env: WIDTH=390
 """
@@ -86,18 +86,12 @@ with sync_playwright() as p:
     def fits(name): check(f"{name}: nothing runs off the page's side", page.evaluate("(() => { const v = document.getElementById('ordersView'); return v.scrollWidth <= v.clientWidth + 1; })()"))
     view = lambda: ask(path="/farm", input={"action": "list"}, harvest=state["harvest"])
     def keys(name): return next(o["key"] for o in view()["orders"] if o["name"] == name)
-    def pick(more=""):
-        """One basket by its bed: choose the bed, review, save, and let the plan reach the cloud."""
-        go("harvest", more).click()
-        bed = page.locator(".fo-dialog [data-bed]")
-        if not bed.input_value(): bed.select_option(index=1)
-        page.locator(".fo-dialog [type=submit]").click(); said = text(".fo-dialog [role=status]")
-        page.locator(".fo-dialog [type=submit]").click()
-        page.wait_for_selector("text=Basket saved on this device")
+    def synced():
+        """The plan reaches the cloud, with what was recorded a moment ago."""
         page.evaluate("() => { window.stamp++; LRFApp.emit('sync'); }")
-        page.wait_for_selector(".fo-tabs"); settle()
-        return said
-
+    def pick(crop):
+        """On the harvest sheet: the crop's line, then the one green key."""
+        page.locator(f'#pickWrap [data-line^="{crop}|"]').first.click(); page.locator('#pickWrap [data-hook="pick-save"]').click()
     def show():
         """Where the list and the order take turns, open the order that is chosen."""
         if not page.locator(".fo-det").first.is_visible(): page.locator(".fo-order[aria-pressed=true]").click()
@@ -116,13 +110,13 @@ with sync_playwright() as p:
         COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
         there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
         page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
-        check("orders to review are counted beside Orders, and on Harvest from any other page; with nothing to pack yet, Harvest opens Forecast", [there, away, first] == [["Orders 3"], ["Harvest 3"], "harvest"], [there, away, first])
+        check("orders to review are counted beside Orders, and on Harvest from any other page; with something to pick, Harvest opens the harvest sheet", [there, away, first] == [["Orders 3"], ["Harvest 3"], "pick"], [there, away, first])
         press_page(page, "orders"); page.wait_for_selector(".fo-tabs"); settle()
 
     # The grower reviews an order line by line
     check("one column shows the list first, a wide page the list and the order", page.locator(".fo-list").is_visible() and page.locator(".fo-det").is_visible() == (WIDTH > 1100))
     show()
-    check("the three tabs are Orders, Harvest sheet and Inventory", [t.strip(" \n0123456789") for t in page.locator(".fo-tabs button").all_inner_texts()] == ["Orders", "Harvest sheet", "Inventory"], page.locator(".fo-tabs button").all_inner_texts())
+    check("the two tabs are Orders and Inventory", [t.strip(" \n0123456789") for t in page.locator(".fo-tabs button").all_inner_texts()] == ["Orders", "Inventory"], page.locator(".fo-tabs button").all_inner_texts())
     check("the first request to review is open", "Guest Kitchen" in text(".fo-det") and "Back door, please" in text(".fo-det"))
     check("a line with nothing picked says what to harvest", "pick 40 heads" in text(".fo-det"))
     check("an order nobody touched is approved as the kitchen asked, in one press", go("reserve").is_enabled() and text("#fo-total") == "$159.50", text("#fo-total"))
@@ -150,31 +144,26 @@ with sync_playwright() as p:
     check("the answer offers Undo and the next order to review", page.locator(".fo-say [data-go=reopen]").count() == 1 and "Next" in text(".fo-say [data-go=choose]"))
     check("Confirm and Finish packing stay in reach on a long order", page.evaluate("(() => { const f = document.querySelector('.fo-det footer').getBoundingClientRect(), v = document.getElementById('ordersView').getBoundingClientRect(); return f.bottom <= v.bottom + 1; })()"))
     check("the approved order opens to pack", page.locator("[data-pack]").count() == 4 and "approved" in text(".fo-say"))
-    if WIDTH >= 600:
-        page.evaluate("LRFApp.setView('sow')"); page.click('[data-word-btn="harvest"]'); page.wait_for_selector(".fo-tabs"); settle()
-        check("on a day with an order to pack, Harvest opens Orders", page.evaluate("LRFApp.state.view") == "orders" and page.locator("[data-pack]").count() == 4)
     check("a line cannot be packed before it is picked", go("pack").is_disabled() and "pick 40 heads" in text(".fo-pk"))
     shot("3_packing"); fits("packing")
 
-    # The harvest sheet, and each pick by its bed
-    go("sheet").click()
-    row = lambda name: page.locator(".fo-table tbody tr", has_text=name).text_content().replace("\n", " ").replace("\t", " ")
-    check("the harvest sheet has the approved order's crops in total, and says what still waits", page.locator(".fo-table tbody tr").count() == 4 and "40 heads" in row("Lettuce") and "1 still to review" in text(".fo-wait"))
-    shot("4_sheet"); fits("harvest sheet")
+    # The harvest sheet: what the approved order asks for, garden after garden, picked in one press a crop
+    press_page(page, "pick"); page.wait_for_selector('#pickWrap [data-line^="lettuce_head|"]')
+    lines = lambda: page.locator("#pickWrap [data-line]").all_inner_texts()
+    check("the harvest sheet has the approved order's crops, and says what still waits", len(lines()) == 4 and any("Lettuce" in x and "40" in x for x in lines()) and "2 orders still to review" in text("#pickWrap"), lines())
+    shot("4_sheet"); check("harvest sheet: nothing runs off the page's side", page.evaluate("(() => { const v = document.getElementById('pickView'); return v.scrollWidth <= v.clientWidth + 1; })()"))
     before = page.evaluate("LRFApp.harvestEntries().length")
-    go("harvest", '[data-row="basil"]').click(); shot("5_pick")
-    check("a pick names its bed", page.locator(".fo-dialog [data-bed] option").count() > 1 and page.locator(".fo-dialog [data-amount]").input_value() == "1")
-    page.keyboard.press("Escape")
-    check("Escape closes the form and saves nothing", page.locator(".fo-dialog").count() == 0 and page.evaluate("LRFApp.harvestEntries().length") == before)
-    said = pick('[data-row="lettuce_head"]')
-    check("the basket is read back before it is saved", "40 heads good" in said, said)
-    check("the pick is in the farm's harvest log, on a bed of that crop", page.evaluate("(() => { const h = LRFApp.harvestEntries().at(-1); return h.marketable === 40 && LRFApp.state.engine.planting(h.plantingId).cropId === 'lettuce_head'; })()"))
-    check("the picked crop is ticked on the sheet", page.locator(".fo-table tbody tr", has_text="Lettuce").locator("[aria-label=Picked]").count() == 1, row("Lettuce"))
-    for crop in ("cucumber", "tomato_cherry", "basil"): pick(f'[data-row="{crop}"]')
-    check("the whole sheet is picked", page.locator(".fo-table [data-go=harvest]").count() == 0)
+    pick("lettuce_head")
+    check("the pick is in the farm's harvest log, on beds of that crop", page.evaluate("n => { const all = LRFApp.harvestEntries().slice(n); return all.length > 0 && all.reduce((n, h) => n + h.marketable, 0) === 40 && all.every(h => LRFApp.state.engine.planting(h.plantingId).cropId === 'lettuce_head'); }", before))
+    for crop in ("cucumber", "tomato_cherry", "basil"): pick(crop)
+    check("the whole sheet is picked, before the orders are read again", page.locator('#pickWrap [data-hook="pick-save"]').count() == 0 and "Pack the orders" in text("#pickWrap"), text("#pickWrap"))
+    synced(); page.evaluate("LRFSowView.openPage('sow')")
+    if WIDTH >= 600: page.click('[data-word-btn="harvest"]')
+    else: page.locator('[data-place="harvest"]').click()
+    check("with all of it picked and an order to pack, Harvest opens Orders", page.evaluate("LRFApp.state.view") == "orders"); page.wait_for_selector(".fo-tabs"); settle()
 
     # The grower packs one line short
-    go("packday").click()
+    openo(keys("Guest Kitchen"))
     page.locator('[data-pack="1"]').fill("5.75")
     check("the total follows the packed weight", text("#fo-total") == "$158.94", text("#fo-total"))
     page.locator('[data-pack="1"]').fill("6.5")
@@ -212,11 +201,13 @@ with sync_playwright() as p:
     check("other use is taken from what is free", [g.split()[0] for g in figures("Cucumbers")] == ["5.75", "0.25"] and free.locator("[data-go=use]").count() == 0, figures("Cucumbers"))
 
     # A short harvest is shared among the requests still to review
-    go("harvest", '[data-row="lettuce_head"]').click()
-    if not page.locator(".fo-dialog [data-bed]").input_value(): page.locator(".fo-dialog [data-bed]").select_option(index=1)
-    page.locator(".fo-dialog [data-amount]").fill("16")
-    page.locator(".fo-dialog [type=submit]").click(); page.locator(".fo-dialog [type=submit]").click()
-    page.evaluate("() => { window.stamp++; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
+    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.was = b.dataset.week; b.dataset.week = '2027-08-02'; }"); go("harvest", '[data-row="lettuce_head"]').click()
+    check("a harvest for a later week's orders is not recorded in this one", page.locator("dialog.pick-sheet").count() == 0)
+    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.week = b.dataset.was; }"); go("harvest", '[data-row="lettuce_head"]').click(); form = page.locator("dialog.pick-sheet")
+    check("the + of a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
+    planting = form.locator('[aria-label="Harvest planting"]')
+    if not planting.input_value(): planting.select_option(index=1)
+    form.locator('[aria-label="Marketable quantity"]').fill("16"); form.locator('[data-hook="pick-save"]').click(); synced(); page.wait_for_timeout(50); settle()
     go("orders").click(); openo(keys("Harbor Café")); go("sharing").click()
     parts = [i.input_value() for i in page.locator('[data-split="0"]').all()]
     check("16 heads for 20 and 12 are shared 10 and 6", parts == ["10", "6"], parts)
@@ -227,7 +218,7 @@ with sync_playwright() as p:
     check("the review opens with the shared amount", page.locator('[data-offer="0"]').input_value() == "12" and "of 20" in text(".fo-rv"))
     check("a crop not picked yet is named as what holds the shared order up", go("reserve").is_disabled() and "Harvest Cucumbers first" in text(".fo-det footer"), text(".fo-det footer"))
     go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
-    go("sheet").click(); hand = page.locator('[data-split="0"]').first.input_value() if page.locator('[data-split="0"]').count() else "no split"
+    hand = page.locator('[data-split="0"]').first.input_value()
     go("orders").click()
     check("approving a share is not told as a change to the harvest", page.locator(".fo-warn").count() == 0)
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
@@ -367,12 +358,11 @@ with sync_playwright() as p:
     page.clock.set_system_time("2027-07-29T14:00:00Z")
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
     page.evaluate(JOIN); page.wait_for_selector(".fo-tabs"); settle()
-    go("sheet").click()
-    check("the harvest sheet opens on the next day with work and names the older day not marked as sent", page.locator('[data-set="sheet"]').input_value() == LATER and "Not marked as sent: Tue, Jul 27" in text(".view-orders > .fo"), text(".view-orders > .fo")[:400])
+    openo(keys("Harbor Café")); go("sharing").click()
     page.locator('[data-split="0"]').first.fill("30"); page.locator('[data-split="0"]').nth(1).fill("20")
     go("orders").click(); openo(keys("Harbor Café")); go("reserve").click(); settle()
     said = text(".fo-warn") if page.locator(".fo-warn").count() else ""
-    go("sheet").click()
+    openo(keys("Dune House")); go("sharing").click()
     left = page.locator('[data-split="0"]').first.input_value(); shot("18_unfit"); fits("a share that no longer fits")
     check("a share typed by hand that no longer fits stays as typed, and that is said", left == "20" and "Lettuce" in said and "Reduce by 4 heads" in text("#fo-balance-0"), [left, said])
     check("no script error", not errors, errors)

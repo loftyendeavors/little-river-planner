@@ -126,8 +126,8 @@ with sync_playwright() as pw:
 
     # ── successions have a page of their own; an opening still opens in place ──
     views = page.eval_on_selector_all('[data-view-btn]', 'els => els.filter(e => !e.hidden).map(e => e.dataset.viewBtn)')
-    # Water and Climate are on where a plan holds no switch for them: a ninth and a tenth page unless the farm turns them off
-    check('eight pages, Water and Climate: the Map first, Successions after the Timeline, and no page of its own for planning ahead', [v for v in views if v not in ('water', 'climate')] == ['map', 'sow', 'timeline', 'succession', 'trays', 'harvest', 'assume', 'seeds'] and page.query_selector('#aheadView') is None, views)
+    # Water and Climate are on where a plan holds no switch for them: a tenth and an eleventh page unless the farm turns them off
+    check('nine pages, Water and Climate: the Map first, Successions after the Timeline, the harvest sheet before the Forecast, and no page of its own for planning ahead', [v for v in views if v not in ('water', 'climate')] == ['map', 'sow', 'timeline', 'succession', 'trays', 'pick', 'harvest', 'assume', 'seeds'] and page.query_selector('#aheadView') is None, views)
 
     # ── an opening, from the timeline ──
     go(page, 'timeline')

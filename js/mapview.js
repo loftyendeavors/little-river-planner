@@ -699,8 +699,9 @@
     }
     /** The same, and the new one runs along the beds from their photos to their feet. */
     unrollIn(host, picture, box, upright) {
-      const old = [...host.children], c = hold(NEAR.take(), picture), inner = h('div', c), outer = h('div.np-window', inner);
-      c.style.cssText = `width:${picture.width}px;height:${picture.height}px;transform:scale(${box[2] / picture.width},${box[3] / picture.height})`;
+      const old = [...host.children], w = picture.width, tall = picture.height;   // read first: a picture that has been handed to a canvas has no size left
+      const c = hold(NEAR.take(), picture), inner = h('div', c), outer = h('div.np-window', inner);
+      c.style.cssText = `width:${w}px;height:${tall}px;transform:scale(${box[2] / w},${box[3] / tall})`;
       outer.style.cssText = `width:${box[2]}px;height:${box[3]}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0)`;
       host.append(outer);
       clearAfter(old, slide({ outer, inner }, box, upright, 0).finished);

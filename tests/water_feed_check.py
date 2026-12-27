@@ -77,12 +77,12 @@ try:
             return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
-              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 10)
+              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 11)
         feature(page, 'water', False)
         check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
         feature(page, 'water', True)
-        check('Switched on again, it brings the page back', bar(page)['pages'] == 10 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
+        check('Switched on again, it brings the page back', bar(page)['pages'] == 11 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         go(page, 'water')
         check_current_words('This week')
         water(page, 'Fertility')
@@ -382,7 +382,7 @@ try:
         # one typeface on screen (DESIGN.md, "The look"): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
+        check('With Water on the bar’s eleven pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 11 for f in fits.values()), fits)
         check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'] and 'name' not in fits[1280]['gone'], {w: f['gone'] for w, f in fits.items()})
         go(page, 'water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');

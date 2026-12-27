@@ -119,13 +119,14 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
 | **#1299**, **#1304** | Today; putting off a job | nothing | **Done** December 27 (#1437 to #1492, and Water, Running out and Revenue after them) |
-| #1379 | Harvest sheet | the Map (#1391) | |
+| #1379 | Harvest sheet | the Map (#1391) | **Done** December 27 (#1547, #1548) |
 | #1303 | Timeline | nothing | **Done** December 27 (#1470, #1496, #1507, #1512). Left: the season strip as a ruler, off until asked for |
 | #1305 | Successions on the Map | the Map (#1391) | |
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
 | **#1282** | Crops | nothing | **Done** December 27 (#1515, #1520, #1522) |
 | #1300 | Seed | nothing: Crops is in | The computer page is in: the list, the photos, a variety's card, and Orders beside "On the way". Left: which lots a recorded sowing used (#778, part 2), and the phone's page after the phone's rules are kept |
-| #1307 | Pests and diseases | #1206 | |
+| **#1551** | Pests, step 1: what was seen, sprayed and released is recorded by bed. A concept; its drawing comes first | nothing | Before House A is planted, the week of March 15 |
+| #1307 | Pests and diseases, the page and its later steps: insects by degree days and the forecast, disease risk, plant disorders, suggested spray and release dates | #1206, #1551 | |
 | #1380 | Feed and tanks | nothing | |
 | #1381 | Loose ends, Find, Print and the small windows | nothing | |
 | #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | His plan stays on today's saving until then |
