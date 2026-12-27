@@ -98,7 +98,7 @@
   /** What of the planning date the table shows: the week it is in (the week named, the column marked, and outside the season the
    *  columns' end, which is that whole week), its month (the column marked by the month), and by the day the day itself. Two dates
    *  with one key draw the same table. */
-  let drawnFor = '', drawnSync = '';
+  let drawnFor = '', drawnSync = '', drawnGaps = null;
   const dayKey = () => { if (!App.state.ready) return ''; const m = shownModel(), d = App.state.date; return [thisWeek(m).key, d.getFullYear(), d.getMonth(), grain === 'day' ? todayIndex(m) : ''].join('|'); };
   const colTitle = c => grain === 'month' ? `${UI.MONTHS[c.start.getMonth()]}` : c.i0 === c.i1 ? UI.dayLong(c.start).replace(/, \d{4}$/, '') : `week of ${day(c.start)}`;
   /** An amount in a cell. A thing counted (heads, stems, trays) is a whole number by the week and the month, rounded down as the list
@@ -1112,7 +1112,8 @@
     kindKey.dataset.hook = 'fc-kinds';
     const sold = ask ? [...left.short, ...left.rest].reduce((n, x) => n + x.sold, 0) : 0, whole = money(m.rows.reduce((n, r) => n + r.worth, 0));
     return [
-      P.phoneHead('Forecast', { keys: h('p.np-fc-worth', { title: GROSS, dataset: { hook: 'fc-worth' } }, ask ? [h('b', money(sold)), `asked of ${whole}`] : [h('b', whole), 'projected revenue']) }),
+      P.phoneHead('Forecast', { note: h('span', { title: GROSS, dataset: { hook: 'fc-worth' } }, ask ? `${money(sold)} asked of ${whole}` : `${whole} projected`) }),
+      P.phoneSides('harvest'),
       canAsk() || canPick() ? h('div.np-fc-sides', sides()) : null,
       ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
       ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
@@ -1420,7 +1421,8 @@
   function pickedPhone() {
     const led = picked(), todo = cards();
     return [
-      P.phoneHead('Forecast', { keys: h('p.np-fc-worth', { title: GROSS, dataset: { hook: 'fc-worth' } }, h('b', money(led.picked)), `of ${money(led.forecast)} forecast`) }),
+      P.phoneHead('Forecast', { note: h('span', { title: GROSS, dataset: { hook: 'fc-worth' } }, `${money(led.picked)} of ${money(led.forecast)} forecast`) }),
+      P.phoneSides('harvest'),
       h('div.np-fc-sides', sides()), todo,
       h('section.np-fc-every', { dataset: { hook: 'fc-every' } }, h('h2', 'Every crop'), h('ul', pickedRows().map(x => h('li', { dataset: { hook: 'fc-crop-line', crop: x.row.cropId } },
         root.LRFThumbs.el({ cropId: x.row.cropId, color: x.row.color, label: x.row.name, size: 32 }), h('span', h('b', UI.cropName(x.row.name)), h('small', x.off == null ? `${F.amount(x.left, x.row.unit, x.row.group)} to come` : `${num(F.shown(x.picked), 1)} of ${F.amount(x.forecast, x.row.unit, x.row.group)}`)), offMark(x)))))];
@@ -1531,7 +1533,7 @@
 
   function render() {
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
-    dirty = false; drawnFor = dayKey(); drawnSync = syncKey();
+    dirty = false; drawnFor = dayKey(); drawnSync = syncKey(); drawnGaps = gapsNow().rows;
     shutRow();
     const marked = model().personal, ask = onAsked(), pick = onPicked(), m = ask || pick ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
@@ -1543,7 +1545,7 @@
     // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
     const held = host.contains(document.activeElement) ? document.activeElement.id : '';
     host.toggleAttribute('data-phone', phone);
-    UI.add(clear(host), phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), none()]) : [drawHead(m, marked, wk),
+    UI.add(clear(host), phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it
@@ -1571,11 +1573,11 @@
   function init() {
     // The table is some thousands of cells. It is drawn again when the plan changes, and otherwise only when what it would show
     // has changed: coming back to the page with nothing changed draws nothing, and a step of the date draws only when it moves
-    // the column marked as now or the columns' ends (dayKey). While another page shows, a change is only noted (dirty).
+    // the column marked as now or the columns' ends (dayKey), or when the open beds for the weeks of none were found while Today was open. While another page shows, a change is only noted (dirty).
     const titled = () => { const el = $('hvTitle'); if (el) el.textContent = titleOf(App.state.date); };
     App.on('plan', render);
     App.on('phone', render);
-    App.on('view', () => { shutRow(); if (App.state.view !== 'harvest') { if (menu) setMenu(''); return; } if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey()) render(); else { titled(); gapsNow(); } });
+    App.on('view', () => { shutRow(); if (App.state.view !== 'harvest') { if (menu) setMenu(''); return; } if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey() || drawnGaps !== gapsNow().rows) render(); else titled(); });
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); else titled(); });
     const onSyncChange = () => {
       if (!App.state.ready) { dirty = true; return; }

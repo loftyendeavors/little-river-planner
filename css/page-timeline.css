@@ -281,7 +281,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 /* a phone: each name on a line over its bar, two keys at the foot, and what is picked under the chart, which stays in sight over it */
 .np-tl-foot { display: none; }
 @media (max-width: 700px) {
-  body[data-view="timeline"] .np-timeline { grid-template-rows: auto minmax(0, 1fr) auto; padding: var(--np-space-12); }
+  body[data-view="timeline"] .np-timeline { grid-template-rows: auto minmax(0, 1fr) auto; row-gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); }
   .np-timeline .np-tl-scroll { border-radius: var(--np-corner-18); }
   .np-timeline .np-tl-work { container-type: size; grid-template-rows: minmax(0, 1fr) auto; }
   .np-timeline .np-tl-side, .np-timeline:not([data-beside]) .np-tl-side { position: relative; inset: auto; width: auto; max-height: calc(100cqh - 172px); padding: var(--np-space-16); box-shadow: none; }
@@ -309,3 +309,5 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
   .np-tl-name b, .np-tl-name.pic b { position: absolute; bottom: calc(100% + 2px); left: 0; margin: 0; padding: 0 var(--np-space-4); font: 600 var(--np-type-15)/20px var(--np-face); }
   .np-tl-open .np-tl-ow > span { position: absolute; bottom: 100%; left: 0; padding: 0 var(--np-space-4); }
 }
+/* the narrowest phones: a garden's name keeps two lines beside its four keys */
+@media (max-width: 359px) { .phone .np-timeline .np-top small { display: none; } }

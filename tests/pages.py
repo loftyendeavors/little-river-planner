@@ -7,7 +7,7 @@
 
 
 def go(page, view):
-    """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first."""
+    """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first. On a phone, the page beside this one."""
     press_page(page, view)
     if view == 'harvest':
         settled(page)
@@ -19,6 +19,11 @@ def settled(page):
 
 
 def press_page(page, view):
+    width_taken(page)
+    if on_phone(page):   # the pages of one place are beside each other at the head of the page
+        if page.evaluate("LRFApp.state.view") != view:
+            page.click(f'.np-sides:visible [data-side="{view}"]')
+        return
     tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
     here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
     if not here.is_visible() and page.locator(beside).is_visible():

@@ -127,7 +127,7 @@
   function headOf(m) {
     if (phone()) {
       const scout = m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
-      return P.phoneHead(titleKey(m), { note: noteOf(m), keys: [scout, act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day })] });
+      return P.phoneHead(titleKey(m), { note: noteOf(m), scout, keys: act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day }) });
     }
     return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !tablet() ? arrangeKey(m) : null, moreKey(),
@@ -135,11 +135,10 @@
   }
   /** The seven days: what each holds, in words. Today counts its own work; late work stands on the day it was due. */
   function stripOf(m) {
-    return h('div.np-week', { role: 'group', 'aria-label': 'Days of the week', id: 'tkDays' }, m.cells.slice(0, large() && m.day ? 14 : 7).map(c => {
-      const past = c.day < m.now, words = past && c.late ? `${num(c.late)} late` : c.open ? (c.today && c.done ? `${num(c.open)} left` : jobs(c.open)) : c.done ? 'done' : c.today ? 'no jobs' : '';
+    return P.week('tkDays', m.cells.slice(0, large() && m.day ? 14 : 7).map(c => {
+      const past = c.day < m.now, late = past && !!c.late, words = late ? num(c.late) : c.open ? (c.today && c.done ? `${num(c.open)} left` : jobs(c.open)) : c.done ? 'done' : c.today ? 'no jobs' : '';
       const said = `${weekday(c.day)} ${day(d(c.day))}: ${past ? `${num(c.done)} done${c.late ? `, ${num(c.late)} late` : ''}` : `${num(c.open)} to do${c.done ? `, ${num(c.done)} done` : ''}`}`;
-      return h('button', { type: 'button', 'aria-pressed': String(c.day === m.day), 'aria-current': c.today ? 'date' : null, 'aria-label': said, title: said, 'data-none': !(c.open || c.done || (past && c.late)), 'data-late': past && !!c.late, dataset: { act: 'day', day: c.day, hook: 'tasks-day' } },
-        h('span', UI.DAYS[d(c.day).getDay()]), h('b', String(d(c.day).getDate())), h('small', words));
+      return { day: c.day, name: UI.DAYS[d(c.day).getDay()], date: d(c.day).getDate(), words, said, late, none: !(c.open || c.done || late), now: c.today, on: c.day === m.day, data: { act: 'day', hook: 'tasks-day' } };
     }));
   }
 
@@ -188,7 +187,7 @@
   }
   const nameOf = t => (t.id === 'out' ? t.title : `${Desk().verb(t)} ${t.line.variety ? t.line.name : T.short(t.line.crop.name)}`);
   const placeOf = t => Desk().place(t);
-  const underOf = t => [t.id === 'out' ? '' : t.line.variety ? T.short(t.line.crop.name) : 'no variety chosen', placeOf(t)].filter(Boolean).join(', ');
+  const underOf = t => [t.id === 'out' ? '' : t.line.variety ? T.short(t.line.crop.name) : phone() ? '' : 'no variety chosen', placeOf(t)].filter(Boolean).join(', ');
   const lateOf = (t, m) => (isOpen(t) && t.due < m.now ? `${plural(diff(m.now, t.due), 'day')} late` : '');
   /**
    * The seed a job is short of: { short, have, need, unit, jobs, item }, or null. Jobs of one day that take the same seed are short together,
@@ -222,13 +221,26 @@
   const markEl = x => h('span.np-do-mark', { 'data-look': x.look, title: x.full || null }, bar(x), x.words);
   const lateTag = words => h('span.np-late-tag', words);
   const ring = (t, checked) => h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(checked), 'aria-label': `${nameOf(t)}, ${underOf(t)}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', P.icon('tick')));
+  /**
+   * On a phone a sowing in trays is told by its tray: its rows in the color of the crop, and those of the others it shares the tray with paler.
+   * Null where nothing goes in a tray. A last tray that is only begun has its bare rows only where it is the one tray there is.
+   */
+  function trayOf(t) {
+    const l = t.line, b = l.batch, own = App.state.engine.cropColor(l.crop);
+    if (t.id === 'live') return P.trayPic([{ color: own, share: 1 }]);
+    if (!t.sow || !b || b.medium === 'pots') return null;
+    const rows = b.tray?.rows || 0, mates = l.group && l.groupLines.length > 1 ? l.groupLines : [l], least = 1 / 9;   // a sowing of a few cells still shows one row
+    if (mates.length === 1 || !rows) return P.trayPic([{ color: own, share: rows && b.rowsSown < rows ? Math.max(least, b.rowsSown / rows) : 1 }]);
+    const all = Math.max(rows, sum(mates, x => x.batch.rowsSown || 0));
+    return P.trayPic(mates.map(x => ({ color: x.key === l.key ? own : `color-mix(in srgb, ${App.state.engine.cropColor(x.crop)} 45%, #fff)`, share: Math.max(least, (x.batch.rowsSown || 0) / all) })));
+  }
   const lineData = t => ({ line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' });
   function rowEl(t, m, next) {
     const on = m.open === t.key, late = lateOf(t, m), marks = next ? [] : marksOf(t, m), [n, unit] = amountOf(t), small = phone();
     const sub = small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : h('small', underOf(t));
     return h('div.np-do', { dataset: { ...lineData(t), ...(next ? { next: '1' } : {}) }, 'data-on': on, 'data-asked': m.asked.has(t.key) },
       next ? null : ring(t, false),
-      h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, P.tile(thumb(t.line)),
+      h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, (small && trayOf(t)) || P.tile(thumb(t.line)),
         h('span.np-do-name', h('b', nameOf(t)), sub), h('span.np-do-n', h('b', n), unit ? ` ${unit}` : ''),
         small ? (next ? h('span.np-do-how', cap(dayWord(t.due, m.now))) : null) : h('span.np-do-how', next ? cap(dayWord(t.due, m.now)) : [late ? lateTag(late) : null, marks.filter(x => !late || x.look).slice(0, 1).map(x => markEl(late ? { ...x, share: null } : x))]), small ? null : P.icon('more')),
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null);

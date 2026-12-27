@@ -1400,9 +1400,6 @@
     }
 
     const headTools = [];
-    if (state.ctx && state.ctx.back) {
-      headTools.push(state.ctx.back);
-    }
     if (hwService() && !hw.off && !isFriendFarm() && state.mode === 'clocks') {
       headTools.push(h('button.btn.small', {
         type: 'button',

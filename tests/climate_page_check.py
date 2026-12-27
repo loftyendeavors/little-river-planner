@@ -1685,8 +1685,6 @@ with sync_playwright() as pw:
         page.mouse.click(back["x"], back["y"])
         page.clock.run_for(500)
     check("on a phone the arrow at the top goes back a page at a time, and nothing covers it", ways == [True] * 4 and page.evaluate("() => document.querySelector('.np-hs').hidden && !!document.querySelector('#clCards').getClientRects().length"), ways)
-    page.evaluate(PRESS, "Back to Tasks")
-    check("and there is a way back to Tasks", page.evaluate("() => LRFApp.state.view") == "sow", page.evaluate("() => LRFApp.state.view"))
     context.close()
     service["changes"] = False
     service["sent"].clear()

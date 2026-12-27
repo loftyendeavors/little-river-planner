@@ -2040,11 +2040,6 @@
       renderDesktopDetail(selected));
   }
 
-  function todayFull() {
-    const d = new Date();
-    return FULL_DAYS[d.getDay()] + ', ' + FULL_MONTHS[d.getMonth()] + ' ' + d.getDate();
-  }
-
   function select(id) {
     if (id) {
       ui.selectedId = id;
@@ -2062,5 +2057,5 @@
     ui.lastAction = null;
   });
 
-  root.LRFFeedView = { page: page, select: select, todayFull: todayFull };
+  root.LRFFeedView = { page: page, select: select };
 })(window);

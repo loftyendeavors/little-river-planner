@@ -397,7 +397,7 @@
   // On a phone: one column, the zones under the house they are in, and the zone pressed as a sheet from the foot.
   function placeCard(v, title, zones, note, ...body) {
     const n = Math.min(...zones.map(z => z.n || Infinity));
-    return h('section.np-card.np-w-place', { 'aria-label': title }, h('header', h('h3', title), Number.isFinite(n) ? badge(n, true) : null, h('span', note)), body);
+    return h('section.np-card.np-w-place', { 'aria-label': title }, h('header', /house|glass/i.test(title) ? root.LRFParts.houseOf(title) : /^field$/i.test(title) ? root.LRFParts.icon('field') : null, h('h3', title), Number.isFinite(n) ? badge(n, true) : null, h('span', note)), body);
   }
   function zoneTile(v, z) {
     const { row } = z, c = row.change, left = sundayOf(z);
@@ -418,7 +418,8 @@
     const field = atField(), fold = field ? 'field:shut' : 'field', open = at.open.has(fold) !== field, off = v.offline.filter(c => outside.some(z => z.row.clock === c.name)).map(c => c.name + ' offline');
     const housesNow = [...inside].map(([id, zones]) => placeCard(v, placeOf(id), zones, clocks(zones), zones.map(z => zoneTile(v, z))));
     return [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: v.offline.length ? toClocks(v, offlineWords(v, true), 'white') : null }),
-      P.segment('Water page', TABS, 'This week', v.ctx.open),
+      P.phoneSides('water'),
+      P.phoneTabs('Water page', TABS, 'This week', v.ctx.open),
       isBare(v) ? null : needsCard(v, v.carried.length ? h('div.np-w-over', h('header', h('b', carriedHead), h('span', 'To do on Monday')), v.carried.map(x => carriedRow(v, x))) : null, h('div.np-w-quiet', quietLines(v))),
       v.zones.length ? null : emptyCard(v),
       field ? null : housesNow,
