@@ -48,7 +48,7 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 | Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
 | Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
-| Blue | Water; vents and fans cooling a house |
+| Blue | Water; vents and fans cooling a house; the frost months of a bed on the Timeline |
 | Soft peach, pale salmon | More than wanted; none |
 | Each crop's own color | On the Timeline only |
 
@@ -57,8 +57,9 @@ A tick means done and nothing else. Past is quiet, today is strong, what is to c
 **Light and land** are drawn where they say something, never as decoration. Light says hot, cold or night. Height lines say where the ground rises. A figure says it too, so nobody
 has to read a color.
 
-**The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then six words:
-Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on is solid green. The pages of a word that has more than one stand after the last word, always in
+**The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
+Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate with Water beside it; Field opens on Water. Water is one page
+and one approval for the whole farm, so it stands under both, and the zones of the word pressed come first. A farm with no house has no Houses. The pages of a word that has more than one stand after the last word, always in
 the same place, as plain words with a line under the one on screen. **Nothing in the bar moves aside for anything else:** each word keeps the room its bold letters need, and
 the pages' place is as wide as the widest of them. When you press another word the green slides there, the edge in front first, and slows down without a bounce; the line slides
 between two pages of a word; the page below fades in (`js/barglide.js`). A part of the farm that is switched off takes its page, or its
@@ -76,7 +77,7 @@ is one press away.
 - **Everything starts on one left edge,** and gray words stand under the figure they explain.
 - **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf.
 
-**The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses & Fields the row of houses stands over it. Then cards on a grid of
+**The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses the row of houses stands over it. Then cards on a grid of
 12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
 every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A thing stands in one place on a page. No job needs a
 swipe, a hold or a drag. A slide to send only for the large climate and water changes.

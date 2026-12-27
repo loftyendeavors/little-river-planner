@@ -137,6 +137,13 @@ async def opened(g):
     check('closer, and back to the whole farm', near and await E("[...LRFMapPage.view().gardens.values()].every(G => G.pair.el.style.visibility !== 'hidden')"))
     paper = await E("() => { dispatchEvent(new Event('beforeprint')); const c = document.querySelector('.np-paper'), n = c ? c.width : 0; dispatchEvent(new Event('afterprint')); return [n, !!document.querySelector('.np-paper')]; }"); check('paper holds the Map, and nothing stays of it', paper[0] > 1000 and not paper[1], paper)
     drawn = await E("() => { const d = document.createElement('div'); d.append(LRFCrewSheet.mapSheet(LRFApp.state.date)); return d.querySelectorAll('.crew-bed').length; }"); check('the sheet for the crew has the farm on it, asked for on this Map', drawn >= await E("LRFMapPage.say().beds.length"), drawn)
+# zoomed by the wheel's steps and left to rest each time: what each garden on the page shows, and for which scale it was made
+ZOOMED = """async () => { const w = ms => new Promise(r => setTimeout(r, ms)), v = LRFMapPage.view(), bad = [], X = v.w / 2, Y = v.h / 2;
+  for (const step of [.1, .4, .4, .4, -.5, -.5, -.6, .4, .5, .5, -.6, -.6, -.6, .3, -.6]) { v.zoomBy(step, X, Y); await w(300); while (v.mode || !v.studio.idle()) await w(50); await w(450);
+    for (const G of v.gardens.values()) { const [x, y, a, b] = v.screen(G.g.sheet); if (x + a < 0 || y + b < 0 || x > v.w || y > v.h) continue;
+      const shown = [...G.el.querySelectorAll('canvas')].filter(c => { for (let e = c; e !== G.el; e = e.parentElement) { const s = getComputedStyle(e); if (+s.opacity < .98 || s.visibility === 'hidden') return false; } return true; }), made = G.hidden ? +G.close.split('|').pop() : v.home().s;
+      if (!shown.length || Math.abs(made / v.s - 1) > .004) bad.push([G.g.name, step, shown.length, made, v.s]); } }
+  v.fly(v.home()); await w(1500); return bad; }"""
 HANDS = """window.H = { P: LRFMapPage, eng: () => LRFApp.state.engine, plan: () => LRFApp.state.plan, key: () => LRFApp.contentKey(), ask: () => LRFMapAnswer.of(H.eng(), H.P.lay(), H.P.say()), sheets: () => Object.fromEntries(H.P.lay().gardens.map(g => [g.id, g.sheet.map(v => Math.round(v * 10) / 10)])),
   bed(id) { const v = H.P.view(), q = v.place(id), m = v.host.getBoundingClientRect(); return [m.x + q[0] + q[2] / 2, m.y + q[1] + q[3] / 2]; }, garden(id) { const v = H.P.view(), q = v.screen(H.P.lay().gardens.find(g => g.id === id).sheet), m = v.host.getBoundingClientRect(); return [m.x + q[0] + q[2] / 2, m.y + q[1] + q[3] / 2]; },
   /** a planting alone in its bed on the day, that some free bed takes whole, and some taken one trades with */
@@ -284,7 +291,8 @@ async def main():
         await g.keyboard.press('1')
         for w, h in ((1280, 720), (1707, 842), (3440, 1440)):
             await g.set_viewport_size({'width': w, 'height': h}); await g.wait_for_timeout(500); bad = await g.evaluate(NAMES); check(f'no name over another or under a card, {w} wide', not bad, bad[:4])
-        await g.set_viewport_size({'width': 1707, 'height': 842}); await g.wait_for_timeout(500); await opened(g)
+        await g.set_viewport_size({'width': 1707, 'height': 842}); await g.wait_for_timeout(500); bad = await g.evaluate(ZOOMED); check('closer and farther, again and again: every garden is seen, in a picture made for that scale', not bad, bad[:4])
+        await opened(g)
         await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()

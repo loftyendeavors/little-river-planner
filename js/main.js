@@ -77,14 +77,24 @@
   const bar = document.querySelector('header.np-bar'), Glide = root.LRFBarGlide;
   // each word keeps the room its bold letters need, so that none moves when another opens
   for (const key of nav.querySelectorAll('.np-tab')) key.lastChild.replaceWith(root.LRFUI.h('span', { dataset: { text: key.textContent } }, key.textContent));
-  /** A page whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and Scout read that. */
-  const pagesOf = word => tabsOf(word).filter(tab => !tab.hidden).map(tab => tab.dataset.viewBtn);
-  let shown = '';   // the page the bar last showed
+  /**
+   * The pages of a word. One whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and
+   * Scout read that. Water stands under one word or two (js/waterview.js).
+   */
+  const Water = root.LRFWaterView, waterTab = nav.querySelector('[data-view-btn="water"]');
+  const pagesOf = word => [...tabsOf(word).filter(tab => !tab.hidden && tab !== waterTab).map(tab => tab.dataset.viewBtn),
+    ...(!waterTab.hidden && Water.wordsNow().includes(word.dataset.word) ? ['water'] : [])];
+  /** The word a page is open under, with the page's own tab. */
+  const placeOf = view => {
+    const tab = nav.querySelector(`[data-view-btn="${view}"]`);
+    return tab && { tab, word: view === 'water' ? nav.querySelector(`[data-word="${Water.wordNow()}"]`) : tab.closest('.np-word') };
+  };
+  let shown = null;   // where the bar last stood
   function drawWords() {
-    const view = App.state.view, was = shown && nav.querySelector(`[data-view-btn="${shown}"]`);
+    const view = App.state.view, now = placeOf(view), was = shown;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
-      const pages = pagesOf(word), on = pages.includes(view), own = on && !document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      const pages = pagesOf(word), on = !!now && word === now.word, own = on && !document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-many', many);
       word.toggleAttribute('data-open', open);
@@ -94,16 +104,13 @@
       // a count that waits on a page shows on its word while the page itself is not beside it
       if (waits && !open) key.dataset.pending = waits.dataset.pending;
       else delete key.dataset.pending;
-      for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(tab.dataset.viewBtn === view));
+      for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(on && tab === now.tab));
     }
-    const now = nav.querySelector(`[data-view-btn="${view}"]`);
-    if (now && now !== was) {
-      const from = was && was.closest('.np-word'), to = now.closest('.np-word');
-      if (from === to) Glide.slide(was, now);
-      else Glide.glide(nav, from && keyOf(from), keyOf(to));
-    }
+    if (now && was && now.word === was.word) {
+      if (now.tab !== was.tab) Glide.slide(was.tab, now.tab);
+    } else if (now) Glide.glide(nav, was && keyOf(was.word), keyOf(now.word));
     if (!now) Glide.glide(nav);   // the farm's own page stands under no word
-    shown = now ? view : '';
+    shown = now;
     if (view === 'farm') $('dataBtn').setAttribute('aria-current', 'page');
     else $('dataBtn').removeAttribute('aria-current');
     switched.takeRecords();   // its own marks are not a page switched on or off: without this it would answer itself for ever
@@ -113,6 +120,7 @@
   for (const word of words) {
     const turn = open => () => {
       const from = App.state.view;
+      if (pagesOf(word).includes('water')) App.state.waterWord = word.dataset.word;
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
@@ -121,6 +129,7 @@
   }
   App.on('view', drawWords);
   App.on('phone', drawWords);
+  App.on('plan', drawWords);   // a first house, or the first ground outside, brings its word
   drawWords();
 
   // ── saving: while all is well the bar says nothing (#1302). Every other word of the save status stands there and is pressed there, as before ──
