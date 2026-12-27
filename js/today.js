@@ -109,10 +109,14 @@
   const stepKey = (m, by) => act('', { act: 'step', by: String(by), hook: 'tasks-step' }, { icon: by < 0 ? 'left' : 'right', look: 'white', label: `${by < 0 ? 'Back' : 'Forward'} one ${m.day ? 'day' : 'week'}` });
   const harvestKey = () => act('Record harvest', { act: 'harvest', hook: 'task-pick' }, { look: 'white', icon: 'harvest' });
   const moreKey = () => withId(act('', { act: 'more', hook: 'tasks-more' }, { look: 'white', icon: 'more', label: 'This season’s records' }), 'tkMore');
-  /** How many cards that are not on the day ask for something. The houses and the tanks are always on it unless they were put away. */
+  /** How many cards that are not on the day ask for something. */
   function asksElsewhere(m) {
-    const onDay = Arrange.chosen(), away = id => !!onDay && !onDay.includes(id);
-    return Farm.list(m.now).filter(c => c.needs && !onDay?.includes(c.id)).length + (away('houses') && root.LRFClimateView.forToday()?.needs.length ? 1 : 0) + (away('water') && waterCard(m) ? 1 : 0);
+    const onDay = dayCards(m).map(c => c.id), away = id => !onDay.includes(id);
+    return Farm.list(m.now).filter(c => c.needs && !onDay.includes(c.id)).length + (away('houses') && root.LRFClimateView.forToday()?.needs.length ? 1 : 0) + (away('water') && waterCard(m) ? 1 : 0);
+  }
+  function needOf(m) {
+    const need = asksElsewhere(m);
+    return h('i.np-need', { 'aria-label': `${need} to look at`, hidden: !need }, String(need));
   }
   const arrangeKey = m => {
     const key = P.key('Arrange', () => Arrange.start(dayCards(m).map(c => c.id)), { look: 'white' });
@@ -123,20 +127,18 @@
   function headOf(m) {
     if (phone()) {
       const scout = m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
-      return P.phoneHead(titleKey(m), { note: noteOf(m), keys: [scout, act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day })] });
+      return P.phoneHead(titleKey(m), { note: noteOf(m), scout, keys: act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day }) });
     }
-    const need = large() ? 0 : asksElsewhere(m);
-    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', need ? h('i.np-need', { 'aria-label': `${need} to look at` }, String(need)) : null]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
+    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !tablet() ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
   /** The seven days: what each holds, in words. Today counts its own work; late work stands on the day it was due. */
   function stripOf(m) {
-    return h('div.np-week', { role: 'group', 'aria-label': 'Days of the week', id: 'tkDays' }, m.cells.slice(0, large() && m.day ? 14 : 7).map(c => {
-      const past = c.day < m.now, words = past && c.late ? `${num(c.late)} late` : c.open ? (c.today && c.done ? `${num(c.open)} left` : jobs(c.open)) : c.done ? 'done' : c.today ? 'no jobs' : '';
+    return P.week('tkDays', m.cells.slice(0, large() && m.day ? 14 : 7).map(c => {
+      const past = c.day < m.now, late = past && !!c.late, words = late ? num(c.late) : c.open ? (c.today && c.done ? `${num(c.open)} left` : jobs(c.open)) : c.done ? 'done' : c.today ? 'no jobs' : '';
       const said = `${weekday(c.day)} ${day(d(c.day))}: ${past ? `${num(c.done)} done${c.late ? `, ${num(c.late)} late` : ''}` : `${num(c.open)} to do${c.done ? `, ${num(c.done)} done` : ''}`}`;
-      return h('button', { type: 'button', 'aria-pressed': String(c.day === m.day), 'aria-current': c.today ? 'date' : null, 'aria-label': said, title: said, 'data-none': !(c.open || c.done || (past && c.late)), 'data-late': past && !!c.late, dataset: { act: 'day', day: c.day, hook: 'tasks-day' } },
-        h('span', UI.DAYS[d(c.day).getDay()]), h('b', String(d(c.day).getDate())), h('small', words));
+      return { day: c.day, name: UI.DAYS[d(c.day).getDay()], date: d(c.day).getDate(), words, said, late, none: !(c.open || c.done || late), now: c.today, on: c.day === m.day, data: { act: 'day', hook: 'tasks-day' } };
     }));
   }
 
@@ -185,7 +187,7 @@
   }
   const nameOf = t => (t.id === 'out' ? t.title : `${Desk().verb(t)} ${t.line.variety ? t.line.name : T.short(t.line.crop.name)}`);
   const placeOf = t => Desk().place(t);
-  const underOf = t => [t.id === 'out' ? '' : t.line.variety ? T.short(t.line.crop.name) : 'no variety chosen', placeOf(t)].filter(Boolean).join(', ');
+  const underOf = t => [t.id === 'out' ? '' : t.line.variety ? T.short(t.line.crop.name) : phone() ? '' : 'no variety chosen', placeOf(t)].filter(Boolean).join(', ');
   const lateOf = (t, m) => (isOpen(t) && t.due < m.now ? `${plural(diff(m.now, t.due), 'day')} late` : '');
   /**
    * The seed a job is short of: { short, have, need, unit, jobs, item }, or null. Jobs of one day that take the same seed are short together,
@@ -219,13 +221,26 @@
   const markEl = x => h('span.np-do-mark', { 'data-look': x.look, title: x.full || null }, bar(x), x.words);
   const lateTag = words => h('span.np-late-tag', words);
   const ring = (t, checked) => h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(checked), 'aria-label': `${nameOf(t)}, ${underOf(t)}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', P.icon('tick')));
+  /**
+   * On a phone a sowing in trays is told by its tray: its rows in the color of the crop, and those of the others it shares the tray with paler.
+   * Null where nothing goes in a tray. A last tray that is only begun has its bare rows only where it is the one tray there is.
+   */
+  function trayOf(t) {
+    const l = t.line, b = l.batch, own = App.state.engine.cropColor(l.crop);
+    if (t.id === 'live') return P.trayPic([{ color: own, share: 1 }]);
+    if (!t.sow || !b || b.medium === 'pots') return null;
+    const rows = b.tray?.rows || 0, mates = l.group && l.groupLines.length > 1 ? l.groupLines : [l], least = 1 / 9;   // a sowing of a few cells still shows one row
+    if (mates.length === 1 || !rows) return P.trayPic([{ color: own, share: rows && b.rowsSown < rows ? Math.max(least, b.rowsSown / rows) : 1 }]);
+    const all = Math.max(rows, sum(mates, x => x.batch.rowsSown || 0));
+    return P.trayPic(mates.map(x => ({ color: x.key === l.key ? own : `color-mix(in srgb, ${App.state.engine.cropColor(x.crop)} 45%, #fff)`, share: Math.max(least, (x.batch.rowsSown || 0) / all) })));
+  }
   const lineData = t => ({ line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' });
   function rowEl(t, m, next) {
     const on = m.open === t.key, late = lateOf(t, m), marks = next ? [] : marksOf(t, m), [n, unit] = amountOf(t), small = phone();
     const sub = small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : h('small', underOf(t));
     return h('div.np-do', { dataset: { ...lineData(t), ...(next ? { next: '1' } : {}) }, 'data-on': on, 'data-asked': m.asked.has(t.key) },
       next ? null : ring(t, false),
-      h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, P.tile(thumb(t.line)),
+      h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, (small && trayOf(t)) || P.tile(thumb(t.line)),
         h('span.np-do-name', h('b', nameOf(t)), sub), h('span.np-do-n', h('b', n), unit ? ` ${unit}` : ''),
         small ? (next ? h('span.np-do-how', cap(dayWord(t.due, m.now))) : null) : h('span.np-do-how', next ? cap(dayWord(t.due, m.now)) : [late ? lateTag(late) : null, marks.filter(x => !late || x.look).slice(0, 1).map(x => markEl(late ? { ...x, share: null } : x))]), small ? null : P.icon('more')),
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null);
@@ -423,12 +438,18 @@
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
-    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => c.el)), m.live ? Farm.lines(m.now) : null,
+    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
     if (large()) return [headOf(m), stripOf(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
-    const cards = dayCards(m), cols = colsOf(cards, over);
-    return [headOf(m), stripOf(m), h('div.np-day', { 'data-cols': cols }, h('div.np-day-col', scout, workCard(m)), cols > 1 ? h('div.np-day-col.np-farm-col', over || cards[0].el) : null, cols > 2 ? h('div.np-day-col.np-farm-col', cards.slice(1).map(c => c.el)) : null)];
+    const beside = sidesOf(dayCards(m), over);
+    return [headOf(m), stripOf(m), h('div.np-day', { 'data-cols': beside.some(el => el.matches('.np-day-wide')) ? 3 : beside.length + 1 }, h('div.np-day-col', scout, workCard(m)), beside)];
+  }
+  /** The columns beside the work. A card that wants two of them has both, with the others in a row under it, unless a job's card (over) has the first. */
+  function sidesOf(cards, over) {
+    const wide = over || tablet() ? null : cards.find(c => c.wide), rest = cards.filter(c => c !== wide), few = innerHeight < 1000 && cards.length > 2, el = c => (c.small && (c.wide || few) ? c.small() : c.el);
+    if (wide) return [h('div.np-farm-col.np-day-wide', wide.el, rest.length ? h('div', rest.map(el)) : null)];
+    return [over || cards.length ? h('div.np-day-col.np-farm-col', over || el(cards[0])) : null, cards.length > 1 ? h('div.np-day-col.np-farm-col', cards.slice(1).map(el)) : null].filter(Boolean);
   }
   /** The jobs of the week after this one still to do, the first due first. */
   const weekOn = m => m.jobs.filter(t => isOpen(t) && t.due >= plus(m.week, 7) && t.due <= plus(m.week, 13)).sort((p, q) => p.due.localeCompare(q.due));
@@ -441,24 +462,35 @@
   /** The whole farm beside the work on a large screen: a job's card or the houses in a column, then every other card in two rows, the arranged ones first. */
   function farmEl(m, over) {
     const first = dayCards(m).map(c => c.id), at = c => (first.includes(c.id) ? first.indexOf(c.id) : first.length), all = (m.live ? everyCard(m, Farm.heightIn(2)) : [{ id: 'benches', el: benchCard(m) }]).filter(c => c.id !== 'soon').sort((a, b) => at(a) - at(b));
-    const lead = over ? { el: over } : all.find(c => c.id === 'houses'), rest = all.filter(c => c !== lead).map(c => c.el), top = rest.length > 1 ? Math.floor(rest.length / 2) : rest.length;
-    return h('div.np-farm-col.np-farm-large', { 'data-lead': !!lead }, lead ? h('div.np-day-col', lead.el) : null, h('div.np-rest', [rest.slice(0, top), rest.slice(top)].filter(r => r.length).map(r => h('div', r))));
+    const lead = over ? { el: over } : all.find(c => c.id === 'houses'), rest = all.filter(c => c !== lead);
+    return h('div.np-farm-col.np-farm-large', { 'data-lead': !!lead }, lead ? h('div.np-day-col', lead.el) : null, h('div.np-rest', Farm.rowsOf(rest, Math.ceil((rest.length + rest.filter(c => c.wide).length) / 2)).map(Farm.rowEl)));
   }
   /**
-   * The cards beside the work, the middle column's first and up to two for the right one: { id, name, el }. By the grower's own arrangement, or
-   * what the farm needs today first, then the coming weeks and the benches. What finds no room here stands on Rest of the farm.
+   * The cards beside the work, the middle column's first and up to two for the right one: { id, el, wide, small }. By the grower's own arrangement,
+   * or what the farm needs today first, then the coming weeks and the benches; before the year's first picking, with no house that
+   * needs the grower, what the season runs out of leads. What finds no room here stands on Rest of the farm.
    */
-  function dayCards(m) {
+  function cardsOf(m) {
     const make = { houses: () => Cards.houses(), night: few => Cards.night(few && !phone()), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
-    const has = m.live ? { houses: make.houses(), night: make.night(), picking: make.picking(), water: make.water() } : {}, farm = chosen ? new Map(Farm.list(m.now).map(c => [c.id, c.el])) : new Map();
-    const stands = id => id === 'soon' || id === 'benches' || !!has[id] || farm.has(id);
-    let ids = (chosen || (has.houses ? ['houses', 'night', 'picking', 'water', 'soon', 'benches'] : ['soon', 'picking', 'water', 'benches'])).filter(stands);
-    if (phone()) ids = ['houses', 'night', 'picking', 'water', 'soon'].filter(stands);
-    else ids = ids.slice(0, tablet() ? 1 : !chosen && (ids[1] === 'water' || (ids[1] === 'night' && innerHeight < 1000)) ? 2 : Arrange.MOST);   // the tanks to fill are a long list, and a night's chart is tall: each has the column to itself
+    const has = m.live ? { houses: make.houses(), night: make.night(), picking: make.picking(), water: make.water() } : {}, farm = new Map(m.live ? Farm.list(m.now).map(c => [c.id, c]) : []), early = farm.has('runout') && root.LRFTodaySeason.before(m.now) && !(has.houses && root.LRFClimateView.forToday().needs.length);
+    const stands = id => id === 'soon' || id === 'benches' || !!has[id] || (id === 'zones' && !chosen ? !!farm.get(id)?.needs : farm.has(id));
+    const usual = has.houses ? ['houses', 'night', 'picking', 'zones', 'water', 'soon', 'benches'] : ['soon', 'picking', 'zones', 'water', 'benches'];
+    let ids = (chosen || (early && !tablet() ? ['runout', 'night', 'revenue', 'zones', 'soon'] : usual)).filter(stands);
+    if (phone()) ids = ['houses', 'night', early ? 'runout' : '', 'picking', 'water', 'soon'].filter(stands);
+    else ids = ids.slice(0, tablet() ? 1 : !chosen && (ids[1] === 'water' || (ids[1] === 'night' && innerHeight < 1000 && ids[0] !== 'runout')) ? 2 : Arrange.MOST);   // the tanks to fill are a long list, and a night's chart is tall: each has the column to itself
     const few = innerHeight < 1000 && ids.length > 2;
-    return ids.map((id, i) => ({ id, el: (!(few && id === 'night') && has[id]) || farm.get(id) || make[id](few && i > 0) }));
+    return ids.map((id, i) => {
+      const card = has[id] || (id === 'benches' && !chosen) ? null : farm.get(id);
+      return card || { id, el: (!(few && id === 'night') && has[id]) || make[id](few && i > 0) };
+    });
   }
-  const ICONS = { houses: 'houses', night: 'houses', picking: 'harvest', water: 'ends', soon: 'today', benches: 'tray' }, NAMES = { houses: 'Houses', night: 'Tonight', picking: 'Picking', water: 'Water', soon: 'Coming up', benches: 'Benches' };
+  const drawn = new WeakMap();
+  /** The same cards for one drawing of the page: its head counts what is not on the day, and the page shows what is. */
+  function dayCards(m) {
+    if (!drawn.has(m)) drawn.set(m, cardsOf(m));
+    return drawn.get(m);
+  }
+  const ICONS = { houses: 'houses', night: 'houses', picking: 'harvest', water: 'ends', soon: 'today', benches: 'tray' }, NAMES = { houses: 'Houses', night: 'Tonight', picking: 'Picking', water: 'Tanks', soon: 'Coming up', benches: 'Benches' };
   /** Every card there is something to show on today, wherever it stands: { id, name, title, icon, el }. high: the height one has, in points. */
   function everyCard(m, high) {
     const farm = Farm.list(m.now, high), day = [['houses', Cards.houses()], ['night', Cards.night()], ['picking', Cards.picking(m)], ['water', waterCard(m)], ['soon', soonCard(m, high ? high < 460 : innerHeight < 1000)]].filter(x => x[1]);
@@ -474,26 +506,32 @@
     const on = new Set(dayCards(m).map(c => c.id));
     return everyCard(m, high).filter(c => !on.has(c.id));
   }
-  const colsOf = (cards, job) => (cards.length > 1 ? 3 : cards.length || job ? 2 : 1);
   /** What stands beside the work, drawn again by itself: a reading of the houses has come in. A job's open card and the list are left alone. */
   function refresh() {
     const m = Desk().page(), hosts = m.day ? [...document.querySelectorAll('#swWrap .np-farm-col')] : [];
     if (!hosts.length || Arrange.on()) return;
-    const cards = dayCards(m), els = cards.map(c => c.el);
     if (phone()) {
-      hosts[0].replaceChildren(...els);
+      hosts[0].replaceChildren(...dayCards(m).map(c => (c.small ? c.small() : c.el)));
       return;
     }
+    const job = !!hosts[0].querySelector('.np-job-card');
     if (large()) {
-      if (!hosts[0].querySelector('.np-job-card')) hosts[0].replaceWith(farmEl(m, null));
+      if (!job) hosts[0].replaceWith(farmEl(m, null));
       return;
     }
-    if (colsOf(cards, !!m.open) !== hosts.length + 1) {   // a card has come or gone, and the columns with it
+    const next = sidesOf(dayCards(m), job && h('i'));
+    if (next.length !== hosts.length || next[0].className !== hosts[0].className) {   // a card has come or gone, and the columns with it
       root.LRFSowView.render();
       return;
     }
-    if (!hosts[0].querySelector('.np-job-card')) hosts[0].replaceChildren(els[0]);
-    if (hosts[1]) hosts[1].replaceChildren(...els.slice(1));
+    hosts.forEach((host, i) => (job && !i ? null : host.replaceWith(next[i])));
+  }
+  const linesOf = m => Farm.lines(m.now, dayCards(m).map(c => c.id));
+  /** What asks for something away from the day, said again: the number on its tab, or its lines at the foot of a phone. */
+  function asks() {
+    const m = Desk().page(), need = document.querySelector('#swWrap .np-need'), lines = document.querySelector('#swWrap .np-rest-lines');
+    if (need) need.replaceWith(needOf(m));
+    if (lines && phone()) lines.replaceWith(linesOf(m) || '');
   }
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */
   function draw(host) {
@@ -508,5 +546,5 @@
   }
   // a window made wider or narrower takes or gives a column
   for (const at of ['(min-width: 1400px)', '(min-width: 2400px)']) root.matchMedia?.(at).addEventListener('change', () => root.LRFSowView.render());
-  root.LRFToday = { draw, refresh };
+  root.LRFToday = { draw, refresh, asks };
 })(window);

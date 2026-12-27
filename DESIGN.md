@@ -98,24 +98,29 @@ field. Where many things are compared at once, rows, bars and cells stay: the Ti
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
 - **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
-**On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
-What is pressed is at least 48 by 48.
+**On a phone** (700 wide or less) every page has the same top and the same distances: 16 at every edge, 12 from one row or card to the next, 16 inside a card.
+What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 
-- **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
-  when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
+- **The top**, in this order: the page's name at 20 at the left over one gray line, the page's own keys, Scout last (`phoneHead`; a back key of 48 before the name on a page
+  opened from another). The day can be the name, and is then pressed to pick another. Under it, where the place holds more than one page, the choice between them
+  (`phoneSides`: Climate and Water, Forecast and Orders), then the page's own tabs, words with a line (`phoneTabs`). Nothing else stands over a page. Undo and Redo are under More.
+- **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
+  crop (`houseOf`).
+- **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds the Nursery's week, Crops, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
-  page, comes back.
-- **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
-  `phoneHead`, as More does.
+- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Count seed, the farm's page, Scout and the full planner, one line each with what it
+  says now. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
 | Part (`LRFParts`) | For |
 |---|---|
-| `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
+| `head`, `places` | On a computer, the page's title with its tabs and keys; the row of houses |
+| `phoneHead`, `phoneSides`, `phoneTabs` | A phone page's top: its name and keys; the pages of the place; the page's own tabs |
+| `trayPic`, `houseOf` | A tray in the shares of its varieties; a house in its own shape |
 | `tickRow` | A job to tick, with its picture |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
+| `week` | The days of a week, one line each: name and date, what it holds, the day on screen in green, late work in orange |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
 | `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
 | `icon` | One line weight |
@@ -277,7 +282,12 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
 - **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
   late from the next Monday; one with no day is never late.
-- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds and the room on the benches. The number on its tab counts the cards that ask
+- **What the season asks for** (`js/todayseason.js`): the zones too dry by Sunday, the driest by day, with a yes to the extra run they need; the crops that run out, with the bed that
+  fills their weeks and the last day to sow it; the revenue a week. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
+  house that needs the grower, Running out leads over both columns with Tonight and Revenue under it. On a phone it is a card then, by months, and a line for the rest of the year.
+  Which bed fits is worked out by `js/weekstofill.js`, a little at a time, for this page and the Forecast.
+- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds, the room on the benches, and
+  what the season asks for. The number on its tab counts the cards that ask
   for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
   each is one line at the foot of the page.
 - **Arrange** (`js/todayarrange.js`), on a computer, says which cards stand beside the day's jobs: three at the most, dragged or moved with a key, with no sizes. Every other card with
