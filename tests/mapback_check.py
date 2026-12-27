@@ -1,0 +1,160 @@
+"""What lies behind the Map (js/mapback.js, js/mapland.js), on the made-up farm in a real browser.
+
+A farm without heights stands on fields and is offered no greens; with a place it stands on its own land; every choice changes the
+Map at once and is there after a reload, the grower's photo too; the strength moves the lines alone and paints nothing again; the
+smallest words on both greens keep a contrast of 4 to 1; and the land is seen behind the Map only.
+usage: python3 -I mapback_check.py <app-dir> <shots-dir>
+"""
+import functools
+import http.server
+import io
+import json
+import sys
+import threading
+from pathlib import Path
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+shots = Path(sys.argv[2])
+shots.mkdir(parents=True, exist_ok=True)
+passed, failed = [], []
+# a ridge, two hills and a pond (level ground) under an invented place: 90 feet from the lowest to the highest
+START = """place => { let state; Object.defineProperty(window, 'LRFLand', { configurable: true, get: () => state, set: v => { state = v; v.of = async at => { if (!at) return null;
+    const cols = 260, rows = 170, hill = (c, r, x, y, w, h) => h * Math.exp(-(((c - x) / w) ** 2 + ((r - y) / w) ** 2)), m = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) m[r * cols + c] = Math.hypot(c - 118, (r - 104) * 1.6) < 13 ? 3 : 4 + hill(c, r, 150, 70, 30, 24) + hill(c, r, 96, 60, 22, 14) + 3 * Math.sin(c / 17) + 2 * Math.cos(r / 11);
+    return { lat: at.lat, lon: at.lon, cols, rows, step: 10, m }; }; } }); }"""
+SETTLED = "window.LRFMapPage && LRFMapPage.lay() && document.querySelector('#mapPage').hasAttribute('data-ready') && LRFMapPage.studio().idle()"
+KEPT = "JSON.parse(localStorage.getItem('lrf-next:behind-map') || 'null')"
+# the words on the land with their own ink, and where they stand
+WORDS = """() => [...document.querySelectorAll('.np-map .np-head > h1, .np-map-name, .np-map-name span, .np-map-day small')].filter(x => x.checkVisibility() && x.textContent.trim()).map(x => { const r = x.getBoundingClientRect(); return { said: x.textContent, ink: getComputedStyle(x).color.match(/[\\d.]+/g).slice(0, 3).map(Number), at: [r.left, r.top, r.right, r.bottom] }; }).filter(w => w.at[0] >= 0 && w.at[1] >= 0 && w.at[2] <= innerWidth && w.at[3] <= innerHeight && w.at[2] - w.at[0] > 2)"""
+
+
+def check(label, result, detail=None):
+    (passed if result else failed).append(label)
+    if not result and detail is not None:
+        print('   ', label, '::', str(detail)[:900], file=sys.stderr)
+
+
+def light(rgb):
+    parts = [v / 255 for v in rgb[:3]]
+    return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), parts))
+
+
+def against(a, b):
+    a, b = sorted((light(a), light(b)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def reads(ink, ground):
+    """The contrast at the worst spot under a word, leaving out the outermost 2 in 100: a layer's thin edge that runs through it."""
+    spots = sorted(against(ink, c) for c in zip(*[iter(ground.tobytes())] * 3))
+    return spots[len(spots) // 50]
+
+
+try:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome')
+        for width, height, phone in ((1480, 900, False), (390, 780, True)):
+            size = f'at {width}'
+            context = browser.new_context(viewport={'width': width, 'height': height}, service_workers='block', reduced_motion='reduce', has_touch=phone, is_mobile=phone)
+            page = context.new_page()
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.add_init_script(f'({START})()')
+
+            def opened(page=page):
+                page.goto(f'http://127.0.0.1:{server.server_port}/')
+                page.wait_for_function('window.LRFApp && LRFApp.state.ready')
+                page.evaluate("LRFApp.setView('map')")
+                page.wait_for_function(SETTLED)
+                page.wait_for_function("(JSON.parse(localStorage.getItem('lrf-next:behind-map')) || {}).look === 'plain' || document.querySelector('.np-map').dataset.land")
+
+            def look():
+                return page.evaluate("document.querySelector('.np-map').dataset.land || ''")
+
+            def pictures(n):
+                page.wait_for_function(f"document.querySelectorAll('.np-behind canvas').length === {n}")
+
+            opened()
+            page.evaluate('LRFMapPage.behind()')
+            page.wait_for_selector('[data-hook="behind-map"][open]')
+            offered = page.evaluate("[...document.querySelectorAll('.np-behind-looks [data-look]')].filter(b => b.checkVisibility()).map(b => b.dataset.look)")
+            check(f'without heights: fields, and no greens to choose, {size}', look() == 'fields' and offered == ['photo', 'fields', 'plain'], [look(), offered])
+            page.evaluate("LRFApp.setPlace({ lat: 40, lon: -100, name: 'Example' })")
+            opened()
+            check(f'with a place: the land in Rich green, two pictures, {size}', look() == 'rich' and page.locator('.np-behind canvas').count() == 2, look())
+            page.evaluate('LRFMapPage.behind()')
+            page.wait_for_selector('[data-look="deep"]')
+            page.wait_for_function("/every \\d/.test(document.querySelector('.np-behind-shows small').textContent)")
+
+            def drawn(change):
+                before = page.evaluate("() => { window.wasLand = document.querySelector('.np-behind > div'); }")
+                change()
+                page.wait_for_function("document.querySelector('.np-behind > div') !== wasLand && document.querySelectorAll('.np-behind > div').length === 1", timeout=8000)
+                return before
+
+            for name in ('Height lines', 'Water'):
+                drawn(lambda: page.get_by_role('switch', name=name).click())
+            drawn(lambda: page.get_by_role('button', name='Wider').click())
+            kept = page.evaluate(KEPT)
+            check(f'each switch and Wider draw the land again and are kept, {size}', [kept[k] for k in ('lines', 'water', 'wide')] == [False, False, True], kept)
+            same = page.evaluate("""() => { const now = document.querySelector('.np-behind > div'), s = document.querySelector('[data-hook="behind-strength"]'); s.value = 30; s.dispatchEvent(new Event('input')); return [document.querySelector('.np-behind > div') === now, now.firstElementChild.style.opacity, now.lastElementChild.style.opacity]; }""")
+            check(f'the strength moves the lines alone, and paints nothing again, {size}', same == [True, '', '0.3'], same)
+            opened()
+            check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
+
+            # both greens as they start, under the smallest words on them
+            for green in ('rich', 'deep'):
+                page.evaluate("look => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look }))", green)
+                opened()
+                page.wait_for_timeout(100)
+                words = page.evaluate(WORDS)
+                page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
+                land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+                land.save(shots / f'land-{green}-{width}.png')
+                worst = min(((reads(w['ink'], land.crop([round(v) for v in w['at']])), w['said']) for w in words), default=(0, 'no words'))
+                check(f'words on the {green} green keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
+                print(f'    worst contrast on the {green} green {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
+
+            # an older browser, with no painter's thread and no canvas off the page: the page paints the land itself
+            alone = context.new_page()
+            alone.on('pageerror', lambda e: errors.append(str(e)))
+            alone.add_init_script(f'({START})(); window.Worker = class {{ constructor() {{ throw new Error("no thread"); }} }}; delete window.OffscreenCanvas;')
+            opened(alone)
+            check(f'painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-behind canvas').length") == 2)
+            alone.close()
+
+            page.evaluate("localStorage.removeItem('lrf-next:behind-map')")
+            opened()
+            page.evaluate('LRFMapPage.behind()')
+            picture = io.BytesIO()
+            Image.linear_gradient('L').resize((3000, 1500)).convert('RGB').save(picture, 'PNG')
+            page.set_input_files('[data-hook="behind-photo"]', {'name': 'farm.png', 'mimeType': 'image/png', 'buffer': picture.getvalue()})
+            page.wait_for_function("document.querySelector('.np-map').dataset.land === 'photo'")
+            pictures(1)
+            page.wait_for_function("LRFApp.backPhoto().then(t => !!t)")
+            opened()
+            check(f'the grower’s photo is there after a reload, {size}', look() == 'photo', look())
+            page.evaluate("LRFSowView.openPage('farm')")
+            check(f'the other pages keep their own ground, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
+            page.locator('#farmBehind').click()
+            page.wait_for_selector('[data-hook="behind-map"][open]')
+            page.locator('[data-look="plain"]').click()
+            page.wait_for_function("!document.querySelector('.np-behind canvas')")
+            check(f'Plain takes it all away, {size}', look() == '', look())
+            page.screenshot(path=str(shots / f'mapback-{width}.png'))
+            check(f'no error on the page, {size}', not errors, errors)
+            context.close()
+        browser.close()
+except Exception as e:  # a step that never came is a failed check, said with its reason
+    failed.append(f'the walk ended early: {str(e)[:400]}')
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed}))
+sys.exit(1 if failed else 0)

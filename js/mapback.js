@@ -1,0 +1,246 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* What lies behind the Map, and "Behind the Map", where the grower chooses it: the farm's own land in two greens, their photo, fields, or nothing.
+ *
+ * It is a backdrop and never a measure: it stays where it is while the Map moves, and the gardens are neither at its scale nor in their true
+ * places on it. js/mapland.js paints it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
+ * names change. The choice is this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
+ *
+ *   const back = LRFMapBack.create({ page, view, studio });
+ *   back.farm()      the gardens stand, or the page has another size: what lies behind is brought up to them
+ *   back.open()      the choices, over the foot of the Map; back.close()
+ *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, { h } = UI;
+  const KEY = 'lrf-next:behind-map', FIRST = { look: '', lines: true, water: true, wide: false, strength: 0.6 };
+  const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
+  const LARGEST = 2400, MOST = 6.6e6;                                         // a photo's longest side; the most points a picture of the land has
+  const onLand = look => look === 'rich' || look === 'deep';
+
+  function read() {
+    try {
+      const kept = JSON.parse(root.localStorage.getItem(KEY)) || {};
+      return Object.fromEntries(Object.entries(FIRST).map(([k, v]) => [k, typeof kept[k] === typeof v ? kept[k] : v]));
+    } catch (_) { return { ...FIRST }; }
+  }
+  let want = read(), grid = null, asked = null, reading = null, photo = null;   // the heights and the photo as they are known now; asked: the place the heights are for
+  function set(change) {
+    want = { ...want, ...change };
+    try {
+      root.localStorage.setItem(KEY, JSON.stringify(want));
+    } catch (_) { /* a browser that keeps nothing: chosen for this page only */ }
+  }
+  /** What is shown: the greens need the land's heights, and a photo has to be there. */
+  function shown() {
+    const look = LOOKS.some(([key]) => key === want.look) ? want.look : 'rich';
+    return (onLand(look) && !grid) || (look === 'photo' && !photo) ? 'fields' : look;
+  }
+  const word = () => {
+    const look = LOOKS.find(([key]) => key === want.look);
+    return look ? look[1] : App.state.plan.settings?.place ? 'Rich green' : 'Fields';
+  };
+  /** The heights of the farm's place, read once for each place. Without an answer the farm stands on fields. */
+  function heights() {
+    const place = JSON.stringify(App.state.plan.settings?.place || null);
+    if (asked === place) return reading;
+    asked = place;
+    reading = App.land().catch(() => undefined).then(got => {
+      if (asked !== place) return heights();
+      grid = got || null;
+      if (got === undefined) asked = null;                                    // out of reach: asked again the next time the Map is drawn
+    });
+    return reading;
+  }
+  async function kept() {
+    if (photo) return;
+    const text = await App.backPhoto().catch(() => null);
+    if (text && !photo) photo = await root.createImageBitmap(await (await fetch(text)).blob()).catch(() => null);
+  }
+
+  function create({ page, view, studio }) {
+    const el = h('div.np-behind', { 'aria-hidden': 'true' });
+    document.body.prepend(el);
+    let stands = '', turn = 0, box = null, own = null, step = 0;              // step: feet from one height line to the next
+
+    /** Where words stand on the land with the whole farm in sight: the height lines step back there. */
+    function calm() {
+      const at = view.host.getBoundingClientRect(), { s, x, y } = view.home(), out = [];
+      for (const { g, text, w } of view.names.values()) if (text) out.push([at.left + (g.sheet[0] - x) * s + view.w / 2, at.top + (g.sheet[1] - y) * s + view.h / 2 - 24, w, 18]);
+      for (const words of page.querySelectorAll('.np-head > h1, .np-map-day')) {
+        const r = words.getBoundingClientRect();
+        if (r.width) out.push([r.left, r.top, r.width, r.height]);
+      }
+      return out.map(q => q.map(Math.round));
+    }
+    /** How much land the page shows: about 2,100 feet across on a laptop, 3,800 when wider; a small screen shows less of it, at a smaller scale. */
+    const across = (W, wide) => (wide ? 1150 : 640) * Math.sqrt(W / 1707);
+    function job(look, W, H, dpr) {
+      const { lines, water, wide } = want;
+      return { what: 'land', look, W, H, dpr, ...(onLand(look) ? { grid, lines, water, span: across(W, wide), want: wide ? 9 : W < 600 ? 12 : 14 } : look === 'photo' ? { photo } : {}) };
+    }
+    const fade = () => {
+      const now = el.lastElementChild;
+      if (now) now.lastElementChild.style.opacity = want.strength;
+    };
+    /** A finished picture comes over the last one, which goes when it is covered. */
+    function comes(pictures) {
+      const next = h('div', pictures.map(c => h('canvas', { width: c.width, height: c.height })));
+      pictures.forEach((c, i) => next.children[i].getContext('2d').drawImage(c, 0, 0));   // a canvas or a bitmap: whichever the painter gives
+      el.append(next);
+      fade();
+      const was = [...el.children].slice(0, -1), gone = () => was.forEach(x => x.remove());
+      if (root.LRFSpring.still()) gone();
+      else next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' }).finished.then(gone, gone);
+    }
+    async function farm() {
+      const mine = ++turn;
+      await (want.look === 'photo' ? kept() : want.look === '' || onLand(want.look) ? heights() : 0);
+      if (mine !== turn || page.hidden || !view.w) return;
+      const look = shown(), W = root.innerWidth, H = root.innerHeight, dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H));
+      if (box && box.open) draw();
+      if (look === 'plain') {
+        page.removeAttribute('data-land');
+        el.replaceChildren();
+        stands = '';
+        return;
+      }
+      if (onLand(look) && !view.arena) own = calm();
+      const { grid: _, photo: __, ...said } = job(look, W, H, dpr), now = JSON.stringify([said, onLand(look) ? [asked, own] : look === 'photo' ? photo.at : 0]);
+      if (now === stands) return;
+      stands = now;
+      studio.ask('behind the Map', { ...job(look, W, H, dpr), calm: own || [] }, 9, (picture, facts, pieces) => {
+        if (stands !== now) return;
+        page.dataset.land = look;                                             // the words change their color with the ground, never before it
+        comes([picture, ...(pieces || []).map(p => p.c)]);
+        every(facts.every);
+      });
+    }
+
+    // ── the choices ──
+    const small = new Map();                                                  // each look as its button shows it
+    function thumb(look, host) {
+      if (look === 'plain' || (look === 'photo' && !photo)) return;
+      const W = 240, H = 120, key = JSON.stringify([look, asked, want.lines, want.water, want.wide, photo && look === 'photo' ? photo.at : 0]), had = small.get(look);
+      const lay = c => {
+        host.replaceChildren(c);
+        c.style.opacity = '';
+      };
+      if (had && had.key === key) {
+        lay(had.c);
+        return;
+      }
+      studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(onLand(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : {}) }, 10, (picture, facts, pieces) => {
+        const c = h('canvas', { width: W, height: H }), g = c.getContext('2d');
+        g.fillStyle = root.getComputedStyle(document.documentElement).getPropertyValue('--np-sage');
+        g.fillRect(0, 0, W, H);
+        if (!pieces) g.globalAlpha = FIRST.strength;
+        g.drawImage(picture, 0, 0);
+        g.globalAlpha = FIRST.strength;
+        for (const p of pieces || []) g.drawImage(p.c, 0, 0);
+        small.set(look, { key, c });
+        lay(c);
+      });
+    }
+    /** A few small gardens, to see each choice as it looks under them. */
+    const gardens = () => h('span.np-behind-gardens', [4, 4, 2, 5].map(n => h('i', Array.from({ length: n }, () => h('u')))));
+    const parts = {};
+    function choose(change) {
+      set(change);
+      draw();
+      farm();
+    }
+    const row = (key, name, note) => {
+      const said = h('small', note), side = Parts.toggle(name, () => choose({ [key]: !want[key] }));
+      parts[key] = { side, said };
+      return h('div.np-behind-row', h('span', h('b', name), said), side);
+    };
+    const every = feet => {
+      step = feet || step;
+      if (box && step) parts.lines.said.textContent = `One line every ${step < 1 ? `${step * 12} in` : `${step} ft`}`;
+    };
+    /** The grower's own picture, made no larger than a screen needs, and kept on this device alone. */
+    async function take(file) {
+      const picture = file && await root.createImageBitmap(file).catch(() => null);
+      if (!file) return;
+      if (!picture) {
+        UI.toast('This picture can’t be opened here. A JPEG or a PNG can.');
+        return;
+      }
+      const f = Math.min(1, LARGEST / Math.max(picture.width, picture.height)), c = h('canvas', { width: Math.round(picture.width * f), height: Math.round(picture.height * f) });
+      c.getContext('2d').drawImage(picture, 0, 0, c.width, c.height);
+      photo = await root.createImageBitmap(c);
+      photo.at = Date.now();
+      choose({ look: 'photo' });
+      if (!await App.backPhoto(c.toDataURL('image/jpeg', 0.86)).catch(() => false)) UI.toast('This browser can’t keep the photo. It is here until the page is closed.');
+    }
+    function make() {
+      parts.file = h('input', { type: 'file', accept: 'image/*', hidden: true, dataset: { hook: 'behind-photo' }, onchange: () => {
+        take(parts.file.files[0]);
+        parts.file.value = '';
+      } });
+      parts.looks = new Map(LOOKS.map(([key, name]) => {
+        const picture = h('span.np-behind-picture'), button = h('button', { type: 'button', dataset: { look: key }, onclick: () => (key === 'photo' && !photo ? parts.file.click() : choose({ look: key })) }, h('span.np-behind-thumb', picture, gardens()), h('b', name));
+        return [key, { button, picture }];
+      }));
+      parts.shows = h('div.np-behind-shows', h('h3', 'Show on your land'), h('div', row('lines', 'Height lines', ' '), row('water', 'Water', 'Ponds and shoreline')));
+      parts.scale = h('div.np-behind-scale');
+      parts.much = h('output');
+      parts.slide = h('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Strength', dataset: { hook: 'behind-strength' }, oninput: () => {
+        set({ strength: parts.slide.valueAsNumber / 100 });
+        strong();
+        fade();
+      } });
+      parts.strength = h('label.np-behind-strength', h('b', 'Strength'), parts.slide, parts.much);
+      parts.swap = Parts.key('Change photo', () => parts.file.click());
+      parts.note = h('p');
+      parts.where = h('p.np-behind-where', 'Your own land can lie here, in two greens.', Parts.key('Say where your farm is', () => {
+        close();
+        root.LRFSowView.openPage('farm');
+        root.LRFFarmPlace.open(UI.$('farmPlace'));
+      }));
+      box = h('dialog.np-behind-choices', { 'aria-labelledby': 'behindMap', dataset: { hook: 'behind-map' }, onkeydown: e => {
+        if (e.key !== 'Escape') return;
+        close();
+        e.stopPropagation();
+      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('Done', close, { look: 'go' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
+      page.append(box);
+    }
+    function strong() {
+      const n = Math.round(want.strength * 100);
+      parts.slide.value = n;
+      parts.slide.style.setProperty('--np-at', `${n}%`);
+      parts.much.textContent = `${n}%`;
+    }
+    function draw() {
+      const look = shown();
+      for (const [key, { button, picture }] of parts.looks) {
+        button.hidden = onLand(key) && !grid;
+        button.setAttribute('aria-pressed', String(key === look));
+        button.toggleAttribute('data-none', key === 'photo' && !photo);
+        if (!button.hidden) thumb(key, picture);
+      }
+      for (const key of ['lines', 'water']) parts[key].side.setAttribute('aria-checked', String(want[key]));
+      parts.where.hidden = !!grid || !!App.state.plan.settings?.place;
+      parts.shows.hidden = parts.scale.hidden = !onLand(look);
+      parts.strength.hidden = look === 'plain';
+      parts.swap.hidden = look !== 'photo';
+      parts.scale.replaceChildren(Parts.segment('How much land', [[false, 'Closer'], [true, 'Wider']], want.wide, wide => choose({ wide })));
+      parts.note.textContent = look === 'photo' ? 'Kept on this device. Use a picture you took, or one you may use; Google’s maps don’t allow it.' : '';
+      strong();
+      every();
+    }
+    function open() {
+      if (!box) make();
+      draw();
+      if (!box.open) box.show();
+      box.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+      Promise.all([heights(), kept()]).then(draw);                            // on a new device the heights can take a few seconds to come
+    }
+    function close() {
+      if (box) box.close();
+    }
+    return { farm, open, close };
+  }
+  root.LRFMapBack = { create, word };
+})(window);

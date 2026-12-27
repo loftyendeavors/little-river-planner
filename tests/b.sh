@@ -47,6 +47,7 @@ for n in "$@"; do
     meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # #861: meter card in % of usable water, March To do, and meter scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     farmplace) python3 -I $T/farmplace_check.py $APP $S/farmplace 2>&1 | tally farmplace ;;   # the farm's page: a town or an address, the photo under the pin, the place kept in one step, at 1480 and 390
+    mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on both greens, at 1480 and 390
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
     controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
