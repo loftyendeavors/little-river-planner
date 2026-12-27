@@ -30,11 +30,8 @@ window.LRFScoutDay = (() => {
       list: /\b(?:tasks?|jobs)\b/.test(q),
     };
   }
+  const Say = LRFScoutWords;
   const jobs = n => n + (n === 1 ? ' job' : ' jobs');
-  const titles = rows => {
-    const set = [...new Set(rows.map(t => t.title))];
-    return set.slice(0, 3).join(', ') + (set.length > 3 ? ' and more' : '');
-  };
   function describe(t) {
     const line = t.line;
     const places =
@@ -62,71 +59,11 @@ window.LRFScoutDay = (() => {
     const groups = ['nursery', 'field'].map(id => ({ id, rows: rows.filter(t => t.half === id) })).filter(g => g.rows.length);
     const label = scope === 'all' ? 'Tasks' : scope === 'field' ? 'Field' : 'Nursery';
     const heading = label + ' · ' + date;
-    const overview = groups
-      .map(g => g.rows.length + (g.id === 'field' ? ' in the field. ' : ' in the nursery. ') + titles(g.rows) + '.')
-      .join(' ');
     const count = rows.length ? jobs(rows.length) + ' left' : 'No open jobs';
-    const intro = date + '. ' + (scope === 'all' ? '' : label + '. ') + count + ' for ' + when + '.';
-    const summary = [intro, overview, late ? 'Earlier work is listed separately.' : ''].filter(Boolean).join(' ');
+    const summary = Say.day({ when, scope, late, done, halves: groups.map(g => ({ field: g.id === 'field', titles: g.rows.map(t => t.title) })) });
     return { day, date, heading, rows, late, done, summary, groups, count };
   }
-  const MONTHS = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  const MON_MAP = {
-    jan: 'January',
-    feb: 'February',
-    mar: 'March',
-    apr: 'April',
-    may: 'May',
-    jun: 'June',
-    jul: 'July',
-    aug: 'August',
-    sep: 'September',
-    sept: 'September',
-    oct: 'October',
-    nov: 'November',
-    dec: 'December',
-  };
-  const singularUnit = n => Number(n) === 1;
-  function formatSpeech(text) {
-    let s = String(text ?? '').trim();
-    if (!s) return '';
-    const planYear = typeof LRFApp === 'object' && LRFApp?.planYear ? LRFApp.planYear() : null;
-    s = s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, da) => {
-      const mi = Number(mo) - 1;
-      const d = Number(da);
-      if (mi < 0 || mi > 11 || d < 1 || d > 31) return m;
-      return `${MONTHS[mi]} ${d}${planYear && Number(y) !== planYear ? ', ' + y : ''}`;
-    });
-    s = s.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?\s+(\d{1,2})\b/g, (m, mon, da) => {
-      const full = MON_MAP[mon.toLowerCase()];
-      return full ? `${full} ${Number(da)}` : m;
-    });
-    s = s.replace(/\brow-ft\b/gi, 'row feet');
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*lbs?\b/gi, (_, n) => `${n} ${singularUnit(n) ? 'pound' : 'pounds'}`);
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*ft\b/gi, (_, n) => `${n} ${singularUnit(n) ? 'foot' : 'feet'}`);
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*oz\b/gi, (_, n) => `${n} ${singularUnit(n) ? 'ounce' : 'ounces'}`);
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*g\b/g, (_, n) => `${n} ${singularUnit(n) ? 'gram' : 'grams'}`);
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*in\.?(?=\s|$|[.,;:])/gi, (_, n) => `${n} ${singularUnit(n) ? 'inch' : 'inches'}`);
-    s = s.replace(/\b(\d+(?:\.\d+)?)\s*°\s*F\b/gi, (_, n) => `${n} degrees`);
-    s = s.replace(/\s*→\s*/g, ' to ');
-    s = s.replace(/\s*[–—]\s*/g, ' to ');
-    s = s.replace(/\s*·\s*/g, ', ');
-    s = s.replace(/,\s*,+/g, ', ').replace(/\s+/g, ' ').trim();
-    return s;
-  }
+  const formatSpeech = text => Say.clean(text, typeof LRFApp === 'object' && LRFApp?.planYear ? LRFApp.planYear() : null);
 
   let halt = null;
   let activeToken = null;
@@ -293,12 +230,17 @@ window.LRFScoutDay = (() => {
       });
     });
   }
+  /** A job as it is said: what it is on, and the bed, or how many plants, where the job is in the field. */
+  function spoken(t) {
+    const mine = t.half === 'field' ? t.line.members.filter(m => LRFApp.shows().planting(m.p)) : [];
+    const beds = [...new Set(mine.map(m => m.r.g.name + (/^\d/.test(m.r.b.bed) ? ' bed ' : ' ') + m.r.b.bed))], more = beds.length - 4;
+    const where = beds.length ? 'in ' + Say.places(beds.slice(0, 4).join(', ') + (more > 0 ? ` and ${more} more` : '')) : '';
+    return { title: t.title, it: LRFScoutGuide.about([t]).it, where, plants: /^Plant out/.test(t.title) ? mine.reduce((n, m) => n + (m.r.plants || 0), 0) : 0, part: t.state === 'part' };
+  }
   function page(data, offset) {
     const rows = data.rows.slice(offset, offset + 3);
     const items = rows.map(t => ({ title: t.title, detail: describe(t) }));
-    const speech = items
-      .map(it => it.title + '. ' + it.detail.replace(/ · /g, ', ').replace(/row-ft/g, 'row feet') + '.')
-      .join(' ');
+    const speech = Say.jobs(rows.map(spoken), { from: offset, more: Math.max(0, data.rows.length - offset - 3) });
     return { items, speech, more: data.rows.length > offset + 3 };
   }
   return { request, read, page, speak, stop, prepare, formatSpeech, currentToken, setControl };

@@ -1014,7 +1014,7 @@ def run(browser, width):
         hist_listen = page.locator('[data-hook="scout-history"] [data-hook="scout-listen"]').first
         hist_listen.click()
         check("folded turn reopened has working Listen button",
-              ev("_said.length === 2 && /First picking/i.test(_said[1])") and hist_listen.inner_text() == "Stop", ev("_said"))
+              ev("_said.length === 2 && /should be ready/i.test(_said[1])") and hist_listen.inner_text() == "Stop", ev("_said"))
         # Rule 8: every stop trigger stops speech at once
         c0 = ev("_cancels")
         hist_listen.click()
@@ -1089,7 +1089,7 @@ def run(browser, width):
     check("harvest without bed asks Which bed only, waits until speech ends, listens again, and reads back review",
           asked_bed == "Which bed?" and mic_while_asking == "false" and starts_before_end == 1 and
           ev("_micStarts") == 2 and confirm.count() == 1 and ev(count) == old and
-          ev("/House A, bed 2.*Shall I save it\\?$/i.test(_said[1])"),
+          ev("/bed 2 in House A.*save it\\?$/i.test(_said[1])"),
           [asked_bed, mic_while_asking, starts_before_end, ev("_micStarts"), ev("_said")])
     ev("finishSpeech()")
     # Rule 11: spoken yes/no/correction/unclear/silence/no-review yes/planting refusal/spoken undo -> exact contentKey()
@@ -1130,8 +1130,8 @@ def run(browser, width):
     ev("finishSpeech()")
     check("spoken correction, unclear words, silence, and no each save nothing and revise cleanly",
           confirm_85 and confirm_95 and unclear_ok and silence_ok and no_ok and
-          "8.5 pounds" in first_readback and "Shall I save it?" in first_readback and
-          "9.5 pounds" in second_readback and "Shall I save it?" in second_readback,
+          "8.5 pounds" in first_readback and "save it?" in first_readback and
+          "9.5 pounds" in second_readback and "save it?" in second_readback,
           [first_readback, second_readback, confirm_85, confirm_95, unclear_ok, silence_ok, no_ok])
     # Spoken "yes" saves harvest once, then spoken "undo" returns to exact contentKey()
     ev("() => { window._said.length = 0; window._heardQueue.push('eight and a half pounds of tomatoes from House A bed 2', 'yes'); }")
@@ -1188,9 +1188,9 @@ def run(browser, width):
     page.click("#pmic")
     page.wait_for_function("window._said.length === 2")
     ev("finishSpeech()")
-    check("a planting change is never saved by spoken yes and says Press Confirm to save that",
+    check("a planting change is never saved by spoken yes and asks for the press",
           no_auto_listen and confirm.count() == 1 and ev("LRFApp.contentKey()") == key0 and
-          "Press Confirm to save that." in ev("_said[0]") and "Press Confirm to save that." in ev("_said[1]"),
+          "Press Confirm" in ev("_said[0]") and "Press Confirm" in ev("_said[1]"),
           [no_auto_listen, ev("_said")])
     # Typed review is NEVER saved by spoken "yes", and interrupted readback is NEVER saved by spoken "yes"
     ask("I picked 8 lb tomatoes in House A bed 2")
@@ -1305,8 +1305,8 @@ def run(browser, width):
     page.click("#pmic")
     page.wait_for_function("window._said.length === 1")
     mr_typed_yes = (confirm.count() == 1 and "Writing it down" not in body.inner_text() and
-                    "Press Confirm to save that." in body.locator('[data-hook="scout-voice-note"]').inner_text() and
-                    "Press Confirm to save that." in ev("_said[0]") and ev(count) == old)
+                    "Press Confirm" in body.locator('[data-hook="scout-voice-note"]').inner_text() and
+                    "Press Confirm" in ev("_said[0]") and ev(count) == old)
     ev("finishSpeech()")
     # (2b) MediaRecorder unclear follow-up + (3) follow-up 502 and missing service keep Confirm live and speak+show failure
     ev("() => { window._said.length = 0; window.reply = [200, { text: 'I picked 8 lb tomatoes in House A bed 2' }]; }")
@@ -1379,7 +1379,7 @@ def run(browser, width):
     field.fill("")
     told("I transplanted Juniper Rose in North Field")
     job = ev("_said[0]")
-    check("a finished job is read back with its variety and its bed", all(w in job for w in ("Juniper Rose", "North Field, bed 2", "Shall I save it?")), job)
+    check("a finished job is read back with its variety and its bed", all(w in job for w in ("Juniper Rose", "North Field, bed 2", "save it?")), job)
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")
     # the other lot is empty, so the total says nothing about there being two
@@ -1391,7 +1391,7 @@ def run(browser, width):
       }, 'Sable Sprite');
     }""")
     told("Count 30 seeds Sable Sprite lot T1")
-    check("a count is read back with its lot", "30 seeds" in ev("_said[0]") and "Lot T1" in ev("_said[0]") and "Shall I save it?" in ev("_said[0]"), [ev("_said"), body.inner_text()])
+    check("a count is read back with its lot", "30 seeds" in ev("_said[0]") and "lot T1" in ev("_said[0]") and "save it?" in ev("_said[0]"), [ev("_said"), body.inner_text()])
     ev("LRFApp.undo()")
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")
@@ -1421,7 +1421,7 @@ def run(browser, width):
     ev("t => hears(t)", picked)
     page.wait_for_function("_film.length === 1")
     check("a task told on the live line is said back in her own voice, and the device stays quiet",
-          "8 pounds" in ev("_film[0].text") and "Shall I save it?" in ev("_film[0].text") and confirm.count() == 1 and ev("_said.length") == 0, ev("_film"))
+          "8 pounds" in ev("_film[0].text") and "save it?" in ev("_film[0].text") and confirm.count() == 1 and ev("_said.length") == 0, ev("_film"))
     page.click("#pmic")   # the grower speaks over her: she stops, and a yes to a question she never finished saves nothing
     page.wait_for_function("_lines.length === 2")
     ev("hears('Yes.')")
