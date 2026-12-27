@@ -25,7 +25,7 @@ function listed(envs) {
 function fill(eng, more = {}) { const g = S.fillGaps(eng, { today, ...more }); let x; do x = g.next(); while (!x.done); return x.value; }
 const tell = g => [g.row.name, d(g.from), d(g.to), g.offer ? [g.offer.garden.name, g.offer.bed.bed, g.offer.ft, 'sow', d(g.offer.sow), 'pick', d(g.offer.firstPick), d(g.offer.lastPick), +g.offer.units.toFixed(1), Math.round(g.offer.worth)].join(' ') : g.why];
 
-// ── the example the owner was given, in figures a grower can work by hand ──
+// ── a worked example, in figures a grower can work by hand ──
 // One field, three beds of 35 ft, bush beans at 1.2 lb a foot (nine tenths sold), $5, 55 days, picked for three weeks. Picked through July 31
 // in the two beds they stand in, and again from August 30: none for the four weeks from Monday, August 2. The third bed is open.
 {

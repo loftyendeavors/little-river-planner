@@ -108,6 +108,56 @@
 .np-job-card > header :is(b, small) { display: block; }
 .np-job-card > header b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-link { padding: 0; border: 0; background: none; color: var(--np-g4); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+/* a job put off: its bed, the days it could go to, and what a day changes */
+.np-off { display: grid; gap: var(--np-space-8); }
+.np-off-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-8); }
+.np-off-key { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 72px; min-width: 0; padding: var(--np-space-8) var(--np-space-4); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-off-key b { font-weight: 600; }
+.np-off-key small, .np-off-days small { font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-off-key small[data-look="go"], .np-facts b[data-look="go"] { color: var(--np-g4); }
+.np-off-key[data-shut] { color: var(--np-mut); }
+.np-work > .np-off { flex: none; padding-top: var(--np-space-8); }
+.np-job-card.np-off { display: flex; }
+.np-off-strip { display: grid; gap: var(--np-space-4); }
+.np-off-strip > div:first-child { position: relative; height: 16px; }
+.np-off-strip > div:first-child small { position: absolute; font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-off-strip > div + div > div { position: relative; height: 32px; }
+.np-off-strip > div[data-name] { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; }
+.np-off-strip:has([data-name]) > div:first-child { margin-left: 40px; }
+.np-off-strip i { font-style: normal; }
+.np-off-strip div > i { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+.np-off-strip div > i > i { display: grid; place-items: center; width: 24px; height: 24px; margin: var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; font: 600 var(--np-type-13)/16px var(--np-face); }
+.np-off-strip div > i { box-shadow: inset -2px 0 0 #fff; }
+.np-off-strip [data-look="grow"] { border-radius: var(--np-corner-8) 0 0 var(--np-corner-8); background: var(--np-g2); }
+.np-off-strip [data-look="grow"]:last-child { border-radius: var(--np-corner-8); }
+.np-off-strip [data-look="pick"] { border-radius: 0 var(--np-corner-8) var(--np-corner-8) 0; background: var(--np-g3); }
+.np-off-strip [data-look="was"], .np-off-strip [data-look="was-pick"] { background: var(--np-tray); }
+.np-off-strip [data-look="was-pick"] { background: var(--np-edge); }
+.np-off-strip [data-look="free"] { display: grid; place-items: center; border: 1px dashed var(--np-g4); border-radius: var(--np-corner-8); color: var(--np-g4); text-align: center; }
+.np-off-bed { flex: 0 1 140px; min-height: 88px; }
+.np-off-bed .np-off-strip { height: 100%; grid-template-rows: 16px minmax(0, 1fr); }
+.np-off-bed .np-off-strip > div + div, .np-off-bed .np-off-strip > div + div > div { height: 100%; }
+.phone .np-off-bed { flex: none; height: 96px; }
+.phone .np-off-bed [data-look="grow"] small { display: none; }
+.np-off-bed :is(b, small) { display: block; }
+.np-off-bed b { font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-off-bed small { color: inherit; font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-off-bed [data-look="grow"] > span { display: block; padding: var(--np-space-8); white-space: nowrap; }
+.np-off-list > div { display: grid; grid-template-columns: 24px 40px minmax(0, 1fr); align-items: center; gap: var(--np-space-12); padding: var(--np-space-8) 0; border-top: 1px solid var(--np-line); }
+.np-off-list > div:first-child { border-top: 0; }
+.np-off-list > div > i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; font: 600 var(--np-type-13)/16px var(--np-face); }
+.np-off-list :is(b, small) { display: block; }
+.np-off-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--np-space-8); }
+.np-off-row > div { display: grid; justify-items: center; padding: var(--np-space-8) var(--np-space-4); border-radius: var(--np-corner-8); background: var(--np-g1); font: 600 var(--np-type-13)/16px var(--np-face); }
+.np-off-row small { font: inherit; font-weight: 400; }
+.np-off-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--np-space-4); text-align: center; }
+.np-off-days > span { color: var(--np-mut); font: 400 var(--np-type-13)/24px var(--np-face); }
+.np-off-days button { height: var(--np-key); padding: 0; border: 0; border-radius: var(--np-corner-8); background: var(--np-field); color: var(--np-ink); font: 600 var(--np-type-15)/16px var(--np-face); }
+.np-off-days button small { display: block; }
+.np-off-days button[data-fit] { background: var(--np-g1); }
+.np-off-days button[disabled] { background: none; color: var(--np-mut); font-weight: 400; }
+.np-off-days button[aria-current] { box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-off > footer .np-two { flex: none; }
 .np-card-trays { display: flex; align-items: center; gap: var(--np-space-16); }
 .np-card-trays > button { padding: 0; border: 0; background: none; }
 .np-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--np-space-12) var(--np-space-16); padding: var(--np-space-4) 0; }
@@ -262,7 +312,10 @@
 [data-phone] .np-do[data-next] { padding-left: var(--np-space-8); }
 [data-phone] .np-do[data-next] .np-do-open { grid-template-columns: 40px minmax(0, 1fr) auto auto; }
 [data-phone] .np-do-name small { font: 400 var(--np-type-15)/20px var(--np-face); }
-[data-phone] .np-work > footer { padding: 0 var(--np-space-4); }
+[data-phone] .np-work > footer { flex-wrap: wrap; padding: 0 var(--np-space-4); }
+[data-phone] .np-work > footer[data-late] p { flex: 1 0 100%; }
+[data-phone] .np-work > footer[data-late] button { flex: 1; }
+[data-phone] .np-work > footer[data-late] [data-act="work"] { display: none; }
 [data-phone] .np-soon > div button { grid-template-columns: 112px minmax(0, 1fr) 20px; }
 [data-phone] .np-soon .np-stack { display: none; }
 .np-under { display: flex; gap: var(--np-space-8); }

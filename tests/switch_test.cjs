@@ -101,7 +101,7 @@ const other = sweep(bare, 'spread', 'weekly');
 check('Gradually to On demand: the same', !other.moved.length, other.moved);
 check('and turned back, the list is as it was', !other.left.length, other.left);
 
-// his own yields, for each crop in each place and for every variety grown
+// the grower's own yields, for each crop in each place and for every variety grown
 const typed = clone(core);
 typed.assumptions = { v: 1, crops: {}, varieties: {} };
 planted.forEach((id, i) => {
@@ -113,7 +113,7 @@ for (const p of core.plantings) {
 const his = sweep(typed, 'weekly', 'spread');
 check('with yields typed for crops and varieties, the season holds in each place', !his.moved.length, his.moved);
 check('and turned back they read as he typed them', !his.left.length, his.left);
-// a yield typed that is the same as the default: his before the switch, and his after it
+// a yield typed that is the same as the default: the grower's own before the switch and after it
 {
   const id = planted.find(x => eng0.harvestFor(x).cells.field.value > 0 && !eng0.harvestFor(x).season && core.plantings.some(p => p.cropId === x && p.yield == null && eng0.envOf(eng0.bedOf(p.bedId)) === 'field'));
   const other = toSeasonEnd[0];

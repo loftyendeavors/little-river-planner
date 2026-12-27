@@ -15,7 +15,7 @@
  *   the record      advicelog.intendWeek: intent.move { id, lever, crop, dir }, null for a week with no move
  *   Water's season  waterseason.collectHouseSeason, which reads that record
  *
- * The last part (#1178) is the other way round: each answer he gives on the walk, kept as the walk keeps it, reaches that one
+ * The last part (#1178) is the other way round: each answer the grower gives on the walk, kept as the walk keeps it, reaches that one
  * move, and farmweek.walkAsks says what is still worth asking.
  *
  * usage: node one_move_test.cjs <app-dir> <plan.json>
@@ -757,7 +757,7 @@ t('#1178 rule 5: the way he chose is the week’s move, by his word for each cro
   assert.deepStrictEqual([even.kind, even.dropped.id], ['none', 'drier']);
   const cherryLush = { tomato: EVEN, cherry: LUSH }, cherries = walk(walk(bookOf(ZONES.apart), HA, JUN28, cherryLush), HA, JUL5, cherryLush);
   assert.deepStrictEqual(['cherry', 'full'].map(crop => firstOf(weekAt(pick(cherries, HA, 'leaf', crop), JUL5, AT82))), ['leaf', 'days']);
-  // cucumbers by his word: chosen on Thursday, three warm days start on Thursday
+  // cucumbers by the grower's pick: chosen on Thursday, three warm days start on Thursday
   const thin = { cucumber: LEAN, pepper: EVEN }, cukes = [JUN21, JUN28, JUL1].reduce((b, day) => walk(b, HB, day, thin), bookOf(ZONES.houseB)), cool = { [JUL1]: 78 };
   assert.strictEqual(firstOf(weekAt(cukes, JUL1, cool, HB)), 'small');
   const { first } = weekAt(pick(cukes, HB, 'wide', 'cuke', JUL1), JUL1, cool, HB).move;
@@ -837,7 +837,7 @@ t('#1178 rule 7: last week’s move is asked about only where two readings can t
 });
 t('#1178 rule 7: fruit set is asked about only where More fruit would be the move and the house reached 85° in the last 7 days, and still after he answers; not where dropping flowers were found', () => {
   const HOT = { '2027-06-29': 85, '2027-07-05': 80 };
-  // Warmer days is out at 85° and Drier beds by the soil he felt, so More fruit is next
+  // Warmer days is out at 85° and Drier beds by the soil felt by hand, so More fruit is next
   const base = K.soil(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME), HA, JUL5, { zoneId: 'a-all', feel: 'dry', at: at(JUL5) });
   const set = (book, highs = HOT) => asksOn(book, JUL5, highs).set;
   assert.deepStrictEqual([firstOf(weekAt(base, JUL5, HOT)), set(base)], ['more', true]);

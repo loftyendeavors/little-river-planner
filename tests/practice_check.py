@@ -108,7 +108,7 @@ def run(p, width, mic, tone):
     page.on("request", lambda q: None if q.url.startswith((SERVICE, "blob:", "data:")) or (q.url.startswith(HOME) and q.method == "GET") or q.resource_type in ("image", "stylesheet", "font") else sent.append((q.method, q.url)))
     ev, hook = page.evaluate, lambda h: page.locator(f'[data-hook="{h}"]')
 
-    # his own planner, with a plan, a photo kept beside it, and a cloud it is signed in to (which does not answer today)
+    # the grower's own planner, with a plan, a photo kept beside it, and a cloud it is signed in to (which does not answer today)
     page.goto(HOME + "/index.html")
     page.wait_for_function("window.LRFApp?.state.ready")
     ev("LRFApp.kept()")
@@ -122,7 +122,7 @@ def run(p, width, mic, tone):
     lots = "LRFApp.loadInventory().then(() => JSON.stringify(LRFApp.inventoryNow().lots))"
     shelf = ev(lots)
     due = ev("LRFSowView.tasks().filter(t => t.state === 'open' && t.due === '2027-05-03').length")
-    # a change made this moment is still waiting to be saved when he presses Practice
+    # a change made this moment is still waiting to be saved when Practice is pressed
     key, plan, waits = ev("""() => {
       const A = LRFApp, was = A.state.plan.settings;
       A.commit('A name', [{ kind: 'settings', before: was, after: { ...was, farm: 'Changed Farm' } }]);

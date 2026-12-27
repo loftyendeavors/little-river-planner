@@ -16,8 +16,8 @@ until it is taken off the list: the list cannot outlive the faults on it.
 import ast, json, os, re, sys
 
 text = open(sys.argv[1], encoding='utf-8', errors='replace').read()
-# The part's name: what it ran is kept under it (sys.argv[3]). Until Dec 10, 2026 each check's number of lines was also held
-# to tests/counts.json; that lock made every change to a check a change to a shared file, and is gone (#296).
+# The part's name: what it ran is kept under it (sys.argv[3]). No count of a check's lines is held in a
+# file: that would make every change to a check a change to a shared file (#296).
 part = sys.argv[2] if len(sys.argv) > 2 else None
 checks = passed = 0
 bad = []

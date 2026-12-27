@@ -354,7 +354,7 @@ try:
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
                      tab: document.fonts.check(getComputedStyle(key).font) && /^"?Instrument Sans/.test(getComputedStyle(key).fontFamily),
                      brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
-        # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
+        # one typeface on screen (DESIGN.md, "The look"): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
@@ -2047,7 +2047,7 @@ try:
                'midnight_start': midnight_start, 'midnight_preview': midnight_preview,
                'midnight_asks_feed': midnight_asks_feed, 'tape_midnight': tape_midnight,
                'tape_flow_switched': tape_flow_switched, 'dst_saved_at': dst_saved_at, 'errors': errors})
-        # Opus review mend (#760): editing Actual minutes after tapping Ended now recomputes start and matches controller; status change or manual start edit unbinds Ended now
+        # Editing Actual minutes after tapping Ended now recomputes start and matches controller; status change or manual start edit unbinds Ended now
         ny_page.clock.set_fixed_time(f'{year}-06-25T16:00:00Z')
         ny_page.reload()
         ny_page.wait_for_function('window.LRFApp?.state.ready')

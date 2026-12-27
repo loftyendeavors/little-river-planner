@@ -33,7 +33,7 @@ PAGE = [
  ("\"?\" says DTM", HV, "' Days to harvest are the same in every month,", "' DTM is the same in every month,"),
  ("\"?\" names two patterns", HV, "h('br'), 'Clear: all of it on the day it is ready.', ", ""),
  ("the season figure is the week's", HV, "h('b', money(fig.season)),", "h('b', money(fig.season / 40)),"),
- # his note of Nov 20: projected revenue leads at the largest size, with the season's own figures under it, in financial words
+ # projected revenue leads at the largest size, with the season's own figures under it, in financial words
  ("revenue by kind counts the whole farm", HV, "return { g, name, worth: rows.reduce((n, r) => n + r.worth, 0),", "return { g, name, worth: season,"),
  ("the week's figure leaves out the microgreens the bars count", HV, "weekWorth = m.rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);", "weekWorth = m.rows.filter(r => r.group !== 'micro').reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0);"),
  ("the bars are drawn against the first week, not the best", HV, "top = Math.max(1, ...total);", "top = Math.max(1, total[0]);"),
