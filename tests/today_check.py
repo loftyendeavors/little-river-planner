@@ -244,7 +244,7 @@ def rest(page):
 def screens(page):
     """One page on four screens: a card that leaves a smaller screen is on Rest of the farm, and a large one has every card and the week to come."""
     js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
-    titles = lambda where: page.locator(where).all_inner_texts()
+    titles = lambda where: page.locator(where).evaluate_all("list => list.map(x => x.closest('section').getAttribute('aria-label') || x.textContent)")   # a card's own name: a title says less on a narrow screen
     js("A.setView('sow'); V.show(now);")
     page.set_viewport_size({"width": 1194, "height": 834})
     page.wait_for_timeout(500)
@@ -308,6 +308,25 @@ def night(page):
         page.wait_for_timeout(1200)
         seen.append(card.all_inner_texts())
     check("a freezing night shows every house over the lowest outside, and a mild one is not shown", seen[0] == [] and len(seen[1]) == 1 and all(w in seen[1][0] for w in ("House A", "House B", "Glass GH", "20°")), seen)
+
+def winter(page):
+    """Before the year's first picking the crops that run out lead the day, each with the bed that fills its weeks, and their key opens Successions on that crop."""
+    page.clock.set_fixed_time("2027-01-11T10:00:00-05:00")
+    page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    page.evaluate("""() => { const A = LRFApp, eng = A.state.engine;   // a bed is only offered on a yield of the grower's own
+      for (const c of A.state.plan.crops || eng.plan.crops) { const cell = eng.harvestFor(c.id).cells.field; if (cell && cell.by === 'default' && cell.value > 0) A.setYield('crops', c.id, 'field', cell.value, 'Yield'); }
+      A.setView('sow'); }""")
+    card = page.locator('[data-hook="today-runout"]')
+    page.wait_for_function("LRFWeeksToFill.now(() => LRFToday.again()).work === null")
+    page.wait_for_timeout(300)
+    gap = page.evaluate("() => { const { rows } = LRFWeeksToFill.now(() => LRFToday.again()), [g] = [...rows.values()].map(x => x[0]).sort((a, b) => LRFWeeksToFill.bySowing(rows)(a.row, b.row)); return g.offer && { crop: g.row.cropId, from: LRFEngine.d2s(g.from), bed: String(g.offer.bed.bed), variety: LRFApp.state.engine.variety(g.offer.varietyId).name }; }")
+    said = card.inner_text() if card.count() else ''
+    check("in January the first crop to sow for empty weeks is on the day, with its variety and bed", gap and card.get_attribute("data-crop") == gap["crop"] and gap["variety"] in said and gap["bed"] in said, [gap, said])
+    page.locator('[data-hook="runout-plan"]').click()
+    page.wait_for_timeout(600)
+    there = page.evaluate("() => { const { D } = LRFSuccessions.state; return [D.cropId, D.from]; }")
+    check("its key opens Successions on that crop and its first empty week", there == [gap["crop"], gap["from"]], [gap, there])
 
 def lowered(page):
     """Leaning and lowering: the walk asks, two of six rows are pressed, four stay on Today until they are done there."""
@@ -385,6 +404,7 @@ with sync_playwright() as pw:
             arrange(page)
         night(page)
         lowered(page)
+        winter(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()
