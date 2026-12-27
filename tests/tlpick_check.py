@@ -46,6 +46,7 @@ def run_js(page, body, arg=None):
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.clock.set_fixed_time("2027-01-04T16:00:00Z")   # the example farm's year, with its field season still ahead
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     js = lambda body, arg=None: run_js(page, body, arg)
@@ -349,9 +350,12 @@ def run(pw):
       for (let i = 0; i < 100 && !mine(); i++) { if (hook('tl-fit-all')) hook('tl-fit-all').click(); await sleep(100); }
       if (mine()) mine().click(); await sleep(150);
       const said = document.querySelector('#tlSide footer small').textContent;
-      S.engine = own; A.select(null); await sleep(100);
-      return { crop: q.crop.id, bed: q.bed.id, want: `${LRFUI.num(q.ft, 1)} of ${LRFUI.num(q.opening.length, 1)} ft`, said };""")
-    check("a crop that needs only part of the bed says how many feet of it go in", bool(part) and part["said"].startswith(part["want"]), part)
+      const was = new Set(S.plan.plantings.map(p => p.id)); hook('tl-fit-plan').click(); await sleep(300);
+      const added = S.plan.plantings.filter(p => !was.has(p.id)), ft = added.length === 1 ? added[0].ft : null;
+      if (added.length) A.undo({ quiet: true }); else S.engine = own;
+      A.select(null); await sleep(200);
+      return { ft, offer: q.ft, back: S.plan.plantings.length === was.size, crop: q.crop.id, bed: q.bed.id, want: `${LRFUI.num(q.ft, 1)} of ${LRFUI.num(q.opening.length, 1)} ft`, said };""")
+    check("a crop that needs only part of the bed says how many feet of it go in, and that many are planted", bool(part) and part["said"].startswith(part["want"]) and part["ft"] is not None and abs(part["ft"] - part["offer"]) < 0.01 and part["back"], part)
 
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
