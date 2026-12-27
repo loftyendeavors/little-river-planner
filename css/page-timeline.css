@@ -199,6 +199,10 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-fits { color: var(--np-g4); font-weight: 600; }
 .np-tl-strip { cursor: pointer; }
 .np-tl-cell { position: absolute; top: var(--pad); display: grid; place-items: center; left: calc(var(--a) * var(--ppd) * 1px + 1px); width: max(1px, calc(var(--n) * var(--ppd) * 1px - 2px)); height: var(--hb); border-radius: var(--np-corner-8); background: color-mix(in srgb, var(--np-g3) var(--p, 20%), #fff); font: 600 var(--np-type-13)/20px var(--np-face); overflow: hidden; white-space: nowrap; }
+/* open ground and a week of trays carry the line of the day as a bar does, under their own words */
+:is(.np-tl-open, .np-tl-cell) { isolation: isolate; }
+:is(.np-tl-open, .np-tl-cell)::before { --in: 2px; content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: linear-gradient(var(--day-over), var(--day-over)) calc((var(--now, -999) + 0.5 - var(--a)) * var(--ppd) * 1px - 0.75px - var(--in)) 0 / 1.5px 100% no-repeat; pointer-events: none; }
+.np-tl-cell::before { --in: 1px; }
 .np-tl-none { position: sticky; left: 0; display: grid; width: fit-content; max-width: 720px; gap: var(--np-space-24); justify-items: start; padding: var(--np-space-24); }
 .np-tl-none p { font: 400 var(--np-type-16)/24px var(--np-face); }
 
