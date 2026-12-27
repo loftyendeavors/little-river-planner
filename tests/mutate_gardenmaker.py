@@ -31,7 +31,7 @@ NODE = [
  ("the plan is written while the draft waits", DRAFT, "const next = { ...draft.want, gardens: draft.want.gardens.slice(), beds: draft.want.beds.slice() };", "const next = { ...draft.want, gardens: draft.want.gardens, beds: draft.want.beds };"),
  # beds taken out
  ("a sown crop doesn't hold its bed", DRAFT, "return { how: until ? 'held' : live.length ? 'ask'", "return { how: live.length ? 'ask'"),
- ("only a sowing or a planting that was ticked says a crop is sown", "js/engine.js", "return DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);", "return ['sow', 'field'].some(k => doneOf(p, k)) || picked.has(p.id);"),
+ ("only a sowing or a planting that was ticked says a crop is sown", "js/engine.js", "DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);", "['sow', 'field'].some(k => doneOf(p, k)) || picked.has(p.id);"),
  ("a pick doesn't say that a crop was sown", "js/engine.js", " || picked.has(p.id);", ";"),
  ("a stand from before the plan doesn't hold its bed", "js/engine.js", "return p.established === true || DONE_KINDS.some(", "return DONE_KINDS.some("),
  ("a bed is let go on the day of its last pick", DRAFT, "through !== Infinity && through < day", "through !== Infinity && through <= day"),

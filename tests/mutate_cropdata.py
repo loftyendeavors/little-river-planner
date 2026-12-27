@@ -40,7 +40,7 @@ SAVE = [
  ("a change that arrives while a figure waits takes the figure away", CV, "if (!wait.saving) follow(); schedule();", "if (!wait.saving) letGo(); schedule();"),
  ("a figure that waits hides that the plan has another now", CV, "if (news.length) say(", "if (false) say("),
  ("another crop drops what waits without asking", CV, "    if (!wait.asking) askLeave(go, stay);\n    return false;", "    letGo(); go();\n    return true;"),
- ("another page is opened with figures waiting and nothing asked", "js/app.js", "if (leaving && view !== state.view", "if (false && view !== state.view"),
+ ("another page is opened with figures waiting and nothing asked", "js/app.js", "    if (held(again, view)) return;\n", ""),
  ("Cancel saves", CV, "key('Cancel', letGo,", "key('Cancel', () => saveAll(),"),
  ("confirming the others marks no year", AA, "'looked', planYear()), n = cropIds.length", "'looked', true), n = cropIds.length"),
 ]

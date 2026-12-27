@@ -37,7 +37,7 @@ NODE = [
  ("work before the failed day is dropped as if it came after", MG, "if (side.get(kind) === 'm' && j.jm && String(j.jm.date) > markOn(ft))", "if (side.get(kind) === 'm' && j.jm)"),
  ("a planting marked failed can be swapped to another variety", "js/swap.js", "if ((eng.failedOn && eng.failedOn(p)) || (p.workflow", "if ((false) || (p.workflow"),
  ("a live-tray batch marked failed is made again with its plan, and loses its mark", "js/trays.js", "|| p.outcome || p.failed", "|| p.outcome"),
- ("a sowing recorded on the day its planting failed takes no tray", "js/nursery.js", "      if (r && r.sow && r.cells && lost <= r.sow && r.b.active !== false && r.g.active !== false) items.push({ p, r, kind: 'prop', from: r.sow, to: r.sow });\n", ""),
+ ("a sowing recorded on the day its planting failed takes no tray", "js/nursery.js", "      if (r && r.sow && r.cells && lost <= r.sow && !eng.offGround(p, r)) items.push({ p, r, kind: 'prop', from: r.sow, to: r.sow });\n", ""),
  ("a pot-up recorded on the day its planting failed takes no pots", "js/nursery.js", " || (it.p.done && it.p.done.potup)));", "));"),
  ("a crate filled on the day its planting failed is not counted", "js/nursery.js", "      if (lost && lost <= r.field && !(p.done && p.done.field)) continue;", "      if (lost && lost <= r.field) continue;"),
  ("a crate planting failed before its crate still fills one", "js/nursery.js", "      if (lost && lost <= r.field && !(p.done && p.done.field)) continue;   // one recorded in its crate that day filled it\n", ""),
