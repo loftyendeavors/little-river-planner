@@ -1631,17 +1631,18 @@
     const voids = book?.voids || {};
     return list.filter(c => c && c.id && !voids[c.id]);
   }
-  function fertilityCheck(id, fields, plan) {
+  /** was: the check as it is kept, which keeps its planting once that is out of the plan. */
+  function fertilityCheck(id, fields, plan, was = null) {
     const rowId = name(id || fields?.id, 'a fertility check id');
     const plantingId = String(fields?.plantingId || '').trim();
     const cropIdInput = String(fields?.cropId || '').trim();
     const bedIdInput = String(fields?.bedId || '').trim();
     const gardenIdInput = String(fields?.gardenId || '').trim();
     const planting = plantingId && Array.isArray(plan?.plantings) ? plan.plantings.find(p => p && p.id === plantingId) : null;
-    if (plantingId && Array.isArray(plan?.plantings) && !planting) {
+    if (plantingId && plantingId !== was?.plantingId && Array.isArray(plan?.plantings) && !planting) {
       throw Error('Choose an existing planting for this check.');
     }
-    const cropId = cropIdInput || String(planting?.cropId || '').trim();
+    const cropId = cropIdInput || String(planting?.cropId || (plantingId && !planting && was?.plantingId === plantingId ? was.cropId : '') || '').trim();
     const bedId = bedIdInput || String(planting?.bedId || '').trim();
     const bed = bedId && Array.isArray(plan?.beds) ? plan.beds.find(b => b && b.id === bedId) : null;
     const gardenId = gardenIdInput || String(bed?.gardenId || '').trim();
@@ -1697,7 +1698,7 @@
   function saveFertilityCheck(book, fields, plan) {
     const list = Array.isArray(book?.fertilityChecks) ? book.fertilityChecks : [];
     const was = list.find(x => x && x.id === fields?.id);
-    const row = { ...fertilityCheck(fields?.id, fields, plan), ...(was ? carriedRunOff(was, fields) : {}) };   // carried as it was kept, never judged again: the sheet may not show it
+    const row = { ...fertilityCheck(fields?.id, fields, plan, was), ...(was ? carriedRunOff(was, fields) : {}) };   // carried as it was kept, never judged again: the sheet may not show it
     const exists = list.some(x => x && x.id === row.id);
     const nextList = exists ? list.map(x => (x && x.id === row.id ? row : x)) : [...list, row];
     return { ...(book || {}), fertilityChecks: nextList };

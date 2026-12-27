@@ -42,6 +42,7 @@
     water: 'water',
   });
   const RENEWAL_MONTHS = 12;
+  const OWN_METHOD = 'My meter';
   const READING_WORDS = Object.freeze({
     low: 'Low',
     'in-range': 'In range',
@@ -410,14 +411,16 @@
     const lines = raw.split(/\r?\n/).filter(line => line.trim() !== '');
     return lines.map(line => {
       const cols = line.split('\t').map(cell => cell.trim());
-      if (cols.length < 2 || cols.length > 4) {
-        throw Error('Each pasted row needs two to four tab-separated columns: what was tested, value, unit (optional), method (optional).');
+      if (cols.length < 2 || cols.length > 6 || cols.length === 5) {
+        throw Error('Each row needs what was tested and its number, then, if the report has them, unit, method, and the low and high of its range.');
       }
-      return reading({ analyte: cols[0], value: cols[1], unit: cols[2] || '', method: cols[3] || '' });
+      const range = cols[4] || cols[5] ? [cols[4], cols[5]] : null;
+      return reading({ analyte: cols[0], value: cols[1], unit: cols[2] || '', method: cols[3] || '', range });
     });
   }
 
-  function labTest(id, fields, plan) {
+  /** held: the beds the test already names, which it keeps once they are off the Map. */
+  function labTest(id, fields, plan, held = []) {
     const rowId = reqText(id != null ? id : fields?.id, 'a lab test identity');
     const kind = kindKey(fields?.kind);
     if (!kind || !KINDS[kind]) {
@@ -444,7 +447,7 @@
     if (bedIds.length && Array.isArray(plan?.beds)) {
       for (const bid of bedIds) {
         const bed = plan.beds.find(b => b && b.id === bid);
-        if (!bed || bed.gardenId !== gardenId) {
+        if (bed ? bed.gardenId !== gardenId : !held.includes(bid)) {
           throw Error('Choose beds belonging to that house or area.');
         }
       }
@@ -579,7 +582,7 @@
     const mergedReplaces = cleanReplaces([...prevReplaces, ...fieldReplaces, ...movedReplaces]);
     const baseFields = remembered ? { ...fields, gardenId: remembered.gardenId, bedIds: keepBeds } : (fields || {});
     const resolved = mergedReplaces.length ? { ...baseFields, replaces: mergedReplaces } : baseFields;
-    const row = labTest(id, resolved, plan);
+    const row = labTest(id, resolved, plan, cleanId ? one(book, cleanId)?.bedIds : []);
     const exists = Boolean(prevSaved);
     const nextList = exists ? list.map(x => (x.id === row.id ? row : x)) : [...list, row];
     const nextBook = { ...(book || {}), labTests: nextList };
@@ -1312,8 +1315,13 @@
     return out;
   }
 
+  /** Read with the grower's own meter and not by a lab. It is no stand-in for a lab's: it tells one number, by another method. */
+  function byHand(test) {
+    return isObj(test) && Array.isArray(test.readings) && test.readings.length > 0 && test.readings.every(r => normText(r.method) === normText(OWN_METHOD));
+  }
+
   function isSoil(test) {
-    return isObj(test) && isSoilFamily(kindKey(test.kind));
+    return isObj(test) && isSoilFamily(kindKey(test.kind)) && !byHand(test);
   }
 
   /**
@@ -1369,11 +1377,13 @@
   const api = {
     KINDS,
     RENEWAL_MONTHS,
+    OWN_METHOD,
     READING_WORDS,
     kindKey,
     wordKey,
     readingWord,
     isSoil,
+    byHand,
     validDate,
     addMonths,
     numeric,

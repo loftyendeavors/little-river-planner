@@ -19,13 +19,13 @@
   };
   const typed = () => live.forEach(([el, make]) => el.replaceChildren(...[make()].flat(Infinity).filter(Boolean)));
 
-  function open(id, { show = 'got', entry = '', zoneId, station, meter, shelf, leave }) {
-    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, leave, from: show, to: station ? 'zone' : 'write' });
+  function open(id, { show = 'got', entry = '', zoneId, station, meter, shelf, tests, leave }) {
+    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, tests: show === 'tests' ? root.LRFTestsView.fresh(tests) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
   function shut() {
     at.show = '';
-    at.card = at.goals = at.zone = at.meter = at.shelf = null;
+    at.card = at.goals = at.zone = at.meter = at.shelf = at.tests = null;
     live = [];
   }
   function leave() {
@@ -94,7 +94,7 @@
     document.getElementById('waterView').scrollTop = 0;
   }
   const setUp = v => beside(v, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) }), toMeters = v => beside(v, { show: 'meters', meter: root.LRFSoilMeterView.fresh(v.id) }),
-    toShelf = v => beside(v, { show: 'shelf', shelf: root.LRFFertShelfView.fresh({ mode: 'spread', garden: v.id }) });
+    toShelf = v => beside(v, { show: 'shelf', shelf: root.LRFFertShelfView.fresh({ mode: 'spread', garden: v.id }) }), toTests = (v, tests) => beside(v, { show: 'tests', tests: root.LRFTestsView.fresh(tests) });
 
   // ── what it got ──
   /** A round step for the chart's scale: no more than `most` lines up to `top`. */
@@ -174,7 +174,7 @@
       h('div.np-w-which', r.status !== 'Skipped' && r.meter == null && clocks ? key('Add the meter’s gallons', () => v.ctx.meter(group), { hook: 'gw-meter', look: 'white', shut: v.shut }) : null, otherReports(v, x), takeBack(v, x))];
   }
   function moreOf(v, x) {
-    if (x.kind === 'test') return h('div.np-w-which', key('Open this test', () => v.ctx.test(x.test, v.id), { hook: 'gw-test', look: 'white' }));
+    if (x.kind === 'test') return h('div.np-w-which', key('Open this test', () => toTests(v, { test: x.test.id }), { hook: 'gw-test', look: 'white' }));
     if (x.group.overlap) {
       const others = W.groups(v.book, 'run').filter(g => x.group.overlap.includes(g.id) && g.id !== x.group.id);
       return [h('p', `${others.map(g => `${gardenOf(g.chosen.gardenId)?.name || 'A former garden'}, ${lower(g.chosen.label)}`).join('; ')} started then too. One station runs once at a time, so neither counts until one is taken back.`), h('div.np-w-which', takeBack(v, x))];
@@ -253,7 +253,7 @@
       Object.assign(at, { show: 'write', card: fresh(v.id) });
       v.ctx.redraw();
     }, { hook: 'gw-write', look: 'go', big: true, shut: v.shut });
-    const spread = key('Spread fertilizer', () => toShelf(v), { hook: 'gw-spread', look: 'pale', big: true, shut: v.shut }), test = key('Add a test', () => v.ctx.test(null, v.id), { hook: 'gw-add-test', look: 'pale', big: true, shut: v.shut });
+    const spread = key('Spread fertilizer', () => toShelf(v), { hook: 'gw-spread', look: 'pale', big: true, shut: v.shut }), test = key('Add a test', () => toTests(v, { add: 'lab' }), { hook: 'gw-add-test', look: 'pale', big: true, shut: v.shut });
     if (!v.phone) return [h('div.np-w-two', gotCard(v, entryRows(v)), at.show === 'goals' ? goalsCard(v) : h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v), goalPart(v), h('footer', write, spread, test)))];
     if (at.show === 'goals') return [goalsCard(v)];
     return [gotCard(v), h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v)), h('section.np-card.np-w-side', { 'aria-label': 'Feed' }, goalPart(v)), v.entries.length ? h('section.np-card', { 'aria-label': 'Entries' }, entryRows(v)) : null,
@@ -560,10 +560,11 @@
 
   // ── the page ──
   function look(ctx) {
-    const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id ? nameOf(at.id) : 'Water',
+    const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id && gardenOf(at.id) ? nameOf(at.id) : 'Water',
       ahead: App.planYear() > Number(day.slice(0, 4)) ? App.planYear() : 0 };
     if (at.show === 'pick') return base;
     if (at.show === 'shelf') return { ...base, shelf: at.shelf, name: 'Fertilizer' };
+    if (at.show === 'tests') return { ...base, tests: at.tests, name: !at.id ? 'The whole farm' : gardenOf(at.id) ? nameOf(at.id) : 'A former garden', fed: ctx.gardens().some(g => g.id === at.id) ? ctx.fed(at.id) : null };
     if (at.show === 'zone') return { ...base, zone: at.zone };
     if (at.show === 'meters') return { ...base, meter: at.meter };
     base.fed = ctx.fed(at.id);
@@ -572,29 +573,32 @@
     const year = Math.min(App.planYear(), Number(day.slice(0, 4))), season = G.season(eng(), book, at.id, day, year), week = G.thisWeek(eng(), book, at.id, day, ctx.weather());
     return { ...base, season, week, before: G.weeksBefore(eng(), book, at.id, season.weeks.slice(0, -1), ctx.kept), entries: G.entries(eng(), book, at.id, ctx.tests(at.id)) };
   }
-  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone', shelf: 'On the shelf' };
-  /** What js/zoneview.js, js/soilmeterview.js and js/fertshelfview.js draw with. to(id, zone): the page moves on to another zone, in this garden or another. */
-  const tools = { key, choice, dial, rings, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }) };
+  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone', shelf: 'On the shelf', tests: 'Tests' };
+  /** What the pages opened from here draw with. to(id, zone): the page moves on to another zone, in this garden or another. go(id): to another garden. */
+  const tools = { key, choice, dial, rings, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }), go: id => (at.id = id), nameOf: id => (gardenOf(id) ? nameOf(id) : 'a former garden'), shelf: toShelf, goals: v => beside(v, { show: 'goals', goals: null }) };
   /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm or switched off. */
   function render(host, ctx) {
-    if (!(at.show === 'pick' || (at.show === 'shelf' && !at.id)) && !ctx.gardens().some(g => g.id === at.id)) {
+    if (!(['pick', 'tests'].includes(at.show) || (at.show === 'shelf' && !at.id)) && !ctx.gardens().some(g => g.id === at.id)) {
       shut();
       return false;
     }
     live = [];
-    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && ['write', 'zone', 'meters', 'shelf'].includes(at.show);
+    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && ['write', 'zone', 'meters', 'shelf', 'tests'].includes(at.show);
     const back = at.show === 'meters' && (at.meter.mode !== 'look' || at.meter.face) ? () => {
       root.LRFSoilMeterView.back(at.meter);
       ctx.redraw();
     } : at.show === 'shelf' && at.shelf.face ? () => {
       root.LRFFertShelfView.back(at.shelf);
       ctx.redraw();
+    } : at.show === 'tests' && at.tests.face ? () => {
+      root.LRFTestsView.back(at.tests);
+      ctx.redraw();
     } : inside || (at.show === 'goals' && v.phone) ? () => {
-      Object.assign(at, { show: 'got', card: null, goals: null, zone: null, meter: null, shelf: null });
+      Object.assign(at, { show: 'got', card: null, goals: null, zone: null, meter: null, shelf: null, tests: null });
       ctx.redraw();
     } : leave;
     v.done = back;
-    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), meters: x => root.LRFSoilMeterView.page(x, tools), shelf: x => root.LRFFertShelfView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : at.show === 'meters' ? root.LRFSoilMeterView.heading(at.meter) : WORDS[at.show === 'pick' ? at.to : at.show];
+    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), meters: x => root.LRFSoilMeterView.page(x, tools), shelf: x => root.LRFFertShelfView.page(x, tools), tests: x => root.LRFTestsView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : at.show === 'meters' ? root.LRFSoilMeterView.heading(at.meter) : WORDS[at.show === 'pick' ? at.to : at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

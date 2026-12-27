@@ -77,6 +77,7 @@ advice
 dosatrons
 soilmeter
 fertshelf
+gardentests
 labtests
 walk
 farmweek
@@ -191,6 +192,7 @@ script() {
     dosatrons) SCRIPT=$T/mutate_dosatrons.py; ARGS="$APP $F $T $PLAN" ;;   # #416: the Dosatron record: what it holds and feeds, its marks, shape, notes and join (node), and its two screens (page)
     soilmeter) SCRIPT=$T/mutate_soilmeter.py; ARGS="$APP $F $T $PLAN" ;;   # the soil meters: when a bed is watered next and what stays of a history (node), and the page of a garden's meters (page)
     fertshelf) SCRIPT=$T/mutate_fertshelf.py; ARGS="$APP $F $T $PLAN" ;;   # the fertilizer shelf: bags, fills, what to buy and what is written down (node), and the page (page)
+    gardentests) SCRIPT=$T/mutate_gardentests.py; ARGS="$APP $F $T $PLAN" ;;   # a garden's tests: the lab's range and the pounds to feed (node), and the page (page)
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
