@@ -225,7 +225,7 @@
     if (switchTo) [...switchTo.children].forEach((b, i) => { b.dataset.key = `unit|${kit.units[i].unit}`; });
     return h('form.np-sd-entry', { novalidate: true, autocomplete: 'off', 'aria-label': `Enter a packet of ${kit.name}`, dataset: { hook: 'seed-lot-form', ...(seed ? {} : { plain: '1' }) }, onsubmit: ev => { ev.preventDefault(); save(); } }, switchTo,
       seed ? h('div', h('p', u.unit === 'g' ? 'Weight of a full packet' : 'Seeds in a full packet'), sized, e.size === 'other' ? field(u.unit === 'g' ? 'Grams in it' : 'Seeds in it', box('scLotSize', 'other', { dataset: { key: 'other-size' } })) : null, h('p', 'What is left in it'), pics) : null,
-      h('div', field(seed ? 'Or type what there is' : u.label, h('span.np-sd-in-unit', box('scLotAmount', 'amount', { dataset: { hook: 'seed-lot-amount', key: 'amount' } }), h('small', u.unit === 'g' ? 'g' : seed ? 'seeds' : '')), true), h('p', 'Year'), years, e.year === 'older' ? field('The year on it', box('scLotYear', 'older', { inputmode: 'numeric', dataset: { hook: 'seed-lot-year', key: 'older-year' } })) : null,
+      h('div', field(seed ? 'Or type what there is' : u.label, h('span.np-sd-in-unit', box('scLotAmount', 'amount', { placeholder: seed && size && e.level ? num(SL.packetsHold({ size, unit: u.unit }, e.level), 1) : '', dataset: { hook: 'seed-lot-amount', key: 'amount' } }), h('small', u.unit === 'g' ? 'g' : seed ? 'seeds' : '')), true), h('p', 'Year'), years, e.year === 'older' ? field('The year on it', box('scLotYear', 'older', { inputmode: 'numeric', dataset: { hook: 'seed-lot-year', key: 'older-year' } })) : null,
         Object.assign(key('Save the packet', null, { look: e.ready && !kit.auto ? 'go' : undefined }, { hook: 'seed-lot-add', key: 'save-packet' }), { type: 'submit' }), say));
   }
   function packets() {
@@ -267,7 +267,8 @@
     }
     return list;
   }
-  const placeName = b => commas(App.bedLabel(b));
+  // a numbered bed reads as it is said: "South Field 15", and "House A, bed 1" under cover
+  const placeName = b => commas(App.bedLabel(b)).replace(/, (?=\d)/, (App.state.engine.gardenOf(b) || {}).type === 'field' ? ' ' : ', bed ');
   function placesOf(d) {
     const eng = App.state.engine, beds = new Map();
     for (const it of [...d.items, ...d.recorded]) if (it.r && it.r.b && App.shows(eng).bed(it.r.b)) beds.set(it.r.b.id, it.r.b);

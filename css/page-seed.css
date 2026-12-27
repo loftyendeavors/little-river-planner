@@ -204,6 +204,7 @@
 .np-sd-entry .np-sd-say:empty { display: none; }
 .np-sd-in-unit { position: relative; display: block; }
 .np-sd-in-unit small { position: absolute; right: var(--np-space-16); top: 16px; }
+.np-sd-in-unit input::placeholder { color: var(--np-mut); opacity: 1; }
 .np-sd-entry .np-key { margin-top: var(--np-space-4); }
 @container np-sd-card (max-width: 959px) { .np-sd-entry { grid-template-columns: minmax(0, 1fr); } }
 
