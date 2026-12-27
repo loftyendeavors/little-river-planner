@@ -15,8 +15,10 @@
  *   the plan as it stands; keep the plan that was here; save the joined plan in this browser, and stop if that fails; only then
  *   note being in step with the cloud's plan; then send.
  *
- *   a newer plan in the cloud is opened by itself only at start-up, and only when nothing has been changed here since
- *   the last sync (the plan here is kept as a snapshot first). While the page is in use it is offered, never swapped in.
+ *   a newer plan in the cloud is opened by itself, at whichever look finds it, when nothing has been changed here since the
+ *   last sync: a page left open is as good as one just opened. It waits for the page to be idle, the plan here is kept as a
+ *   snapshot first, and it takes the place of that very plan only: a change made while the cloud's plan was on its way stops
+ *   it, and the next look finds two changed plans. A plan that could not be opened is offered, and not tried again by itself.
  *
  * What this browser remembers (localStorage "lrf-next:sync"): the service's address, a sign-in token (not the
  * passphrase, which is typed once and not kept), the stamp of the cloud plan it is in step with, and a fingerprint of
@@ -48,12 +50,14 @@
  *   key()           a fingerprint of the plan's content
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
  *   extrasKey()     -> a fingerprint of the photos        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
- *   open(text, { image, thumbs, sentThumbs, why, from })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step)          photos({ image, thumbs })
+ *   open(text, { image, thumbs, sentThumbs, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step)          photos({ image, thumbs })
+ *                   `may`: given when nobody asked for it. Asked in the same turn the plan is swapped: false, and nothing is
+ *                   replaced. Nothing is asked of the grower either: what would need an answer is not opened.
  *   loads()         how many whole plans have been loaded over the open one       device()   say(message)
  *   stored()        -> { n, ok }: the count beside the stored plan, and whether the plan open here is in the browser's storage;
  *                   null where that is not known. A host without it is one where it is not known.
  *   readOnly()      true in a window that only shows the plan: nothing is written to what this browser remembers
- *   idle()          may another device's changes be taken in now? (nothing dragged, no window open, no change this last moment)
+ *   idle()          may another device's plan or changes be taken in now? (nothing dragged or half typed, no window open, no change this last moment)
  *   join(startText, theirsText, { from })  -> { ok: true, same, key, taken, report }: the joined plan is open and saved here.
  *                   `same`: it is the cloud's plan (nothing of this device's to send); `key`: its fingerprint as it was adopted.
  *                   { ok: false, why } when the plans could not be joined (the page then asks), with `stop: true` when the
@@ -111,7 +115,7 @@
     const listeners = [];
     let cfg = {};
     try { cfg = JSON.parse(store.get() || '{}') || {}; } catch (_) { cfg = {}; }
-    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '' };
+    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', refused: null, kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '' };
     // the plan as the cloud held it when this browser was last in step (js/kept.js); null where the browser keeps no database
     const kept = env.kept !== undefined ? env.kept : root.LRFKept && root.indexedDB ? root.LRFKept.create('') : null;
     let timer = null, again = null, running = null;
@@ -448,8 +452,8 @@
       keep({ ...got.etags, extrasKey });
       return true;
     }
-    /** Open the cloud's plan here. The plan open here is kept as a snapshot first (the app sees to that). */
-    async function pull(why) {
+    /** Open the cloud's plan here. The plan open here is kept as a snapshot first (the app sees to that). `may`: see `open`, above. */
+    async function pull(why, may) {
       set('receiving');
       const res = await call('GET', '/plan', { raw: true }), meta = readMeta(res), etag = res.headers.get('x-lrf-etag');
       const text = await unpack(new Uint8Array(await res.arrayBuffer()), meta.enc);
@@ -471,7 +475,7 @@
           st.photoNote = error.message;
         }
       }
-      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), why: why || 'Before opening the plan from the cloud', from: 'the cloud' });
+      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}) });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
@@ -486,6 +490,25 @@
       return true;
     }
 
+    /** Another device's plan or changes wait for the page to be idle. */
+    function wait() { set('joining'); schedule('join', timing.idle); return true; }
+    const busy = () => typeof host.idle === 'function' && !host.idle();
+    /**
+     * Open a newer plan with nobody asking for it. True when it is open, or waits for the page to be idle; false when it could
+     * not be opened: the page then offers it. `asked`: the grower has just signed in here, in a window that is still open.
+     */
+    async function openNewer(asked) {
+      const etag = st.cloud.etag;
+      if (st.refused === etag && !asked) return false;
+      if (!asked && busy()) return wait();
+      let stopped = false;
+      const may = () => { stopped = host.mode() !== 'plan' || host.key() !== cfg.key || (!asked && busy()); return !stopped; };
+      if (await pull('', may)) { host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); return true; }
+      if (stopped) return wait();   // changed or in use meanwhile: the next look says what is there
+      st.refused = etag;
+      return false;
+    }
+
     /**
      * Join the cloud's plan with the plan here, and take the result in. True when that is what happened (or is waiting for
      * the page to be idle); false when it cannot be done, and the page then does what it did before there was a join.
@@ -497,7 +520,7 @@
       // A plan that carries no planner's number may have been sent by a page that knows nothing of lines, and may be a whole plan loaded there.
       if (cloudKnows() < KNOWS) return no('The cloud’s plan was sent by an older planner, which does not say whether it is a whole plan loaded there. Reload the planner on the other device.');
       if (lineOf(st.cloud && st.cloud.meta) !== (cfg.line || null)) return no('A whole plan was put in the cloud on another device (a backup or a snapshot loaded, or one plan kept over another). Whole plans are not joined.');
-      if (typeof host.idle === 'function' && !host.idle()) { set('joining'); schedule('join', timing.idle); return true; }
+      if (busy()) return wait();
       const start = await keptPlan();
       if (!start) return no(st.keptNote || 'This browser has no copy of the plan the two devices started from, so there is nothing to join from.');
       set('joining');
@@ -507,7 +530,7 @@
       if (host.loads() !== st.loads) return no('A whole plan was loaded here while the cloud’s was being fetched. Whole plans are not joined.');   // asked again after the waits
       const got = await host.join(start.text, text, { from: meta.label || '', savedAt: meta.savedAt || null });
       if (!got || !got.ok) {
-        if (got && got.later) { set('joining'); schedule('join', timing.idle); return true; }   // the page was no longer idle when the joined plan was ready: at the next pause
+        if (got && got.later) return wait();   // the page was no longer idle when the joined plan was ready: at the next pause
         if (got && got.stop) { st.joinNote = got.why || ''; set('error', got.why || 'The joined plan could not be saved in this browser.'); return true; }   // nothing was noted and nothing is sent
         return no((got && got.why) || 'The two plans could not be joined.');
       }
@@ -559,7 +582,7 @@
     function run(reason) {
       if (!configured()) return Promise.resolve(info());
       if (running) { again = again || reason; return running.then(info); }
-      if (reason === 'join' && st.status === 'joining' && cfg.join && typeof host.idle === 'function' && !host.idle()) { schedule('join', timing.idle); return Promise.resolve(info()); }   // still busy: wait, without asking the cloud again
+      if (reason === 'join' && st.status === 'joining' && busy()) { schedule('join', timing.idle); return Promise.resolve(info()); }   // still busy: wait, without asking the cloud again
       cancel(timer); timer = null;
       return solo(async () => {
           const mode = host.mode();
@@ -588,10 +611,7 @@
           else if (act === 'in-step' && mode === 'plan' && cfg.join && (cfg.v || 0) >= 3 && cloudKnows() < KNOWS) await push(cfg.base);   // a device that joins says the planner's number at once: from then on a page that knows nothing of lines is refused, and this device can tell a whole plan from a change
           else if (act === 'in-step') { st.first = false; await photosUp(st.files).catch(error => { st.photoNote = error.message; }); await ensureKept().catch(error => { st.keptNote = (error && error.message) || ''; }); set('in-step'); }
           else if ((act === 'newer' || act === 'conflict') && mode === 'plan' && cfg.join && await takeIn()) { /* joined and taken in, or waiting for the page to be idle */ }
-          else if (act === 'newer') {
-            if (reason === 'start' || reason === 'connect') { if (await pull()) host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); else set('newer'); }
-            else set('newer');
-          }
+          else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
       }).then(info);
     }

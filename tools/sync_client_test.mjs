@@ -39,7 +39,7 @@ function browser(w, name, plan, Impl = Sync) {
     extrasKey: async () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
     extras: async () => { b.extrasCalls++; return { map: b.map, thumbs: b.thumbs }; },
     photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs != null) b.thumbs = thumbs; },
-    open: async (text, o) => { b.opened.push(o); if (!b.openOk) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
+    open: async (text, o) => { b.opened.push(o); if (b.during) await b.during(); if (!b.openOk || (o.may && !o.may())) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
     loads: () => b.loads, device: () => 'd-' + name, say: m => b.said.push(m)
   };
   const env = { supported: true, fetch: (...args) => w.fetch(...args), storage: { get: () => b.saved, set: v => { b.saved = v; } }, setTimeout: (fn, ms) => { const t = { fn, ms }; b.timers.push(t); return t; }, clearTimeout: t => { b.timers = b.timers.filter(x => x !== t); } };
@@ -131,9 +131,7 @@ check('in step: a look at the cloud sends nothing', info.status === 'in-step' &&
 info = await a.change('a-new-1');
 check('a change is sent a few seconds after it is made', info.status === 'in-step' && same(JSON.parse(await w.text('plan')), a.plan) && a.plan.plantings.length === 6);
 info = await b.sync.run('poll');
-check('the other device is offered the newer plan, and keeps its own until asked', info.status === 'newer' && info.offer && b.plan.plantings.length === 5 && info.cloud.meta.label === 'Work laptop', info);
-b.sync.snooze(); check('"not now" puts the offer away', b.sync.info().status === 'newer' && !b.sync.info().offer);
-check('opening it brings the plan over', (await b.sync.openCloud()) === true && same(b.plan, a.plan) && b.sync.info().status === 'in-step' && /Before opening/.test(b.opened[b.opened.length - 1].why));
+check('a page left open, with nothing changed on it, opens the newer plan by itself at its next look, and says so', info.status === 'in-step' && !info.offer && same(b.plan, a.plan) && /Before opening/.test(b.opened[b.opened.length - 1].why) && /newer plan was opened/.test(b.said[b.said.length - 1]) && /Work laptop/.test(b.said[b.said.length - 1]), [info.status, b.said]);
 await a.change('a-new-2');
 const b2 = browser(w, 'second'); b2.saved = b.saved; b2.plan = b.plan; b2.make();
 info = await b2.sync.start();
@@ -153,20 +151,67 @@ const mineB = JSON.stringify(b.plan);
 check('"keep this plan" writes it over the cloud\'s', (await b.sync.keepMine()) === true && (await w.text('plan')) === mineB && b.sync.info().status === 'in-step');
 const autos = [...w.store.keys()].filter(k => k.startsWith('snap/auto-'));
 check('and the cloud keeps the plan it replaced', autos.length === 1 && (await w.text(autos[0])) === cloudBefore);
-info = await a.sync.run('focus');
-check('the first computer, unchanged since, is offered that plan', info.status === 'newer' && a.plan.plantings.length === 8);
 info = await a.change('a-new-4');
-check('if it is changed before answering, that is a conflict, decided here without a send', info.status === 'conflict' && (await w.text('plan')) === mineB);
+check('the first computer, changed since, is asked too', info.status === 'conflict' && (await w.text('plan')) === mineB);
 check('"open the cloud\'s plan" replaces the plan here', (await a.sync.openCloud()) === true && JSON.stringify(a.plan) === mineB && a.sync.info().status === 'in-step');
-a.openOk = false; await b.change('b-new-3'); await a.sync.run('poll');
-check('a plan that was not opened after all (he said no) leaves the offer standing', (await a.sync.openCloud()) === false && a.sync.info().status === 'newer' && JSON.stringify(a.plan) === mineB);
+a.openOk = false; await b.change('b-new-3'); info = await a.sync.run('focus');
+check('a newer plan the page could not open is offered, and the plan here stays', info.status === 'newer' && info.offer && JSON.stringify(a.plan) === mineB, info.status);
+{ const tried = a.opened.length, said = a.said.length; await a.sync.run('poll'); await a.sync.run('focus');
+  check('and it is not tried again by itself at every look', a.opened.length === tried && a.said.length === said && a.sync.info().offer); }
+a.sync.snooze(); check('"not now" puts the offer away', a.sync.info().status === 'newer' && !a.sync.info().offer);
+check('a press that does not open it either leaves everything as it was', (await a.sync.openCloud()) === false && a.sync.info().status === 'newer' && JSON.stringify(a.plan) === mineB);
 // a cloud plan the page refuses to open (host.open returns false: the grower said no, or the plan guard held it, #275) is never answered
 // by a send: not at once, not on the next look, not when the page starts again; the offer stays, and so does the plan here. The
 // guard itself is not here: that the page's open refuses a held cloud plan is maint_check.py section 5, the cloud lines
 { const cloudNow = await w.text('plan'), sends = () => w.calls.filter(c => /^(PUT|POST|DELETE) /.test(c)).length, sent = sends();
   await a.sync.run('poll'); await a.sync.run('start'); await a.tick();
   check('a cloud plan the page refused to open is never written over: nothing sent, at once or on later looks, and the offer stands', sends() === sent && (await w.text('plan')) === cloudNow && a.sync.info().status === 'newer' && JSON.stringify(a.plan) === mineB, { sent: sends() - sent, status: a.sync.info().status }); }
-a.openOk = true; await a.sync.openCloud();
+a.openOk = true;
+check('a press opens it once it can be opened', (await a.sync.openCloud()) === true && a.sync.info().status === 'in-step' && same(a.plan, b.plan));
+
+// ── a newer plan opens by itself, and never over a change that is only here ──
+{
+  const w2 = world(), out = browser(w2, 'out', planOf(4, 'p')), held = () => JSON.stringify(inn.plan), ids = plan => plan.plantings.map(p => p.id);
+  let inn = browser(w2, 'in');
+  await out.sync.connect(URL_, KEY, 'Laptop'); await inn.sync.connect(URL_, KEY, 'Phone');
+  const edit = (b, id) => { b.plan = { ...b.plan, plantings: [...b.plan.plantings, { id }] }; b.sync.touch(); };
+  const idleTimers = async () => { const due = inn.timers.filter(t => t.ms === Sync.timing.idle); inn.timers = inn.timers.filter(t => !due.includes(t)); for (const t of due) t.fn(); await inn.sync.run('settle'); };
+
+  // in use: it waits, without fetching the plan or asking the cloud at every moment, and opens at the pause
+  inn.host.idle = () => !inn.inUse; inn.inUse = true;
+  await out.change('p-1'); const was = held(), asked = () => w2.calls.length, fetched = () => w2.calls.filter(c => c === 'GET /plan').length, had = fetched();
+  let i = await inn.sync.run('focus'), calls = asked();
+  check('a page in use is left alone: the newer plan is not even fetched, and waits for a pause', i.status === 'joining' && !i.offer && held() === was && fetched() === had, [i.status, fetched() - had]);
+  for (let n = 0; n < 3; n++) { const due = inn.timers.filter(t => t.ms === Sync.timing.idle); inn.timers = inn.timers.filter(t => !due.includes(t)); for (const t of due) t.fn(); }
+  check('while it stays in use the cloud is not asked again', asked() === calls && inn.timers.some(t => t.ms === Sync.timing.idle), asked() - calls);
+  inn.inUse = false; await idleTimers();
+  check('and at the pause it opens by itself', inn.sync.info().status === 'in-step' && ids(inn.plan).includes('p-1'), inn.sync.info().status);
+
+  // changed here while the cloud's plan is on its way: at start-up, at a look, and as the plan here is being kept
+  for (const [when, reason] of [['as the page starts', 'start'], ['at a look', 'poll']]) for (const [at, hook] of [['while it is fetched', 'fetch'], ['while the plan here is being kept', 'open']]) {
+    const tag = `${reason}-${hook}`; await out.change('cloud-' + tag);
+    const real = w2.fetch; let once = false; const change = () => { if (!once) { once = true; edit(inn, 'here-' + tag); } };
+    if (hook === 'fetch') w2.fetch = async (url, init = {}) => { const res = await real(url, init); if (String(url).endsWith('/plan') && (init.method || 'GET') === 'GET') change(); return res; };
+    else inn.during = async () => change();
+    await (reason === 'start' ? inn.sync.start() : inn.sync.run(reason)); w2.fetch = real; inn.during = null;
+    const mid = held(); await inn.tick(); i = inn.sync.info();
+    check(`a change made here ${at}, ${when}: it is not replaced, nothing is sent, and the page asks`, mid.includes('here-' + tag) && held() === mid && i.status === 'conflict' && !(await w2.text('plan')).includes('here-' + tag), [i.status, ids(inn.plan).slice(-3)]);
+    await inn.sync.openCloud();
+  }
+
+  // a press or a drag begun while it is fetched: at the next pause
+  await out.change('p-2');
+  { const real = w2.fetch; w2.fetch = async (url, init = {}) => { if (String(url).endsWith('/plan')) inn.inUse = true; return real(url, init); };
+    const before = held(); i = await inn.sync.run('poll'); w2.fetch = real;
+    check('a page taken into use while the plan is fetched keeps its own until the pause', i.status === 'joining' && held() === before, i.status);
+    inn.inUse = false; await idleTimers(); check('and has the newer one after it', ids(inn.plan).includes('p-2') && inn.sync.info().status === 'in-step', inn.sync.info().status); }
+
+  // started with no connection: the look that follows opens it
+  await out.change('p-3');
+  { const next = browser(w2, 'in'); next.saved = inn.saved; next.plan = inn.plan; next.make(); inn = next; }
+  w2.down = true; await inn.sync.start(); w2.down = false; await inn.sync.run('retry');
+  check('a page started with no connection opens the newer plan once there is one', ids(inn.plan).includes('p-3') && inn.sync.info().status === 'in-step', inn.sync.info().status);
+}
 
 // ── a plan in each, never synced ──
 { const w2 = world(), x = browser(w2, 'x', planOf(3, 'x')), y = browser(w2, 'y', planOf(4, 'y'));
@@ -189,7 +234,7 @@ info = await a.change('a-offline-2'); check('more changes offline: still waiting
 w.down = false; info = await a.sync.run('online');
 check('when the connection is back, the plan is sent', info.status === 'in-step' && (await w.text('plan')).includes('a-offline-2'));
 w.down = true; info = await b.sync.run('poll'); check('a look with no connection changes nothing', info.status === 'waiting' && !JSON.stringify(b.plan).includes('a-offline'));
-w.down = false; await b.sync.run('online'); await b.sync.openCloud();
+w.down = false; await b.sync.run('online');
 
 // ── the passphrase ──
 { const w3 = world(), c = browser(w3, 'c', planOf(2, 'c'));
@@ -216,7 +261,7 @@ puts = w.calls.filter(c => c.startsWith('PUT /file')).length;
 const extrasBefore = a.extrasCalls;
 await a.sync.run('poll'); await a.change('a-photo-later');
 check('and not sent again while they have not changed', w.calls.filter(c => c.startsWith('PUT /file')).length === puts && a.extrasCalls === extrasBefore, [a.extrasCalls - extrasBefore]);
-await b.sync.run('poll'); await b.sync.openCloud();
+await b.sync.run('poll');
 check('a device that opens the plan gets the photos with it', b.map && b.map.bytes[3] === 7 && b.map.mime === 'image/jpeg' && b.thumbs === a.thumbs && !!b.opened[b.opened.length - 1].image.sha256);
 a.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,AAAA', v2: 'data:image/jpeg;base64,BBBB' }); await a.sync.run('poll');
 info = await b.sync.run('poll');
@@ -642,7 +687,7 @@ const sends = world_ => world_.calls.filter(c => c === 'PUT /plan').length;
   check('each send moves the kept plan with the stamp', d.keptRec.etag === baseOf(d) && d.keptRec.text === (await cloudText()) && JSON.parse(d.keptRec.text).plantings.length === 5 && d.sync.info().kept === true);
   let n = fetched(); await d.sync.run('poll'); await d.sync.run('poll');
   check('in step with a plan kept, a look at the cloud fetches no plan', fetched() === n && d.sync.info().status === 'in-step');
-  await ph.sync.run('poll'); await ph.sync.openCloud();
+  await ph.sync.run('poll');
   const started = ph.keptRec.text, startStamp = ph.keptRec.etag;
   await d.change('k-desk'); i = await ph.change('k-phone');
   const k = await ph.sync.keptPlan(), cloudNow = await cloudText();
@@ -653,7 +698,7 @@ const sends = world_ => world_.calls.filter(c => c === 'PUT /plan').length;
   await ph.sync.keepMine();
   check('"keep this plan" keeps what was sent', ph.sync.info().status === 'in-step' && ph.keptRec.etag === baseOf(ph) && ph.keptRec.text === (await cloudText()) && ph.keptRec.text.includes('k-phone'));
   // a browser that was in step before plans were kept, or whose database was emptied
-  await d.sync.run('poll'); await d.sync.openCloud();
+  await d.sync.run('poll');
   const d2 = keeping(browser(wk, 'desk')); d2.saved = d.saved; d2.plan = d.plan; d2.make();
   n = fetched(); i = await d2.sync.start();
   check('a browser in step with no plan kept fetches the cloud\'s once, and keeps it', i.status === 'in-step' && i.kept === true && fetched() === n + 1 && !!d2.keptRec && d2.keptRec.etag === baseOf(d2) && d2.keptRec.text === (await cloudText()), [i.status, i.kept, fetched() - n]);
@@ -671,10 +716,10 @@ const sends = world_ => world_.calls.filter(c => c === 'PUT /plan').length;
   { // the cloud moves between the look and the fetch: what comes back is not the plan this browser is in step with, and is not kept as if it were
     const late = keeping(browser(wk, 'desk')); late.saved = d2.saved; late.plan = d2.plan; late.make();
     const real = wk.fetch; let moved = false;
-    wk.fetch = async (url, init = {}) => { if (!moved && String(url).endsWith('/plan') && (init.method || 'GET') === 'GET') { moved = true; await ph.sync.run('poll'); await ph.sync.openCloud(); await ph.change('k-moved-meanwhile'); } return real(url, init); };
+    wk.fetch = async (url, init = {}) => { if (!moved && String(url).endsWith('/plan') && (init.method || 'GET') === 'GET') { moved = true; await ph.sync.run('poll'); await ph.change('k-moved-meanwhile'); } return real(url, init); };
     const i5 = await late.sync.start(); wk.fetch = real;
     check('a plan fetched after the cloud has moved is not kept under the older stamp', moved && i5.kept === false && late.keptRec === null && (await late.sync.keptPlan()) === null, [moved, i5.kept, late.keptRec && late.keptRec.etag]);
-    await d2.sync.run('poll'); await d2.sync.openCloud(); }
+    await d2.sync.run('poll'); }
   // the page ended between keeping the plan and noting the stamp: what is kept is under another stamp
   d2.keptRec = { ...d2.keptRec, etag: 'a-stamp-nobody-noted' };
   check('a plan kept under another stamp than the one this browser is in step with is not the plan to compare with', (await d2.sync.keptPlan()) === null);
@@ -836,7 +881,7 @@ async function pair(tag, joinA = true, joinB = true) {
 }
 { // no device joins: what is sent is what was sent before
   const { wj, ja, jb } = await pair('j3', false, false);
-  await ja.change('laptop-1'); await jb.sync.run('poll'); await jb.sync.openCloud(); await jb.change('phone-1');
+  await ja.change('laptop-1'); await jb.sync.run('poll'); await jb.change('phone-1');
   const m = metaOf(wj);
   check('where no device is set to join, a plan carries no planner\'s number and no line, and a page of the build before can still send', m.m === undefined && m.line === undefined && m.merged === undefined, m);
 }

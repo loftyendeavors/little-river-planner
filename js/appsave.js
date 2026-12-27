@@ -223,7 +223,10 @@
       // Whatever replaces a whole plan, the plan that was open is kept as a snapshot first, so it can be gone back to.
       // When it cannot be kept, nothing is replaced until the grower has a copy: the plan is downloaded first, or the load stops.
       // (Not when what was stored could not be opened: the grower has already agreed that it is gone.)
-      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true });
+      // A plan that opens by itself (extra.may) may come many times a day: what it replaces is kept with the plans from before a
+      // taking-in, so the start-of-day ones are not pushed out. Where it can't be kept, the plan is left to be asked for.
+      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true, join: !!extra.may });
+      if (extra.may && replacing && !state.lastAuto) return false;
       if (replacing && !state.lastAuto && !wasUnreadable) {
         const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept as a snapshot, so it has not been replaced. Download it as a backup first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
         if (!go) { toast('Nothing was loaded. The plan here is as it was.'); return false; }
@@ -267,6 +270,7 @@
       const picks = extra.exact ? null : root.LRFForecast.keptPicks({ ...split.core, lrfNext: ownKeep }, core);
       if (picks) core.lrfNext.harvestEntries = picks;
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
+      if (extra.may && !extra.may()) return false;   // nothing below waits: the plan replaced is the one just asked about
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
@@ -854,8 +858,10 @@
       emit('plan'); folderSoon();
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
-    /** May another device's changes be taken in now? Not in the middle of a drag, with a window open, or within a moment of a change, a key or a press. */
-    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
+    /** Is something typed in the box in use that the plan has not been given yet? Drawing the page again would lose it. */
+    const halfTyped = () => { const el = document.activeElement; return !!el && el.matches('textarea, input:not([type]), input[type="text"], input[type="number"]') && el.value !== el.defaultValue; };
+    /** May another device's plan or changes be taken in now? Not in the middle of a drag or of typing, with a window open (but the one for syncing, which shows it), or within a moment of a change, a key or a press. */
+    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]:not(#syncDlg)') && !halfTyped() && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
     /** Pairs of plantings booked on the same ground at the same time, as the overview counts them. */
     function bookedTwice(eng) { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set.size; }
@@ -1038,7 +1044,7 @@
         key: () => contentKey(),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
-        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, entry: 'cloud' }),
+        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
@@ -1110,7 +1116,7 @@
         else if (c.status === 'error') { text = 'Cloud sync failed · click'; state2 = 'error'; ask = 'cloud'; title = c.error; }
         else if (c.status === 'sending') { text = 'Sending to the cloud…'; state2 = 'saving'; }
         else if (c.status === 'receiving') { text = 'Opening from the cloud…'; state2 = 'saving'; }
-        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. Its changes are joined with the plan here when you pause.'; }
+        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. What it saved comes in here when you pause.'; }
         else if (c.status === 'waiting' && info.state === 'saved') { text = filed ? `Saved · ${f.name} · cloud waiting` : 'Saved here · cloud waiting'; title = 'The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.'; }
         else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ? `Saved · folder + cloud ${clock(c.savedAt)}` : `Saved · cloud ${clock(c.savedAt)}`; title = `Kept in this browser${filed ? `, written to the folder “${f.name}” at ${clock(f.savedAt)}` : ''}, and sent to the cloud at ${clock(c.savedAt)}.`; }
       }
