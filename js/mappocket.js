@@ -38,11 +38,13 @@
     }
     return best;
   }
+  /** Does a garden stand in the way over another: over its beds, or over its name, which may be wider than they are? */
+  const inWay = (p, o) => p.q[0] < o.q[0] + Math.max(o.q[2], o.wide) && p.q[0] + p.q[2] > o.q[0];
   /** How many gardens stand over each one, in the longest line of them; gardens that begin on one line count the same. */
   function depths(list) {
     for (const o of list) o.over = 0;
     for (const o of list.slice().sort((a, b) => a.q[1] - b.q[1])) {
-      const above = list.filter(p => p.q[1] + p.q[3] <= o.q[1] + 1 && p.q[0] < o.q[0] + o.q[2] && p.q[0] + p.q[2] > o.q[0]);
+      const above = list.filter(p => p.q[1] + p.q[3] <= o.q[1] + 1 && inWay(p, o));
       o.over = above.length ? 1 + Math.max(...above.map(p => p.over)) : 0;
       for (const p of list) if (Math.abs(p.q[1] - o.q[1]) < 3) p.over = o.over = Math.max(p.over, o.over);
     }
@@ -50,12 +52,13 @@
   }
   /** The least ground between a garden and the one under it. */
   function closest(list) {
-    const gaps = list.flatMap(o => list.filter(p => p !== o && p.q[1] >= o.q[1] + o.q[3] - 1 && p.q[0] < o.q[0] + o.q[2] && p.q[0] + p.q[2] > o.q[0]).map(p => p.q[1] - o.q[1] - o.q[3]));
+    const gaps = list.flatMap(o => list.filter(p => p !== o && p.q[1] >= o.q[1] + o.q[3] - 1 && inWay(o, p)).map(p => p.q[1] - o.q[1] - o.q[3]));
     return gaps.length ? Math.min(...gaps) : Infinity;
   }
   function fold(lay, W, H) {
     if (!lay.gardens.length || !(W > 0) || !(H > 0)) return lay;
     const all = lay.gardens.map(g => ({ g, q: g.sheet })), { s, list } = halves(all, W, H), wide = Math.max(...list.map(half => bounds(half)[2])), scale = Math.min(W / wide, s * 1.5);
+    for (const o of all) o.wide = (Math.min(...lay.says(o.g).map(t => Draw.width(t, 13, 600))) + 4) / scale;   // the shortest its name may be
     const more = Math.max(0, NAME / scale - Math.min(...list.map(closest)));   // the rows move apart until each name has its room
     let from = 0;
     const lands = (p, q) => p.to[0] < q.to[0] + q.to[2] && p.to[0] + p.to[2] > q.to[0] && p.to[1] < q.to[1] + q.to[3] && p.to[1] + p.to[3] > q.to[1];

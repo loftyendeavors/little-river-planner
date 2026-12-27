@@ -1099,3 +1099,6 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
   .np-sheet:last-child { break-after: auto; }
   .np-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* On a phone no box has smaller letters than this: an iPhone enlarges the whole page when such a box is pressed, and leaves it so. */
+body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font-size: var(--np-type-16) !important; }

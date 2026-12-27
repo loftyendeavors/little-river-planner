@@ -1662,6 +1662,8 @@ body.phone .chip { white-space: nowrap; padding: var(--space-4) var(--space-12);
 body.phone .tr-scroll { overflow: visible; }
 body.phone .first-run { padding: var(--space-8) var(--space-12); font-size: var(--type-13); }
 body.phone .first-run-actions { flex-wrap: wrap; }
+/* An iPhone enlarges the whole page when a box with letters under 16px is pressed, and leaves it so: the sides and the keys at the foot are then off the screen. The new look's boxes have 16 (css/parts.css). */
+body.phone :is(input, select, textarea, [contenteditable]) { font-size: var(--type-18) !important; }
 body.phone .dialog { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--space-16); }
 body.phone .toast { --toast-bottom: 150px; top: auto; bottom: var(--toast-bottom); max-width: calc(100vw - 16px); width: max-content; }
 
@@ -4963,7 +4965,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo .fo-back{display:inline-flex;width:36px;min-height:var(--control-phone);padding:0;background:none;box-shadow:none}
 }
 @media (max-width:720px){
- .fo-top{flex-wrap:wrap;gap:var(--space-4)}   /* on a narrow phone the key takes a line of its own, and nothing runs off the page's side */
+ :is(.fo-top,.fo-bar){flex-wrap:wrap;gap:var(--space-4)}   /* on a narrow phone the last key takes a line of its own, and nothing runs off the page's side */
  .fo .fo-tabs{flex:1 1 auto;grid-template-columns:repeat(3,auto)}
  .fo .fo-tabs button{font-size:var(--type-13);gap:var(--space-4);padding:0 var(--space-4)}
  .fo-tabs svg,.fo-wide,.fo-bar [data-go=print] span,.fo-table :is(thead,.k){display:none}
@@ -6168,7 +6170,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-add { flex: 1; height: 36px; } .gc-scout[hidden] { display: none; }
 .gc-form { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-8) var(--space-4) var(--space-12); } .gc-form > .ah-review { width: 100%; box-sizing: border-box; padding: 0; border: 0; }
 .gc-many { white-space: normal !important; text-align: left; }   /* the amounts of a crop sold as several things, on lines of their own */
-.gc-none-fit { margin-top: 0; margin-bottom: 0; color: var(--muted); }
+.gc > .gc-none-fit { margin: 0 var(--space-16); color: var(--muted); }
 .gc-warns:empty { display: none; } .gc-warns p { margin: 0; color: var(--flag-deep); font-size: var(--type-13); line-height: 1.4; }
 
 /* a press answers at once */
