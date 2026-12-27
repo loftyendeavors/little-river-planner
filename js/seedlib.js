@@ -276,7 +276,7 @@
     };
     for (const p of plan.plantings || []) {
       const r = engine.calc(p);
-      if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
+      if (!r || engine.offGround(p, r)) continue;
       const done = p.done || {};
       const sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]);
       const failed = !!(engine.failedOn && engine.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');

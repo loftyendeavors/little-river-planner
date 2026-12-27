@@ -1113,13 +1113,21 @@
       r = r || calc(p);
       return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
     }
+    let picked = null;   // the plantings with a pick recorded
+    /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. A stand from before the plan is too. */
+    function begun(p) {
+      if (!picked) picked = new Set(((S.lrfNext || {}).harvestEntries || []).map(x => x && x.plantingId));
+      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
+    }
+    /** Is nothing planned here any more? What was sown in a bed before it was taken off the ground was sown, so it still counts. */
+    const offGround = (p, r) => r.g.active === false || (r.b.active === false && !begun(p));
     let sowBuilt = null, sowBuiltAsOf = null;
     /** Every sowing batch and each planting's share of one. `asOf` is a later day to lay the kept sets out for (sowingAsOf). */
     function sowBuild(asOf = '') {
       const groups = new Map(), plans = new Map(), batches = [], skipped = new Map(), place = new Map();
       for (const [i, p] of (S.plantings || []).entries()) {
         const r = baseOf(p);
-        if (!r || r.b.active === false || r.g.active === false) continue;
+        if (!r || offGround(p, r)) continue;
         // a planting marked failed before it was sown is sown with nobody: it takes no cells or trays of a lot it would have shared
         if (failedOn(p) && !['sow', 'field'].some(k => doneOf(p, k))) { plans.set(p, sowSingle(p, r)); continue; }
         const opts = asSown(p, r, sowOptions(p, r)), key = Sow.batchKey(opts, p.id);
@@ -2525,7 +2533,7 @@
           for (const id of plan.memberIds) {
             const mp = plantingById.get(id);
             const mr = mp && calc(mp);
-            if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+            if (!mr || !mr.sow || !mr.cells || offGround(mp, mr)) continue;
             const mEnd = propEndOf(mp, mr);
             const mFrom = mr.c.prop === 'pot' ? mr.sow : pottedFrom(mr);
             if (!mFrom || mFrom >= mEnd) continue;
@@ -2548,7 +2556,7 @@
       const items = [];
       for (const p of S.plantings) {
         const r = calc(p);
-        if (!r || r.b.active === false || r.g.active === false || skippedStart(p, r)) continue;
+        if (!r || offGround(p, r) || skippedStart(p, r)) continue;
         const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
@@ -2585,7 +2593,7 @@
               if (id === it.p.id) continue;
               const mp = plantingById.get(id);
               const mr = mp && calc(mp);
-              if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
+              if (!mr || !mr.sow || !mr.cells || offGround(mp, mr)) continue;
               const mEnd = propEndOf(mp, mr);
               const mFrom = mr.c.prop === 'pot' ? mr.sow : pottedFrom(mr);
               if (!mFrom || mFrom >= mEnd) continue;
@@ -3253,7 +3261,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, blackoutOverlapDays, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, skippedStart, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
+      sowingBatches, sowingOn, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,

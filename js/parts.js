@@ -52,7 +52,13 @@
     here: 'M12 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M12 12h.01',
     sliders: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2ZM9 13.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2Z',
     pen: 'M5 19l1-4.5L16.5 4a2 2 0 0 1 3 3L9 17.5Z',
-    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6'
+    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',
+    turn: 'M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4',
+    back: 'M4.5 12a7.5 7.5 0 1 0 2.3-5.4M4.5 3.5v4h4',
+    copy: 'M10.5 8.5h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM15.5 5.5V5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5',
+    ruler: 'M3 15.5 15.5 3 21 8.5 8.5 21ZM7 11.5l2 2M10 8.5l3 3M13 5.5l2 2',
+    number: 'M9.5 8 12.5 5.5V19',
+    odd: 'M5 6 13 4l6 6-2 9-10 1ZM5 4.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2ZM13 2.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2ZM19 8.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
 
@@ -75,11 +81,23 @@
   const week = (id, days) => h('div.np-week', { id, role: 'group', 'aria-label': 'Days of the week' }, days.map(x =>
     h('button', { type: 'button', id: x.id, 'aria-pressed': String(!!x.on), 'data-lit': !!x.on || (!!x.now && !days.some(y => y.on)), 'aria-current': x.now ? 'date' : null, 'aria-label': x.said, title: x.said, 'data-none': !!x.none, 'data-late': !!x.late, dataset: { day: x.day, ...x.data }, onclick: x.press },
       h('span', x.name), h('b', String(x.date)), h('small', x.words, x.more ? h('i', `, ${x.more}`) : null, x.late ? ' late' : null))));
-  /** Minus and plus round a figure. by(-1) or by(1) is what a press does. least, most: a side that can go no further is shut. */
-  function stepper(name, value, unit, by, { least, most } = {}) {
+  /**
+   * Minus and plus round a figure. by(-1) or by(1) is what a press does. least, most: a side that can go no further is shut.
+   * typed: { id, set }: the figure can be typed as well, and set(n) is told the number, or null where none was typed. A value of null reads
+   * "mixed", for things that are not all of one size, and has nothing to step from unless `open` says so.
+   */
+  function stepper(name, value, unit, by, { least, most, typed, open } = {}) {
     const side = (way, sign, words, shut) => key('', () => by(way), { icon: sign, label: `${words}: ${name}`, shut });
-    return h('div.np-step', { role: 'group', 'aria-label': name }, side(-1, 'minus', 'Less', least != null && value <= least),
-      h('output', h('b', String(value)), unit ? h('small', unit) : null), side(1, 'plus', 'More', most != null && value >= most));
+    return h('div.np-step', { role: 'group', 'aria-label': name }, side(-1, 'minus', 'Less', value == null ? !open : least != null && value <= least),
+      typed ? figure(name, value, unit, typed) : h('output', h('b', String(value)), unit ? h('small', unit) : null), side(1, 'plus', 'More', value == null ? !open : most != null && value >= most));
+  }
+  /** A figure that is typed: as wide as what stands in it, its unit beside it. hint: what an empty one reads. */
+  function figure(name, value, unit, { id, set, hint = 'mixed' }) {
+    const fit = el => el.style.setProperty('--np-chars', String(Math.max(1, (el.value || el.placeholder).length)));
+    const input = h('input', { type: 'number', id, step: 'any', inputmode: 'decimal', value: value == null ? '' : String(value), placeholder: hint, 'aria-label': unit ? `${name}, ${unit}` : name, oninput: () => fit(input),
+      onfocus: () => input.select(), onchange: () => set(input.value === '' || input.validity.badInput ? null : +input.value) });
+    fit(input);
+    return h('label.np-figure', input, unit ? h('small', unit) : null);
   }
   /** On or off for one thing, said beside it: the words are its name for a reader. Where it stands is `aria-checked`, set by the page. */
   const toggle = (name, press, on) => h('button.np-toggle', { type: 'button', role: 'switch', 'aria-label': name, 'aria-checked': String(!!on), onclick: press });
@@ -422,5 +440,5 @@
     return svg;
   }
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, week, stepper, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
+  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, week, stepper, figure, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
 })(window);

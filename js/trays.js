@@ -207,7 +207,7 @@
     const out = [];
     for (const p of eng.plan.plantings) {
       const r = eng.calc(p);
-      if (!r || !r.rack || !r.c.micro || r.b.active === false || r.g.active === false) continue;
+      if (!r || !r.rack || !r.c.micro || eng.offGround(p, r)) continue;
       const price = p.price != null && p.price !== '' ? Math.max(0, +p.price || 0) : Math.max(0, +r.c.price || 0);
       const yld = Math.max(0, +(p.yield != null && p.yield !== '' ? p.yield : r.c.yield) || 0);
       const mk = Math.min(1, Math.max(0, Number.isFinite(+r.c.mk) && r.c.mk !== null && r.c.mk !== '' ? +r.c.mk : 0.9));

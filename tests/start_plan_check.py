@@ -92,7 +92,7 @@ with sync_playwright() as pw:
         check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
         check("the first screen's strip is gone, the map is open in Edit layout, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved" and not page.evaluate("!!document.querySelector('[data-hook=\"start-dialog\"]')"), now)
         toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
-        check("and the page says what to do first, by the control's own name", FARM in toast and "New garden…" in toast, toast)
+        check("and the page says what to do first, by the control's own name", FARM in toast and "Make a garden" in toast and page.locator("#leNew").inner_text() == "Make a garden", toast)
         page.screenshot(path=str(shots / "start-started.png"))
         # a new plan carries no farm's own figures, opens on Jan 1 of its year (it is empty and not that year), and its name and year can be changed
         kept = page.evaluate("() => { const s = LRFApp.state.plan.settings, d = LRFApp.state.date; return { owner: ['prodBase', 'trayCost', 'soilN', 'benchTrays', 'compostCost'].filter(k => k in s), day: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }; }")
@@ -199,7 +199,7 @@ with sync_playwright() as pw:
               ph_join["phone"] and ph_join["sync"].get("configured") and ph_join["sync"].get("status") == "empty"
               and ph_join["sample"] and not ph_join["startDlg"] and not ph_join["edit"] and ph_join["view"] == "sow"
               and ph_join["firstStartHidden"] and "computer" in ph_join["toast"].lower() and "follow" in ph_join["toast"].lower()
-              and "New garden" not in ph_join["toast"], ph_join)
+              and "Make a garden" not in ph_join["toast"], ph_join)
         # Phone (390x844): even if Start a new plan is submitted in phone mode, Edit layout never opens and no map-layout toast is shown
         if ph_join["startDlg"]:
             p_ph.evaluate("() => { const d = document.querySelector('[data-hook=\"start-dialog\"]'); if (d) d.close(); }")
@@ -221,7 +221,7 @@ with sync_playwright() as pw:
         check("#911: submitting Start a new plan in phone mode never opens Edit layout and omits map-layout instructions from the toast",
               ph_start["phone"] and not ph_start["sample"] and ph_start["farm"] == "Cedar Hill Farm"
               and not ph_start["edit"] and ph_start["view"] == "sow"
-              and "New garden" not in ph_start["toast"] and "drag a block" not in ph_start["toast"].lower()
+              and "Press Make a garden" not in ph_start["toast"]
               and "computer" in ph_start["toast"].lower(), ph_start)
         c_ph.close()
         # Desktop (1440x900): joining an empty cloud farm still opens Start a new plan pre-filled and then Edit layout on Map
@@ -255,38 +255,28 @@ with sync_playwright() as pw:
               not dt_after["phone"] and dt_opened and dt_farm_in == "Cedar Hill Farm"
               and not dt_after["sample"] and dt_after["farm"] == "Cedar Hill Farm"
               and dt_after["edit"] and dt_after["view"] == "map"
-              and "Cedar Hill Farm" in dt_after["toast"] and "New garden…" in dt_after["toast"],
+              and "Cedar Hill Farm" in dt_after["toast"] and "Make a garden" in dt_after["toast"],
               {"opened": dt_opened, "farm_in": dt_farm_in, **dt_after})
         c_dt.close()
         page.set_viewport_size({"width": 1366, "height": 820}); page.wait_for_timeout(300)
-        # ── #487: drawing two gardens and adding a farm photo on a new plan ──
-        page.evaluate("LRFMapEdit.open(); LRFMapEdit.setTool('block');"); page.wait_for_timeout(200)
-        tool_has_line = page.evaluate("document.getElementById('layoutPanel').innerText.includes('Changes apply as you make them')")
-        mbox = page.locator("#map").bounding_box()
-        page.mouse.move(mbox["x"] + 200, mbox["y"] + 200); page.mouse.down()
-        page.mouse.move(mbox["x"] + 400, mbox["y"] + 340, steps=6); page.mouse.up(); page.wait_for_timeout(250)
-        draft_has_line = page.evaluate("document.getElementById('layoutPanel').innerText.includes('Changes apply as you make them')")
-        page.click("#leCancel"); page.wait_for_timeout(200)
-        cancel_tool = page.evaluate("LRFMapEdit.tool()")
-        check("#487: the New garden panel omits 'Changes apply as you make them', and Cancel puts the tool away",
-              not tool_has_line and not draft_has_line and cancel_tool is None,
-              {"tool_has_line": tool_has_line, "draft_has_line": draft_has_line, "cancel_tool": cancel_tool})
+        # ── #487: two gardens made one after the other, and a farm photo, on a new plan ──
+        page.evaluate("LRFMapEdit.open()"); page.wait_for_timeout(200)
         scale = """(() => { const m = /scale\\(([\\d.]+)/.exec(document.getElementById('mapWorld').getAttribute('transform') || ''); return m ? +m[1] : 0; })()"""
-        z0 = page.evaluate(scale)
-        page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
-        page.mouse.move(mbox["x"] + 460, mbox["y"] + 220); page.mouse.down()
-        page.mouse.move(mbox["x"] + 620, mbox["y"] + 340, steps=6); page.mouse.up(); page.wait_for_timeout(250)
-        page.click("#leCreate"); page.wait_for_timeout(350)
-        z1 = page.evaluate(scale)
-        page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
-        page.mouse.move(mbox["x"] + 16, mbox["y"] + 220); page.mouse.down()
-        page.mouse.move(mbox["x"] + 140, mbox["y"] + 320, steps=6); page.mouse.up(); page.wait_for_timeout(250)
-        can_make_second = page.locator("#leCreate").is_enabled()
-        if can_make_second:
-            page.click("#leCreate"); page.wait_for_timeout(300)
-        check("#487: creating the first garden does not zoom in to fill the map, leaving room to draw a second garden without zooming out",
-              z0 > 0 and abs(z1 - z0) < 0.01 and can_make_second and page.evaluate("LRFApp.state.plan.gardens.length") == 2,
-              {"z0": z0, "z1": z1, "can_make_second": can_make_second, "gardens": page.evaluate("LRFApp.state.plan.gardens.length")})
+        def make(name, beds):   # by its numbers, saved by the maker's own key: with nothing else waiting it goes into the plan at once
+            page.click("#leNew"); page.wait_for_timeout(500)
+            page.fill("#gmName", name); page.press("#gmName", "Tab")
+            page.fill("#gmBeds", str(beds)); page.press("#gmBeds", "Tab"); page.wait_for_timeout(400)
+            red, z = page.evaluate("document.querySelectorAll('#mapOver .le-new.bad').length"), page.evaluate(scale)
+            page.click("#gmKeep"); page.wait_for_timeout(500)
+            return red, z, page.evaluate(scale)
+        page.click("#leNew"); page.wait_for_timeout(400); page.click("#gmCancel"); page.wait_for_timeout(300)
+        check("Cancel puts the garden being made away, and the plan has none", page.evaluate("LRFMapEdit.on() && LRFMapEdit.tool() === null && !LRFApp.state.plan.gardens.length"))
+        red1, z0, z1 = make("Front Field", 6)
+        red2, z2, z3 = make("Back Field", 4)
+        two = page.evaluate("LRFApp.state.plan.gardens.map(g => [g.name, LRFApp.state.plan.beds.filter(b => b.gardenId === g.id).length])")
+        check("two gardens made one after the other: each lies on open ground, clear of the other, and is in the plan with its beds",
+              red1 == 0 and red2 == 0 and two == [["Front Field", 6], ["Back Field", 4]], [red1, red2, two])
+        check("keeping a garden doesn't zoom in to fill the page with it: there is room to make the next", z0 > 0 and z1 <= z0 * 1.01 and z3 <= z2 * 1.01, [z0, z1, z2, z3])
         page.evaluate("LRFMapEdit.close(); LRFApp.setView('map')"); page.wait_for_timeout(350)
         try: page.wait_for_function("LRFMapPage.lay() && LRFMapPage.lay().gardens.length === 2", timeout=8000); both = True
         except Exception: both = False

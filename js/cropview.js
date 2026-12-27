@@ -1952,8 +1952,8 @@
     UI.answerHere(answer);
     App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; if (!wait.saving) follow(); schedule(); });
     // another page of the planner is another place to go: on a phone, Stay also keeps this one as the page the phone is on
-    App.onLeave(go => {
-      if (App.state.view !== 'assume' || !wait.items.size && !wait.busy) return false;
+    App.onLeave((go, view) => {
+      if (!view || view === 'assume' || App.state.view !== 'assume' || !wait.items.size && !wait.busy) return false;
       leave(go, () => { if (onPhone()) root.LRFSowView.openPage('assume'); });
       return true;
     });

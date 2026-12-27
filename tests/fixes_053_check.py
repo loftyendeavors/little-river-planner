@@ -3,7 +3,7 @@ The build that is running is said in the header, always: a pill beside the year 
 the year where the header has no room for the pill (from 0.99 the header measures itself to choose; it was a width, 1400 and then 1680), where it costs the header no width. A press opens "What changed": every build, latest first,
 with one line on what it did and three things to try at most, and a mark on the builds this browser has not opened it for.
 Under "Several varieties…" a tick leaves the list of varieties where it was scrolled to. In Edit layout a bed drawn too
-small for its grips says so, and the box that matches a whole garden to the photo is named for what it does.
+small for its grips says so.
 (Loose ends shown only while something needs the grower, the yields nobody has checked as one of its rows, and "Remove this lot"
 are in loose_check.py.)
 Every subject is found on the plan the page was given; nothing here names a crop, a bed or a figure of any plan.
@@ -166,7 +166,7 @@ with sync_playwright() as pw:
     js("A.select(null)"); wait(300)
 
     # ══ Edit layout: a bed too small for its grips says so; the box that fits a garden to the photo ══
-    js("LRFMapEdit.open({})"); wait(700); press("#mapFit", 500)
+    js("LRFMapEdit.open({}); LRFMap.fit()"); wait(900)
     bed = js("""const beds = S.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && LRFMap.shapeOf(b.id)); beds.sort((a, b) => LRFMap.shapeOf(a.id).L - LRFMap.shapeOf(b.id).L);
       const b = beds[0]; return b ? { id: b.id, garden: b.gardenId, all: S.plan.beds.filter(x => x.gardenId === b.gardenId && x.active !== false).map(x => x.id) } : null""")
     states = []
@@ -180,16 +180,12 @@ with sync_playwright() as pw:
         for _ in range(14):   # and in again, until it has all four
             if states[-1]["grips"] == 4 or not press("#mapZoomIn", 450): break
             states.append(js(read))
-    plain = re.compile(r"^[\d.,]+ × [\d.,]+ ft$")
-    fits = lambda s: (s["grips"] == 0 and s["word"].endswith(" · zoom in to drag an end") and plain.match(s["word"].split(" · ")[0])) or (s["grips"] == 2 and s["word"].endswith(" · zoom in to drag a side")) or (s["grips"] == 4 and plain.match(s["word"]))
+    plain = re.compile(r"^[\d.,]+ in by [\d.,]+ ft$")
+    fits = lambda s: (s["grips"] == 0 and s["word"].endswith(", zoom in to drag an end") and plain.match(s["word"].split(", ")[0])) or (s["grips"] == 2 and s["word"].endswith(", zoom in to drag a side")) or (s["grips"] == 4 and plain.match(s["word"]))
     check("in Edit layout a bed drawn too small for its grips says “zoom in to drag an end” after its measure; zoomed in until its ends can be dragged it says the same of its sides, and with all four grips it says its measure alone",
           bool(bed) and all(s["picked"] == 1 and fits(s) for s in states) and {0, 2, 4} <= {s["grips"] for s in states} and states[-1]["grips"] == 4, states)
     shot("edit-layout-small-bed")
-    if bed and len(bed["all"]) > 1:
-        js("LRFMapEdit.open({ bedIds: arg })", bed["all"]); wait(600)
-    fit = js("""const i = $('leDrawn'), f = i && i.closest('label, .field'); return i ? { label: f ? (f.querySelector('span') || f).firstChild.textContent : '', all: f ? f.textContent : '', value: i.value, old: [...document.querySelectorAll('#layoutPanel label, #layoutPanel .field')].some(x => /Drawn at/.test(x.textContent)) } : null""")
-    check("with a whole garden picked, the box that matches it to the photo is named “Fit to the photo (%)”, and its line says it is a percent of true size that leaves the beds' real sizes alone", bool(fit) and fit["label"] == "Fit to the photo (%)" and "percent of its true size" in fit["all"] and "real sizes do not change" in fit["all"] and not fit["old"], fit)
-    press("#mapFit", 500); js("LRFMapEdit.close()"); wait(400)
+    js("LRFMapEdit.close()"); wait(400)
 
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")

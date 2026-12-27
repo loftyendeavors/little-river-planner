@@ -55,6 +55,7 @@ check('a field said to be outdoors is under cover for the engine once it is a gr
 // 3. what can't stand
 const other = plan.gardens.find(g => g.id !== field.id), no = change => GS.wrong(plan, GS.after(field, change, Lib));
 check('no name, another garden’s name, one too long, and closing before opening are refused', [{ name: '  ' }, { name: other.name }, { name: 'x'.repeat(61) }, { open: '06-01', close: '05-01' }, { open: '06-01', close: '06-01' }].every(no));
+check('two gardens that share a name already may change their days, and one of them its name', ![{ days: 3 }, { name: 'Alone' }].some(change => GS.wrong({ ...plan, gardens: [field, { ...other, name: field.name }] }, GS.after(field, change, Lib))));
 check('its own name, a new one and one side of the season stand', ![{ name: field.name, days: 3 }, { name: 'x'.repeat(60) }, { open: '06-01' }, { close: '05-01' }, { open: '05-01', close: '06-01' }].some(no));
 const placed = { ...field, onMap: { x: 4, y: 5, name: 'Low' } }, alone = GS.after(placed, { name: 'Lower' }, Lib, true), shared = GS.after(placed, { name: 'Lower' }, Lib);
 check('a garden with a place of its own has this name on the Map, and keeps its place; on a shared card the card’s name stays', json(alone.onMap) === json({ x: 4, y: 5 }) && shared.onMap.name === 'Low' && json(GS.after(placed, { days: 3 }, Lib, true).onMap) === json(placed.onMap));

@@ -608,8 +608,8 @@
     own.over.hidden = none;
     own.map.hidden = none;
     page.toggleAttribute('data-none', none);
-    if (none && !own.none.childElementCount) own.none.append(h('p', h('b', 'No bed is drawn yet.'), h('span', 'Draw your gardens and beds, and every crop has a place to go.')), Parts.key('Edit layout', () => {
-      root.LRFMapEdit.open();
+    if (none && !own.none.childElementCount) own.none.append(h('p', h('b', 'No bed is drawn yet.'), h('span', 'Make your first garden, and every crop has a place to go.')), Parts.key('Make a garden', () => {
+      root.LRFGardenMaker.open();
     }, { look: 'go' }));
   }
 
@@ -764,6 +764,11 @@
   /** Loose ends, for the plantings that wait: the crops, with those first. */
   const crops = () => whenReady().then(ok => ok && acts.crops());
   const garden = id => started(() => acts.goGarden(id));
+  /** A garden's own settings, open on the Map. */
+  const settings = id => started(() => {
+    acts.goGarden(id);
+    acts.settings();
+  });
   /** The bar's Find, while this page is on screen: its own drawer, with what the planner finds elsewhere under it. */
   function find() {
     if (!showing() || !acts || !say || !lay.gardens.length) return false;
@@ -771,7 +776,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, settings, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

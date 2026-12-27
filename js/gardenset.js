@@ -59,7 +59,9 @@
     const x = read(garden);
     if (!x.name) return 'Give the garden a name.';
     if (x.name.length > 60) return 'A name of 60 letters or fewer.';
-    if ((plan.gardens || []).some(g => g.id !== garden.id && g.name === x.name)) return `Another garden is already called ${x.name}.`;
+    // two gardens that share a name already may keep it: what is refused is a new name that another has
+    const others = (plan.gardens || []).filter(g => g.id !== garden.id), stood = (plan.gardens || []).find(g => g.id === garden.id);
+    if (!(stood && read(stood).name === x.name) && others.some(g => g.name === x.name)) return `Another garden is already called ${x.name}.`;
     return sound(garden) ? '' : 'The garden has to close after it opens.';
   }
   const span = x => (x.open && x.close ? `${FD.word(x.open)} to ${FD.word(x.close)}` : x.open ? `from ${FD.word(x.open)}` : x.close ? `until ${FD.word(x.close)}` : 'all year');

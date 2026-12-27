@@ -25,7 +25,7 @@ NODE = [
  ("a garden renamed keeps its old name on the Map", GS, "const { name: _, ...on } = out.onMap;", "const on = { ...out.onMap };"),
  ("a renamed garden loses its place on the Map", GS, "if (Object.keys(on).length) out.onMap = on;\n      else delete", "delete"),
  # what can't stand
- ("another garden's name is taken", GS, "g.id !== garden.id && g.name === x.name", "false"),
+ ("another garden's name is taken", GS, "others.some(g => g.name === x.name)", "false"),
  ("a garden can close before it opens", GS, "return !(x.open && x.close) || x.open < x.close;", "return true;"),
  ("a garden can open and close on one day", GS, "|| x.open < x.close;", "|| x.open <= x.close;"),
  # what it moves

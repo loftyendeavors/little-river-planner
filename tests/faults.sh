@@ -110,6 +110,7 @@ first-planting
 removal
 bedyear
 gardenset
+gardenmaker
 gap
 pull-out
 map-place
@@ -216,6 +217,7 @@ script() {
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
+    gardenmaker) SCRIPT=$T/mutate_gardenmaker.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1413: making a garden and changing one: words, figures, the draft and its one step (node), what waits, asks and is saved (page)
     gap) SCRIPT=$T/mutate_gap.py; ARGS="$APP $F $T $PLAN" ;;   # #1374: what fills the weeks a crop has none (node)
     removal) SCRIPT=$T/mutate_removal.py; ARGS="$APP $F $T $PLAN" ;;   # #442: a planting's day out and what follows it (node)
     pull-out) SCRIPT=$T/mutate_pull_out.py; ARGS="$APP $F $T $PLAN" ;;   # #443: Pull out rows on Tasks, Loose ends and Yield card (node, page)

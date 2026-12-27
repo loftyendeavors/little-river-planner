@@ -405,25 +405,25 @@ def run(pw):
     else:
         check("a crop dropped on a bed opens the Timeline's card for its planting, and what was planted is said with Undo", False, drop)
 
-    # ══ Edit layout: its boxes in the card, its figures in its own bar, no side panel (#130) ══
+    # ══ Edit layout, from a bed's card: a page of its own, with no card and no side panel beside its own ══
     js(f"LRFCard.turn(true); A.setView('timeline'); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     card_menu_act("layout"); wait(100)
-    lay = js("const c = card(), lp = $('leUse'); return { on: document.body.dataset.layout === 'on', kind: c && c.dataset.kind, panel: panel(), box: drawn(lp) && !!c && c.contains(lp), attr: document.body.dataset.card || null };")
-    check("“Edit layout” in a bed's card's menu opens Edit layout with its boxes in the card, where the card stands, and no side panel", lay["on"] and lay["kind"] == "layout" and not lay["panel"] and lay["box"] and lay["attr"] == "on", lay)
+    lay = js("return { on: document.body.dataset.layout === 'on', card: !!card(), panel: panel(), own: drawn($('layoutPanel')) && !!$('fLayL'), picked: LRFMapEdit.picked() };")
+    check("“Edit layout” in a bed's card's menu opens Edit layout with that bed picked and its size to set; the card and the side panel leave", lay["on"] and not lay["card"] and not lay["panel"] and lay["own"] and lay["picked"] == [BED], lay)
     press(page, "#leDone", 500)
     lay2 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), view: S.view, sel: S.sel && S.sel.type };")
     check("Done in Edit layout closes it, back on the page it was opened from with the bed picked, and no side panel", not lay2["on"] and not lay2["panel"] and lay2["view"] == "timeline" and lay2["sel"] == "bed", lay2)
     js("A.select(null); return null;"); wait(400)
     js("LRFMapEdit.open({}); return null;"); wait(500)
-    lf = js("const f = hook('layout-figures'), beds = LRFMap.spaces().map(id => A.state.engine.bedOf(id)), n = x => LRFUI.num(x); return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: n(new Set(beds.map(b => b.gardenId)).size), s: n(beds.length), q: n(beds.filter(b => A.state.engine.spaceKind(b) === 'bed').reduce((t, b) => t + (+b.w || 0) * (+b.l || 0), 0)), help: drawn(hook('layout-help')) };")
-    words = lambda n, w: f"{n} {w}{'' if n == '1' else 's'}"
-    check("Edit layout with nothing picked: no card and no side panel; the farm's ground on one line in its own bar, as the plan has it, with a “?” there",
-          not lf["card"] and not lf["panel"] and lf["help"] and bool(lf["g"]) and lf["text"] == f"{words(lf['g'], 'garden')} · {words(lf['s'], 'growing space')} · {lf['q']} sq ft of beds", lf)
+    lf = js("const f = hook('layout-figures'), tops = $('leTops'), beds = LRFMap.spaces().map(id => A.state.engine.bedOf(id)), n = x => LRFUI.num(x); return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: n(new Set(beds.map(b => b.gardenId)).size), s: n(beds.length), q: n(beds.filter(b => A.state.engine.spaceKind(b) === 'bed').reduce((t, b) => t + (+b.w || 0) * (+b.l || 0), 0)), help: drawn(hook('layout-help')) };")
+    check("Edit layout with nothing picked: no card and no side panel; the farm's ground on one line under it, as the plan has it, with a “?” at its title",
+          not lf["card"] and not lf["panel"] and lf["help"] and bool(lf["g"]) and all(f"{lf[k]} {w}" in lf["text"] for k, w in (("g", "garden"), ("q", "sq ft of beds"))), lf)
     press(page, "[data-hook='layout-help']", 300)
     hp = js("const c = hook('layout-help-card'); return { text: c ? c.textContent : '' };")
-    press(page, "[data-hook='layout-help-card'] [data-hook='layout-tape']", 400)
-    tp = js("return { tool: LRFMapEdit.tool(), kind: card() && card().dataset.kind, panel: panel() };")
-    check("that “?” says how Edit layout works and the photo's scale, and its “Measure…” opens Measure with its boxes in the card", "One pixel of the photo is" in hp["text"] and "Shift" in hp["text"] and tp["tool"] == "tape" and tp["kind"] == "layout" and not tp["panel"], [hp, tp])
+    page.keyboard.press("Escape"); wait(200); press(page, "#leTape", 400)
+    tp = js("return { tool: LRFMapEdit.tool(), said: $('layoutPanel').innerText, card: !!card(), panel: panel() };")
+    check("the “?” says how Edit layout works, and “Measure” says what to do in the page's own panel", "Shift" in hp["text"] and tp["tool"] == "tape" and "Drag" in tp["said"] and not tp["card"] and not tp["panel"], [hp, tp])
+    page.keyboard.press("Escape"); wait(300)
     press(page, "#leDone", 500)
     lay3 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), card: !!card(), attr: document.body.dataset.card || null, sel: S.sel };")
     check("Edit layout opened with nothing picked and closed with Done, nothing picked: no card and no side panel",
@@ -434,7 +434,7 @@ def run(pw):
     esc1 = js("return { on: LRFMapEdit.on(), hint: drawn(hook('layout-help-card')) };")
     page.keyboard.press("Escape"); wait(400)
     esc2 = js("return { on: LRFMapEdit.on() };")
-    check("Escape on the “?” hint in Edit layout's bar closes the hint and leaves Edit layout open; a second Escape closes Edit layout as before", esc1["on"] and not esc1["hint"] and not esc2["on"], [esc1, esc2])
+    check("Escape on the “?” hint closes the hint and leaves Edit layout open; a second Escape, with nothing picked and nothing waiting, closes Edit layout", esc1["on"] and not esc1["hint"] and not esc2["on"], [esc1, esc2])
     js("LRFMapEdit.close && LRFMapEdit.on() && LRFMapEdit.close(); A.setView('timeline'); return null;"); wait(500)
 
     # ══ everything else the side panel held, in the card (#130); looking changes nothing in the plan ══

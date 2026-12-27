@@ -159,7 +159,7 @@
     const keepOf = y => Math.max(1, Math.round((y.keep || 0) * 7));
     for (const p of plan.plantings || []) {
       const r = eng.calc(p);
-      if (!r || r.b.active === false || r.g.active === false || !(r.harvestDays > 0)) continue;
+      if (!r || eng.offGround(p, r) || !(r.harvestDays > 0)) continue;
       const y0 = eng.yieldOf(p, r);
       if (!y0) continue;                                            // a cover crop: nothing to pick
       // what it gives of each thing the crop sells: the crop's own line alone, as always, unless another thing counts for it.

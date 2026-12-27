@@ -50,10 +50,9 @@ PAGE = [
  ("Escape leaves the Map's card open", UI, "const key = e => { if (e.key === 'Escape' && box) { close(); btn.focus(); } };", "const key = e => { if (e.key === 'Escape' && box) { btn.focus(); } };"),
  ("a tick sends the list of varieties back to its top", PN, "      now.scrollTop = at;\n", ""),
  ("a tick takes the keyboard from the box that was ticked", PN, "      if (tick) tick.focus({ preventScroll: true });\n", ""),
- ("a bed too small for its grips does not say so", ME, "(first.L * z < 30 ? ' · zoom in to drag an end' : first.L * z < 46 ? ' · zoom in to drag a side' : '')", "(first.L * z < 3 ? ' · zoom in to drag an end' : first.L * z < 46 ? ' · zoom in to drag a side' : '')"),
- ("a bed whose sides cannot be dragged does not say so", ME, "first.L * z < 46 ? ' · zoom in to drag a side' : '')", "first.L * z < 31 ? ' · zoom in to drag a side' : '')"),
- ("a bed with all its grips still says to zoom in", ME, "first.L * z < 46 ? ' · zoom in to drag a side' : '')", "first.L * z < 4600 ? ' · zoom in to drag a side' : '')"),
- ("the box that fits a garden to the photo has its old name", ME, "field('Fit to the photo (%)',", "field('Drawn at (% of true size)',"),
+ ("a bed too small for its grips does not say so", ME, "x.L * z < 30 ? ', zoom in to drag an end'", "x.L * z < 3 ? ', zoom in to drag an end'"),
+ ("a bed whose sides cannot be dragged does not say so", ME, "!sides ? ', zoom in to drag a side' : ''", "''"),
+ ("a bed with all its grips still says to zoom in", ME, "!sides ? ', zoom in to drag a side' : ''", "', zoom in to drag a side'"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

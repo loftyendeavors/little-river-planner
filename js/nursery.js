@@ -276,7 +276,7 @@
       const lost = eng.failedOn && eng.failedOn(p);
       if (!lost || propped.has(p) || !(p.done && p.done.sow)) continue;
       const r = eng.calc(p);
-      if (r && r.sow && r.cells && lost <= r.sow && r.b.active !== false && r.g.active !== false) items.push({ p, r, kind: 'prop', from: r.sow, to: r.sow });
+      if (r && r.sow && r.cells && lost <= r.sow && !eng.offGround(p, r)) items.push({ p, r, kind: 'prop', from: r.sow, to: r.sow });
     }
     // the plantings Tasks lists for the year (js/seedlib.js onTasks): its own and its season's, a December tray batch for January among them
     const listed = (p, r) => SL ? SL.onTasks(eng, p, year, r) : String(p.date).slice(0, 4) === text;
@@ -318,7 +318,7 @@
     for (const p of (eng.plan.plantings || [])) {
       const r = eng.calc(p);
       if (!r || !listed(p, r)) continue;
-      if (!r.ct || !(r.len > 0) || r.b.active === false || r.g.active === false) continue;
+      if (!r.ct || !(r.len > 0) || eng.offGround(p, r)) continue;
       const t = eng.ctOf(r.b);
       if (!t || t.shape === 'round') continue;
       const [w, l] = eng.ctDims(t), id = 'crate-' + (t.id || 'crate'), row = crates.get(id) || { id, name: t.name || 'Crate', ft2: w * l, filled: 0, plantings: 0, spans: [] };

@@ -39,6 +39,7 @@ for n in "$@"; do
     newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # the Map (#1389): the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet; #1390: every garden opened and closed, every bed pressed, the keyboard alone, a door, paper; #1391: planted from the list, moved and traded by hand, the farm arranged, each taken back
     new-farm) python3 -I $T/new_farm_check.py $APP $PLAN 2>&1 | tally new-farm ;;   # #1414: a field of 120 beds, on a laptop and a phone: every ten opened, planted from, carried between rows, arranged; nothing written by showing it
     gardenset) python3 -I $T/gardenset_check.py $APP $PLAN 2>&1 | tally gardenset ;;   # #1415: a garden's settings from its name on the Map: nothing written before Save, one step and one Undo, a change elsewhere, Esc, a phone
+    gardenmaker) python3 -I $T/gardenmaker_check.py $APP $PLAN $REPO 2>&1 | tally gardenmaker ;;   # #1413: a garden made by words and by numbers on a phone, changes that wait for one Save, beds taken out, leaving, two devices
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;

@@ -25,7 +25,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, PN, ME, FC, HV, SR, MN, EN, CSS = "js/app.js", "js/panels.js", "js/mapedit.js", "js/forecast.js", "js/harvestview.js", "js/series.js", "js/main.js", "js/engine.js", "css/app.css"
+AP, PN, ME, LP, FC, HV, SR, MN, EN, CSS = "js/app.js", "js/panels.js", "js/mapedit.js", "js/layoutpanel.js", "js/forecast.js", "js/harvestview.js", "js/series.js", "js/main.js", "js/engine.js", "css/app.css"
 LABEL = os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)"; OTHER = LABEL[:-1] + ("0" if LABEL[-1] != "0" else "1")   # the build's label, as tests/env.sh reads it from the page's own script, and one that is not it
 PRICE = ("const y = personal ? { ...part, price: 0 } : part;", "const y = part;")
 ATEND = ("if (direction === 'undo' && Number.isInteger(op.at) && op.at <= list.length) list.splice(op.at, 0, to); else list.push(to);", "list.push(to);")
@@ -38,18 +38,17 @@ PAGE = [
  ("a change is said again in the next panel opened", PN, "const fresh = last && !last.page && Date.now() - last.at < SAID_FOR && lastSel === selKey();", "const fresh = last && !last.page && Date.now() - last.at < SAID_FOR;"),
  ("a change that closes its own panel is never said", PN, "      sayIfGone();\n", ""),
  ("the bed's panel has no such line", PN, "if (!season || !root.LRFCard.standing()) { renderBed(host, bed); own = true; }", "if (!season || !root.LRFCard.standing()) { renderBed(host, bed); }"),
- ("the layout's panel has no such line", ME, "    if (headEl && root.LRFPanels && root.LRFPanels.savedLine) {", "    if (false) {"),
  ("Undo puts a record back at the end of its list", AP, *ATEND),
  ("Undo runs a step forwards", AP, "for (const op of direction === 'undo' ? ops.slice().reverse() : ops) {", "for (const op of ops) {"),
- ("the fix sets the length when it is pressed", ME, "S.propose = { l, why: String(focus.propose.why || ''), ids: S.picked.slice() }; refresh(); }", "S.propose = { l, why: String(focus.propose.why || ''), ids: S.picked.slice() }; resize('l', l); }"),
+ ("the fix sets the length when it is pressed", ME, "ids: S.picked.slice() };\n        refresh();", "ids: S.picked.slice() };\n        resize('l', l);"),
  ("the fix changes the beds itself and then opens the layout", PN, "dataset: { fix: 'layout' }, onclick: () => root.LRFMapEdit.open(", "dataset: { fix: 'layout' }, onclick: () => App.updateBeds(mates.map(b => b.id), { l: want }) || root.LRFMapEdit.open("),
  ("the fix picks one bed of the garden", PN, "onclick: () => root.LRFMapEdit.open({ bedIds: mates.map(b => b.id), propose:", "onclick: () => root.LRFMapEdit.open({ bedIds: mates.slice(0, 1).map(b => b.id), propose:"),
- ("the fix does not say where the figure comes from", ME, "`${offer.why ? offer.why.charAt(0).toUpperCase() + offer.why.slice(1) + '; ' : ''}", "`"),
- ("the offered length goes round the guard rail", ME, "id: 'leOfferSet', onclick: () => resize('l', offer.l) }", "id: 'leOfferSet', onclick: () => { change('Set', new Map(beds.map(b => [b.id, { l: offer.l }]))); S.propose = null; } }"),
+ ("the fix does not say where the figure comes from", LP, "${offer.why ? `${offer.why.charAt(0).toUpperCase()}${offer.why.slice(1)}. ` : ''}", ""),
+ ("the offered length goes round the guard rail", LP, "() => Edit.resize('l', offer.l), { id: 'leOfferSet'", "() => { T.change('Set', new Map(beds.map(b => [b.id, { l: offer.l }]))); S.propose = null; }, { id: 'leOfferSet'"),
  ("a refused length is said in a toast only", ME, "    if (bad) { App.refuse(`${clashText(bad)} at that size: nothing was changed.`); refresh(); return; }\n    if (!change(`Change ${describe(beds.map(b => b.id))}", "    if (bad) { toast(`${clashText(bad)} at that size: nothing was changed.`); refresh(); return; }\n    if (!change(`Change ${describe(beds.map(b => b.id))}"),
- ("“Leave them as they are” leaves the offer standing", ME, "id: 'leOfferDrop', onclick: () => { S.propose = null; refresh(); } }", "id: 'leOfferDrop', onclick: () => { refresh(); } }"),
- ("Enter does not set the offered length", ME, "if (offer && e.key === 'Enter' && +e.target.value === offer.l)", "if (false)"),
- ("the offer is not put in the field", ME, "number('fLayL', offer ? offer.l : l,", "number('fLayL', l,"),
+ ("“Leave them” leaves the offer standing", LP, "          S.propose = null;\n          Edit.refresh();\n        }, { id: 'leOfferDrop'", "          Edit.refresh();\n        }, { id: 'leOfferDrop'"),
+ ("Enter does not set the offered length", LP, "if (e.key === 'Enter' && +input.value === offer.l) set(offer.l);", ""),
+ ("the offer is not put in the field", LP, "      input.value = String(offer.l);\n", ""),
  ("the old one-press fix is still worded as before", PN, "h('b', `Set ${mates.length === 1 ? 'this bed' : 'these beds'} to ${num(want, 1)} ft in Edit layout…`)", "h('b', `The beds are ${num(want, 1)} ft to ${num(want, 1)} ft`)"),
  ("a personal planting still counts as revenue", FC, *PRICE),
  ("marking says nothing of the season's worth", AP, "    toast(`${label} · ${moved} · ${Math.abs(now - was) >= 0.5 ?", "    if (false) toast(`${label} · ${moved} · ${Math.abs(now - was) >= 0.5 ?"),
@@ -60,8 +59,8 @@ PAGE = [
  ("the planting's panel does not say whose word it follows", PN, "dataset: { use: use.use, by: use.by } }, useBtn('commercial', 'Commercial')", "dataset: { use: use.use, by: 'default' } }, useBtn('commercial', 'Commercial')"),
  ("the bed's panel does not say whom it is grown for", "js/card.js", "id: 'bedUse', dataset: { use: use.use, by: use.by }", "id: 'bedUse'"),
  ("the bed's panel always shows Grown for sale as unchecked", "js/card.js", "checked: !use.personal, disabled: readOnly", "checked: false, disabled: readOnly"),
- ("with a whole garden picked, the layout marks its beds one by one", ME, "App.setUse(whole ? 'garden' : 'bed', whole ? [garden.id] : beds.map(b => b.id), e.target.value)", "App.setUse('bed', beds.map(b => b.id), e.target.value)"),
- ("the layout's Grown for is missing", ME, "    if (F && F.useOfBed && App.setUse) {", "    if (false) {"),
+ ("with a whole garden picked, the layout marks its beds one by one", LP, "T.setUse(garden ? 'garden' : 'bed', garden ? [garden.id] : beds.map(b => b.id), use)", "T.setUse('bed', beds.map(b => b.id), use)"),
+ ("the layout's Grown for is missing", LP, "    return [row('Grown for', ", "    return [false && row('Grown for', "),
  ("the list to send holds personal plantings", HV, "const m = model('commercial'), left = model().personal, wk", "const m = model(), left = model().personal, wk"),
  ("the list to send does not say what it leaves out", HV, "left ? h('p.dlg-hint', { id: 'hvShareOwn' }", "false ? h('p.dlg-hint', { id: 'hvShareOwn' }"),
  ("the Forecast offers the choice with nothing marked", HV, "marked ? set('Grown for'", "true ? set('Grown for'"),

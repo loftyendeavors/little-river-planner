@@ -1,0 +1,243 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* ── Edit layout (js/mapedit.js, js/layoutpanel.js) and making a garden (js/gardenmaker.js) ── the ground at its real size at the left, what is
+   picked and what is changed at the right. What is picked wears the green of a key, what has to stay until its last pick the orange. */
+body[data-layout] .work:has(> .stage > .np-layout) { grid-template-columns: minmax(0, 1fr); overflow: clip; }
+body[data-layout] :is(.library, .inspector, .season):not(.np) { display: none; }
+body[data-view="map"][data-layout] .np-layout { display: grid; grid-template: var(--np-key) minmax(0, 1fr) var(--np-key) / minmax(0, 1fr) 520px; gap: var(--np-space-12); padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); overflow: hidden; user-select: none; }
+.np-layout > .np-head { grid-column: 1 / -1; }
+.np-layout > .np-lay-ground { grid-area: 2 / 1; }
+.np-layout > .np-lay-strip { grid-area: 3 / 1; }
+.np-layout > .np-lay-panel { grid-area: 2 / 2 / 4 / 3; }
+.np-layout > .np-head .np-icon { color: var(--np-g4); }
+.np-layout > .np-head .np-key[aria-pressed="true"] { background: var(--np-g1); }
+
+/* a garden being made has the page to itself: its ground, and its panel */
+body[data-view="map"][data-layout][data-le-tool="make"] .np-layout { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 408px; }
+body[data-le-tool="make"] .np-layout > :is(.np-head, .np-lay-strip) { display: none; }
+body[data-le-tool="make"] .np-layout > .np-lay-ground { grid-area: 1 / 1; }
+body[data-le-tool="make"] .np-layout > .np-lay-panel { grid-area: 1 / 2; }
+
+/* the ground: the photo as a sheet on the page, or plain land */
+.np-lay-ground { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--np-corner-18); background: #dde3da; box-shadow: inset 0 0 0 1px var(--np-edge); isolation: isolate; }
+.np-lay-ground #map { position: relative; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+.np-lay-ground #map:focus { outline: none; }
+/* the photo's sheet is a box under the map, placed in screen pixels by js/map.js (applyView), so its shadow keeps its size at any zoom and is
+   not drawn again on every frame of a pan */
+.np-lay-ground .map-sheet { position: absolute; left: 0; top: 0; border-radius: var(--np-corner-8); box-shadow: 0 0 0 1px var(--np-edge), 0 6px 24px rgba(27, 58, 42, 0.16); transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.np-lay-ground #mapPhoto { clip-path: inset(0 round calc(8 * var(--screen-px, 0px))); }
+.np-lay-ground #map.photo-dim #mapPhoto { filter: saturate(0.6) brightness(0.86); }
+.np-lay-ground :is(#map.panning, #map.pan-ready, #map.pan-ready *) { cursor: grabbing; }
+.np-lay-zoom { position: absolute; right: var(--np-space-12); top: var(--np-space-12); display: flex; gap: var(--np-space-8); }
+.np-lay-ground .map-scale { position: absolute; isolation: isolate; left: 28px; bottom: 20px; min-width: 40px; height: 24px; color: var(--np-ink); font: 600 var(--np-type-13)/16px var(--np-face); text-align: center; white-space: nowrap; pointer-events: none; }
+.np-lay-ground .map-scale::before { content: ""; position: absolute; inset: -6px -12px; z-index: -1; border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: 0 1px 3px rgba(27, 58, 42, 0.28); }
+.np-lay-ground .map-scale::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border: 2px solid var(--np-ink); border-top: 0; }
+
+/* a garden: its floor, its beds with their numbers, its name */
+.np-lay-ground .plate { fill: var(--np-sheet); fill-opacity: 0.94; filter: drop-shadow(0 1px 2px rgba(27, 58, 42, 0.24)) drop-shadow(0 6px 14px rgba(27, 58, 42, 0.16)); }
+.np-lay-ground .bed { cursor: move; }
+.np-lay-ground .bed-base { fill: var(--np-white); pointer-events: all; }
+.np-lay-ground .bed-edge { fill: none; stroke: var(--np-g2); stroke-width: var(--edge, 1.6px); vector-effect: non-scaling-stroke; pointer-events: none; }
+@media (hover: hover) { .np-lay-ground .bed:hover .bed-edge { stroke: var(--np-g4); stroke-width: 2.4px; } }
+/* what grows there today: pale while it grows, stronger once it is picked. Open ground stays white */
+.np-lay-ground .bed[data-grows="growing"] .bed-base { fill: var(--np-g1); }
+.np-lay-ground .bed[data-grows="picked"] .bed-base { fill: var(--np-g2); }
+.np-lay-ground .bed-crop { fill: var(--np-ink); font: 500 calc(var(--tag-size, 13) * var(--screen-px, 1px))/1 var(--np-face); pointer-events: none; }
+.np-lay-ground .bed-tag { fill: var(--np-ink); font: 600 calc(var(--tag-size, 13) * var(--screen-px, 1px))/1 var(--np-face); font-variant-numeric: tabular-nums; pointer-events: none; }
+.np-lay-ground .garden-label { font: 600 calc(13 * var(--screen-px, 1px))/1 var(--np-face); cursor: pointer; }
+.np-lay-ground .garden-label text { fill: var(--np-ink); dominant-baseline: central; }
+.np-lay-ground .garden-pill { fill: var(--np-white); fill-opacity: 0.92; }
+.np-lay-ground .garden-label:hover .garden-pill { fill: var(--np-g1); fill-opacity: 1; }
+body[data-layout]:is([data-le-tool="tape"], [data-le-tool="outline"]) .np-lay-ground :is(#map, #map *) { cursor: crosshair; }
+body.le-dragging .np-lay-ground :is(#map, #map *) { cursor: grabbing !important; }
+/* with a garden picked, or one being made, the rest of the farm steps back */
+.np-lay-ground #map[data-pale] :is(.plate, .bed, .garden-label):not([data-on]) { opacity: 0.55; }
+
+/* what is drawn over it, in the screen's own measure */
+.np-lay-ground #mapEdit { pointer-events: none; }
+.np-lay-ground .le-pick { fill: color-mix(in srgb, var(--np-g2) 26%, transparent); stroke: var(--np-g4); stroke-width: 2px; stroke-linejoin: round; }
+.np-lay-ground .le-block { fill: none; stroke: var(--np-g4); stroke-width: 3px; stroke-linejoin: round; }
+.np-lay-ground .le-held { fill: none; stroke: var(--np-hot); stroke-width: 3px; stroke-linejoin: round; }
+.np-lay-ground :is(.le-pick, .le-block, .le-box).bad { stroke: var(--np-hot); }
+.np-lay-ground .le-pick.bad { fill: color-mix(in srgb, var(--np-hot) 22%, transparent); }
+.np-lay-ground .le-from { fill: none; stroke: var(--np-g4); stroke-width: 1.5px; stroke-dasharray: 4 4; }
+.np-lay-ground .le-box { fill: none; stroke: var(--np-g4); stroke-width: 2px; stroke-dasharray: 6 5; }
+.np-lay-ground .le-grip { fill: var(--np-white); stroke: var(--np-g4); stroke-width: 2px; pointer-events: all; filter: drop-shadow(0 1px 3px rgba(27, 58, 42, 0.28)); }
+.np-lay-ground :is(.le-grip, .le-dot, .le-knob circle):hover { fill: var(--np-g1); }
+.np-lay-ground .le-knob { pointer-events: all; }
+.np-lay-ground .le-knob circle { fill: var(--np-white); stroke: var(--np-g4); stroke-width: 2.5px; filter: drop-shadow(0 1px 3px rgba(27, 58, 42, 0.28)); }
+.np-lay-ground .le-knob.on circle { fill: var(--np-g1); }
+.np-lay-ground .le-knob path { fill: none; stroke: var(--np-g4); stroke-width: 2.4px; stroke-linecap: round; stroke-linejoin: round; }
+.np-lay-ground .le-stem { stroke: var(--np-g4); stroke-width: 2.5px; }
+.np-lay-ground .le-word rect { fill: var(--np-white); filter: drop-shadow(0 1px 3px rgba(27, 58, 42, 0.28)); }
+.np-lay-ground .le-word text { fill: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); font-variant-numeric: tabular-nums; }
+.np-lay-ground .le-word.small text { font-size: var(--np-type-13); }
+.np-lay-ground .le-word.on rect { fill: var(--np-g1); }
+.np-lay-ground .le-word.on text { fill: var(--np-g4); }
+.np-lay-ground .le-guide { stroke: var(--np-g4); stroke-width: 1px; }
+.np-lay-ground .le-gap { stroke: var(--np-g4); stroke-width: 2px; }
+.np-lay-ground .le-lasso { fill: color-mix(in srgb, var(--np-g2) 24%, transparent); stroke: var(--np-g4); stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.np-lay-ground .le-outline { fill: none; stroke: var(--np-g4); stroke-width: 2.5px; stroke-linejoin: round; }
+.np-lay-ground .le-dot { fill: var(--np-white); stroke: var(--np-g4); stroke-width: 2.5px; pointer-events: all; cursor: move; }
+.np-lay-ground :is(.le-dot.on, .le-trace.first) { fill: var(--np-g4); }
+.np-lay-ground .le-mid { fill: var(--np-g1); stroke: var(--np-g4); stroke-width: 1.5px; pointer-events: all; cursor: copy; }
+.np-lay-ground .le-trace { fill: var(--np-white); stroke: var(--np-g4); stroke-width: 2.5px; }
+.np-lay-ground .le-tape { stroke: var(--np-white); stroke-width: 2px; }
+.np-lay-ground .le-tape.under { stroke: rgba(19, 36, 28, 0.72); stroke-width: 6px; stroke-linecap: round; }
+.np-lay-ground .le-ghosts { pointer-events: none; }
+.np-lay-ground .le-floor { fill: var(--np-sheet); filter: drop-shadow(0 6px 14px rgba(27, 58, 42, 0.18)); }
+.np-lay-ground .le-new { fill: var(--np-white); stroke: var(--np-g3); stroke-width: var(--edge, 1.6px); vector-effect: non-scaling-stroke; }
+.np-lay-ground .le-new.bad { fill: var(--np-hot-soft); stroke: var(--np-hot); }
+.np-lay-ground .le-number { fill: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); }
+/* what a drag comes to, beside the pointer */
+.np-lay-read { position: absolute; z-index: 3; display: grid; max-width: 320px; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); pointer-events: none; }
+.np-lay-read[hidden] { display: none; }
+.np-lay-read strong { font-weight: 600; }
+.np-lay-read strong.bad { color: var(--np-hot-ink); }
+.np-lay-read small { color: var(--np-mut); font-size: var(--np-type-13); line-height: 16px; }
+
+/* ── the line under the ground ── */
+.np-lay-strip { display: flex; align-items: center; gap: var(--np-space-24); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-sheet, #fff); white-space: nowrap; }
+.np-lay-strip > b { font-size: var(--np-type-16); }
+.np-lay-strip > p { flex: 1; display: flex; gap: var(--np-space-24); min-width: 0; overflow: hidden; }
+.np-lay-tops { display: flex; gap: var(--np-space-8); height: var(--np-key); padding: 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); align-items: center; }
+.np-lay-tops b { color: var(--np-ink); font-size: var(--np-type-16); }
+.np-lay-tops:hover b { color: var(--np-g4); }
+.np-print > .np-lay-up { top: auto; bottom: calc(100% + 8px); right: calc(-1 * var(--np-space-16)); justify-items: center; white-space: normal; }
+.np-lay-up > p { color: var(--np-mut); }
+.np-lay-up > .np-key { width: 100%; }
+.np-layout .np-pop[hidden] { display: none; }
+.np-lay-picture > button { align-content: center; min-height: var(--np-key); }
+.np-lay-picture > button[aria-pressed] { position: relative; padding-right: var(--np-space-32); }
+.np-lay-picture > button[aria-pressed="true"] { background: var(--np-g1); color: var(--np-g4); font-weight: 600; }
+.np-lay-picture > button[hidden] { display: none; }
+
+/* ── the panel ── */
+.np-lay-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); overflow: hidden; user-select: text; }
+.np-lay-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-24) var(--np-space-24); overscroll-behavior: contain; scrollbar-width: thin; }
+.np-lay-body > * { flex: none; }
+.np-lay-foot { flex: none; display: flex; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-24) var(--np-space-16); border-top: 1px solid var(--np-line); }
+.np-lay-foot > :last-child { flex: 1; }
+/* the name of what is picked, and its ×, stay over the panel while the rest scrolls under them */
+.np-lay-title { position: sticky; top: calc(-1 * var(--np-space-16)); z-index: 1; display: flex; align-items: flex-start; gap: var(--np-space-8); margin-top: calc(-1 * var(--np-space-16)); padding-top: var(--np-space-16); background: var(--np-sheet, #fff); }
+.np-lay-title p { flex: 1; min-width: 0; }
+.np-lay-title b { display: block; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.np-lay-title small { display: block; font-size: var(--np-type-15); color: var(--np-mut); }
+.np-lay-title > .np-key { margin: calc(-1 * var(--np-space-8)) calc(-1 * var(--np-space-12)) 0 0; }
+/* one thing a row: its name, then what sets it. A short line parts it from the one above */
+.np-lay-row { display: flex; align-items: center; gap: var(--np-space-8); min-height: 60px; }
+.np-lay-row > span { margin-right: auto; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lay-row + .np-lay-row, .np-lay-row + section, .np-lay-row + .np-lay-door { border-top: 1px solid var(--np-line); }
+.np-lay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--np-space-24); }
+.np-lay-grid > .np-lay-row { min-height: 56px; }
+.np-lay-grid > .np-lay-row:nth-child(2) { border-top: 0; }
+.np-lay-grid .np-step :is(output, .np-figure) { min-width: 62px; }
+.np-lay-keys { display: flex; flex-wrap: wrap; gap: var(--np-space-8); }
+.np-lay-keys > .np-key { flex: 1 1 auto; padding: 0 var(--np-space-12); }
+.np-lay-keys .np-icon { color: var(--np-g4); }
+.np-lay-turn, .np-lay-two { display: flex; gap: var(--np-space-8); }
+.np-lay-six { display: flex; gap: var(--np-space-4); }
+.np-lay-six rect { fill: currentColor; stroke: none; }
+.np-lay-six .np-icon { width: 18px; height: 18px; stroke-width: 1.4; }
+.np-lay-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-8); margin-top: var(--np-space-4); }
+.np-lay-three > .np-key { padding: 0; }
+.np-lay-word { flex: 0 1 250px; display: block; height: var(--np-key); border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-lay-word:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np .np-lay-word input { width: 100%; height: 100%; padding: 0 var(--np-space-16); border: 0; outline: none; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-overflow: ellipsis; }
+.np-lay-pick { position: relative; display: block; height: var(--np-key); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np .np-lay-pick select { height: 100%; max-width: 250px; padding: 0 40px 0 var(--np-space-16); border: 0; outline: none; appearance: none; box-shadow: none; background: none !important; color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); text-overflow: ellipsis; }
+.np-lay-pick:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np-lay-pick > .np-icon { position: absolute; right: var(--np-space-12); top: 15px; width: 18px; height: 18px; pointer-events: none; }
+.np-lay-panel .np-seg { background: var(--np-field); }
+.np-lay-panel .np-seg button { padding: 0 var(--np-space-12); }
+.np-lay-body > .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.np-lay-note { color: var(--np-mut); }
+.np-lay-note + .np-lay-keys { margin-top: var(--np-space-8); }
+.np-lay-row + .np-lay-note { padding-bottom: var(--np-space-8); }
+.np-lay-body > .np-lay-row + .np-lay-note { margin-top: calc(-1 * var(--np-space-8)); }
+#leMore.np-key { justify-content: space-between; flex-direction: row-reverse; width: 100%; margin-top: var(--np-space-4); padding: 0; border-top: 1px solid var(--np-line); border-radius: 0; color: var(--np-ink); font-weight: 600; }
+#leMore.np-key:not(:disabled):hover { background: none; color: var(--np-g4); }
+/* a figure by itself in a row is a field to type in; between − and + it stands bare */
+.np-lay-row > .np-figure { min-width: 96px; background: var(--np-field); }
+.np-lay-more { display: grid; }
+.np-lay-more > .np-lay-note:last-of-type { padding: var(--np-space-12) 0; }
+.np-lay-door { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); width: 100%; min-height: 60px; margin-top: var(--np-space-12); padding: 0; border: 0; background: none; color: var(--np-ink); text-align: left; }
+.np-lay-door b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lay-door:hover b { color: var(--np-g4); }
+.np-lay-end { display: flex; }
+.np-lay-end > .np-key { width: 100%; }
+.np-lay-more > .np-lay-end > .np-key { background: var(--np-field); color: var(--np-hot-ink); font-weight: 600; }
+.np-lay-led { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+/* the gardens, with nothing picked */
+.np-lay-list { margin: 0 calc(-1 * var(--np-space-12)); }
+.np-lay-garden { position: relative; display: grid; align-content: center; width: 100%; min-height: 60px; padding: var(--np-space-8) 40px var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); text-align: left; }
+.np-lay-garden + .np-lay-garden::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--np-line); }
+.np-lay-garden:hover { background: var(--np-field); }
+.np-lay-garden b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lay-garden small { font-size: var(--np-type-15); color: var(--np-mut); }
+.np-lay-garden > .np-icon { position: absolute; right: var(--np-space-12); top: calc(50% - 9px); width: 18px; height: 18px; color: var(--np-mut); }
+/* what is changed and not saved yet, and what the grower is asked */
+.np-lay-changes { display: grid; gap: var(--np-space-12); margin-top: var(--np-space-8); }
+.np-lay-changes > header { display: flex; align-items: baseline; justify-content: space-between; }
+.np-lay-changes > header h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-lay-changes > header span { color: var(--np-mut); }
+.np-lay-change { display: flex; align-items: center; gap: var(--np-space-12); padding-top: var(--np-space-12); border-top: 1px solid var(--np-line); }
+.np-lay-change p { flex: 1; min-width: 0; }
+.np-lay-change :is(b, small) { display: block; }
+.np-lay-change b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lay-change small, .np-lay-worth { font-size: var(--np-type-15); color: var(--np-mut); }
+.np-lay-ask, .np-lay-sum { padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-lay-ask > b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lay-ask > div { display: flex; flex-wrap: wrap; gap: var(--np-space-8); margin-top: var(--np-space-12); }
+.np-lay-left { padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-amb-soft); color: var(--np-amb-ink); }
+.np-lay-sum :is(b, small) { display: block; }
+.np-lay-sum b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-lay-sum small { font-size: var(--np-type-15); color: var(--np-mut); }
+.np-lay-sum[data-bad] small, .np-lay-why, .np-lay-short { color: var(--np-hot-ink); font-weight: 600; }
+.np-lay-sum[data-bad] { background: var(--np-hot-soft); }
+/* the line to write or say a garden in */
+.np-lay-say { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key-big); padding: var(--np-space-4) var(--np-space-4) var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-lay-say:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np .np-lay-say textarea { flex: 1; min-width: 0; padding: var(--np-space-4) 0; resize: none; overflow: hidden; border: 0; outline: none; box-shadow: none; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-lay-say textarea::placeholder { color: var(--np-mut); opacity: 1; }
+.np-lay-say .np-icon { color: var(--np-g4); }
+/* a group of pots or crates as it stands */
+.np-lay-pots { display: flex; flex-direction: column; gap: var(--np-space-12); }
+.np-lay-pots > .np-lay-row { margin-top: calc(-1 * var(--np-space-12)); }
+.np-lay-pic { display: flex; align-items: center; gap: var(--np-space-16); margin: 0; padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-lay-pic svg { width: 176px; height: 120px; }
+.np-lay-pic .free { stroke: var(--np-g2); stroke-width: 0.08px; }
+.np-lay-pic :is(b, small) { display: block; }
+.np-lay-pic b { font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-lay-pic small { font-size: var(--np-type-15); color: var(--np-mut); }
+
+/* leaving with changes waiting */
+.np-lay-leave { width: min(520px, calc(100vw - 24px)); padding: var(--np-space-24); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); box-shadow: 0 16px 48px rgba(19, 36, 28, 0.3); }
+.np-lay-leave h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-lay-leave p { margin-top: var(--np-space-4); color: var(--np-mut); }
+.np-lay-leave > div { display: flex; flex-wrap: wrap; gap: var(--np-space-8); margin-top: var(--np-space-24); }
+.np-lay-leave > div > .np-key { flex: 1 1 auto; }
+
+/* ── on a phone: its numbers, then where it lies ── */
+.np-maker { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: var(--np-space-12); padding: calc(var(--np-space-16) + env(safe-area-inset-top, 0px)) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); overflow: auto; background: var(--np-sage); }
+.np-maker > .np-lay-ground { flex: 1 1 304px; min-height: 160px; max-height: 304px; }
+.np-maker[data-step="lie"] > .np-lay-ground { flex-basis: 452px; min-height: 240px; max-height: 520px; }
+.np-maker .np-lay-zoom, .np-maker[data-step="size"] .map-scale { display: none; }
+.np-maker-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--np-space-12); }
+.np-maker h1 { margin: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-maker p { color: var(--np-mut-land); }
+.np-maker h1 + p { margin-top: calc(-1 * var(--np-space-8)); }
+.np-maker p:is([data-bad], .np-lay-why) { color: var(--np-hot-land); font-weight: 600; }
+.np-maker-rows { padding: 0 var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
+.np-maker .np-lay-say { min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
+.np .np-maker-body .np-lay-say textarea { font-size: var(--np-type-16); }
+.np-maker .np-lay-say .np-key { background: var(--np-field); }
+.np-maker-arrows, .np-maker-turns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-maker :is(.np-maker-arrows, .np-maker-turns) > .np-key { width: auto; height: var(--np-key-big); font-size: var(--np-type-16); touch-action: manipulation; user-select: none; }
+.np-maker-arrows .np-icon { width: 24px; height: 24px; }
+.np-maker-foot { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--np-space-8); margin-top: auto; }
+
+/* where room is short a whole thing leaves */
+@media (max-width: 1399px) { body[data-view="map"][data-layout] .np-layout { grid-template-columns: minmax(0, 1fr) 488px; } .np-lay-grid .np-step > .np-key { width: 40px; } .np-lay-strip > p > span:nth-child(n + 4) { display: none; } }
+@media (max-width: 1100px) { body[data-view="map"][data-layout] .np-layout { grid-template-columns: minmax(0, 1fr) 408px; } .np-lay-grid { grid-template-columns: minmax(0, 1fr); } .np-lay-grid > .np-lay-row:nth-child(2) { border-top: 1px solid var(--np-line); } .np-lay-grid .np-step > .np-key { width: var(--np-key); } .np-lay-strip > p { visibility: hidden; } }
+/* on a wide screen what was one press away stands open, with room for it */
+@media (min-width: 2400px) { body[data-view="map"][data-layout] .np-layout { grid-template-columns: minmax(0, 1fr) 560px; } }

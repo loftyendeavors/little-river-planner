@@ -818,7 +818,7 @@ for (const wildcard of [true, false, 'throws']) {
   const engine = () => ({
     plan, crop: id => ({ id, name: 'Basil' }), cropColor: () => '',
     yieldOf: p => ({ set: true, price: 5, units: p.amount, unit: 'lb', pattern: 'once' }),
-    variety: id => ({ id, name: id }), pickedOn: () => true,
+    variety: id => ({ id, name: id }), pickedOn: () => true, offGround: () => false,
     harvestFor: () => ({ unit: { value: 'lb' }, price: { value: 5 } }),
     calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
   });
@@ -1152,7 +1152,7 @@ for (const wildcard of [true, false, 'throws']) {
     cropColor: () => '',
     yieldOf: p => ({ set: true, price: p.unit === 'pint' ? 6 : 5, units: p.amount, unit: p.unit, pattern: 'once' }),
     variety: id => ({ id, name: id }),
-    pickedOn: () => true,
+    pickedOn: () => true, offGround: () => false,
     harvestFor: (id, vid) => vid === 'mini' ? { unit: { value: 'pint' }, price: { value: 6 } } : { unit: { value: 'lb' }, price: { value: 5 } },
     calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
   };
@@ -1219,7 +1219,7 @@ for (const wildcard of [true, false, 'throws']) {
     cropColor: () => '',
     yieldOf: p => ({ set: true, price: 4, units: p.amount, unit: 'lb', pattern: 'once' }),
     variety: id => ({ id, name: 'Napoli' }),
-    pickedOn: () => true,
+    pickedOn: () => true, offGround: () => false,
     harvestFor: () => ({ unit: { value: 'lb' }, price: { value: 4 } }),
     calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
   };

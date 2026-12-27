@@ -78,6 +78,14 @@ body:has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .np-step output { min-width: 72px; text-align: center; white-space: nowrap; }
 .np-step b { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-step small { margin-left: var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+/* a figure that can be typed as well: as wide as what stands in it, a line under it while it is in hand */
+.np-figure { display: inline-flex; align-items: baseline; justify-content: center; min-width: 72px; height: var(--np-key); padding: var(--np-space-12) var(--np-space-4); border-radius: var(--np-corner-12); white-space: nowrap; cursor: text; }
+.np .np-figure input { width: calc(var(--np-chars) * 1ch + 4px); min-width: 0; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 0; outline: none; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); text-align: center; appearance: textfield; }
+.np .np-figure input::placeholder { color: var(--np-mut); font: 400 var(--np-type-15)/24px var(--np-face); opacity: 1; }
+.np-figure input:placeholder-shown + small { display: none; }
+.np-figure input::-webkit-inner-spin-button, .np-figure input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.np-figure:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+@media (hover: hover) { .np-figure:hover:not(:focus-within) { box-shadow: inset 0 0 0 1.5px var(--np-edge); } }
 
 /* ── a card, on the page's grid of 12: as tall as what it holds, its key 24 under the words ── */
 .np-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--np-space-12); align-items: start; }

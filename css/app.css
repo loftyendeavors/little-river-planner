@@ -86,7 +86,7 @@ body[data-view="map"] .view-map, body[data-view="timeline"] .view-timeline, body
 /* a key in the Timeline's head opens it: put away, it leaves nothing at the left. While a crop is carried it stands, since its Done is in it */
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: 0px; }
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .library { display: none; }
-body[data-layout] .lib-shut, body.phone .lib-shut { display: none; }   /* where it can't be put away, its button is not offered */
+body.phone .lib-shut { display: none; }   /* where it can't be put away, its button is not offered */
 @media (min-width: 701px) { body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .stage { grid-column: 2; } }
 @media (max-width: 700px) {
   body[data-view="timeline"][data-lib-shut]:not(.armed) .work { grid-template-rows: minmax(0, 1fr); }
@@ -130,53 +130,8 @@ body.armed .lib-hint { background: var(--flag-soft); color: var(--ink); font-wei
 body.armed .lib-foot { background: var(--flag-soft); }
 .empty, .note { color: var(--muted); padding: var(--space-12); }
 
-/* ── the ground, on the page while the layout is edited (js/map.js, js/mapedit.js); the Map itself is in css/parts.css ── */
-.view-map { background: var(--paper); overflow: hidden; }
-#map { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; background:
-  radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 0) 0 0 / 22px 22px; }
-/* with the farm photo, the map is the planner's plain paper and the photo lies on it as a sheet: a crisp edge with a soft shadow
-   under it. Where the photo is larger than the map it covers it edge to edge (js/map.js, farmView) */
-#map.on-photo { background: transparent; }
-#map { position: relative; }
-/* the sheet: a box under the map, placed in screen pixels by js/map.js (applyView), so its shadow keeps its size at any zoom and is
-   not drawn again on every frame of a pan, as a filter inside the map's own drawing would be */
-.map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); border-radius: var(--corner-8); box-shadow: 0 0 0 1px rgba(19, 36, 28, 0.34), 0 1px 2px rgba(19, 36, 28, 0.3), 0 6px 14px rgba(19, 36, 28, 0.16), 0 28px 56px -10px rgba(19, 36, 28, 0.34); transform-origin: 0 0; pointer-events: none; will-change: transform; }
-/* a print lying in a tray: with the photo shown, the map's ground is a step deeper than the panels beside it,
-   with a soft shadow falling in at its top, and the sheet has a rounded corner, a hairline edge and a shadow in three layers: where
-   it touches, where it lifts, and the room about it. The photo is cut to the sheet's corner at any zoom (--sheet-corner, js/map.js) */
-.view-map:has(> #map.on-photo) { background: color-mix(in srgb, var(--ink) 7%, var(--paper)); box-shadow: inset 0 14px 26px -16px rgba(19, 36, 28, 0.32), inset 0 1px 0 rgba(19, 36, 28, 0.1); }
-#mapPhoto { clip-path: inset(0 round var(--sheet-corner, 0px)); }
-#map.panning, #map.pan-ready, #map.pan-ready * { cursor: grabbing; }
-/* a plate under each garden lifts its beds off the photo */
-.plate { fill: color-mix(in srgb, var(--raised) 60%, transparent); stroke: var(--line); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-.on-photo .plate { fill: rgba(219, 226, 221, 0.94); stroke: rgba(19, 36, 28, 0.22); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.34)); }
-/* "Dim photo": greyed and darkened behind the beds, as the layout has always been edited; pressed out, the photo as it is */
-#map.photo-dim #mapPhoto { filter: saturate(0.5) brightness(0.72); }
-.bed { cursor: move; }
-.bed-base { fill: var(--bed-empty); pointer-events: all; }
-#map:focus { outline: none; }
-.on-photo .bed-base { fill: #fbfcfb; }
-.bed-edge { fill: none; stroke: var(--bed-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
-.on-photo .bed-edge { stroke: rgba(19, 36, 28, 0.38); }
-.bed:hover .bed-edge { stroke: var(--ink); stroke-width: 2px; }
-.on-photo .bed:hover .bed-edge { stroke: #13241c; stroke-width: 2.5px; }
-.bed-tag { font: 500 var(--tag-size, 9px) var(--body); font-variant-numeric: tabular-nums; fill: var(--muted); stroke: none; pointer-events: none; }
-.on-photo .bed-tag { fill: var(--ink-2); paint-order: stroke; stroke: rgba(255, 255, 255, 0.82); stroke-width: calc(var(--tag-size, 9px) * 0.24); stroke-linejoin: round; }
-.bed:hover .bed-tag { fill: var(--ink); font-weight: 600; }
-.garden-label { font: 700 var(--garden-size, 11px) var(--display); font-stretch: 82%; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; }
-.garden-label text { fill: var(--ink); dominant-baseline: central; }
-.garden-pill { fill: rgba(246, 249, 246, 0.92); stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.on-photo .garden-pill { fill: rgba(19, 36, 28, 0.82); stroke: rgba(255, 255, 255, 0.22); }
-.on-photo .garden-label text { fill: #ffffff; }
-.garden-label:hover .garden-pill { fill: var(--flag-deep); stroke: var(--flag-deep); }
-.garden-label:hover text { fill: #ffffff; }
-.map-tools { position: absolute; top: 10px; right: 10px; display: flex; gap: var(--space-4); align-items: center; }
 .tool-btn { border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); font-size: var(--type-13); font-weight: 600; height: 32px; }
 .tool-btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-/* The scale: a label over a ruler exactly as long as the distance it names, on a small plate with an edge all round so it reads on the photo. */
-.map-scale { position: absolute; left: 20px; top: 15px; height: 24px; min-width: 40px; box-sizing: border-box; isolation: isolate; font: 600 var(--type-11)/15px var(--mono); color: var(--ink); text-align: center; white-space: nowrap; pointer-events: none; }
-.map-scale::before { content: ""; position: absolute; inset: -5px -9px -6px; z-index: -1; border: 1px solid var(--line); border-radius: var(--corner-8); background: color-mix(in srgb, var(--raised) 92%, transparent); box-shadow: 0 1px 4px rgba(19, 36, 28, 0.2); }
-.map-scale::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border: 1.5px solid var(--ink); border-top: 0; }
 .tip { position: absolute; z-index: 20; max-width: 300px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-8); box-shadow: var(--shadow); padding: var(--space-8) var(--space-12); pointer-events: none; display: grid; gap: var(--space-4); font-size: var(--type-13); }
 .tip small { color: var(--muted); font-size: var(--type-13); }
 
@@ -187,85 +142,8 @@ body.armed .lib-foot { background: var(--flag-soft); }
 .lens-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-8) 0; font-size: var(--type-13); color: var(--ink-2); }
 .lens-line b { color: var(--ink); font-weight: 700; }
 
-/* ── the layout of the farm, while it is being edited (mapedit.js) ──
-   The map becomes a drawing of the ground: the photo falls back, and what is picked is
-   outlined in the flag colour. Everything drawn over the map sits in screen space, so lines stay crisp at any zoom. */
-#mapEditToggle[aria-pressed="true"] { background: var(--flag-deep); border-color: var(--flag-deep); color: var(--flag-ink); }
-#layoutSide, #layoutPanel { display: none; }
-body[data-layout] .library > :not(#layoutSide), body[data-layout] #inspectorBody { display: none; }
-body[data-layout] #layoutSide { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-body[data-layout] #layoutPanel { display: block; }
-body:is([data-le-tool="block"], [data-le-tool="tape"]) :is(#map, #map *) { cursor: crosshair; }
-body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
-#mapEdit { pointer-events: none; }
-.le-pick { fill: color-mix(in srgb, var(--flag) 16%, transparent); stroke: var(--flag); stroke-width: 2px; stroke-linejoin: round; }
-.le-pick.bad { fill: color-mix(in srgb, var(--bad) 30%, transparent); stroke: var(--bad); }
-.le-from { fill: none; stroke: #fff; stroke-width: 1.5px; stroke-dasharray: 4 4; opacity: 0.8; }
-.le-box { fill: none; stroke: var(--flag); stroke-width: 1px; stroke-dasharray: 5 4; opacity: 0.85; }
-.le-grip, .le-turn { fill: #fff; stroke: var(--flag); stroke-width: 2px; pointer-events: all; filter: drop-shadow(0 1px 2px rgba(8, 18, 14, 0.45)); }
-.le-grip:hover, .le-turn:hover { fill: var(--flag-soft); }
-.le-outline { fill: none; stroke: var(--flag); stroke-width: 1.5px; }
-.le-dot { fill: #fff; stroke: var(--flag); stroke-width: 2px; pointer-events: all; cursor: move; }
-.le-dot.on, .le-trace.first { fill: var(--flag); }
-.le-mid { fill: var(--flag-soft); stroke: var(--flag); stroke-width: 1px; pointer-events: all; cursor: copy; }
-.le-trace { fill: #fff; stroke: var(--flag); stroke-width: 2px; }
-.le-turn { cursor: grab; }
-.le-stem { stroke: var(--flag); stroke-width: 1.5px; }
-.le-guide { stroke: var(--flag); stroke-width: 1px; }
-.le-gap { stroke: #fff; stroke-width: 1.5px; }
-.le-lasso { fill: color-mix(in srgb, var(--flag) 12%, transparent); stroke: var(--flag); stroke-width: 1px; stroke-dasharray: 4 3; }
-.le-word { font: 600 var(--type-11) var(--mono); fill: #fff; paint-order: stroke; stroke: rgba(8, 18, 14, 0.86); stroke-width: 4px; stroke-linejoin: round; }
-.le-word.small { font-size: var(--type-11); }
-.le-tape { stroke: #fff; stroke-width: 1.5px; }
-.le-tape.under { stroke: rgba(8, 18, 14, 0.7); stroke-width: 4px; stroke-linecap: round; }
-.le-ghosts { pointer-events: none; }
-.le-block { fill: color-mix(in srgb, var(--flag) 8%, transparent); stroke: var(--flag); stroke-width: 1.5px; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
-.le-new { fill: color-mix(in srgb, var(--flag) 46%, transparent); stroke: #fff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.le-block.bad, .le-new.bad { stroke: var(--bad); fill: color-mix(in srgb, var(--bad) 30%, transparent); }
-.le-read { z-index: 21; white-space: nowrap; }
-.le-read strong { font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; }
-.le-read strong.bad { color: var(--bad); font-family: var(--body); }
-.le-read small { color: var(--muted); font-size: var(--type-11); }
-.le-pill { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-12); max-width: calc(100% - 24px); background: var(--raised); border: 1px solid var(--flag); border-radius: var(--corner-pill); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16); box-shadow: var(--shadow); white-space: nowrap; }
-.le-pill b { font: 700 var(--type-13) var(--display); font-stretch: 85%; color: var(--flag); text-transform: uppercase; letter-spacing: 0.05em; }
-.le-pill span { color: var(--ink-2); font-size: var(--type-13); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.le-pill .btn { border-radius: var(--corner-pill); padding: var(--space-4) var(--space-12); }
-#layoutSide header { padding: var(--space-12) var(--space-12) var(--space-4); display: grid; gap: var(--space-4); }
-.le-lead { color: var(--ink-2); font-size: var(--type-13); }
-.le-tools { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-8) var(--space-4); }
-.le-tool { text-align: left; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); display: grid; gap: 1px; }
-.le-tool:hover { border-color: var(--ink-2); }
-.le-tool b { font-weight: 700; font-size: var(--type-13); }
-.le-tool small { color: var(--muted); font-size: var(--type-11); }
-.le-tool[aria-pressed="true"] { border-color: var(--flag); background: var(--flag-soft); box-shadow: inset 0 0 0 1px var(--flag); }
-#layoutSide .le-tops { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12) var(--space-4); }
-#layoutSide .le-tops label { display: grid; grid-template-columns: 1fr 88px; align-items: center; gap: var(--space-8); font-weight: 600; font-size: var(--type-13); }
-#layoutSide .le-tops input { width: 100%; height: var(--control); padding: 0 var(--space-8); min-width: 0; text-align: right; color: var(--ink); font-weight: 600; font-size: var(--type-13); font-variant-numeric: tabular-nums; }
-#layoutSide .le-tops input::placeholder, #leTop::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
-#leTop { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-#layoutSide .le-tops small { color: var(--muted); font-size: var(--type-11); line-height: 1.4; }
-#layoutSide .le-tops .btn { justify-self: start; margin: 0; }
-#layoutSide .lib-meta { padding: var(--space-8) var(--space-12) var(--space-4); }
-.le-list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 var(--space-4) var(--space-8); display: grid; gap: 1px; align-content: start; }
-.le-garden { text-align: left; border: 1px solid transparent; background: none; border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); display: grid; gap: 0; min-width: 0; }
-.le-garden:hover { background: var(--raised); border-color: var(--line-soft); }
-.le-garden b { font-weight: 600; font-size: var(--type-13); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.le-garden small { font: 500 var(--type-11) var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.le-garden.on { background: var(--flag-soft); border-color: var(--flag); }
-.le-garden.part { border-color: color-mix(in srgb, var(--flag) 45%, var(--line)); border-style: dashed; }
-.le-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
-.le-row .le-icon:nth-child(4) { margin-left: 8px; }
-.le-icon { width: 34px; height: 32px; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); display: grid; place-items: center; padding: 0; }
-.le-icon:hover { border-color: var(--flag); background: var(--flag-soft); }
-.le-turnrow { display: grid; grid-template-columns: 34px 1fr 34px; gap: var(--space-8); align-items: center; }
-.le-turnrow .le-icon { font-size: var(--type-15); }
-.le-glyph line { stroke: var(--flag); stroke-width: 1.5px; }
-.le-glyph rect { fill: var(--ink-2); }
-.le-made { font: 600 var(--type-13) var(--mono); color: var(--ink); background: var(--paper); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); }
-.le-made.bad { color: var(--bad); background: var(--bad-soft); font-family: var(--body); }
 .fix-btn.danger b { color: var(--bad); }
 .fix-btn.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
-#leForm .seg, #leDraft .seg { width: 100%; }
 .insp-aside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
 
 /* ── season ribbon ── */
@@ -425,8 +303,6 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
   .season-peak { grid-column: 1; }
   .date-big { font-size: var(--type-24); }
   .season-date { flex-wrap: wrap; }
-  .map-scale { display: none; }
-  .map-tools { left: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .toast { top: 72px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -1247,8 +1123,7 @@ body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 body.print-landscape #printSheet { page: crewland; }
 @media print {
   body:not(.printing) { display: block; overflow: visible; height: auto; background: #fff; }
-  body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season,
-  body:not(.printing) .map-tools, body:not(.printing) .toast, body:not(.printing) .first-run { display: none !important; }
+  body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season, body:not(.printing) .toast, body:not(.printing) .first-run { display: none !important; }
   body:not(.printing) .work, body:not(.printing) .stage { display: block; overflow: visible; height: auto; }
   body:not(.printing) .view { overflow: visible; height: auto; }
   body.printing { display: block; overflow: visible; background: #fff; }
@@ -1312,10 +1187,6 @@ body.print-landscape #printSheet { page: crewland; }
 .p-open span { flex: 1; min-width: 0; color: var(--ink-2); }
 .p-open small { color: var(--good); font-weight: 600; white-space: nowrap; }
 .p-open:hover span { color: var(--ink); }
-@media (max-width: 1400px) {
-  /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
-  .map-tools .tool-btn { padding-inline: var(--space-8); }   /* the tools stay clear of the scale marker (#294) */
-}
 
 /* a seed lot in one line, at the top of the seed library */
 .sd-quick { padding: 0 var(--space-16) var(--space-8); }
@@ -1357,7 +1228,6 @@ body.print-landscape #printSheet { page: crewland; }
 .stats.dims .stat span { white-space: nowrap; }
 .stats.dims .stat:only-child { grid-column: 1 / -1; }
 .insp-aside { padding: var(--space-8) var(--space-12) 0; }
-
 
 /* the seed list: a variety sits under its crop, not to the left of it */
 .sd-var.in-group td:first-child, .sd-need.in-group td:first-child { padding-left: 58px; }
@@ -1500,7 +1370,6 @@ body.phone .op-scope .link { min-height: var(--control-phone); display: inline-f
 @media (hover: none) { .lib-row.armed .lib-series { opacity: 1; pointer-events: auto; } }
 .lib-series:hover { border-color: var(--flag); color: var(--ink); background: var(--flag-soft); }
 /* what a series would add, before it is added */
-.bed.named .bed-edge { stroke: var(--flag); stroke-width: 3px; }
 .drag-ghost[data-state="split"] { border-left-color: var(--flag); }
 /* the tool itself, in the details panel */
 .sr-place button { font-size: var(--type-13); padding: var(--space-4) var(--space-4); }
@@ -2006,7 +1875,6 @@ body.phone .bn-line { display: none; }
 /* Tasks: which half, beside how far ahead; the kinds on a row of their own; each half under a rule of its own */
 .wkp tr.wkp-half th { font: 700 12.5pt/1.2 Georgia, serif; padding-top: 12pt; border-bottom: 1.5pt solid #000; text-transform: uppercase; letter-spacing: 0.05em; }
 
-
 /* ── "Saved": the panel's own word that a change was taken (panels.js), under the heading of a planting's, a space's and the layout's panel ── */
 .insp-saved { position: sticky; top: 0; z-index: 3; margin: 0; padding: var(--space-4) var(--space-12); min-height: 28px; font-size: var(--type-13); line-height: 17px; color: var(--muted); background: var(--surface); border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
 .insp-saved b { font-weight: 700; }
@@ -2017,11 +1885,6 @@ body.phone .bn-line { display: none; }
 /* its Undo is a small button that keeps to the line's height, so the panel under it does not move when it comes */
 .insp-saved .btn { margin: -6px 0 -6px var(--space-8); }
 @keyframes insp-said { 0% { background: color-mix(in srgb, var(--good) 24%, var(--surface)); } 30%, 100% { background: var(--surface); } }
-/* a length asked for by a fix under To settle: offered in the layout, set there */
-.le-offer { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: var(--corner-8); padding: var(--space-8) var(--space-8); display: grid; gap: var(--space-8); font-size: var(--type-13); }
-.le-offer p { margin: 0; }
-.le-offer-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
-#fLayL[data-proposed] { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 /* whom a bed is grown for, in its panel */
 .bed-use { font-size: var(--type-13); color: var(--ink-2); padding-top: var(--space-4); }
 .bed-use b { font-weight: 600; }
@@ -2409,7 +2272,6 @@ button.link:hover, .link:hover { color: var(--ink); }
 .hint.tip { max-width: 320px; padding: var(--space-8) var(--space-12); pointer-events: none; z-index: 60; }
 .hint.cols dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-8) var(--space-16); }
 .hint.cols dd { margin: 0; }
-.map-tools .help-btn { width: var(--control); height: var(--control); }   /* among the map's tools it is as high as they are */
 .sec-head { display: flex; align-items: center; gap: var(--space-8); }   /* a side panel section's head, with its "?" beside it */
 .bn-edit-head:has(> .help-btn) { align-items: center; }
 .bn-edit-head .help-btn { flex: none; }
@@ -2740,12 +2602,6 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .gc > .insp-back { align-self: start; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); margin-bottom: calc(-1 * var(--space-16)); font-size: var(--type-13); font-weight: 600; }
 .card-head > .insp-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); font-size: var(--type-13); font-weight: 600; }
 .lrf-card[data-kind="layout"] { padding: 0; gap: 0; }
-.lrf-card #layoutPanel { overflow: visible; }
-.lrf-card #layoutPanel > .insp-head { position: sticky; top: 0; z-index: 3; background: var(--raised); }
-/* Keep the Saved strip in flow inside the layout card so it never slides over the sticky header or × close button (DESIGN.md rule 3; #913). */
-.lrf-card #layoutPanel > .insp-saved { position: static; z-index: auto; }
-.le-pill .le-figs { color: var(--ink); font-weight: 600; }
-.le-pill .help-btn { flex: none; }
 /* on a phone, whatever is pressed on the card is 44 high */
 @media (max-width: 700px) {
   .lrf-card .card-head .icon-btn { width: var(--control-phone); height: var(--control-phone); }
@@ -3003,49 +2859,12 @@ body.phone .tk-tabs button { min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
-body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .btn, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn, body.phone #leForm .seg button { min-height: var(--control-phone); }
+body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .btn, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn { min-height: var(--control-phone); }
 @media (pointer: coarse) {
   .icon-btn, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
   .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
-  .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
+  .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button { min-height: var(--control-phone); }
 }
-
-
-/* One group of pots or crates in Edit layout: picture, then one setting a line in two soft groups */
-.crate-card { padding: var(--space-12); display: grid; gap: var(--space-12); }
-.cc-short { justify-self: start; margin: 0; font-size: var(--type-11); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: var(--space-4) var(--space-8); border-radius: var(--corner-pill); }
-.cc-fig { margin: 0; display: grid; gap: var(--space-8); }
-.cc-pic { width: 100%; height: 156px; background: var(--paper); border-radius: var(--corner-12); }
-.cc-pic rect, .cc-pic circle { stroke: rgba(8, 18, 14, 0.12); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
-.cc-pic .free { fill: var(--surface); stroke: var(--line); }
-.cc-fig figcaption { display: flex; justify-content: space-between; font-size: var(--type-13); color: var(--muted); }
-.cc-group { background: var(--paper); border-radius: var(--corner-12); padding: 0 var(--space-12); }
-.cc-line { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); min-height: 36px; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); }
-.cc-line:last-child { border-bottom: 0; }
-.cc-line > span:first-child { color: var(--ink-2); display: inline-flex; align-items: center; gap: var(--space-4); }
-.cc-val { display: inline-flex; align-items: center; gap: var(--space-4); }
-.cc-in { border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); padding: var(--space-4) var(--space-4); font: inherit; font-weight: 600; color: var(--ink); text-align: right; width: 7ch; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
-.cc-in::-webkit-inner-spin-button, .cc-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
-.cc-text { width: 14ch; }
-.cc-in:hover { background: var(--surface); border-color: var(--line-soft); }
-.cc-in:focus { outline: none; background: var(--surface); border-color: var(--flag); }
-.cc-unit { font-style: normal; color: var(--muted); min-width: 1.4em; }
-#leForm .cc-line .cc-seg { flex: none; display: inline-flex; width: auto; margin-left: auto; font-size: var(--type-11); }
-.cc-seg button { flex: none; padding: var(--space-4) var(--space-12); }
-.cc-line > span:first-child { white-space: nowrap; }
-.cc-line > span:first-child > button { width: 20px; height: 20px; font-size: var(--type-11); }
-.cc-spin { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--corner-8); color: var(--ink-2); font-size: var(--type-15); display: grid; place-items: center; padding: 0; }
-.cc-spin:hover { background: var(--surface); color: var(--ink); }
-.cc-note { margin: 0; font-size: var(--type-13); color: var(--warn); }
-.cc-foot { display: flex; align-items: center; gap: var(--space-4); }
-.cc-main { flex: 1; }
-.cc-icon { width: 32px; height: 32px; border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); color: var(--ink-2); font-size: var(--type-15); display: grid; place-items: center; padding: 0; }
-.cc-icon:hover { border-color: var(--line); background: var(--raised); color: var(--ink); }
-.cc-icon.danger { color: var(--bad); }
-.cc-icon.danger:hover { border-color: var(--bad); background: var(--bad-soft); }
-.cc-follow { margin: 0; }
-@media (hover: none) { .cc-in { border-bottom-color: var(--line); } }
 
 /* Fertility view target band, grower check dots, and calibrated/faint probe line (#314) */
 .wf-fertility-fig { margin: 0; display: grid; gap: var(--space-4); max-width: 240px; }
@@ -3122,9 +2941,7 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .fd-group h3,
   .fd-farm h3,
   .find-group-name,
-  .garden-label,
   .insp-section h3,
-  .le-pill b,
   .lib-meta,
   .loose-kind,
   .op-cols,
@@ -3159,8 +2976,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .dialog.op-sheet .op-head h2,
   .file-drop p,
   .fix-title,
-  .garden-label,
-  .le-pill b,
   .library h2,
   .insp-head h2,
   .nu-stats .tr-stat strong,
@@ -3205,15 +3020,11 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .find kbd,
   .find .find-key,
   .insp-section h3,
-  .le-garden small,
-  .le-made,
-  .le-word,
   .lib-count,
   .lib-meta,
   .lib-series,
   .loose-kind,
   .loose-row .row-word,
-  .map-scale,
   .menu-pop p,
   .mix-mates li span,
   .od .od-n,
@@ -3370,20 +3181,6 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 .lib-hint, .lib-foot { border-top: 1px solid var(--line-soft); color: var(--muted); }
 
 .stage { position: relative; z-index: 1; }
-.view-map { overflow: visible; background: none; margin: var(--gap-plate); border-radius: var(--corner-12); }
-.view-map:has(> #map.on-photo) { background: none; box-shadow: none; }
-#map { overflow: visible; background: none; }
-#map.on-photo { background: none; }
-.map-sheet { border-radius: var(--corner-12); box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.22), 0 2px 4px rgb(var(--ink-a) / 0.22), 0 14px 28px -6px rgb(var(--ink-a) / 0.26), 0 40px 80px -24px rgb(var(--ink-a) / 0.4); }
-.on-photo .plate { fill: rgb(246 247 245 / 0.95); stroke: rgb(var(--ink-a) / 0.16); filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.3)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.22)); }
-.map-tools { top: 0; right: 0; gap: var(--space-4); }
-.map-tools .tool-btn, .map-tools .icon-btn, .map-tools .help-btn { box-shadow: var(--shadow-plate); height: 34px; }
-.map-tools .tool-btn { padding: 0 var(--space-12); }
-.map-scale { left: 12px; top: 8px; font: 600 var(--type-11)/15px var(--body); font-variant-numeric: tabular-nums; }
-.map-scale::before { border: 0; background: var(--raised); box-shadow: var(--shadow-plate); border-radius: var(--corner-8); }
-/* a garden's name: the same dark tag, in the text face and sentence case where capitals stood */
-.garden-label { font-family: var(--display); font-weight: 650; letter-spacing: 0; }
-.garden-pill { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28)); }
 
 /* the season: a plate under the map */
 .season { margin: 0 var(--gap-plate) var(--gap-plate); border: 0; border-radius: var(--corner-20); background: var(--raised); box-shadow: var(--shadow-plate); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); position: relative; z-index: 20; }
@@ -3442,9 +3239,6 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 .season-line { stroke: var(--good); stroke-width: 1.75px; }
 .season-frost b { background: var(--raised); }
 
-/* a garden's plate lifts a little, without a dark frame */
-.on-photo .plate { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 5px 9px rgb(0 0 0 / 0.16)); }
-
 /* ── 8. motion ── */
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root) { animation: lrf-out 120ms ease-out both; }
@@ -3461,9 +3255,6 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* the strip that says no plan is here: a plate, in the flag's tint */
 .first-run { margin: var(--gap-plate) var(--gap-plate) 0; border: 0; border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flag) 55%, transparent), var(--shadow-card); position: relative; z-index: 25; }
 .loose, .find, .find-sheet { border: 0; box-shadow: var(--shadow-float); }
-/* a farm with no photo stands on a quiet green, not on grey */
-body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
-#map:not(.on-photo) .plate { fill: rgb(250 251 249 / 0.96); stroke: rgb(var(--ink-a) / 0.14); filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.12)) drop-shadow(0 5px 10px rgb(0 0 0 / 0.1)); }
 /* photographs get room: in the library a variety's picture is read, not guessed at */
 .lib-row > .thumb { width: 28px !important; height: 28px !important; border-radius: var(--corner-8); }
 .lib-var > .thumb { width: 24px !important; height: 24px !important; }
@@ -3619,10 +3410,6 @@ dialog, .dialog { border-radius: var(--corner-20); }
 /* ══ 12. Third pass: the layer on the planner's own scale, and the last quiet things ══ */
 /* a scroll bar is thin and quiet, on Windows as on a Mac */
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--ink-a) / 0.24) transparent; }
-/* the Map's tools are one plate, not seven */
-.map-tools { padding: var(--space-4); gap: 2px; background: var(--raised); border-radius: var(--corner-12); box-shadow: var(--shadow-plate); }
-.map-tools .tool-btn, .map-tools .icon-btn, .map-tools .help-btn { box-shadow: none; background: none; height: 30px; border-radius: var(--corner-8); }
-.map-tools .tool-btn:hover, .map-tools .icon-btn:not(:disabled):hover, .map-tools .help-btn:hover, .map-tools .tool-btn[aria-pressed="true"] { background: var(--tint); }
 /* figures stand in columns wherever they are read down */
 td, th, .tr-stat b, .frame-figs b, .tk-up-fig b, .lib-count { font-variant-numeric: tabular-nums; }
 /* what opens over the page arrives */
@@ -3754,21 +3541,15 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 }
 
 /* ── 12. fit: what the planner's checks measured in build 1 ── */
-/* the Map's sheet runs under the plates to the window's edge, and no further: the page never scrolls sideways */
+/* the page never scrolls sideways */
 .work { overflow-x: clip; }
-body[data-layout] .work { overflow: clip; }   /* the photo reaches past the window: without this, a press or a focus could scroll the whole page */
 /* a switch whose sides are sentences may take two lines in a narrow window rather than run out of it (Cloud sync) */
 .bk-join button { flex: 0 1 auto; white-space: normal; line-height: 1.25; padding-block: var(--space-4); }
 /* every select carries the drawn arrow, so every select keeps room for it: the boxes that set their own narrow padding too */
 :is(.field, .fld, .sd-filters, .sd-lot, .sc-dl, .sd-quick-form, .sr-beds, .au-do, .od-add, .card-box) select, .sc-edit .fld select { padding-inline-end: var(--space-24); }
 .sc-edit .fld select { padding-inline-end: var(--space-24); }
-/* on a narrow window the library stands under the map and the card floats out over it: the map keeps to its box there, and the
-   card, not the library, is on top */
-@media (max-width: 700px) { #map { clip-path: inset(0); } .library { z-index: auto; } }
-/* the Map's tools are one row of one height: the 30 px the bar's buttons are given, not a control's 32 for some of them */
-.map-tools .tool-btn { min-height: 0; }
-/* below 1400 the tools keep the planner's narrower buttons, so they stay clear of the scale marker at the map's other corner (#294) */
-@media (max-width: 1400px) { .map-tools .tool-btn { padding-inline: var(--space-8); } }
+/* on a narrow window the card, not the library, is on top */
+@media (max-width: 700px) { .library { z-index: auto; } }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
@@ -3777,8 +3558,6 @@ body[data-layout] .work { overflow: clip; }   /* the photo reaches past the wind
    on its first screen */
 body.phone { --gap-plate: var(--space-4); }
 body.phone .tk-tabs { padding: 1px; }
-/* the "?" among the Map's tools is as wide as it is high */
-.map-tools .help-btn { width: 30px; }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
 .lib-row.wait-row > .thumb { width: 40px !important; height: 40px !important; }
 
@@ -3836,10 +3615,9 @@ body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; borde
 /* Season ribbon: keep the date marker inside the track so it clears controls above and the plate's top edge */
 .season-cursor { top: 2px; }
 .season-cursor::after { top: -2px; }
-/* Tablet portrait (701-960px): wrap map tools clear of the scale bar, and stack the season ribbon so Dec stays visible */
+/* Tablet portrait (701-960px): stack the season ribbon so Dec stays visible */
 @media (min-width: 701px) and (max-width: 960px) {
   body:is([data-view="map"], [data-view="timeline"]):not([data-lib-shut]) { --lib-w: 204px; }
-  .map-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 136px); }
   .season { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-4); }
   .season-peak { grid-column: 1; }
   .season-date { flex-wrap: wrap; }

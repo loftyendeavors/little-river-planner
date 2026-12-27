@@ -37,9 +37,9 @@ MAP = """(() => { const stage = document.getElementById('map').getBoundingClient
     bedsIn: beds.length > 0 && beds.every(r => r.left >= stage.left - 1 && r.right <= stage.right + 1), beds: beds.length }; })()"""
 SCALE = """(() => { const el = document.getElementById('mapScale'), r = el.getBoundingClientRect(), stage = document.getElementById('map').getBoundingClientRect(), b = getComputedStyle(el, '::before'), a = getComputedStyle(el, '::after'), cs = getComputedStyle(el);
   const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const edges = ['Top', 'Right', 'Bottom', 'Left'].map(k => b['border' + k + 'Style'] !== 'none' ? parseFloat(b['border' + k + 'Width']) : 0), out = ['top', 'right', 'bottom', 'left'].map(k => -parseFloat(b[k]) || 0);
-  const tools = document.querySelector('.map-tools').getBoundingClientRect();
-  return { text: el.textContent, edges, ring: /0px 0px 0px 1px/.test(b.boxShadow), ruler: a.borderBottomStyle !== 'none' ? parseFloat(a.borderBottomWidth) : 0, ticks: [parseFloat(a.borderLeftWidth), parseFloat(a.borderRightWidth), parseFloat(a.borderTopWidth)], fits: c.measureText(el.textContent).width <= r.width + 0.5,
+  const out = ['top', 'right', 'bottom', 'left'].map(k => -parseFloat(b[k]) || 0);
+  const tools = document.querySelector('.np-lay-zoom').getBoundingClientRect();
+  return { text: el.textContent, plate: !/^(transparent|rgba\\(.*, 0\\))$/.test(b.backgroundColor) && out.every(o => o > 0), ruler: a.borderBottomStyle !== 'none' ? parseFloat(a.borderBottomWidth) : 0, ticks: [parseFloat(a.borderLeftWidth), parseFloat(a.borderRightWidth), parseFloat(a.borderTopWidth)], fits: c.measureText(el.textContent).width <= r.width + 0.5,
     inMap: r.left - out[3] >= stage.left && r.top - out[0] >= stage.top && r.right + out[1] <= stage.right, clear: r.right + out[1] < tools.left, width: Math.round(r.width) }; })()"""
 HARVEST = """(() => { const wrap = document.getElementById('hvWrap').getBoundingClientRect(), s = document.getElementById('hvScroll'), r = s.getBoundingClientRect(), cs = getComputedStyle(document.getElementById('hvWrap'));
   const inner = [wrap.left + parseFloat(cs.paddingLeft), wrap.right - parseFloat(cs.paddingRight)], table = document.getElementById('hvTable').getBoundingClientRect();
@@ -73,8 +73,8 @@ with sync_playwright() as pw:
             check('%s: the farm photo leaves no empty strip on one side while the other runs off, and is centred where it is the narrower' % tag,
                   (gapL <= 1 and gapR <= 1) or (gapL > 1 and gapR > 1 and abs(gapL - gapR) <= 2) or not m['bedsIn'], m)
         sc = page.evaluate(SCALE)
-        check('%s: the scale marker has an edge on all four sides, a ruler with end ticks under its label, and sits inside the map clear of the tools' % tag,
-              (all(e > 0 for e in sc['edges']) or sc['ring']) and sc['ruler'] > 0 and sc['ticks'][0] > 0 and sc['ticks'][1] > 0 and sc['ticks'][2] == 0 and sc['fits'] and sc['inMap'] and sc['clear'] and sc['text'].endswith(' ft'), sc)
+        check('%s: the scale marker lies on a plate of its own that a photo can’t swallow, a ruler with end ticks under its label, inside the ground and clear of the zoom keys' % tag,
+              sc['plate'] and sc['ruler'] > 0 and sc['ticks'][0] > 0 and sc['ticks'][1] > 0 and sc['ticks'][2] == 0 and sc['fits'] and sc['inMap'] and sc['clear'] and sc['text'].endswith(' ft'), sc)
         page.screenshot(path=os.path.join(shots, 'map-%d.png' % width))
         page.evaluate("LRFApp.setView('harvest')"); page.wait_for_timeout(1300)
         hv = page.evaluate(HARVEST)

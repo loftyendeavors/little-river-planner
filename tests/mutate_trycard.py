@@ -69,7 +69,6 @@ PAGE = [
  ("Dec 3: the card goes in one frame", CD, "    el.inert = true; el.classList.add('leaving'); delete el.dataset.hook;", "    el.remove(); return;"),
  ("Dec 3: a card on its way out still takes presses", CD, "    el.inert = true; el.classList.add('leaving');", "    el.classList.add('leaving');"),
  ("Dec 3: a pick while the card leaves makes a second card", CD, "    const old = stage.querySelector(':scope > .lrf-card.leaving');", "    const old = null;"),
- ("Dec 3: the photo lies on dotted ground again", CSS, "#map.on-photo { background: transparent; }\n", ""),
  ("Dec 3: a window made larger or smaller leaves the pick under the card", MP, "      if (App.state.ready && cardOnMap()) revealPick();", "      void 0;"),
  ("Codex on #146: a pan cancelled part way is left past the photo's edge", MP, "    if (done && done.kind === 'pan') {", "    if (done && done.kind === 'pan' && e.type !== 'pointercancel') {"),
  ("the reviewer of #146: the sheet's shadow is drawn inside the map and scales with it", CSS, ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 2px 4px rgba(19, 36, 28, 0.16), 0 12px 32px rgba(19, 36, 28, 0.22);", ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 1px 2px rgba(19, 36, 28, 0.16), 0 3px 8px rgba(19, 36, 28, 0.22);"),
@@ -117,8 +116,7 @@ PAGE = [
   "          onclick: () => {\n            if (undoHere) {\n              App.undo({ forStep: boundStep });\n            } else {\n              run.run();\n            }\n            said = null;\n            draw();\n          }"),
 ]
 PAGE += [
- ("#130: Edit layout's boxes stay out of the card", CD, "layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();", "layout ? null : held();"),
- ("#130: Edit layout's “?” says nothing of the photo's scale", ME, "        ['The photo', `One pixel of the photo is ${num(M.feetPerPx(), 3)} ft.`], ['Measure', tape]]", "        ['Measure', tape]]"),
+ ("a walk of what to settle ends when Edit layout opens for a mend", CD, "if (!sel && !(root.LRFMapEdit && root.LRFMapEdit.on())) endWalk();", "if (!sel) endWalk();"),
  ("#130: the card has no growing space under every figure and step", "js/cropcard.js", "      h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)),\n", ""),
  ("#130: Several varieties opens in the side panel", "js/cropcard.js", "P.severalPart(e, p, x.r, C.H.draw)", "P.severalPart(e, p, x.r, root.LRFPanels.redraw)"),
  ("#130: the side panel is drawn unseen under the card", PN, "      if (root.LRFCard && root.LRFCard.standing()) { clear(host); holdSettle = false; return; }", "      void 0;"),
@@ -148,7 +146,7 @@ PAGE += [
  ("#130 review: an answer said in an opening's card is lost as the new planting is picked", CD, "if (acting && sel && said.press === pressNo) said = { ...said, key: keyOf(sel) }; else said = null;", "said = null;"),
  ("#130 review: the sowing's Take it back on the card does nothing", CD, "        const x = App.takeBackSowing(p.id);", "        const x = null;"),
  ("#130 review: Edit layout closed during a walk leaves it hanging", CD, "    if (was && !layoutOn && walking) {", "    if (false) {"),
- ("#130 review: Escape on Edit layout's hint closes Edit layout", ME, "      if (hint) { hint.click(); hint.focus(); return; }", "      void hint;"),
+ ("Escape on Edit layout's hint closes Edit layout", "js/layoutpanel.js", "    if (help.getAttribute('aria-expanded') === 'true') {", "    if (false) {"),
  ("#130 review: a mend's answer does not name the bed it mended", CD, "text: `${App.bedLabel(done)}: ${said.text}`,", "text: said.text,"),
  ("#130 review: a mend's Undo leaves the card on the next bed", CD, "run: () => { App.undo(); walk(at); } }", "run: () => App.undo() }"),
  ("#130 review: the walk keeps the date it moved to", CD, "    if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));", "    void back;"),
