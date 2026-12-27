@@ -3,7 +3,7 @@
  *
  * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by its key in the bar. Type, and the views, gardens,
  * beds, crops, varieties, plantings and suppliers that match stand in groups; ↑ and ↓ move, Enter goes, Esc closes and gives the
- * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
+ * focus back to where it was. What Find has no answer to is one press from Scout, under the list. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
  * function its own page already has (a view, a pick on the Map, Crop data at a crop, Seeds at a variety).
  *
  * A planting's days are the days the Map shows it in its bed (the engine's occupancyFrom and shownThrough, the rule cropsAt keeps),
@@ -14,7 +14,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, E = root.LRFEngine, UI = root.LRFUI;
+  const App = root.LRFApp, E = root.LRFEngine, UI = root.LRFUI, P = root.LRFParts;
   const { h, num, day } = UI;
 
   // ── words, folded: case and accents set aside; every typed word must start some word of the thing, in any order ──
@@ -25,8 +25,8 @@
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   // the kinds in the order a tie between groups is settled in; a variety stands above its plantings
   const KINDS = [
-    ['action', 'Actions', 'Action'], ['view', 'Views', 'View'], ['buyer', 'Buyers', 'Buyer'], ['garden', 'Gardens', 'Garden'], ['bed', 'Beds', 'Bed'], ['crop', 'Crops', 'Crop'],
-    ['variety', 'Varieties', 'Variety'], ['planting', 'Plantings', 'Planting'], ['supplier', 'Suppliers', 'Supplier']
+    ['action', 'Actions', 'Action'], ['view', 'Pages', 'Page'], ['buyer', 'Buyers', 'Buyer'], ['garden', 'Gardens', 'Garden'], ['bed', 'Beds', 'Bed'], ['crop', 'Crops', 'Crop'],
+    ['variety', 'Varieties', 'Variety'], ['planting', 'In your beds', 'Planting'], ['supplier', 'Suppliers', 'Supplier']
   ];
   const ORDER = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
   const SHOWN = { action: 6, view: 6, buyer: 4, garden: 4, bed: 6, crop: 4, variety: 6, planting: 8, supplier: 3 };   // a group's first rows; the rest are counted
@@ -36,6 +36,7 @@
   const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
     ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed', 'field', 'fields']],
     ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
+  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
   // what two pages were called before the bar had six words (#1302): both are still found by that name
   const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
@@ -48,14 +49,14 @@
   })();
 
   let index = null, names = new Set(), pairs = new Set();   // [thing], every word of a name or a place on the farm, and each word with the one before it there
-  let card = null, box = null, list = null, none = null, status = null;
+  let card = null, box = null, list = null, none = null, status = null, scout = null;
   let rows = [], at = -1, from = null, recent = [], opened = new Set(), guard = null;
   const timing = { open: 0, last: 0, built: 0 };
 
   // ── the index ──
   /** A thing: what it is called (`what`, matched first), where it is (`where`, matched after), and what its row shows. */
   function thing(kind, id, what, where, show) {
-    return { kind, id, name: show.name || what, detail: show.detail || '', word: show.word || KINDS[ORDER[kind]][2], nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], pairs: [what, ...where].flatMap(x => { const w = wordsOf(x); return w.slice(1).map((y, i) => w[i] + ' ' + y); }), kinds: (show.kinds || []).map(fold),
+    return { kind, id, name: show.name || what, detail: show.detail || '', said: show.said || null, place: show.place || null, hold: show.hold || '', nameWords: [...new Set(wordsOf(what))], words: [...new Set(where.flatMap(wordsOf))], pairs: [what, ...where].flatMap(x => { const w = wordsOf(x); return w.slice(1).map((y, i) => w[i] + ' ' + y); }), kinds: (show.kinds || []).map(fold),
       months: show.months || null, folded: fold(what).trim(), thumb: show.thumb || null, go: show.go, rank: show.rank || 0, date: show.date || 0, span: show.span || null, owner: show.owner || '' };
   }
   function viewOpen(id) {
@@ -68,10 +69,10 @@
     for (const [id, also] of VIEWS) {
       const tab = document.querySelector(`[data-view-btn="${id}"]`);
       if (!tab || tab.hidden) continue;
-      const name = tab.textContent.trim(), word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent;
-      out.push(thing('view', 'view:' + id, WAS[id] || name, [name, word, ...also], { name, detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
+      const word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent.trim(), page = tab.textContent.trim(), name = id === 'sow' ? word : page;   // Tasks is Today on every page the grower sees
+      out.push(thing('view', 'view:' + id, WAS[id] || name, [name, page, word, ...also], { name, thumb: { sign: SIGN[id] }, go: () => App.setView(id) }));
     }
-    if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
+    if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed that can take a crop', thumb: { sign: 'day' },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
     return out;
   }
@@ -80,30 +81,30 @@
     const out = [];
     if (viewOpen('sow')) {
       out.push(thing('action', 'action:record-harvest', 'Record harvest', ['pick', 'picking', 'log', 'tasks'], {
-        detail: 'On Tasks · open the harvest form',
-        thumb: { glyph: true },
+        detail: 'What was picked, on Today',
+        thumb: { sign: 'harvest' },
         go: () => goRecordHarvest(),
         rank: 0
       }));
     }
     if (viewOpen('harvest')) {
       out.push(thing('action', 'action:recorded-harvest', 'Recorded harvest', ['pick', 'picking', 'log', 'forecast'], {
-        detail: 'On Forecast · compare recorded picking with forecast',
-        thumb: { glyph: true },
+        detail: 'What was picked beside what was forecast',
+        thumb: { sign: 'harvest' },
         go: () => goForecastDialog('hvRecorded'),
         rank: 1
       }));
       out.push(thing('action', 'action:buyer-demand', 'Buyer demand', ['weekly', 'buyers', 'restaurant', 'restaurants', 'customer', 'customers', 'account', 'accounts', 'forecast'], {
-        detail: 'On Forecast · Weekly buyer demand',
-        thumb: { glyph: true },
+        detail: 'Each buyer’s week, on Forecast',
+        thumb: { sign: 'crate' },
         go: () => goBuyerDemand(null),
         rank: 0
       }));
     }
     if (viewOpen('map')) {
       out.push(thing('action', 'action:print-map', 'Print', ['map', 'farm', 'garden', 'paper'], {
-        detail: 'On Map · what is on the screen, on its day',
-        thumb: { glyph: true },
+        detail: 'The Map as it is on the screen',
+        thumb: { sign: 'file' },
         go: () => {
           toMap();
           root.LRFMapPrint.print();
@@ -113,38 +114,38 @@
     }
     if (viewOpen('map') && root.LRFCrewSheet) {
       out.push(thing('action', 'action:print-crew', 'Print for the crew', ['crew sheet', 'field', 'map', 'sheet'], {
-        detail: 'On Map · field crew sheet for the map’s day',
-        thumb: { glyph: true },
+        detail: 'The field’s sheet for the Map’s day',
+        thumb: { sign: 'file' },
         go: () => goMapPrint(),
         rank: 0
       }));
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFCrewSheet) {
       out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
-        detail: 'On Nursery · benches, sowings and trays for the week',
-        thumb: { glyph: true },
+        detail: 'Benches, sowings and trays',
+        thumb: { sign: 'file' },
         go: () => goNurseryPrint('nuPrintList'),
         rank: 1
       }));
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFNurserySheet) {
       out.push(thing('action', 'action:print-sowing-report', 'Print nursery sheet', ['sowing report', 'sow', 'trays', 'tray', 'day'], {
-        detail: 'On Nursery · what to get ready, and every tray drawn',
-        thumb: { glyph: true },
+        detail: 'What to get ready, and every tray drawn',
+        thumb: { sign: 'file' },
         go: () => goNurseryPrint('nuPrintTrays'),
         rank: 2
       }));
       out.push(thing('action', 'action:print-nursery-page', 'Nursery sheet on one page', ['print', 'sowing report', 'sow', 'trays', 'tray', 'day'], {
-        detail: 'On Nursery · the same trays, small, and what leaves the benches',
-        thumb: { glyph: true },
+        detail: 'The same trays, small, and what leaves the benches',
+        thumb: { sign: 'file' },
         go: () => goNurseryPrint('nuPrintPage'),
         rank: 9   // after every other sheet: the list for "print" is short
       }));
     }
     if (viewOpen('sow') && !framed) {
       out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
-        detail: 'On Tasks · this week’s nursery and field checklist',
-        thumb: { glyph: true },
+        detail: 'This week’s jobs, nursery and field',
+        thumb: { sign: 'file' },
         go: () => goTasksPrint(),
         rank: 3
       }));
@@ -153,16 +154,16 @@
       const shareAlso = ['chef', 'availability', 'share', 'copy', 'export'];
       if (!framed) shareAlso.push('print');
       out.push(thing('action', 'action:list-to-send', 'A list to send', shareAlso, {
-        detail: 'On Forecast · availability or chef planning sheet',
-        thumb: { glyph: true },
+        detail: 'What there is to sell, for a chef',
+        thumb: { sign: 'file' },
         go: () => goListToSend(),
         rank: 4
       }));
     }
     if (viewOpen('seeds') && root.LRFSeeds) {
       out.push(thing('action', 'action:seed-stock', 'Seed stock', ['seeds', 'inventory', 'lots', 'on hand'], {
-        detail: 'On Seed · seed inventory, on hand and on order',
-        thumb: { glyph: true },
+        detail: 'On hand and on order',
+        thumb: { sign: 'packet' },
         go: () => goSeedStock(),
         rank: 0
       }));
@@ -170,8 +171,8 @@
         const orderAlso = ['seed', 'seeds', 'buy', 'shortfall'];
         if (!framed) orderAlso.push('print');
         out.push(thing('action', 'action:order-sheet', 'Order sheet', orderAlso, {
-          detail: 'On Seed · seed short today by supplier',
-          thumb: { glyph: true },
+          detail: 'Seed that is short, by supplier',
+          thumb: { sign: 'packet' },
           go: () => goOrderSheet(),
           rank: 5
         }));
@@ -218,6 +219,34 @@
   }
   /** The days the Map shows a planting in its bed: from its first, through its last (Infinity: it stays planted). */
   const spanOf = (eng, p, r) => ({ from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r) });
+  /** Beds of one garden as a row names them, every one: "Front Field South 1, 2, 3" or "Front Field South 1 to 8, 12". */
+  function placed(garden, beds, eng) {
+    const name = garden ? garden.name : 'Garden', list = [...new Set(beds.map(b => (eng.isTower(b) && !/^tower/i.test(b.bed) ? `tower ${b.bed}` : String(b.bed))))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), out = [];
+    for (let i = 0, j; i < list.length; i = j) {
+      for (j = i + 1; j < list.length && /^\d+$/.test(list[j]) && +list[j] === +list[j - 1] + 1;) j++;
+      out.push(...(j - i > 3 ? [`${list[i]} to ${list[j - 1]}`] : list.slice(i, j)));
+    }
+    return `${name}${/\d$/.test(name) ? ':' : ''} ${out.join(', ')}`;
+  }
+  /** The forecast says what a crop gives. It is worked out while Find stands open and nothing is typed, and the list then says it. */
+  function amounts() {
+    const eng = App.seenEngine(), F = root.LRFForecast;
+    if (F.isKept(eng)) return;
+    root.setTimeout(() => {
+      if (!card.open || App.seenEngine() !== eng) return;
+      F.kept(eng);
+      if (box.value.trim()) draw();
+    }, 150);
+  }
+  /** What a crop gives in the season, in the unit most of it is sold by; '' until the forecast of this plan is worked out. */
+  function gives(id) {
+    const F = root.LRFForecast, eng = App.seenEngine();
+    if (!F.isKept(eng)) return '';
+    const by = new Map();
+    for (const row of F.kept(eng).rows) if (row.cropId === id) by.set(row.unit, { row, n: (by.get(row.unit)?.n || 0) + row.total });
+    const top = [...by.values()].sort((a, b) => b.n - a.n)[0];
+    return top && top.n > 0 ? F.amount(top.n, top.row.unit, top.row.group).replace(/^[\d,.]+$/, '$& each') : '';
+  }
   const benchOf = (eng, b) => eng.spaceKind(b) === 'bench';   // a bench is seen in the Nursery: the Map does not draw it
   function build() {
     // the plan as drawn (#355): what a part switched off in Features hides is not found either; nothing is opened or changed from here
@@ -236,20 +265,20 @@
       const n = gardenBeds.get(g.id) || 0;
       if (!n) continue;
       const planted = plan.beds.reduce((s, b) => s + (b.gardenId === g.id ? bedCount.get(b.id) || 0 : 0), 0);
-      out.push(thing('garden', g.id, g.name, [], { detail: `${num(n)} ${n === 1 ? 'space' : 'spaces'} · ${plantings(planted)}`, thumb: { letter: g.name }, go: () => goGarden(g.id) }));
+      out.push(thing('garden', g.id, g.name, [], { detail: `${num(n)} ${n === 1 ? 'bed' : 'beds'}, ${plantings(planted)}`, thumb: { sign: 'field' }, go: () => goGarden(g.id) }));
     }
     for (const b of plan.beds) {
       const g = eng.gardenOf(b);
       if (!g) continue;
       const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[eng.spaceKind(b)] || 'Bed', n = bedCount.get(b.id) || 0, bench = benchOf(eng, b);
       const size = eng.isSoilBed(b) ? `${num(b.w, 2)} × ${num(b.l, 2)} ft` : `${num(eng.capOf(b))} ${eng.capUnit(b)}`;
-      out.push(thing('bed', b.id, App.bedLabel(b), [], { kinds: [kind, 'bed'], name: App.bedLabel(b), detail: `${size} · ${n ? plantings(n) : 'nothing planted'}${bench ? ' · in the Nursery' : ''}`, word: kind,
+      out.push(thing('bed', b.id, App.bedLabel(b), [], { kinds: [kind, 'bed'], name: placed(g, [b], eng), detail: `${kind === 'Bed' ? '' : `${kind}, `}${size}, ${n ? plantings(n) : 'nothing planted'}${bench ? ', in the Nursery' : ''}`,
         thumb: { letter: String(b.bed), bed: true }, go: () => (bench ? goNursery(null) : goBed(b.id)), rank: -n }));
     }
     // crops: those in the plan or with varieties first; the rest of the library after
     for (const c of eng.crops()) {
       const vs = eng.varietiesOf(c.id).length, n = used.get(c.id) || 0;
-      out.push(thing('crop', c.id, c.name, [], { detail: `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'} · ` : ''}${n ? plantings(n) : 'not in the plan'}`, thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
+      out.push(thing('crop', c.id, c.name, [], { detail: `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'}, ` : ''}${n ? plantings(n) : 'not in the plan'}`, said: () => gives(c.id), thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
     }
     // varieties, and their suppliers
     const suppliers = new Map();
@@ -257,10 +286,10 @@
       if (!v || v.active === false || v.deleted || !v.name) continue;
       const c = eng.crop(v.cropId), beds = (inBeds.get(v.id) || new Set()).size, supplier = String(v.supplier || (v.source === 'Farm entry' ? '' : v.source) || '').trim();
       const where = beds ? `in ${num(beds)} ${beds === 1 ? 'bed' : 'beds'}` : 'not planted';
-      out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier], { detail: [c ? c.name : '', supplier, where].filter(Boolean).join(' · '), thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
+      out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier], { detail: [c ? c.name : '', supplier].filter(Boolean).join(', '), said: () => where, thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
       if (supplier) { const k = fold(supplier); if (!suppliers.has(k)) suppliers.set(k, { name: supplier, n: 0 }); suppliers.get(k).n++; }
     }
-    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, [], { detail: `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'} on Seed`, thumb: { letter: s.name }, go: () => goSupplier(s.name), rank: -s.n }));
+    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, [], { detail: `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'}`, thumb: { sign: 'packet' }, go: () => goSupplier(s.name), rank: -s.n }));
     // plantings: where and when lead the row (that is what tells one from another), what it is under them
     for (const p of plan.plantings) {
       const r = eng.calc(p), b = eng.bedOf(p.bedId);
@@ -269,18 +298,19 @@
       const months = new Set(), a = span.from < lo ? lo : span.from, z = stays || span.through > hi ? hi : span.through;
       for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= z; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.add(MONTHS[d.getMonth()]);
       const dated = d => (d.getFullYear() === year ? day(d) : `${day(d)}, ${d.getFullYear()}`);   // a day in another year says its year
-      const when = stays ? (span.from <= lo ? 'Stays planted' : `From ${dated(span.from)} · stays planted`) : `${dated(span.from)} – ${dated(span.through)}`;
-      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : ''], { kinds: ['bed'], name: `${App.bedLabel(b)} · ${when}`, detail: App.cropLabel(p),
+      const when = stays ? (span.from <= lo ? 'stays planted' : `from ${dated(span.from)}, stays planted`) : `${dated(span.from)} to ${dated(span.through)}`, picks = r.harvestDays > 0 && !stays;
+      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : ''], { kinds: ['bed'], place: { garden: eng.gardenOf(b), bed: b }, hold: when,
+        said: () => (stays ? 'stays planted' : span.through < App.state.date ? `out ${dated(span.through)}` : !picks ? `in from ${dated(span.from)}` : App.state.date <= r.first ? `${phone() ? '' : 'picked '}from ${dated(r.first)}` : `${phone() ? '' : 'picked '}until ${dated(r.last)}`),
         months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => (bench ? goNursery(p) : goPlanting(p.id)), date: +span.from || 0, span,
         owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
     }
     // active buyers of the open plan only: while Accounts (#713) is unavailable, each opens Weekly buyer demand
     for (const b of activeBuyers(plan)) {
-      const detail = b.kind ? `${b.kind.charAt(0).toUpperCase() + b.kind.slice(1)} · Weekly buyer demand` : 'Weekly buyer demand';
+      const detail = b.kind ? `${b.kind.charAt(0).toUpperCase() + b.kind.slice(1)}, weekly demand` : 'Weekly demand';
       out.push(thing('buyer', 'buyer:' + b.id, b.name, [], {
         kinds: ['buyer', 'customer', 'account'],
         detail,
-        thumb: { letter: b.name },
+        thumb: { sign: 'crate' },
         go: () => goBuyerDemand(b)
       }));
     }
@@ -519,36 +549,26 @@
 
   // ── the card ──
   const SVG = 'http://www.w3.org/2000/svg';
-  function svg(paths) {
-    const el = document.createElementNS(SVG, 'svg');
-    el.setAttribute('viewBox', '0 0 16 16'); el.setAttribute('aria-hidden', 'true'); el.setAttribute('focusable', 'false');
-    for (const d of paths) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); el.append(p); }
-    return el;
-  }
-  const lens = () => svg(['M6.75 2.5a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5Z', 'M10 10l3.5 3.5']);
-  const glyph = () => svg(['M3 8h9', 'M8.5 4.5 12 8l-3.5 3.5']);
   function thumbOf(t) {
     const o = t.thumb || {};
     let pic;
-    if (o.cropId || o.varietyId) pic = root.LRFThumbs.el({ varietyId: o.varietyId || '', cropId: o.varietyId ? '' : o.cropId, color: o.color, label: t.detail || t.name, size: 40, cls: 'find-pic' });
-    else pic = h('span.thumb.none.find-pic.find-tile' + (o.bed ? '.find-bed' : ''), { style: { '--thumb': '40px' } },
-      o.glyph ? h('span.find-glyph', { 'aria-hidden': 'true' }, glyph()) : h('span', o.bed ? String(o.letter).slice(0, 4) : String(o.letter || t.name).trim().charAt(0).toUpperCase()));
+    if (o.cropId || o.varietyId) pic = P.tile({ varietyId: o.varietyId || '', cropId: o.varietyId ? '' : o.cropId, color: o.color, label: t.name });
+    else pic = h('span.np-tile.np-sign', o.bed ? h('b', String(o.letter).slice(0, 4)) : P.icon(o.sign || 'to'));
     pic.dataset.hook = 'find-pic';
     return pic;
   }
 
   function make() {
-    box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
+    box = h('input', { type: 'text', enterkeyhint: 'go', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
       'aria-label': 'Find in the plan', dataset: { hook: 'find-box' } });
-    list = h('div.find-list', { id: 'findList', role: 'listbox', tabIndex: -1, 'aria-label': 'Found', dataset: { hook: 'find-list' } });
-    none = h('p.find-none', { dataset: { hook: 'find-none' }, hidden: true });
-    status = h('p.find-status', { role: 'status', 'aria-live': 'polite' });
-    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) });
-    card = h('dialog.card.float.find', { 'aria-label': 'Find', dataset: { hook: 'find' } },
-      h('div.find-head', h('span.find-lens', lens()), box, esc),
-      list, none,
-      h('div.find-foot', { 'aria-hidden': 'true' }, h('span', h('kbd', '↑'), h('kbd', '↓'), ' move'), h('span', h('kbd', '↵'), ' go'), h('span', h('kbd', 'Esc'), ' close')),
-      status);
+    list = h('div.np-seek-list', { id: 'findList', role: 'listbox', tabIndex: -1, 'aria-label': 'Found', dataset: { hook: 'find-list' } });
+    none = h('p.np-seek-none', { dataset: { hook: 'find-none' }, hidden: true });
+    status = h('p.np-seek-said', { role: 'status', 'aria-live': 'polite' });
+    const cross = P.key('', () => close(true), { icon: 'close', look: 'white', label: 'Close Find' });
+    Object.assign(cross.dataset, { hook: 'find-close' });
+    const mark = document.querySelector('#pmark svg');
+    scout = h('button.np-seek-scout', { type: 'button', dataset: { hook: 'find-scout' }, hidden: true, onclick: () => { const words = box.value.trim(); close(false); root.LRFRiverBar.open(words); } }, mark ? mark.cloneNode(true) : null, h('span'), P.icon('right'));
+    card = h('dialog.np.np-dialog.np-bar-card.np-seek', { 'aria-label': 'Find', dataset: { hook: 'find' } }, h('header', h('label.np-find', P.icon('find'), box), cross), list, none, scout, status);
     box.addEventListener('input', () => { opened = new Set(); draw(); });
     box.addEventListener('keydown', onKey);
     card.addEventListener('cancel', e => { e.preventDefault(); close(true); });
@@ -596,31 +616,39 @@
     if (!q.trim()) return [];
     return found(q).map(g => ({ label: g.label, items: g.items.map(t => ({ name: t.name, detail: t.detail, thumb: thumbOf(t), go: () => { recall(t); jump(t); } })) }));
   }
+  /** Plantings of one crop in one garden with the same days are one row that names their beds; it opens the first of them. */
+  function together(items) {
+    const by = new Map(), eng = App.seenEngine();
+    for (const t of items) {
+      const key = [t.detail, t.place.garden && t.place.garden.id, t.hold, t.said()].join('|');
+      if (by.has(key)) by.get(key).push(t);
+      else by.set(key, [t]);
+    }
+    return [...by.values()].map(ts => ({ t: ts[0], ids: ts.map(t => t.id), name: ts[0].detail, detail: placed(ts[0].place.garden, ts.map(t => t.place.bed), eng) }));
+  }
   function draw() {
     const t0 = performance.now(), q = box.value;
     let groups;
     if (!q.trim()) {
       const picked = lately();
-      groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
+      groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Pages', items: views(), more: 0 }];
     } else groups = found(q);
     rows = [];
     const parts = [];
     groups.forEach((g, gi) => {
-      const head = h('div.find-group-name', { id: 'findG' + gi, dataset: { hook: 'find-group-name' } }, g.label);
-      const items = g.items.map(t => {
-        const i = rows.push(t) - 1;
-        return h('div.row.find-row', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-row', at: i, kind: t.kind, id: t.id } },
-          thumbOf(t),
-          h('span.find-text', h('span.row-name', { dataset: { hook: 'find-name' } }, t.name), h('span.row-detail', { dataset: { hook: 'find-detail' } }, t.detail)),
-          h('span.row-word', { dataset: { hook: 'find-word' } }, t.word));
+      const lines = g.kind === 'planting' ? together(g.items) : g.items.map(t => ({ t })), all = g.items.length + g.more;
+      const head = h('h3', { id: 'findG' + gi, dataset: { hook: 'find-group-name' } }, h('span', g.label), g.kind === 'planting' && all > 1 ? h('span', `${num(all)} plantings`) : null);
+      const items = lines.map(({ t, ids, name, detail }) => {
+        const i = rows.push(t) - 1, said = t.said ? t.said() : '';
+        return h('div.np-seek-row', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', title: t.hold ? `${detail}, ${t.hold}` : null, dataset: { hook: 'find-row', at: i, kind: t.kind, id: t.id, ...(ids ? { ids: ids.join(' ') } : {}) } },
+          thumbOf(t), h('span.np-seek-name', h('b', { dataset: { hook: 'find-name' } }, name || t.name), h('small', { dataset: { hook: 'find-detail' } }, detail || t.detail)), h('span.np-seek-value', { dataset: { hook: 'find-word' } }, said), P.icon('right'));
       });
       let more = null;
-      if (g.more) {   // the rest of a group: a row of its own, opened in place (review of #128: never "type more" where nothing more can be typed)
+      if (g.more) {   // the rest of a group: a row of its own, opened in place, so that nothing says to type more where nothing more can be typed
         const i = rows.push({ kind: 'more', id: g.kind, go: () => { opened.add(g.kind); const keep = at; draw(); hand(keep, true); } }) - 1;
-        more = h('div.row.find-row.find-all', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-all', at: i, kind: g.kind } },
-          h('span.find-pic'), h('span.find-text', h('span.row-name', `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.label).toLowerCase()}`)), h('span.row-word', 'Show'));
+        more = h('div.np-seek-row.np-seek-more', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', dataset: { hook: 'find-all', at: i, kind: g.kind } }, h('span.np-seek-name', `${num(g.more)} more ${(g.more === 1 ? KINDS[ORDER[g.kind]][2] : g.kind === 'planting' ? 'plantings' : g.label).toLowerCase()}`), P.icon('down'));
       }
-      parts.push(h('div.find-group', { role: 'group', 'aria-labelledby': 'findG' + gi, dataset: { hook: 'find-group', kind: g.kind } }, head, items, more));
+      parts.push(h('div.np-seek-group', { role: 'group', 'aria-labelledby': 'findG' + gi, dataset: { hook: 'find-group', kind: g.kind } }, head, items, more));
     });
     list.replaceChildren(...parts);
     list.hidden = !rows.length;
@@ -628,6 +656,8 @@
     none.hidden = !!rows.length;
     none.textContent = rows.length ? '' : `Nothing in the plan matches “${q.trim()}”.`;
     status.textContent = q.trim() ? (rows.length ? `${rows.length} found` : none.textContent) : '';
+    scout.hidden = !q.trim();
+    scout.querySelector('span').textContent = `Ask Scout about “${q.trim()}”`;
     at = -1;
     hand(rows.length ? 0 : -1, true);
     timing.last = performance.now() - t0;
@@ -635,10 +665,10 @@
   /** The row in hand: marked, named to the box for a screen reader, and kept in sight. */
   function hand(i, scroll) {
     const was = at >= 0 && list.querySelector('#findO' + at);
-    if (was) { was.setAttribute('aria-selected', 'false'); was.classList.remove('on'); }
+    if (was) { was.setAttribute('aria-selected', 'false'); }
     at = i;
     const el = at >= 0 && list.querySelector('#findO' + at);
-    if (el) { el.setAttribute('aria-selected', 'true'); el.classList.add('on'); box.setAttribute('aria-activedescendant', el.id); if (scroll) el.scrollIntoView({ block: 'nearest' }); }
+    if (el) { el.setAttribute('aria-selected', 'true'); box.setAttribute('aria-activedescendant', el.id); if (scroll) el.scrollIntoView({ block: 'nearest' }); }
     else box.removeAttribute('aria-activedescendant');
   }
   function onKey(e) {
@@ -650,7 +680,6 @@
     } else if (e.key === 'Home' && rows.length && !box.value) { e.preventDefault(); hand(0, true); }
     else if (e.key === 'End' && rows.length && !box.value) { e.preventDefault(); hand(rows.length - 1, true); }
     else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0) go(at); }
-    else if (e.key === 'Tab') e.preventDefault();   // the keyboard stays in the box: the arrows move through the rows
   }
   const recall = t => { recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT); };
   /** Go to a row's thing. Remembered first among what was picked lately (in memory only). */
@@ -686,18 +715,18 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.find)');
+  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.np-seek, #looseList)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
     if (!able()) return false;
     if (card && card.open) { box.select(); return true; }
+    root.LRFLooseEnds.close();   // one card of the bar at a time
     const t0 = performance.now();
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     box.value = '';
-    box.placeholder = phone() ? 'A crop, bed or page' : 'A bed, crop, variety, planting, month, garden or supplier';
-    card.querySelector('.find-key').textContent = phone() ? 'Close' : 'Esc';
+    box.placeholder = phone() ? 'A crop, bed or page' : 'A crop, bed, variety, month or page';
     opened = new Set();
     card.showModal();
     root.addEventListener('keydown', escape, true);
@@ -707,6 +736,7 @@
     if (button) button.setAttribute('aria-expanded', 'true');
     timing.open = performance.now() - t0;
     if (!index) soon();
+    amounts();
     return true;
   }
   /** Closed: by Esc or a press outside, the focus goes back where it was; by a result, it goes where the result took it. */
@@ -753,7 +783,7 @@
   function destinations() {
     const out = [...views(), ...actions()];
     function add(id, name, detail, go) {
-      out.push(thing('action', id, name, [], { detail, go, thumb: { glyph: true } }));
+      out.push(thing('action', id, name, [], { detail, go, thumb: { sign: 'to' } }));
     }
     const sow = root.LRFSowView;
     if (viewOpen('sow') && sow) {

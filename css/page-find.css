@@ -1,0 +1,37 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Find: the box stands still at the top of the card and what it finds scrolls under it, a thing to a row with what matters most of it at the right. */
+.np-seek { padding-bottom: 0; overflow: hidden; }
+.np-seek[open] { display: flex; flex-direction: column; }
+.np-seek::backdrop { background: transparent; }
+.np-seek > header { position: static; flex: none; padding-bottom: var(--np-space-8); gap: var(--np-space-8); }
+.np-seek > header > .np-find { height: 56px; background: var(--np-white); box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-seek .np-find > input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; color: var(--np-ink); font: 400 var(--np-type-20)/24px var(--np-face); }
+.np-seek .np-find > input::placeholder { color: var(--np-mut); opacity: 1; }
+.np-seek-list { min-height: 0; margin: 0 calc(-1 * var(--np-space-8)); padding: 0 var(--np-space-8) var(--np-space-8); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 40px var(--np-space-8); }
+.np-seek-group > h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: var(--np-space-16); margin: 0; padding: var(--np-space-12) 0 var(--np-space-8); background: var(--np-sheet); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-seek-row { position: relative; display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; margin: 0 calc(-1 * var(--np-space-8)); padding: var(--np-space-8); border-radius: var(--np-corner-12); cursor: pointer; }
+.np-seek-row::before { content: ""; position: absolute; inset: 0 var(--np-space-8) auto; border-top: 1px solid var(--np-line); }
+.np-seek-row[aria-selected="true"] { background: var(--np-g1); }
+.np-seek-row[aria-selected="true"]::before, .np-seek-row[aria-selected="true"] + .np-seek-row::before { border-color: transparent; }
+.np-seek-row .np-sign > b { font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-seek-row[aria-selected="true"] .np-sign { background: var(--np-sheet); }
+.np-seek-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.np-seek-name > * { display: block; }
+.np-seek-name b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-seek-name small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-seek-name small:empty, .np-seek-value:empty { display: none; }
+.np-seek-value { flex: none; max-width: 45%; color: var(--np-ink); text-align: right; }
+.np-seek-row[data-kind="crop"] .np-seek-value { font-weight: 600; }
+.np-seek-row > .np-icon { flex: none; color: var(--np-mut); }
+.np-seek-more { min-height: 48px; }
+.np-seek .np-seek-none { padding: var(--np-space-24) 0; font-size: var(--np-type-16); }
+.np-seek-scout { flex: none; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-seek-scout[hidden] { display: none; }
+.np-seek-scout > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.np-seek-scout > svg:first-child { flex: none; width: 40px; height: 40px; }
+.np-seek-scout > .np-icon { flex: none; color: var(--np-mut); }
+.np-seek-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (hover: hover) { .np-seek-scout:hover { background: var(--np-field); } }
+/* the box keeps its place over the phone's keyboard because the card is always as tall as the screen lets it be */
+.phone .np-seek { height: calc(100dvh - 48px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.phone .np-seek > .np-seek-list { flex: 0 1 auto; }

@@ -449,6 +449,17 @@ A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LR
 sorts what comes back. A row that needs the grower also names its things (`items`) and what its key says (`go`). A state of things is not a loose end: seed on order is a choice of the Seed list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 
+## Find
+
+One box over the page finds anything in the plan and goes there. It is the card a key of the bar opens (`.np-seek` in `css/page-find.css`), and on a phone a sheet
+as tall as the screen lets it be, so that the box keeps its place over the phone's keyboard.
+
+- **A row** is a picture or a sign, what it is, one line under it, and at the right the one figure that matters most: what a crop gives in the season, how many beds
+  a variety stands in, when a planting is picked. The heading over a group says what kind of thing it holds, so a row doesn't.
+- **Plantings of one crop in one garden with the same days are one row** that names all their beds.
+- The row in hand is pale green, and it is the first until the arrows or the pointer move it.
+- **Ask Scout** stands under the list with the words typed. They are put in Scout's box for the grower to finish; nothing is sent by the press.
+
 ## Leave alone
 
 The drag and the tooltip that names the dates before a drop. The bench chart and the supplies table. The
