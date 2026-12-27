@@ -369,7 +369,7 @@
     return new Promise(resolve => {
       const done = way => { dialog.close(); dialog.remove(); resolve(way); };
       const save = h('button.btn.primary', { type: 'button', dataset: { hook: 'cd-leave-save' }, onclick: () => done('save') }, 'Save');
-      const dialog = h('dialog.dialog', { id: 'cdLeave', oncancel: e => { e.preventDefault(); done('stay'); } }, h('h2', `Save ${saveWords(false)}?`), h('p', 'What you changed is not in the plan yet.'), h('p', seasonSaid()),
+      const dialog = h('dialog.dialog', { id: 'cdLeave', oncancel: e => { e.preventDefault(); done('stay'); } }, h('h2', `Save ${saveWords(false)}?`), h('p', 'What you changed is not in the plan yet.'), h('p', seasonSaid().map((x, i, L) => (x !== ' ' ? x : L[i + 1] ? ', ' : ''))),
         h('div.dialog-actions', h('button.btn', { type: 'button', dataset: { hook: 'cd-leave-stay' }, onclick: () => done('stay') }, 'Stay'), h('button.btn', { type: 'button', dataset: { hook: 'cd-leave-go' }, onclick: () => done('go') }, 'Leave without saving'), save));
       document.body.append(dialog);
       dialog.showModal();
