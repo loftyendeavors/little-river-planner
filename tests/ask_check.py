@@ -114,11 +114,11 @@ with sync_playwright() as pw:
     done = None
     for pr in pair:
         js("LRFTimeline.setFilter && LRFTimeline.setFilter('all'); LRFTimeline.reveal(arg.late); LRFTimeline.setScale(LRFTimeline.fit(), null, false);", pr); wait(500)
-        box = js("""const q = id => document.querySelector(`.tl-bar[data-planting="${CSS.escape(id)}"]`), a = q(arg.early), c = q(arg.late); if (!a || !c) return null; c.scrollIntoView({ block: 'center' });
+        box = js("""const q = id => document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(id)}"]`), a = q(arg.early), c = q(arg.late); if (!a || !c) return null; c.scrollIntoView({ block: 'center' });
             const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); return { a: [ra.left, ra.top, ra.width, ra.height], c: [rc.left, rc.top, rc.width, rc.height], vw: innerWidth, vh: innerHeight };""", pr)
         if not box or box["a"][2] < 12 or box["c"][2] < 8 or box["c"][0] + 3 > box["vw"] or box["a"][0] < 0 or box["c"][1] < 80 or box["c"][1] + box["c"][3] > box["vh"]: continue
         wait(250)
-        box = js("""const q = id => document.querySelector(`.tl-bar[data-planting="${CSS.escape(id)}"]`), ra = q(arg.early).getBoundingClientRect(), rc = q(arg.late).getBoundingClientRect(); return { a: [ra.left, ra.top, ra.width, ra.height], c: [rc.left, rc.top, rc.width, rc.height] };""", pr)
+        box = js("""const q = id => document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(id)}"]`), ra = q(arg.early).getBoundingClientRect(), rc = q(arg.late).getBoundingClientRect(); return { a: [ra.left, ra.top, ra.width, ra.height], c: [rc.left, rc.top, rc.width, rc.height] };""", pr)
         x0, y0 = round(box["c"][0] + 3), round(box["c"][1] + box["c"][3] / 2); x1 = round(box["a"][0] + box["a"][2] / 2)
         page.mouse.move(x0, y0); page.mouse.down(); page.mouse.move(x0 - 8, y0, steps=3); page.mouse.move(x1, y0, steps=12); wait(250)
         air = js("const g = document.querySelector('.drag-ghost'); return g ? { state: g.dataset.state || '', hint: (g.querySelector('.drag-hint') || {}).textContent || '' } : null")

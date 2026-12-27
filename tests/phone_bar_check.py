@@ -73,6 +73,16 @@ with sync_playwright() as p:
         check(at + "a press on it opens Successions in the full planner, and Phone comes back", not page.evaluate("document.body.classList.contains('phone')"))
         page.click("#phoneBack"); press("harvest"); page.click('.np-bar [data-view-btn="orders"]')
 
+        # the Timeline, from More: a garden at a time, a planting's own card, and the full card in the full planner
+        more(page, "more-timeline"); tl = frame()
+        page.locator(".np-tl-group button:not(.np-tl-shut)").first.click(); page.wait_for_timeout(300)
+        page.locator('[data-hook="tl-planting"]').first.click(); page.wait_for_timeout(300)
+        short = page.locator('[data-hook="tl-card-pick"]').is_visible()
+        page.click('[data-hook="tl-card-more"]'); page.wait_for_timeout(300)
+        check(at + "More opens the Timeline over the bar, a planting says when it is picked, and everything about it opens in the full planner",
+              tl["view"] == "timeline" and tl["on"] == ["More"] and not tl["small"] and not tl["off"] and not tl["side"] and short and not page.evaluate("document.body.classList.contains('phone')"), [tl, short])
+        page.click("#phoneBack"); press("harvest")
+
         # trouble with saving stands in sight on every page and is pressed there; while all is well nothing is said
         page.evaluate("() => { window.tried = 0; LRFApp.retrySave = () => { window.tried++; }; }")
         for words, state in (("Browser full · not saved · click to retry", "error"), ("Saved here · cloud waiting", "saved"), ("Not saving · stored plan unreadable", "error")):

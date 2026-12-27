@@ -3,7 +3,7 @@ import functools, http.server, json, os, re, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar
+from pages import bar, go, on_timeline
 site, backup_zip, shots, check_file = sys.argv[1:5]
 os.makedirs(shots, exist_ok=True)
 FITS = re.search(r'FITS = """(.*?)"""', open(check_file, encoding='utf-8').read(), re.S).group(1)
@@ -32,19 +32,19 @@ with sync_playwright() as pw:
         shot('tl-all'); fits['all'] = page.evaluate(FITS)
         for f in ('field', 'cover', 'tower', 'crate'):
             page.click('[data-tl-filter="%s"]' % f); page.wait_for_timeout(250); shot('tl-' + f); fits[f] = page.evaluate(FITS)
-        page.click('.tl-fold'); page.wait_for_timeout(200); shot('tl-crate-open'); page.click('.tl-fold[aria-expanded="true"]')
-        page.click('[data-tl-filter="tower"]'); page.click('.tl-group-name'); page.wait_for_timeout(250); shot('tl-tower-open'); fits['towers-open'] = page.evaluate(FITS); page.click('.tl-group-name')
+        page.click('.np-tl-fold'); page.wait_for_timeout(200); shot('tl-crate-open'); page.click('.np-tl-fold[aria-expanded="true"]')
+        page.click('[data-tl-filter="tower"]'); page.click('.np-tl-shut'); page.wait_for_timeout(250); shot('tl-tower-open'); fits['towers-open'] = page.evaluate(FITS); page.click('.np-tl-shut')
         page.click('[data-tl-filter="all"]'); page.wait_for_timeout(200)
-        page.evaluate("document.querySelector('.tl-section[data-section=tower]').scrollIntoView()"); page.wait_for_timeout(200); shot('tl-towers-crates')
-        page.evaluate("document.querySelector('.tl-section[data-section=trays]').scrollIntoView()"); page.wait_for_timeout(200); shot('tl-trays')
+        page.evaluate("document.querySelector('.np-tl-section[data-section=tower]').scrollIntoView()"); page.wait_for_timeout(200); shot('tl-towers-crates')
+        page.evaluate("document.querySelector('.np-tl-section[data-section=trays]').scrollIntoView()"); page.wait_for_timeout(200); shot('tl-trays')
         page.evaluate("document.getElementById('tlScroll').scrollTop = 0")
         for zoom, value in (('weeks', 8), ('mid', 3.6), ('days', 26)):
             page.evaluate("LRFTimeline.setScale(%s, document.getElementById('tlCursor').getBoundingClientRect().left)" % value); page.wait_for_timeout(300); shot('tl-z' + zoom); fits['z' + zoom] = page.evaluate(FITS)
-        page.click('[data-tl-zoom="months"]'); page.wait_for_timeout(200)
-        page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, o = S.openings(eng).find(o => o.whole && S.fits(eng, o).length > 3); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); document.querySelector('#ahFits .ah-fit').click(); document.querySelector('.tl-open.sel').scrollIntoView({ block: 'center' }); }""")
+        on_timeline(page, '[data-tl-zoom="months"]'); page.wait_for_timeout(200)
+        page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, o = S.openings(eng).find(o => o.whole && S.fits(eng, o).length > 3); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); }""")
+        page.click('[data-hook="tl-fit-plan"]'); page.wait_for_selector('.lrf-card'); page.evaluate("document.querySelector('.np-tl-row.sel').scrollIntoView({ block: 'center' })")
         page.wait_for_timeout(300); shot('opening')
-        panel = page.evaluate("(() => { const p = document.getElementById('inspectorBody'); return { wide: p.scrollWidth > p.clientWidth + 1, clipped: [...p.querySelectorAll('.ah-fit, #ahSched li, .ah-around li, .stat')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 40)) }; })()")
-        page.evaluate("document.getElementById('inspectorBody').scrollTop = 9999"); page.wait_for_timeout(150); shot('opening-review')
+        panel = page.evaluate("(() => { const p = document.querySelector('.lrf-card'); return { wide: p.scrollWidth > p.clientWidth + 1, clipped: [...p.querySelectorAll('button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 40)) }; })()")
         # the Successions page (0.84, where the series tool was), its ghost bars on the Timeline; then what waits to be placed, and the question a held bed asks
         page.evaluate("""(() => { const A = LRFApp, eng = A.state.engine, S = LRFSuccession, SU = LRFSuccessions, y = A.planYear();   // a run of radish in a garden with room for it, so that it has ghosts to show
           const g = S.gardensFor(eng, eng.crop('radish')).filter(x => x.kind === 'bed').find(x => { const r = S.planRun(eng, { cropId: 'radish', by: 'beds', every: 10, datesFor: 'planting', from: y + '-07-01', to: y + '-08-10', gardenIds: [x.garden.id] }); return !r.error && r.sowings.length >= 3; });
@@ -58,7 +58,7 @@ with sync_playwright() as pw:
           A.commit('Series to place: 5 plantings', [{ kind: 'own', key: 'waiting', before: (A.state.plan.lrfNext || {}).waiting || null, after: list }]); A.setView('timeline'); })()"""); page.wait_for_timeout(450)
         page.evaluate("document.getElementById('tlScroll').scrollTop = 0; LRFApp.select({ type: 'waiting', id: LRFApp.waiting()[0].id })"); page.wait_for_selector('#wtHomes'); page.wait_for_timeout(300)
         shot('to-place'); fits['waiting'] = page.evaluate(FITS); wait_panel = page.evaluate(CLIP)
-        heads = page.evaluate("(() => { LRFPanels.setScope('wait'); const lib = document.querySelector('.library').getBoundingClientRect(), wh = document.querySelector('[data-hook=\"lib-to-place\"]'), band = document.querySelector('.tl-waithead span').getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), label = document.querySelector('.tl-wait .tl-label'); return { box: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].every(r => r.scrollWidth <= r.clientWidth + 1), band: band.right <= view.right + 0.5,  label: [...label.children].every(c => c.scrollWidth <= label.clientWidth + 1) }; })()")
+        heads = page.evaluate("(() => { LRFPanels.setScope('wait'); const lib = document.querySelector('.library').getBoundingClientRect(), wh = document.querySelector('[data-hook=\"lib-to-place\"]'), band = document.querySelector('.np-tl-waithead small').getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), label = document.querySelector('.np-tl-wait .np-tl-label'); return { box: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].every(r => r.scrollWidth <= r.clientWidth + 1), band: band.right <= view.right + 0.5,  label: [...label.children].every(c => c.scrollWidth <= label.clientWidth + 1) }; })()")
         page.evaluate("""(() => { const A = LRFApp, eng = A.state.engine, S = LRFSuccession, w = A.waiting()[0]; for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false)) { const res = S.landing(eng, w, { bedId: b.id }); if (res.state === 'split' && res.ways.length === 2) { void A.placeWaiting(w.id, b.id); return; } } })()"""); page.wait_for_selector('#shareDlg[open]'); page.wait_for_timeout(200)
         shot('share')
         dlg = page.evaluate("(() => { const d = document.getElementById('shareDlg'), r = d.getBoundingClientRect(); return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, clipped: [...d.querySelectorAll('b, small, span, h2, p, button')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > r.right).map(e => e.textContent.slice(0, 30)) }; })()")

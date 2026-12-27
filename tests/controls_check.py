@@ -1,8 +1,8 @@
 """L3, part 2: the plain controls (#91), in a real browser.
 A link goes somewhere and is underlined; a button does something. Every control that was drawn as a link is a link in one look where it
 goes somewhere, and a bounded or a quiet button where it changes the plan, takes a step back or starts a job. A planting's panel keeps
-Send to To place and Remove planting in "⋯" at its head, as its card does. Days · Weeks · Months is one switch of 32 on the Timeline and
-on the Forecast, and the Timeline's growing spaces are filter pills of the Forecast's height. Nursery › Set-up counts trays and crates
+Send to To place and Remove planting in "⋯" at its head, as its card does. Days · Weeks · Months is one switch in the menu of the
+Timeline's head and of the Forecast's, and the Timeline's growing spaces are one switch in its head. Nursery › Set-up counts trays and crates
 with two square ticks. Seeds shows Edit crop and Add a variety on a crop's heading under the pointer or the keyboard. A drop is answered
 once. A plant's yield box says a spacing only where its figure is kept for one. Text that carries meaning reads at 4.5:1 or more.
 Every subject is found on the plan the page was given, by its hooks: nothing here names a crop, a bed, a garden or a date of any plan.
@@ -159,36 +159,37 @@ def run(pw):
 
     # ══ 3. the card ══
     if sub:
-        cundo = js("""LRFCard.turn(true); A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(500);
+        cundo = js("""LRFCard.turn(true); A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(500); hook('tl-card-more').click(); await sleep(300);
           const cell = document.querySelector('[data-hook="gc-cell"][data-cell="inRow"]'); if (!cell) return null; const was = eng().planting(arg.id).inRow; cell.click(); await sleep(200);
           const i = document.querySelector('.gc-cell.typing input'); if (!i) return null; i.value = '7'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(400);
           const u = hook('card-undo'), out = { look: look(u), inRow: eng().planting(arg.id).inRow }; if (u) { u.click(); await sleep(400); } const v = eng().planting(arg.id).inRow; out.back = (v == null ? null : v) === (was == null ? null : was);
           LRFCard.turn(false); A.select(null); return out;""", sub)
         check("a change made on the card says so with its Undo as a small bounded button, and that Undo takes it back", bool(cundo) and asButtonOk(cundo["look"], 28) and cundo["look"]["edge"] and cundo["inRow"] == 7 and cundo["back"], cundo)
 
-    # ══ 4. Days · Weeks · Months, and the filter pills ══
-    tl = js("""A.select(null); A.setView('timeline'); await sleep(500); const box = hook('tl-by'), ch = hooks('tl-by-choice', box || undefined);
+    # ══ 4. Days · Weeks · Months, and the growing spaces ══
+    MENU = "const menu = on => { const k = hook('tl-menu-key'); if ((k.getAttribute('aria-expanded') === 'true') !== on) k.click(); };"
+    tl = js(MENU + """A.select(null); A.setView('timeline'); await sleep(500); menu(true); await sleep(100); const box = hook('tl-by'), ch = hooks('tl-by-choice', box || undefined);
       return { box: look(box), words: ch.map(b => b.textContent.trim()), pressed: ch.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => getComputedStyle(b).backgroundColor), others: ch.filter(b => b.getAttribute('aria-pressed') !== 'true').map(b => getComputedStyle(b).backgroundColor), white,
-        filters: hooks('tl-filter').map(b => ({ ...look(b), count: !!b.querySelector('small') && /^[0-9,]+$/.test(b.querySelector('small').textContent), pressed: b.getAttribute('aria-pressed') })) };""")
-    # one switch (DESIGN.md, the look of Dec 11): its sides lie in a track, the chosen one raised in white
-    check("the Timeline's scale is one switch of 38, its sides in a track, reading Days · Weeks · Months, the chosen side raised in white",
-          bool(tl["box"]) and tl["box"]["h"] == 38 and tl["box"]["ground"] and tl["words"] == ["Days", "Weeks", "Months"] and tl["pressed"] == [tl["white"]] and tl["white"] not in tl["others"], tl)
+        filters: hooks('tl-filter').filter(drawn).map(b => ({ ...look(b), count: /[0-9,]+ plantings?$/.test(b.title), pressed: b.getAttribute('aria-pressed') })) };""")
+    # one switch: its sides lie in a tray, the chosen one raised in white
+    check("the Timeline's scale is one switch of 48, its sides in a tray, reading Days · Weeks · Months, the chosen side raised in white",
+          bool(tl["box"]) and tl["box"]["h"] == 48 and tl["box"]["ground"] and tl["words"] == ["Days", "Weeks", "Months"] and tl["pressed"] == [tl["white"]] and tl["white"] not in tl["others"], tl)
     fc = js("""A.setView('harvest'); await sleep(700); hook('fc-show').click(); await sleep(200); const box = hook('fc-by'), ch = hooks('fc-by-choice', box || undefined), season = hook('fc-season-btn');
       return { box: look(box), words: ch.map(b => b.textContent.trim()), first: !!box && !!season && box.firstElementChild === season, season: season && season.textContent, shut: hook('fc-show').click() };""")
     check("the Forecast's reads the same words in the same order, under the key that says what is shown, with Whole season its own choice before them",
           bool(fc["box"]) and fc["words"] == tl["words"] and fc["box"]["h"] >= 36 and fc["first"] and fc["season"] == "Whole season", [fc, tl["box"]])
-    check("the Timeline's growing spaces are filter pills of 32, each with its count",
-          len(tl["filters"]) == 5 and all(f["h"] == 32 and f["round"] and f["edge"] and f["count"] for f in tl["filters"]), tl["filters"])
-    zoom = js("""A.setView('timeline'); await sleep(500); const pick = w => hooks('tl-by-choice').find(b => b.dataset.tlZoom === w);
+    check("the Timeline's growing spaces stand in its head, high enough to press, one of them chosen, each saying how many plantings it holds",
+          len(tl["filters"]) == 5 and all(f["h"] >= 40 and f["count"] for f in tl["filters"]) and sum(f["pressed"] == "true" for f in tl["filters"]) == 1, tl["filters"])
+    zoom = js(MENU + """A.setView('timeline'); await sleep(500); menu(true); const pick = w => hooks('tl-by-choice').find(b => b.dataset.tlZoom === w);
       pick('days').click(); await sleep(400); const days = { tier: $('tlInner').dataset.tier, pressed: pick('days').getAttribute('aria-pressed') };
       pick('weeks').click(); await sleep(400); const s0 = LRFTimeline.scale(); hook('tl-zoom-in').click(); await sleep(250); const s1 = LRFTimeline.scale(); hook('tl-zoom-out').click(); await sleep(250); const s2 = LRFTimeline.scale();
-      pick('months').click(); await sleep(400); return { days, s0, s1, s2, months: $('tlInner').dataset.tier };""")
+      pick('months').click(); await sleep(400); menu(false); return { days, s0, s1, s2, months: $('tlInner').dataset.tier };""")
     check("Days goes to the days scale; + and − still step it by half again, and back", zoom["days"] == {"tier": "days", "pressed": "true"} and abs(zoom["s1"] - zoom["s0"] * 1.5) < 1e-6 and abs(zoom["s2"] - zoom["s0"]) < 1e-6 and zoom["months"] == "months", zoom)
     towers = js("""const pick = f => hooks('tl-filter').find(b => b.dataset.tlFilter === f), kinds = () => [...new Set(hooks('tl-space').filter(drawn).map(r => eng().spaceKind(eng().bedOf(r.dataset.bed))))];
       const all = kinds(); pick('tower').click(); await sleep(500); const only = kinds(), kept = LRFTimeline.prefs().filter, pressed = getComputedStyle(pick('tower')).backgroundColor !== getComputedStyle(pick('all')).backgroundColor && pick('tower').getAttribute('aria-pressed') === 'true';
       pick('all').click(); await sleep(500); return { all, only, kept, pressed, again: kinds().length === all.length };""")
     page.screenshot(path=str(shots / f"timeline-{WIDTH}.png"))
-    check("Towers hides every other kind of space, its pill tinted as chosen, and All shows every kind again", len(towers["all"]) > 1 and all(k == "tower" for k in towers["only"]) and towers["kept"] == "tower" and towers["pressed"] and towers["again"], towers)
+    check("Towers hides every other kind of space, its side raised as chosen, and All shows every kind again", len(towers["all"]) > 1 and all(k == "tower" for k in towers["only"]) and towers["kept"] == "tower" and towers["pressed"] and towers["again"], towers)
 
     # ══ 5. Nursery › Set-up: how trays and crates are counted ══
     nu = js("""A.setView('trays'); await sleep(300); LRFTraysView.setTab('setup'); await sleep(600); const box = $('bnCount'), a = hook('bench-crates-floor'), b = hook('bench-share-trays');

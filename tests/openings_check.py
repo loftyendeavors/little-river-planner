@@ -11,7 +11,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, shown as choose   # what the Forecast shows, chosen from its head
+from pages import go, on_timeline, shown as choose   # what the Forecast shows, chosen from its head
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -101,9 +101,9 @@ def run_page(page):
     page.wait_for_timeout(500)
     plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan)")
 
-    # ── reached from a bounded button on the Timeline's head row ──
-    opened = press(page, hook("openings-open"), 600)
-    check("a bounded button on the Timeline's head row opens the Openings list", opened and page.evaluate("__op.shown()") and page.evaluate("(() => { const s = getComputedStyle(document.querySelector('[data-hook=\"openings-open\"]')); return s.borderTopStyle === 'solid' || s.boxShadow !== 'none'; })()"))   # bounded: a border, or the look's ring
+    # ── reached from the menu of the Timeline's head ──
+    on_timeline(page, hook("openings-open"), 600)
+    check("a line in the menu of the Timeline's head opens the Openings list", page.evaluate("__op.shown()"))
     if not page.evaluate("__op.shown()"):
         return
     # from the defaults, whatever this browser kept: every kind of ground, 21 days, no crop, longest first
@@ -139,7 +139,8 @@ def run_page(page):
     check("a row where nothing fits says so, and nothing about its length", empty_rows and all(r["nofit"] == "No crop fits here, on your crop list or in the library." for r in empty_rows), [len(empty_rows), {r["nofit"] for r in empty_rows}])
     check("each crop named in the list has its photograph", page.evaluate("[...document.querySelectorAll('[data-hook=\"openings-fit\"]')].every(f => !!f.querySelector('.thumb, img, canvas'))"))
     page.screenshot(path=str(shots / "openings-list.png"))
-    # the same three, read from the opening's own panel on the page, for three openings
+    # the same three, read from the opening's own panel on the page (on the Map: the Timeline's shorter card stands before it), for three openings
+    page.evaluate("LRFApp.setView('map')")
     sample = [r for r in rows if len(r["fits"]) == 3][:3]
     agree = []
     for r in sample:
@@ -147,7 +148,7 @@ def run_page(page):
         page.wait_for_timeout(250)
         agree.append(page.evaluate("[...document.querySelectorAll('.lrf-card:not(.leaving) [data-hook=gc-fit]')].slice(0, 3).map(b => b.dataset.crop)") == [f["crop"] for f in r["fits"]])
     check("the three are the first three chips of the opening's own panel", len(agree) == 3 and all(agree), agree)
-    page.evaluate("LRFApp.select(null)")
+    page.evaluate("LRFApp.select(null); LRFApp.setView('timeline')")
 
     # ── the filters ──
     press(page, hook("openings-kind") + '[data-kind="cover"]', 300)
@@ -208,7 +209,7 @@ def run_page(page):
     check("a start several crops share is kept as typed and the box says to pick one; the list stays as it was",
           bool(shared) and amb["box"] == shared and "pick one" in amb["note"] and amb["crop"] == (crop or {}).get("id") and amb["rows"] == len(only), [shared, amb])
     # the crop is chosen each time: Done, then the Timeline's button, and the list is on every crop again
-    press(page, hook("openings-done"), 200); press(page, hook("openings-open"), 500)
+    press(page, hook("openings-done"), 200); on_timeline(page, hook("openings-open"), 500)
     again = page.evaluate("({ crop: LRFOpenings.view().cropId, box: document.querySelector('[data-hook=\"openings-crop\"]').value })")
     check("after Done, the Timeline's button opens the list on no crop", bool(crop) and again["crop"] == "" and again["box"] == "", again)
     press(page, hook("openings-crop-clear"), 300)
@@ -260,6 +261,7 @@ def run_page(page):
         # first, what the opening's own panel makes of it: picked there, "Add planting", taken back
         page.evaluate("__op.panel = null")
         press(page, hook("openings-done"), 200)
+        page.evaluate("LRFApp.setView('map')")
         page.evaluate("id => { const o = __op.find(id); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); }", oid)
         page.wait_for_timeout(250)
         press(page, f'.lrf-card:not(.leaving) [data-hook="gc-fit"][data-crop="{crop_id}"]', 250)
@@ -270,7 +272,8 @@ def run_page(page):
         page.wait_for_timeout(250)
         panel_back = page.evaluate("JSON.stringify(LRFApp.state.plan)") == before
         # then from the list
-        press(page, hook("openings-open"), 500)
+        page.evaluate("LRFApp.setView('timeline')")
+        on_timeline(page, hook("openings-open"), 500)
         fill_all(page)
         page.click(f'{hook("openings-row")}[data-opening="{oid}"] {hook("openings-plant")}[data-crop="{crop_id}"]')
         page.wait_for_timeout(400)
@@ -463,7 +466,7 @@ def run_page(page):
           bool(found_def) and found_def["want"] > 0 and found_def["got"] == found_def["want_ids"] and found_def["all"] and found_def["then"], found_def)
     press(page, hook("openings-done"), 200)
     go(page, 'timeline'); page.wait_for_timeout(400)
-    press(page, hook("openings-open"), 500)
+    on_timeline(page, hook("openings-open"), 500)
     check("the Timeline's button opens the general list, on no week", not page.evaluate(WEEK)["week"] and page.evaluate("LRFOpenings.view().cropId") == "")
     press(page, hook("openings-done"), 200)
     # personal use: a bed marked personal supplies no commercial week, whether it has plantings (the Forecast then shows its
@@ -500,7 +503,7 @@ def run_page(page):
         page.evaluate(ask, some); page.wait_for_timeout(400)
         press(page, hook("fc-openings"), 600)
 
-    # ── clipping: the sheet, its tools and its columns inside the window, and the Timeline's head row still in two lines ──
+    # ── clipping: the sheet, its tools and its columns inside the window, and the Timeline's head row in one line ──
     clip = {}
     for w in (1280, 1480, 1707, 3440):
         page.set_viewport_size({"width": w, "height": 900})
@@ -514,10 +517,11 @@ def run_page(page):
     go(page, 'timeline')
     page.set_viewport_size({"width": 1280, "height": 900})
     page.wait_for_timeout(300)
-    tools = page.evaluate("""(() => { const t = document.getElementById('tlFilters').parentElement, kids = [...t.children].map(e => e.getBoundingClientRect()), b = document.querySelector('[data-hook="openings-open"]').getBoundingClientRect(), s = document.getElementById('tlScroll').getBoundingClientRect();
-      return { out: kids.filter(r => r.right > t.getBoundingClientRect().right + 1).length, rows: new Set(kids.map(r => Math.round((r.top + r.height / 2) / 12))).size, button: b.width > 40 && b.left >= s.left && b.right <= s.left + 148 && b.top >= s.top && b.bottom <= s.top + 41 }; })()""")
-    check("at 1280, 1480, 1707 and 3440 wide nothing of the sheet is cut off or spills, the way in stands whole in the Timeline's head, and its tools keep two lines at most",
-          all(c["inside"] and not c["out"] and not c["spill"] for c in clip.values()) and tools["out"] == 0 and tools["rows"] <= 2 and tools["button"], [clip, tools])
+    page.click(hook("tl-menu-key")); page.wait_for_timeout(200)
+    tools = page.evaluate("""(() => { const t = document.querySelector('#tlHead .np-head'), kids = [...t.children].map(e => e.getBoundingClientRect()).filter(r => r.width), b = document.querySelector('[data-hook="openings-open"]').getBoundingClientRect();
+      return { out: kids.filter(r => r.right > t.getBoundingClientRect().right + 1).length, rows: new Set(kids.map(r => Math.round((r.top + r.height / 2) / 12))).size, button: b.width > 40 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; })()""")
+    check("at 1280, 1480, 1707 and 3440 wide nothing of the sheet is cut off or spills, the way in stands whole in the Timeline's menu, and its head keeps one line",
+          all(c["inside"] and not c["out"] and not c["spill"] for c in clip.values()) and tools["out"] == 0 and tools["rows"] == 1 and tools["button"], [clip, tools])
 
 
 def fake(y, m, d):

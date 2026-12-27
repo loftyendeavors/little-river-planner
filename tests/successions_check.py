@@ -513,7 +513,7 @@ with sync_playwright() as pw:
         taken = resumed = returned = None
         if member:
             run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
-            js("""LRFCard.turn(true); A.setView('timeline'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
+            js("""LRFCard.turn(true); A.setView('timeline'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); LRFTimelineCard.more(); return null;""", member); wait(650)
             more = page.locator('[data-hook="card-more"]')
             if more.is_visible():
                 more.click(); wait(300)
@@ -564,11 +564,11 @@ with sync_playwright() as pw:
       const bedBtn = q('bed-succession') || q('card-succession'); if (bedBtn) { bedBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.bed = { btn: !!bedBtn, open: open(), garden: D.gardenId === eng.bedOf(p.bedId).gardenId, dates: D.datesFor, from: D.from === E.d2s(St.date) };
       // a planting's panel
-      A.setView('timeline'); A.select({ type: 'planting', id: p.id }); await new Promise(r => setTimeout(r, 500));
+      A.setView('timeline'); A.select({ type: 'planting', id: p.id }); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 500));
       const pBtn = q('panel-succession'); if (pBtn) { pBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.planting = { btn: !!pBtn, open: open(), crop: D.cropId === p.cropId, variety: D.varietyId === p.varietyId, garden: D.gardenId === eng.bedOf(p.bedId).gardenId, every: +D.every > 0, after: D.from > p.date };
       // a crop in the library
-      A.setView('map'); A.select(null); await new Promise(r => setTimeout(r, 400));
+      A.setView('timeline'); A.select(null); LRFPanels.openLibrary(); await new Promise(r => setTimeout(r, 400));
       const lib = document.querySelector('[data-hook="lib-succession"][data-succession="' + p.cropId + '"]'); if (lib) { lib.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.library = { btn: !!lib, open: open(), crop: D.cropId === p.cropId, armed: St.armed == null };
       // the old ways are gone
@@ -581,7 +581,7 @@ with sync_playwright() as pw:
     check("from a planting: it opens on that crop, variety and garden, the run starting after the planting", pl.get("btn") and pl.get("open") and pl.get("crop") and pl.get("variety") and pl.get("garden") and pl.get("after"), pl)
     check("from a crop in the library: it opens on that crop, and does not pick the crop up to plant", lb.get("btn") and lb.get("open") and lb.get("crop") and lb.get("armed"), lb)
     op = js("""const o = S.openings(eng).find(o => o.garden.type === 'field' && S.fits(eng, o, { mine: true }).some(t => t.ok && SU.plans(eng, t.crop)));
-      if (!o) return null; A.setView('timeline'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); await new Promise(r => setTimeout(r, 600));
+      if (!o) return null; A.setView('timeline'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 600));
       const chip = document.querySelector('#inspectorBody .ah-fit'); if (chip) { chip.click(); await new Promise(r => setTimeout(r, 600)); }
       const btn = q('opening-succession'); if (!btn) return { btn: false };
       const day0 = (LRFAhead.state && LRFAhead.state.O && LRFAhead.state.O.pick) ? null : null; btn.click(); await new Promise(r => setTimeout(r, 1500));
@@ -625,7 +625,7 @@ with sync_playwright() as pw:
     words = js("""const bad = []; A.setView('succession'); await new Promise(r => setTimeout(r, 900));
       for (const el of [document.body]) { const t = el.innerText; for (const w of ['Plan a series', 'A series', 'Repeat as successions', 'Add successions', 'Plan to a weekly amount', 'Plan a longer series']) if (t.includes(w)) bad.push(w); }
       A.setView('timeline'); await new Promise(r => setTimeout(r, 300));
-      const labels = [...document.querySelectorAll('#timeline [title], .tl-wait [title], .tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
+      const labels = [...document.querySelectorAll('#timeline [title], .np-tl-wait [title], .np-tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
       return bad.concat(labels.filter(t => /the series|a series/i.test(t)));""")
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
     # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top.

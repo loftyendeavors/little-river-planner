@@ -159,8 +159,8 @@ def run(page, width):
 
     # ── the timeline ──
     js("LRFApp.setView('timeline')"); page.wait_for_timeout(700)
-    rows = js("(ids => ids.map(id => !!document.querySelector('.tl-row[data-bed=\"' + id + '\"]')))(%s)" % json.dumps(new_beds))
-    gone = js("!document.querySelector('.tl-row[data-bed=\"%s\"]')" % (made['removed'] or 'none'))
+    rows = js("(ids => ids.map(id => !!document.querySelector('.np-tl-row[data-bed=\"' + id + '\"]')))(%s)" % json.dumps(new_beds))
+    gone = js("!document.querySelector('.np-tl-row[data-bed=\"%s\"]')" % (made['removed'] or 'none'))
     check(tag + 'Timeline: a row for each new bed, and none for the bed that was removed', len(rows) >= 2 and all(rows) and gone and made['removed'] is not None, {'rows': rows, 'gone': gone})
 
     # ── the views that list what the plan gives: word for word as before ──

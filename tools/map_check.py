@@ -428,7 +428,7 @@ def run(page, width):
     check(tag + 'a new garden changes no planting already in the plan', js('T.digest()') == digest0)
     plantable = js("""(gid => { const P = LRFApp.state.plan, bed = P.beds.find(b => b.gardenId === gid), date = LRFApp.state.date; let ok = 0, tried = 0;
       for (const c of P.crops.slice(0, 60)) { tried++; const r = LRFApp.preview({ cropId: c.id }, { bedId: bed.id, date, survey: true }); if (r.state === 'ok') ok++; }
-      return { ok, tried, rows: (() => { LRFApp.setView('timeline'); const n = document.querySelectorAll('.tl-row[data-bed="' + bed.id + '"]').length; LRFApp.setView('map'); return n; })() }; })('%s')""" % made['gid'])
+      return { ok, tried, rows: (() => { LRFApp.setView('timeline'); const n = document.querySelectorAll('.np-tl-row[data-bed="' + bed.id + '"]').length; LRFApp.setView('map'); return n; })() }; })('%s')""" % made['gid'])
     check(tag + 'its beds take crops like any other field bed', plantable['ok'] >= 1, plantable)
     js("LRFMapEdit.open(); LRFMapEdit.pick(%s)" % json.dumps(js("LRFApp.state.plan.beds.filter(b => b.gardenId === '%s').map(b => b.id)" % made['gid'])))
     key_new = js('LRFApp.contentKey()')

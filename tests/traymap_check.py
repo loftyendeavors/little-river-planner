@@ -337,7 +337,7 @@ with sync_playwright() as p:
     check("the week's printed sheet draws each tray sowing's trays in ink", ink["sheet"] > 0, ink)
     page.evaluate("LRFApp.setView('timeline')")
     page.wait_for_timeout(300)
-    page.evaluate("pid => LRFApp.select({ type: 'planting', id: pid })", ink["pid"])
+    page.evaluate("pid => { LRFApp.select({ type: 'planting', id: pid }); LRFTimelineCard.more(); }", ink["pid"])
     page.wait_for_timeout(500)
     page.click('[data-hook="gc-worth"]')   # every figure and step: its sowing stands there
     page.wait_for_timeout(400)

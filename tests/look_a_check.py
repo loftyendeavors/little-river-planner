@@ -49,13 +49,13 @@ with sync_playwright() as pw:
     start = js("return { key: A.contentKey(), n: S.plan.plantings.length };") or {}
     js("""A.setDate(new Date(A.planYear(), 5, 15));
       for (const bed of S.plan.beds) { if (!eng.isSoilBed(bed)) continue; const r = eng.bedStatus(bed, S.date).crops[0]; if (r) { A.select({ type: 'planting', id: r.planting.id }); break; } }""")
-    js("A.setView('timeline');"); wait(900)
-    bar = js("""const b = document.querySelector('#tlBody .tl-bar.sel'); if (!b) return null; const s = getComputedStyle(b).boxShadow; return { shadow: s, white: s.indexOf('rgb(255, 255, 255)'), flag: s.indexOf('rgb(' + px(token('--flag')).slice(0, 3).join(', ') + ')') };""")
-    check("on the Timeline the selected bar has a white line between it and its orange outline", bar is not None and 0 <= bar["white"] < bar["flag"], bar)
-    bars = js("""const all = q('#tlBody .tl-bar[data-planting]'), bad = [], seen = new Set(); for (const b of all) { const p = eng.planting(b.dataset.planting), r = p && eng.calc(p), want = r && eng.cropColor(r.c), got = b.style.getPropertyValue('--crop').trim().toLowerCase(); if (!want || got !== want) bad.push([b.dataset.planting, want, got]); else seen.add(got); }
-      const grow = document.querySelector('#tlBody .tl-bar[data-planting] .ph-grow'), pick = document.querySelector('#tlBody .tl-bar[data-planting] .ph-pick');
-      return { bars: all.length, bad: bad.slice(0, 4), colours: seen.size, growLighter: grow && pick ? lum(px(getComputedStyle(grow).backgroundColor, '#fff')) > lum(px(getComputedStyle(grow.parentElement.querySelector('.ph-pick') || pick).backgroundColor, '#fff')) : null };""") or {}
-    check("every bar on the Timeline takes its crop’s colour: its growing part a lighter tint, its harvest the colour in full", bars.get("bars", 0) >= 50 and not bars.get("bad") and bars.get("colours", 0) >= 6 and bars.get("growLighter") is True, bars)
+    js("A.setView('timeline'); LRFPanels.openLibrary();"); wait(900)   # the library's own look is read here too
+    bar = js("""const b = document.querySelector('#tlBody .np-tl-bar.sel'); if (!b) return null; const s = getComputedStyle(b).boxShadow; return { shadow: s, white: s.indexOf('rgb(255, 255, 255)'), ring: s.lastIndexOf('rgb('), dark: lum(px(s.slice(s.lastIndexOf('rgb('), s.indexOf(')', s.lastIndexOf('rgb(')) + 1))) };""")
+    check("on the Timeline the selected bar has a white line between it and its dark outline", bar is not None and 0 <= bar["white"] < bar["ring"] and bar["dark"] < 0.05, bar)
+    bars = js("""const all = q('#tlBody .np-tl-bar[data-planting]'), bad = [], seen = new Set(); for (const b of all) { const p = eng.planting(b.dataset.planting), r = p && eng.calc(p), want = r && eng.cropColor(r.c), got = b.style.cssText.replace(/\\s/g, ''); if (!want || !got.includes(LRFTimeline.hueOf(want))) bad.push([b.dataset.planting, want, got]); else seen.add(want); }
+      const shown = q('#tlBody .np-tl-bar[data-planting]').find(b => b.querySelector('.ph-grow') && b.querySelector('.ph-pick')), own = c => { const i = document.createElement('i'); i.style.background = 'var(--np-' + c + ')'; shown.append(i); const v = lum(px(getComputedStyle(i).backgroundColor)); i.remove(); return v; };
+      return { bars: all.length, bad: bad.slice(0, 4), colours: seen.size, growLighter: shown ? own('grow') > own('pick') : null };""") or {}
+    check("every bar on the Timeline takes its crop’s own hue: its growing part a lighter tint, its harvest the stronger", bars.get("bars", 0) >= 50 and not bars.get("bad") and bars.get("colours", 0) >= 6 and bars.get("growLighter") is True, bars)
     page.screenshot(path=str(shots / f"look-timeline-{WIDTH}.png"))
     # ── small text that can be read ──
     ink = js("""const muted = px(token('--muted')), deep = px(token('--flag-deep')), out = { onSurface: contrast(muted, px(token('--surface'))), onPaper: contrast(muted, px(token('--paper'))), onWhite: contrast(muted, [255, 255, 255]), whiteOnDeep: contrast(px(token('--flag-ink')), deep), whiteOnFlag: contrast([255, 255, 255], px(token('--flag'))) };

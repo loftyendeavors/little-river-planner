@@ -37,10 +37,10 @@ const NEW = { file: 'css/parts.css', steps: PARTS, pre: 'np-', round: 'round', t
 // ---- left alone, each for a reason. An entry that no longer matches anything fails the check: the list cannot go stale. ----
 // Corners of marks on a chart: drawn to the chart's own measure, a day or a foot of bed, not to a control's.
 const MARKS = [
-  '.tl-bar', '.tl-bar .ph-turn', '.tl-bar .ph-nursery', '.tl-bar .ph-grow', '.tl-cell', '.tl-ghost', '.tl-open', '.tl-cursor::before',
+  '.su-lane .su-tlbar', '.su-tlbar .ph-grow', '.su-tlbar .ph-turn', '.su-tlbar .ph-nursery',
   '.season-cursor',
   // the swatch of a key is the mark it explains
-  '.tl-key i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
+  '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
@@ -68,9 +68,9 @@ const LOOP_IN = /^\.cl \.fs-/;
 const LEAK_RING = '.lkm.likely::before';
 const VOICE_GLOW = '[data-mode="speaking"] .sg-ring::before';
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
-// Space inside the parts DESIGN.md says to leave alone: the Timeline, the Harvest table, the bench chart and the supplies table,
+// Space inside the parts DESIGN.md says to leave alone: the Harvest table, the bench chart and the supplies table,
 // the seed gallery, the printed week. Their density is their own.
-const DENSE = /\.(tl-|hv-|hv\b|bn-|bn\b|sd-card|wkp)/;
+const DENSE = /\.(hv-|hv\b|bn-|bn\b|sd-card|wkp)/;
 // Space is a step from 3 px to 32. Up to 2 px is a hair (an edge kept clear, a nudge of the eye); over 32 is a placement
 // (a line set in under a photograph, a column kept for a label), and neither is the scale's to give.
 const SPACE = /^(padding(-(top|right|bottom|left|inline|block)(-(start|end))?)?|gap|row-gap|column-gap)$/;

@@ -113,7 +113,7 @@ def run_case(page, fixture, kind, check):
     expected_bed = fixture['expected'][kind]
     start = str(fixture['year']) + '-06-01'
     end = str(fixture['year']) + '-06-02'
-    value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id});}", source)
+    value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id}); LRFTimelineCard.more();}", source)
     hook('panel-succession').click()
     page.wait_for_selector('[data-hook="succ-every"]')
     draft = value('({...LRFSuccessions.state.D})')
@@ -172,7 +172,7 @@ def run_case(page, fixture, kind, check):
     check('the kept run counts its waiting member and offers to remove it',
           hook('succ-kept-waiting').is_visible() and '1 planting' in hook('succ-kept-waiting').inner_text()
           and hook('succ-remove-all').is_visible())
-    page.evaluate("LRFApp.setView('timeline'); LRFPanels.setScope('wait')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFPanels.openLibrary(); LRFPanels.setScope('wait')"); page.wait_for_timeout(300)
     waiting_row = hook('waiting-row').and_(page.locator('[data-waiting="' + member + '"]'))
     unit = {'tower': 'One tower', 'containers': '3 containers', 'bench': '3 trays'}[kind]
     label_ok = unit in waiting_row.inner_text()
@@ -199,7 +199,7 @@ def run_case(page, fixture, kind, check):
     check('Undo restores the complete member and undoing the other steps restores the starting plan',
           recovered == initial and undo_depth() == depth and value('LRFApp.contentKey()') == before, recovered)
     if kind == 'tower':
-        value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id});}", fixture['namedSource'])
+        value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id}); LRFTimelineCard.more();}", fixture['namedSource'])
         hook('panel-succession').click()
         picker = hook('succ-variety')
         opened_named = picker.input_value() == fixture['namedVariety']

@@ -92,8 +92,8 @@ def run(browser, open_pages, close_page):
     rows = js("return [...document.querySelectorAll('[data-hook=\"fc-row\"]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. every crop's row of the Forecast is one height, and low enough for 20 on a laptop's screen", len(rows) > 20 and len(set(rows)) == 1 and rows[0] <= 32, sorted(set(rows)))
     view("timeline")
-    tf = js(EVERY, ['#timelineView .tl-label small', '#timelineView .tl-month', '#timelineView .tl-group-name small'])
-    check("1. the Timeline's lengths, months and counts are in the text typeface, with tabular figures", tf == [], tf)
+    tf = js(EVERY, ['#timelineView .np-tl-label:not(.words) b'])
+    check("1. the Timeline's column of bed numbers is in the text typeface, with tabular figures", tf == [], tf)
     view("assume")
     js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); page.wait_for_timeout(500)
     af = js(EVERY, ['#cdList .c-price', '#cdList .c-price .cd-f'])
@@ -105,20 +105,19 @@ def run(browser, open_pages, close_page):
     arows = js("return [...document.querySelectorAll('#cdList .cd-r')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. and its list keeps one height to a crop", len(arows) > 8 and len(set(arows)) == 1, sorted(set(arows)))
 
-    # ══ 2. a Timeline bar's name on a light plate ══
+    # ══ 2. a Timeline bar's name reads on every crop's color ══
     view("timeline")
-    plate = js("""const bars = [...document.querySelectorAll('#timelineView [data-hook="tl-planting"]')].filter(b => vis(b) && b.querySelector('.tl-name').textContent.trim()).slice(0, 60);
-      const rgb = c => { const m = c.match(/[\\d.]+/g).map(Number); return c.startsWith('color(srgb') ? m.slice(0, 3).map(x => x * 255) : m.slice(0, 3); };
-      const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-      const out = bars.map(b => { const n = b.querySelector('.tl-name'), cs = getComputedStyle(n), br = b.getBoundingClientRect(), nr = n.getBoundingClientRect();
-        return { above: Math.round((nr.top - br.top) * 10) / 10, below: Math.round((br.bottom - nr.bottom) * 10) / 10, ratio: cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? 0 : ratio(cs.color, cs.backgroundColor) }; });
-      // every colour a crop can be drawn in (the families and the colour groups of the library), on a bar made for the purpose
-      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = document.querySelector('#timelineView [data-hook="tl-planting"]');
-      const every = !first ? [] : hues.map(hue => { const b = document.createElement('div'); b.className = 'tl-bar'; b.style.setProperty('--crop', hue); const n = document.createElement('span'); n.className = 'tl-name'; n.textContent = 'Name'; b.append(n); first.parentElement.append(b); const cs = getComputedStyle(n), r = ratio(cs.color, cs.backgroundColor); b.remove(); return [hue, Math.round(r * 100) / 100]; });
-      return { bars: out.length, worst: out.length ? Math.min(...out.map(x => x.ratio)) : 0, edges: [...new Set(out.map(x => x.above + '/' + x.below))], every, hues: hues.length };""")
-    check("2. a bar's name stands on a plate, with the bar showing 2 px above and below it", plate["bars"] > 20 and plate["edges"] == ["2/2"], plate)
-    check("2. the name reads at 4.5:1 or more on its plate, on the farm's bars (some found) and in every crop colour", plate["bars"] > 0 and plate["worst"] >= 4.5 and plate["hues"] >= 20 and len(plate["every"]) == plate["hues"] and all(r >= 4.5 for _, r in plate["every"]), plate)
+    named = js("""const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const rgb = c => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+      const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; };
+      const bars = [...document.querySelectorAll('#timelineView [data-hook="tl-planting"]')].filter(b => vis(b) && b.querySelector('.np-tl-name').textContent.trim());
+      // every color a crop can have (the families and the color groups of the library), on a bar made for the purpose
+      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = bars[0];
+      const every = !first ? [] : hues.map(hue => { const b = first.cloneNode(true); b.style.cssText += ';' + LRFTimeline.hueOf(hue); first.parentElement.append(b); const ink = getComputedStyle(b.querySelector('.np-tl-name')).color;
+        const parts = [...b.querySelectorAll('.ph-grow, .ph-pick')].map(e => { e.style.background = 'var(--np-fill)'; return getComputedStyle(e).backgroundColor; }).filter(c => rgb(c)[3] === 255); const r = Math.min(...parts.map(c => ratio(ink, c))); b.remove(); return [hue, parts.length, r]; });
+      return { bars: bars.length, every, hues: hues.length };""")
+    check("2. a bar's name reads at 4.5:1 or more on what grows and on what is picked, in every crop's color (some bars found)", named["bars"] > 20 and named["hues"] >= 20 and len(named["every"]) == named["hues"] and all(n and r >= 4.5 for _, n, r in named["every"]), named)
 
     # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2, .np-head h1')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
@@ -198,7 +197,7 @@ def run(browser, open_pages, close_page):
     page = open_page(1280, 800)   # Water and feed on: the made-up farm holds no switch (#342)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
-    js("A.setView('timeline'); return 1;")
+    js("A.setView('map'); return 1;")
     TAKE = "const e = document.getElementById('lrfTake90'); if (!arg) { if (e) e.remove(); return 1; } if (!e) { const x = document.createElement('span'); x.id = 'lrfTake90'; x.style.cssText = 'display:inline-block;flex:none;width:90px;height:8px'; document.querySelector('.np-acts').prepend(x); } return 1;"
     names = {"short": "Example Farm", "30": "Thirty Letters Of A Farm Name.", "60": "A Farm Name Of Sixty Letters, Which Is Long For Any Header.."}
     whole = {}
@@ -241,7 +240,7 @@ def run(browser, open_pages, close_page):
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
     check("6. the Map and each of the six words opens its page and shows its pages after the last word, one word marked; a word with one page shows none",
           bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
-          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", ["Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
@@ -256,7 +255,7 @@ def run(browser, open_pages, close_page):
       return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
     TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
     hovers = {}
-    for v, sel in (("map", "#mapPage [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
+    for v, sel in (("map", "#mapPage [title]"), ("timeline", "#tlHead [title]"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)
         same = js(SAME)
         el = page.locator(sel).filter(visible=True).first

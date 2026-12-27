@@ -10,7 +10,7 @@ import csv, http.server, json, os, socketserver, sys, threading, functools, path
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, shown
+from pages import go, on_timeline, shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -131,25 +131,26 @@ with sync_playwright() as pw:
 
     # ── an opening, from the timeline ──
     go(page, 'timeline')
-    page.wait_for_selector('.tl-open')
-    marks = page.eval_on_selector_all('.tl-open', 'els => els.length')
-    whole = page.evaluate("LRFSuccession.openings(LRFApp.state.engine, { empty: true }).filter(o => o.whole).length")
-    check('the timeline draws every whole-bed opening', marks == whole and marks > 10, [marks, whole])
-    empty_tl = page.evaluate("""() => { const e = LRFApp.state.engine, S = LRFSuccession;
-      const want = S.openings(e, { empty: true }).filter(o => o.whole && !o.planted).map(o => o.id);
-      const drawn = new Set([...document.querySelectorAll('.tl-open')].map(el => el.dataset.opening));
+    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n', state='attached')   # which beds have room is worked out between frames; their number stands there unseen where the letters are wide
+    marks = page.eval_on_selector_all('.np-tl-open', 'els => els.length')
+    HAS_ROOM = "const S = LRFSuccession, e = LRFApp.state.engine, roomy = S.openings(e, { empty: true }).filter(o => o.whole && S.fits(e, o).some(t => !t.frost && t.r.harvestDays > 0));"
+    whole = page.evaluate("(() => { " + HAS_ROOM + " return roomy.length; })()")
+    check('the timeline draws every opening of a whole bed that a crop on the list fits before a frost', marks == whole and marks > 10, [marks, whole])
+    empty_tl = page.evaluate("() => { " + HAS_ROOM + """
+      const want = roomy.filter(o => !o.planted).map(o => o.id);
+      const drawn = new Set([...document.querySelectorAll('.np-tl-open')].map(el => el.dataset.opening));
       return { want: want.length, shown: want.filter(id => drawn.has(id)).length }; }""")
     check('a soil bed empty all year shows its opening on the timeline', empty_tl['want'] > 0 and empty_tl['shown'] == empty_tl['want'], empty_tl)
     page.screenshot(path=os.path.join(shots, 'timeline-openings.png'))
     # one a crop fits, so there is something to add
     clicked = page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, ids = new Set(S.openings(eng).filter(o => o.whole && S.fits(eng, o).length).map(o => o.id));
-      const el = [...document.querySelectorAll('.tl-open')].find(e => ids.has(e.dataset.opening)); el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(), s = document.getElementById('tlScroll').getBoundingClientRect();
-      return { id: el.dataset.opening, x: Math.max(r.left, s.left + 150) + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }""")
+      const el = [...document.querySelectorAll('.np-tl-open')].find(e => ids.has(e.dataset.opening)); el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(), s = document.getElementById('tlScroll').getBoundingClientRect();
+      return { id: el.dataset.opening, x: Math.max(r.left, s.left + LRFTimeline.labelWidth() + 2) + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }""")
     page.mouse.click(clicked['x'], clicked['y'])
     page.wait_for_selector('#ahFits')
     shown = page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, sel = LRFApp.state.sel, o = S.openings(eng, { bedId: sel.bedId }).find(x => x.id === sel.id);
       return { view: LRFApp.state.view, sel, title: document.querySelector('#ahTitle').textContent, expect: LRFUI.span(o.from, o.to), days: document.querySelector('#ahFigures .stat b').textContent, daysExpect: String(o.days),
-        chips: document.querySelectorAll('#ahFits .ah-fit').length, more: document.querySelector('#ahMore') ? +document.querySelector('#ahMore').textContent.match(/\\d+/)[0] : 0, fits: S.fits(eng, o).length, marked: document.querySelectorAll('.tl-open.sel').length, markedId: (document.querySelector('.tl-open.sel') || { dataset: {} }).dataset.opening }; }""")
+        chips: document.querySelectorAll('#ahFits .ah-fit').length, more: document.querySelector('#ahMore') ? +document.querySelector('#ahMore').textContent.match(/\\d+/)[0] : 0, fits: S.fits(eng, o).length, marked: document.querySelectorAll('.np-tl-open.sel').length, markedId: (document.querySelector('.np-tl-open.sel') || { dataset: {} }).dataset.opening }; }""")
     check('clicking an opening shows it in the details panel, without leaving the timeline', shown['view'] == 'timeline' and shown['sel']['type'] == 'opening' and shown['sel']['id'] == clicked['id'] and shown['title'] == shown['expect'] and shown['days'] == shown['daysExpect'], shown)
     check('the panel lists the crops that fit it, and the opening is marked on the timeline', shown['fits'] >= 1 and shown['chips'] + shown['more'] == shown['fits'] and shown['marked'] == 1 and shown['markedId'] == clicked['id'], shown)
     page.screenshot(path=os.path.join(shots, 'opening-panel.png'))
@@ -173,7 +174,7 @@ with sync_playwright() as pw:
     check('nothing in the opening’s panel is wider than the panel', not fit_panel['wide'] and fit_panel['clipped'] == 0, fit_panel)
     page.click('#ahAdd')
     page.wait_for_timeout(250)
-    added = page.evaluate("""() => { const P = LRFApp.state.plan.plantings, p = P[P.length - 1], eng = LRFApp.state.engine, r = eng.calc(p); return { n: P.length, crop: p.cropId, ft: p.ft, clash: eng.conflicts(p, r).length, bed: p.bedId, id: p.id, sel: LRFApp.state.sel, view: LRFApp.state.view, bar: !!document.querySelector('.tl-bar.sel[data-planting="' + p.id + '"]') }; }""")
+    added = page.evaluate("""() => { const P = LRFApp.state.plan.plantings, p = P[P.length - 1], eng = LRFApp.state.engine, r = eng.calc(p); return { n: P.length, crop: p.cropId, ft: p.ft, clash: eng.conflicts(p, r).length, bed: p.bedId, id: p.id, sel: LRFApp.state.sel, view: LRFApp.state.view, bar: !!document.querySelector('.np-tl-bar.sel[data-planting="' + p.id + '"]') }; }""")
     check('Add puts one planting in the plan, half the opening long, clear of everything', added['n'] == n0 + 1 and added['crop'] == first['crop'] and added['ft'] == half and added['clash'] == 0 and first['opening'].startswith(added['bed']), [added, half])
     check('and the new planting is the one selected, on the timeline', added['sel']['type'] == 'planting' and added['sel']['id'] == added['id'] and added['view'] == 'timeline' and added['bar'], added)
     page.evaluate('LRFApp.undo()')
@@ -192,9 +193,10 @@ with sync_playwright() as pw:
     gone = page.evaluate("""() => { const sel = LRFApp.state.sel; LRFApp.select({ type: 'opening', id: sel.id + '-gone', bedId: sel.bedId }); return { dims: !!document.querySelector('#bedDims'), title: !!document.querySelector('#ahTitle') }; }""")
     check('an opening that has gone shows its bed instead', gone['dims'] and not gone['title'], gone)
     page.keyboard.press('Escape')
-    page.click('#tlOpenToggle')
-    check('the openings can be hidden on the timeline', page.eval_on_selector_all('.tl-open', 'els => els.length') == 0 and page.get_attribute('#tlOpenToggle', 'aria-pressed') == 'false')
-    page.click('#tlOpenToggle')
+    on_timeline(page, '[data-hook="tl-openings"]')
+    check('the openings can be hidden on the timeline', page.eval_on_selector_all('.np-tl-open', 'els => els.length') == 0)
+    on_timeline(page, '[data-hook="tl-openings"]')
+    check('and brought back', page.eval_on_selector_all('.np-tl-open', 'els => els.length') == marks)
     # ── and from a bed's panel ──
     go(page, 'timeline')
     page.evaluate("LRFApp.select({ type: 'bed', id: LRFSuccession.openings(LRFApp.state.engine)[0].bed.id })")

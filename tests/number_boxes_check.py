@@ -226,7 +226,7 @@ with sync_playwright() as pw:
     # take back that typing; anywhere else, and in a box whose typing has been taken, they are the planner's. They used to be taken
     # before the page asked whether a box had the focus, so the key meant for a slip of typing took back the last change to the
     # plan. One change is made first, so that there is something to undo. ══
-    js("A.select(null); A.setView('timeline')"); wait(400)
+    js("A.select(null); A.setView('timeline'); LRFPanels.openLibrary()"); wait(400)   # a box on the page to type in: the library's search
     made = js("return !!A.editStock('A lot, filed by the check', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-of-the-check', unit: 'seeds', quantity: 10, status: 'usable' }, ctx), 'A variety of the check')"); wait(600)
     one = js("return saved()")
     typed = False

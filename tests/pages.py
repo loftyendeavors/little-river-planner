@@ -127,6 +127,27 @@ def farm_page(page):
         page.click('#dataBtn')
 
 
+def on_timeline(page, sel, wait=150):
+    """On the Timeline: press a choice that stands in the menu of its head (the scale, a day to go to, the list of open ground, the
+    season strip). The menu is opened first where it is shut, and shut again after, so that nothing is left lying over the chart.
+    A key can move from the head to the menu as the head is drawn again with the beds that have room: it is looked for once more then."""
+    key, opened = page.locator('[data-hook="tl-menu-key"]'), False
+    for last in (False, True):
+        if not page.locator(sel).locator('visible=true').count():
+            opened = True
+            key.click()
+        try:
+            page.locator(sel).locator('visible=true').first.click(timeout=4000)
+            break
+        except Exception:  # noqa: BLE001 — a second miss is the check's to report
+            if last:
+                raise
+    page.wait_for_timeout(wait)
+    if opened and key.get_attribute('aria-expanded') == 'true':
+        key.click()
+    page.wait_for_timeout(50)
+
+
 def water(page, name):
     """Water, open on one of its pages. Irrigation and Fertility, which hold the records, open from the foot of This week."""
     width_taken(page)

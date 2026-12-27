@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the card, part 1 (DESIGN.md, rules 2 and 3), tried beside the side panel.
  *
- * The default on the Map and the Timeline. One tick, "Floating card", in the Timeline's "?", turns it off there for the side panel; kept by this browser only (never in the plan).
+ * The default on the Map and the Timeline. "Floating card", in the Timeline's menu, turns it off for the side panel; kept by this browser only (never in the plan).
  * The Map has no side panel: there it is always the card, in the Map's own drawer. On the Timeline, a bed or a planting picked
  * opens one floating card in place of the side panel: the head (what it is, "⋯", ×), one picture, one line of what it comes to,
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
@@ -528,6 +528,13 @@
         else draw();
       } });
   }
+  /** Pick a planting with everything about it shown: on the Map and on the Timeline a shorter card would otherwise stand in this one's
+   *  place. */
+  function pickWhole(p) {
+    if (own()) { root.LRFMapPage.full(p.id); return; }
+    App.select({ type: 'planting', id: p.id });
+    if (App.state.view === 'timeline') root.LRFTimelineCard.more();
+  }
   /** "Change the date…": the calendar; where the day is a record, why, and the steps with the way to take it back in hand. */
   function changeDate(p, r) {
     const why = r && !r.rack && root.LRFCardKit.closed(p, r).plant;
@@ -545,11 +552,6 @@
       back.scrollIntoView({ block: 'center' });
       return back.focus({ preventScroll: true });
     });
-  }
-  /** Picked with this card open: on the Map built again a pick opens the bed's own card first, and this one behind "All details". */
-  function pickWhole(p) {
-    if (own()) root.LRFMapPage.full(p.id);
-    else App.select({ type: 'planting', id: p.id });
   }
   function plantingMenu(p) {
     const e = eng(), r = e.calc(p), canFail = r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
@@ -1120,7 +1122,7 @@
       if (saidEl) saidEl.style.top = '';
       return;
     }
-    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, .tl-tools');
+    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, #tlHead');
     if (!stage || !view) return;
     if (docked()) {
       card.style.top = '';
@@ -1168,7 +1170,7 @@
   }
   function draw() {
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
-    const what = !standingNow || !stageNow() ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
+    const what = !standingNow || !stageNow() || (!layout && root.LRFTimelineCard && root.LRFTimelineCard.holds()) ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
     if (layout) { if (!what) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; } }
@@ -1300,8 +1302,8 @@
     if (!on() || !inView()) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    const bar = t.closest('#tlBody .tl-bar[data-planting]'), row = t.closest('#tlBody .tl-row[data-bed]');
-    const pid = bar && bar.dataset.planting, bedId = !pid && row && !t.closest('.tl-bar') && row.dataset.bed;
+    const bar = t.closest('#tlBody .np-tl-bar[data-planting]'), row = t.closest('#tlBody .np-tl-row[data-bed]');
+    const pid = bar && bar.dataset.planting, bedId = !pid && row && !t.closest('.np-tl-bar') && row.dataset.bed;
     const at = own() ? root.LRFMapPage.under(e.clientX, e.clientY) : null;
     if (at) {   // its menu, where it is: the bed's garden stays closed
       const one = at.planting && eng().planting(at.planting);
@@ -1427,7 +1429,7 @@
   }
   function showHint(bar) {
     const e = eng(), p = e.planting(bar.dataset.planting), r = p && e.calc(p);
-    if (!r || !bar.isConnected) return;
+    if (!r || !bar.isConnected || (bar.classList.contains('sel') && root.LRFTimelineCard.holds())) return;   // the card beside the chart says it already
     const through = e.occupancyThrough(p, r), free = through === Infinity ? null : E.addDays(through, 1), v = e.variety(p.varietyId), sow = r.sow && r.sow < r.field;
     const outInfo = comesOutInfo(e, p, r);
     hint = h('div.card-hint', { role: 'tooltip', dataset: { hook: 'card-hint' } },
@@ -1445,7 +1447,7 @@
   }
   function onOver(e) {
     if (!ticked || App.state.view !== 'timeline' || e.pointerType === 'touch') return;
-    const bar = e.target.closest && e.target.closest('#tlBody .tl-bar[data-planting]');
+    const bar = e.target.closest && e.target.closest('#tlBody .np-tl-bar[data-planting]');
     if (bar === hintBar) return;
     hideHint();
     if (!bar || document.body.classList.contains('dragging')) return;
@@ -1453,16 +1455,13 @@
     hintTimer = setTimeout(() => showHint(bar), 350);
   }
 
-  // ── the tick, under the Timeline's "?" ──
-  function tick() {
-    const box = h('input', { type: 'checkbox', checked: ticked, dataset: { hook: 'card-try' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'A bed or a planting opens in a card beside the Timeline. Untick for the side panel instead; kept in this browser only.'));
-  }
+  // ── the card, or the side panel in its place: Floating card, in the Timeline's menu ──
   function turn(yes) {
     ticked = !!yes;
     try { root.localStorage.setItem(KEY, ticked ? '1' : '0'); } catch (_) { /* kept for this page only */ }
     endWalk(); walking = false; ringsOf = null;
     draw();
+    root.LRFTimelineCard.draw();   // what is picked changes its card with the choice
     root.LRFPanels.redraw();
     root.LRFPanels.drawLoose();   // a newer plan and pictures missing are rows of Loose ends while it is on
   }
@@ -1514,7 +1513,7 @@
     draw();
   }
 
-  root.LRFCard = { init, tick, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay };
+  root.LRFCard = { init, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
+    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay, openCalendar };
   init();
 })(window);

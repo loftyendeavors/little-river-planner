@@ -39,15 +39,15 @@ with sync_playwright() as pw:
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     wait = lambda ms=300: page.wait_for_timeout(ms)
-    js("A.setView('timeline'); LRFTimeline.setFilter('all'); return null;"); wait(500)
+    js("A.setView('timeline'); LRFTimeline.setFilter('all'); LRFPanels.openLibrary(); return null;"); wait(500)
     for _ in range(60):   # every section open, so that every bed has its row
-        if not js("const b = document.querySelector('#tlBody .tl-group-name[aria-expanded=\"false\"]'); if (b) b.click(); return !!b;"): break
+        if not js("const b = document.querySelector('#tlBody .np-tl-shut[aria-expanded=\"false\"]'); if (b) b.click(); return !!b;"): break
         wait(40)
 
     # a crop in the library and two beds with nothing in them all year, that take it whole on one day
     sub = js("""const rows = [...document.querySelectorAll('#libList .lib-row[data-crop]:not(.lib-var)')].filter(drawn), y = A.planYear();
       for (const row of rows) { const c = eng.crop(row.dataset.crop); if (!c || c.micro) continue;
-        for (const d of [new Date(y, 4, 20), new Date(y, 3, 28), new Date(y, 5, 10)]) { const ok = S.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && !eng.plantingsIn(b.id).length && document.querySelector('#tlBody .tl-row[data-bed="' + b.id + '"]')
+        for (const d of [new Date(y, 4, 20), new Date(y, 3, 28), new Date(y, 5, 10)]) { const ok = S.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && !eng.plantingsIn(b.id).length && document.querySelector('#tlBody .np-tl-row[data-bed="' + b.id + '"]')
             && A.preview({ cropId: c.id }, { bedId: b.id, date: d }).state === 'ok');
           if (ok.length >= 2) return { cropId: c.id, date: E.d2s(d), beds: ok.slice(0, 2).map(b => b.id) }; } }
       return null;""")
@@ -57,10 +57,10 @@ with sync_playwright() as pw:
         return js("const el = document.querySelector('#libList .lib-row[data-crop=\"' + arg + '\"]:not(.lib-var)'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) };", sub["cropId"])
     def row_at(bed, date):
         """The point of a bed's row on a day, brought into view."""
-        js("document.querySelector('#tlBody .tl-row[data-bed=\"' + arg[0] + '\"]').scrollIntoView({ block: 'center' }); $('tlScroll').scrollLeft = Math.max(0, E.dayDiff(E.s2d(arg[1]), new Date(A.planYear(), 0, 1)) * LRFTimeline.scale() - 200); return null;", [bed, date]); wait(250)
-        return js("""const r = document.querySelector('#tlBody .tl-row[data-bed="' + arg[0] + '"] .tl-lane').getBoundingClientRect(), y = Math.round(r.top + r.height / 2), v = $('tlScroll').getBoundingClientRect();
+        js("document.querySelector('#tlBody .np-tl-row[data-bed=\"' + arg[0] + '\"]').scrollIntoView({ block: 'center' }); $('tlScroll').scrollLeft = Math.max(0, E.dayDiff(E.s2d(arg[1]), new Date(A.planYear(), 0, 1)) * LRFTimeline.scale() - 200); return null;", [bed, date]); wait(250)
+        return js("""const r = document.querySelector('#tlBody .np-tl-row[data-bed="' + arg[0] + '"] .np-tl-lane').getBoundingClientRect(), y = Math.round(r.top + r.height / 2), v = $('tlScroll').getBoundingClientRect();
           const on = [];
-          for (let x = Math.round(v.left) + 149; x < v.right; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg[0] && E.d2s(t.date) === arg[1]) on.push(x); } return on.length ? { x: on[on.length >> 1], y } : null;""", [bed, date])
+          for (let x = Math.round(v.left) + LRFTimeline.labelWidth() + 1; x < v.right; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg[0] && E.d2s(t.date) === arg[1]) on.push(x); } return on.length ? { x: on[on.length >> 1], y } : null;""", [bed, date])
     def take(): r = lib_row(); page.mouse.click(r["x"], r["y"]); wait(350)
     def drag(to):
         r = lib_row(); page.mouse.move(r["x"], r["y"]); page.mouse.down(); page.mouse.move(r["x"] + 30, r["y"] + 10, steps=3); page.mouse.move(to["x"], to["y"], steps=12); wait(250); page.mouse.up(); wait(600)

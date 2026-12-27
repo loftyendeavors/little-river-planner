@@ -11,6 +11,9 @@ import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import on_timeline
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 
@@ -107,9 +110,8 @@ def run_surface(context, floating):
     load(page)
     page.evaluate("LRFApp.setView('timeline')")
     if floating:
-        page.locator("[aria-label='How the Timeline works']").click()
-        loc("card-try").check()
-        page.keyboard.press("Escape")
+        if page.evaluate("!LRFCard.on()"):
+            on_timeline(page, hook("card-try"))
     sample = page.evaluate(SUBJECT)
     verify("the fixture has photos, several rows, turnover, and an opening with crop fits", bool(sample and sample["empty"]))
     if not sample or not sample["empty"]:
@@ -245,7 +247,7 @@ def run_surface(context, floating):
         full.click()
         close()
         verify("the full inspector's × closes the selection", selection() is None and not season.is_visible())
-        page.evaluate("id => LRFApp.select({type: 'planting', id})", sample["id"])
+        page.evaluate("id => { LRFApp.select({type: 'planting', id}); LRFTimelineCard.more(); }", sample["id"])
         close()
         verify("the full inspector's × also closes a planting opened directly", selection() is None and not season.is_visible())
 
@@ -375,7 +377,7 @@ def run_surface(context, floating):
                bool(harvested) and record(sample["id"]) is not None and key() == with_harvest and entries == harvested and "Removed" not in refused and "harvest" in refused and undo_offered == 0,
                [harvested, entries, refused, undo_offered])
         # the same refusal from a picked planting (Delete with the keyboard on the map): the pick stays on it and the refusal is said there
-        page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+        page.evaluate("id => { LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); }", sample["id"])
         # Restoring the selected planting can redraw a busy map and card before the refusal is shown.
         page.evaluate("""id => {
           const a = LRFApp;
@@ -630,7 +632,7 @@ def run_surface(context, floating):
                     if label == "container group":
                         select_bed(sub["bed"])
                     else:
-                        page.evaluate("id => LRFApp.select({ type: 'planting', id })", sub["id"])
+                        page.evaluate("id => { LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); }", sub["id"])
                     page.wait_for_timeout(250)
                     shared = page.evaluate("""() => {
                       const card = document.querySelector('[data-hook="card"]');
@@ -642,7 +644,7 @@ def run_surface(context, floating):
                     verify(f"#444 {label} never says what is next and offers no Find a crop button",
                            shared["findBtns"] == 0 and not shared["leaks"], shared)
 
-                # 5. Timeline bar end mark, clean-up days, opening after, and Timeline hover tip (including staged Nov 24 + 2 turnover days -> Nov 27)
+                # 5. the Timeline's bar ends with the day the bed comes out, the opening starts once its clean-up days are over, and its hover tip
                 page.evaluate("LRFApp.select(null); LRFApp.setView('timeline');")
                 page.wait_for_timeout(500)
                 staged = page.evaluate("""bedId => {
@@ -654,28 +656,25 @@ def run_surface(context, floating):
                   return { ok, id: p.id, bedId, freeFrom: `${y}-11-27` };
                 }""", oa["bed"])
                 page.wait_for_timeout(500)
-                page.evaluate("id => { const b = document.querySelector('#tlBody .tl-bar[data-planting=\"' + id + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center' }); }", staged["id"])
+                page.evaluate("id => { const b = document.querySelector('#tlBody .np-tl-bar[data-planting=\"' + id + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center' }); }", staged["id"])
                 page.wait_for_timeout(300)
                 tl_geom = page.evaluate("""({ id, bedId, freeFrom }) => {
-                  const b = document.querySelector('#tlBody .tl-bar[data-planting="' + id + '"]');
+                  const b = document.querySelector('#tlBody .np-tl-bar[data-planting="' + id + '"]');
                   if (!b) return null;
-                  const mark = b.querySelector('[data-hook="tl-out-mark"]');
-                  const turn = b.querySelector('.ph-turn');
-                  const row = b.closest('.tl-row');
-                  const open = row ? row.querySelector('.tl-open[data-opening^="' + bedId + '|' + freeFrom + '|"]') : null;
-                  const br = b.getBoundingClientRect(), mr = mark && mark.getBoundingClientRect(), tr = turn && turn.getBoundingClientRect();
+                  const lane = b.closest('.np-tl-lane').getBoundingClientRect(), E = LRFEngine, ppd = LRFTimeline.scale();
+                  const dayAt = x => E.d2s(E.addDays(new Date(LRFApp.planYear(), 0, 1), Math.round((x - lane.left) / ppd)));
+                  const free = LRFSuccession.openings(LRFApp.state.engine, { bedId, empty: true }).find(o => E.d2s(o.from) === freeFrom);
+                  const br = b.getBoundingClientRect();
                   return {
                     x: Math.round(br.left + Math.min(24, br.width / 2)),
                     y: Math.round(br.top + br.height / 2),
-                    hasMark: !!(mr && mr.width > 0),
-                    hasTurn: !!(tr && tr.width > 0),
-                    markBeforeTurn: !!(mr && tr && Math.abs(mr.right - tr.left) <= 2.5),
-                    hasOpenAfter: !!open,
+                    ends: dayAt(br.right),   // the first day the bar does not cover
+                    hasOpenAfter: !!free,
                     title: b.getAttribute('title') || ''
                   };
                 }""", staged)
-                verify("#444 Timeline bar ends with end mark, 2 clean-up days, and Nov 27 opening",
-                       bool(tl_geom) and tl_geom["hasMark"] and tl_geom["hasTurn"] and tl_geom["markBeforeTurn"] and tl_geom["hasOpenAfter"]
+                verify("#444 Timeline bar ends with Nov 24, the day it comes out, and the ground is open from Nov 27, after 2 clean-up days",
+                       bool(tl_geom) and tl_geom["ends"].endswith("-11-25") and tl_geom["hasOpenAfter"]
                        and "Comes out Nov 24 · Nothing planned here after this" in tl_geom["title"], tl_geom)
                 if tl_geom:
                     page.mouse.move(tl_geom["x"], tl_geom["y"])

@@ -348,7 +348,7 @@ def run_page(page):
     check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "crops" and (back["sel"] or {}).get("id") == second, back)
 
     # one Esc closes Find and nothing under it: a card's calendar open under Find stays open
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFTimelineCard.more()"); page.wait_for_timeout(300)
     cal = page.evaluate("(b => { if (!b) return false; b.click(); return true; })(document.querySelector('[data-cell=\"plant\"]'))")
     page.wait_for_timeout(300)
     cal_open = page.evaluate("!!document.querySelector('[data-hook=\"card-cal\"]')")
@@ -379,7 +379,7 @@ def run_page(page):
     page.wait_for_timeout(150)
     slash = page.evaluate("__fd.open()")
     page.keyboard.press("Escape")
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFPanels.openLibrary()"); page.wait_for_timeout(300)
     page.focus("#libSearch")
     page.keyboard.press("/")
     page.wait_for_timeout(150)
@@ -761,8 +761,8 @@ def run_header(context):
     page.wait_for_timeout(200)
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
     check("Escape closes a modal dialog and returns focus to the button that opened it (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "buildChip", [dlg_open, dlg_esc])
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
-    help_btn = page.locator("[aria-label='How the Timeline works']").first
+    page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(300)
+    help_btn = page.locator("[data-hook='seeds-help']").first
     help_ok = help_btn.count() > 0
     both_open = {"find": False, "hint": False}
     after_first = {"find": False, "hint": False}
@@ -813,6 +813,18 @@ def run_header(context):
     back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
     check("on a phone Find opens from More inside the screen, a bed opens on the phone’s Map, and Today is one press away",
           min(fits.values()) >= 0 and there == {"phone": True, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
+    # a page made for the phone opens there, not in the full planner
+    found = {}
+    for view, words in (("timeline", "Timeline"), ("harvest", "Forecast")):
+        more(page, "more-find")
+        page.wait_for_timeout(150)
+        page.keyboard.type(words)
+        page.wait_for_timeout(200)
+        page.click(f'[data-hook="find-row"][data-id="view:{view}"]')
+        page.wait_for_timeout(400)
+        found[view] = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
+        page.evaluate("LRFSowView.toPhone()"); page.wait_for_timeout(200)
+    check("on a phone Find opens the Timeline and the Forecast on the phone's own pages", all(x == {"phone": True, "view": v} for v, x in found.items()), found)
     # the Nursery's sheets: This week has no Print on a phone, so a press on one prints it, and the next press is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     printed = {}

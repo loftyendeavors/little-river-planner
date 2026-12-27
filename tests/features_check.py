@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import farm_page, feature
+from pages import farm_page, feature, on_timeline
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -334,6 +334,7 @@ try:
         view('timeline')
         page.wait_for_timeout(80)
         frost_does, season_seen = '', []
+        on_timeline(page, '[data-hook="tl-strip"]', 200)   # the season strip is a choice of the Timeline's menu
         if page.locator('#seasonEdit').count():
             page.locator('#seasonEdit').click()
             season_seen = words('season dates', 120)

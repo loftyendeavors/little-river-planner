@@ -36,6 +36,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const sleep = ms => new Promise(r => setTimeout(r, ms));"
        "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]'), hooks = n => [...document.querySelectorAll('[data-hook=\"' + n + '\"]')];"
        "const drawn = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';"
+       "const tier = z => { const k = hook('tl-menu-key'); if (k.getAttribute('aria-expanded') !== 'true') k.click(); document.querySelector('[data-tl-zoom=\"' + z + '\"]').click(); if (hook('tl-menu-key').getAttribute('aria-expanded') === 'true') hook('tl-menu-key').click(); };"
        "const hush = () => { const t = hook('toast'); if (t) t.replaceChildren(); };"
        "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'), p = document.querySelector('[data-hook=cd-said] p'); return p ? p.textContent : s ? s.textContent : ''; };"   # Crop data answers on its own page
        "const offers = () => [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].map(b => b.textContent);"
@@ -70,7 +71,7 @@ def run(pw):
       for (const p of S.plan.plantings) { const r = eng().calc(p); if (!r || !eng().isSoilBed(r.b) || p.done) continue;
         const res = A.preview({ plantingId: p.id }, { bedId: p.bedId, date: E.addDays(r.field, 4) }); if (res.state !== 'ok') continue;
         out.push({ id: p.id, bed: p.bedId, label: A.cropLabel(p), where: A.bedLabel(r.b), field: +r.field }); if (out.length > 40) break; }
-      A.setView('timeline'); await sleep(700); document.querySelector('[data-tl-zoom="days"]').click(); await sleep(500);
+      A.setView('timeline'); await sleep(700); tier('days'); await sleep(500);
       for (const x of out) { A.setDate(new Date(x.field)); await sleep(60); const bar = document.querySelector('#tlBody [data-hook="tl-planting"][data-planting="' + CSS.escape(x.id) + '"]'); if (!bar) continue;
         const v = sc.getBoundingClientRect(), b0 = bar.getBoundingClientRect(); sc.scrollTop += b0.top - (v.top + 160); sc.scrollLeft += b0.left - (v.left + 400); await sleep(150);
         const b = bar.getBoundingClientRect(), lane = bar.parentElement.getBoundingClientRect(), ppd = LRFTimeline.scale();
@@ -121,7 +122,7 @@ def run(pw):
     check("a drop turned down changes nothing", held.get("undo") == 0, held)
 
     # ══ 4. Done at the foot of the library ══
-    lib = js("""A.setView('timeline'); await sleep(400); const c = eng().crops().find(x => !x.micro);
+    lib = js("""A.setView('timeline'); LRFPanels.openLibrary(); await sleep(400); const c = eng().crops().find(x => !x.micro);
       const before = { done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
       A.arm({ cropId: c.id }); await sleep(250);
       const armed = { done: drawn(hook('lib-done')), text: hook('lib-done') && hook('lib-done').textContent, hint: hook('lib-hint').textContent };
@@ -151,10 +152,10 @@ def run(pw):
     check("and what it is expected to give stands with the schedule, before the boxes", order["yieldIn"], order)
 
     # ══ 8. a click on a bare Timeline row says the date moved, with the way back ══
-    bare = js("""A.select(null); A.setView('timeline'); await sleep(500); document.querySelector('[data-tl-zoom="months"]').click(); await sleep(400);
+    bare = js("""A.select(null); A.setView('timeline'); await sleep(500); tier('months'); await sleep(400);
       A.setDate(new Date(A.planYear(), 4, 1)); await sleep(200); sc.scrollTop = 0; await sleep(150);
       const v = sc.getBoundingClientRect();
-      for (const row of document.querySelectorAll('#tlBody [data-hook="tl-space"]')) { const lane = row.querySelector('.tl-lane'); if (!lane) continue; const r = lane.getBoundingClientRect();
+      for (const row of document.querySelectorAll('#tlBody [data-hook="tl-space"]')) { const lane = row.querySelector('.np-tl-lane'); if (!lane) continue; const r = lane.getBoundingClientRect();
         if (r.top < v.top + 60 || r.bottom > v.bottom - 20) continue;
         for (let x = Math.max(r.left, v.left + 200) + 3; x < Math.min(r.right, v.right) - 20; x += 13) { const el = document.elementFromPoint(x, r.top + r.height / 2); if (el === lane) return { x: Math.round(x), y: Math.round(r.top + r.height / 2), was: +S.date }; } }
       return null;""")
@@ -296,6 +297,10 @@ def run(pw):
       }
       await sleep(250);
       const toastAfterPlant = { show: document.getElementById('toast').classList.contains('show'), text: said(), acts: offers() };
+      // a step made with the planting's full card open: the card says it, with an Undo of its own
+      LRFTimelineCard.more(); await sleep(150);
+      if (plantedId) A.updatePlanting(plantedId, { date: LRFEngine.d2s(new Date(A.planYear(), 5, 16)) });
+      await sleep(250);
       const cardBtn = document.querySelector('[data-hook="card-said"] [data-hook="card-undo"]');
       if (staleToastBtn) staleToastBtn.click();
       await sleep(250);
@@ -335,7 +340,7 @@ def run(pw):
     mu = stale.get("multi") or {}
     check("a seed toast with Undo closes as soon as a newer planting is committed on the Timeline, and pressing its stale Undo leaves the planting in the bed (#483)",
           sp.get("addedLot") and sp.get("hadSeedToast") and sp.get("placed")
-          and not sp.get("toastAfterPlant", {}).get("show") and sp.get("toastAfterPlant", {}).get("acts") == []
+          and "seeds" not in sp.get("toastAfterPlant", {}).get("text", "") and len(sp.get("toastAfterPlant", {}).get("acts", [])) <= 1   # the planting's own answer stands in its place
           and sp.get("plantingStays") and sp.get("plantings") == 1 and sp.get("lots") == 1, sp)
     check("a card's own Undo line clears once another step is committed, and pressing its stale Undo never undoes that newer step (#483)",
           sp.get("hadCardUndo") and cs.get("addedLot2")

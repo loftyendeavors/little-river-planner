@@ -48,6 +48,7 @@
   root.LRFMap.init();
   root.LRFSeason.init();
   root.LRFTimeline.init();
+  root.LRFTimelineCard.init();
   root.LRFPanels.init();
   root.LRFCropView.init();
   root.LRFSeeds.init();

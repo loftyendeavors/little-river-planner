@@ -158,7 +158,7 @@ with sync_playwright() as pw:
         wait(400)
 
         # ── 5. Move Tomatoes to Apr 26 via calendar -> warnings appear across all views ──
-        js("A.select({ type: 'planting', id: arg }); return null;", tom["id"])
+        js("A.select({ type: 'planting', id: arg }); LRFTimelineCard.more(); return null;", tom["id"])
         wait(350)
         page.click('[data-cell="plant"]')
         wait(250)
