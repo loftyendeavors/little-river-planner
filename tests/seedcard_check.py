@@ -406,21 +406,35 @@ def run(pw):
     check("the head's day is the first there is not seed for: seed for the first sowing alone moves it on to the second, and the variety is still short",
           soon["left"] == 1 and soon["first"] in soon["was"] and soon["second"] in soon["now"] and soon["first"] not in soon["now"], soon)
 
-    # ── a packet of seed half entered, and the variety turned to plugs under it ──
+    # ── a packet of seed half entered, and the variety turned to plugs, or its crop to bulbs, under it: seed and bulbs are kept in the same unit ──
+    turned = {}
+    for to in ("plugs", "bulbs"):
+        open_variety(page, pick["short"])
+        k2 = js(page, "return S.undo.length;")
+        press(page, '[data-key^="size|"]:not([data-key="size|other"])')
+        press(page, '[data-key="left|0.5"]')
+        js(page, """const id = arg[0], crop = S.engine.crop(S.engine.variety(id).cropId);
+          A.commit('Started another way', arg[1] === 'bulbs' ? LRFCropData.howOps(S.engine, crop, 'bulb') : S.plan.plantings.filter(p => p.varietyId === id).map(p => ({ kind: 'planting', before: p, after: { ...p, startedFrom: 'plant' } })), { unchecked: true }); return null;""", [pick["short"], to])
+        settle(page)
+        was = js(page, "return { undo: S.undo.length, lots: (A.inventoryNow().lots || []).length, pictures: document.querySelectorAll('[data-hook=\"seed-lot-form\"] [data-key^=\"left|\"]').length };")
+        press(page, '[data-hook="seed-lot-add"]')
+        turned[to] = {**was, "steps": was["undo"] - k2, **js(page, "return { saved: (A.inventoryNow().lots || []).length - arg.lots, more: S.undo.length - arg.undo, said: (hook('seed-lot-say') || {}).textContent };", was)}
+        js(page, "for (let n = S.undo.length - arg; n > 0; n--) A.undo(); await frame(); return null;", k2)
+        settle(page)
+    check("a packet of seed half entered is not saved as plugs or as bulbs when the variety becomes that under it", all(t["steps"] == 1 and not t["pictures"] and not t["saved"] and not t["more"] and t["said"] for t in turned.values()), turned)
+    # Save the packet with the card's menu open: the first press saves, though the page is drawn between the pointer going down and coming up
     open_variety(page, pick["short"])
-    k2 = js(page, "return { key: A.contentKey(), undo: S.undo.length };")
     press(page, '[data-key^="size|"]:not([data-key="size|other"])')
     press(page, '[data-key="left|0.5"]')
-    js(page, "const ops = S.plan.plantings.filter(p => p.varietyId === arg).map(p => ({ kind: 'planting', before: p, after: { ...p, startedFrom: 'plant' } })); await A.revise('Bought in elsewhere', ops); return null;", pick["short"])
+    press(page, '[data-hook="seed-card-more"]')
+    lots = js(page, "return (A.inventoryNow().lots || []).length;")
+    page.locator('[data-hook="seed-lot-add"]').hover()
+    page.mouse.down()
     settle(page)
-    turned = js(page, "return { undo: S.undo.length, unit: !$('scLotAmount').closest('form').querySelector('[data-key^=\"left|\"]') };")
-    press(page, '[data-hook="seed-lot-add"]')
-    plugs = js(page, "return { undo: S.undo.length, plants: (A.inventoryNow().lots || []).filter(l => !l.deleted && l.key === 'v:' + arg && l.unit === 'plants').length, said: (hook('seed-lot-say') || {}).textContent };", pick["short"])
-    check("a packet of seed half entered is not saved as plants when the variety is bought in as plugs under it", turned["undo"] == k2["undo"] + 1 and turned["unit"] and plugs["plants"] == 0 and plugs["undo"] == turned["undo"] and plugs["said"], [turned, plugs])
-    while js(page, "return S.undo.length;") > k2["undo"]:
-        js(page, "A.undo(); return null;")
-        settle(page)
-    check("and Undo gives the plan back", js(page, "return A.contentKey();") == k2["key"])
+    page.mouse.up()
+    settle(page)
+    saved = js(page, "const out = { lots: (A.inventoryNow().lots || []).length, menu: !!hook('seed-card-menu') }; A.undo(); await frame(); return out;")
+    check("with the card's menu open, one press on Save the packet saves it", saved == {"lots": lots + 1, "menu": False}, [lots, saved])
 
     fit = {}
     for w, h in ((1366, 900), (390, 844)):
@@ -430,9 +444,13 @@ def run(pw):
         settle(page)
         js(page, "A.setView('seeds'); await frame(); await frame(); return null;")
         fit[w] = js(page, "return { cut: [...document.querySelectorAll('#sdHead button, #sdBar button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), side: document.documentElement.scrollWidth > innerWidth + 1 };")
+        open_variety(page, pick["short"])
+        press(page, '[data-hook="seed-card-more"]')
+        fit[w]["off"] = js(page, "const r = hook('seed-card-menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth ? [] : [['the card', Math.round(r.left), Math.round(r.right)]];")
+        js(page, "LRFSeeds.select(null); await frame(); await frame(); return null;")
         for name in ("seeds-add", "seeds-more"):
             press(page, f'[data-hook="{name}"]')
-            fit[w]["off"] = fit[w].get("off", []) + js(page, "const r = document.querySelector('#sdHead .np-pop').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth ? [] : [[arg, Math.round(r.left), Math.round(r.right)]];", name)
+            fit[w]["off"] += js(page, "const r = document.querySelector('#sdHead .np-pop').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth ? [] : [[arg, Math.round(r.left), Math.round(r.right)]];", name)
         # with a menu open, the first press on another key is that key's own; the page is drawn between the pointer going down and coming up, as under a finger
         fit[w]["count"] = []
         for menu_open in (True, False):
@@ -446,7 +464,7 @@ def run(pw):
     page.set_viewport_size({"width": WIDTH, "height": 948})
     settle(page)
     check("no key of the page's head is cut, and nothing runs off the side, at 1366 and 390", all(not f["cut"] and not f["side"] for f in fit.values()), fit)
-    check("Add and ⋯ open whole on the screen, at 1366 and 390", all(not f["off"] for f in fit.values()), fit)
+    check("Add, ⋯ and a card's ⋯ open whole on the screen, at 1366 and 390", all(not f["off"] for f in fit.values()), fit)
     check("with a menu open, one press on Count seed opens it, and it lists the packets the second time as the first", all(f["count"][0] == f["count"][1] > 0 for f in fit.values()), fit)
 
     loose_off = js(page, """A.setView('map'); await frame();

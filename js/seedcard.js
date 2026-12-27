@@ -172,9 +172,9 @@
     const r = kit.rows.find(x => x.stockUnit === u.unit), bought = Math.max(0, ...((r && r.cover && r.cover.items) || []).map(i => of(i.pack) || 0)), at = L.findIndex(x => x.size >= bought), from = Math.max(0, Math.min((bought ? at : 0) - 2, L.length - 4));
     return L.slice(from, from + 4);
   }
-  const newEntry = () => {
-    const u = kit.units.find(x => kit.rows.some(r => r.stockUnit === x.unit && r.short > 0)) || kit.units[0], L = seedUnit(u.shown) ? sizesFor(u) : [];
-    return { unit: u.unit, size: L.length === 1 ? L[0].size : null, other: '', level: null, amount: '', year: null, older: '', ready: false, said: '' };
+  const newEntry = unit => {
+    const u = kit.units.find(x => (unit ? x.unit === unit : kit.rows.some(r => r.stockUnit === x.unit && r.short > 0))) || kit.units[0], L = seedUnit(u.shown) ? sizesFor(u) : [];
+    return { unit: u.unit, shown: u.shown, size: L.length === 1 ? L[0].size : null, other: '', level: null, amount: '', year: null, older: '', ready: false, said: '' };
   };
   const sizeIn = e => (e.size === 'other' ? Number(String(e.other).replace(/,/g, '')) || 0 : e.size || 0);
   /** What the entry says so far: { quantity, packSize, year }, or null while there is nothing to save. Throws in words. */
@@ -223,7 +223,7 @@
     if (sized) for (const b of sized.children) b.dataset.key = `size|${b.dataset.value}`;
     const years = C.choices('Year on the packet', [year, year - 1, year - 2, 'older'].map(y => [y, y === 'older' ? 'Older' : String(y), y === 'older' ? 'Older' : String(y)]), e.year, y => pressed({ year: e.year === y ? null : y }, y === 'older' ? 'older-year' : `year|${y}`));
     for (const b of years.children) b.dataset.key = `year|${b.dataset.value}`;
-    const switchTo = kit.units.length > 1 ? P.segment('What it is', kit.units.map(x => [x.unit, x.unit === 'plants' ? plugWord(kit.crop) : x.unit === 'g' ? 'Seed, by weight' : 'Seed']), u.unit, to => turn({ entry: { ...newEntry(), unit: to } })) : null;
+    const switchTo = kit.units.length > 1 ? P.segment('What it is', kit.units.map(x => [x.unit, x.unit === 'plants' ? plugWord(kit.crop) : x.unit === 'g' ? 'Seed, by weight' : 'Seed']), u.unit, to => turn({ entry: newEntry(to) })) : null;
     if (switchTo) [...switchTo.children].forEach((b, i) => { b.dataset.key = `unit|${kit.units[i].unit}`; });
     return h('form.np-sd-entry', { novalidate: true, autocomplete: 'off', 'aria-label': `Enter a packet of ${kit.name}`, dataset: { hook: 'seed-lot-form', ...(seed ? {} : { plain: '1' }) }, onsubmit: ev => { ev.preventDefault(); save(); } }, switchTo,
       seed ? h('div', h('p', u.unit === 'g' ? 'Weight of a full packet' : 'Seeds in a full packet'), sized, e.size === 'other' ? field(u.unit === 'g' ? 'Grams in it' : 'Seeds in it', box('scLotSize', 'other', { dataset: { key: 'other-size' } })) : null, h('p', 'What is left in it'), pics) : null,
@@ -232,8 +232,8 @@
   }
   function packets() {
     const lots = SL.lotsFor(App.inventoryNow(), kit.stockKey), odd = new Map(kit.rows.flatMap(r => r.odd || []).map(u => [u.lot.id, u])), counted = lots.filter(l => !odd.has(l.id));
-    // what was being entered in a unit the variety is no longer counted in (seed, and it is bought in as plugs now) is not carried over
-    if (state.entry && !kit.units.some(u => u.unit === state.entry.unit)) state.entry = null;
+    // what was being entered as one thing (seed) is not carried over to another the variety has become since (plugs, or bulbs, which are kept in the same unit)
+    if (state.entry && !kit.units.some(u => u.unit === state.entry.unit && u.shown === state.entry.shown)) state.entry = null;
     if (!lots.length && !state.entry) state.entry = newEntry();
     // totals are kept by unit: seeds, grams and plants are never added together
     const sum = (life, unit) => counted.filter(l => lifeSaid(l) === life && l.unit === unit).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
@@ -513,8 +513,9 @@
     paint();
   }
   const close = () => { state.menu = false; };
-  // on the click and not as the pointer goes down: drawing between the two would take away the key that is being pressed
-  document.addEventListener('click', e => { if (state.menu && !(e.target.closest && e.target.closest('.np-sd-pop'))) turn({ menu: false }); }, true);
+  // on the click and not as the pointer goes down, and drawn a moment after it: drawing at once would take away the key that is being pressed
+  const menuGone = () => { if (host && host.querySelector('[data-hook="seed-card-menu"]')) paint(); };
+  document.addEventListener('click', e => { if (state.menu && !(e.target.closest && e.target.closest('.np-sd-pop'))) { state.menu = false; requestAnimationFrame(menuGone); } }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.menu && host && host.contains(e.target)) { e.stopPropagation(); turn({ menu: false }, 'card-more'); } }, true);
   root.LRFSeedCard = { draw, dayList, close };
 })(window);
