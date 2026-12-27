@@ -294,7 +294,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .phone .np-climate :is(#clViews, #clPages) { flex: 1 0 100%; display: flex; border: 0; box-shadow: none; }
 .phone .np-climate #clViews { height: auto; padding: var(--np-space-4); border-radius: var(--np-corner-12); background: var(--np-tray); }
 .phone .np-climate #clViews button { position: relative; flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; height: 60px; padding: 0; border-radius: var(--np-corner-8); background: none; box-shadow: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
-.phone .np-climate #clViews button[aria-pressed="true"] { background: #fff; color: var(--np-g4); font-weight: 600; }
+.phone .np-climate #clViews button[aria-pressed="true"] { background: var(--np-white, #fff); color: var(--np-g4); font-weight: 600; }
 .phone .np-climate #clViews .np-icon { width: 28px; height: 28px; stroke-width: 1.7; }
 .phone .np-climate #clViews .cl-dot { position: absolute; top: 8px; left: calc(50% + 16px); }
 .phone .np-climate #clPages { order: 10; gap: var(--np-space-24); height: var(--np-key-bar); padding: 0; border-radius: 0; background: none; }
@@ -486,7 +486,7 @@ b.np-hot, small.np-hot { font-weight: 600; }
 .np-pop > button:disabled { opacity: 0.45; }
 /* the days of a week, one line each: what each holds, in words */
 .np-week { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--np-space-12); touch-action: pan-y; }
-.np-week button { container-type: inline-size; display: flex; align-items: center; gap: var(--np-space-4); height: var(--np-key); min-width: 0; padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: #fff; color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
+.np-week button { container-type: inline-size; display: flex; align-items: center; gap: var(--np-space-4); height: var(--np-key); min-width: 0; padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-sheet, #fff); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
 .np-week small { margin-left: auto; overflow: hidden; font-weight: 400; text-overflow: ellipsis; }
 .np-week button[data-none] { background: var(--np-field); color: var(--np-mut); font-weight: 400; }
 .np-week button[data-none] b { font-weight: 400; }
@@ -694,7 +694,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 [data-phone] .np-line-card > div:has(> :nth-child(2)) { flex: 1 0 100%; }
 [data-phone] .np-line-card > div:has(> :nth-child(2)) { flex-wrap: wrap; }
 [data-phone] .np-line-card > div:has(> :nth-child(2)) > * { flex: 1; }
-[data-phone] .np-group { padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: #fff; }
+[data-phone] .np-group { padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
 [data-phone] .np-group > p { margin: var(--np-space-8) 0; }
 /* a tray's card: its picture and name, then a line for each variety in it, named by the color it has in the picture */
 .np-face { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
@@ -921,7 +921,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 /* on a phone: the crops with weeks of none, then every crop with its season as one bar */
 .np-forecast[data-phone] { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--np-space-12); height: auto; padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: visible; }
 .np-fc-sides .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-:is(.np-fc-shorts, .np-fc-every) { position: relative; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: #fff; }
+:is(.np-fc-shorts, .np-fc-every) { position: relative; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
 :is(.np-fc-shorts, .np-fc-every) h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-fc-shorts h2 { color: var(--np-hot-ink); }
 .np-fc-shorts > button { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: var(--np-space-4) 0; border: 0; background: none; color: var(--np-ink); text-align: left; }

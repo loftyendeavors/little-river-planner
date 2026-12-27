@@ -284,7 +284,7 @@
 [data-phone] .np-top .np-title-key { margin: -12px 0; }   /* 48 high to press, 24 in the line */
 [data-phone] .np-work { display: flex; flex-direction: column; gap: var(--np-space-12); padding: 0; background: none; }
 /* the day's totals in one card, a line between them */
-[data-phone] .np-sums { display: flex; gap: 0; margin: 0; padding: 0 var(--np-space-16); border-radius: var(--np-corner-18); background: #fff; }
+[data-phone] .np-sums { display: flex; gap: 0; margin: 0; padding: 0 var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
 [data-phone] .np-sums button, [data-phone] .np-sums button:is([data-look], [aria-pressed="true"]) { position: relative; flex: 0 1 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 76px; padding-right: var(--np-space-16); padding-left: 0; border-radius: 0; background: none; box-shadow: none; }
 [data-phone] .np-sums button:not(:first-child) { padding-left: var(--np-space-16); }
 [data-phone] .np-sums button + button::before { content: ""; position: absolute; inset: 16px auto 16px 0; width: 1px; background: var(--np-line); }
@@ -293,7 +293,7 @@
 [data-phone] .np-sums b { font: 600 var(--np-type-20)/24px var(--np-face); }
 [data-phone] .np-sums button > span { flex: none; max-width: 100%; font: 400 var(--np-type-15)/20px var(--np-face); }
 [data-phone] .np-sums button > span:not(.np-stack) > small { display: none; }
-[data-phone] .np-do-list { margin: 0; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: #fff; overflow: visible; }
+[data-phone] .np-do-list { margin: 0; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); overflow: visible; }
 [data-phone] .np-do { flex: none; min-height: 72px; max-height: none; padding: 0; }
 [data-phone] .np-do + .np-do::before { left: 0; right: 0; }
 [data-phone] .np-ring { order: 1; width: var(--np-key); margin: 0 calc(-1 * var(--np-space-8)) 0 0; }
