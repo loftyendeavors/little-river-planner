@@ -230,6 +230,27 @@
 .np-walk-own input::placeholder { color: var(--np-mut); font-weight: 400; opacity: 1; }
 .np-walk-own:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
 
+/* leaned and lowered: the picture beside the question, and each row a strip of it that comes into color once it is pressed */
+.np-walk-page[data-page="lowrows"] .np-walk-words h1, body:not(.phone) .np-walk-page[data-page="lowered"] .np-walk-words h1 { font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; }
+.np-walk-lower { display: flex; justify-content: safe space-evenly; gap: var(--np-space-16); min-height: 100%; height: 100%; padding: var(--np-space-16); overflow: auto hidden; border-radius: var(--np-corner-18); background: #fff; }
+.np-walk-lower > section { flex: var(--np-rows) 1 0; display: flex; flex-direction: column; min-width: calc(var(--np-rows) * 96px - 8px); max-width: calc(var(--np-rows) * 144px - 8px); }
+.np-walk-lower h2 { display: flex; flex: none; align-items: baseline; gap: var(--np-space-8); margin-bottom: var(--np-space-8); font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-walk-lower small { color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
+.np-walk-lower section > div { flex: 1; display: flex; gap: var(--np-space-8); min-height: 0; }
+.np-walk-lower button { position: relative; flex: 1 1 0; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-walk-lower button:focus-visible { outline: 3px solid var(--np-g4); outline-offset: -3px; }
+.np-walk-lower button > i { position: absolute; inset: 0; background-repeat: no-repeat; }
+.np-walk-lower button > i::before, .np-walk-lower button > i::after { content: ""; position: absolute; inset: 0; transition: opacity var(--speed-press) var(--ease); }
+.np-walk-lower button > i::before { background: color-mix(in srgb, var(--np-sage) 66%, transparent); }
+.np-walk-lower button > i::after { background: linear-gradient(transparent 82%, var(--np-g4) 95%); opacity: 0; }
+.np-walk-lower button[aria-pressed="true"] > i::before { opacity: 0; }
+.np-walk-lower button[aria-pressed="true"] > i::after { opacity: 1; }
+.np-walk-lower button > :is(span, b) { position: absolute; left: 0; right: 0; }
+.np-walk-lower button > span { top: 12px; }
+.np-walk-lower button > b { bottom: 12px; display: flex; align-items: center; justify-content: center; gap: var(--np-space-4); font-weight: 600; }
+.np-walk-lower button[aria-pressed="true"] > b { color: #fff; }
+.np-walk-lower .np-icon { width: 20px; height: 20px; }
+
 /* the end of a house: a word a crop, the beds with a number where a find is asked about again, and the finds by number */
 .np-walk-sum { width: 100%; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-walk-jobs > .np-walk-sum { max-width: 560px; }
@@ -341,6 +362,26 @@
 .phone .np-walk-page[data-wheel] .np-scale { margin-top: 0; background: var(--np-tray); }
 .phone .np-walk-left { flex: 0 0 112px; }
 .phone .np-walk-facts { display: none; }
+/* leaned and lowered: keys one over the other, and a row a low bar with a stretch of its plants */
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys { flex-direction: column; gap: var(--np-space-8); }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys > * { flex: none; }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys > .np-key:not([data-look="go"]) { background: #fff; }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate p { letter-spacing: -0.02em; }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate :is(b, span) { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate span { flex: 1 1 0; min-width: 0; max-width: none; }
+.phone .np-walk-page[data-page="lowered"] .np-walk-cover { object-position: 62% 50%; }
+.phone .np-walk-lower { flex-direction: column; justify-content: flex-start; gap: var(--np-space-12); height: auto; min-height: 0; padding: var(--np-space-16) var(--np-space-12); overflow: visible; }
+.phone .np-walk-lower > section { flex: none; min-width: 0; max-width: none; display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; }
+.phone .np-walk-lower h2 { margin: 0; }
+.phone .np-walk-lower small { display: none; }
+.phone .np-walk-lower section > div { flex-direction: column; gap: var(--np-space-4); }
+.phone .np-walk-lower button { flex: none; width: 100%; height: 48px; background: var(--np-g1); transition: background var(--speed-press) var(--ease); }
+.phone .np-walk-lower button[aria-pressed="true"] { background: color-mix(in srgb, var(--np-g4) 72%, var(--np-g3)); color: #fff; }
+.phone .np-walk-lower button > i { inset: 0 auto 0 52px; width: 152px; background-color: var(--np-g1); background-blend-mode: multiply; opacity: 0.5; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.phone .np-walk-lower button[aria-pressed="true"] > i { background-color: var(--np-g2); opacity: 1; }
+.phone .np-walk-lower button > i::before, .phone .np-walk-lower button > i::after { display: none; }
+.phone .np-walk-lower button > span { inset: 14px auto auto 12px; }
+.phone .np-walk-lower button > b { inset: 14px 14px auto auto; }
 @media (max-width: 374px) {
   .phone .np-scale button { padding: 0; font-size: var(--np-type-15); }
   .phone .np-walk-words h1 { min-height: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
