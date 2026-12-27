@@ -1396,7 +1396,7 @@
       const more = `${F.sendAmount(advice.more, row.unit, row.group)} more a week`, until = `to ${day(advice.until)}`;
       return { said: every, lead: `Offer ${more}`, note: `${money(advice.worth)} a week, ${until}`, words: 'Offer it', press: () => share(`More than forecast: ${UI.cropName(row.name)}, ${more} ${until}`) };
     }
-    if (!advice.yield) return { said: every, lead: 'Check its yield', note: 'Its page shows what the forecast rests on', words: 'Open it', press: () => { if (onPhone()) root.LRFSowView.leavePhone(); root.LRFCropView.open(row.cropId); } };
+    if (!advice.yield) return { said: every, lead: 'Check its yield', note: 'Its page shows what the forecast rests on', words: 'Open it', press: () => root.LRFCropView.open(row.cropId) };
     return { said: every, lead: lowerTo(x), note: advice.rest.now >= 1 ? `What is left comes down to ${money(advice.rest.then)}` : 'Nothing is left to pick this year', words: 'Lower it', press: () => lower(x) };
   }
   const CARDS = () => (onPhone() ? 1 : 3);

@@ -135,7 +135,7 @@ with sync_playwright() as pw:
     js("A.setView('map')"); wait(300)
     n = js("const c = LRFCropCheck.count(); return c.figures")
     d = row("differ", 700) and js("return { view: S.view, show: LRFCropView.state.show, tidy: drawn($('cdTidy')), review: drawn($('cdDiffer')), list: !!$('looseList'), ...saved() };")
-    check("plantings with figures of their own opens Crop data at Check, where the two ways to let them follow stand, and changes nothing", bool(d) and d["view"] == "assume" and d["show"] == "check" and d["tidy"] and d["review"] and not d["list"] and d["key"] == key0 and d["undo"] == 0, d)
+    check("plantings with figures of their own opens Crops at Check, where the two ways to let them follow stand, and changes nothing", bool(d) and d["view"] == "assume" and d["show"] == "check" and d["tidy"] and d["review"] and not d["list"] and d["key"] == key0 and d["undo"] == 0, d)
     check("its row counts the figures kept on plantings", rows.get("differ", {}).get("word") == f"{n:,} figure{'' if n == 1 else 's'}", [rows.get("differ"), n])
     press("#cdDiffer", 900)
     rv = js("return !!$('auditDlg') && $('auditDlg').open")
@@ -148,8 +148,8 @@ with sync_playwright() as pw:
     for key, want_n in kinds.items():
         if not want_n: continue
         js("A.setView('map')"); wait(300)
-        g = row(key, 700) and js("return { view: S.view, show: LRFCropView.state.show, crops: document.querySelectorAll('#cdList .cd-r').length, said: document.querySelectorAll('#cdSheet [data-issue]').length, ...saved() };")
-        check(f"the row “{key}” counts its crops and opens Crop data at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("word") == f"{want_n} crop{'' if want_n == 1 else 's'}" and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
+        g = row(key, 700) and js("return { view: S.view, show: LRFCropView.state.show, crops: document.querySelectorAll('#cdList [data-crop]').length, said: document.querySelectorAll('#cdSheet [data-issue]').length, ...saved() };")
+        check(f"the row “{key}” counts its crops and opens Crops at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("word") == f"{want_n} crop{'' if want_n == 1 else 's'}" and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
 
     js("A.setView('map')"); wait(300)
     s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters .chip')].map(c => ({ label: c.firstChild.textContent, n: +c.querySelector('small').textContent, on: c.getAttribute('aria-pressed') === 'true' }));

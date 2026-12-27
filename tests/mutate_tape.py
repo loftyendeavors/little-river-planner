@@ -334,7 +334,7 @@ faults = {
          "    ops = settleLines(ops);\n", "",
          "A planting moved into a bed that is occupied"),
         ("the crop's usual count typed on Crop data is not saved", "cropview.js",
-         "const ops = D.cropOps(eng, c, { tapeLines: n });", "const ops = null;",
+         "const ops = D.cropOps(App.state.engine, m.c, { tapeLines: n });", "const ops = null;",
          "The crop's usual count is set on Crop data"),
         ("a zone keeps its typed flow after a tape is chosen", "waterfeed.js",
          "if (!flow) return { gpm: zoneRate(zone, eng.plan.beds)", "if (flow || !flow) return { gpm: zoneRate(zone, eng.plan.beds)",

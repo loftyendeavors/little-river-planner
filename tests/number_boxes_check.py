@@ -252,7 +252,7 @@ with sync_playwright() as pw:
     check("with a list box in focus, which has no typing to take back, Ctrl+Z is the planner's", on_list and lst["key"] == key0 and lst["undo"] == [] and lst["redo"] == 1, [on_list, lst])
     js("if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); S.redo.length = 0;")
     # a figure typed and taken is the plan's: Ctrl+Z undoes it with the cursor still in its box, as it always did
-    cell = js("const el = [...document.querySelectorAll('#cdSheet input.cd-f[data-key$=yield]')].find(drawn); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), key: el.dataset.key, was: el.value || el.placeholder };")
+    cell = js("const el = [...document.querySelectorAll('#cdSheet input.np-cr-f[data-key$=yield]')].find(drawn); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), key: el.dataset.key, was: el.value || el.placeholder };")
     taken = None
     if cell:
         page.mouse.click(cell["x"], cell["y"]); page.keyboard.press("Control+a"); page.keyboard.type(str(int(float(cell["was"] or 50)) + 3)); page.keyboard.press("Enter"); wait(900)

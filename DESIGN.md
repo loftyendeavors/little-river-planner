@@ -17,7 +17,7 @@ The planner is changing its look one page at a time (from December 2026, #1302).
 |---|---|
 | The bar over every page, and any page built again from a kept drawing | [Pages of the new look](#pages-of-the-new-look), below |
 | A page not yet built again | Everything from [The five rules](#the-five-rules) on |
-| Both | [Words](#words), [Crop data](#crop-data)'s figures, [Loose ends](#loose-ends), and three colors: the sage ground, the gray of small words, the green main key |
+| Both | [Words](#words), [Crops](#crops), [Loose ends](#loose-ends), and three colors: the sage ground, the gray of small words, the green main key |
 
 When the last page is built, the older rules go and the new ones are this page.
 
@@ -104,7 +104,7 @@ What is pressed is at least 48 by 48.
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
   when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds the Nursery's week, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
+- **More** holds the Nursery's week, Crops, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
   page, comes back.
 - **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
   `phoneHead`, as More does.
@@ -151,7 +151,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
 *From here on: for the pages not yet built again.*
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
+   tab to tab; Forecast and Seeds may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
    course beside it and the period in hand at the right (the Forecast: projected revenue, revenue by week as ink bars on the
@@ -175,7 +175,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
 ## The scale
 
 - **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, in sentence case (no capitals for
-  a label, no condensed title, no second face for figures), with tabular figures down a column. Outside Crop data, a figure the grower typed is
+  a label, no condensed title, no second face for figures), with tabular figures down a column. A figure the grower typed is
   ink and bold and a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
   Mono) until they are redrawn. The sowing report (the tray map, `js/traymapview.js`) is redrawn: Instrument Sans alone, in ink,
   sizes in points.
@@ -207,7 +207,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   ground of Edit layout runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the farm's photo runs under them, never over them, and the page never
   scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
-  sheet; Crop data is two, side by side. A floating thing has the strong shadow.
+  sheet. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
   stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
@@ -348,26 +348,29 @@ while nothing is picked, one to a line, because that panel still stands there. A
 the week in hand at the right of that line, and the season's own figures on the line under it (0.80; the grower kept the
 chart, Nov 20).
 
-## Crop data
+## Crops
 
-The one home of a crop's figures (`js/cropview.js`, Dec 16, 2026; the grower's design). Two plates: the list of crops with the figures a
-grower looks for most, price and its unit (both set there) and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
+The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **One figure** and Seed.
 
-- **Figures use regular ink regardless of source.** Keep headings and names bold, units and supporting text muted.
-  A light fill marks an editable field. The coloured day strips keep their own fill. Underlines lead somewhere, and chevrons
-  open varieties. **Show sources** names the origin in words. Restoring a setting uses the same change and Undo as clearing it.
+- **Every crop is one line of the list**: its photo, price, what is ready this week, what the season gives, the season as a bar on the months, and
+  its revenue as a bar and a figure. The season bar is strongest in the crop's best weeks. A press opens the crop beside the list; the list then keeps the name,
+  the season and the revenue.
+- **"This week" shows only while the plan has this week in it.** Outside the season the column and the figure in the head leave.
+- **A crop opens on its year**, a bar for each place it grows in: nursery, growing and picked, where they fall over all its plantings there. The days are typed in the bar.
+  A bar's stage is never narrower than its figure. What the crop gives each week stands under it, in the unit it is sold by. Today is a dark line; orange means only that something needs doing.
+- **The growing days are always days in the bed.** What a figure is counted from is a menu at the foot of the crop, changed by that menu alone.
+- **Figures use regular ink regardless of source.** Units and supporting words are muted, and a light fill marks a field. **Sources** names the origin of
+  every figure in words. Restoring a setting uses the same change and Undo as clearing it.
 - **Show both spacings in inches.** In-row measures plant to plant. Between rows measures center to center.
-- **The days of a crop are drawn to length**, one strip for each place it grows in: nursery, growing, harvest, turnover, in four tones of the
-  crop's own colour. It is the one place but the crops themselves where a crop's hue is laid down as a band: it says whose days they are.
-- **The strip always says days in the bed.** Where the figure typed is counted from is a menu under it, changed by that menu alone.
-- **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. The same crops are
-  gathered under **Check**, where one press answers for all of them at once. Nothing stands over the page.
-- **What a step did is said on the page, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
-- **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its sheet, the "Sold by" table
-  under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
-  A price with no share of the harvest is kept, asked about and not counted.
-- **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list is always wide, beside the sheet.
-- A planting's card leads here ("Crop data", in its ⋯ and on its price) and the sheet leads back to the planting.
+- **What a crop wants is a question on its own card, with its answers as buttons.** The same crops are gathered under **Check**, where one press answers for all of
+  them at once. Published guidance can wait: it stands at the crop's foot and is not counted.
+- **What a step did is said along the foot of the card, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
+- **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its card, the "Sold by" table, where
+  the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch"). A price with no share of the harvest is kept, asked about and not counted.
+- **One figure is one figure of every crop, down a column**: price, yield, days, spacing, trays, seed or water. Enter goes to the crop under it. A figure a crop does not have is a dash.
+- **Below 1,400 px** the kinds of crop, Check and the revenue bars leave the head and the list; below 1,100 a crop takes the page and × goes back to the list. From 2,400 a crop
+  always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
+- A planting's card leads here ("Crop data", in its ⋯ and on its price) and the crop leads back to the planting.
 
 ## Words
 
@@ -389,8 +392,8 @@ first kind.
 | Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
 | | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
-| When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
-| | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |
+| When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
+| | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |
 | | Supplier days that do not say where they are counted from | Seeds, filtered to them |
 
 A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`); the list asks each page and

@@ -743,8 +743,8 @@
   }
 
   const phone = () => document.body.classList.contains('phone');
-  const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
+  const here = id => /^(tasks|crop):/.test(String(id)) ||
+    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:assume', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();

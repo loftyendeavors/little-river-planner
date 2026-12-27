@@ -96,13 +96,13 @@ def run(browser, open_pages, close_page):
     check("1. the Timeline's column of bed numbers is in the text typeface, with tabular figures", tf == [], tf)
     view("assume")
     js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); page.wait_for_timeout(500)
-    af = js(EVERY, ['#cdList .c-price', '#cdList .c-price .cd-f'])
-    sf = js("""const els = [...document.querySelectorAll('#cdSheet input.cd-f:not(.cd-tn)')].filter(vis);
+    af = js(EVERY, ['#cdList .c-rev'])
+    sf = js("""const els = [...document.querySelectorAll('#cdSheet input.np-cr-f')].filter(vis);
       if (!els.length) return ['none found'];
-      const bad = els.filter(e => { const cs = getComputedStyle(e); return !cs.fontFamily.startsWith('"Instrument Sans"') || !cs.fontVariantNumeric.includes('proportional-nums') || cs.fontVariantNumeric.includes('tabular-nums'); });
+      const bad = els.filter(e => { const cs = getComputedStyle(e); return !cs.fontFamily.startsWith('"Instrument Sans"'); });
       return bad.length ? [bad.length + ' of ' + els.length, getComputedStyle(bad[0]).fontFamily.slice(0, 24), getComputedStyle(bad[0]).fontVariantNumeric] : [];""")
-    check("1. Crop data is in the text typeface, with tabular figures in every column of figures", af == [] and sf == [], [af, sf])
-    arows = js("return [...document.querySelectorAll('#cdList .cd-r')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
+    check("1. Crops is in the text typeface, with tabular figures down its column of revenue", af == [] and sf == [], [af, sf])
+    arows = js("return [...document.querySelectorAll('#cdList [data-crop]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. and its list keeps one height to a crop", len(arows) > 8 and len(set(arows)) == 1, sorted(set(arows)))
 
     # ══ 2. a Timeline bar's name reads on every crop's color ══
@@ -127,16 +127,14 @@ def run(browser, open_pages, close_page):
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
-        for v in ("sow", "succession", "harvest", "assume", "water", "seeds"):
+        for v in ("sow", "succession", "harvest", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
-        # a page's name does not move from tab to tab: Today and Water stand at one edge; the sheets' names stand at one height;
-        # Forecast, Seeds and Crop data may run wider than Successions, never narrower
+        # a page's name does not move from tab to tab: Today and Water stand at one edge; Forecast and Seeds may run wider than
+        # Successions, never narrower
         check(f"3. at {width} wide Today and Water put their name at one edge", at["sow"] and at["water"] and abs(at["sow"]["left"] - at["water"]["left"]) <= 1, {k: at[k] for k in ("sow", "water")})
         edge = at["succession"] and at["succession"]["left"]
-        sheets = [at[k] for k in ("succession", "assume")]
-        check(f"3. at {width} wide the sheets' names stand at one height", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets), {"sheets": [x and x["top"] for x in sheets]})
-        wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
-        check(f"3. at {width} wide Forecast, Seeds and Crop data run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
+        wide = {k: at[k] for k in ("harvest", "seeds")}
+        check(f"3. at {width} wide Forecast and Seeds run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")
     page.set_viewport_size({"width": 1280, "height": 720}); page.wait_for_timeout(300)
 
@@ -240,7 +238,7 @@ def run(browser, open_pages, close_page):
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
     check("6. the Map and each of the seven words opens its page and shows its pages after the last word, one word marked; a word with one page shows none",
           bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses", "Field", "Harvest", "Crops"]
-          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "field": ["water", [], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "field": ["water", [], 1], "harvest": ["harvest", [], 1], "crops": ["assume", [], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
@@ -290,9 +288,9 @@ def run(browser, open_pages, close_page):
         want = tk.get_attribute("title"); tb = tk.bounding_box(); page.mouse.move(round(tb["x"] + min(6, tb["width"] / 2)), round(tb["y"] + tb["height"] / 2)); page.wait_for_timeout(450)
         tasks.update({"tip": js(TIP), "title": tk.get_attribute("title") == want}); page.mouse.move(2, 715)
     check("7. on Tasks no hint stands over the rows and a title stays where it is", tasks.get("subject") and tasks.get("tip") is None and tasks.get("title"), tasks)
-    # a press into a figure box of Crop data brings no hint; a box reached by the keyboard does, and the first key typed takes it away
+    # a press into a figure box of Crops brings no hint; a box reached by the keyboard does, and the first key typed takes it away
     js("LRFCropView.open(LRFCropView.crops().list.find(m => m.worth && !m.hc.micro).id); return 1;"); page.wait_for_timeout(500)
-    box = page.locator("#cdSheet input.cd-f[title]").filter(visible=True).first
+    box = page.locator("#cdSheet input.np-cr-f[title]").filter(visible=True).first
     typed = {"subject": box.count() > 0}
     if box.count():
         box.click(); page.wait_for_timeout(350); typed["pressed"] = js(TIP)
@@ -307,7 +305,7 @@ def run(browser, open_pages, close_page):
         if typed["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
         js("document.activeElement && document.activeElement.blur(); return 1;")
     # an arrow in a drop-down changes its value; the table drawn again gives the new drop-down the focus: no hint
-    pick = page.locator("#cdSheet select.cd-f[title]").filter(visible=True).first
+    pick = page.locator("#cdSheet select.np-cr-f[title][data-key^='frost|']").filter(visible=True).first
     arrow = {"subject": pick.count() > 0}
     if pick.count():
         u0 = js("return S.undo.length;")
