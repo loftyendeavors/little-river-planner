@@ -36,7 +36,7 @@
     };
     /** The ground of some beds, or of every bed where none of them is named. */
     const area = ids => (ids.length ? sum(ids, basis.areaOf) : basis.area);
-    return { basis, spans, planted, area };
+    return { basis, spans, planted, area, stands: id => !!eng.bedOf(id) };
   }
   const gardenOf = (eng, id) => eng.plan.gardens.find(g => g && g.id === id) || null;
   /** A run's day on the farm's clock, or '' where no report of it has a time that reads. */
@@ -51,11 +51,20 @@
     const gallons = runs.map(x => W.water(x.group).gallons);
     return { gallons: sum(gallons.filter(g => g !== null)), unknown: gallons.filter(g => g === null).length };
   }
-  /** The gallons of some runs that went to the beds given. A valve with a typed flow waters its open beds too, and what lay there fed no crop. */
+  /**
+   * Where a run's water went, as [bed, its part]: by the flow stored for each bed, else by the ground of the beds it names. A bed the flow
+   * says took none is left out, unless none took any. null for a run that names no bed the garden still has: it is taken to have watered the garden.
+   */
+  function placesOf(ground, group) {
+    const named = (group.chosen.beds || []).filter(ground.stands), flow = new Map((W.runBeds(group) || []).map(b => [b.id, b.gpm])), wet = named.filter(id => flow.get(id) !== 0);
+    if (!named.length) return null;
+    return wet.length && wet.every(id => finite(flow.get(id))) ? wet.map(id => [id, flow.get(id)]) : (wet.length ? wet : named).map(id => [id, ground.basis.areaOf(id)]);
+  }
+  /** The gallons of some runs that went to the beds given: what lay on open ground, or in crates, fed none of their crops. */
   function laidOn(ground, runs, beds) {
     const share = group => {
-      const flows = W.runBeds(group), parts = flows && flows.every(b => finite(b.gpm)) ? flows.map(b => [b.id, b.gpm]) : (group.chosen.beds || []).map(id => [id, ground.basis.areaOf(id) || 0]), whole = sum(parts, x => x[1]);
-      return beds.length && whole > 0 ? sum(parts.filter(x => beds.includes(x[0])), x => x[1]) / whole : 1;
+      const places = placesOf(ground, group), whole = places ? sum(places, x => x[1]) : 0;
+      return !places ? 1 : whole > 0 ? sum(places.filter(x => beds.includes(x[0])), x => x[1]) / whole : 0;
     };
     return sum(runs, x => (W.water(x.group).gallons ?? 0) * share(x.group));
   }
@@ -104,10 +113,10 @@
     return { inches: sum(known, b => b.inches * b.area) / sum(known, b => b.area), why: '', left };
   }
 
-  /** The valves a garden is watered by, each with its flow on a day and the ground it wets. A garden with no zone is watered as one, by its own tape. */
+  /** The valves a garden is watered by, each with its flow on a day and the ground it wets; one whose beds are all open that day is left out while another has a crop. A garden with no zone is watered as one, by its own tape. */
   function valvesOf(eng, book, gardenId, day) {
     const ground = groundOf(eng, gardenOf(eng, gardenId)), planted = ground.planted(day);
-    const zones = W.values(book.zones).filter(z => z.gardenId === gardenId);
+    const own = W.values(book.zones).filter(z => z.gardenId === gardenId), busy = own.filter(z => !z.beds?.length || z.beds.some(id => planted.includes(id))), zones = busy.length ? busy : own;
     return (zones.length ? zones : [{ id: '', name: '', gardenId, beds: planted }]).map(zone => {
       const flow = W.zoneRateOn(book, eng, zone, E.s2d(day)), area = flow.beds.length ? sum(flow.beds, ground.basis.areaOf) : ground.area(planted);
       return { id: zone.id, name: zone.name, clock: zone.controller || '', gpm: flow.gpm, perMinute: flow.gpm > 0 && area > 0 ? W.inchesOver(flow.gpm, area) : null };
@@ -143,16 +152,11 @@
     return open ? open.id : `water|${gardenId}|${monday}|${own.length + 1}`;
   }
 
-  /** The beds a run watered: those its flow went to, else those it names, else the garden's planted beds that day. */
-  function bedsOf(ground, group, day) {
-    const shares = W.runBeds(group), named = shares ? shares.filter(b => b.gpm !== 0).map(b => b.id) : group.chosen.beds || [];
-    const here = named.filter(id => ground.basis.areaOf(id) > 0);
-    return here.length ? here : day ? ground.planted(day) : [];
-  }
-  /** One watering's water: { gallons, basis, inches }, the inches over the beds it went to. */
+  /** One watering's water: { gallons, basis, inches }, the inches over the soil beds it went to; for one that names none, over the garden's planted beds that day. */
   function amountOf(eng, group, ground = groundOf(eng, gardenOf(eng, group.chosen.gardenId)), day = dayOfRun(eng, group)) {
-    const { gallons, basis } = W.water(group), area = ground.basis.area > 0 ? ground.area(bedsOf(ground, group, day)) : 0;
-    return { gallons, basis, inches: gallons !== null && area > 0 ? W.inchesOver(gallons, area) : null };
+    const { gallons, basis } = W.water(group), places = placesOf(ground, group), soil = places && places.map(x => x[0]).filter(id => ground.basis.areaOf(id) > 0);
+    const area = soil ? sum(soil, ground.basis.areaOf) : ground.basis.area > 0 ? ground.area(day ? ground.planted(day) : []) : 0;
+    return { gallons, basis, inches: gallons !== null && area > 0 ? W.inchesOver(laidOn(ground, [{ group }], soil || []), area) : null };
   }
   /**
    * Everything written down for a garden, newest first: { id, kind, day, at, group or test, gallons, inches }.

@@ -320,7 +320,7 @@ faults = {
          "W.canEndNow(card.status, ran) ? Date.parse(W.runStartFromEnd(now, ran)) : now", "now",
          "Said to have just ended, a watering starts its minutes ago"),
         ("a start before midnight still takes today's feed", "gardenwaterview.js",
-         "offered = today && source ?", "offered = source ?",
+         "offered = today && source &&", "offered = source &&",
          "A start that falls before midnight takes that day"),
         ("the first of several valves is taken for the one that ran", "gardenwaterview.js",
          "zones.length > 1 && !last ? null : ''", "zones[0]?.id || ''",
@@ -332,7 +332,7 @@ faults = {
          "r.feed.treated > volume.gallons", "false",
          "Too many fertilized gallons are explained"),
         ("an entry taken back still counts", "gardenwater.js",
-         "Object.fromEntries(group.reports.map(r => [r.id, true]))", "{}",
+         "voids: { ...book.voids, ...Object.fromEntries(group.reports.map(r => [r.id, true])) }, cancelled: { ...book.cancelled, [group.id]: true }", "voids: { ...book.voids }",
          "An entry is taken back in one press"),
     ],
 }

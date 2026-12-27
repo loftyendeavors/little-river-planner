@@ -1484,6 +1484,24 @@ t('a valve with a typed flow waters its open beds too: the crops are counted wha
   near(GW.season(eng, kept, 'g-field', '2027-07-15').weeks.at(-1).inches, 0.5, 1e-6);
   near(GW.season(eng, kept, 'g-field', '2027-07-15').gallons, 2 * minutes, 1e-6);
 });
+t('on a drip tape a metered watering counts the same on its line and in the week, though a bed has no line count yet; one on open ground counts for no crop', () => {
+  const eng = E.create(examplePlan(), Lib), gal = 1 / W.inchesOver(1, 250), at = '2027-07-13T15:00:00.000Z', zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: null };
+  const book = bookOf([], { zones: { z: zone }, setups: { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } } });
+  const after = beds => { const run = GW.run(eng, book, { zone: { ...zone, beds }, beds, at, gallons: gal }); Object.assign(run.flow.beds, beds.includes('b-tom') ? { 'b-tom': null } : {}); return { ...book, reports: { [run.id]: run } }; };
+  const both = after(['b-tom', 'b-2']), open = after(['b-2']), week = b => GW.thisWeek(eng, b, 'g-field', '2027-07-15').got;
+  assert.deepEqual(both.reports[Object.keys(both.reports)[0]].flow.beds, { 'b-tom': null, 'b-2': 0 });
+  near(GW.entries(eng, both, 'g-field')[0].inches, 1, 1e-6);
+  near(week(both), 1, 1e-6);
+  near(GW.entries(eng, open, 'g-field')[0].inches, 1, 1e-6);
+  assert.equal(week(open), 0);
+});
+t('a valve on open ground is asked for nothing, and does not stop the minutes of the one with a crop', () => {
+  const eng = E.create(examplePlan(), Lib), idle = { ...VALVE, id: 'y', name: 'Open', beds: ['b-2'] }, days = skyFor(eng, 1.1);
+  for (const rate of [VALVE.rate, null]) {
+    const got = GW.thisWeek(eng, bookOf([written('2027-07-13')], { zones: { z: VALVE, y: { ...idle, rate } } }), 'g-field', '2027-07-15', { days });
+    assert.deepEqual(got.runs.map(r => r.name), ['South Plot']);
+  }
+});
 t('two reports of one watering: one of them stands, or both do as two waterings; the same start on one station can’t be two', () => {
   const eng = E.create(examplePlan(), Lib), a = written('2027-07-13'), b = { ...a, id: 'other', elapsed: 30, entered: '2027-07-14T10:00:00.000Z' };
   const gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0), book = bookOf([a, b]), group = W.groups(book, 'run')[0];

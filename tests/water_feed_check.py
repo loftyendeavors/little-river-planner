@@ -28,6 +28,13 @@ try:
         page.on('pageerror', lambda err: errors.append(str(err)))
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
+        def tap(found):
+            """Presses the first thing found and gives 1; 0 where it isn't there or can't be pressed, so the line after it fails by name instead of the check stopping."""
+            ready = found.count() > 0 and found.first.is_enabled()
+            if ready:
+                found.first.click()
+            return int(ready)
+
         def press(label):
             page.get_by_role('button', name=label, exact=True).first.click()
         def fill(label, value):
@@ -385,7 +392,7 @@ try:
         card.fill('gw-treated', 250)
         card.save()
         check('Too many fertilized gallons are explained before anything is saved',
-              'exceed' in page.locator('#waterWeek [role=alert]').inner_text() and page.evaluate("!LRFApp.state.plan.lrfNext.waterFeed.reports"), card.text())
+              'exceed' in ' '.join(page.locator('#waterWeek [role=alert]').all_inner_texts()) and page.evaluate("!LRFApp.state.plan.lrfNext.waterFeed.reports"), card.text())
         card.fill('gw-treated', 100)
         check('The grower sees what a partly fed watering takes from the tank before saving',
               '3.2 oz' in card.text() and page.locator('#waterWeek [role=alert]').inner_text() == '', card.text())
@@ -435,9 +442,9 @@ try:
         held = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').filter(g => g.unsettled.length).length")
         page.locator('[data-hook=gw-accept]').filter(has_text='20 gal').click()
         stood = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').map(g => [g.unsettled.length, LRFWaterFeed.water(g).gallons]).at(-1)")
-        page.locator('[data-hook=gw-accept]').click()
+        again = tap(page.locator('[data-hook=gw-accept]'))
         turned = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').map(g => [g.unsettled.length, LRFWaterFeed.water(g).gallons]).at(-1)")
-        page.evaluate('LRFApp.undo(); LRFApp.undo()')
+        page.evaluate('times => { for (let i = 0; i < times; i++) LRFApp.undo(); }', 1 + again)
         page.locator('[data-hook=gw-both]').click()
         two = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length")
         page.evaluate('LRFApp.undo(); LRFApp.undo()')
@@ -455,12 +462,12 @@ try:
         page.evaluate("id => { LRFApp.state.plan.gardens.find(g => g.id === id).active = false; LRFWaterView.render(); }", selected)
         gone = page.locator('#waterWeek [data-hook=gw-entry]').count()
         water(page, 'Irrigation')
-        page.locator('[data-hook=wf-review]').first.click()
+        tap(page.locator('[data-hook=wf-review]'))
         evidence = page.get_by_role('dialog')
         both = evidence.locator('[data-hook=wf-use-report]').count()
-        evidence.locator('[data-hook=wf-use-report]').first.click()
+        chose = tap(evidence.locator('[data-hook=wf-use-report]'))
         settled = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').every(g => !g.unsettled.length)")
-        page.evaluate("id => { LRFApp.undo(); LRFApp.undo(); LRFApp.state.plan.gardens.find(g => g.id === id).active = true; LRFWaterView.render(); }", selected)
+        page.evaluate("([id, times]) => { for (let i = 0; i < times; i++) LRFApp.undo(); LRFApp.state.plan.gardens.find(g => g.id === id).active = true; LRFWaterView.render(); }", [selected, 1 + chose])
         check('A garden gone from the farm closes its page, and its waterings that disagree are still settled', [listed > 0, gone, both, settled] == [True, 0, 2, True], [listed, gone, both, settled])
         water(page, 'Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
@@ -2002,9 +2009,9 @@ try:
         was = ny_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length")
         card = Watering(ny_page, unasked)
         none_pressed = card.pressed('gw-valve') == []
-        card.save()
+        tap(card.hook('gw-save'))
         check('In a garden with several valves and nothing watered yet, the card asks which one ran and saves nothing until it is said',
-              none_pressed and 'Choose the valve that ran' in ny_page.locator('#waterWeek [role=alert]').inner_text()
+              none_pressed and 'Choose the valve that ran' in ' '.join(ny_page.locator('#waterWeek [role=alert]').all_inner_texts())
               and ny_page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports).length") == was, card.text())
         card.close()
         ny_ctx.close()

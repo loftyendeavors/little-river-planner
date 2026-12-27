@@ -1211,8 +1211,8 @@
       flowSaid(status,'wf-flow-status',kit.missingTape?'missing':'tape'));
   }
   const nutrients = [['n','N'],['p','P₂O₅'],['k','K₂O']];
-  function seasonFigures(id, b=book()) {
-    const garden=gardens().find(g=>g.id===id), year=App.planYear(), key=JSON.stringify([id,year]);
+  function seasonFigures(id, b=book(), year=App.planYear()) {
+    const garden=gardens().find(g=>g.id===id), key=JSON.stringify([id,year]);
     const target=b.targets?.[key], beds=App.state.plan.beds.filter(x=>x.gardenId===id && x.active!==false && App.state.engine.isSoilBed(x));
     const areaBeds=beds.reduce((sum,x)=>sum+x.w*x.l,0), floor=(garden.measuredSize?.widthFt||0)*(garden.measuredSize?.lengthFt||0);
     function recorded(kind) {
@@ -1292,11 +1292,12 @@
    * watering not saved yet. A nutrient is null where a part of it isn't known, and 0 where nothing was fed.
    */
   function fedFigures(id, b=book()) {
-    const f=seasonFigures(id,b), {area}=acreBasis(f), monday=G.mondayOf(E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan)));
+    const f=seasonFigures(id,b), {area}=acreBasis(f), today=E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan)), monday=G.mondayOf(today), year=Number(today.slice(0,4));
+    const thisYear=year===App.planYear()?f:seasonFigures(id,b,year);   // the week is this week's, also while the plan is open on next year
     const perAcre=lb=>lb==null?null:area>0?W.perAcre(lb,area):lb===0?0:null;
     const spreads=W.groups(b,'spread').filter(g=>g.chosen.gardenId===id && W.hasTime(g.chosen.at) && dayKey(g.chosen.at)>=monday).map(g=>g.unsettled.length?{}:W.nutrientTotals(Object.values(g.chosen.items)));
     // a tank lasts longer than a week, so what its waterings sent down the lines says more of the week than the day it was mixed
-    const since=list=>list.filter(row=>dayKey(row.at)>=monday), ran=since(f.logged), lately=[...spreads,...ran,...since(f.mixes).filter(mix=>!ran.some(row=>row.tank===mix.tank))];
+    const since=list=>list.filter(row=>dayKey(row.at)>=monday), ran=since(thisYear.logged), lately=[...spreads,...ran,...since(thisYear.mixes).filter(mix=>!ran.some(row=>row.tank===mix.tank))];
     const each=of=>Object.fromEntries(nutrients.map(([k])=>[k,of(k)]));
     const spread=k=>!f.applied?0:f.applied.disputed?null:f.applied.totals[k];
     const goal=f.target && nutrients.some(([k])=>f.target[k]!=null)?each(k=>f.target[k] ?? null):null;
