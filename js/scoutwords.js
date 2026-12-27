@@ -120,7 +120,7 @@
         : `${n0(x.count)} spots on the map need sorting out, where a bed is booked twice or a planting is longer than its bed.`;
     }
     if (x.kind === 'seed') {
-      return `You’re ${amount(x.short, x.unit)} short of ${x.variety.name} for the sowing ${x.day < today ? 'that was due ' : ''}${when(x.day, today)}${x.onOrder ? `, with ${n0(x.onOrder)} on order` : ''}.`;
+      return `You’re ${amount(x.short, x.unit)} short of ${x.variety.name} for the sowing ${x.day < today ? 'that was due ' : ''}${when(x.day, today)}${x.onOrder ? `, with ${x.unit === 'g' ? amount(x.onOrder, x.unit) : n0(x.onOrder)} on order` : ''}.`;
     }
     if (x.kind === 'early') {
       return `In ${x.garden}, ${x.what} ${x.beds === 1 ? 'is' : 'are'} planned to go in ${many(x.days, 'day')} early, ${when(x.day, today)}. ${x.frost ? `The last frost there is ${when(x.to, today, { on: false })}` : `It’s safe there from ${when(x.to, today, { on: false })}`}.`;

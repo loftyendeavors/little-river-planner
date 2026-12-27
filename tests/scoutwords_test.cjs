@@ -28,6 +28,7 @@ const said = {
       { kind: 'gaps', count: 23, garden: 'New Ground', bed: '1', longestDays: 81, date: NOW }
     ]
   }),
+  grams: Say.needs({ lateCount: 0, nextJob: null, today: NOW, list: [{ kind: 'seed', short: 1.5, unit: 'g', variety: { name: 'Fallow Dill' }, day: '2027-07-04', onOrder: 0.4 }] }),
   nothing: Say.needs({ lateCount: 0, nextJob: null, today: NOW, list: [] }),
   day: Say.day({ when: 'today', scope: 'all', late: 12, done: 1, halves: [
     { field: false, titles: ['Sow scallion', 'Sow amaranth', 'Pot up basil', 'Sow cress', 'Sow chervil'] }, { field: true, titles: ['Plant out lettuce'] }] }),
@@ -64,6 +65,7 @@ for (const [name, text] of Object.entries(said)) {
 const has = (name, ...parts) => check(`${name}: says ${parts.join(', ')}`, parts.every(p => Say.clean(said[name], 2027).includes(p)), said[name]);
 has('late', '610', 'February 15', '30', '1,056', long, '100');
 has('calm', 'sow basil', 'July 20', '9 days', 'July 29', '23', 'bed 1 in New Ground', '81');
+has('grams', '1.5 grams', '0.4 grams');
 has('day', '6 jobs', '5 in the nursery', '1 in the field', '12');
 has('jobs', '1,200 plants', 'beds 2 and 3', '4 more');
 has('soon', 'July 18', 'August 1', 'tomorrow');
