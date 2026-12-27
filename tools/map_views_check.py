@@ -6,7 +6,7 @@ functions (the mouse is tools/map_check.py's business): an empty bed made shorte
 copied (a new garden), an empty bed removed. Then it looks at each view:
   - Map: the new ground stands on it and can be picked; the bed's panel, beside the Timeline, shows the new size;
   - Timeline: a row for each new bed, none for the removed one;
-  - Tasks, Nursery, Harvest, Seeds: word for word what they showed before, because no planting was touched;
+  - the jobs of Tasks, and Nursery, Harvest and Seeds: word for word what they showed before, because no planting was touched;
   - Crop data: "Where things grow", under Every crop, lists the new garden;
   - and what the engine works out for every planting is number for number what it was.
 It ends by undoing the four changes, which must give back every bed, garden and planting as it was. (The order of the plan's own
@@ -61,7 +61,7 @@ HELPERS = """(() => {
   return true;
 })()"""
 
-VIEWS = (('sow', '#swWrap', 'Tasks'), ('trays', '#trWrap', 'Nursery'), ('harvest', '#hvWrap', 'Harvest'), ('seeds', '#sdBody', 'Seeds'))
+VIEWS = (('sow', '#tkRows', 'Tasks'), ('trays', '#trWrap', 'Nursery'), ('harvest', '#hvWrap', 'Harvest'), ('seeds', '#sdBody', 'Seeds'))
 
 
 def run(page, width):
@@ -166,7 +166,7 @@ def run(page, width):
     # ── the views that list what the plan gives: word for word as before ──
     after = look()
     for view, _, name in VIEWS:
-        check(tag + '%s: says word for word what it said before the layout was changed' % name, after[view] == before[view], [before[view], after[view]])
+        check(tag + '%s: says word for word what it said before the layout was changed' % name, bool(before[view]) and after[view] == before[view], [before[view], after[view]])
     check(tag + 'what the engine works out for every planting is number for number what it was', after['digest'] == before['digest'], [before['digest'], after['digest']])
 
     # ── Crop data: where things grow ──
