@@ -6,7 +6,8 @@
  *
  * On a phone it is three pages, Air, Water and Crops, with the heat and the last days a press further in.
  *
- * start(view) gives back { open(id, part), close(), draw(), at() }. part 'controls' opens What comes on when. view: host, SET, BOARD, HAND, WEEK, houses(),
+ * start(view) gives back { open(id, part), close(), draw(), at() }. part 'starts' opens What comes on when (js/housestarts.js), 'controls' the page behind it
+ * with every other setting (js/climateboard.js). view: host, SET, BOARD, HAND, WEEK, houses(),
  * houseOf(id), stands(h) (where its heat and its vents start), needs(h) and settle(item, how), weather(), tonight(h) and gas(h) (in words),
  * read() (ask the houses again), season(id), setup(id, thing), opened(id), closed(id).
  */
@@ -26,9 +27,9 @@
 
   function start(view) {
     const { SET, BOARD, HAND } = view;
-    const at = { id: null, part: 'air', sub: '', board: false, side: 'heat', chart: 'temp', starts: '', thing: '', cloth: false, why: false };
+    const at = { id: null, part: 'air', sub: '', board: '', side: 'heat', chart: 'temp', starts: '', thing: '', cloth: false, why: false };
     const page = h('div.np.np-hs', { hidden: true, tabIndex: -1, dataset: { hook: 'climate-house-page' } });
-    const boardHost = h('div.cl.np-hs-board');
+    const boardHost = h('div.cl.np-hs-board'), startsHost = h('div');
     view.host.append(page);
     let waiting = false;
 
@@ -198,7 +199,7 @@
       const lock = SET.offered() && x.sends && !SET.isBlocked(x) && SET.quiet(x) ? named(P.key(!x.hold ? 'Lock settings' : arm ? 'Press again to unlock' : 'Unlock settings', () => SET.guard(x, 'hold', x.id + (x.hold ? ' off' : ' on'), x.hold), { look: 'quiet' }), 'hold') : null;
       if (close) close.dataset.hook = 'climate-shut';
       if (lock) lock.dataset.hook = 'climate-hold';
-      const controls = named(P.key('What comes on when', () => controlsOpen(true)), 'controls');
+      const controls = named(P.key('What comes on when', () => turn('starts')), 'controls');
       controls.dataset.hook = 'climate-controls';
       return h('section.np-card.np-hs-heat', { 'aria-label': 'Vents and heat' }, h('header', h('h3', 'Vents and heat'), close),
         rows.length && x.now && H.isOld(x, Date.now()) ? h('p.np-hs-line', { 'data-look': 'hot', dataset: { hook: 'house-as-of' } }, `As it stood at ${readAt(x)}. It may have changed since.`) : null,
@@ -359,10 +360,22 @@
         return b;
       }))];
     }
+    const STARTS = root.LRFHouseStarts.start({ SET, BOARD, houseOf: view.houseOf, controls: () => turn('controls') });
+    const top = (title, back, words, ...keys) => (phone() ? P.phoneHead(title, { note: nameOf(at.id), back, keys }) : h('header.np-hs-top', named(P.key(words, back, { icon: 'left', look: 'white', label: `Back to ${words}` }), 'close'), h('h2', title), keys));
+    /** What comes on when, and behind it the switches, the vents' steps and what is set once a season. */
     function drawBoard(x) {
+      const row = () => (phone() ? null : P.places([{ id: 'all', name: 'All houses' }, ...order().map(placeRow)], at.id, go));
+      page.toggleAttribute('data-phone', phone());
+      if (at.board === 'starts') {
+        const parts = [row(), top('What comes on when', () => turn(''), nameOf(x.id), phone() ? null : named(P.key('Controls', () => turn('controls'), { look: 'white' }), 'controls'))].filter(Boolean);
+        if (startsHost.isConnected && page.children.length === parts.length + 1) parts.forEach((el, i) => page.children[i].replaceWith(el));
+        else page.replaceChildren(...parts, startsHost);
+        STARTS.draw(startsHost, x, page.clientHeight - (startsHost.offsetTop - page.offsetTop) - 12);
+        return;
+      }
       if (!boardHost.isConnected || !boardHost.firstChild) {
         boardHost.replaceChildren(h('div.cl-scroll'));
-        page.replaceChildren(h('header.np-hs-top', named(P.key(nameOf(x.id), () => controlsOpen(false), { icon: 'left', look: 'white', label: `Back to ${nameOf(x.id)}` }), 'close'), h('h2', 'What comes on when')), boardHost);
+        page.replaceChildren(top('Controls', () => turn('starts'), 'What comes on when'), boardHost);
         BOARD.mount(boardHost.firstChild);
       }
       BOARD.board(x);
@@ -396,8 +409,9 @@
       const again = kept && page.querySelector(`[data-at="${CSS.escape(kept)}"]`);
       if (again) again.focus({ preventScroll: true });
     }
-    function controlsOpen(yes) {
-      at.board = yes;
+    function turn(board) {
+      at.board = board;
+      STARTS.rest();
       boardHost.replaceChildren();
       draw();
       page.scrollTop = 0;
@@ -407,7 +421,7 @@
       const same = at.id === id;
       if (!view.houseOf(id) && !garden(id)) return;
       if (!same) Object.assign(at, { id, sub: '', starts: '', thing: '', cloth: false, why: false });
-      if (!same || part) at.board = part === 'controls' && !!(view.houseOf(id) || {}).settings;
+      if (!same || part) at.board = ['starts', 'controls'].includes(part) && (view.houseOf(id) || {}).settings ? part : '';
       boardHost.replaceChildren();
       page.hidden = false;
       view.opened(id);
@@ -419,15 +433,15 @@
     function close(quiet) {
       const { id } = at;
       if (!id) return;
-      Object.assign(at, { id: null, board: false, sub: '' });
+      Object.assign(at, { id: null, board: '', sub: '' });
       page.hidden = true;
       page.replaceChildren();
       view.closed(id, quiet === true);
     }
-    /** Escape, a step at a time: the board, a page further in on a phone, the house. */
+    /** Escape, a step at a time: the controls, What comes on when, a page further in on a phone, the house. */
     function back() {
       if (!at.id) return false;
-      if (at.board) controlsOpen(false);
+      if (at.board) turn(at.board === 'controls' ? 'starts' : '');
       else if (at.sub) sub('');
       else close();
       return true;

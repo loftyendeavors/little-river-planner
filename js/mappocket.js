@@ -156,7 +156,7 @@
   /** b: what js/mapsay.js says of the bed; q: where it lies; word: its one next date, or its answer to the question. */
   function bedOf(b, q, L, { word, small, label, press }) {
     const { level } = L, own = b.more != null ? Draw.tones.more(b.more) : null, list = pieces(b.parts), many = list.length > 1, first = list[0], tone = own || (first ? toneOf(first.parts) : b.state === 'open' ? Draw.tones.open() : Draw.tones.rest()), len = level ? q[2] : q[3];
-    const ground = h('i.np-ground', { style: { background: many && !own ? 'var(--np-map-card)' : first && !own ? paint(first.parts, tone, level) : Draw.fill(tone) } }, many && !own ? list.map((s, i) => {
+    const ground = h('i.np-ground', { style: { background: many && !own ? 'var(--np-ground-card)' : first && !own ? paint(first.parts, tone, level) : Draw.fill(tone) } }, many && !own ? list.map((s, i) => {
       const size = `${round3(len * (s.f1 - s.f0) - (i < list.length - 1 ? 2 : 0))}px`, from = `${round3(len * s.f0)}px`;
       return h('i', { style: { ...(level ? { left: from, width: size, top: 0, bottom: 0 } : { top: 'auto', bottom: from, height: size, left: 0, right: 0 }), background: paint(s.parts, toneOf(s.parts), level) } });
     }) : null);
@@ -263,7 +263,6 @@
     /** The garden as it lies opened, not yet on the page. */
     make(g) {
       const L = this.laid(g), beds = h('div.np-map-beds'), card = h('i.np-pocket-card'), el = h('div.np-open', { role: 'group', 'aria-label': g.name, dataset: { garden: g.id, kind: g.kind }, style: { width: `${L.w}px`, height: `${L.h}px`, left: `${SIDE}px`, top: '8px' } }, h('i.np-pocket-shade'), card, beds);
-      el.toggleAttribute('data-house', g.house);
       const S = { garden: g, laid: L, rows: false, at: [SIDE, TOP], el, card, beds, ok: false, key: '', springs: null, slide: null };
       this.fill(S);
       return S;

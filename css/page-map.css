@@ -10,6 +10,7 @@
   --np-map-rest: #e9eeeb; --np-map-rest-foot: #e6ece8; --np-map-rest-row: #d3ddd7; --np-map-rest-deep: #87988f;   /* at rest */
   --np-map-more-0: #ffffff; --np-map-more-1: #e5f3e6; --np-map-more-2: #c1e2c6; --np-map-more-3: #91cb9e; --np-map-more-4: #68b67e; --np-map-more-5: #45a266; --np-map-more-line: #c3d9ca; --np-map-more-foot: #1d5a3a;   /* money and use: the more, the deeper */
   --np-map-house: #f7faf8; --np-map-on: #1c3a2a; --np-map-on-pick: #10321f; --np-map-on-more: #06180f; --np-map-number: #46504a; --np-map-faint: #9aaaa1; --np-map-shade: #1b3a2a;   /* a house's floor; words on a bed; a bed's number; every shadow */
+  --np-map-ground: #e4ebe7; --np-sage: var(--np-map-ground); --np-field: #f0f4f1; --np-tray: #d5e0da; --np-line: #e4eae6; --np-sheet: #ffffff; --np-white: #ffffff;   /* here the land, and not the page, takes the glare: its own sheets stay white */
   --np-map-card: #ffffff; --np-map-go: var(--np-g4); --np-map-ink: var(--np-ink); --np-map-mut: var(--np-mut); --np-map-clash: var(--np-hot);
   display: grid; grid-template-rows: var(--np-key) minmax(0, 1fr); gap: var(--np-space-12); min-width: 0; min-height: 0; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); overflow: hidden; user-select: none;
 }
@@ -27,6 +28,7 @@
 .np-over-map { z-index: 2; pointer-events: none; }
 .np-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
 .np-gardens, .np-garden, .np-map-pair, .np-over { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+:is(.np-garden, .np-map-pair, .np-open-pics) { isolation: isolate; }   /* one picture gives way to the next inside them (js/mapview.js, cross) */
 .np-over { z-index: 1; transform-origin: 0 0; }
 .np-window, .np-run { position: absolute; left: 0; top: 0; overflow: hidden; will-change: transform, opacity; }
 .np-window > div { will-change: transform; }
@@ -72,7 +74,7 @@
 /* pointing at a bed: a line and a tray (js/mappoint.js), and what it holds, on the line of the gardens' names */
 .np-pointer { position: absolute; inset: 0; }
 .np-line-on { position: absolute; left: 0; top: 0; opacity: 0; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px var(--np-ink); will-change: opacity; }
-.np-map-under { position: absolute; left: 0; top: 0; visibility: hidden; background: color-mix(in srgb, var(--np-g4) 17%, transparent); will-change: transform; }
+.np-map-under { position: absolute; left: 0; top: 0; visibility: hidden; background: color-mix(in srgb, var(--np-ground-ink) 34%, transparent); will-change: transform; }
 .np-said-of { position: absolute; left: 0; top: 0; z-index: 4; font: 400 var(--np-type-15)/32px var(--np-face); color: var(--np-mut); white-space: nowrap; opacity: 0; transition: opacity var(--speed-press) var(--ease), transform var(--speed-move) var(--ease); }
 .np-said-of[data-on] { opacity: 1; }
 .np-said-of[data-first] { transition: opacity var(--speed-press) var(--ease); }
@@ -108,7 +110,7 @@
 .np-turning i { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: var(--np-corner-12); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.16), 0 3px 9px rgba(27, 58, 42, 0.07); will-change: transform, width, height; }
 .np-turning u { position: absolute; inset: 0; background: #fff; }
 .np-turning img { position: absolute; border-radius: var(--np-corner-8); object-fit: cover; }
-.np-turning .np-turning-card { border-radius: var(--np-corner-18); background: #fff; }
+.np-turning .np-turning-card { border-radius: var(--np-corner-18); background: var(--np-ground-ground); }
 /* what comes forward, said at the foot in the season's place */
 .np-doing { gap: var(--np-space-12); }
 .np-doing p { display: flex; align-items: baseline; gap: var(--np-space-12); white-space: nowrap; }
@@ -273,6 +275,7 @@ body:has(> .np-map[data-busy]:not([hidden])) .toast { inset: 76px 20px auto auto
 body > .np-map { grid-row: 4; }
 .practice > .np-map { grid-row: 5; }
 .np-map:not([hidden]) + .work { display: none; }
+body:has(> .np-map:not([hidden])) { background: #e4ebe7; }   /* --np-map-ground: the land's picture is laid over it, and is mixed for it */
 /* a farm with no bed yet */
 .np-map[data-none] .np-keys, .np-map[data-none] .np-way { visibility: hidden; }
 .np-none { display: grid; place-content: center; justify-items: center; gap: var(--np-space-24); height: 100%; padding: 0 var(--np-space-24); text-align: center; }
@@ -333,7 +336,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-behind-choices > p { margin: var(--np-space-16) 0 0; color: var(--np-mut); }
 .np-behind-choices > p:empty { display: none; }
 .np-behind-choices > .np-behind-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); }
-.np-behind-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--np-space-16); }
+.np-behind-looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--np-space-16); }
 .np-behind-looks button { padding: 0; border: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-behind-looks b { font-weight: 600; }
 .np-behind-looks button:focus-visible { outline: none; }
@@ -344,7 +347,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-behind-picture, .np-behind-picture canvas, .np-behind-gardens { position: absolute; inset: 0; width: 100%; height: 100%; }
 .np-behind-picture canvas { object-fit: cover; }
 .np-behind-gardens { display: grid; grid-template-columns: 22% 1fr 36%; grid-template-rows: 1fr 1fr; gap: 14% 6%; padding: 9% 11%; }
-.np-behind-gardens i { display: flex; gap: 7%; padding: 4%; border-radius: var(--np-corner-8); background: #fff; box-shadow: 0 2px 6px rgba(27, 58, 42, 0.16); }
+.np-behind-gardens i { display: flex; gap: 7%; padding: 4%; border-radius: var(--np-corner-8); background: var(--np-ground-ground); box-shadow: 0 2px 6px rgba(27, 58, 42, 0.16); }
 .np-behind-gardens i:nth-child(1) { grid-column: 1 / 3; margin-right: 2%; }
 .np-behind-gardens i:nth-child(4) { grid-column: 2 / 4; }
 .np-behind-gardens u { flex: 1; background: var(--np-g2); }
@@ -354,6 +357,13 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-behind-row { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
 .np-behind-row :is(b, small) { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-behind-row small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-behind-grounds > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
+.np-behind-grounds button { display: flex; align-items: center; gap: var(--np-space-16); height: 64px; padding: 0 var(--np-space-16) 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-behind-grounds [aria-pressed="true"] { outline: 3px solid var(--np-g4); outline-offset: -3px; background: #fff; color: var(--np-g4); }
+.np-behind-grounds i { flex: none; display: flex; gap: var(--np-space-4); width: 76px; height: 40px; padding: var(--np-space-4); border-radius: var(--np-corner-8); }
+.np-behind-grounds u { flex: 1; background: var(--np-g2); }
+.np-behind-grounds u:nth-child(3n + 1) { background: var(--np-map-ripe); }
+.np-behind-grounds u:nth-child(3) { background: #fff; }
 .np-behind-choices > footer { display: flex; align-items: center; gap: var(--np-space-12); margin-top: var(--np-space-16); }
 .np-behind-scale .np-seg { height: var(--np-key-big); background: var(--np-field); }
 .np-behind-scale .np-seg button { height: 48px; }
@@ -452,9 +462,8 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 .np-pocket::-webkit-scrollbar { display: none; }
 .np-pocket > .np-open { padding-bottom: var(--np-space-12); box-sizing: content-box; touch-action: pan-y; }
 :is(.np-pocket-card, .np-pocket-shade) { position: absolute; left: 0; right: 0; top: 0; bottom: 12px; border-radius: var(--np-corner-18); }
-.np-pocket-card { background: var(--np-map-card); }
-.np-pocket-shade { box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 8px 22px rgba(27, 58, 42, 0.14); }
-[data-house] > .np-pocket-card { background: var(--np-map-house); }
+.np-pocket-card { background: var(--np-ground-ground); }
+.np-pocket-shade { box-shadow: var(--np-ground-glow), 0 8px 22px rgba(27, 58, 42, 0.14); }
 .np-pocket .np-map-beds { bottom: 12px; }
 .np-pocket .np-map-beds > button { display: flex; align-items: center; gap: var(--np-space-8); padding: 0 var(--np-space-4); border-radius: var(--np-corner-8); color: var(--np-map-on); font: 400 var(--np-type-13)/16px var(--np-face); text-align: left; white-space: nowrap; touch-action: pan-y; }
 .np-pocket .np-map-beds > button::after { content: ""; position: absolute; inset: -3px; }   /* a finger may come down between two beds */
@@ -478,8 +487,8 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 .np-pocket [data-lies="level"] .np-words-of:not([data-out]) { white-space: normal; }
 .np-pocket [data-bare][data-lies="level"] .np-words-of { padding-left: var(--np-space-8); }
 .np-pocket [data-lies="level"] .np-words-of b { line-height: 19px; overflow: hidden; text-overflow: ellipsis; }
-.np-words-of[data-out] { position: absolute; color: var(--np-ink); }
-.np-words-of[data-out] em { color: var(--np-mut); }
+.np-words-of[data-out] { position: absolute; color: var(--np-ground-ink); }
+.np-words-of[data-out] em { color: var(--np-ground-mut); }
 .np-pocket .np-map-beds > button[data-lies="lying"] { padding-right: var(--np-space-12); }
 [data-lies="lying"] > .np-number { flex: none; width: 20px; margin: 0 -6px 0 2px; text-align: center; }
 [data-lies="lying"] > .np-words-of { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--np-space-12); }
@@ -506,6 +515,8 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 .phone .np-behind-looks button { font-size: var(--np-type-15); }
 .phone .np-behind-shows > div { grid-template-columns: 1fr; gap: 0; }
 .phone .np-behind-row { min-height: 56px; padding: 0; background: none; }
+.phone .np-behind-grounds button { gap: var(--np-space-8); height: 56px; padding: 0 var(--np-space-8); font-size: var(--np-type-15); }
+.phone .np-behind-grounds i { width: 56px; height: 32px; }
 .phone .np-behind-choices > footer { flex-direction: column; align-items: stretch; margin-top: var(--np-space-8); }
 .phone .np-behind-scale .np-seg { display: flex; }
 .phone .np-behind-scale .np-seg button { flex: 1; }

@@ -106,7 +106,8 @@ window.LRFScoutDay = (() => {
     return voices.find(v => v.default) || voices[0] || null;
   }
   // One speech path for Scout (#1210, #1216, #1217). With opts.service she speaks in her own voice, made there; without it, or when that
-  // can't be reached, in an installed local English voice, chosen explicitly. onDone(true) only when she has said it to its end.
+  // can't be reached, in an installed local English voice, chosen explicitly. With opts.onMiss the device's
+  // voice never stands in for the one asked for, and that it couldn't be had is told instead. onDone(true) only when she has said it to its end.
   function speak(text, controlOrOpts) {
     stop();
     const isEl = controlOrOpts && typeof controlOrOpts === 'object' && 'textContent' in controlOrOpts && !('control' in controlOrOpts);
@@ -226,7 +227,10 @@ window.LRFScoutDay = (() => {
         hush = null;
         if (settled) return;
         if (how) done(true);
-        else local();
+        else if (opts.onMiss) {
+          done(false);
+          opts.onMiss();
+        } else local();
       });
     });
   }

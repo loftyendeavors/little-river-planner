@@ -6,7 +6,7 @@
 (root => {
   'use strict';
   const RATE = 16000;                                  // what the listener takes: 16-bit, one channel
-  const LONGEST = 20000, QUIET = 1200, WAIT = 5000, JOIN = 3000;    // milliseconds
+  const LONGEST = 20000, QUIET = 1200, WAIT = 10000, SAMPLE = 17000, JOIN = 3000;    // milliseconds
   const COOLS = 240000;                                // and how long after a reply the voice is still quick
   let ctx = null, used = 0;
 
@@ -34,8 +34,20 @@
     call(service, '/say', undefined, JSON.stringify({ text: 'Yes.' })).then(got => got.arrayBuffer()).catch(() => {});
   }
 
+  // The voices the farm's service can give her (worker/lrf-plan-sync.js holds what each one is), as they are offered.
+  const VOICES = [
+    { id: 'sulafat', name: 'Sulafat', kind: 'Gemini, warm' },
+    { id: 'callirrhoe', name: 'Callirrhoe', kind: 'Gemini, easy-going' },
+    { id: 'aoede', name: 'Aoede', kind: 'Gemini, bright' },
+    { id: 'mary-full', name: 'Mary, more expressive', kind: 'ElevenLabs' },
+    { id: 'mary', name: 'Mary, as she was', kind: 'ElevenLabs, the quick one' }
+  ];
+  /** Keep one of them for her, on every device. @returns true once the service has it. */
+  const keep = (service, id) =>
+    call(service, '/voice', AbortSignal.timeout(WAIT), JSON.stringify({ voice: id })).then(got => got.ok, () => false);
+
   /**
-   * Say one reply in Scout's voice. done(true) when it has been said to its end, done(false) when it could not be started (use the
+   * Say one reply in Scout's voice, or in `service.voice` where it names one as a sample. done(true) when it has been said to its end, done(false) when it could not be started (use the
    * device's voice), done(null) when it was stopped. @returns a function that stops it.
    */
   function say(service, text, done) {
@@ -49,9 +61,9 @@
       if (playing) source.stop();
       done(how);
     };
-    const timer = setTimeout(() => end(false), WAIT);
+    const timer = setTimeout(() => end(false), service.voice ? SAMPLE : WAIT);
     (async () => {
-      const got = await call(service, '/say', ctl.signal, JSON.stringify({ text }));
+      const got = await call(service, '/say', ctl.signal, JSON.stringify({ text, ...(service.voice ? { voice: service.voice } : {}) }));
       if (!got.ok) throw Error();
       used = Date.now();
       const sound = await out.decodeAudioData(await got.arrayBuffer());
@@ -258,5 +270,5 @@
     return stop;
   }
 
-  root.LRFScoutVoice = { wake, warm, say, hear, canHear };
+  root.LRFScoutVoice = { VOICES, keep, wake, warm, say, hear, canHear };
 })(window);

@@ -35,7 +35,7 @@
 .np-hs-state[data-look="watch"] { background: var(--np-amb-soft); color: var(--np-amb-ink) !important; }
 .np-hs-state[data-look="alert"] { background: var(--np-hot); color: #fff !important; }
 .np-hs .np-dial { max-width: 288px; }
-.np-hs .np-dial circle[data-look="end"] { fill: var(--np-sheet, #fff); stroke: var(--np-ink); }
+.np-hs .np-dial circle[data-look="end"] { fill: var(--np-sheet); stroke: var(--np-ink); }
 .np-hs .np-dial-ends { bottom: 0; display: flex; justify-content: space-between; width: 100%; font-size: var(--np-type-13); }
 .np-hs-damp { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--np-space-8); padding: var(--np-space-4) 0; text-align: center; }
 .np-hs-unread { display: grid; gap: var(--np-space-8); justify-items: start; }
@@ -72,7 +72,7 @@
 .np-hs-season { position: relative; height: 104px; }
 .np-hs-season::before, .np-hs-season > i { content: ""; position: absolute; top: 40px; left: 0; right: 0; height: 8px; border-radius: var(--np-corner-round); background: var(--np-line); }
 .np-hs-season > i { background: var(--np-g2); }
-.np-hs-season > button { position: absolute; top: 20px; height: var(--np-key); padding: 0 var(--np-space-12); transform: translateX(-50%); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); box-shadow: 0 0 0 3px var(--np-sheet, #fff); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; cursor: pointer; }
+.np-hs-season > button { position: absolute; top: 20px; height: var(--np-key); padding: 0 var(--np-space-12); transform: translateX(-50%); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); box-shadow: 0 0 0 3px var(--np-sheet); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; cursor: pointer; }
 .np-hs-season > button[data-did="true"] { background: var(--np-g1); color: var(--np-g4); }
 .np-hs-season > s { position: absolute; top: 16px; width: 2px; height: 56px; background: var(--np-hot); text-decoration: none; }
 .np-hs-season > s small { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); color: var(--np-hot-ink); }
@@ -102,8 +102,8 @@
 .np-hs-zone > p small { flex: 1; min-width: 0; }
 .np-hs-zone strong { font-weight: 600; }
 .np-hs-zone strong[data-look="go"] { color: var(--np-g4); }
-.np-hs-band { position: relative; display: block; height: 8px; margin: var(--np-space-12) 0 var(--np-space-8); border-radius: var(--np-corner-round); background: linear-gradient(90deg, color-mix(in srgb, var(--np-hot) 40%, var(--np-sheet, #fff)) calc(var(--low) - 2px), var(--np-sheet, #fff) 0 calc(var(--low) + 2px), var(--np-g2) 0 calc(var(--high) - 2px), var(--np-sheet, #fff) 0 calc(var(--high) + 2px), var(--np-blu) 0); }
-.np-hs-band > i { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border: 2px solid var(--np-sheet, #fff); border-radius: var(--np-corner-round); background: var(--np-ink); }
+.np-hs-band { position: relative; display: block; height: 8px; margin: var(--np-space-12) 0 var(--np-space-8); border-radius: var(--np-corner-round); background: linear-gradient(90deg, color-mix(in srgb, var(--np-hot) 40%, var(--np-sheet)) calc(var(--low) - 2px), var(--np-sheet) 0 calc(var(--low) + 2px), var(--np-g2) 0 calc(var(--high) - 2px), var(--np-sheet) 0 calc(var(--high) + 2px), var(--np-blu) 0); }
+.np-hs-band > i { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border: 2px solid var(--np-sheet); border-radius: var(--np-corner-round); background: var(--np-ink); }
 .np-hs-finds > p { padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
 .np-hs-finds :is(b, small) { display: block; }
 
@@ -133,11 +133,11 @@
 
 /* what needs the grower, and what is changed and not sent */
 .np-hs-needs { display: grid; gap: var(--np-space-8); }
-.np-hs-needs > div { display: flex; align-items: center; gap: var(--np-space-8); padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); color: var(--np-ink) !important; }
+.np-hs-needs > div { display: flex; align-items: center; gap: var(--np-space-8); padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink) !important; }
 .np-hs-needs > div[data-look="hot"] { box-shadow: inset 0 0 0 2px var(--np-hot); }
 .np-hs-needs p { flex: 1; min-width: 0; }
 .np-hs-needs :is(b, small) { display: block; }
-.np-hs-send { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); box-shadow: inset 0 0 0 2px var(--np-hot), 0 8px 24px rgb(19 36 28 / 0.16); }
+.np-hs-send { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); box-shadow: inset 0 0 0 2px var(--np-hot), 0 8px 24px rgb(19 36 28 / 0.16); }
 
 /* its lines and keys are drawn by js/climateset.js, which What comes on when uses too */
 .np-hs-send :is(.cl-cap, .cl-words, .cl-clash) { flex: 1 1 280px; font: 400 var(--np-type-15)/20px var(--np-face); }
@@ -149,20 +149,22 @@
 .np-hs[data-phone] .np-hs-send .cl-set-go { width: 100%; }
 .np-hs[data-phone] .np-hs-send .btn.main { flex: 1; height: var(--np-key-big); }
 
-/* What comes on when, until it is a page of its own */
+/* the head of the pages behind it, What comes on when and Controls, and the place of the controls */
 .np-hs-top { display: flex; align-items: center; gap: var(--np-space-12); }
-.np-hs-top h2 { font: 600 var(--np-type-20)/24px var(--np-face); }
-.np-hs-board { height: calc(100% - 60px); padding: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
+.np-hs-top h2 { margin-right: auto; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-hs-board .cl-shut:not(.shut, .done) small { color: rgb(255 255 255 / 0.76); }
+.np-hs-board { height: calc(100% - 60px); padding: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 
 /* ── a phone ── */
 .np-hs[data-phone]:not([hidden]) { display: flex; flex-direction: column; }
 .np-hs[data-phone] > * { flex: none; }
+.np-hs[data-phone] > .np-hs-board { height: calc(100% - 76px); }
 .np-hs[data-phone] > .np-hs-stack { flex: 1 0 auto; align-content: start; }
 .np-hs[data-phone] .np-hs-past .np-seg button { flex: 1 1 auto; padding: 0 var(--np-space-8); }
 .np-hs[data-phone] { padding: 0 var(--np-space-8) var(--np-space-8); }
 .np-hs[data-phone] > .np-top { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--np-space-8)); padding: var(--np-space-4) var(--np-space-8); background: var(--np-sage); }
 .np-hs-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-4); }
-.np-hs-go { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-hs-go { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-hs-go > span { flex: 1; min-width: 0; }
 .np-hs-go :is(b, small) { display: block; }
 .np-hs-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }

@@ -96,6 +96,7 @@ field. Where many things are compared at once, rows, bars and cells stay: the Ti
   give way by themselves, the ones that matter last.
 - **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
+- **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
 **On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
 What is pressed is at least 48 by 48.
@@ -136,9 +137,12 @@ and answers. What will happen is said at the foot, where the season stood, besid
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
 It falls in line with a neighbor's edge, touches it, or stops at the gap chosen for the whole farm: a line or a filled gap shows which, and Ctrl leaves it free. All the page shows is ground, and past its edge the ground moves on.
 
-**What lies behind the Map** (`js/mapland.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
-The light comes from the top. On the light greens words are ink, on Deep green they are white and the green key turns pale. Where words stand on the land the height lines step back and the ground is held light or
-dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot, a garden) is white and does not change with the ground.
+**What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
+Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
+The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
+dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot) is white and does not change with the ground.
+**A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
+little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
 
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
@@ -191,7 +195,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
-- **Colour**: the page is sage (`--look-ground`), never cream; what is drawn on it is white. Soil is `#e4ddd1`, darker
+- **Colour**: the page is a soft sage (`--look-ground`), never cream; what is drawn on it is a warm off-white (`--raised`, `--np-sheet`), and a key or the bar a little lighter (`--np-white`). Pure white over a whole page glares: it is for paper and for the Map's own sheets. Soil is `#e4ddd1`, darker
   at a bed's two shoulders, `#cdc3b2`, and a drip line is one plain black line, `#0d1410`: in the picture of a bed only, never a panel, a control or a
   chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
   button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
@@ -199,7 +203,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
   short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
-- **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
+- **Depth**: what the planner draws on the ground is an off-white plate with a soft fall and a hairline ring, never a border. The
   ground of Edit layout runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the farm's photo runs under them, never over them, and the page never
   scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
@@ -294,6 +298,23 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **The last days** is one card with a tab for each chart, and from 2400 wide every chart stands open beside the others.
 - **Nothing is sent by a step.** What is changed waits in the bar at the foot of the page, which names every change before its key is pressed (`js/climateset.js`).
 - **On a phone** the page is Air, Water and Crops on three keys at the thumb; vents and heat, and the charts, open as pages of their own with a way back.
+
+**What comes on when** (`js/housestarts.js`, `css/page-starts.css`) opens from a house's own page, and Controls opens from it. Back goes one step at a time.
+
+- **The temperature is the scale.** Each thing stands at the temperature it starts at, warmest at the top, on one line with its own place in the picture: day numbers at the left, night
+  numbers at the right.
+- **Three zones say what runs:** blue where vents open, pale where nothing runs, orange where the heater is on, each named once. A thin line in the blue is where the vents open further.
+  The night is a darker sky over the same three.
+- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, orange while the heater was, white while nothing was. It is read from the controller, never worked
+  out from the numbers.
+- **A number is a key.** Pressed, it stands between its minus and its plus, with the old number struck through; the arrow keys move it too. Every number that moves with it shows its own old
+  one. What moves is the rule's (`moveStart` in `js/housecontrols.js`), never this page's.
+- **Only what can be changed looks like a key.** A heater on a thermostat of its own, the hours before dawn, and a house that takes no changes show plain numbers.
+- **The place of the sentence is kept,** so the rows and the chart stay still when it comes. Why a number goes no further, and a clash with an alarm, stand at that number's own line.
+- **The air is only what was read.** Today's hill stops at now. The hours ahead show yesterday's temperatures, pale and low, under yesterday's name. They are no forecast: the estimate for a
+  house is no better than "the same as yesterday". A day's high is given only when the whole of that day was read.
+- **The first line says what runs now,** and with a number in hand what the change does this minute, where that is sure.
+- **On a phone** the picture stands over a list of the numbers, for one part of the day at a time.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
 closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
