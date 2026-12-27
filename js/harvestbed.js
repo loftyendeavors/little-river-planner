@@ -15,6 +15,7 @@
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, { $, h, clear, num, day: said } = root.LRFUI;
   const FOOT = 64, PAD = 20;   // under the beds, for their names and days; round them
+  const HALF = { true: 33, false: 28 };   // half the handle along its row, lying and upright (--np-half in css/page-harvest.css): it never hangs over an end
   const untilOf = x => (x.last ? 'Last day' : `Until ${said(x.until).replace(' ', '\u00a0')}`);
   const nameOf = x => App.state.engine.variety(x.p.varietyId)?.name || '';
   const numberOf = bed => String(bed.bed || '').replace(/\s*\(\d{4}\)$/, '');
@@ -79,7 +80,7 @@
     const shown = p || { ...stands, to: stands.done.map(() => 0) }, el = h('div.np-hv-rows', { dataset: { lie: String(!!lie) }, style: { '--np-rows': shown.rows } });
     const pills = shown.done.map((_, i) => h(p ? 'button.np-hv-row' : 'span.np-hv-row', p ? { type: 'button', role: 'checkbox', dataset: { row: String(i + 1) }, disabled: shown.done[i] >= shown.feet } : {}, h('i'), h('b', P.icon('check'))));
     let grips = [];
-    const at = (e, box) => (lie ? (e.clientX - box.left) / box.width : (e.clientY - box.top) / box.height) * shown.feet;
+    const half = HALF[!!lie], at = (e, box) => (lie ? (e.clientX - box.left - half) / (box.width - 2 * half) : (e.clientY - box.top - half) / (box.height - 2 * half)) * shown.feet;
     const near = (feet, least) => Math.max(least, Math.min(p.feet, feet >= p.feet - p.step / 2 ? p.feet : Math.round(feet / p.step) * p.step));
     function put(list, feet) {
       const most = Math.max(...list.map(i => p.done[i])), to = near(feet, Math.min(p.feet, Math.floor(most / p.step + 1) * p.step));
@@ -113,7 +114,7 @@
     function grip({ a, z, to }) {
       const list = Array.from({ length: z - a + 1 }, (_, i) => a + i), many = z - a + 1, whole = to >= p.feet;
       const g = h('div.np-hv-grip', { role: 'slider', tabindex: '0', 'aria-label': many > 1 ? `Rows ${a + 1} to ${z + 1}, picked how far` : `Row ${a + 1}, picked how far`, 'aria-valuemin': '0', 'aria-valuemax': String(p.feet), 'aria-valuenow': String(to), 'aria-valuetext': `${num(to, 1)} of ${num(p.feet, 1)} feet`,
-        'aria-orientation': lie ? 'horizontal' : 'vertical', dataset: { hook: 'pick-grip', wide: String(Math.min(3, many)), rows: `${a}-${z}` }, style: { [lie ? 'gridRow' : 'gridColumn']: `${a + 1} / ${z + 2}`, '--np-at': `${to / p.feet * 100}%` } },
+        'aria-orientation': lie ? 'horizontal' : 'vertical', dataset: { hook: 'pick-grip', wide: String(Math.min(3, many)), rows: `${a}-${z}` }, style: { [lie ? 'gridRow' : 'gridColumn']: `${a + 1} / ${z + 2}`, '--np-at': to / p.feet } },
       h('span', h('b', num(to, 1)), h('small', many > 1 || lie ? (whole ? 'ft, all' : `of ${num(p.feet, 1)} ft`) : 'ft')), h('u', { 'aria-hidden': 'true' }));
       g.addEventListener('pointerdown', e => {
         e.preventDefault();

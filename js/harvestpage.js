@@ -157,7 +157,7 @@
     const begun = x.have > 0 && x.need > 0, mark = begun ? h('span.np-hv-bar', h('i', { dataset: { short: String(!!x.short) }, style: { '--np-share': `${x.have / x.total * 100}%` } }), h('small', x.short ? { dataset: { hot: '' } } : null, shortOf(x) || `${amount(x, x.need)} to go`)) : null;
     return h('button.np-hv-line', { type: 'button', 'aria-pressed': String(x === m.at), dataset: { line: x.key, done: String(x.done), hook: 'pick-line' }, onclick: () => choose(x.key) }, photoOf(x),
       h('span', h('b', x.name), h('small', where(x))),
-      h('span.np-hv-much', h('span', h('b', num(begun || x.done ? x.have : x.total, 3)), ` ${begun ? `of ${num(x.total, 3)} ` : ''}${unitOf(x, x.total)}`), h('small', x.ask ? [x.whole ? `${num(x.whole, 3)} in all: ` : '', kitchens(x)] : m.asked ? 'No order' : `Until ${said(new Date(Math.max(...x.plantings.map(p => +p.until))))}`)),
+      h('span.np-hv-much', h('span', h('b', num(begun || x.done ? x.have : x.total, 3)), ` ${begun ? `of ${num(x.total, 3)} ` : ''}${unitOf(x, x.total)}`), h('small', x.ask ? [x.whole ? `${num(x.whole, 3)} in all: ` : '', kitchens(x)] : m.asked ? (x.personal ? 'Personal use' : 'No order') : `Until ${said(new Date(Math.max(...x.plantings.map(p => +p.until))))}`)),
       mark || h('span'), h('i.np-hv-ring', x.done ? P.icon('check') : null, x.done ? h('span.np-hv-said', 'Picked') : null));
   }
   const stopsList = () => m.stops.map(s => h('div.np-hv-stop', { dataset: { state: stateOf(s) } }, pin(s.n, stateOf(s)), h('div', s.lines.map(line))));
@@ -185,13 +185,14 @@
       } });
     fit(input);
     const small = phone(), word = unitOf(x, x.need), long = small && word.length > 3;   // on a phone a long unit is said once, on the key
-    const unitNow = () => (x.done ? unitOf(x, n) : part && x.ask ? `of ${num(x.need, 3)}${long ? '' : ` ${word}`}` : whole && x.ask ? `${long ? '' : `${word} `}to go` : ui.typed || x.ask ? unitOf(x, Number(ui.typed) || n) : `${unitOf(x, n)} forecast`), unit = h('small', unitNow());
+    const unitNow = () => (x.done ? unitOf(x, n) : part && x.ask ? `of ${num(x.need, 3)}${long ? '' : ` ${word}`}` : whole && x.ask ? `${long ? '' : `${word} `}to go` : ui.typed || x.ask || small ? unitOf(x, Number(ui.typed) || n) : `${unitOf(x, n)} forecast`), unit = h('small', unitNow());
     const title = x.done ? (shortOf(x) ? `${x.name}, ${shortOf(x)}` : x.name) : part ? `${told.words}${rest ? `, ${amount(x, rest)} to go` : ''}` : x.name;
     const under = x.garden === null ? 'It stands in no bed on this day' : part ? `${x.name}, ${lower(one || 'Bed')} ${Bed.numberOf(part.x.bed)}` : x.done ? (x.now.length ? 'Picked today' : 'Picked this week') : whole ? `${num(x.have, 3)} of ${amount(x, x.total)} picked`
       : [`${kind} ${H.numbers(beds)}`.trim(), many ? `start at ${Bed.numberOf(start.bed)}` : ''].filter(Boolean).join(', ');
     const why = m.can && !x.done && x.plantings.length ? refusal(x) : m.can ? '' : `A picking is recorded on the day it is made. This sheet is for ${root.LRFUI.day(E.s2d(m.day))}.`;
     return h('div.np-hv-band', h('span.np-hv-photo', root.LRFThumbs.el({ cropId: x.cropId, label: x.name, size: small ? 56 : 72 })), h('label.np-hv-amount', { dataset: { shut: String(input.disabled) } }, input, unit),
-      h('p', small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : ''), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : Bed.untilOf(start))]
+      h('p', small && !x.ask && !x.done && !whole ? [h('b', part ? plural(told.list.length, 'row') : `${kind} ${H.numbers(beds)}`.trim()), h('small', `Forecast ${num(n, 3)}`)]
+        : small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : ''), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : Bed.untilOf(start))]
         : small && whole && !part ? [h('b', `${num(x.have, 3)}${long ? '' : ` ${word}`} picked`), h('small', `of ${amount(x, x.total)}`)] : small && part ? [h('b', rest ? `${num(rest, 3)}${long ? '' : ` ${word}`} to go` : 'All of it'), h('small', told.words)] : [h('b', title), h('small', under)]),
       why ? h('p.np-hv-why', { role: 'status' }, why) : null, small ? null : keys());
   }

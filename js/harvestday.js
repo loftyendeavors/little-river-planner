@@ -52,9 +52,9 @@
         return [{ p: x.p, r: x.r, once, bed: eng.bedOf(x.p.bedId), garden: gardenOf(x.p), until, last: E.dayDiff(until, on) <= 0, ripe: left, picks: mine }];
       });
     }
-    function line(row, garden, all, ask) {
+    function line(row, garden, all, ask, mark = '') {
       const mine = all.flatMap(x => x.picks), now = mine.filter(h => h.date === today), before = entries.filter(h => mine.includes(h) && h.date <= day && inWeek(h)), latest = before[before.length - 1];
-      return { key: `${row.key}@${garden}`, product: row.key, cropId: row.cropId, thing: row.thing || '', unit: row.unit, group: row.group, name: row.name, garden, plantings: all, ripe: sum(all, x => x.ripe),
+      return { key: `${row.key}@${garden}${mark}`, product: row.key, cropId: row.cropId, thing: row.thing || '', unit: row.unit, group: row.group, name: row.name, garden, plantings: all, ripe: sum(all, x => x.ripe), personal: all.every(x => F.useOf(eng, x.p).personal),
         photo: all.length && all.every(x => x.p.varietyId === all[0].p.varietyId) ? all[0].p.varietyId || '' : '', ask, now, week: picked(mine, inWeek), latest };
     }
     const byGarden = all => [...new Set(all.map(x => x.garden))].sort((g, h) => place.get(g) - place.get(h)).map(g => [g, all.filter(x => x.garden === g)]);

@@ -94,7 +94,7 @@
 .np-hv-row > b .np-icon { width: 16px; height: 16px; stroke-width: 3; visibility: hidden; }
 .np-hv-row[data-on] > b { border: 0; background: #fff; color: var(--np-g4); }
 .np-hv-row[data-on] > b .np-icon { visibility: visible; }
-.np-hv-grip { --np-half: 28px; position: absolute; inset: auto -4px; top: clamp(0px, calc(var(--np-at) - var(--np-half)), calc(100% - 2 * var(--np-half))); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-4); height: 56px; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 2.5px 12px rgba(20, 40, 28, 0.42); color: var(--np-ink); cursor: grab; touch-action: none; user-select: none; }
+.np-hv-grip { --np-half: 28px; position: absolute; inset: auto -4px; top: calc(var(--np-at) * (100% - 2 * var(--np-half))); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-4); height: 56px; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 2.5px 12px rgba(20, 40, 28, 0.42); color: var(--np-ink); cursor: grab; touch-action: none; user-select: none; }
 .np-hv-grip:active { cursor: grabbing; }
 .np-hv-grip > span { display: flex; align-items: baseline; gap: var(--np-space-4); white-space: nowrap; }
 .np-hv-grip b { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; }
@@ -112,7 +112,7 @@
 .np-hv-rows[data-lie="true"] { grid-template: repeat(var(--np-rows), 48px) / minmax(0, 1fr); width: 100%; }
 .np-hv-rows[data-lie="true"] > .np-hv-row > i { inset: 0 auto 0 0; width: var(--np-picked, 0%); height: auto; }
 .np-hv-rows[data-lie="true"] > .np-hv-row > b { top: 12px; left: 12px; margin: 0; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip { --np-half: 33px; inset: -4px auto; top: -4px; left: clamp(0px, calc(var(--np-at) - var(--np-half)), calc(100% - 2 * var(--np-half))); width: 66px; height: auto; }
+.np-hv-rows[data-lie="true"] > .np-hv-grip { --np-half: 33px; inset: -4px auto; top: -4px; left: calc(var(--np-at) * (100% - 2 * var(--np-half))); width: 66px; height: auto; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip > span { flex-direction: column; align-items: center; gap: 0; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip small { font-size: var(--np-type-13); line-height: 16px; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip > u { width: 3px; height: 14px; border-block: 0; border-inline: 2px solid #8fa398; }
@@ -187,6 +187,7 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 .phone .np-hv-amount > small { font: 400 var(--np-type-16)/20px var(--np-face); }
 .phone .np-hv-band > p:not(.np-hv-why) { min-width: 0; margin: 0 0 0 var(--np-space-12); text-align: right; }
 .phone .np-hv-band > p small { font: 400 var(--np-type-15)/20px var(--np-face); }
+.phone .np-hv-band > p:not(.np-hv-why) > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* one line each: the beds under it must not move while a row is pulled */
 .phone .np-hv-keys { grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
 .phone .np-hv-keys > .np-key { min-width: 0; padding: 0 var(--np-space-8); }
 .phone .np-hv-beds { scrollbar-width: none; border-radius: var(--np-corner-18); }
@@ -201,3 +202,4 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 .np-hv-paper tr { break-inside: avoid; }
 .np-hv-paper small { display: block; font-size: 9pt; }
 .np-hv-paper th:last-child { min-width: 28mm; }
+@media (max-width: 359px) { .phone .np-hv-strip .np-hv-pic { display: none; } }   /* the variety's name is worth more than its photo */

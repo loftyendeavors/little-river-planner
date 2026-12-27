@@ -1,0 +1,134 @@
+"""The harvest sheet (js/harvestpage.js) in a real browser on the made-up farm, which has no restaurants, on a pretended July 27, at WIDTH wide:
+the crops to pick stand in the order the gardens are walked; part of a bed is picked by its rows, with a row left out and the handle pulled, on a
+computer and a phone; the rest is left, taken back and undone; the walking order is set; another day's harvest and its culls are recorded in the
+one window; a sheet for a later day records nothing; the sheet prints.
+usage: python3 -I harvest_check.py <app-dir> <shots-dir>     env: WIDTH=1440
+"""
+import functools, http.server, json, os, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+target, shots, WIDTH = Path(sys.argv[1]), Path(sys.argv[2]), int(os.environ.get("WIDTH", "1440"))
+shots.mkdir(parents=True, exist_ok=True)
+PHONE, DAY = WIDTH < 700, "2027-07-27"
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+passed, failed, errors = 0, [], []
+def check(name, ok, detail=None):
+    global passed
+    if ok: passed += 1
+    else: failed.append(f"{name}: {json.dumps(detail, default=str)[:600]}")
+
+def run(page):
+    js = page.evaluate
+    hook = lambda name: page.locator(f'[data-hook="{name}"]')
+    shot = lambda name: page.screenshot(path=str(shots / f"{name}-{WIDTH}.png"))
+    entries = lambda: js("LRFApp.harvestEntries().map(h => ({ ...h }))")
+    line = lambda: js("(() => { const x = LRFHarvestPage.line(); return { key: x.key, name: x.name, unit: x.unit, have: x.have, need: x.need, done: x.done, left: x.left, beds: x.plantings.length, latest: x.latest && x.latest.id }; })()")
+    keys = lambda: page.locator('#pickWrap [data-line]').evaluate_all("all => all.map(x => x.dataset.line)")
+    pick_line = lambda key: page.locator(f'#pickWrap [data-line="{key}"]').click()
+    off_side = lambda: js("(() => { const v = document.getElementById('pickView'); return v.scrollWidth - v.clientWidth; })()") > 1
+    def fresh():
+        """The page as it opens: on a phone from the bar below, else from Harvest above."""
+        js("LRFSowView.openPage('sow')")
+        if PHONE: page.locator('[data-place="harvest"]').click()
+        else: page.locator('[data-word-btn="harvest"]').click()
+        page.wait_for_selector("#pickWrap [data-line]")
+
+    fresh()
+    check("Harvest opens the sheet while there is something to pick", js("LRFApp.state.view") == "pick")
+    first = keys()
+    order = js("LRFPlanShape.harvestOrder(LRFApp.state.plan)")
+    walked = [order.index(k.split("@")[1].rstrip("+")) for k in first]
+    check("the crops stand in the order the gardens are walked", len(first) > 5 and walked == sorted(walked), first)
+    check("nothing is said of kitchens on a farm that has none", "order" not in page.locator("#pickWrap").inner_text().replace("The order I walk", "") and page.locator(".np-segment").count() == 0, page.locator("#pickWrap").inner_text()[:300])
+    check("the list keeps inside the page", not off_side()); shot("list")
+
+    # part of a bed: the heads of lettuce, in beds that have rows
+    key = next(k for k in first if k.startswith("lettuce_head|head@g-north-field"))
+    pick_line(key); was = line()
+    check("a forecast is not recorded as it stands: it is gray until an amount is written", hook("pick-amount").input_value() == "" and hook("pick-amount").get_attribute("placeholder") != "")
+    hook("pick-part").click(); rows, grip = page.locator("#pickWrap [data-row]"), hook("pick-grip")
+    n = rows.count(); feet = float(grip.first.get_attribute("aria-valuemax"))
+    check("a bed opens to its rows, all of them marked, under one handle", n > 1 and grip.count() == 1 and page.locator('#pickWrap [data-row][aria-checked="true"]').count() == n, [n, grip.count()])
+    rows.nth(n - 1).click()
+    check("a row pressed is left out", page.locator('#pickWrap [data-row][aria-checked="true"]').count() == n - 1 and grip.count() == 1)
+    box, track = grip.bounding_box(), rows.first.bounding_box(); x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y); page.mouse.down()
+    if PHONE: x = track["x"] + track["width"] * 0.4
+    else: y = track["y"] + track["height"] * 0.4
+    page.mouse.move(x, y, steps=6); page.mouse.up(); at = float(grip.first.get_attribute("aria-valuenow")); box = grip.bounding_box()
+    check("the handle pulled says how far the rows are picked, and stays under the finger", abs(at - feet * 0.4) <= feet * 0.06 and abs(box["x"] + box["width"] / 2 - x) < 8 and abs(box["y"] + box["height"] / 2 - y) < 8, [at, feet, box, x, y])
+    grip.first.press("End"); grip.first.press("ArrowLeft"); to = float(grip.first.get_attribute("aria-valuenow"))
+    check("the arrow keys move the handle, a step at a time", feet - 1.01 <= to < feet, [to, feet])
+    shot("rows"); hook("pick-amount").fill("17"); hook("pick-save").click()
+    new = entries()[-1]
+    check("the harvest keeps the amount, and which rows were picked and how far", new["marketable"] == 17 and new["date"] == DAY and [(r["row"], r["from"], r["to"]) for r in new["part"]] == [(i + 1, 0, to) for i in range(n - 1)], new)
+    if PHONE: pick_line(key) if hook("pick-line").count() else None
+    now = line()
+    check("the crop is begun, with the rest still to pick", now["key"] == key and now["have"] == 17 and now["need"] > 0 and not now["done"], now)
+    hook("pick-part").click() if hook("pick-part").count() else page.locator('#pickWrap [data-bed]').first.click()
+    if page.locator("#pickWrap [data-row]").count():
+        starts = js("LRFApp.harvestRows(LRFHarvestPage.line().latest.plantingId)")
+        check("a bed opened again begins where the picking stopped", starts and page.locator("#pickWrap [data-row]").count() > 0, starts); shot("again")
+        hook("pick-all").click()
+
+    # the rest is left, and each step can be taken back
+    hook("pick-leave").click(); left = next(h for h in entries() if h["id"] == new["id"])
+    check("Leave ends the crop at what was picked, and the page goes on to the next", left.get("left") is True and (line()["key"] != key), [left, line()]); shot("left")
+    js("LRFApp.undo()")
+    check("Undo opens it again", not next(h for h in entries() if h["id"] == new["id"]).get("left"))
+    js("LRFApp.redo()")
+    if PHONE: hook("pick-tally").click()
+    pick_line(key); check("a crop that is done says so, and offers no second harvest", line()["done"] and hook("pick-save").count() == 0); shot("done")
+    count = len(entries()); hook("pick-back").click()
+    check("Take back removes the harvest, and the crop is to be picked again", len(entries()) == count - 1 and not js("k => LRFHarvestDay && LRFHarvestPage.line().key === k && LRFHarvestPage.line().done", key))
+
+    # an amount written over more than one bed
+    fresh(); pick_line(key); count = len(entries()); beds = line()["beds"]; hook("pick-amount").fill("40"); hook("pick-save").click(); added = entries()[count:]
+    check("an amount written once is shared over the beds it comes from", sum(h["marketable"] for h in added) == 40 and 1 <= len(added) <= beds, [added, beds])
+    js("LRFApp.undo()"); check("one Undo takes all of it back", len(entries()) == count)
+
+    # the order the gardens are walked in
+    fresh()
+    if PHONE: hook("pick-more-menu").click(); hook("pick-walk").click()
+    else: page.get_by_role("button", name="The order I walk").click()
+    window = page.locator('dialog[open]'); names = window.locator("[aria-pressed]"); last = names.nth(names.count() - 1); word = last.inner_text().strip(); last.click()
+    shot("walk"); window.get_by_role("button", name="Save this order").click()
+    now = js("LRFPlanShape.harvestOrder(LRFApp.state.plan)")
+    check("the garden pressed first is walked first, and the others follow as they stood", now[0] == order[-1] and now[1:] == order[:-1], [word, now, order])
+    js("LRFApp.undo()"); check("and Undo gives the old order back", js("LRFPlanShape.harvestOrder(LRFApp.state.plan)") == order)
+
+    # the one window for another day, with culls
+    if PHONE: hook("pick-more-menu").click(); hook("pick-form").click()
+    else: js("LRFHarvestForm.open()")
+    form = page.locator('dialog[open]'); form.get_by_label("Harvest date").fill("2027-07-26"); form.get_by_label("Harvest date").dispatch_event("change")
+    form.get_by_label("Find planting").fill("tomato"); form.get_by_label("Marketable quantity").fill("6"); form.get_by_label("Cull quantity").fill("2"); shot("form"); hook("pick-save").last.click()
+    new = entries()[-1]
+    check("another day's harvest is recorded with its culls", [new["date"], new["marketable"], new["culls"]] == ["2027-07-26", 6, 2], new)
+
+    # a later day: what will be ready, and nothing to record yet
+    js("LRFHarvestPage.setDay('2027-08-17')")
+    if PHONE: page.locator("#pickWrap [data-line]").first.click()
+    check("a sheet for a later week lists its crops, and says when a picking is recorded", len(keys()) + PHONE > 0 and hook("pick-save").count() == 0 and "recorded on the day it is made" in page.locator("#pickWrap").inner_text(), page.locator("#pickWrap").inner_text()[:300])
+    js("LRFHarvestPage.setDay('')")
+
+    # on paper
+    js("() => { window.print = () => { const sheet = document.getElementById('printSheet'); window.printed = { rows: sheet.querySelectorAll('tbody tr').length, text: sheet.textContent }; }; }"); fresh()
+    if PHONE: hook("pick-more-menu").click()
+    hook("pick-print").click(); paper = js("window.printed")
+    check("the printed sheet has every crop, its beds and the amount to pick", paper["rows"] == len(first) and "To pick" in paper["text"] and "Lettuce" in paper["text"], paper)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
+    page = b.new_context(viewport={"width": WIDTH, "height": 844 if PHONE else 900}, has_touch=PHONE).new_page()
+    page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e)))
+    page.clock.install(time=f"{DAY}T14:00:00Z"); page.context.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())
+    page.goto(f"http://127.0.0.1:{server.server_address[1]}/index.html"); page.wait_for_function("window.LRFApp && LRFApp.state.engine")
+    try: run(page)
+    except Exception as e: failed.append(f"the check ran to its end: {str(e)[:900]}"); page.screenshot(path=str(shots / f"stopped-{WIDTH}.png"))
+    check("the page made no error", not errors, errors)
+    b.close()
+print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed, "details": [], "errors": errors}))
+sys.stdout.flush(); os._exit(1 if failed else 0)
