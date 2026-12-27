@@ -35,11 +35,13 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const drawn = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';"
        "const colour = v => { const p = document.createElement('i'); p.style.background = v; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };"
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
-       # what the page says in the list that is open: its kinds in order, and each row with how many lines its two texts take
-       "const list = () => { const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), lines = el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));"
-       " return { kinds: [...l.querySelectorAll('.loose-kind')].map(k => k.dataset.kind), order: [...l.children].map(c => c.classList.contains('loose-kind') ? '#' + c.dataset.kind : c.dataset.loose),"
-       " rows: [...l.querySelectorAll('.loose-row')].map(b => ({ key: b.dataset.loose, name: b.querySelector('.row-name').textContent, detail: b.querySelector('.row-detail').textContent, word: b.querySelector('.row-word').textContent.replace('›', '').trim(), lines: [lines(b.querySelector('.row-name')), lines(b.querySelector('.row-detail'))] })),"
-       " inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= $('settleBadge').getBoundingClientRect().bottom && r.bottom <= innerHeight + 1, under: Math.abs(r.right - $('settleBadge').getBoundingClientRect().right) <= 16 || r.left <= 13 }; };")
+       # what the page says in the list that is open: its lines in order, each under its kind; the things named with a key of their own; and each line's count
+       "const list = () => { const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), bar = $('settleBadge').getBoundingClientRect(), keyOf = el => el.dataset.loose || (el.querySelector('[data-loose]') || { dataset: {} }).dataset.loose || '';"
+       " const kids = [...l.querySelector('.np-ends').children], cut = kids.findIndex(k => k.tagName === 'H3'), at = i => (cut < 0 || i < cut ? 'needs' : 'minute');"
+       " return { order: kids.map((k, i) => k.tagName === 'H3' ? '#minute' : keyOf(k)), needs: kids.filter((k, i) => at(i) === 'needs').map(keyOf), wait: kids.filter((k, i) => at(i) === 'minute' && k.tagName !== 'H3').map(keyOf),"
+       " named: kids.filter(k => k.classList.contains('np-end')).map(k => ({ key: keyOf(k), name: k.querySelector('b').textContent, keys: [...k.querySelectorAll('button')].map(x => [x.textContent, x.dataset.look, Math.round(x.getBoundingClientRect().height)]) })),"
+       " rows: [...l.querySelectorAll('.np-end-line')].map(b => ({ key: b.dataset.loose, name: b.querySelector('b').textContent, n: +b.querySelector('span:last-of-type').textContent.replace(/,/g, '') })),"
+       " inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= bar.bottom && r.bottom <= innerHeight + 1, right: innerWidth - r.right <= 24 }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
@@ -115,11 +117,14 @@ with sync_playwright() as pw:
     # ══ the list ══
     lst = open_list() or {}
     rows = {r["key"]: r for r in lst.get("rows", [])}
-    want = js("return LRFPanels.looseEnds().map(r => ({ key: r.key, kind: r.kind, word: r.word }))")
-    check("a click opens one list under the button, inside the window, and the button says it is open", bool(lst) and lst["inside"] and lst["under"] and js("return $('settleBadge').getAttribute('aria-expanded')") == "true", lst)
-    check("it is in two kinds, what needs the grower first, and every loose end of the plan is a row under its own kind",
-          lst.get("kinds") == ["needs", "minute"] and lst.get("order") == ["#needs"] + [w["key"] for w in want if w["kind"] == "needs"] + ["#minute"] + [w["key"] for w in want if w["kind"] == "minute"], [lst.get("order"), want])
-    check("each row is a name over one line saying where it is mended, with its count at the right; no name or line is wrapped", len(rows) == len(want) and all(r["lines"] == [1, 1] and r["detail"].startswith("On ") and rows[w["key"]]["word"] == w["word"] for r, w in zip(lst.get("rows", []), want)), lst.get("rows"))
+    want = js("return LRFPanels.looseEnds().map(r => ({ key: r.key, kind: r.kind, n: r.n, ask: !!r.ask }))")
+    check("a click opens one card at the top right under the bar, inside the window, and the button says it is open", bool(lst) and lst["inside"] and lst["right"] and js("return $('settleBadge').getAttribute('aria-expanded')") == "true", lst)
+    check("it is in two kinds, what needs the grower first, and no loose end of the plan is left out: a kind has its things by name or one line",
+          set(lst.get("needs", [])) == {w["key"] for w in want if w["kind"] == "needs"} and set(lst.get("wait", [])) == {w["key"] for w in want if w["kind"] == "minute" and not w["ask"]} | set([w["key"] for w in want if w["ask"]][:1]), [lst.get("order"), want])
+    needs = [r for r in lst.get("named", []) if r["key"] in lst.get("needs", [])]
+    check("at most three things that need the grower are named, each with one key 48 high; the first alone is green",
+          0 < len(needs) <= 3 and all(len(r["keys"]) == 1 and r["keys"][0][2] == 48 for r in needs) and [r["keys"][0][1] for r in needs].count("go") == 1 and needs[0]["keys"][0][1] == "go", needs)
+    check("each line says how many it stands for", bool(rows) and all(rows[w["key"]]["n"] == w["n"] for w in want if w["key"] in rows), [lst.get("rows"), want])
     shot("loose-list")
     page.keyboard.press("Escape"); wait(200)
     esc = js("return { open: !!$('looseList'), focus: document.activeElement === $('settleBadge'), said: $('settleBadge').getAttribute('aria-expanded') }")
@@ -136,7 +141,7 @@ with sync_playwright() as pw:
     n = js("const c = LRFCropCheck.count(); return c.figures")
     d = row("differ", 700) and js("return { view: S.view, show: LRFCropView.state.show, tidy: drawn($('cdTidy')), review: drawn($('cdDiffer')), list: !!$('looseList'), ...saved() };")
     check("plantings with figures of their own opens Crops at Check, where the two ways to let them follow stand, and changes nothing", bool(d) and d["view"] == "assume" and d["show"] == "check" and d["tidy"] and d["review"] and not d["list"] and d["key"] == key0 and d["undo"] == 0, d)
-    check("its row counts the figures kept on plantings", rows.get("differ", {}).get("word") == f"{n:,} figure{'' if n == 1 else 's'}", [rows.get("differ"), n])
+    check("its row counts the figures kept on plantings", rows.get("differ", {}).get("n") == n, [rows.get("differ"), n])
     press("#cdDiffer", 900)
     rv = js("return !!$('auditDlg') && $('auditDlg').open")
     page.keyboard.press("Escape"); wait(400)
@@ -149,13 +154,13 @@ with sync_playwright() as pw:
         if not want_n: continue
         js("A.setView('map')"); wait(300)
         g = row(key, 700) and js("return { view: S.view, show: LRFCropView.state.show, crops: document.querySelectorAll('#cdList [data-crop]').length, said: document.querySelectorAll('#cdSheet [data-issue]').length, ...saved() };")
-        check(f"the row “{key}” counts its crops and opens Crops at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("word") == f"{want_n} crop{'' if want_n == 1 else 's'}" and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
+        check(f"the row “{key}” counts its crops and opens Crops at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("n") == want_n and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
 
     js("A.setView('map')"); wait(300)
     s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters [data-filter]')].map(c => ({ id: c.dataset.filter, n: +c.querySelector('small').textContent.replace(/,/g, ''), on: c.getAttribute('aria-pressed') === 'true' }));
       return { view: S.view, chips, shown: document.querySelectorAll('#sdBody [data-line]').length, ...saved() };""")
     on = [c for c in (s1 or {}).get("chips", []) if c["on"]]
-    check("supplier days that do not say where they are counted from opens Seed at Check, listing as many varieties as its row says", bool(s1) and s1["view"] == "seeds" and len(on) == 1 and on[0]["id"] == "open" and rows.get("starts", {}).get("word") == f"{on[0]['n']} variet{'y' if on[0]['n'] == 1 else 'ies'}" and s1["shown"] == on[0]["n"] and s1["key"] == key0, [s1, rows.get("starts")])
+    check("supplier days that do not say where they are counted from opens Seed at Check, listing as many varieties as its row says", bool(s1) and s1["view"] == "seeds" and len(on) == 1 and on[0]["id"] == "open" and rows.get("starts", {}).get("n") == on[0]["n"] and s1["shown"] == on[0]["n"] and s1["key"] == key0, [s1, rows.get("starts")])
 
     # ══ Seed: what is on order is a choice of the list; no notice stands on the page; its head says what is short ══
     # A plan loaded from a backup file has no seed stock with it. Then one order is filed first, for a variety the plan sows
@@ -183,8 +188,8 @@ with sync_playwright() as pw:
     # ══ seed no row can count: it needs the grower, so it is counted; the plan has none, so one is filed where no row can see it ══
     before = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), keys: LRFPanels.looseEnds().map(r => r.key), text: $('settleBadge').textContent }")
     made = js("return !!A.editStock('A lot for a variety that is gone', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-that-is-gone', unit: 'seeds', quantity: 500, status: 'usable' }, ctx), 'A variety that is gone')"); wait(700); settled()
-    after = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), rows: LRFPanels.looseEnds().filter(r => r.key === 'lots').map(r => [r.kind, r.word, r.n]), text: $('settleBadge').textContent, undo: S.undo.length }")
-    check("a lot filed where no row can see it is one more thing that needs the grower: the count goes up by one", made and "lots" not in before["keys"] and after["rows"] == [["needs", "1 lot", 1]] and after["needs"] == before["needs"] + 1 and after["text"] == f"Loose ends{after['needs']:,}", [before, after])
+    after = js("return { needs: LRFPanels.needsYou(LRFPanels.looseEnds()), rows: LRFPanels.looseEnds().filter(r => r.key === 'lots').map(r => [r.kind, r.n]), text: $('settleBadge').textContent, undo: S.undo.length }")
+    check("a lot filed where no row can see it is one more thing that needs the grower: the count goes up by one", made and "lots" not in before["keys"] and after["rows"] == [["needs", 1]] and after["needs"] == before["needs"] + 1 and after["text"] == f"Loose ends{after['needs']:,}", [before, after])
     js("A.setView('seeds'); LRFSeeds.select(null);"); wait(700)
     quiet = js("return { open: !$('sdPanel').hidden, figs: !!$('sdFigs'), stray: !!document.querySelector('[data-hook=seeds-unlisted]') }")
     check("even then nothing opens by itself while nothing is picked: it is in the list, until it is opened from there", not quiet["open"] and not quiet["stray"] and quiet["figs"], quiet)
@@ -193,7 +198,7 @@ with sync_playwright() as pw:
     check("its row is under what needs the grower, and opens Seed with the lot shown as the thing picked, with a way to close it", bool(lots) and lots["view"] == "seeds" and lots["box"] and lots["rows"] == 1 and lots["close"], lots)
     shot("loose-seeds-lots")
     open_list(); order = (js("return list()") or {}).get("order", []); page.keyboard.press("Escape"); wait(200)
-    check("in the list it stands after the ground and before everything that can wait", "lots" in order and "#minute" in order and order.index("lots") < order.index("#minute") and order.index("lots") > order.index("#needs"), order)
+    check("in the list it stands after the ground and before everything that can wait", "lots" in order and "#minute" in order and order.index("ground") < order.index("lots") < order.index("#minute"), order)
     # a lot whose variety record is wholly gone has nothing to be brought back or moved to: it can be removed, with Undo
     shut(); row("lots", 900)
     rm = js("const b = document.querySelector('#sdUnlisted [data-act=remove]'); return b ? { lots: A.inventoryNow().lots.filter(l => !l.deleted).length, undo: S.undo.length } : null")
@@ -245,9 +250,9 @@ with sync_playwright() as pw:
     js("A.setDate(window.__day)"); settled()
     check("at rest the button says what the plan says after an edit, an undo and a date step: fewer after a collision is settled, and the same again after Undo",
           len(lates) > 0 and all(v["rest"] and v["shown"] and v["said"] == v["needs"] for v in at.values()) and at["edit"]["said"] < at["before"]["said"] and at["undo"]["said"] == at["before"]["said"], at)
-    quick = js("""A.removePlantings(arg, 'One collision settled, by the check'); $('settleBadge').click(); const r = document.querySelector('#looseList [data-loose="ground"] .row-word');
+    quick = js("""A.removePlantings(arg, 'One collision settled, by the check'); $('settleBadge').click(); const r = document.querySelector('#looseList .np-end-line[data-loose="ground"] > span');
       const b = $('settleBadge');
-      return { word: r ? r.textContent.replace('›', '').trim() : '', ground: LRFPanels.settleCount(), said: +(b.querySelector('b') || {}).textContent.replace(/,/g, ''), needs: LRFPanels.needsYou(LRFPanels.looseEnds()) };""", lates[:1])
+      return { word: r ? r.textContent : '', ground: LRFPanels.settleCount(), said: +(b.querySelector('b') || {}).textContent.replace(/,/g, ''), needs: LRFPanels.needsYou(LRFPanels.looseEnds()) };""", lates[:1])
     page.keyboard.press("Escape"); js("A.undo(); window.__looseBack()"); settled()
     check("the list opened at once after an edit is worked out first, and the button with it: both count the plan as it is now, not as it was", quick["word"] == f"{quick['ground']:,}" and quick["ground"] < ground0 and quick["said"] == quick["needs"], [quick, ground0])
 
@@ -260,19 +265,11 @@ with sync_playwright() as pw:
     check("on a phone what needs him is counted on More, and Loose ends is a line there that says the same, high enough for a thumb",
           phone["phone"] and before["text"] == f"Loose ends{counted}" and phone["text"].startswith(f"Loose ends{counted} need") and phone["high"] >= 48 and not phone["side"] and not phone["list"], [phone, counted])
     press('[data-hook="more-loose"]', 300)
-    psheet = js("""const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), rows = [...l.querySelectorAll('.loose-row')];
-      return { sheet: l.classList.contains('loose-sheet'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
-        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1,
-        wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
-    check("pressing it opens the list as a sheet inside the screen with 44 px rows",
-          bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
-    page_of = js("""return ['lots', 'starts'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`)) || ''""")
-    if page_of:
-        press(f'#looseList [data-loose="{page_of}"]', 250)
-        pdesk = js(f"""const n = document.querySelector('#looseList [data-loose-note="{page_of}"]'), b = document.querySelector('#looseList [data-loose="{page_of}"]');
-          return {{ open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() }};""")
-        check("pressing a desktop-page row on a phone keeps the sheet open and says so in one line rather than failing",
-              pdesk["open"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, [page_of, pdesk])
+    psheet = js("""const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), keys = [...l.querySelectorAll('button')];
+      return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom), top: Math.round(r.top), side: l.scrollWidth > l.clientWidth,
+        count: keys.length, low: Math.min(...keys.map(x => Math.round(x.getBoundingClientRect().height))), seeds: ['lots', 'starts'].filter(k => l.querySelector(`button[data-loose="${k}"]`)), told: [...l.querySelectorAll('div.np-end-line')].map(x => x.textContent) };""")
+    check("pressing it brings the card up from below, as wide as the screen, with keys 48 high; what is mended on Seeds says so and has no key",
+          bool(psheet) and psheet["left"] == psheet["right"] == psheet["bottom"] == 0 and psheet["top"] >= 48 and not psheet["side"] and psheet["count"] >= 5 and psheet["low"] >= 48 and not psheet["seeds"] and any("full planner" in t for t in psheet["told"]), psheet)
     shot("loose-phone-sheet")
     page.keyboard.press("Escape"); wait(250)
     pclose = js("return { open: !!$('looseList'), back: document.activeElement.dataset.hook }")

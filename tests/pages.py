@@ -101,8 +101,8 @@ def waits(page):
     if not page.locator('#settleBadge').is_visible():
         return 0
     page.click('#settleBadge')
-    row = page.locator('#looseList [data-loose="wait"] .row-word')
-    n = int(row.inner_text().replace('›', '').replace(',', '').strip()) if row.count() else 0
+    line = page.locator('#looseList .np-end-line[data-loose="wait"] > span')   # more than are named have one line with their count
+    n = int(line.inner_text().replace(',', '')) if line.count() else page.locator('#looseList .np-end [data-loose="wait"]').count()
     page.keyboard.press('Escape')
     return n
 
@@ -111,7 +111,7 @@ def to_place(page, by='mouse'):
     """From any page to the plantings that wait: Loose ends, then their row."""
     page.evaluate(COUNTED)
     page.click('#settleBadge')
-    row = page.locator('#looseList [data-loose="wait"]')
+    row = page.locator('#looseList [data-loose="wait"]').first
     if by == 'keyboard':
         row.focus()
         page.keyboard.press('Enter')

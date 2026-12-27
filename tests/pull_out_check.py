@@ -326,6 +326,8 @@ with sync_playwright() as pw:
       const p1 = { id: 'li-p1', cropId: tom.id, bedId: 'li-b1', date: `${y}-05-01`, harvestEnd: `${y}-11-24`, turnover: 7, ft: 50 };
       const p2 = { id: 'li-p2', cropId: tom.id, bedId: 'li-b2', date: `${y}-05-01`, harvestEnd: `${y}-11-24`, turnover: 7, ft: 50 };
       const fol = { id: 'li-fol', cropId: letC.id, bedId: 'li-b2', date: `${y}-12-12`, harvestEnd: `${y}-12-30`, ft: 50 };
+      // the card asks one thing at a time, the longest overdue first, so the made-up farm's own are answered before
+      for (const item of LRFWeek.leftIn(eng, S.plan, y, A.today())) A.recordWork(item.items, { date: item.due });
       const beforeNeeds = LRFPanels.needsYou(LRFPanels.looseEnds());
       A.commit('Stage overdue Pull out', [
         { kind: 'bed', before: null, after: b1 },
@@ -337,7 +339,7 @@ with sync_playwright() as pw:
       const afterNeeds = LRFPanels.needsYou(LRFPanels.looseEnds());
       const rows = LRFPanels.looseEnds();
       const target = rows.find(r => r.key.startsWith('pullout:' + tom.id + '|' + house.id + '|2027-11-24'));
-      return { beforeNeeds, afterNeeds, house: house.name, key: target ? target.key : '', kind: target ? target.kind : '', name: target ? target.name : '' };
+      return { beforeNeeds, afterNeeds, house: house.name, key: target ? target.key : '', kind: target ? target.kind : '', name: target ? `${target.name} ${target.detail}.` : '' };
     """)
     page2.evaluate("LRFPanels.settled()")
     page2.wait_for_timeout(400)
@@ -354,13 +356,13 @@ with sync_playwright() as pw:
       return {
         open: !!box,
         found: !!row,
-        text: row ? (row.querySelector('.loose-ask-text') || {}).textContent : '',
+        text: row ? (row.querySelector('b') || {}).textContent : '',
         still: row ? (hook('loose-still', row) || {}).textContent : '',
         out: row ? (hook('loose-out', row) || {}).textContent : ''
       };
     """, li_stage["key"])
-    check('Loose ends displays the overdue prompt with "Still picking…" and "Already out…" buttons',
-          loose_ui["open"] and loose_ui["found"] and loose_ui["still"] == "Still picking…" and loose_ui["out"] == "Already out…" and
+    check('Loose ends displays the overdue prompt with "Still picking" and "Already out" keys',
+          loose_ui["open"] and loose_ui["found"] and loose_ui["still"] == "Still picking" and loose_ui["out"] == "Already out" and
           "Are the tomatoes still in" in loose_ui["text"], loose_ui)
 
     # Test Still picking… -> refusal when overlapping Dec 12 Lettuce (Dec 8 + 7d = Dec 15 >= Dec 12), then valid extension to Dec 2
@@ -528,7 +530,7 @@ with sync_playwright() as pw:
       const oBtn = row && hook('loose-out', row);
       return {
         phone: document.body.classList.contains('phone'),
-        sheet: !!box && box.classList.contains('loose-sheet'),
+        sheet: !!box && Math.round(box.getBoundingClientRect().bottom) === window.innerHeight,
         found: !!row,
         stillH: sBtn ? Math.round(sBtn.getBoundingClientRect().height) : 0,
         outH: oBtn ? Math.round(oBtn.getBoundingClientRect().height) : 0,

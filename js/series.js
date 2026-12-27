@@ -109,8 +109,10 @@
   }
   /** Its row in Loose ends. */
   function loose() {
-    const n = App.waiting().length;
-    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map: not counted until placed', word: num(n), n, open: showWaiting }] : [];
+    const eng = App.state.engine, all = App.waiting(), n = all.length;
+    const items = most => all.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, most).map(w => ({ crop: w.cropId, variety: w.varietyId, open: showWaiting,
+      name: `${root.LRFWeek.cropName((eng.crop(w.cropId) || {}).name)} has no bed`, detail: [`Goes in ${day(E.s2d(w.date))}`, waitingSize(eng, w)].filter(Boolean).join(', ') }));
+    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', n, go: 'Place it', open: showWaiting, items }] : [];
   }
 
   // ───────────────────────────── sharing a bed ─────────────────────────────

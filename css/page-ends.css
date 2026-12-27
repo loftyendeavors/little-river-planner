@@ -1,0 +1,28 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* A card that a key of the bar opens: at the top right, under the bar, with the page still in use beside it. On a phone it comes from below. */
+.np-bar-card { position: fixed; inset: 76px var(--np-space-16) auto auto; z-index: 45; width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 92px); margin: 0; box-shadow: var(--shadow-float); overscroll-behavior: contain; }
+.phone .np-bar-card { inset: auto 0 0 0; width: 100%; max-height: calc(100dvh - 48px); padding-bottom: calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
+.phone .np-bar-card::backdrop { background: color-mix(in srgb, var(--np-ink) 40%, transparent); }
+.np-bar-card > header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--np-space-8); }
+.np-bar-card > header small { margin: 0; }
+
+/* Loose ends: a thing to a row, its key at the right, all keys in one column */
+.np-end { display: flex; align-items: center; gap: var(--np-space-12); min-height: 72px; padding: var(--np-space-12) 0; }
+.np-end + .np-end, .np-end-line { border-top: 1px solid var(--np-line); }
+.np-end-pic { flex: none; }
+.np-end-none { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--np-corner-round); background: var(--np-g1); color: var(--np-g4); }
+.np-end-words { flex: 1; min-width: 0; }
+.np-end-words :is(b, small), .np-end-line small { display: block; }
+.np-end-words b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-end-words small, .np-end-line small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-end > .np-key { flex: none; min-width: 112px; }
+.np-end-two { flex: none; display: flex; gap: var(--np-space-8); }
+.np-ends h3 { margin: 0; padding: var(--np-space-16) 0 var(--np-space-4); border-top: 1px solid var(--np-line); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-end-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: var(--np-space-8) 0; border-width: 1px 0 0; border-radius: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-end-line > :first-child { flex: 1; min-width: 0; font-weight: 600; }
+.np-end-line > span:not(:first-child), .np-end-line .np-icon { flex: none; color: var(--np-mut); }
+.np-ends h3 + .np-end-line { border-top: 0; }
+@media (hover: hover) { button.np-end-line:hover { background: var(--np-field); } }
+.phone .np-end { flex-wrap: wrap; padding: var(--np-space-16) 0; }
+.phone .np-end > .np-key, .phone .np-end-two { flex: 1 0 100%; }
+.phone .np-end-two > .np-key { flex: 1; }

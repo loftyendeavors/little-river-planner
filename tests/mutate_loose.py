@@ -26,25 +26,24 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-PN, SE, SP, CSS = "js/panels.js", "js/seeds.js", "js/seedpage.js", "css/app.css"
-LISTEN = "    document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);\n  }\n  function drawSettle"
+PN, SE, SP, LE, CSS = "js/panels.js", "js/seeds.js", "js/seedpage.js", "js/looseends.js", "css/app.css"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
  ("the count is in ink, not in its own colour", CSS, "/* a newer plan came with this copy of the page */", ".np-bar #settleBadge > b { background: var(--ink); }"),
- ("what can wait is listed first", PN, "KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];", "KINDS = [['minute', 'When you have a minute'], ['needs', 'Needs you']];"),
+ ("every thing that needs the grower is named at once", LE, "const MOST = 3;", "const MOST = 9;"),
+ ("every key on the card is green", LE, "look: main ? 'go' : null", "look: 'go'"),
  ("ground booked twice is listed with what can wait", PN, "{ key: 'ground', kind: 'needs',", "{ key: 'ground', kind: 'minute',"),
  ("the rows of Crop data open it where it was", "js/cropview.js", "    ui.show = 'check';\n    ui.query = '';", "    ui.query = '';"),
  ("the crops with no price are no row of Loose ends", "js/cropview.js", "open0 ? row0('yields'", "false ? row0('yields'"),
- ("Escape leaves the list open", PN, "if (e.key === 'Escape' && looseBox) { const from = looseFrom; closeLoose(); if (from) from.focus(); }", "if (e.key === 'Escape' && looseBox) { if (looseFrom) looseFrom.focus(); }"),
- ("a click elsewhere leaves the list open", PN, LISTEN, LISTEN.replace("document.addEventListener('pointerdown', looseAway, true); ", "")),
- ("the list is too narrow for its rows", CSS, "width: min(480px, calc(100vw - 24px)); overflow: auto;", "width: min(300px, calc(100vw - 24px)); overflow: auto;"),
+ ("Escape leaves the list open", LE, "    e.stopPropagation();\n    back();", "    e.stopPropagation();"),
+ ("a click elsewhere leaves the list open", LE, "    document.addEventListener('pointerdown', outside, true);\n", ""),
  ("seed no row can count is listed with what can wait, and not counted", SE, "{ key: 'lots', kind: 'needs',", "{ key: 'lots', kind: 'minute',"),
  ("seed no line can count is said over the list with nothing chosen", SP, "const strays = () => (ui.filter === 'open' && !ui.query.trim() ? m.unlisted.length : 0);", "const strays = () => m.unlisted.length;"),
  ("seed on order is no choice of the Seed list", SP, "['ordered', 'On order', x => x.r.onOrder > 0], ", ""),
  ("the choice for seed on order lists what is short of seed or plants", SP, "['ordered', 'On order', x => x.r.onOrder > 0]", "['ordered', 'On order', x => x.r.short > 0]"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
- ("the list stays open when the last thing that needed the grower is settled", PN, "      if (link && looseFrom === link && k) fillLoose();\n      else closeLoose();\n", "      if (link && looseFrom === link && k) fillLoose();\n"),
+ ("the list stays open when the last thing that needed the grower is settled", PN, "      if (Ends.from() !== badge && k) Ends.draw(looseRows);\n      else Ends.close();\n", "      if (Ends.from() !== badge && k) Ends.draw(looseRows);\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),
  ("a lot whose variety is gone has no way to be removed", SP, "ways = [{ words: 'Remove this lot', act: 'remove',", "ways = []; void [{ words: 'Remove this lot', act: 'remove',"),
  ("“Remove this lot” removes nothing", SP, "if (App.editStock(done, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(done", "if (App.editStock(done, lib => lib, was)) toast(done"),
