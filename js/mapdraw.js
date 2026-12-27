@@ -28,7 +28,7 @@
   'use strict';
   function make() {
     'use strict';
-    const FACE = '"Instrument Sans", sans-serif';
+    const FACE = '"Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif';   // the page's own list (--np-face): a word is as wide as it is measured here, before the letters have come too
     /** What the page hands over by name. Four shades of each bed: its light, its foot, the line of its rows, the deepest a row may be. */
     const COLORS = ['young', 'young-foot', 'young-row', 'young-deep', 'ripe', 'ripe-foot', 'ripe-row', 'ripe-deep', 'pick', 'pick-foot', 'pick-row', 'pick-deep',
       'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'best', 'best-row', 'best-deep', 'good-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
