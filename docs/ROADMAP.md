@@ -111,7 +111,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 |---|---|---|---|
 | **#1301**, part 1 | Nursery, This week | nothing | **Done** December 26 (#1405) |
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
-| #1281 | Forecast, To sell first | nothing | The first "sow by" is in May |
+| #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | #1306, step 1 | A house's own page | nothing | April 2 |
 | #1377 | Watering clocks | Skip and other minutes: #695 | March 15: the clocks are off until then |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
@@ -120,7 +120,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
 | #1299, then #1304 | Today; putting off a job | nothing | Step 1 of Today is **done** December 26 (#1437) |
 | #1379 | Harvest sheet | the Map (#1391) | |
-| #1303 | Timeline | nothing | |
+| #1303 | Timeline | nothing | The page and the phone are **done** December 26 (#1470); planting and moving from it are next |
 | #1305 | Successions on the Map | the Map (#1391) | |
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
 | #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 | |

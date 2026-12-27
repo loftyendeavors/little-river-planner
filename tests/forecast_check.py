@@ -57,13 +57,13 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFH
        # the columns the table shows, read from its head, and each row's cells by column
        "const table = () => { const t = hook('fc-table'); if (!t) return null; const cols = [...t.querySelectorAll('thead th[data-col]')].map(th => th.dataset.col);"
        " const rows = [...t.querySelectorAll('tbody tr.np-fc-row')].map(tr => ({ crop: tr.dataset.crop, thing: tr.dataset.thing || '', season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent), titles: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.title) }));"
-       " const foot = t.querySelector('tfoot tr'); return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent) })),"
-       "  foot: foot ? [...foot.querySelectorAll('td:not(.np-fc-name):not(.np-fc-total)')].map(td => td.textContent) : null, footTitles: foot ? [...foot.querySelectorAll('td:not(.np-fc-name):not(.np-fc-total)')].map(td => td.title) : null, season: txt(hook('fc-season-total', t)) }; };"
+       " const under = hook('fc-week-totals', t); return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent) })),"
+       "  weeks: under ? [...under.querySelectorAll('td.np-fc-c')].map(td => td.title.split(': ')[1] || '') : null, thousands: !!under && under.textContent.includes('$1,000s'), thin: under ? [...under.querySelectorAll('td.np-fc-c')].map(td => td.textContent) : null, season: txt(hook('fc-season-total', t)) }; };"
        # what the forecast says the table should hold, for the columns it shows (the week that starts on each column's key)
        "const want = (m, cols, rows, dollars) => { const at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0);"
        " return { rows: rows.map(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); if (!row) return null; const series = dollars ? row.value : row.days;"
        "  return { season: dollars ? money(row.worth) : F.amount(row.total, row.unit, row.group), cells: cols.map(k => { const c = at.get(k); const v = c ? F.sum(series, c.i0, c.i1) : NaN; return dollars ? cash(v) : qty(v, row.unit); }), full: cols.map(k => { const c = at.get(k); return c ? (dollars ? money(F.sum(row.value, c.i0, c.i1)) : F.amount(F.sum(row.days, c.i0, c.i1), row.unit, row.group)) : ''; }) }; }),"
-       "  foot: cols.map(k => { const c = at.get(k); return cash(list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0)); }), season: money(list.reduce((n, r) => n + r.worth, 0)), worth: list.reduce((n, r) => n + r.worth, 0) }; };"
+       "  weeks: cols.map(k => { const c = at.get(k); return cash(list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0)); }), season: money(list.reduce((n, r) => n + r.worth, 0)), worth: list.reduce((n, r) => n + r.worth, 0) }; };"
        "const seen = el => !!el && el.offsetParent !== null;")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -73,10 +73,13 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
-    if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
+    def load_farm(pg):
+        """The built site opens on its sample: every window that needs the farm loads it from the backup."""
+        if not (backup and pg.evaluate("LRFApp.isSample()")): return
+        pg.set_input_files("#importFile", backup); pg.wait_for_timeout(400)
+        if pg.locator("dialog[open] .btn.primary").count(): pg.locator("dialog[open] .btn.primary").click()
+        pg.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); pg.wait_for_timeout(1500)
+    load_farm(page)
     page.evaluate("LRFApp.state.undo.length = 0")
     class Missing(dict):
         """What a reading gives when the thing read is not on the page: false, equal to nothing, so the named line fails and the check goes on."""
@@ -131,10 +134,11 @@ with sync_playwright() as pw:
       return { season: txt(line.querySelector('[data-fig="season"] b')), wantSeason: money(m.rows.reduce((n, r) => n + r.worth, 0)),
         kinds, wantKinds: F.GROUPS.map(([k]) => [k, m.rows.filter(r => r.group === k).reduce((n, r) => n + r.worth, 0)]).filter(x => x[1] >= 1).map(([k, v]) => [k, money(v)]),
         week: money(weeks.find(x => x.c.key === wk.key).worth), peak: `${LRFUI.day(best.c.start)}, ${money(best.worth)}`, trays: Number(F.shown(all.trays)).toLocaleString('en-US'), stems: Number(F.shown(all.stems)).toLocaleString('en-US'),
-        cols: [...hook('fc-table').querySelectorAll('thead th[data-col]')].map(th => [th.dataset.col, +hook('fc-bar', th).dataset.worth, [...th.querySelectorAll('.np-fc-bar i')].reduce((n, i) => n + parseFloat(i.style.height), 0)]), weeks: Object.fromEntries(weeks.map(x => [x.c.key, x.worth])) };""")
+        hill: (() => { const el = hook('fc-hill'), view = el.querySelector('.np-land-view').getBoundingClientRect(), dot = el.querySelector('.np-land-stems circle').getBoundingClientRect(), ths = [...hook('fc-table').querySelectorAll('thead th[data-col]')].map(th => [th.dataset.col, th.getBoundingClientRect()]);
+          const x = (dot.left + dot.right) / 2, at = ths.find(([, r]) => x >= r.left && x < r.right); return { over: at && at[0], best: best.c.key, figure: txt(el.querySelector('.np-land-pin')), wantFigure: best.worth, sheets: [...el.querySelectorAll('.np-land-edge')].length, spans: [view.left - ths[0][1].left, view.right - ths[ths.length - 1][1].right].map(Math.round) }; })(), weeks: Object.fromEntries(weeks.map(x => [x.c.key, x.worth])) };""")
     check("projected revenue leads with each kind's under it, and both are the forecast's own", figs["season"] == figs["wantSeason"] and len(figs["kinds"]) >= 2 and figs["kinds"] == figs["wantKinds"], figs)
-    top = max([c[1] for c in figs["cols"]] or [0])
-    check("over each week stands its revenue, as tall as its share of the best week's", len(figs["cols"]) > 10 and top > 0 and all(abs(c[1] - figs["weeks"].get(c[0], -1)) < 0.005 and abs(c[2] - c[1] / top * 72) < 1.6 for c in figs["cols"]), figs["cols"])
+    hill = figs["hill"]
+    check("over the weeks lies the season's revenue as a hill, a layer a kind, its mark over the fullest week with that week's dollars", hill["over"] == hill["best"] and hill["figure"].startswith("$") and abs(float(hill["figure"].strip("$k")) * (1000 if "k" in hill["figure"] else 1) - hill["wantFigure"]) < 100 and hill["sheets"] == len(figs["kinds"]) and all(abs(x) <= 1 for x in hill["spans"]), hill)
     click('[data-hook="fc-help"]', 400)
     hint = js("const t = hook('fc-help-text'), d = t && (t.closest('.hint') || t.parentElement); return t ? { paras: [...t.querySelectorAll('p')].map(p => p.innerText.trim()), seen: seen(t), text: d.textContent.replace(/\\s+/g, ' ') } : null;")
     check("“?” says how the forecast is worked out in the glossary's words, word for word", hint["seen"] and list(hint["paras"])[:5] == HELP, {"got": hint["paras"], "want": HELP})
@@ -154,7 +158,7 @@ with sync_playwright() as pw:
     a = js("const t = table(), w = want(fresh(HV.use()), t.cols, t.rows, false); return { t, w };")
     bad = [i for i, (r, w) in enumerate(zip(a["t"]["rows"], a["w"]["rows"])) if not w or r["cells"] != w["cells"] or r["season"] != w["season"]]
     check("in amounts every crop's figure for every week, and its season, is the forecast's", a["t"]["measure"] == "amounts" and len(a["t"]["rows"]) > 10 and len(a["t"]["cols"]) > 10 and bad == [], {"bad": bad[:3], "row": a["t"]["rows"][bad[0]] if bad else None, "want": a["w"]["rows"][bad[0]] if bad else None})
-    check("and the foot gives each week's worth and the season's, in dollars", a["t"]["foot"] == a["w"]["foot"] and a["t"]["season"] == a["w"]["season"], {"foot": a["t"]["foot"][:8], "want": a["w"]["foot"][:8], "season": [a["t"]["season"], a["w"]["season"]]})
+    check("and the line under the weeks gives each week's worth, and the lead the season's, in dollars", a["t"]["weeks"] == a["w"]["weeks"] and any(a["t"]["thin"]) and a["t"]["season"] == a["w"]["season"], {"weeks": a["t"]["weeks"][:8], "want": a["w"]["weeks"][:8], "season": [a["t"]["season"], a["w"]["season"]]})
 
     # ══ dollars ══
     click('[data-hook="fc-measure"] [data-measure="dollars"]', 700)
@@ -162,7 +166,7 @@ with sync_playwright() as pw:
     bad = [i for i, (r, w) in enumerate(zip(d["t"]["rows"], d["w"]["rows"])) if not w or r["cells"] != w["cells"] or r["season"] != w["season"]]
     check("in dollars every crop's worth for every week, and its season's, is the forecast's", d["t"]["measure"] == "dollars" and len(d["t"]["rows"]) == len(a["t"]["rows"]) and bad == [], {"bad": bad[:3], "row": d["t"]["rows"][bad[0]] if bad else None, "want": d["w"]["rows"][bad[0]] if bad else None})
     rows_sum = sum(parse(r["season"]) for r in d["t"]["rows"]) if d["t"]["rows"] else -1
-    week_sum = sum(parse(x) for x in d["t"]["foot"]) if d["t"]["foot"] else -1
+    week_sum = sum(parse(x) for x in d["t"]["weeks"]) if d["t"]["weeks"] else -1
     ncols = len(d["t"]["cols"]) if d["t"]["cols"] else 0
     season = parse(d["t"]["season"])
     check("the season's total is the sum of the crops' seasons, and of the weeks' worth (within the rounding of whole dollars)", season > 0 and abs(season - rows_sum) <= len(d["t"]["rows"]) * 0.5 + 1 and abs(season - week_sum) <= ncols * 1.0 + 1 and d["t"]["season"] == d["w"]["season"], {"season": season, "rows": rows_sum, "weeks": week_sum})
@@ -181,7 +185,7 @@ with sync_playwright() as pw:
     # what a fitted cell says: "1.2k" rounded down from the figure itself, whatever it rounds to as a whole dollar (Codex on #69)
     tf = js("""const T = HV.tight, t = table(), m = fresh(HV.use()), at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0), bad = [];
       t.rows.forEach(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); t.cols.forEach((k, i) => { const c = at.get(k), v = F.sum(row.value, c.i0, c.i1), want = T(cash(v), v); if (r.cells[i] !== want) bad.push([r.crop, k, r.cells[i], want]); }); });
-      t.cols.forEach((k, i) => { const c = at.get(k), v = list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0), want = T(cash(v), v); if (t.foot[i] !== want) bad.push(['foot', k, t.foot[i], want]); });
+      t.cols.forEach((k, i) => { const c = at.get(k), v = list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0), want = t.thousands ? (v >= 1 ? (Math.floor(v / 100 + 1e-9) / 10).toFixed(1) : '') : T(cash(v), v); if (t.thin[i] !== want) bad.push(["week", k, t.thin[i], want]); });
       return { bad: bad.slice(0, 4), edges: [T(money(1299.6), 1299.6), T(money(9999.7), 9999.7), T(money(10999.5), 10999.5), T(money(1000), 1000), T(money(640.2), 640.2), T(qty(12.5), F.shown(12.5))] };""")
     check("each fitted dollar figure and week's worth is “1.2k” rounded down from the figure itself, never from the whole dollar it rounds to", tf["bad"] == [] and tf["edges"] == ["1.2k", "9.9k", "10k", "1k", "640", "12"], tf)
     # and a figure made to stand just under a boundary: a crop's price set so that one week of it is worth $1,299.5 to $1,300
@@ -1343,6 +1347,34 @@ with sync_playwright() as pw:
               A.commit('Restore plan after #743 check', [{ kind: 'own', key: 'buyerDemand', before, after }]);
               A.setView('harvest'); return 1;""", ny743)
             wait(300)
+
+    # ══ Picked: what was picked against its forecast, on a July day of the plan's year ══
+    summer = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light").new_page()
+    summer.on("pageerror", lambda e: errors.append(str(e)))
+    summer.clock.set_fixed_time(f"{page.evaluate('LRFApp.planYear()')}-07-15T12:00:00-04:00")
+    summer.goto(url); summer.wait_for_function("window.LRFApp && LRFApp.state.ready"); load_farm(summer); summer.evaluate("LRFApp.setView('harvest')"); summer.wait_for_timeout(900)
+    # one crop picked at three quarters of its forecast every week, from beds that rest on one yield
+    got = summer.evaluate("(arg) => { " + PRE + """ const m = HV.model('commercial'), today = A.today(), weeks = F.periods(m, 'week').filter(w => E.d2s(w.end) < today);
+      const try1 = row => { const entries = weeks.flatMap((w, k) => row.plantings.map((x, j) => ({ x, j, n: F.share(x, w.i0, w.i1, true) })).filter(y => y.n > 1e-9).map(({ x, j, n }) => ({ id: `t${k}-${j}`, plantingId: x.p.id, cropId: row.cropId, name: row.name, space: '', date: E.d2s(w.start), unit: row.unit, thing: '', marketable: n * 0.75, culls: 0, use: 'commercial' })));
+        const x = entries.length && LRFPicked.read(m, S.engine, entries, today).rows.find(y => y.row === row); return x && x.advice && x.advice.what === 'lower' && x.advice.yield && x.advice.rest.now > 1 ? { entries, x } : null; };
+      const found = m.rows.filter(r => !r.thing).map(try1).find(Boolean); if (!found) return null;
+      A.commit('Harvests', [{ kind: 'own', key: 'harvestEntries', before: null, after: found.entries }]);
+      return { crop: found.x.row.cropId, yield: found.x.advice.yield, picked: Math.round(found.x.picked * found.x.price), forecast: Math.round(found.x.forecast * found.x.price), worth: found.x.row.worth }; }""")
+    check("the farm has a crop to pick under its forecast on July 15", got)
+    if got:
+        summer.wait_for_timeout(700); summer.locator("#hvWrap .np-seg button", has_text="Picked").click(); summer.wait_for_timeout(600)
+        lead = [parse(x) for x in re.findall(r"\$[\d,]+", summer.locator("#hvFigs").inner_text())]
+        check("Picked says what was picked of what was forecast for the same weeks", len(lead) == 2 and abs(lead[0] - got["picked"]) <= 1 and abs(lead[1] - got["forecast"]) <= 1, [lead, got])
+        check("a crop a quarter under every week says so", summer.locator(f'[data-hook="fc-picked-row"][data-crop="{got["crop"]}"] .np-fc-off').inner_text() == "−25%")
+        at = "(y) => LRFApp.state.engine.harvestFor(y.kind === 'crops' ? y.id : LRFApp.state.engine.variety(y.id).cropId, y.kind === 'varieties' ? y.id : undefined).cells[y.env].value"
+        summer.locator('[data-hook="fc-card"][data-what="lower"] [data-hook="fc-card-do"]').click(); summer.wait_for_timeout(900)
+        low = summer.evaluate(at, got["yield"])
+        check("Lower it takes a quarter off its yield, and the card goes", abs(low - got["yield"]["value"] * 0.75) < 0.002 and not summer.locator('[data-hook="fc-card"]').count(), [low, got["yield"]])
+        summer.evaluate("LRFApp.undo()"); summer.wait_for_timeout(900)
+        check("Undo puts the yield and the card back", abs(summer.evaluate(at, got["yield"]) - got["yield"]["value"]) < 1e-9 and summer.locator('[data-hook="fc-card"][data-what="lower"]').count() == 1)
+        summer.locator('[data-hook="fc-card-shut"]').click(); summer.wait_for_timeout(400)
+        check("a card closed is gone, and its crop still says how far off it is", not summer.locator('[data-hook="fc-card"]').count() and summer.locator(".np-fc-off[data-way=under]").count() == 1)
+    summer.context.close()
 
     check("the page raised no error", not errors, errors[:4])
     browser.close()
