@@ -11,6 +11,7 @@
  *     suggestions  Scout's guesses for an unnamed find, kept apart from the grower's own name: { find, state, askedAt, answeredAt, names, check, at }
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
  *     set       weekly fruit set answer, by crop: { crop, answer: 'setting' | 'dropping', at }
+ *     lowered   the rows of tomatoes leaned and lowered that day, by "<bedId>|<row>", counted from 1 across the bed: { bedId, row, at }
  *     pages     pages passed on this walk, by page name: { at } (resume where the walk stopped; finish marks the walk done)
  *     picks     weekly move choices kept on the walk: way ({ id, crop, at }; id is farmcore's NO_MOVE for "Not this week") and worked ({ week, id, crop, answer, at })
  *     jobs      the one-tap answer, by job and crop
@@ -46,7 +47,7 @@
   const SAMPLE_KINDS = ['tissue', 'disease'];
   const SET_ANSWERS = ['setting', 'dropping'];
   const DRAIN_BANDS = ['little', 'right', 'much'];
-  const PAGE_NAMES = ['stem', 'leaks', 'mid', 'soil', 'new', 'done', 'worked', 'set', 'move', 'also', 'finish'];
+  const PAGE_NAMES = ['stem', 'leaks', 'mid', 'soil', 'new', 'lowered', 'done', 'worked', 'set', 'move', 'also', 'finish'];
   const PAGE_PREFIXES = ['look', 'signs', 'open'];
   const WORKED_ANSWERS = ['worked', 'partly', 'didnt'];
   const WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
@@ -952,6 +953,24 @@
     const answer = word(fields.answer, SET_ANSWERS, 'whether flowers are setting');
     return keep(book, gardenId, day, 'set', crop, { crop, answer }, fields.at);
   }
+  const rowKeyOf = (bedId, row) => need(bedId, 'the bed') + '|' + number(row, 'the row', 1, 99);
+  /** The rows of tomatoes leaned and lowered on this day: `rows` are written down, `off` are taken off again. Each is { bedId, row }. */
+  function lower(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose the rows that were lowered.');
+    }
+    const off = (fields.off || []).reduce((next, x) => remove(next, gardenId, day, 'lowered', rowKeyOf(x.bedId, x.row)), book);
+    return (fields.rows || []).reduce((next, x) => keep(next, gardenId, day, 'lowered', rowKeyOf(x.bedId, x.row), { bedId: x.bedId, row: x.row }, fields.at), off);
+  }
+  /** The days each row was lowered up to `day`, by its key, the earliest first. */
+  function loweredOn(book, gardenId, day) {
+    const out = new Map();
+    for (const walk of walks(book, gardenId)) {
+      if (walk.date > day) continue;
+      for (const [key, row] of Object.entries(mapOf(walk.lowered))) if (isObj(row)) out.set(key, [...(out.get(key) || []), walk.date]);
+    }
+    return out;
+  }
   /** The grower's answer to one suggested job. */
   function job(book, gardenId, day, fields) {
     const row = { id: word(fields.id, Object.keys(F.CROP_WORK), 'the job'), crop: need(fields.crop, 'the crop'), reply: word(fields.reply, Object.keys(F.REPLIES), 'an answer') };
@@ -1564,7 +1583,7 @@
     });
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

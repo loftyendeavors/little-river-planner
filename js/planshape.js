@@ -861,7 +861,7 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'pages', 'picks', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'lowered', 'pages', 'picks', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
@@ -1038,8 +1038,18 @@
                 note(`${here}.answer`, `a fruit set answer is not setting or dropping (${row.answer})`);
               }
             }
+            if (part === 'lowered') {
+              if (typeof row.bedId !== 'string' || !row.bedId.trim()) {
+                note(`${here}.bedId`, 'a lowered row does not name its bed');
+              }
+              if (!Number.isInteger(row.row) || row.row < 1) {
+                note(`${here}.row`, `a lowered row is not a row of a bed (${row.row})`);
+              } else if (id !== `${row.bedId}|${row.row}`) {
+                note(here, 'a lowered row is kept under another row');
+              }
+            }
             if (part === 'pages') {
-              const fixed = ['stem', 'leaks', 'mid', 'soil', 'new', 'done', 'worked', 'set', 'move', 'also', 'finish'];
+              const fixed = ['stem', 'leaks', 'mid', 'soil', 'new', 'lowered', 'done', 'worked', 'set', 'move', 'also', 'finish'];
               const idx = id.indexOf(':');
               const prefOk = idx > 0 && ['look', 'signs', 'open'].includes(id.slice(0, idx)) && id.slice(idx + 1).length > 0 && id.slice(idx + 1) === id.slice(idx + 1).trim();
               if (id !== id.trim() || (!fixed.includes(id) && !prefOk)) {

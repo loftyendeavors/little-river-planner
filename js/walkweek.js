@@ -46,6 +46,7 @@
     const kind = kindOf(task);
     const find = kind === 'find' && findPicture(ctx, findOf(ctx.book, task)?.code);
     if (find) return find;
+    if (kind === 'lower') return Walk.kit.lowerPicture(!ctx.house.crops.some(c => c.key === 'tomato'));
     if (kind === 'roots') return pictureSrc('pictures/look-midday.webp');
     if (kind === 'sign') return pictureSrc('pictures/look-sign-shoot.webp');
     if (kind === 'drain') return pictureSrc('pictures/walk-leak.webp');
@@ -445,6 +446,13 @@
     }, J.keepJobs(book, ctx.house.id, ctx.day, jobs, stamp()));
   }
 
+  /** Leaning and lowering as a line among the week's jobs, where rows are left once its question was asked on this walk. No task keeps it. */
+  function lowerRow(ctx, book) {
+    const { rows, waiting } = J.lowering(ctx.engine, book, ctx.house.id, ctx.day, ctx.session.passed.has('lowered'));
+    return waiting.length ? { id: 'lower|' + ctx.house.id, gardenId: ctx.house.id, text: ASK.lowered.job, created: ctx.day, from: { key: 'lower' },
+      note: waiting.length < rows.length ? ASK.lowered.words.left(waiting.length, rows.length).slice(0, -1) : ASK.lowered.words.all(rows.length) } : null;
+  }
+
   /** Today's jobs, the record they leave, and the rows of the list. It opens for a job that no longer applies too, so that taking it off is saved. */
   function weekOf(ctx, book = ctx.book) {
     const plan = planOf(ctx), way = chosenWay(ctx, book);
@@ -461,6 +469,8 @@
     const rank = t => (t.from ? order.get(t.from.key) ?? jobs.length : leaks.has(t.id) ? jobs.length + 1 : jobs.length + 2);
     const rows = K.tasks(kept).filter(t => t.gardenId === ctx.house.id && !t.done && t.created <= ctx.day && !laterWeek(t, ctx.day) && (!leaks.has(t.id) || todays[t.id]))
       .sort((a, b) => rank(a) - rank(b) || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
+    const lower = lowerRow(ctx, book);
+    if (lower) rows.unshift(lower);
     return { jobs, kept, rows, open: rows.length > 0 || K.tasks(book).some(t => t.gardenId === ctx.house.id && !kept.tasks[t.id]) };
   }
 
@@ -669,4 +679,6 @@
   Walk.register('todo', { stage: 4, render: ownPage });
   Walk.register('end', { stage: 4, render: endPage });
   Walk.kit.chosenWay = chosenWay;
+  /** Whether the house ends with this book: no job of last week to answer, no plan for its week, and nothing on its list. */
+  Walk.kit.endsWith = (ctx, book) => !dueOf(ctx).length && !planOf(ctx) && !weekOf(ctx, book).open;
 })(window);

@@ -6,12 +6,14 @@
  *   from   { walk, key }                        set once when kept; tick and rewording merge as usual
  *   keys   move:<way id>:<crop>, work:<job id>:<crop>, sign:shoot, find:<find id>, sample:<find id>,
  *          soil:<bedId>|<spot>, roots:<crop>, set:<crop>, drain:<crop>, name:<find id>
- * Leaks keep the To do js/walklog.js leak() already makes.
+ * Leaks keep the To do js/walklog.js leak() already makes. Leaning and lowering keeps no task either: which rows are left is read off the rows
+ * written down (lowering).
  */
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
+  const E = node ? require('./engine.js') : root.LRFEngine;
   const F = node ? require('./farmcore.js') : root.LRFCore;
   const G = node ? require('./cropguide.js') : root.LRFCropGuide;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
@@ -578,7 +580,40 @@
     return out;
   }
 
-  const api = { ACT, jobId, jobsOf, keepJobs, dueJobs, jobReplies };
+  // A tomato takes some seven weeks from planting out to reach the wire: before the sixth there is no vine to lower.
+  const LOWER_FROM_DAYS = 42;
+  /**
+   * The tomato rows of a house that are leaned and lowered, bed by bed, and which of them are still to do. The question on the walk opens the
+   * job, and a row stays open until it is lowered or the next walk asks again. How high the vines stand is not known here, so nothing is ever late.
+   * asked: the question is before the grower on this day's walk, or was passed on it and not kept yet.
+   * Returns { rows: [{ key, bedId, row, of, cherry, last, days, before, waiting }], waiting }: the day a row was last lowered, how many
+   * days ago, and the same for the time before today.
+   */
+  function lowering(eng, book, gardenId, day, asked) {
+    const on = E.s2d(day), days = K.loweredOn(book, gardenId, day), rows = [];
+    const round = asked ? day : K.walks(book, gardenId).filter(w => w.date <= day && K.passed(book, gardenId, w.date).includes('lowered')).at(-1)?.date;
+    for (const bed of (eng.plan.beds || []).filter(b => b.gardenId === gardenId && b.active !== false)) {
+      if (!['heated', 'tunnel'].includes(eng.envOf(bed))) continue;
+      const byRow = new Map();
+      for (const r of eng.cropsAt(bed.id, on)) {
+        const crop = F.moveCropOf(eng, { crop: F.cropKeyOf(r), cropId: r.planting.cropId });
+        if (!['tomato', 'cherry'].includes(crop) || E.dayDiff(on, r.field) < LOWER_FROM_DAYS) continue;
+        const at = eng.footprint(r.planting, r)?.rows || { start: 0, count: Math.max(1, Math.round(r.rows) || 1), total: Math.max(1, Math.round(r.rows) || 1) };
+        for (let row = at.start + 1; row <= at.start + at.count; row++) {
+          const had = byRow.get(row), field = E.d2s(r.field);
+          byRow.set(row, { of: Math.max(had?.of || 0, at.total), cherry: crop === 'cherry' && had?.cherry !== false, from: had && had.from < field ? had.from : field });
+        }
+      }
+      for (const [row, { of, cherry, from }] of [...byRow].sort((a, b) => a[0] - b[0])) {
+        const key = K.rowKeyOf(bed.id, row), when = (days.get(key) || []).filter(d => d >= from);   // an earlier crop's rows say nothing about this one
+        const last = when.at(-1) || null, prior = when.findLast(d => d < day), since = d => (d ? E.dayDiff(on, E.s2d(d)) : null);
+        rows.push({ key, bedId: bed.id, row, of, cherry, last, days: since(last), before: since(prior), waiting: Boolean(round) && (!last || last < round) });
+      }
+    }
+    return { rows, waiting: rows.filter(x => x.waiting) };
+  }
+
+  const api = { ACT, LOWER_FROM_DAYS, lowering, jobId, jobsOf, keepJobs, dueJobs, jobReplies };
   if (node) {
     module.exports = api;
   }

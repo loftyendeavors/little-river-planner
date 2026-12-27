@@ -237,14 +237,15 @@
       h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
       act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }));
   }
-  /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. */
+  /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own. */
   function houseEl(t) {
     const sign = h('span.np-tile.np-sign'), late = t.late ? `${plural(t.late, 'day')} late` : '';
-    if (t.kind === 'house') sign.append(P.icon('houses'));
+    if (t.picture) sign.append(h('img', { src: root.LRF_BUNDLED?.pictures?.[t.picture] || t.picture, alt: '' }));
+    else if (t.kind === 'house') sign.append(P.icon('houses'));
     else sign.innerHTML = root.LRFClimateSeason.iconOf(t.id, t.kind);
     return h('div.np-do', { dataset: { line: t.id, kind: 'house', state: t.done ? 'done' : 'open', due: t.due, hook: 'tasks-house' } },
-      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
-      h('span.np-do-open', sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': late && phone() ? 'hot' : null }, [late && phone() ? late : '', t.place].filter(Boolean).join(', '))), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
+      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, 'aria-haspopup': t.opens ? 'dialog' : null, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
+      h(t.opens ? 'button.np-do-open' : 'span.np-do-open', t.opens ? { type: 'button', dataset: { act: 'house', hook: 'tasks-house-open' } } : {}, sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': late && phone() ? 'hot' : null }, [late && phone() ? late : '', t.place].filter(Boolean).join(', '))), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
   }
 
   // ── the list ──
