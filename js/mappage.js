@@ -462,7 +462,7 @@
     make();
     studio = new root.LRFMapPaint.Studio();
     const ready = studio.open(colors());
-    view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
+    view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { under: on => page.toggleAttribute('data-under', on), day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
       far();
       if (marked) mark1(marked);
       const tool = acts && acts.tool();

@@ -85,8 +85,8 @@ with sync_playwright() as pw:
         page.evaluate("void LRFBackupUI.openSync()"); page.wait_for_selector('#syncUrl')
         page.fill('#syncUrl', SYNC); page.fill('#syncKey', KEY); page.fill('#syncLabel', label); page.click('#syncConnect')
         got = settled(page, 'in-step')
-        if page.query_selector('#syncDone'):
-            page.click('#syncDone')
+        if page.query_selector('#syncClose'):
+            page.click('#syncClose')
         return got
     def photo(page, wait=True):
         if wait:
@@ -173,6 +173,22 @@ with sync_playwright() as pw:
         plan_store.write_json(B, kept_b2)
         B.reload(); ready(B); B.wait_for_timeout(2500); b5 = photo(B, wait=False)
         check('a kept picture that is some other photo is not shown and not noted', b5['url'] == '' and b5['note'] is None and b5['storedNote'] is None and b5['gap'] is True, b5)
+
+        # ── a plan started in the planner names no picture it was drawn on: a newer one keeps the farm photo too ──
+        for page, choice in ((A, 'keepMine'), (B, 'openCloud')):
+            own = plan_store.read_json(page)
+            own['map'].pop('imageFile', None)
+            own.setdefault('lrfNext', {})['mapImage'] = b4['note']
+            plan_store.write_json(page, own)
+            page.reload(); ready(page)
+            if settled(page)['status'] != 'in-step':
+                page.evaluate(f"LRFApp.sync().{choice}()"); settled(page, 'in-step')
+        same = photo(B)
+        A.evaluate("() => { const p = LRFApp.state.plan.plantings.find(x => !x.liveTray && !x.established); LRFApp.commit('Remove a planting', [{ before: p, after: null }]); LRFApp.setFarmInfo({ farm: 'North ' + (LRFApp.state.plan.settings.farm || 'farm'), year: LRFApp.planYear() }); }")
+        settled(A, 'in-step'); A.wait_for_function("LRFApp.contentKey() === JSON.parse(localStorage.getItem('lrf-next:sync')).key", timeout=30000)
+        B.wait_for_timeout(1700)   # past the moment after a press in which nothing is taken in
+        B.evaluate("LRFApp.sync().run('poll')"); settled(B, 'in-step'); b6 = photo(B)
+        check('where neither plan names its picture, a newer plan that opens by itself leaves the farm photo in place, renamed farm and all', same['ref'] is None and same['url'] == 'blob:' and b6['n'] == same['n'] - 1 and b6['url'] == 'blob:' and bool(b6['note']), [same, b6])
 
         check('no page errors in either browser', A.errors == [] and B.errors == [], [A.errors, B.errors])
     except Exception as e:

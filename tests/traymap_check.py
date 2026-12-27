@@ -664,14 +664,13 @@ with sync_playwright() as p:
         phone_page.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')")
         phone_page.evaluate("w => { LRFApp.setView('sow'); LRFSowView.showWeek(w); }", short_case["week"])
         phone_page.wait_for_timeout(250)
-        phone_flags = phone_page.evaluate(READ_SHORT, short_case)
-        phone_ok = all(
-            phone_flags[k]["tasks"]
-            and phone_flags[k]["tasks"]["scrollW"] <= phone_flags[k]["tasks"]["clientW"] + 1
-            and phone_flags[k]["tasks"]["h"] <= phone_flags[k]["tasks"]["lh"] * 1.5 + 1
-            for k in ("partial", "missing", "ordered")
-        )
-        check("on a 390 px phone, partial, no-lot, and on-order warnings fit on one line without clipping", phone_ok, phone_flags)
+        # a day's jobs of one kind are folded into a line; a variety with no seed entered says so on its job's card
+        phone_flags = phone_page.evaluate("""c => { for (let b; (b = document.querySelector('[data-hook="tasks-week-kind"][aria-expanded="false"]'));) b.click();
+          const small = k => { const row = [...document.querySelectorAll('[data-hook="tasks-row"]')].find(r => r.dataset.line === c[k].key), s = row && row.querySelector('.np-do-name small');
+            return s && { text: s.textContent, look: s.dataset.look || '', cut: s.scrollWidth > s.clientWidth + 1 }; };
+          return { partial: small('partial'), missing: small('missing'), ordered: small('ordered'), side: document.documentElement.scrollWidth > innerWidth + 1 }; }""", short_case)
+        phone_ok = not phone_flags["side"] and all(phone_flags[k] and phone_flags[k]["look"] == "hot" and " short" in phone_flags[k]["text"] and not phone_flags[k]["cut"] for k in ("partial", "ordered")) and bool(phone_flags["missing"])
+        check("on a 390 px phone a sowing short of seed says so in its row, whole", phone_ok, phone_flags)
         phone_ctx.close()
     else:
         page.context.close()

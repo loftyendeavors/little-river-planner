@@ -57,6 +57,8 @@ A tick means done and nothing else. Past is quiet, today is strong, what is to c
 **Light and land** are drawn where they say something, never as decoration. Light says hot, cold or night. Height lines say where the ground rises. A figure says it too, so nobody
 has to read a color.
 
+**A window over the page** (`LRFParts.sheet`) is 560 wide, or the phone's width less 16 at each side. Its name stands over one gray line, and the cross at the right is its one way out, with Escape: no Done beside it. Both stay in sight while a long list scrolls. A key in it does something to the plan or the device. The window that asks a question before a change keeps Cancel and its main key.
+
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
 Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate with Water beside it; Field opens on Water. Water is one page
 and one approval for the whole farm, so it stands under both, and the zones of the word pressed come first. A farm with no house has no Houses. The pages of a word that has more than one stand after the last word, always in
@@ -308,7 +310,9 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   gives before it is pressed. A day that changes only the job's own dates is saved at once; one that moves the crops after it, or the season's amounts, shows what changes and waits for one
   key. One Undo takes it all back. Late jobs can go to tomorrow together from under their list. Whole week keeps the older calendar.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
-- **Whole week** keeps the older lists under the new head.
+- **Whole week** keeps the older lists under the new head on a computer. **On a phone it is a card a day**, in the order of the week, with Today's own rows: the day's name opens it as a page, one or two
+  jobs of a kind stand each on a line, and three or more are one line that says what they add up to and opens. The field's jobs in it are headed by their areas. Late work stands on the day it was due,
+  and what is late from before this week behind its total. A day with nothing has no card but today, what is done is one line at the end, and a job opens the same card as on the day. A week that is over is what was done, day by day.
 
 **A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
 

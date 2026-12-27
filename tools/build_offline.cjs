@@ -47,6 +47,6 @@ html = html.replace(/<script src="(js\/[\w.-]+)"><\/script>/g, (_, src) => {
   return `${first}<script>/* ${src} */\n${inScript(read(src))}\n</script>`;
 });
 if (html === before || scripts < 10 || /<script src=|<link [^>]*href="(css|https:)/.test(html)) throw new Error('the page was not fully inlined');
-html = html.replace('<!DOCTYPE html>', () => `<!DOCTYPE html>\n<!-- Little River Farm Planner — ${label}. One file: open it in a browser, no connection needed. The plan is kept in that browser; use Backup to save a copy. -->`);
+html = html.replace('<!DOCTYPE html>', () => `<!DOCTYPE html>\n<!-- Little River Farm Planner — ${label}. One file: open it in a browser, no connection needed. The plan is kept in that browser; use Take a copy, on the farm’s page, to keep it as a file. -->`);
 fs.writeFileSync(outFile, html);
 console.log(JSON.stringify({ out: outFile, bytes: html.length, scripts, fonts: fonts.length, image: image.length }));

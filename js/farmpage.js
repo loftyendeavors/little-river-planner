@@ -167,7 +167,7 @@
     const f = App.folder(), cloud = App.syncInfo().configured;
     const filed = f.connected && !f.conflict, rows = [];
     $('saveNowBtn').hidden = !filed && !cloud;   // with neither a folder nor a cloud it would download a file, as the first line does
-    $('saveNowNote').textContent = filed ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''} (Ctrl+S)` : 'Sends the plan to the cloud (Ctrl+S)';
+    $('saveNowNote').textContent = (filed ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''}` : 'Sends the plan to the cloud') + (Parts.onPhone() ? '' : ' (Ctrl+S)');
     if (!f.supported) rows.push(h('p', App.storage() === 'cloud' ? 'On this page the plan is saved to the page’s own database as you work. Saving to a file by itself needs the site opened in Chrome or Edge on a computer.' : 'This browser cannot write to a folder by itself; Chrome and Edge on a computer can.'));
     else if (f.needsPermission) rows.push(line('folderReconnect', `Reconnect the folder “${f.name}”`, 'The browser asks before it lets the planner write there again', act(App.reconnectFolder)));
     else if (f.conflict) {
@@ -180,15 +180,14 @@
         line('folderLeave', 'Stop saving to this folder', 'Its files are left as they are', act(App.leaveFolder)));
     }
     if (f.supported && f.connected) rows.push(line('folderChange', 'Change folder', '', act(App.chooseFolder)));
-    else if (f.supported && !f.needsPermission) rows.push(line('folderChoose', 'Keep the plan in a folder', 'Saved there by itself as you work. A synced folder keeps a copy off this computer', act(App.chooseFolder)));
+    else if (f.supported && !f.needsPermission) rows.push(line('folderChoose', 'Keep the plan in a folder', 'Saved there by itself as you work', act(App.chooseFolder)));
     $('folderMenu').replaceChildren(...rows);
   }
   function makeSheet() {
-    const close = Parts.key('Close', () => sheet.close());
-    sheet = h('dialog.np.np-copy', { id: 'copySheet', 'aria-label': 'Take a copy', dataset: { hook: 'copy-sheet' } }, h('header', h('h2', 'Take a copy'), close),
-      line('exportBtn', 'Download a backup', 'The plan as one file, to keep somewhere safe or load again', act(App.exportBackup)),
+    sheet = Parts.sheet('Take a copy', { id: 'copySheet', hook: 'copy-sheet', close: () => sheet.close() },
+      line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
-      line('importBtn', 'Load a backup', 'Replace this plan with a .zip or .json backup', act(() => $('importFile').click())));
+      line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
     document.body.append(sheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();
@@ -200,10 +199,14 @@
   let name = null;
   function make() {
     name = h('h1');
+    const openCopy = () => {
+      drawFolder();   // the width may have changed since it was drawn: a phone's line leaves out the keyboard shortcut
+      sheet.showModal();
+    };
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
-      copy: door('Take a copy', 'file', () => sheet.showModal(), 'copyBtn', { hook: 'copy-open' }),
+      copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),

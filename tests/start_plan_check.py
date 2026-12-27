@@ -302,7 +302,7 @@ with sync_playwright() as pw:
         full.goto(url); full.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); full.wait_for_timeout(400)
         full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.fill(hook("start-frostLast"), "2027-05-10"); full.fill(hook("start-frostFirst"), "2027-10-12"); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
         unkept = full.evaluate("""({ toast: document.querySelector('[data-hook="toast"]').textContent, save: document.getElementById('saveState').dataset.state, farm: LRFApp.state.plan.settings.farm })""")
-        check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a backup" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
+        check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a copy" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
         ctx2.close()
         # ── #536: a script that fails to arrive or throws before the plan opens says so in place of "Opening your plan…"; later errors are ignored ──
         for label, route_glob, handler in [

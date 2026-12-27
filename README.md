@@ -134,6 +134,7 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 
 | To find out | Read |
 |---|---|
+| Where to begin, for a new builder | [docs/START-HERE.md](docs/START-HERE.md) |
 | What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
 | What was decided, and when | [docs/decisions.md](docs/decisions.md) |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |

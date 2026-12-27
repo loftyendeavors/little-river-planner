@@ -18,6 +18,8 @@
  *             opens: the garden that opens at a press on it, which in a big field is its ten
  *     rooms, room(id)     all that opens at a press, the tens in place of their field; one of them by its id, or by the id of the field
  *
+ *     says(garden)        its name, then less and less of it for a place with less room: each still tells it from the others
+ *
  *   LRFMapLay.whole(gardens)          the same of gardens that have been moved
  *
  *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
@@ -136,6 +138,21 @@
     }
     return whole(cards.map(({ size, at, ...card }) => ({ ...card, thick: THICK, sheet: [...at, ...size], beds: card.beds.map(b => ({ ...b, q: [at[0] + b.q[0], at[1] + b.q[1], b.q[2], b.q[3]] })) })));
   }
+  const plain = name => name.split(' ').map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+  /**
+   * What each garden may be called where its whole name has no room, the longest first. Among three glasshouse gardens "Glass" says nothing, so what
+   * stays longest is the word that none of the gardens that begin alike has: "Glass GH Front" is "Glass Front", then "Front". A single letter takes the
+   * word before it: "House A". What two gardens could both be called, neither is.
+   */
+  function shorter(names) {
+    const words = names.map(plain), lists = names.map((name, k) => {
+      const mine = words[k], first = mine[0], alike = words.filter((w, n) => n !== k && w[0] === first), taken = new Set(alike.flat()), i = alike.length ? mine.findIndex((w, n) => n && !taken.has(w)) : -1;
+      const own = i < 0 ? '' : mine[i].length > 2 || i < 2 ? mine[i] : `${mine[i - 1]} ${mine[i]}`;
+      const all = [own && `${first} ${own}`, mine.length > 1 && `${first} ${mine[mine.length - 1]}`, own, !alike.length && first];
+      return [...new Set(all.filter(t => t && t.length > 3 && t.length < name.length))];
+    });
+    return names.map((name, k) => [name, ...lists[k].filter(t => !names.includes(t) && !lists.some((l, n) => n !== k && l.includes(t)))]);
+  }
   /** Gardens where they stand, as the page asks for them: { gardens, box, bed(id), rooms, room(id) }. */
   function whole(gardens) {
     const where = new Map(), ends = i => gardens.map(g => g.sheet[i] + (i > 1 ? g.sheet[i - 2] : 0));
@@ -143,9 +160,9 @@
       if (g.fold) g.tens = tensOf(g);
       for (const opens of g.tens || [g]) for (const b of opens.beds) where.set(b.id, { ...b, garden: g, opens });
     }
-    const rooms = gardens.flatMap(g => g.tens || [g]);
+    const rooms = gardens.flatMap(g => g.tens || [g]), forms = shorter(gardens.map(g => g.name)), called = new Map(gardens.map((g, i) => [g.id, forms[i]]));
     return {
-      gardens, rooms, box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
+      gardens, rooms, says: g => called.get(g.id) || [g.name], box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
       room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => !g.tens && String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
     };
   }

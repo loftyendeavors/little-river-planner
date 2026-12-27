@@ -71,7 +71,7 @@ with sync_playwright() as pw:
 
     # ── the farm's page and its copies ──
     menu = js("return { load: ($('importBtn').querySelector('b') || {}).textContent, loadSmall: ($('importBtn').querySelector('small') || {}).textContent, down: ($('exportBtn').querySelector('b') || {}).textContent, downSmall: ($('exportBtn').querySelector('small') || {}).textContent };") or {}
-    check("“Take a copy” says “Load a backup” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
+    check("“Take a copy” says “Load a copy” and “Download a copy”, and names no other planner", menu.get("load") == "Load a copy" and menu.get("down") == "Download a copy" and "plan as one file" in (menu.get("downSmall") or ""), menu)
     page.click("#dataBtn"); wait(300); look("the farm's page"); page.click("#copyBtn"); wait(300); look("Take a copy"); page.keyboard.press("Escape")
     js("A.setView('map'); return 1;"); wait(300)
 

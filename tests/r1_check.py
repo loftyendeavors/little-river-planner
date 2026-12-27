@@ -358,13 +358,12 @@ with sync_playwright() as pw:
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()
 
-    # ── a phone: the whole week, one list at a time ──
+    # ── a phone: the whole week, a card a day ──
     ctx, page = open_page(390, 844)
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     page.locator('[data-hook="tasks-mode"]').click(); page.wait_for_timeout(400)
-    page.locator('#tkTabs [data-half="field"]').click(); page.wait_for_timeout(500)
-    pn = js("const vis = e => getComputedStyle(e).display !== 'none'; return { day: V.where().day, scope: V.scope(), lists: [...document.querySelectorAll('.tk-list')].filter(vis).map(l => l.dataset.half), side: document.documentElement.scrollWidth > innerWidth + 1 };")
-    check("on a phone the whole week is one press away, one list at a time, and nothing runs off sideways", pn == {"day": None, "scope": "field", "lists": ["field"], "side": False}, pn)
+    pn = js("const days = [...document.querySelectorAll('[data-hook=tasks-week-day]')].map(e => e.dataset.day), end = E.d2s(E.addDays(E.s2d(now), 6)), due = [...new Set(V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= now && t.due <= end).map(t => t.due))]; return { day: V.where().day, inOrder: days.join() === [...days].sort().join(), missed: due.filter(k => !days.includes(k)), side: document.documentElement.scrollWidth > innerWidth + 1 };")
+    check("on a phone the whole week is one press away, a card for every day with open work, and nothing runs off sideways", pn == {"day": None, "inOrder": True, "missed": [], "side": False}, pn)
     page.screenshot(path=str(shots / "r1-phone.png"))
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()

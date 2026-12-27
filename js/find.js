@@ -776,7 +776,7 @@
         add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
       }
     }
-    if (!root.LRFPutAway.on) add('action:farm', 'Your farm', 'The season, what the farm does, saving and backup', () => root.LRFFarmPage.open());
+    if (!root.LRFPutAway.on) add('action:farm', 'Your farm', 'The season, what the farm does, saving and copies', () => root.LRFFarmPage.open());
     return out;
   }
 

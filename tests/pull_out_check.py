@@ -186,6 +186,8 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     js(page, "V.setScope('field'); V.showWeek('2027-11-24');")
     page.wait_for_timeout(400)
+    js(page, "for (const b of hooks('tasks-week-kind')) if (b.getAttribute('aria-expanded') === 'false') b.click();")   # jobs of one kind on one day are folded into a line
+    page.wait_for_timeout(300)
     phone_tasks = js(page, """
       const sw = document.querySelector('.view-sow');
       const rows = hooks('tasks-row', $('swWrap')).filter(r => r.dataset.kind === 'out');
