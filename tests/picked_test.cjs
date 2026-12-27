@@ -42,6 +42,15 @@ const bad = adviceOn(longer, weeksOf([25.2, 25.2, 12.6].map(n => n / 2), '2027-0
 check('one bad week after two good ones is a planting failing, not a wrong yield: 6.3 lb a week to sow for', !!bad && bad.what === 'plan' && near(bad.off, -0.5) && near(bad.missing, 6.3), bad);
 check('a planting that is all picked is not failing: its last week under asks for nothing', adviceOn(eng, weeksOf([25.2, 25.2, 12.6], '2027-07-13'), '2027-08-03') === null);
 check('a light first week, or two, may be a slow start: nothing to do yet', adviceOn(eng, weeksOf([20.16], '2027-07-13'), '2027-07-20') === null && adviceOn(eng, weeksOf([20.16, 20.16], '2027-07-13'), '2027-07-27') === null);
+const part = read(eng, [...weeksOf([20.16, 20.16, 20.16], '2027-07-13'), ...weeksOf([10], '2027-08-31')], '2027-08-31').rows[0];
+check('what is picked so far this week is no longer left to pick: $50 less, with the yield as it stands and lowered', part.advice.what === 'lower' && near(part.advice.rest.now, 378 - 50) && near(part.advice.rest.then, 302.4 - 50), [part.now, part.advice.rest]);
+// two beds that overlap by a week: the first, picked July 12 to August 1, gave out a week early; the second, from July 26, is all there
+const lapped = farm([bean('a1', 'b1', '2027-05-18'), bean('a2', 'b2', '2027-06-01')]), done = [...weeksOf([12.6, 12.6], '2027-07-13', 'a1'), record('2027-07-27', 12.6, 'a2')];
+check('a bed that is all picked was short in its last week, the next one is on its forecast: nothing is failing', adviceOn(lapped, done, '2027-08-03') === null, adviceOn(lapped, done, '2027-08-03'));
+const weak = adviceOn(lapped, [...done.slice(0, 2), record('2027-07-27', 12.6, 'a1'), record('2027-07-27', 6.3, 'a2')], '2027-08-03');
+check('the next one gives half of its own: 6.3 lb a week to sow for', !!weak && weak.what === 'plan' && near(weak.missing, 6.3), weak);
+const toMonday = farm(both('a', '2027-05-18', { hw: 22 })), short = weeksOf([25.2, 25.2, 12.6].map(n => n * 21 / 22), '2027-07-13');
+check('picked until Monday August 2: on Friday it is over, and nothing is failing', adviceOn(toMonday, short, '2027-08-06') === null, adviceOn(toMonday, short, '2027-08-06'));
 const early = adviceOn(eng, [record('2027-07-08', 25), ...weeksOf([20, 20, 20], '2027-07-13')], '2027-08-03'), ahead = adviceOn(longer, [record('2027-07-08', 10), ...weeksOf([13.6, 13.6, 13.6], '2027-07-13')], '2027-08-03');
 check('what was picked the week before its forecast came early: the weeks after it, short by as much, are no wrong yield, and 8% over is no surplus', early === null && ahead === null, [early, ahead]);
 const now = read(eng, [record('2027-07-13', 25.2), record('2027-07-19', 5)], '2027-07-20').rows[0];
@@ -78,6 +87,9 @@ check('the week that crosses New Year is compared on this year’s days alone', 
 // more to sow: a third bed is open, and half of what a whole one gives in a week is missing
 const third = farm(plan, { beds: 3 }), row = F.build(third, { year: 2027, use: 'commercial' }).rows[0], more = S.sowMore(third, row, { today: '2027-07-13', want: 6.3 });
 check('6.3 lb a week short on July 13: about 18 ft sown that day in the open bed, picked from September 6 for three weeks', !!more && more.bed.id === 'b3' && E.d2s(more.sow) === '2027-07-13' && E.d2s(more.firstPick) === '2027-09-06' && more.ft >= 17.5 && more.ft <= 20 && more.week >= 6.3 - 1e-6, more && [more.bed.id, E.d2s(more.sow), E.d2s(more.firstPick), more.ft, more.week, more.units]);
+// the same, of a crop that keeps for four weeks: what is on hand builds up, and the first week would never look like enough
+const keeps = made(plan, q => { q.assumptions.sell = { bean_bush: { keep: 4 } }; }), kept = S.sowMore(keeps, F.build(keeps, { year: 2027, use: 'commercial' }).rows[0], { today: '2027-07-13', want: 2 });
+check('2 lb a week short of a crop that keeps: about 6 ft are sown, not the whole bed', !!kept && kept.ft >= 5.5 && kept.ft <= 6.5 && kept.week >= 2 - 1e-6, kept && [kept.ft, kept.week]);
 const none = S.sowMore(eng, x.row, { today: '2027-09-20', want: 6.3 });
 check('too late in the season for one to be picked: nothing is offered', none === null, none);
 state.finished = true;

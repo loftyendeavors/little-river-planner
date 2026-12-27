@@ -41,15 +41,15 @@
     const { value } = eng.harvestFor(x.p.cropId, kind === 'varieties' ? id : undefined).cells[env];
     return value > 0 ? { kind, id, env, value } : null;
   }
-  /** What is left to pick this year is worth from a day on, as it stands and with one yield multiplied by `share`. */
-  function restWorth(eng, row, cell, i0, end, share) {
-    let now = 0, then = 0;
+  /** What is left to pick this year is worth from a day on, less `had`, already picked since: as it stands, and with one yield multiplied by `share`. */
+  function restWorth(eng, row, cell, i0, end, share, had) {
+    let now = -had, then = -had;
     for (const x of row.plantings) {
       const worth = F.share(x, i0, end, true) * (x.price || 0), own = cellOf(eng, x);
       now += worth;
       then += worth * (own && own.kind === cell.kind && own.id === cell.id && own.env === cell.env ? share : 1);
     }
-    return { now, then };
+    return { now: Math.max(0, now), then: Math.max(0, then) };
   }
 
   /** A part of the harvest is packed as something else. How much goes which way is settled at packing, so neither line alone says what the bed gave. */
@@ -65,7 +65,7 @@
    *   offer  over in every compared week: { more, worth, until } — how much more a week, what it brings, and the last day of this picking
    *   plan   under in the last week that is over, after weeks that were not: { missing } a week. A planting still to be picked is failing, and more has to be sown
    */
-  function adviceFor(eng, row, x, i0, end) {
+  function adviceFor(eng, row, x, i0, today, end) {
     if (row.plantings.some(p => packedTwoWays(eng, p))) return null;
     // a crop cleared in one cut is often cut over two weeks: the week a lot is ready is only half told until the next one is over
     const once = row.patterns.has('once'), overs = x.weeks.filter(w => w.over), latest = overs[overs.length - 1];
@@ -77,7 +77,7 @@
     const under = steady(-1), over = steady(1);
     if (under <= -OFF) {
       const cell = yieldUnder(eng, row, x.plantings, told), share = 1 + under;
-      return { what: 'lower', off: under, yield: cell, to: cell && Math.round(cell.value * share * 1000) / 1000, rest: cell && restWorth(eng, row, cell, i0, end, share) };
+      return { what: 'lower', off: under, yield: cell, to: cell && Math.round(cell.value * share * 1000) / 1000, rest: cell && restWorth(eng, row, cell, i0, end, share, x.now * x.price) };
     }
     if (over >= OFF) {
       const ahead = [];
@@ -92,8 +92,14 @@
     }
     // one light week of a crop cut once may be a late cut; a first light week may be a slow start
     if (once || !last || last !== latest || last.off > -OFF || !told.some(w => w.off > -OFF)) return null;
-    const failing = row.plantings.some(p => p.p1 >= i0 && F.share(p, last.i0, last.i1, true) > 1e-9);
-    return failing ? { what: 'plan', off: last.off, missing: last.forecast - last.picked } : null;
+    // what a finished planting fell short of is past: only what the ones still to be picked are short of a week has to be sown for
+    let due = 0, got = last.picked;
+    for (const p of row.plantings) {
+      if (p.p1 >= today) due += F.share(p, last.i0, last.i1, true);
+      else got -= last.of.get(p.p.id) || 0;
+    }
+    const missing = Math.min(due - got, last.forecast - last.picked);
+    return missing >= OFF * due && due > 1e-9 ? { what: 'plan', off: last.off, missing } : null;
   }
 
   /**
@@ -102,14 +108,14 @@
    * `off` a share of the forecast (−0.24 is 24% under) or null with nothing to compare, `now` what is picked so far this week, `left` what is still to come.
    */
   function read(model, eng, entries, today) {
-    const periods = F.periods(model, 'week'), i0 = Math.max(0, Math.min(model.days, model.index(F.monday(E.s2d(today))))), recorded = new Map();
+    const periods = F.periods(model, 'week'), day = model.index(E.s2d(today)), i0 = Math.max(0, Math.min(model.days, model.index(F.monday(E.s2d(today))))), recorded = new Map();
     for (const x of entries || []) {
       if (!x || x.date > today || F.pickUse(eng, x) !== 'commercial') continue;
       const at = model.index(E.s2d(x.date));
       if (!(at >= 0 && at < model.days)) continue;   // the year's first and last weeks are cut to the year, in what was picked as in the forecast
-      const key = keyOf(x), week = E.d2s(F.monday(E.s2d(x.date))), weeks = recorded.get(key) || recorded.set(key, new Map()).get(key), w = weeks.get(week) || { n: 0, ids: new Set() };
+      const key = keyOf(x), week = E.d2s(F.monday(E.s2d(x.date))), weeks = recorded.get(key) || recorded.set(key, new Map()).get(key), w = weeks.get(week) || { n: 0, of: new Map() };
       w.n += +x.marketable || 0;
-      w.ids.add(x.plantingId);
+      w.of.set(x.plantingId, (w.of.get(x.plantingId) || 0) + (+x.marketable || 0));
       weeks.set(week, w);
     }
     const rows = [];
@@ -119,12 +125,12 @@
       const price = row.total > 1e-9 ? row.worth / row.total : 0, plantings = new Set();
       const weeks = periods.map(c => {
         const rec = own.get(c.key), forecast = F.sum(row.picked, c.i0, c.i1), over = E.d2s(c.end) < today, picked = rec ? rec.n : 0;
-        if (rec && over) for (const id of rec.ids) plantings.add(id);
-        return { key: c.key, i0: c.i0, i1: c.i1, from: c.start, to: c.end, forecast, picked, recorded: !!rec, over, compared: over && !!rec, off: rec && over ? by(picked, forecast) : null };
+        if (rec && over) for (const id of rec.of.keys()) plantings.add(id);
+        return { key: c.key, i0: c.i0, i1: c.i1, from: c.start, to: c.end, forecast, picked, of: rec ? rec.of : null, recorded: !!rec, over, compared: over && !!rec, off: rec && over ? by(picked, forecast) : null };
       });
       const told = weeks.filter(w => w.compared), picked = told.reduce((n, w) => n + w.picked, 0), forecast = told.reduce((n, w) => n + w.forecast, 0), now = (weeks.find(w => !w.over && w.recorded) || { picked: 0 }).picked;
       const x = { row, weeks, plantings, picked, forecast, price, off: by(picked, forecast), now, left: Math.max(0, F.sum(row.picked, i0, model.days - 1) - now) };
-      x.advice = x.off == null ? null : adviceFor(eng, row, x, i0, model.days - 1);
+      x.advice = x.off == null ? null : adviceFor(eng, row, x, i0, day, model.days - 1);
       rows.push(x);
     }
     const sum = f => rows.reduce((n, x) => n + f(x) * x.price, 0);

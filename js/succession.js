@@ -1891,7 +1891,7 @@
     const model = F.build(alone, { year: planYear(eng), use }), rows = model.rows.filter(x => x.total > EPS), row = key ? rows.find(x => x.key === key) : rows.find(x => !x.thing) || rows[0];
     if (!row) return null;
     const weeks = weeksOf(model, row);
-    return { row, weeks, units: row.total, week: usualWeek(weeks), worth: key ? row.worth : rows.reduce((n, x) => n + x.worth, 0) };
+    return { row, weeks, units: row.total, week: usualWeek(weeks), picked: usualWeek(F.periods(model, 'week').map(c => ({ n: F.sum(row.picked, c.i0, c.i1) })).filter(c => c.n > EPS)), worth: key ? row.worth : rows.reduce((n, x) => n + x.worth, 0) };
   }
   /**
    * The days a planting gives something (`y`, see given): `first` and `last`, its own picking days or its product's, and `until`, the last day
@@ -2046,7 +2046,7 @@
 
   /**
    * More of a crop that gives less than it should: of the open beds with the least against them (frost, summer gap, its own
-   * family before it), the one picked soonest, as an offer cut to `want` a week, or null where none takes it.
+   * family before it), the one picked soonest, as an offer cut to `want` picked a week, or null where none takes it.
    * ask: { today, want, use = 'commercial', model? (the Forecast's), openings? }. Changes nothing.
    */
   function sowMore(eng, row, options) {
@@ -2059,10 +2059,18 @@
       if (!t.ok || !(t.r.harvestDays > 0)) continue;
       const y = given(eng, { crop, thing: row.thing || '' }, t.p, t.r), gives = y && givesOf(eng, t.p, t.r, row.key, use);
       if (!gives || !ownYield(eng, crop, variety, o.bed, y)) continue;
-      const x = { o, t, y, usual: options.want, week: gives.week }, first = daysOf(y, t.r).first;
+      const x = { o, t, week: gives.picked }, first = daysOf(y, t.r).first;
       if (!best || against(t) < against(best.x.t) || (against(t) === against(best.x.t) && (first < best.first || (+first === +best.first && x.week > best.x.week)))) best = { x, first };
     }
-    return best && gapOffer(eng, row, crop, null, best.x, ask);
+    if (!best) return null;
+    // Cut by what is picked in a usual week. What is on hand of a crop that keeps builds up slowly and stays after: it says little about one week.
+    const { o, week } = best.x, picks = t => { const gives = givesOf(eng, t.p, t.r, row.key, use); return gives && { ...gives, week: gives.picked }; };
+    let t = best.x.t;
+    for (let ft = Math.max(Rails.MIN_FT || 1, Math.ceil(o.length * options.want / week * 2 - EPS) / 2); options.want < week - EPS && ft < o.length - EPS; ft += 0.5) {
+      const cut = tryCrop(eng, o, crop, { varietyId: variety, today: ask.today, date: best.x.t.p.date, ft }), gives = cut.ok && picks(cut);
+      if (gives && gives.week >= options.want - EPS) { t = cut; break; }
+    }
+    return offered(eng, 'gap', crop, { o, t }, picks(t), { row, gap: null });
   }
 
   return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGaps, sowMore, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
