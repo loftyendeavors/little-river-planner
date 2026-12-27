@@ -552,30 +552,7 @@
     }
 
     // ── a garden ──
-    function ribs(g, q, r, k, every) {
-      const n = Math.max(2, Math.min(6, 3.4 * k + 1)), tall = q[3] > q[2];
-      g.save();
-      box(g, q, r);
-      g.clip();
-      g.strokeStyle = clear(C.mut, 0.42);
-      g.lineWidth = Math.max(0.7, k);
-      g.beginPath();
-      if (tall) for (let y = q[1] + every * 0.7; y < q[1] + q[3]; y += every) {
-        g.moveTo(q[0], y);
-        g.lineTo(q[0] + n, y);
-        g.moveTo(q[0] + q[2] - n, y);
-        g.lineTo(q[0] + q[2], y);
-      }
-      else for (let x = q[0] + every * 0.7; x < q[0] + q[2]; x += every) {
-        g.moveTo(x, q[1]);
-        g.lineTo(x, q[1] + n);
-        g.moveTo(x, q[1] + q[3] - n);
-        g.lineTo(x, q[1] + q[3]);
-      }
-      g.stroke();
-      g.restore();
-    }
-    /** A garden's card: white, as every card of the planner. A house has a cooler floor and a rib mark along its two long walls. */
+    /** A garden's card: white, as every card of the planner. A house has a cooler floor. */
     function sheet(g, G) {
       const q = G.sheet, r = G.corner, k = G.k, path = outline(g, q, r);
       g.save();
@@ -592,7 +569,6 @@
       g.fillStyle = G.house ? C.house : C.card;
       box(g, q, r);
       g.fill();
-      if (G.house) ribs(g, q, r, k, G.rib);
       g.strokeStyle = clear(C.ink, 0.07);
       g.lineWidth = 1.5 / pixels(g);
       box(g, [q[0] + 0.5, q[1] + 0.5, q[2] - 1, q[3] - 1], r - 0.5);
@@ -602,7 +578,7 @@
     function set(spec, { S, ox = 0, oy = 0 }) {
       const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
       const beds = spec.beds.map(b => ({ ...b, q: P(b.q), dim: !!spec.front && !b.lit && !b.show }));
-      const G = { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), rib: 6 * S, letters: letters(spec.thick * S), beds };
+      const G = { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), letters: letters(spec.thick * S), beds };
       if (FLAT && spec.kind === 'beds') G.letters = largest(G);
       return G;
     }

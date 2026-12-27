@@ -144,7 +144,7 @@
       let towers = 0, crates = 0;
       const spaces = beds.map(([kind, px, w, l, orient, ct, count, potLayout]) => {
         const bed = { type: kind, w, l, ct, count, potLayout, gardenId: id };
-        const holder = eng.isCt(bed) ? (containers || []).find(c => c.id === ct) : null;
+        const holder = eng.isCt(bed) ? (containers || []).find(c => c.id === ct) || (containers || [])[0] || { shape: 'rect', w: 1, l: 1 } : null;   // one no longer on the list is the first of it, as the engine has it
         if (eng.isTower(bed)) towers++;
         if (holder && holder.shape !== 'round') crates++;
         const [across, along] = sizeOf(eng, bed, holder), placed = !!px && finite(px.x) && finite(px.y);

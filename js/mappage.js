@@ -474,7 +474,7 @@
       own.map.removeAttribute('data-quiet');
       unsay();
     });
-    back = root.LRFMapBack.create({ page, view, studio });
+    back = root.LRFMapBack.create({ page, view, studio, changed: () => acts.garden.redraw() });
     pointer = new root.LRFMapPoint.Pointer(own.over, { place: id => view.place(id), garden: id => lay.bed(id).garden.id, bedsOf: id => lay.gardens.find(g => g.id === id).beds.map(b => b.id) });
     new ResizeObserver(() => {
       if (!showing()) return;
