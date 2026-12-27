@@ -12,6 +12,8 @@ import sys
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -254,8 +256,8 @@ try:
         garden = lambda gid: hook('dv-garden', f'[data-garden={gid}]')
         named = lambda name: page.evaluate(f"name => Object.values({BOOK}.dosatrons).find(d => d.name === name) || null", name)
         press = lambda name: page.locator('#wfWrap').get_by_role('button', name=name, exact=True).first.click()
-        page.evaluate("LRFApp.setView('water')")
-        check('The Water page opens on Feed, and with none set up it offers the first', hook('dv-first').is_visible())
+        water(page, 'Feed')
+        check('Feed, with none set up, offers the first', hook('dv-first').is_visible())
         hook('dv-first').click()
         hook('dv-name').fill('House B')
         garden(HOUSE).click()   # straight from the name: leaving the box saves it, and the press still counts
@@ -328,7 +330,7 @@ try:
 
         # ── 2. Feed screen at 1440 px: cards, D14MZ2, ppm chart (Option B), tanks, recipe record, and watering standing stock ──
         page = opened(1440, 900, True)
-        page.evaluate("LRFApp.setView('water')")
+        water(page, 'Feed')
         card_of = lambda did: page.locator(f'#wfWrap [data-hook=feed-card][data-dosatron="{did}"]')
         fills = lambda: page.evaluate(f"LRFWaterFeed.groups({BOOK}, 'refill').length")
 
@@ -570,14 +572,14 @@ try:
 
         # Standing stock in Record watering (waterview.js + dosatrons.js)
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ppm: 100 }}), 'Stronger')")
-        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        water(page, 'Fertility')
         page.locator('[data-hook=wf-log-watering]').click()
         sheet = page.get_by_role('dialog')
         page.get_by_label('Garden watered').select_option(FIELD)
         check('A watering is written down at the 50 ppm that stands in the tank, not the 100 the set-up now mixes',
               'Front fields · 1:200 · 50 ppm N' in sheet.inner_text(), sheet.inner_text())
         page.keyboard.press('Escape')
-        page.locator('#wfWrap').get_by_role('button', name='Feed', exact=True).click()
+        water(page, 'Feed')
         card_of('d1').click()
         page.locator('#wfWrap [data-hook=feed-empty]').click()
         page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
@@ -595,7 +597,7 @@ try:
               [fills(), was, old_ask_text, old_confirm_texts, old_fill_disabled])
         if page.locator('#wfWrap [data-hook=feed-old-cancel]').count():
             page.locator('#wfWrap [data-hook=feed-old-cancel]').click()
-        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        water(page, 'Fertility')
         page.locator('[data-hook=wf-log-watering]').click()
         page.get_by_label('Garden watered').select_option(HOUSE)
         offered = sheet.inner_text()
@@ -631,8 +633,7 @@ try:
           b = W.put(b, 'reports', {{ ...run, entered: at, feed: D.fed(b, d, 'whole', 200) }});
           b = D.saveWater(D.save(b, 'd1', {{ ...d, water: 'well', ph: {{ way: 'down', ratio: 500, gallons: 5 }} }}), 'well', 200);
           LRFApp.saveWaterFeed(D.refill(b, 'd1', {{ id: () => 'acid', at, entered: at, slots: ['ph'], plan }}), 'A season'); }}''', HOUSE)
-        page.evaluate("LRFApp.setView('water')")
-        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        water(page, 'Fertility')
         page.get_by_label('Garden', exact=True).select_option(HOUSE)
         table, said = page.locator('.wf-garden .wf-nutrients').first.inner_text(), page.locator('[data-hook=wf-nitrogen]').first.inner_text()
         row_of = lambda name: next((line for line in table.split('\n') if line.startswith(name)), '')
@@ -643,7 +644,7 @@ try:
 
         # ── 4. By touch, on a tablet ──
         page = opened(1180, 820, has_touch=True)
-        page.evaluate("LRFApp.setView('water')")
+        water(page, 'Feed')
         page.locator('[data-hook=dv-first]').tap()
         page.locator('[data-hook=dv-name]').tap()
         page.locator('[data-hook=dv-name]').fill('By touch')
@@ -755,7 +756,7 @@ try:
         feed_tabs_before = water_tabs.all_inner_texts()
         back_before = page.locator('[data-hook=wf-return-tasks]').bounding_box()
         date_visible = page.locator('#wfWrap .fd-phone-date').is_visible()
-        if water_tabs.count() >= 4:
+        if water_tabs.count() >= 3:
             water_tabs.filter(has_text='Clocks').click()
             clocks_pressed = water_tabs.filter(has_text='Clocks').get_attribute('aria-pressed')
             water_tabs.filter(has_text='Feed').click()
@@ -766,9 +767,9 @@ try:
         back_after = page.locator('[data-hook=wf-return-tasks]').bounding_box()
         check('On a 390 px phone, Feed keeps the Water tab switcher alongside Water + date across Clocks -> Feed and Back to Tasks is >= 44 px tall',
               date_visible
-              and feed_tabs_before == ['Feed', 'Fertility', 'Irrigation', 'Clocks']
+              and feed_tabs_before == ['This week', 'Feed', 'Clocks']
               and clocks_pressed == 'true'
-              and feed_tabs_after == ['Feed', 'Fertility', 'Irrigation', 'Clocks']
+              and feed_tabs_after == ['This week', 'Feed', 'Clocks']
               and feed_pressed == 'true'
               and bool(back_before) and back_before['height'] >= 43.5
               and bool(back_after) and back_after['height'] >= 43.5

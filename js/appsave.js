@@ -284,7 +284,7 @@
       }
       const keepDate = keepPlace && E.validDate(state.date) && state.date.getFullYear() === yearOf(core);
       if (!keepDate) state.date = defaultDate();
-      if (!keepPlace) root.LRFMap.fit(true);
+      if (!keepPlace) root.LRFMapPage.anew();
       emit('plan');
       if (!keepDate) emit('date');
       if (!keepPlace || selGone) emit('sel');
@@ -410,7 +410,7 @@
       if (elsewhere()) { refuse(elsewhere()); return null; }
       if (isSample()) { toast('This is the sample plan. Load your backup first.'); return null; }
       if (f.needsPermission) { await reconnectFolder(); return null; }
-      if (f.conflict) { toast('The folder holds a different plan. Choose which to keep under Backup.'); return null; }
+      if (f.conflict) { toast('The folder holds a different plan. Choose which to keep under Take a copy, on the farm’s page.'); return null; }
       const cloud = !!(sync && sync.info().configured);
       const backup = { label: 'Backup', run: () => exportBackup() };
       if (!f.connected && cloud) {
@@ -444,16 +444,16 @@
           if (localSaved) {
             toast('The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.');
           } else if (localFull) {
-            toast('Not saved: the cloud could not be reached, and this browser has no room left. Download a backup now (Backup).', backup);
+            toast('Not saved: the cloud could not be reached, and this browser has no room left. Download a backup now.', backup);
           } else {
-            toast('Not saved: the cloud could not be reached, and the plan could not be saved in this browser. Download a backup now (Backup).', backup);
+            toast('Not saved: the cloud could not be reached, and the plan could not be saved in this browser. Download a backup now.', backup);
           }
         } else if (localSaved) {
-          toast('Not sent to the cloud: see Backup, Cloud sync.');
+          toast('Not sent to the cloud: see Devices and sync, on the farm’s page.');
         } else if (localFull) {
-          toast('Not sent to the cloud (see Backup, Cloud sync), and this browser has no room left so the plan is not saved here. Download a backup now (Backup).', backup);
+          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and this browser has no room left so the plan is not saved here. Download a backup now.', backup);
         } else {
-          toast('Not sent to the cloud (see Backup, Cloud sync), and the plan could not be saved in this browser. Download a backup now (Backup).', backup);
+          toast('Not sent to the cloud (see Devices and sync, on the farm’s page), and the plan could not be saved in this browser. Download a backup now.', backup);
         }
         return { cloud: c.status === 'in-step', local: localSaved };
       }
@@ -487,9 +487,9 @@
       } else if (!localSaved) {
         const whyFolder = done.error ? `the plan folder could not be written (${done.error})` : done.conflict ? 'the folder holds a different plan' : 'the plan was not written to the folder';
         if (localFull) {
-          toast(`Not saved: ${whyFolder}, and this browser has no room left. Download a backup now (Backup).`, backup);
+          toast(`Not saved: ${whyFolder}, and this browser has no room left. Download a backup now.`, backup);
         } else {
-          toast(`Not saved: ${whyFolder}, and the plan could not be saved in this browser. Download a backup now (Backup).`, backup);
+          toast(`Not saved: ${whyFolder}, and the plan could not be saved in this browser. Download a backup now.`, backup);
         }
       }
       return done;
@@ -499,7 +499,7 @@
       if (!Folder || !Folder.supported()) { toast('This browser cannot write to a folder. Chrome and Edge on a computer can.'); return null; }
       let f;
       try { f = await Folder.choose(); } catch (error) { if (!error || error.name !== 'AbortError') toast(`That folder could not be used: ${(error && error.message) || 'the browser refused'}`); return null; }
-      if (f.conflict) toast(`“${f.name}” already holds a plan. Choose which to keep under Backup.`);
+      if (f.conflict) toast(`“${f.name}” already holds a plan. Choose which to keep under Take a copy, on the farm’s page.`);
       else if (!isSample()) { const done = await saveToFolder(); if (done.saved) toast(`The plan is now kept in “${f.name}” and saved there as you work.`); }
       else toast(`“${f.name}” is set. Your plan is saved there once it is loaded.`);
       return f;
@@ -526,7 +526,7 @@
      */
     async function openMyFolder() {
       if (!Folder || !Folder.supported()) { toast('This browser cannot open a folder. Chrome and Edge on a computer can. Load a backup file instead.'); return false; }
-      if (!isSample() && !state.unreadable) { toast('A plan is already open here. Backup has the folder choices.'); return false; }
+      if (!isSample() && !state.unreadable) { toast('A plan is already open here. The folder’s choices are under Take a copy, on the farm’s page.'); return false; }
       let f, held = null;
       try { f = await Folder.choose(); } catch (error) { if (!error || error.name !== 'AbortError') toast(`That folder could not be used: ${(error && error.message) || 'the browser refused'}`); return false; }
       try { held = await Folder.read(); } catch (_) { held = null; }
@@ -855,7 +855,7 @@
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
     /** May another device's changes be taken in now? Not in the middle of a drag, with a window open, or within a moment of a change, a key or a press. */
-    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
+    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
     /** Pairs of plantings booked on the same ground at the same time, as the overview counts them. */
     function bookedTwice(eng) { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set.size; }
@@ -912,13 +912,13 @@
             // What was kept since the plan was loaded ('attic-new') is read over the records above. It is set to what the join decided for the same
             // varieties, before anything else is written, and is not cleared: whichever of these writes a closed page or a refusing browser leaves
             // undone, what is read beside the plan is the joined record, never the one from before the join over it; and no clearing is left on its
-            // way to take out a page record kept just after (Codex, twice, on #65).
+            // way to take out a page record kept just after.
             since = { ...extras, varieties: Object.fromEntries(Object.keys(extras.varieties || {}).filter(id => attic.varieties && attic.varieties[id] !== undefined).map(id => [id, attic.varieties[id]])) };
             if (wasNew) await shared.store.saveBlob('attic-new', JSON.stringify(since));
             await shared.store.saveBlob('attic', text); core = { ...core, lrfNext: { ...core.lrfNext, attic: 'cloud' } };
           }
         } catch (error) { await putBack(); return { ok: false, stop: true, why: 'The records kept beside the plan could not be saved in this browser, so nothing was taken in.' }; }
-        const lost = { ok: false, stop: true, why: 'The records kept beside the plan could not be put back as they were after a joined plan was not saved. Download a backup now, from Backup.' };
+        const lost = { ok: false, stop: true, why: 'The records kept beside the plan could not be put back as they were after a joined plan was not saved. Download a backup now, under Take a copy on the farm’s page.' };
         if (state.plan !== plan) { if (!(await putBack())) return lost; continue; }
         try { await shared.store.saveNow(core); }
         catch (error) { shared.store.save(state.plan); if (!(await putBack())) return lost; return { ok: false, stop: true, why: `The joined plan could not be saved in this browser (${(error && error.message) || 'the browser refused'}), so nothing was taken in.` }; }
@@ -1090,11 +1090,11 @@
       const f = folderInfo(), where = info.backend === 'cloud' ? 'Saved' : info.backend === 'device' ? 'Saved on this device' : 'Not saved';
       let text = info.label || { saving: 'Saving…', pending: 'Saving…', saved: where, error: shared.store && info.detail === shared.store.full ? 'Browser full · not saved · click to retry' : 'Save failed · click to retry', unsaved: 'Not saved in this view', loading: 'Opening plan…', sample: 'Sample plan', held: 'Not saving · stored plan unreadable' }[info.state] || where;
       if (isSample() && info.state === 'saved') text = 'Sample plan';
-      let state2 = info.state === 'held' ? 'error' : isSample() && info.state === 'saved' ? 'sample' : info.state, title = info.state === 'held' ? 'The plan stored in this browser could not be opened. It is kept as it is; nothing is saved over it until you choose. Click for the choices.' : info.detail || (info.backend === 'cloud' ? 'Synced to this page’s database' : info.backend === 'device' ? 'Kept in this browser only. Backup, Keep the plan in a folder, puts a file on the computer too.' : 'Storage is not available here');
+      let state2 = info.state === 'held' ? 'error' : isSample() && info.state === 'saved' ? 'sample' : info.state, title = info.state === 'held' ? 'The plan stored in this browser could not be opened. It is kept as it is; nothing is saved over it until you choose. Click for the choices.' : info.detail || (info.backend === 'cloud' ? 'Synced to this page’s database' : info.backend === 'device' ? 'Kept in this browser only. Keep the plan in a folder, under Take a copy on the farm’s page, puts a file on the computer too.' : 'Storage is not available here');
       // With a plan folder, the indicator answers for the file as well as for the browser's own copy.
       if (info.state === 'saved' || info.state === 'sample') {
         if (f.needsPermission) { text = 'Folder needs reconnecting · click'; state2 = 'error'; title = `The browser has to be asked again before it writes to “${f.name}”.`; }
-        else if (f.conflict) { text = 'Folder holds another plan'; state2 = 'error'; title = 'Saving to the folder is paused. Choose which plan to keep under Backup.'; }
+        else if (f.conflict) { text = 'Folder holds another plan'; state2 = 'error'; title = 'Saving to the folder is paused. Choose which plan to keep under Take a copy, on the farm’s page.'; }
         else if (f.error) { text = 'Folder save failed · click to retry'; state2 = 'error'; title = f.error; }
         else if (f.connected && f.busy) { text = 'Saving to folder…'; state2 = 'saving'; }
         else if (f.connected && f.savedAt && info.state === 'saved') { text = `Saved · ${f.name} ${clock(f.savedAt)}`; title = `Kept in this browser, and written to the folder “${f.name}” at ${clock(f.savedAt)}.`; }

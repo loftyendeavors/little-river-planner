@@ -174,8 +174,7 @@
       marks: {
         full: { reading: 27, at: '2027-03-16T07:00:00-04:00' },
         refill: { reading: 17, at: '2027-05-30T13:00:00-04:00' }
-      },
-      ruleReady: true
+      }
     },
     nowEc: 1.56,
     dawnEc: 1.54,
@@ -193,7 +192,7 @@
     steerNote: { ms: series.steerMs, wide: 'Thursday off: the steer', short: 'Thu off' }
   };
 
-  /* Unmarked meter before #801 / before both marks exist */
+  /* Unmarked meter before both marks exist */
   const unmarkedCardModel = {
     id: 'ha-bed3-door',
     title: 'House A full size · bed 3 · door',
@@ -305,8 +304,7 @@
           state: 'near',
           refillPct: 58,
           sensor: 18,
-          marks: marks,
-          ruleReady: true
+          marks: marks
         });
         return { ok: true, message: 'Refill point marked at 17%.' };
       }
@@ -326,7 +324,7 @@
     root.appendChild(secCard);
 
     /* 3. Meter card — unmarked (estimated) */
-    const secEst = makeSection('3 · Meter card (unmarked, estimated)', 'Before marks exist or before #801 merges, bands stay labelled estimated', 'secCardEstimated');
+    const secEst = makeSection('3 · Meter card (unmarked, estimated)', 'Before marks exist, bands stay labelled estimated', 'secCardEstimated');
     secEst.appendChild(M.renderCard(unmarkedCardModel, { width: Math.min(960, vw - 24) }));
     root.appendChild(secEst);
 

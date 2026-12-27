@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The farm walk's records (#451): what was read at each stop, and his own tasks. Rules only: it keeps and reads; no screen.
+/* The farm walk's records (#451): what was read at each stop, and the grower's own tasks. Rules only: it keeps and reads; no screen.
  *
  * Both are kept in the water and feed book (plan.lrfNext.waterFeed), which every version of the planner carries whole, so a page
  * still on an older version cannot drop them from a saved file.
@@ -8,15 +8,15 @@
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
  *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
  *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)
- *     suggestions  Scout's guesses for an unnamed find, kept apart from his own name: { find, state, askedAt, answeredAt, names, check, at }
+ *     suggestions  Scout's guesses for an unnamed find, kept apart from the grower's own name: { find, state, askedAt, answeredAt, names, check, at }
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
  *     set       weekly fruit set answer, by crop: { crop, answer: 'setting' | 'dropping', at }
- *     pages     pages passed on this walk, by page name: { at } (resume where he stopped; finish marks the walk done)
- *     picks     weekly move choices kept on the walk: way ({ id, crop, at }) and worked ({ week, id, crop, answer, at })
- *     jobs      his one-tap answer, by job and crop
+ *     pages     pages passed on this walk, by page name: { at } (resume where the walk stopped; finish marks the walk done)
+ *     picks     weekly move choices kept on the walk: way ({ id, crop, at }; id is farmcore's NO_MOVE for "Not this week") and worked ({ week, id, crop, answer, at })
+ *     jobs      the one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
- *   tasks."<id>"   his own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
+ *   tasks."<id>"   the grower's own tasks: the words (body) and the tick, each with its own time, so a tick and a rewording both stand
  * Each reading is one record with the time it was taken (`at`). Two phones on one walk: js/merge.js takes each reading whole from
  * the later time. The lists of problems, jobs, answers and soil words are js/farmcore.js's own; what the walk led to that week is
  * kept by js/advicelog.js. A photo is named by its id alone; the picture is never in the plan.
@@ -952,7 +952,7 @@
     const answer = word(fields.answer, SET_ANSWERS, 'whether flowers are setting');
     return keep(book, gardenId, day, 'set', crop, { crop, answer }, fields.at);
   }
-  /** His answer to one suggested job. */
+  /** The grower's answer to one suggested job. */
   function job(book, gardenId, day, fields) {
     const row = { id: word(fields.id, Object.keys(F.CROP_WORK), 'the job'), crop: need(fields.crop, 'the crop'), reply: word(fields.reply, Object.keys(F.REPLIES), 'an answer') };
     if (text(fields.note)) row.note = text(fields.note);
@@ -976,7 +976,7 @@
     return part === 'leaks' && readings[id].result === 'found' ? removeTask(next, id) : next;
   }
 
-  // ── his tasks ──
+  // ── the grower's tasks ──
   const BODY = ['text', 'note', 'gardenId', 'bedId', 'due', 'who', 'photo'];
   const AUTO = ['text', 'note', 'gardenId', 'bedId'];
   function isTickedRow(row) {
@@ -1477,7 +1477,7 @@
     const rest = raw.slice(idx + 1);
     return PAGE_PREFIXES.includes(prefix) && rest.length > 0 && rest === rest.trim();
   }
-  /** Record that he went on from one walk page on this farm day. Unknown page names are refused. */
+  /** Record that the walk went on from one page on this farm day. Unknown page names are refused. */
   function page(book, gardenId, day, name, at) {
     if (!isPageName(name)) {
       throw Error('Choose a valid walk page.');
@@ -1485,11 +1485,11 @@
     const stamp = isObj(at) ? at.at : at;
     return keep(book, gardenId, day, 'pages', name, {}, stamp);
   }
-  /** Take finish off this walk when he presses "Change an answer"; every other passed page and answer stays. */
+  /** Take finish off this walk when "Change an answer" is pressed; every other passed page and answer stays. */
   function reopen(book, gardenId, day) {
     return remove(book, gardenId, day, 'pages', 'finish');
   }
-  /** The way he chose this week on this walk: record only. */
+  /** The way chosen this week on this walk: record only. */
   function pickWay(book, gardenId, day, fields) {
     if (!isObj(fields)) {
       throw Error('Choose the way for this week.');
@@ -1553,7 +1553,18 @@
     return { way, worked };
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  /**
+   * The moves some weeks' records keep (advicelog.movesOf) that the house was given. A week approved before the grower said "Not this week"
+   * still holds its move, but only Water carried it out, by the minutes approved: any other lever left the house as it was.
+   */
+  function movesGiven(book, gardenId, records) {
+    return A.movesOf(records).filter(move => {
+      const last = walks(book, gardenId).filter(w => A.weekOf(w.date) === move.week).map(w => picksOf(w).way).findLast(Boolean);
+      return move.lever === 'water' || !last || last.id !== F.NO_MOVE;
+    });
+  }
+
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

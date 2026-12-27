@@ -7,7 +7,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, save_menu, full_planner
+from pages import go, farm_page, full_planner
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -303,7 +303,7 @@ with sync_playwright() as pw:
         lots = "((S.plan.seedInventory || {}).lots || []).filter(l => l.key === " + json.dumps(ps["key"]) + " && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) })).sort((a, b) => a.year - b.year)"
         js(f"""A.editStock('Seed for the check', (lib, ctx) => SL.addLot(SL.addLot(lib, {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {new}, status: 'usable', year: 2026 }}, ctx), {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {old}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
         given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
-        js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(ps['id'])} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(700)
+        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(ps['id'])} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(700)
         tick = page.locator(f'#jobList li[data-job="{ps["kind"]}"] [data-hook="job-record"]')
         if tick.count(): tick.click(); wait(300); page.locator('#jobList [data-job="save"]').click(); wait(800)
         step = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, done: (p.done || {{}})[{json.dumps(ps['kind'])}] || null, plan: JSON.stringify(S.plan) }};")
@@ -336,7 +336,7 @@ with sync_playwright() as pw:
           return null;""")
         if not ps: return
         def record(pid, kind, day=None):
-            js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(600)
+            js(f"A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(pid)} }}); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(600)
             tick = page.locator(f'#jobList li[data-job="{kind}"] [data-hook="job-record"]')
             if not tick.count(): return
             tick.click(); wait(300)
@@ -568,7 +568,7 @@ with sync_playwright() as pw:
     # ── the planting's own schedule ──
     one = js("""const today = A.today(), x = S.plan.plantings.map(p => ({ p, r: S.engine.calc(p), st: W.steps(S.engine, p) })).find(x => x.r && !x.r.tw && !x.r.ct && x.st.some(s => s.kind === 'harden' && E.d2s(s.planned) < today && E.d2s(s.planned) >= '2027-04-20') && !x.p.done);
       return { id: x.p.id, date: x.p.date, kinds: x.st.map(s => s.kind), harden: E.d2s(x.st.find(s => s.kind === 'harden').planned), late: E.dayDiff(E.s2d(today), x.st.find(s => s.kind === 'harden').planned), undo: S.undo.length };""")
-    js(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(one['id'])} }});"); wait(700)
+    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(one['id'])} }});"); wait(700)
     sched = js("return { jobs: [...document.querySelectorAll('#jobList li[data-job]')].map(li => [li.dataset.job, li.dataset.state, !!li.querySelector('[data-job=tick]')]), rest: [...document.querySelectorAll('#jobList li:not([data-job]) span')].map(s => s.textContent) };")
     check("a planting's schedule lists its jobs in order, then its harvest", [j[0] for j in sched["jobs"]] == one["kinds"] and sched["rest"][:1] == ["First harvest"] and "Ground free again" in sched["rest"], sched)
     check("the jobs that use no seed can be recorded there; the sowing is recorded in its own box below", all(j[2] == (j[0] != "sow") for j in sched["jobs"]), sched)
@@ -650,11 +650,10 @@ with sync_playwright() as pw:
     page.locator('[data-hook="tasks-upcoming-week"]').first.click(); wait(500)
     nx = js("return { week: V.where().week, day: V.where().day };")
     check("the whole week is one tap away, one list at a time, and the next week one more", tb["halves"] == ["field"] and tb["sel"] == "field" and nx["week"].endswith("-05-10") and nx["day"] is None, [tb, nx])
-    save_menu(page); wait(300)
-    mn = js("const m = $('dataMenu'), r = m.getBoundingClientRect(), s = $('syncBtn').getBoundingClientRect(); return { open: !m.hidden, in: r.left >= 0 && r.right <= innerWidth + 1, sync: s.width > 0 && s.bottom <= innerHeight };")
-    check("Backup opens within the screen, with Cloud sync in reach", mn["open"] and mn["in"] and mn["sync"], mn)
-    page.screenshot(path=str(shots / "phone-menu.png"))
-    page.keyboard.press("Escape"); wait(200)
+    farm_page(page); wait(300)
+    mn = js("$('syncBtn').scrollIntoView(); const m = $('farmView'), s = $('syncBtn').getBoundingClientRect(); return { view: S.view, side: m.scrollWidth > m.clientWidth, sync: s.width > 0 && s.top >= 0 && s.bottom <= innerHeight };")
+    check("the farm's page opens within the screen, with Devices and sync in reach", mn["view"] == "farm" and not mn["side"] and mn["sync"], mn)
+    page.screenshot(path=str(shots / "phone-farm.png"))
     full_planner(page); wait(600)
     fl = js("return { phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display };")
     check("“Full planner” leaves the phone page for the visit", not fl["phone"] and fl["nav"] != "none", fl)
@@ -705,7 +704,7 @@ with sync_playwright() as pw:
             p.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
             p.wait_for_timeout(900)
         def open_work(pid):
-            ev(f"A.setView('map'); A.select({{ type: 'planting', id: {json.dumps(pid)} }});")
+            ev(f"A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(pid)} }});")
             p.wait_for_timeout(500)
             if not p.locator('[data-hook="gc-more"]').count() and p.locator('[data-hook="gc-worth"]').count():   # every figure and step
                 p.click('[data-hook="gc-worth"]')

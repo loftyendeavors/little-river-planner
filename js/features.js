@@ -1,22 +1,22 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Features: whole parts of the planner switched on or off for one farm (#342). Rules only; the sheet is js/featuresview.js.
+/* Features: whole parts of the planner switched on or off for one farm (#342). Rules only; the switches are on the farm's page, js/farmpage.js.
  *
  * The switches are kept in the plan, at settings.features.<key>, so that every device on a farm agrees once it syncs. Off hides
  * a part; nothing it recorded is deleted, and it all comes back when the part is switched on again.
  *
- * A key the plan does not hold reads on: every plan made before this build, the owner's among them, looks as it did. A new plan
+ * A key the plan does not hold reads on: a plan made before the switches existed looks as it did. A new plan
  * writes every key off (blank()). On a friend's farm in the sync service (a browser signed in at /f/<name>, #279 and #329),
  * a part kept for the owner's own farm reads off whatever the plan says, and its row is not offered: that mark is the browser's
  * sign-in to the service, not something a plan file can say.
  */
 (function (root) {
   'use strict';
-  /** The parts offered in the sheet, in its order. owner: kept for the owner's own farm in 2027; not offered on a friend's. */
+  /** The parts offered on the farm's page, in its order. owner: kept for the owner's own farm in 2027; not offered on a friend's. */
   const LIST = [
+    { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true },
     { key: 'water', name: 'Water and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
-    { key: 'climate', name: 'Climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true },
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crop data.' },
-    { key: 'crates', name: 'Crates and containers', line: 'Crops in crates and pots: container groups, their types, and crates sheltered on the benches.' }
+    { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and crates sheltered on the benches.' }
   ];
   /** Every key a plan keeps. */
   const KEYS = ['water', 'climate', 'towers', 'crates'];
@@ -37,7 +37,7 @@
     const kept = isObj(plan) && isObj(plan.settings) && isObj(plan.settings.features) ? plan.settings.features[key] : undefined;
     return kept !== false;
   }
-  /** The rows the sheet offers. */
+  /** The parts the page offers. */
   const rows = friend => LIST.filter(f => !(friend && f.owner));
   /** The switches a new plan starts with: every part off. */
   const blank = () => Object.fromEntries(KEYS.map(key => [key, false]));

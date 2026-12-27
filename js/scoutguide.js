@@ -573,7 +573,7 @@
       info.apply();
       const step = A.state.undo.at(-1);
       if (step === before) return { refused: 'I couldn’t put that down.', note: 'Not saved. Check Tasks' };
-      if (A.lastChange()?.stored === false) return { stop: 'This browser couldn’t save that. Check Backup before you leave the page.', note: 'Not saved. Check Backup' };
+      if (A.lastChange()?.stored === false) return { stop: 'This browser couldn’t save that. Check the farm’s page before you leave.', note: 'Not saved. See the farm’s page' };
       if (!info.verify()) {                            // all of it or none
         A.undo({ forStep: step, quiet: true });
         return { refused: 'I couldn’t put all of that down, so nothing was saved.', note: 'Not saved. Check Tasks' };

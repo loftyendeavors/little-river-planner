@@ -10,7 +10,6 @@
  * today", without a disc, as is one line for the beds picked as on other days. Jobs with no bed stay on the Tasks sheet.
  * The bench sheet: the week, as the Tasks sheet is, with today's rows marked. What stands on the benches, heated, unheated
  * and hardening off; then what is sown and what leaves the benches this week, by day.
- * The owner's answers to the plan, Dec 9, 2026 (#269).
  */
 (function (root) {
   'use strict';
@@ -65,7 +64,7 @@
         }
       }
     }
-    // picking and removals (Dec 10, #269; Dec 16, #444): a disc where picking starts or a crop comes out (Pull out X plants,
+    // picking and removals: a disc where picking starts or a crop comes out (Pull out X plants,
     // or Clear X when cleared in one day at harvest); beds picked as on other days stay one line under the list
     const picking = new Map(), pulls = new Map(), ongoing = new Map();
     const Week = root.LRFWeek;
@@ -133,8 +132,8 @@
 
   /** The farm in ink: every placed bed, grey where something is in the ground on the day, a disc where there is work. */
   function inkMap(date, work) {
-    const e = App.state.engine, Map_ = root.LRFMap, fpp = Map_.feetPerPx() || 0.1;
-    const shapes = Map_.spaces().map(id => Map_.shapeOf(id)).filter(x => x && x.placed);
+    const e = App.state.engine, Map_ = root.LRFMap;
+    const shapes = Map_.spaces().map(id => Map_.shapeOf(id)).filter(x => x.placed), fpp = Map_.feetPerPx();
     if (!shapes.length) return h('p.crew-none', 'No bed is drawn on the map yet.');
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const sh of shapes) {
@@ -184,7 +183,7 @@
   function mapSheet(date = App.state.date, opts = {}) {
     const most = opts.firstPage || FIRST_PAGE;
     const work = fieldWork(date), e = App.state.engine, farm = (App.state.plan.settings && App.state.plan.settings.farm) || 'The farm';
-    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names, Dec 10)
+    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names)
     let lines = 0, cut = 0;
     for (const b of work.beds) {
       const need = Math.max(2, b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0)) + 0.4;
@@ -252,19 +251,9 @@
     try { root.print(); } catch (_) { UI.toast('Printing is not available in this view.'); }
     setTimeout(done, 1500);
   }
-  const printMap = () => print(mapSheet(App.state.date), true);
+  /** The crew's sheet for the day on the Map. A plan changed elsewhere is read first: until then the Map still has the day it had. */
+  const printMap = async () => print(mapSheet(await root.LRFMapPage.whenReady() ? root.LRFMapPage.day() : App.state.date), true);
   const printBench = () => print(benchSheet(App.state.date), false);
 
-  function init() {
-    // beside Year, with the map's date: the sheet is for the day the map shows (shown with the Map only, as Year is)
-    const btn = h('button.tool-btn.crew-print', { type: 'button', id: 'crewPrintMap', dataset: { hook: 'crew-print-map' }, title: 'A sheet for the crew: the farm, the beds with work on the map’s day, and what to do in each' }, 'Print for the crew');
-    btn.addEventListener('click', printMap);
-    const year = $('mapYearBtn');
-    if (year) year.after(btn); else if ($('dateNext')) $('dateNext').after(btn);
-    const show = () => { btn.hidden = App.state.view !== 'map'; };
-    App.on('view', show);
-    show();
-  }
-
-  root.LRFCrewSheet = { init, fieldWork, mapSheet, benchSheet, fromBench, printMap, printBench, FIRST_PAGE };
+  root.LRFCrewSheet = { fieldWork, mapSheet, benchSheet, fromBench, printMap, printBench, FIRST_PAGE };
 })(window);

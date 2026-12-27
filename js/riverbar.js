@@ -404,9 +404,9 @@
   }
 
   function revealOnMap(s) {
-    if (!s?.b || A.state.view !== 'map' || isPhone()) return;
+    if (!s?.b || !A.onMap() || isPhone()) return;
     place();
-    root.LRFMap?.revealBed(s.b.id, s.p?.id);
+    root.LRFMapPage.reveal(s.b.id);
   }
 
   function adoptSubj(next, openOnMap) {
@@ -430,8 +430,8 @@
   // ── placement & rendering ──
   function hasPlantingCard() {
     return !!(
-      (A.state.view === 'map' || A.state.view === 'timeline') &&
-      document.querySelector('.stage > .lrf-card:not(.leaving)')
+      (A.state.view === 'timeline' && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
+      (root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face())
     );
   }
 
@@ -770,7 +770,7 @@
     }
   }
 
-  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review he can see.
+  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review on the screen.
   function pushTurn(q, nodes, opts = {}) {
     transient = null;
     if (opts.kind !== 'review') pending = null;
@@ -884,7 +884,7 @@
     render(false);
     update();
     if (!isPhone() || viaKeyboard) box.focus();
-    if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+    if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
   }
 
   function close(restoreFocus = true) {
@@ -1078,7 +1078,7 @@
   }
 
   function commitSpeech(draft, storedFailed) {
-    if (storedFailed) return 'Saved in memory, but browser saving failed. Check Backup before leaving.';
+    if (storedFailed) return 'Saved in memory, but browser saving failed. Check the farm’s page before leaving.';
     if (draft.kind === 'harvest') return 'Done. It’s in the harvest log.';
     if (draft.kind === 'count') return 'Done. Seed count updated.';
     if (draft.kind === 'done') return 'Done. Marked done in Tasks.';
@@ -1142,7 +1142,7 @@
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
       const storedFailed = A.lastChange()?.stored === false;
-      const note = storedFailed ? 'Saving failed. Check Backup before leaving.' : next.heading;
+      const note = storedFailed ? 'Saving failed. Check the farm’s page before leaving.' : next.heading;
       updateTurn(infoNodes('Applied to the plan', note, [h('div.sc-acts', acts)]), {
         kind: 'info',
         spoken: !!opts.spoken,
@@ -1482,7 +1482,7 @@
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
-  /** Where her voice is made and his words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
+  /** Where Scout's voice is made and the grower's words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
   const voice = () => (root.LRFPutAway.on ? root.LRFPutAway.voice() : service());
 
   const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
@@ -2108,15 +2108,15 @@
     meanwhile('Speak to Scout on this device?', SENDS, [h('div.sc-stack', agreeBtn)]);
   }
 
-  // ── her voice and his answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
+  // ── Scout's voice and the grower's answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
   const Speech = () => root.SpeechRecognition || root.webkitSpeechRecognition;
 
-  /** How an answer can be heard here: 'ready', 'ask' (his word is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
+  /** How an answer can be heard here: 'ready', 'ask' (the grower's consent is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
   async function hearing() {
     const ready = await root.LRFRiverWalk.state(Speech());
     if (ready === 'available') return 'ready';
     if (ready === 'downloadable' || ready === 'downloading') {
-      root.LRFRiverWalk.install(Speech());   // a minute or so: he presses until then
+      root.LRFRiverWalk.install(Speech());   // a minute or so: the grower presses until then
       return 'no';
     }
     return !canSend() ? 'no' : hasAgreed() ? 'ready' : 'ask';
@@ -2124,8 +2124,8 @@
 
   /**
    * Listen for one answer. Exactly one of these is called, once, and none after the returned function has stopped it:
-   *   words(text)   what he said, whole
-   *   nothing()     he said nothing, or half a sentence
+   *   words(text)   what was said, whole
+   *   nothing()     nothing was said, or half a sentence
    *   off(reason)   nothing can be heard: no microphone, no signal, or the day's limit
    * `soon(text)` is what has been said so far, and `began()` that the microphone is on.
    */
@@ -2230,7 +2230,7 @@
     );
   }
 
-  // The live line: the words come when he has stopped talking. After her own question the review stays on the screen, and silence ends it.
+  // The live line: the words come when the talking has stopped. After Scout's own question the review stays on the screen, and silence ends it.
   function hearLive(followUp) {
     let on = true;
     const over = () => {
@@ -2284,7 +2284,7 @@
     }
   }
 
-  // He types instead: the words still being written down are dropped, so that an earlier "yes" can't save over his correction.
+  // Typing takes over: the words still being written down are dropped, so that an earlier "yes" can't save over a correction.
   function dropWords() {
     if (!writing) return;
     const ctl = writing;
@@ -2483,7 +2483,7 @@
         intent = null;
         clearSuggestions();
         render(false);
-        if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+        if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
       } else {
         place();
       }

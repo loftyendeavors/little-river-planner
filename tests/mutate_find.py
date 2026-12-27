@@ -90,7 +90,7 @@ PAGE = [
  ("a bed is shown on the Map but not picked", FD, "function goBed(id) { toMap(); root.LRFCard.openBedFromMap(id); }", "function goBed(id) { toMap(); }"),
  ("review of #128: a bench opens on the Map, which does not draw it", FD, "go: () => (bench ? goNursery(null) : goBed(b.id))", "go: () => goBed(b.id)"),
  ("review of #128: a planting on a bench opens on the Map", FD, "go: () => (bench ? goNursery(p) : goPlanting(p.id))", "go: () => goPlanting(p.id)"),
- ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));", ""),
+ ("a garden is not framed", FD, "requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMapPage.garden(id)));", ""),
  ("a search on Seeds that hides the variety is kept", SD, "    else if (v && ui.query.trim() && !text(v).includes(ui.query.trim().toLowerCase())) { ui.query = ''; $('sdSearch').value = ''; }\n", ""),
  ("review of #128: a filter on Seeds that hides the variety is kept", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';\n", ""),
  ("review of #128: a filter on Seeds is cleared though it hides nothing", SD, "    if (shown.some(x => !passes(m, x, ui.filter))) ui.filter = 'all';", "    ui.filter = 'all';"),

@@ -735,7 +735,7 @@
     const scroll = $('tlScroll'), eng = App.state.engine;
     const find = () => { const bar = pick.bar && barOf(pick.bar); return (bar && bar.closest('.tl-row')) || (pick.bed && document.querySelector(`#tlBody .tl-row[data-bed="${CSS.escape(pick.bed)}"]`)); };
     let row = find();
-    // hidden by the filter, a closed garden or a bank of towers: opened to, then found again on the page drawn afresh (Codex on #89)
+    // hidden by the filter, a closed garden or a bank of towers: opened to, then found again on the page drawn afresh
     if (!row && pick.bed && revealSpace(eng, eng.bedOf(pick.bed))) row = find();
     if (!row || !scroll.clientHeight) return;
     const box = row.getBoundingClientRect(), view = scroll.getBoundingClientRect(), head = scroll.querySelector('.tl-head');
@@ -790,7 +790,7 @@
     return revealSpace(eng, p && eng.bedOf(p.bedId), p && p.cropId);
   }
   /** Open whatever hides a space's row: the filter that leaves its kind out, its garden closed, its bank of towers as one row, and
-   *  (for a planting's crop) a crate's crop drawn as one bar. A bed picked is opened to as a planting picked is (Codex on #89). */
+   *  (for a planting's crop) a crate's crop drawn as one bar. A bed picked is opened to as a planting picked is. */
   function revealSpace(eng, bed, cropId) {
     const garden = bed && eng.gardenOf(bed);
     if (!bed || !garden) return false;
@@ -937,7 +937,7 @@
     scroll.addEventListener('pointerup', endPan);
     scroll.addEventListener('pointercancel', endPan);
     // The wheel scrolls the rows, as it always did, and with Shift it scrolls sideways: the browser's own behaviour, left alone.
-    // (He tried the wheel as the zoom in 0.17 and asked for this back.) Only Ctrl and the wheel, or a pinch, change the scale,
+    // Only Ctrl and the wheel, or a pinch, change the scale,
     // about the day under the pointer.
     scroll.addEventListener('wheel', e => {
       if (!e.ctrlKey || !inLanes(e)) return;
@@ -984,10 +984,11 @@
     const toggle = $('tlOpenToggle');
     toggle.setAttribute('aria-pressed', String(prefs.openings));
     toggle.addEventListener('click', () => { prefs.openings = !prefs.openings; savePrefs(); toggle.setAttribute('aria-pressed', String(prefs.openings)); render(); });
-    toggle.after(UI.help('The season bed by bed, from nursery sowing through harvest and turnover.', () => document.querySelector('#timelineView .tl-tools'), [
+    toggle.after(UI.help('The season bed by bed, from nursery sowing through harvest and turnover.', () => document.querySelector('#timelineView .tl-tools'), () => [
       ['Bars', 'Coloured bars show nursery time (light), field growth, harvest window, and bed turnover.'],
       ['Openings', 'Dashed empty gaps where another crop can fit. Click any opening or press Openings list… to fill gaps.'],
-      ['Navigation', 'Use Days / Weeks / Months, Ctrl + scroll to zoom, or drag bars left and right to move dates.']
+      ['Navigation', 'Use Days / Weeks / Months, Ctrl + scroll to zoom, or drag bars left and right to move dates.'],
+      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { label: 'How the Timeline works' }));
     App.on('plan', render);
     App.on('ghost', render);

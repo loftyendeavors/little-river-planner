@@ -74,7 +74,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 56 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 4.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
-| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
+| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 | Top plants before crop ends | 42 days | sourced, not yet opened | 2026-12-15 | Produce Grower, "Tomatoes 101, part II"; CropKing (4 to 6 weeks before the crop ends) |
 
 ## Pepper
@@ -127,7 +127,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 60 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.25 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (1.6 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
-| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
+| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 
 ## Cucumber
 
@@ -181,7 +181,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 35 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 3.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow | starting value | 2026-12-15 | Starting value, no source |
-| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
+| Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 
 ## Water use only (not steered)
 
@@ -214,7 +214,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | powderyMildew | disease | White powder on leaves (powdery mildew) | all | Act at the first spots: sprays prevent it but don’t cure it. Scout weekly. | sourced, not yet opened | 2026-12-26 | UMass Extension (powdery mildew of tomato family crops) |
 | downyMildew | disease | Angular yellow patches, grey underneath (downy mildew) | cucumber | air: drier; soil: no-later; Act today: it spreads in days. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
 | pests | pest | Insects or mites | all | Note which, and where; check traps. | starting value | 2026-12-15 | Starting value, no source |
-| other | other | Something else | all | Add a photo; it goes to the season record. | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
+| other | other | Something else | all | Add a photo; it goes to the season record. | owner's | 2026-12-15 | The planner’s farm model (#441) |
 | thrips | pest | Thrips | all | Check the flowers and the sticky cards; look for spotted wilt nearby. | sourced, opened | 2026-12-22 | UMD Extension (thrips in greenhouse and high tunnel vegetables, 2021); UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
 | aphids | pest | Aphids | all | Look under leaves and at the tips on the plants either side. | sourced, opened | 2026-12-22 | UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
 | mites | pest | Spider mites | all | Look under leaves with a hand lens on the plants either side. | sourced, not yet opened | 2026-12-22 | UConn and UMass Extension (scouting vegetable bedding plants and transplants) |
@@ -239,7 +239,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | angularLeafSpot | disease | Angular leaf spot | cucumber | Look underneath early in the day: fuzz would be downy mildew. | sourced, not yet opened | 2026-12-22 | UMN Extension (angular leaf spot) |
 | gummyStem | disease | Gummy stem blight | cucumber | Check the stem base for amber drops. | sourced, opened | 2026-12-22 | Alberta Agriculture (reading the cucumber plant) |
 | wilt | disorder | Wilting plants | all | Check the stem base and the roots before you water. | sourced, opened | 2026-12-22 | MSU Extension (diseases and abiotic problems of greenhouse tomatoes) |
-| unknown | other | Not named yet | all |  | owner's | 2026-12-22 | Owner kept walk plant reading drawing, Dec 22, 2026 (#1079) |
+| unknown | other | Not named yet | all |  | owner's | 2026-12-22 | The planner’s plant reading (#1079) |
 | nDef | disorder | Looks like low nitrogen | all | Check the injector, the dial and the stock tank first. Then a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
 | pDef | disorder | Looks like low phosphorus | all | Check how cold the roots are. Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016) |
 | kDef | disorder | Looks like low potassium | all | Take a tissue sample. | sourced, not yet opened | 2026-12-22 | UMass Extension (key to identifying nutrient disorders of greenhouse crops, 2016); NSW DPI (greenhouse cucumber nutrition) |

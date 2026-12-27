@@ -214,6 +214,8 @@
     best = next;
   }
   const forCrop = cropId => get(best[cropId]);
+  /** The variety that pictures a crop. */
+  const varietyOf = cropId => best[cropId] || '';
   /** Is there a picture for this crop, kept here or to be shown from where it came? */
   const cropHas = cropId => has(best[cropId]);
   const letter = (node, label) => { node.classList.add('none'); node.replaceChildren(h('span', String(label || '').trim().charAt(0).toUpperCase())); };
@@ -289,6 +291,7 @@
     count,
     index,
     forCrop,
+    varietyOf,
     el,
     make,
     setRemote,

@@ -359,7 +359,7 @@ with sync_playwright() as pw:
         page.on("request", lambda r: asked.append(r.url) if "sync.test" in r.url else None)
         page.evaluate("LRFApp.setView('water')")
         page.wait_for_timeout(300)
-        page.locator("#wfWrap").get_by_role("button", name="Clocks", exact=True).click()
+        page.locator("#waterView").get_by_role("button", name="Clocks", exact=True).first.click()
         page.wait_for_timeout(350)
         check("without Cloud sync, Clocks asks no service and renders cleanly", not asked and page.locator('[data-hook="ck-page"]').count() == 1, list(asked))
 

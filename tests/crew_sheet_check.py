@@ -1,6 +1,6 @@
 """The crew's sheets (#269): the map sheet holds every bed with field work on the day (sow in the ground, transplant, harvest),
 each once with a numbered disc, and nothing else; past 18 the list carries on to a second page; ink only. The bench sheet holds
-the week, with today's rows marked. "Print for the crew" shows with the Map, "Print week list" on the Nursery page.
+the week, with today's rows marked. "Print for the crew" is in Find, "Print week list" on the Nursery page.
 usage: python3 -I crew_sheet_check.py <app-dir>
 """
 import functools
@@ -65,8 +65,7 @@ with sync_playwright() as pw:
         page.evaluate("() => { window.printed = 0; window.print = () => { window.printed += 1; }; }")
         page.evaluate("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 4, 12))")
         page.wait_for_timeout(500)
-        check("Print for the crew shows with the Map", page.is_visible("[data-hook=crew-print-map]"))
-        page.click("[data-hook=crew-print-map]")
+        page.evaluate("LRFCrewSheet.printMap()")
         got = page.evaluate(SHEET)
         want = page.evaluate(EXPECTED)
         check("the print window is asked for", page.evaluate("window.printed") == 1)
@@ -86,10 +85,6 @@ with sync_playwright() as pw:
           return { all, pages: pages.length, first: pages[0].querySelectorAll('.crew-list tbody tr').length, maps: pages[0].querySelectorAll('svg').length + (pages[1] ? pages[1].querySelectorAll('svg').length * 10 : 0),
             numbers: [...el.querySelectorAll('.crew-n')].map(td => +td.textContent) }; })()""")
         check("past the page's room the list carries on to a second page, numbered on, the map on the first only", split["all"] > 3 and split["pages"] == 2 and split["first"] == 3 and split["maps"] == 1 and split["numbers"] == list(range(1, split["all"] + 1)), split)
-
-        page.evaluate("LRFApp.setView('sow')")
-        page.wait_for_timeout(200)
-        check("not shown away from the Map", not page.is_visible("[data-hook=crew-print-map]"))
 
         # the bench sheet: the week, today marked
         page.evaluate("() => { const t = new Date(LRFApp.planYear(), 4, 12); LRFApp.today = () => LRFEngine.d2s(t); LRFApp.setDate(t); LRFApp.setView('trays'); }")

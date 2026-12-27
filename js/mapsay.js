@@ -1,0 +1,578 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* What every bed says on the Map (#1389): the plan read for one day and one question, as plain values that js/mapdraw.js draws.
+ *
+ * No figure and no rule of its own. What stands in a bed, what follows and whether its ground is open is js/bedyear.js; projected revenue and
+ * use are the forecast's (LRFMapLens.figures and .said); where the rows lie is js/bedlines.js; two plantings on one ground, the engine's.
+ *
+ *   const say = LRFMapSay.of(engine, lay)     one reader for an engine and where its beds stand (LRFMapLay.read)
+ *   say.garden(garden, day, ask, front)       { spec, key }: what the painter draws, and a word that changes only when the picture does
+ *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', 'run' with what Successions would plant, or 'crop' with a spot:
+ *                                             { lit, show, words, coming, title, note }. While the grower plants or moves, js/mapplant.js and
+ *                                             js/mapmove.js give their own, with { tier: how well each bed suits, 1 to 4 (4: only a part of it
+ *                                             is free), on: the bed the grower has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
+ *                                             plantings that are lifted off their beds }
+ *   say.opened(garden, day, ask, front)       { spec, key } of the garden opened (js/mapopen.js); say.rows(garden): the same as rows on one scale
+ *   say.headline(garden, day)                 what is said beside an opened garden's name
+ *   say.card(id, day, planting)               what a bed's card says; say.crateCard(crop, day): the same for a crop's crates
+ *   say.onFarm(day)                           every crop with its varieties and how many beds each stands in; say.spot(crop, variety, day): one of them
+ *   say.name(garden, day, ask)                [the count beside a garden's name, a shorter one]
+ *   say.pointed(id, day, ask)                 what is said of a bed under the pointer: { number, name, rest }
+ *   say.kin(id, day)                          the other beds the same variety stands in
+ *   say.marks(day)                            every bed's state in a word, to tell which changed between two days
+ *   say.open(day), say.week(day)              how many beds are open; how many have something to do in the seven days from it
+ *   say.planted                               for each day of the year, how many beds are planted
+ *   say.fullest, say.season                   the fullest day; the first and last day of the growing season
+ *   say.photos()                              the varieties whose pictures the Map can need
+ *   say.work(ms)                              reads ahead; true once nothing is left (js/bedyear.js)
+ *
+ * A day is counted from January 1 of the plan's year, which is 0. `ask` is one of QUESTIONS.
+ */
+(function (root) {
+  'use strict';
+  const E = root.LRFEngine, UI = root.LRFUI, BedYear = root.LRFBedYear;
+  /** The five questions: [the key, its name, what it asks]. */
+  const QUESTIONS = [['name', 'Variety', 'What is in it'], ['date', 'Next date', 'First or last pick'], ['next', 'What follows', 'Next crop, or open'],
+    ['money', 'Projected revenue', 'The season, a bed foot'], ['use', 'In use', 'Share of the season']];
+
+  // ── words ──
+  /** Habits and forms a crop's name carries in brackets that say nothing on a map; any other stands before the crop: "Cherry tomatoes". */
+  const HABIT = /^(in)?determinate$|^vining$|^bush$|^branching$|^single([ -]stem)?$|^head$|^leaf$/i;
+  const COUNTED = /(tomato|potato|onion|shallot|pepper|cucumber|bean|pea|radish|carrot|beet|turnip|eggplant|leek|melon|berry|dahlia|zinnia|marigold|sunflower|strawflower|button|susan)$/i;
+  const plural = w => (/berry$/i.test(w) ? w.replace(/y$/i, 'ies') : /(tomato|potato|radish)$/i.test(w) ? `${w}es` : COUNTED.test(w) ? `${w}s` : w);
+  function cropWord(name) {
+    const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(String(name || '')), base = plural(m ? m[1] : String(name || ''));
+    return !m || HABIT.test(m[2]) ? base : `${m[2].charAt(0).toUpperCase()}${m[2].slice(1)} ${base.charAt(0).toLowerCase()}${base.slice(1)}`;
+  }
+  /** The names of a bed's crops, and shorter ways to say them: "Cherry and grape tomatoes", "Cherry and grape", "Tomatoes"; "Strawflowers", "Strawflower". */
+  function cropsSaid(names) {
+    if (!names.length) return [];
+    const last = names.map(n => n.split(' ').pop().toLowerCase()), one = names.length === 1;
+    if (one) return [names[0], names[0].replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^aeious])s$/, '$1')];
+    if (!last.every(w => w === last[0])) return [both(names)];
+    const short = names.map(n => n.split(' ').slice(0, -1).join(' ')), noun = last[0];
+    return short.every(Boolean) ? [`${both(short)} ${noun}`, both(short), noun.charAt(0).toUpperCase() + noun.slice(1)] : [both(names), noun.charAt(0).toUpperCase() + noun.slice(1)];
+  }
+  const both = names => names.map((n, i) => (i ? n.charAt(0).toLowerCase() + n.slice(1) : n)).join(' and ');
+  /** A variety's name without the marks of the trade (F1, Mix, ®) and without its crop's own word at the end: "Katrina" for Katrina Mini Cucumber. */
+  function varietyWord(name, crop) {
+    const word = root.LRFThumbs.tidyName(name).replace(/ (Mix|1)$/, ''), noun = String(crop || '').replace(/\s*\(.*$/, '').split(' ').pop();
+    return (noun.length > 2 && word.replace(new RegExp(`(\\s+Mini)?\\s+${noun.replace(/[^\p{L}]/gu, '.')}$`, 'iu'), '')) || word;
+  }
+  /** A crop grows in steps of a quarter, so that its bed is not painted again every day. */
+  const grownStep = share => Math.floor(share * 4 + 1e-6) / 4;
+
+  function read(eng, lay) {
+    const Y = BedYear.of(eng), dates = root.LRFFarmDates.read(eng), YEAR = dates.year, JAN1 = new Date(YEAR, 0, 1), DAYS = E.dayDiff(new Date(YEAR, 11, 31), JAN1) + 1;
+    const dateOf = Array.from({ length: DAYS }, (_, d) => E.addDays(JAN1, d)), dayOf = date => E.dayDiff(date, JAN1);
+    const said = date => (date === Infinity ? '' : UI.day(date));
+    const beds = lay.gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds), ground = beds.map(b => b.bed);
+
+    // ── a planting, worked out once ──
+    const known = new Map();
+    function planting(p, r) {
+      let x = known.get(p.id);
+      if (!x) known.set(p.id, x = reckon(p, r));
+      return x;
+    }
+    function reckon(p, r) {
+      const crop = eng.crop(p.cropId) || {}, variety = eng.variety(p.varietyId), bed = eng.bedOf(p.bedId), soil = eng.isSoilBed(bed), full = variety ? varietyWord(variety.name, crop.name) : '';
+      const across = soil ? root.LRFBedLines.rowsAcross(eng, bed, p, r) : null, mine = across ? across.at.slice(across.from, across.from + across.count) : [];
+      return { id: p.id, crop: cropWord(crop.name), full, name: (variety && variety.short) || full || cropWord(crop.name), cropId: p.cropId, varietyId: p.varietyId || '',
+        rows: mine.map(v => Math.round(v * 10) / 10), free: across && across.count < across.n ? across.at.filter((_, i) => i < across.from || i >= across.from + across.count) : [],
+        across: across ? across.W : 0, spread: Math.max(4.5, Math.min(16, +r.inRow || 8)), clash: null, p, r };
+    }
+    /** The variety whose picture stands for a planting: its own, or the one that pictures its crop. Asked each time: pictures can arrive later. */
+    const photoOf = x => x.varietyId || root.LRFThumbs.varietyOf(x.cropId);
+    /** What else is booked on the ground of a planting, by the days it stands there. */
+    function clashes(x, date) {
+      if (!x.clash) x.clash = eng.conflicts(x.p, x.r).map(o => [o.from, o.through]);
+      return x.clash.some(([from, through]) => from <= date && date <= through);
+    }
+
+    // ── a bed on a day ──
+    let kept = { day: -1, on: new Map() }, before = kept;
+    function on(id, day) {
+      if (kept.day !== day) {
+        const again = before.day === day ? before : { day, on: new Map() };
+        before = kept;
+        kept = again;
+      }
+      let x = kept.on.get(id);
+      if (!x) {
+        x = Y.on(id, dateOf[day]);
+        kept.on.set(id, x);
+      }
+      return x;
+    }
+    /** The parts of a bed from its head on: from the south in an upright bed, from the west in a level one. */
+    function partsOf(b, day, front) {
+      const cap = eng.capOf(b.bed), fromHead = b.level ? !b.flip : b.flip, here = on(b.id, day).crops, laid = !front || !front.laid ? [] : front.laid.filter(l => l.bed === b.id).map(l => ({ ...Y.laid(l.p, l.r, dateOf[day]), x: l.x = l.x || { ...reckon(l.p, l.r), clash: [] } }));
+      return [...(front && front.gone ? here.filter(c => !front.gone.has(c.p.id)) : here), ...laid].map(c => {
+        const x = c.x || planting(c.p, c.r), a = c.place && cap ? c.place.a0 / cap : 0, z = c.place && cap ? Math.min(1, c.place.a1 / cap) : 1;
+        return { x, name: x.name, photos: [photoOf(x)], grown: grownStep(c.grown), pick: c.picking, next: c.next, none: c.none, f0: fromHead ? a : 1 - z, f1: fromHead ? z : 1 - a, spread: x.spread, rows: x.rows, free: x.free, across: x.across };
+      }).sort((p, q) => p.f0 - q.f0);
+    }
+    /** One planting's part of its bed: { at: which of the bed's parts, f0, f1: where along the bed, crops: its word }. Null: it stands elsewhere, or not yet. */
+    function partOf(b, day, id) {
+      const all = partsOf(b, day), at = all.findIndex(p => p.x.id === id), p = all[at];
+      return p ? { at, f0: p.f0, f1: p.f1, crops: cropsSaid([p.x.crop]) } : null;
+    }
+    /** The planting under a point of its bed (x, y from its corner, on a bed of w by h): along the bed, and where several share its length, by their rows. */
+    function plantingAt(id, day, [x, y], [w, h]) {
+      const level = w > h, along = level ? x / w : 1 - y / h, side = level ? y / h : x / w, all = partsOf(lay.bed(id), day);
+      const off = p => Math.round(Math.max(p.f0 - along, along - p.f1, 0) * 1000) + (p.rows.length ? Math.min(...p.rows.map(a => Math.abs(a / (p.across || 42) - side))) : 1);
+      const one = all.sort((p, q) => off(p) - off(q))[0];
+      return one ? one.x.id : null;
+    }
+    const cropsOf = parts => [...new Set(parts.map(p => p.x.crop))];
+    const send = ({ x, next: _, none: __, ...part }) => ({ ...part, crop: x.crop });
+    const whole = parts => (parts.length > 1 ? [{ ...parts[0], f0: 0, f1: 1, rows: [], photos: parts.map(p => photoOf(p.x)) }] : parts);
+
+    // ── the figures: the forecast's own, asked for when a question needs them ──
+    let money = null;
+    function figures() {
+      if (money) return money;
+      const { spaces } = root.LRFMapLens.figures(), top = list => Math.max(1e-9, ...list), of = id => spaces.get(id) || { per: 0, share: 0, revenue: 0, entries: [], cap: 0 };
+      const soil = beds.filter(b => eng.isSoilBed(b.bed)), towers = lay.gardens.filter(g => g.kind === 'towers').flatMap(g => g.beds);
+      const feet = soil.reduce((n, b) => n + of(b.id).cap, 0), crates = crateCrops();
+      for (const c of crates) c.revenue = lay.gardens.filter(g => g.holds).flatMap(g => g.holds).reduce((n, b) => n + of(b.id).entries.filter(e => e.p.cropId === c.cropId).reduce((m, e) => m + e.inYear * e.price, 0), 0);
+      money = { of, top: { ground: top(soil.map(b => of(b.id).per)), towers: top(towers.map(b => of(b.id).revenue)), crates: top(crates.map(c => c.revenue / c.n)) },
+        total: [...beds, ...towers].reduce((n, b) => n + of(b.id).revenue, 0) + crates.reduce((n, c) => n + c.revenue, 0), use: feet ? soil.reduce((n, b) => n + of(b.id).share * of(b.id).cap, 0) / feet : 0 };
+      return money;
+    }
+    const percent = share => `${Math.round(share * 100)}%`;
+    function figured(b, ask) {
+      const x = figures().of(b.id), soil = eng.isSoilBed(b.bed);
+      if (ask === 'use') return { word: [percent(x.share)], more: x.share };
+      const per = Math.round(x.per);
+      return { word: per > 0 ? [`$${per}${soil ? '/ft' : '/pot'}`, `$${per}`] : ['$0'], more: Math.sqrt(Math.min(1, Math.max(0, x.per) / figures().top.ground)) };
+    }
+
+    // ── one bed's answer to the question ──
+    /** What is said where no pick is to come: a young stand or a cover crop is not picked at all this year. */
+    const over = parts => (parts.length && parts.every(p => p.none) ? 'No pick' : 'Done');
+    function next(parts) {
+      const picking = parts.filter(p => p.pick && p.next), waiting = parts.filter(p => p.next && !p.pick);
+      if (picking.length) return ['To', new Date(Math.max(...picking.map(p => p.next.on)))];
+      return waiting.length ? ['Pick', new Date(Math.min(...waiting.map(p => p.next.on)))] : null;
+    }
+    function followOf(b, parts, day) {
+      const open = on(b.id, day).open, after = Y.after(b.id, dateOf[day]);
+      const crops = after && !after.open ? after.crops.map(c => planting(c.p, c.r)) : [];
+      return { now: parts.length ? { photos: parts.flatMap(p => p.photos), pick: parts.some(p => p.pick), grown: Math.max(...parts.map(p => p.grown)) } : open ? { open: true } : null,
+        words: parts.length ? [[...new Set(parts.map(p => p.name))].join(', '), ...cropsSaid(cropsOf(parts))] : null,
+        then: !after ? null : after.open ? { open: true, text: 'Open', day: said(after.on) } : { photos: crops.map(photoOf), text: both([...new Set(crops.map(x => x.crop))]), day: said(after.on) } };
+    }
+    /** Beds that come forward, on a bed's own answer: open ground with a line round it, a bed with its job of the week, a crop as it is. */
+    const forward = (id, front) => (front ? { lit: front.lit.has(id), show: front.show.has(id), ...(front.words.has(id) ? { word: front.words.get(id) } : {}), ...(front.coming.has(id) ? { coming: front.coming.get(id) } : {}),
+      ...(front.tier && front.tier.has(id) ? { tier: front.tier.get(id) } : {}), ...(front.on === id ? { on: true } : {}) } : {});
+    const left = (id, front) => !!front && !!front.gone && on(id, front.day).crops.some(c => front.gone.has(c.p.id));
+    const flagged = (id, parts, day) => (root.LRFCard && root.LRFCard.ringed(id)) || parts.some(p => clashes(p.x, dateOf[day]));
+    function bedSays(b, day, ask, front) {
+      const parts = partsOf(b, day, front), state = parts.length ? 'crop' : on(b.id, day).open || left(b.id, front) || (front && front.lit.has(b.id)) ? 'open' : 'rest';
+      const out = { id: b.id, q: b.q, level: b.level, number: b.number, called: b.called, state, crops: cropsSaid(cropsOf(parts)), parts: parts.map(send), clash: flagged(b.id, parts, day) };
+      if (ask === 'next') out.follow = followOf(b, parts, day);
+      else if (ask === 'money' || ask === 'use') Object.assign(out, figured(b, ask), { parts: whole(parts).map(send) });
+      else if (ask === 'date' && parts.length) {
+        const n = next(parts);
+        // a day alone is the first pick; the last one always says "To", or nothing where that has no room
+        Object.assign(out, { word: !n ? [over(parts)] : n[0] === 'To' ? [`To ${said(n[1])}`] : [said(n[1])], parts: whole(parts).map(send) });
+      }
+      return out;
+    }
+    function towerSays(b, day, ask, front) {
+      const parts = partsOf({ ...b, level: true }, day, front), x = parts[0], out = { id: b.id, q: b.q, line: b.line, parts: parts.map(send), say: [''] };
+      if (ask === 'money') {
+        const v = figures().of(b.id).revenue;
+        return { ...out, more: Math.sqrt(Math.max(0, v) / figures().top.towers), say: [`${UI.dollars(v)} each`, UI.dollars(v)] };
+      }
+      if (ask === 'use') return { ...out, more: figures().of(b.id).share, say: [percent(figures().of(b.id).share)] };
+      if (ask === 'next') {
+        const after = Y.after(b.id, dateOf[day]);
+        return { ...out, say: after && !after.open ? [`${planting(after.crops[0].p, after.crops[0].r).name} ${said(after.on)}`, said(after.on)] : [''] };
+      }
+      if (!x) return out;
+      const n = ask === 'date' ? next(parts) : null;
+      return { ...out, say: ask === 'date' ? (n ? [`${n[0]} ${said(n[1])}`, said(n[1])] : [over(parts)]) : [x.name, x.x.crop] };
+    }
+
+    // ── crates: which crate a planting stands in is not in the plan, so a crop's crates stand together, in the order they are planted ──
+    let crates = null;
+    function crateCrops() {
+      if (crates) return crates;
+      const crops = new Map();
+      for (const bed of lay.gardens.filter(g => g.holds).flatMap(g => g.holds)) for (const p of eng.plantingsIn(bed.id)) {
+        const r = eng.calc(p);
+        if (!r || eng.neverInGround(p, r)) continue;
+        const windows = eng.isCoverCrop(r.c) ? [] : eng.pickWindows(p, r), stand = eng.standKey(p), c = crops.get(p.cropId) || { cropId: p.cropId, bed: bed.id, crop: planting(p, r).crop, n: 0, plantings: [] };
+        const same = stand && c.plantings.find(x => x.stand === stand);
+        if (same) {   // a stand is kept as one record a season: the same crates every time
+          same.through = [same.through, eng.shownThrough(p, r)].reduce((x, y) => (x > y ? x : y));
+          same.from = Math.min(same.from, dayOf(eng.occupancyFrom(p, r)));
+          if (windows.length) Object.assign(same, { first: Math.min(same.first, dayOf(windows[0][0])), last: Math.max(same.last === Infinity ? -Infinity : same.last, dayOf(windows[windows.length - 1][1])) });
+          continue;
+        }
+        c.n += r.len;
+        c.plantings.push({ p, r, stand, n: r.len, varietyId: p.varietyId, from: dayOf(eng.occupancyFrom(p, r)), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity, through: eng.shownThrough(p, r) });
+        crops.set(p.cropId, c);
+      }
+      crates = [...crops.values()].sort((a, b) => a.crop.localeCompare(b.crop));
+      for (const x of crates.flatMap(c => c.plantings)) x.through = x.through === Infinity ? Infinity : dayOf(x.through);
+      return crates;
+    }
+    /** The variety with the most crates that has a picture. */
+    function cratePhoto(c) {
+      const n = new Map();
+      for (const x of c.plantings) if (root.LRFThumbs.get(x.varietyId)) n.set(x.varietyId, (n.get(x.varietyId) || 0) + x.n);
+      return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || root.LRFThumbs.varietyOf(c.cropId);
+    }
+    const unpicked = (c, day) => over(c.plantings.filter(x => x.from <= day && x.through >= day).map(x => ({ none: x.first === Infinity })));
+    function crateSays(c, day, ask) {
+      const sum = test => c.plantings.filter(test).reduce((n, x) => n + x.n, 0), stands = x => x.from <= day && x.through >= day, picked = x => stands(x) && x.first <= day && x.last >= day;
+      const out = { id: `c${c.cropId}`, crop: c.crop, photo: cratePhoto(c), n: c.n, standing: sum(stands), picking: sum(picked), later: sum(x => x.from > day), done: sum(x => x.through < day), say: [c.crop] };
+      const least = list => (list.length ? Math.min(...list) : null), coming = least(c.plantings.filter(x => x.from > day).map(x => x.from)), pick = least(c.plantings.filter(x => stands(x) && x.first > day && x.first < DAYS).map(x => x.first));
+      const date = d => said(E.addDays(JAN1, d));
+      if (ask === 'money') return { ...out, say: [UI.dollars(figures() && c.revenue)], more: Math.sqrt(c.revenue / c.n / figures().top.crates) };
+      if (ask === 'use') {
+        const { from, to } = season, share = c.plantings.reduce((n, x) => n + x.n * Math.max(0, Math.min(to, x.through + 1) - Math.max(from, x.from)), 0) / c.n / Math.max(1, to - from);
+        return { ...out, say: [percent(share)], more: share };
+      }
+      if (ask === 'next' && coming != null) return { ...out, say: [`Next ${date(coming)}`, date(coming)] };
+      if (ask !== 'date') return out;
+      const t = out.picking ? ['To', Math.max(...c.plantings.filter(picked).map(x => x.last))] : pick != null ? ['Pick', pick] : coming != null ? ['From', coming] : null;
+      return { ...out, say: t ? [`${t[0]} ${date(t[1])}`, date(t[1])] : [unpicked(c, day)] };
+    }
+    /** Five lines at the most: the two neighbors with the fewest crates share one, until they fit. */
+    function crateLines() {
+      const lines = crateCrops().map(c => [c]), sum = l => l.reduce((n, c) => n + c.n, 0);
+      while (lines.length > 5) {
+        const at = lines.slice(1).reduce((best, l, i) => (sum(l) + sum(lines[i]) < sum(lines[best]) + sum(lines[best + 1]) ? i : best), 0);
+        lines.splice(at, 2, [...lines[at], ...lines[at + 1]]);
+      }
+      return lines;
+    }
+
+    // ── a garden ──
+    const same = b => [b.lit ? '+' : '', b.show ? 's' : '', b.tier || '', b.on ? 'on' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
+    function garden(g, day, question, front) {
+      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
+      if (g.kind === 'crates') {
+        spec.lines = crateLines().map(l => l.map(c => crateSays(c, day, ask)));
+        return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };
+      }
+      spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask, front) : bedSays(b, day, ask, front)), ...forward(b.id, front) }));
+      return { spec, key: (front ? 'front' : ask) + spec.beds.map(b => same(b) + (b.say || '')).join(';') };
+    }
+    const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
+    function name(g, day, ask) {
+      if (ask === 'money') {
+        const v = g.kind === 'crates' ? crateCrops().reduce((n, c) => n + (figures() && c.revenue), 0) : g.beds.reduce((n, b) => n + figures().of(b.id).revenue, 0);
+        return [UI.dollars(v), `$${(v / 1000).toFixed(1)}k`];
+      }
+      if (g.kind !== 'beds' || ask === 'next') return [];
+      if (ask === 'use') {
+        const feet = g.beds.reduce((n, b) => n + figures().of(b.id).cap, 0);
+        return feet ? [percent(g.beds.reduce((n, b) => n + figures().of(b.id).share * figures().of(b.id).cap, 0) / feet)] : [];
+      }
+      const n = openIn(g.beds, day);
+      return n ? [n === g.beds.length ? 'All open' : `${n} open`] : [];
+    }
+
+    // ── the beds that come forward: this week, open ground, a crop looked for ──
+    const none = () => ({ lit: new Set(), show: new Set(), words: new Map(), coming: new Map() });
+    const JOB = { in: 'to plant', first: 'to start picking', last: 'in their last week' };
+    const count = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+    function inFront(kind, day, sought) {
+      const out = { ...none(), kind };
+      if (kind === 'open') {
+        for (const b of beds) if (!on(b.id, day).crops.length && on(b.id, day).open) out.lit.add(b.id);
+        const feet = beds.filter(b => out.lit.has(b.id) && eng.isSoilBed(b.bed)).reduce((n, b) => n + eng.capOf(b.bed), 0);
+        return { ...out, title: 'Open ground', note: `${count(out.lit.size, 'bed')}${feet ? `, ${Math.round(feet).toLocaleString('en-US')} ft` : ''}` };
+      }
+      if (kind === 'run') {
+        const all = sought.filter(s => lay.bed(s.bed.id)), x = planting(sought[0].p, sought[0].r);
+        for (const { bed, p, r } of all) {
+          const d = said(eng.occupancyFrom(p, r));
+          out.lit.add(bed.id);
+          if (!out.words.has(bed.id)) out.words.set(bed.id, [`Plant ${d}`, d]);
+        }
+        return { ...out, title: [x.full, x.crop].filter(Boolean).join(' '), note: `${count(sought.length, 'planting')} being planned in Successions, none added yet` };
+      }
+      if (kind === 'crop') {
+        for (const id of sought.now) out.show.add(id);
+        return { ...out, title: sought.name, note: sought.note };
+      }
+      const jobs = { first: 0, last: 0, in: 0 };
+      for (const b of beds) {
+        const w = Y.week(b.id, dateOf[day]);
+        if (!w) continue;
+        const d = said(w.on), x = planting(w.p, w.r);
+        jobs[w.what] += 1;
+        out.show.add(b.id);
+        out.words.set(b.id, w.what === 'first' ? [`Pick ${d}`, d] : w.what === 'last' ? [`Last pick ${d}`, `Last ${d}`] : [`${x.crop}, ${d}`, `Plant ${d}`, x.crop]);
+        if (w.what === 'in') out.coming.set(b.id, [photoOf(x)]);
+      }
+      const note = ['first', 'last', 'in'].filter(k => jobs[k]).map(k => `${jobs[k]} ${JOB[k]}`).join(', ');
+      return { ...out, title: `${said(dateOf[day])} to ${said(E.addDays(dateOf[day], 6))}`, note: note || 'Nothing starts or ends' };
+    }
+    /** Every planting of a bed, a tower or a crate with its days, counted from January 1. */
+    function standsIn(id) {
+      return eng.plantingsIn(id).flatMap(p => {
+        const r = eng.calc(p);
+        if (!r || eng.neverInGround(p, r)) return [];
+        const windows = eng.pickWindows(p, r), through = eng.shownThrough(p, r);
+        return [{ bed: id, x: planting(p, r), from: dayOf(eng.occupancyFrom(p, r)), through: through === Infinity ? Infinity : dayOf(through), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity }];
+      });
+    }
+    let stands = null;
+    const standing = () => (stands = stands || beds.flatMap(b => standsIn(b.id)));
+    /** What stands on the farm, by crop, the most beds first; then what is still to come, and what is done. */
+    function onFarm(day) {
+      const crops = new Map(), entry = (map, key, name, x) => {
+        if (!map.has(key)) map.set(key, { name, crop: x.crop, photo: photoOf(x), color: eng.cropColor(x.r.c), now: new Set(), later: new Set(), varieties: new Map() });
+        return map.get(key);
+      };
+      for (const s of standing()) {
+        const crop = entry(crops, s.x.crop, s.x.crop, s.x), both = [crop, ...(s.x.full ? [entry(crop.varieties, s.x.full, s.x.full, s.x)] : [])], now = s.from <= day && s.through >= day;
+        for (const o of both) {
+          if (now) {
+            o.now.add(s.bed);
+            if (root.LRFThumbs.get(photoOf(s.x))) o.photo = photoOf(s.x);
+          } else if (s.from > day) o.later.add(s.bed);
+        }
+      }
+      return [...crops.values()].sort((a, b) => b.now.size - a.now.size || a.name.localeCompare(b.name));
+    }
+    /** The beds a crop or a variety stands in. later: the first day it does, where it doesn't yet; null: it is done for the year. */
+    function spot(crop, variety, day) {
+      const all = standing().filter(s => s.x.crop === crop && (!variety || s.x.full === variety)), here = all.filter(s => s.from <= day && s.through >= day), to = all.filter(s => s.from > day && s.from < DAYS), now = new Set(here.map(s => s.bed));
+      const picking = here.some(s => s.first <= day && s.last >= day), first = Math.min(...here.filter(s => s.first > day).map(s => s.first)), kinds = new Set(here.map(s => s.x.full).filter(Boolean)).size, more = new Set(to.map(s => s.bed)).size;
+      return { crop, variety, name: variety || crop, now: [...now], later: to.length ? Math.min(...to.map(s => s.from)) : null,
+        note: [count(now.size, 'bed'), kinds > 1 ? `${kinds} varieties` : '', picking ? 'picking now' : first < DAYS ? `first pick ${said(dateOf[first])}` : '', more ? `${more} more to plant` : ''].filter(Boolean).join(', ') };
+    }
+
+    // ── a garden opened ──
+    const until = ({ next: n, none }) => (!n ? over([{ none }]) : n.what === 'last' ? `Until ${said(n.on)}` : `Pick ${said(n.on)}`);
+    const lower = w => w.charAt(0).toLowerCase() + w.slice(1);
+    /** Ground that stays open to the end of what can still go in there needs no day: in a field that is the day outdoor planting ends. */
+    const closing = id => (eng.envOf(eng.bedOf(id)) === 'field' ? Math.min(season.to, season.closes) : season.to);
+    const openTo = (o, id) => (dayOf(o.to) >= closing(id) ? 'All season' : `Until ${said(o.to)}`);
+    /** When most of a garden comes free on one same day, that is said once, for the garden. */
+    function restOf(g, day) {
+      if (g.kind !== 'beds') return null;
+      const days = new Map(), busy = g.beds.filter(b => on(b.id, day).crops.length);
+      for (const b of busy) {
+        const after = Y.after(b.id, dateOf[day]);
+        if (after && after.open) days.set(said(after.on), (days.get(said(after.on)) || 0) + 1);
+      }
+      const [most] = [...days].sort((a, b) => b[1] - a[1]);
+      return most && most[1] > 1 && most[1] >= busy.length * 0.6 ? { day: most[0], all: most[1] === busy.length } : null;
+    }
+    function headline(g, day) {
+      if (g.kind === 'towers') return count(g.beds.length, 'tower');
+      if (g.kind === 'crates') {
+        const all = crateCrops().map(c => crateSays(c, day, 'name'));
+        return `${all.reduce((n, c) => n + c.standing, 0)} of ${count(g.holds.reduce((n, b) => n + (+b.count || 0), 0), 'crate')} planted`;
+      }
+      const n = openIn(g.beds, day), rest = restOf(g, day);
+      if (n) return n === g.beds.length ? 'All open' : `${n} open${rest ? `, ${rest.all ? 'the rest' : 'most of the rest'} from ${rest.day}` : ''}`;
+      return rest ? `${rest.all ? 'Open' : 'Most open'} from ${rest.day}` : '';
+    }
+    function openedBed(b, day, ask, rest, front) {
+      const parts = partsOf(b, day, front), open = on(b.id, day).open, says = bedSays(b, day, 'name', front), reason = front && front.words.has(b.id) && (front.tier || front.speaks) ? front.words.get(b.id) : null, after = Y.after(b.id, dateOf[day]), figure = ask === 'money' || ask === 'use' ? figured(b, ask) : null;
+      const days = [...new Set(parts.map(until))], full = [...new Set(parts.map(p => p.x.full).filter(Boolean))], picking = parts.some(p => p.pick);
+      const then = !after || front || (after.open && rest && rest.day === said(after.on)) ? null
+        : after.open ? ['Then open', said(after.on)] : [`Then ${lower(both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))]))}`, said(after.on)];
+      return { ...says, q: null, crops: null, parts: parts.map(p => ({ ...send(p), full: p.x.full, when: until(p) })), more: figure ? figure.more : null,
+        crop: front && front.heads && front.heads.has(b.id) ? front.heads.get(b.id) : parts.length ? cropsSaid(cropsOf(parts))[0] : says.state === 'open' ? 'Open' : 'Resting', varieties: !parts.length ? [] : full.length ? full : b.called ? [b.called] : [],
+        when: reason ? reason[reason.length - 1] : figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open, b.id) : '',
+        hot: (picking && !figure && !front) || !!reason, then: parts.length ? then : null, ...forward(b.id, front) };
+    }
+    function openedTower(b, day, ask, front) {
+      const { say, ...t } = towerSays(b, day, ask, front), part = partsOf({ ...b, level: true }, day, front)[0], figure = ask === 'money' || ask === 'use';
+      const d = part && part.next ? said(part.next.on) : '', words = figure ? say : !part ? ['Open'] : part.pick ? [`${part.x.name}, picking now`, 'now'] : d ? [`${part.x.name}, pick ${d}`, d] : [part.x.name];
+      return { ...t, q: null, said: words, hot: !!part && part.pick && !figure, ...forward(b.id, front) };
+    }
+    function openedCrates(c, day, ask) {
+      const out = crateSays(c, day, ask), next = test => {
+        const days = c.plantings.filter(test);
+        return days.length ? days : null;
+      };
+      const date = d => said(E.addDays(JAN1, d)), stand = x => x.from <= day && x.through >= day, coming = next(x => x.from > day), picked = next(x => stand(x) && x.first <= day && x.last >= day), pick = next(x => stand(x) && x.first > day && x.first < DAYS);
+      const more = coming ? `More from ${date(Math.min(...coming.map(x => x.from)))}` : '', first = pick ? date(Math.min(...pick.map(x => x.first))) : '';
+      const lines = ask === 'money' ? [UI.dollars(c.revenue), `${UI.dollars(c.revenue / c.n)} a crate`] : ask === 'use' ? [out.say[0], ''] : picked ? [`Picking, to ${date(Math.max(...picked.map(x => x.last)))}`, first ? `Then pick ${first}` : more]
+        : first ? [`Pick ${first}`, more] : coming ? [`From ${date(Math.min(...coming.map(x => x.from)))}`, ''] : [unpicked(c, day), ''];
+      return { ...out, sub: count(c.n, 'crate'), lines, hot: !!picked && ask !== 'money' && ask !== 'use' };
+    }
+    function opened(g, day, question, front) {
+      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, front: !!front, beds: [] };
+      if (g.kind === 'crates') spec.rows = crateCrops().map(c => openedCrates(c, day, ask));
+      else {
+        const rest = restOf(g, day);
+        spec.beds = g.beds.map(b => (g.kind === 'towers' ? openedTower(b, day, ask, front) : openedBed(b, day, ask, rest, front)));
+      }
+      return { spec, key: JSON.stringify(spec) };
+    }
+    /** Do some of its beds hold several crops end to end, at any time of the year? */
+    const beside = g => g.kind === 'beds' && standing().some(s => g.beds.some(b => b.id === s.bed) && ((eng.footprint(s.x.p, s.x.r) || {}).a0 || 0) > 0.01);
+
+    // ── a garden as rows: every bed's year on one scale ──
+    const SCALE = 90;   // April 1, where the scale begins
+    function stepsOf(id) {
+      return Y.year(id).map(s => {
+        const from = dayOf(s.from), to = s.to === Infinity ? DAYS : Math.min(DAYS, dayOf(s.to));
+        if (s.open) {
+          const early = from <= Math.max(season.from, SCALE) + 1, late = to >= closing(id);
+          const words = early && late ? 'Open all season' : early ? `Open to ${said(s.to)}` : late ? `Open from ${said(s.from)}` : `Open ${said(s.from)} to ${said(s.to)}`;
+          return { open: true, from, to, said: [words, early ? 'Open' : said(s.from)] };
+        }
+        const xs = s.crops.map(c => planting(c.p, c.r)), kinds = [...new Set(xs.map(x => x.full).filter(Boolean))], crop = both([...new Set(xs.map(x => x.crop))]), first = Math.min(...s.crops.flatMap(c => eng.pickWindows(c.p, c.r).slice(0, 1).map(w => dayOf(w[0]))));
+        return { open: false, from, to, first: first === Infinity ? null : first, photos: [...new Set(xs.map(photoOf))], said: [kinds.length === 1 ? `${crop}, ${kinds[0]}` : kinds.length ? `${crop}, ${kinds.length} varieties` : crop, xs[0].name, xs[0].crop] };
+      }).filter(s => s.to >= SCALE);
+    }
+    /** What stood in a bed before that day, in the plan's year: the plantings of its last crop there. */
+    function stood(id, day) {
+      const gone = Y.year(id).filter(s => !s.open && s.to !== Infinity && dayOf(s.to) < day && dayOf(s.to) >= 0).pop();
+      return gone ? gone.crops.map(c => planting(c.p, c.r)) : null;
+    }
+    /** A bed by its whole name: "Front Field North 10". */
+    const where = id => {
+      const b = lay.bed(id);
+      return b.garden.kind === 'towers' ? `${b.garden.name}, tower ${b.bed.bed}` : b.number ? `${b.garden.name} ${b.number}` : b.called && b.called !== b.garden.name ? `${b.garden.name}, ${b.called}` : b.garden.name;
+    };
+    const byNumber = new Intl.Collator('en', { numeric: true }).compare;
+    function rows(g) {
+      const spec = { kind: 'rows', house: g.house, rows: [] };
+      if (g.kind === 'towers') {
+        const groups = new Map();   // towers planted on the same days are one row
+        for (const b of g.beds) {
+          const steps = stepsOf(b.id), key = b.line + JSON.stringify(steps), had = groups.get(key);
+          if (had) had.n += 1;
+          else groups.set(key, { id: b.id, line: b.line, n: 1, steps });
+        }
+        spec.rows = [...groups.values()].map(r => ({ id: r.id, steps: r.steps, label: `Row ${r.line + 1}, ${count(r.n, 'tower')}` }));
+      } else spec.rows = g.beds.slice().sort((a, b) => byNumber(String(a.bed.bed), String(b.bed.bed))).map(b => ({ id: b.id, label: b.number || b.called, steps: stepsOf(b.id) }));
+      return { spec, key: JSON.stringify(spec.rows) };
+    }
+    const months = Array.from({ length: 9 }, (_, i) => [dayOf(new Date(YEAR, 3 + i, 1)), 3 + i]);
+
+    // ── a bed's card ──
+    const placeOf = b => (b.garden.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.garden.name), longPlace = b => (b.number ? `${b.garden.name} bed ${b.number}` : b.garden.name);
+    const SEASON = 'This season';
+    /** Its projected revenue as the forecast has it; where it earns nothing, why. */
+    function earns(b) {
+      const x = figures().of(b.id);
+      if (x.revenue > 0) return [SEASON, UI.dollars(x.revenue)];
+      if (x.grown === 'personal') return [SEASON, 'For your own use'];
+      return x.unpriced && x.unpriced.length ? [SEASON, 'No price set'] : null;
+    }
+    function card(id, day, wanted) {
+      const b = lay.bed(id), here = on(id, day).crops;
+      if (!here.length) return null;
+      const parts = partsOf(b, day), one = parts.length === 1, x = parts[0].x, all = standsIn(id), mine = all.find(s => s.x.id === x.id);
+      const after = Y.after(id, dateOf[day]), gone = mine && all.filter(s => s.through < mine.from).sort((p, q) => q.through - p.through)[0], date = d => said(E.addDays(JAN1, d)), place = placeOf(b);
+      const together = new Set(parts.map(p => +eng.occupancyFrom(p.x.p, p.x.r))).size === 1, across = parts.filter(p => Math.abs(p.f0 - parts[0].f0) < 0.01).reduce((n, p) => n + p.rows.length, 0), rowsSaid = across ? `${across}, plants ${UI.num(x.r.inRow, 1)} in. apart` : '';
+      const figuresSaid = [one && gone ? ['Before', `${gone.x.crop}, to ${date(gone.last < DAYS ? gone.last : gone.through)}`] : null, together ? ['Planted', x.p.established === true ? 'In an earlier year' : said(eng.occupancyFrom(x.p, x.r))] : null, rowsSaid ? ['Rows', rowsSaid] : null,
+        after ? ['Then', after.open ? `Open, ${said(after.on)}` : `${both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))])}, ${said(after.on)}`] : null, b.garden.kind === 'towers' ? null : earns(b)].filter(Boolean);
+      const varieties = new Set(parts.map(p => p.x.full || p.x.id)).size, photo = p => ({ varietyId: p.x.varietyId, cropId: p.x.cropId, color: eng.cropColor(p.x.r.c), label: p.x.full || p.x.crop });
+      if (parts.length > 1) return { id, name: cropsSaid(cropsOf(parts))[0], sub: `${varieties === parts.length ? `${varieties} varieties` : count(parts.length, 'planting')}, ${longPlace(b)}`, figures: figuresSaid,
+        several: parts.map(p => ({ id: p.x.id, name: p.x.full || p.x.crop, photo: photo(p), when: lower(until(p)), on: p.x.id === wanted })) };
+      const picked = mine && mine.first < Infinity, led = !picked ? (mine && mine.through < DAYS ? `In the bed to ${date(mine.through)}` : 'Stays in the bed') : mine.first === mine.last ? `Pick ${date(mine.first)}` : `Pick ${date(mine.first)} to ${date(mine.last)}`;
+      return { id, planting: x.id, name: x.full || x.crop, sub: `${x.full ? `${x.crop}, ` : ''}${place}`, photo: photo(parts[0]), led, figures: figuresSaid,
+        year: { day, from: mine.from, first: picked ? mine.first : null, to: Math.min(DAYS, picked ? Math.max(mine.last, mine.first) : mine.through), others: all.filter(s => s.x.id !== x.id && (s.through < mine.from || s.from > mine.through)).map(s => [s.from, Math.min(DAYS, s.last < DAYS ? s.last : s.through)]) } };
+    }
+    /** A crop's crates: every planting that stands there now, or the next to go in. */
+    function crateCard(id, day) {
+      const c = crateCrops().find(x => `c${x.cropId}` === id);
+      if (!c) return null;
+      figures();
+      const says = openedCrates(c, day, 'name'), stand = c.plantings.filter(x => x.from <= day && x.through >= day), shown = (stand.length ? stand : c.plantings.filter(x => x.from > day)).slice().sort((a, b) => a.first - b.first || a.from - b.from), date = d => said(E.addDays(JAN1, d));
+      return { id, bed: c.bed, name: c.crop, sub: `${says.sub}, ${says.standing} planted`, several: shown.map(x => {
+        const p = planting(x.p, x.r);
+        return { id: x.p.id, name: p.full || p.crop, photo: { varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(x.r.c), label: p.full || p.crop },
+          when: x.from > day ? `plant ${date(x.from)}` : x.first <= day && x.last >= day ? `until ${date(x.last)}` : x.first < DAYS && x.first > day ? `pick ${date(x.first)}` : x.first === Infinity ? 'no pick' : 'done' };
+      }), figures: [[SEASON, UI.dollars(c.revenue)]] };
+    }
+
+    // ── a bed under the pointer ──
+    function pointed(id, day, ask) {
+      const b = lay.bed(id), here = on(id, day), number = b.number;
+      if (ask === 'money' || ask === 'use') {
+        const [head, ...rest] = root.LRFMapLens.said(b.bed, ask === 'money' ? 'revenue' : 'use').split(' · ');
+        return { number, name: head, rest: rest.join(', ') };
+      }
+      if (!here.crops.length) return { number, name: b.garden.kind === 'towers' || here.open ? 'Open' : 'Resting', rest: here.open ? `to ${said(here.open.to)}` : '' };
+      const parts = partsOf({ ...b, level: true }, day), x = parts[0].x, n = next(parts), several = new Set(parts.map(p => p.x.varietyId || p.x.cropId)).size > 1;
+      const when = n ? `${n[0] === 'To' ? 'until' : 'pick'} ${said(n[1])}` : over(parts) === 'Done' ? 'done for the year' : 'not picked this year', booked = parts.some(p => clashes(p.x, dateOf[day])) ? ', booked twice' : '';
+      if (several) return { number, name: both(cropsOf(parts)), rest: `${[...new Set(parts.map(p => p.x.full))].filter(Boolean).join(', ')}, ${when}${booked}` };
+      return { number, name: x.full || x.crop, rest: `${x.full ? `${x.crop}, ` : ''}${when}${booked}` };
+    }
+    function kin(id, day) {
+      const here = on(id, day).crops[0], said = c => {
+        const x = planting(c.p, c.r);
+        return `${x.crop}|${x.full}`;   // by name: a variety can stand in the list twice, once for the field and once for the houses
+      };
+      if (!here) return [];
+      const same = c => said(c) === said(here);
+      return beds.filter(b => b.id !== id && on(b.id, day).crops.some(same)).map(b => b.id);
+    }
+    /** 0: nothing stands there, 1: growing, 2: being picked; and what it is. */
+    function marks(day) {
+      return new Map(beds.map(b => {
+        const { crops, open } = on(b.id, day);
+        return [b.id, crops.length ? [crops.some(c => c.picking) ? 2 : 1, crops.map(c => c.p.id + c.picking).join()] : [0, open ? 'open' : 'rest']];
+      }));
+    }
+
+    const planted = new Int16Array(DAYS + 1), clampDay = d => Math.max(0, Math.min(DAYS, d));
+    for (const b of ground) {
+      const change = new Int16Array(DAYS + 1);
+      for (const p of eng.plantingsIn(b.id)) {
+        const r = eng.calc(p);
+        if (!r || eng.neverInGround(p, r)) continue;
+        const from = clampDay(dayOf(eng.occupancyFrom(p, r))), through = eng.shownThrough(p, r), to = through === Infinity ? DAYS : clampDay(dayOf(through) + 1);
+        if (to <= from) continue;
+        change[from] += 1;
+        change[to] -= 1;
+      }
+      for (let d = 0, n = 0; d < DAYS; d++) {
+        n += change[d];
+        if (n > 0) planted[d] += 1;
+      }
+    }
+    const frost = E.monthDayDate(YEAR, dates.dates.frostFirst), first = [dates.dates.firstCoolField, dates.dates.firstWarmField].map(md => E.monthDayDate(YEAR, md)).filter(E.validDate);
+    const closes = E.monthDayDate(YEAR, dates.dates.lastOutdoorField);
+    const season = { from: first.length ? dayOf(new Date(Math.min(...first))) : 90, to: E.validDate(frost) ? dayOf(frost) : 304, closes: E.validDate(closes) ? dayOf(closes) : 273 }, full = Y.fullest(ground);
+    const isOpen = (id, day) => !on(id, day).crops.length && !!on(id, day).open;
+    /** The first day of the plan's year a planting stands in its bed: the day itself where it does. */
+    function dayFor(p, day) {
+      const s = standsIn(p.bedId).find(x => x.x.id === p.id);
+      if (!s || (s.from <= day && s.through >= day)) return day;
+      return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
+    }
+    return { garden, isOpen, stood, where, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
+      open: day => openIn(beds, day), week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
+      total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, partOf, plantingAt, followOf,
+      photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };
+  }
+
+  /** The gardens where at least half the beds hold several crops end to end some time in the year: the Map sets those beds wider apart, for their names. */
+  function several(eng, shows) {
+    const parted = b => eng.isSoilBed(b) && eng.plantingsIn(b.id).some(p => {
+      const r = eng.calc(p), at = r && eng.footprint(p, r);
+      return !!at && at.a0 > 0.01;
+    });
+    return eng.plan.gardens.filter(g => g.active !== false && shows.garden(g)).filter(g => {
+      const beds = eng.plan.beds.filter(b => b.gardenId === g.id && b.active !== false && eng.isSoilBed(b));
+      return beds.length > 0 && beds.filter(parted).length * 2 >= beds.length;
+    }).map(g => g.id);
+  }
+
+  let last = null;
+  /** The reader for an engine as it stands with these beds: kept until either changes. */
+  function of(eng, lay) {
+    if (!last || last.eng !== eng || last.lay !== lay) last = { eng, lay, reader: read(eng, lay) };
+    return last.reader;
+  }
+  root.LRFMapSay = { of, several, QUESTIONS, cropWord, varietyWord };
+})(window);

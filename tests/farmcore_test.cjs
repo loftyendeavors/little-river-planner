@@ -2527,7 +2527,7 @@ t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes the middle
 t('a soil mark redone counts from its day on: the days before keep their figure in the bed and the valve', () => {
   const Q = req('equipment.js');
   const start = { probePlacements: { p: { id: 'p', bedId: 'b1', startAt: '2027-06-01T12:00:00.000Z' } } };
-  const mark = (book, kind, reading, at) => Q.setMark(book, 'p', kind, { reading, at }).book;
+  const mark = (book, kind, reading, at) => Q.markMeter(book, 'p', kind, { reading, at }).book;
   let book = mark(start, 'full', 27, '2027-06-20T12:00:00.000Z');
   const reading = (date, value) => ({ date, at: date + 'T14:00:00.000Z', meterId: 'p', bedId: 'b1', value, marks: book.probePlacements.p.marks });
   const days = ['2027-06-24', '2027-06-25', '2027-06-30', '2027-07-01'].map(date => ({ date, etcIn: 0 }));
@@ -2580,6 +2580,39 @@ t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, t
   assert.strictEqual(b2.level, 64);
   assert.strictEqual(b1.source, 'account');
   assert.strictEqual(c.lead.bed, '2');
+});
+t('one meter for its card: % of usable water on its own marks, the same as its bed gets for the week; no figure unmarked, half marked or deep', () => {
+  const marks = { full: { reading: 27, at: '2027-06-20T12:00:00.000Z' }, refill: { reading: 17, at: '2027-06-25T17:00:00.000Z' } };
+  const place = extra => ({ id: 'p', gateway: 'Barn', channel: 'soil_ch1', gardenId: 'g-card', bedId: 'g-card-b1', spot: 'middle', depthIn: 6, zoneId: 'z', startAt: '2027-06-01T00:00:00.000Z', ...extra });
+  const soil = { r: { id: 'r', kind: 'soilmoisture', gateway: 'Barn', channel: 'soil_ch1', observedAt: '2027-07-02T14:00:00.000Z', value: 18 } };
+  const { eng: e, book, beds } = ffPlan('g-card', 1, [{ bed: 1, cropId: 'tomato', date: '2027-05-01', method: 'tp', tapeLines: 4 }], {}, { probePlacements: { p: place({ marks }) }, soil });
+  const zone = { id: 'z', gardenId: 'g-card', name: 'Metered', beds: beds.map(b => b.id) };
+  book.zones = { z: zone };
+  const card = (p, sensor, date = '2027-07-02') => F.meterReading(p, { eng: e, book, date, sensor });
+  const got = card(place({ marks }), 18);
+  assert.strictEqual(got.reading.pctUsable, F.valveConsensus(e, book, zone, '2027-07-02').beds[0].level);
+  assert.deepStrictEqual([got.bands.source, got.bands.fullSensor, got.bands.refillSensor, got.bands.markedOn], ['meter', 27, 17, '2027-06-25']);
+  assert.strictEqual(card(place({ marks }), 17).reading.pctUsable, got.bands.refill);
+  assert.strictEqual(card(place({ marks }), 27).reading.pctUsable, 100);
+  for (const p of [place(), place({ marks: { full: marks.full } }), place({ marks, depthIn: 18 })]) {
+    const none = card(p, 18);
+    assert.deepStrictEqual([none.reading.pctUsable, none.bands.source, none.bands.refill], [null, 'table', got.bands.refill]);
+  }
+  assert.strictEqual(card(place({ marks }), 18, '2027-06-24').reading.pctUsable, null);
+  assert.deepStrictEqual([got.pctOn('2027-06-24', 18), got.pctOn('2027-06-25', 18)], [null, got.reading.pctUsable]);
+  book.zones.z = { ...zone, refill: 58 };
+  const own = card(place({ marks }), 18);
+  assert.deepStrictEqual([Math.round(own.reading.pctUsable), own.bands.refill, own.bands.ideal[0]], [62, 58, 66]);
+});
+t('one meter for its card: a bed in no zone has the refill point it would have in one, lettuce as well as tomato', () => {
+  for (const cropId of ['lettuce_head', 'tomato']) {
+    const { eng: e, book, beds } = ffPlan('g-card', 1, [{ bed: 1, cropId, date: '2027-06-10', method: 'tp', tapeLines: 4 }]);
+    const refill = () => F.meterReading({ id: 'p', gardenId: 'g-card', bedId: 'g-card-b1', depthIn: 6, zoneId: 'z' }, { eng: e, book, date: '2027-07-02', sensor: 18 }).bands.refill;
+    const alone = refill();
+    book.zones = { z: { id: 'z', gardenId: 'g-card', name: 'Metered', beds: beds.map(b => b.id) } };
+    assert.deepStrictEqual([cropId, alone], [cropId, F.valveConsensus(e, book, book.zones.z, '2027-07-02').beds[0].refill]);
+    assert.strictEqual(refill(), alone);
+  }
 });
 t('soilWaterForward (#800): reads FAO-56 daily balance forward with forecast rain outdoors, ignores rain under cover, clips drainage, and classifies Ideal bands', () => {
   assert.strictEqual(F.idealTarget(50), 77);

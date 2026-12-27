@@ -10,7 +10,8 @@
  *   note   recorded and nothing more: a reference to a bed, garden, crop or variety that is not there; a number that is
  *          not a number (NaN, Infinity); a date that does not read as one; a variety's page address that is not http(s);
  *          a garden's traced ground with fewer than three dots or sides that cross; a garden's place on the Map, or a variety's
- *          short name, with a part outside its bounds (onMap() and shortName() below: whoever reads them leaves that part out). A note holds nothing.
+ *          short name, with a part outside its bounds (onMap() and shortName() below: whoever reads them leaves that part out); a farm's
+ *          place that is none (place() below). A note holds nothing.
  * It never repairs a plan and never changes one: a plan in, a list out.
  *
  * Wired at every way a whole plan comes in (js/app.js): start-up (what this browser has stored, the plan the page ships, the
@@ -479,6 +480,20 @@
   }
 
   /**
+   * Where the farm is (settings.place), as it may be read: { lat, lon, name }, or null for a record that is none. Degrees to
+   * five places, about a meter; the name is what the grower sees ("Cape Cod, MA"), 60 letters or fewer, '' where it has none.
+   * @param {*} record
+   * @returns {{ lat: number, lon: number, name: string }|null}
+   */
+  function place(record) {
+    if (!isObj(record)) return null;
+    const { lat, lon } = record, within = (value, most) => typeof value === 'number' && value >= -most && value <= most;
+    if (!within(lat, 90) || !within(lon, 180)) return null;
+    const fine = value => Math.round(value * 1e5) / 1e5;
+    return { lat: fine(lat), lon: fine(lon), name: letters(record.name, 60) };
+  }
+
+  /**
    * The note rules. Read only where the hold rules pass: a plan that is held is not read further.
    * @param {Plan} plan
    * @param {{ crops?: Array<string|Crop> }} [options]  the library's crops; by default the library this page has loaded
@@ -533,6 +548,7 @@
       if (!notNumber(value)) note(`gardens.${g.id}.onMap${part && '.' + part}`, `a garden's place on the Map with a part that is left out (${String(value).slice(0, 40)})`);
     }
     for (const v of Array.isArray(plan.varieties) ? plan.varieties : []) if (given(v.short) && !notNumber(v.short) && !shortName(v.short)) note(`varieties.${v.id}.short`, `a variety's short name that is left out (${String(v.short).slice(0, 40)})`);
+    if (isObj(plan.settings) && given(plan.settings.place) && !notNumber(plan.settings.place) && !place(plan.settings.place)) note('settings.place', 'a place for the farm that is left out');
     const plantingIds = idSet(plan.plantings);
     const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
     const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));
@@ -1081,7 +1097,7 @@
         }
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
-        for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
+        for (const part of ['read', 'call', 'intent', 'approval']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
         const move = isObj(week.intent) ? week.intent.move : null;
         if (given(move) && !(isObj(move) && ['climate', 'water', 'feed', 'hand'].includes(move.lever) && [1, -1].includes(move.dir) && move.id && move.crop)) {
           note(`${where}.weeks.${key}.intent.move`, 'a week’s move that does not read as one');
@@ -1170,7 +1186,7 @@
   /** { 'start-up': { checks, holds, notes, last }, join: … } — a copy. */
   const counts = () => JSON.parse(JSON.stringify(seen));
 
-  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName };
+  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName, place };
   root.LRFPlanShape = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

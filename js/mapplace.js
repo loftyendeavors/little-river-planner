@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — where each garden stands on the Map (#1387).
  *
- * The Map draws the gardens as cards on an open page, not in their true places. What the grower set himself is kept with the plan
- * (gardens[].onMap, written by App.setOnMap). What he has not set is worked out here: gardens keep their order and their side as they
+ * The Map draws the gardens as cards on an open page, not in their true places. What the grower set by hand is kept with the plan
+ * (gardens[].onMap, written by App.setOnMap). What the grower has not set is worked out here: gardens keep their order and their side as they
  * lie on the ground, and the space between them closes. The rule is the one of the kept drawing (docs/design/map-look/round-8,
  * src/place.js, on the branch design/all-together). Nothing here writes to a plan, and nothing here moves a bed on the ground.
  *
@@ -22,7 +22,8 @@
  *   up           its beds stand upright on the Map, `turned` already counted
  *   wide, high   the card's size, `turned` already counted
  *
- * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved. Where no garden is
+ * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
+ * all of it does where that file did not load. Where no garden is
  * placed, the rule places all of them. Where some are, those never move, and each of the others goes to the nearest free place beside
  * its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a change of crops does not work it out again.
  * The same farm gives the same answer in every browser: only + - * / and square roots are used, which are the same everywhere.
@@ -178,7 +179,7 @@
   }
   /** A card's measures, saved ones first, and the box of its beds on the ground. */
   function sized(card) {
-    const saved = Shape.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
+    const saved = Shape?.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
     const ground = [
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
@@ -196,7 +197,8 @@
       high = CRATES.high;
     } else {
       const longest = Math.max(...spaces.map(s => s.len)), shortest = Math.min(...spaces.map(s => s.len));
-      up = boxes.filter(b => b.tall).length * 2 >= boxes.length;
+      const pots = spaces.every(s => !s.solid);   // groups of pots stand anyhow on the ground: the Map sets them upright, side by side
+      up = pots || boxes.filter(b => b.tall).length * 2 >= boxes.length;
       rule = {
         long: Math.round(Math.max(54, Math.min(190, 45 + 1.6 * longest))),
         apart: !up ? APART.level : card.several ? APART.several : APART.up,
@@ -204,7 +206,7 @@
       };
       // counted in the beds' own lines, so that a garden lying a little askew has its rows all the same
       const turn = Geo.frameOf(spaces), at = spaces.map(s => Geo.into(turn, s.x, s.y));
-      const along = rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = rows(at.map(([u, v]) => (up ? u : v)), 1.2);
+      const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
       const { long, apart, spare } = { ...rule, ...saved };
       const ends = 2 * EDGE + along * long + (along - 1) * JOIN, sides = 2 * EDGE + (across - 1) * apart + THICK;
       wide = (up ? sides : ends) + spare;
@@ -377,7 +379,7 @@
     last = { text, cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
-  const short = variety => Shape.shortName(variety && variety.short);
+  const short = variety => (Shape ? Shape.shortName(variety && variety.short) : '');
 
   return { of, short };
 });

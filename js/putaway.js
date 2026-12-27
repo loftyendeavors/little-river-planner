@@ -1,12 +1,12 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* A copy that is put away (#1314): the grower's own plan, opened in memory to practice on, and gone when he leaves it.
+/* A copy that is put away: the grower's own plan, opened in memory to practice on, and gone when it is left.
  *
  * The first script of the page, because the copy is a page load of its own (?practice=2027-05-03, or ?practice for today) and everything
  * below has to be in place before any other script can keep a reference to the real thing. Some 25 files write to the browser's storage
  * and a dozen call the network; none of them has to know. In a copy:
  *   storage   what the browser holds is read once, into memory. Every read and write from then on is of that, and the real storage and
  *             databases refuse. One door is left: reading the plan's photos (photo()), in a transaction that can only read.
- *   network   the page's own files, and three addresses on the farm's service: Scout's voice (/say) and his hearing (/hear, /listen).
+ *   network   the page's own files, and three addresses on the farm's service: Scout's voice (/say) and hearing (/hear, /listen).
  *             No sync is made (js/appsave.js), and only voice() knows the service's address and key, so nothing reaches equipment.
  *             A Content Security Policy tells the browser the same.
  *   others    no lock and no channel to another window, no folder, no download.
@@ -30,12 +30,12 @@
     return to.href;
   };
 
-  /** Only from a plan of his own that this browser holds: a sample, a plan that would not open or one kept elsewhere can't be copied. */
+  /** Only from a plan of the grower's own that this browser holds: a sample, a plan that would not open or one kept elsewhere can't be copied. */
   function canOpen() {
     const A = root.LRFApp;
     return !on && !!A?.state.ready && !A.state.unreadable && !A.isSample() && A.storage() === 'device';
   }
-  /** Open the copy, in this window. A change still waiting to be saved is saved first, and if it can't be, he stays where he is. */
+  /** Open the copy, in this window. A change still waiting to be saved is saved first, and if it can't be, the page stays where it is. */
   async function open({ day = '' } = {}) {
     if (!canOpen()) return false;
     const A = root.LRFApp;
@@ -55,23 +55,8 @@
   }
   const dayName = day => new RealDate(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-  /** The way in, in the Save menu. */
-  function button() {
-    const el = doc.getElementById('practiceBtn');
-    if (!el) return;
-    const show = () => {
-      el.hidden = !canOpen();
-      if (el.hidden) return;
-      const day = practiceDay();
-      el.querySelector('small').textContent = `Go through ${day ? dayName(day) : 'today'} with Scout. Nothing is saved or sent`;
-    };
-    el.addEventListener('click', () => open({ day: practiceDay() }));
-    root.LRFApp.on('plan', show);
-    show();
-  }
-
   if (!on) {
-    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, ready: button, voice: () => null };
+    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, practiceDay, ready: () => null, voice: () => null };
     return;
   }
 
@@ -206,7 +191,7 @@
     const A = root.LRFApp, S = root.LRFSowView;
     const shelf = A.state.plan.seedInventory || A.inventoryNow();
     const behind = () => S.tasks().filter(t => (t.state === 'open' || t.state === 'part') && !t.before && t.due < day).flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
-    // each job is given once: one that the planner turns down stays late on the list, where he would find it in May too
+    // each job is given once: one that the planner turns down stays late on the list, where it would stand in May too
     const given = new Set();
     for (;;) {
       const list = behind().filter(i => !given.has(i.id + '|' + i.kind));
@@ -215,7 +200,7 @@
       A.recordWork(list, { date: day, follow: false });
     }
     // The seed is the seed on the shelf now. Four months of sowings would empty it, with none of the spring's orders in, and every
-    // question of the day would come with a warning that he won't meet in May.
+    // question of the day would come with a warning that the real May won't have.
     const drawn = A.state.plan.seedInventory;
     if (shelf && drawn !== shelf) A.commit('Seed', [{ kind: 'inventory', before: drawn, after: shelf }], { quiet: true });
   }
@@ -243,7 +228,7 @@
       } finally {
         work.inert = false;
       }
-      A.state.undo.length = A.state.redo.length = 0;    // what stands is where the day starts: nothing of it is his to undo
+      A.state.undo.length = A.state.redo.length = 0;    // what stands is where the day starts: nothing of it can be undone
       A.state.last = null;
       doc.getElementById('toast').classList.remove('show');
     }
@@ -271,5 +256,5 @@
   }
   doc.body.classList.add('practice');
   doc.title = 'Practice · ' + doc.title;
-  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, ready, photo, voice: () => service });
+  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, practiceDay, ready, photo, voice: () => service });
 })(window);

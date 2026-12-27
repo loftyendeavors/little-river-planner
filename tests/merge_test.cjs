@@ -148,6 +148,10 @@ tryCase('a garden taken out here takes its place on the Map with it; a short nam
   const start = onMap(FARM, 0, { x: 52, y: 44 }), id = FARM.varieties[0].id, r = M.merge(start, { ...start, gardens: start.gardens.slice(1) }, { ...start, varieties: start.varieties.map(v => (v.id === id ? { ...v, short: 'Tropea' } : v)) });
   return [ok(r) && !r.plan.gardens.some(g => g.id === FARM.gardens[0].id || g.onMap) && r.plan.varieties[0].short === 'Tropea' && !r.report.items.length, r.report];
 });
+tryCase('the farm\'s place set on both devices: one whole place stands, never one\'s north with the other\'s east, and it is reported once', () => {
+  const at = place => ({ ...FARM, settings: { ...FARM.settings, place } }), start = at({ lat: 44, lon: -72, name: 'Old' }), r = M.merge(start, at({ lat: 45, lon: -72, name: 'Old' }), at({ lat: 44, lon: -73, name: 'New' }));
+  return [ok(r) && same(r.plan.settings.place, { lat: 44, lon: -73, name: 'New' }) && items(r, 'same-box').length === 1 && r.report.items.length === 1, [r.plan.settings.place, r.report]];
+});
 tryCase('a bed changed in different boxes, its place among them: both kept', () => {
   const r = M.merge(FARM, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, px: { ...b.px, x: 11 } } : b)) }, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, note: 'wet end' } : b)) });
   const b = r.plan.beds.find(x => x.id === BED.id);
@@ -1378,6 +1382,8 @@ tryCase('a slimmed plan joined with an older device\'s whole-copy log: the count
   check('5. a joined log that the lots do not follow fails', /does not follow the joined record/.test(v(logOff)) || /not in the joined plan/.test(v(logOff)), v(logOff));
   const logOnly = { ...good.plan, seedInventory: { ...good.plan.seedInventory, adjustments: [...good.plan.seedInventory.adjustments, { id: 'seed_adjustment_extra', lotId: LOT, kind: 'count', reason: '', before: { quantity: 0 }, after: { quantity: 5 } }] } };
   check('5. and so does a line in the joined log that no lot follows', /does not follow the joined record/.test(v(logOnly)), v(logOnly));
+  const n5 = setP(s5, A1.id, { note: 'm' }), k5 = M.merge(s5, n5, setP(s5, A2.id, { note: 't' })), bare = putPlanting(k5.plan, (({ seedUse, ...workflow }) => ({ ...planting(k5.plan, A1.id), workflow }))(planting(k5.plan, A1.id).workflow));
+  check('5. a sowing both devices hold whose seed lines the joined planting has lost fails', ok(k5) && /does not add up/.test(M.verify(s5, n5, setP(s5, A2.id, { note: 't' }), bare, k5.report)), M.verify(s5, n5, setP(s5, A2.id, { note: 't' }), bare, k5.report));
   check('5. seed lines left on a planting whose sowing was taken back, with the seed back on the lot, fail: the lots are worked a second way, from the lines', ok(j5) && M.verify(s5, m5, t5, j5.plan, j5.report) === '' && /does not add up/.test(M.verify(s5, m5, t5, left, j5.report)), M.verify(s5, m5, t5, left, j5.report));
 }
 

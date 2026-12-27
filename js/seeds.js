@@ -84,14 +84,14 @@
     const msg = error && error.name !== 'TypeError' && error.message ? String(error.message) : '', own = how === 'own';
     let host = ''; try { host = new URL(address).hostname.replace(/^www\./, ''); } catch (_) { host = ''; }
     if (!String(address || '').trim()) return { step: 'address', fallback: false, text: 'Paste the product page’s address first.' };
-    if (how === 'none') return { step: 'setup', fallback: true, text: 'Links are read through Cloud sync, and this device is not connected to it. Connect it under Backup, Cloud sync…' + below };
+    if (how === 'none') return { step: 'setup', fallback: true, text: 'Links are read through Cloud sync, and this device is not connected to it. Connect it under Devices and sync, on the farm’s page.' + below };
     if (how === 'cloud-old') return { step: 'setup', fallback: true, text: 'Your Cloud sync cannot read links until its newer code is pasted into Cloudflare (one paste, in the Worker lrf-plan-sync).' + below };
     if (/complete HTTPS product URL|public HTTPS supplier product page|does not resolve to a public/i.test(msg)) return { step: 'address', fallback: false, text: 'That is not a complete web address. It starts with https:// and is the page for one variety.' };
     if (/is not one of the supplier sites/i.test(msg)) return { step: 'list', fallback: true, text: `${host || 'That site'} is not on the list of suppliers whose pages can be read from a link.` + only };
     if (root.navigator && root.navigator.onLine === false) return { step: 'connection', fallback: true, text: 'This device is not online, so the link was not read. Try again once it is.' + below };
     if (/fetch service did not answer/i.test(msg)) return { step: 'connection', fallback: true, text: (own ? 'Your fetch service did not answer. Check its address, at the foot of this window, and that this device is online.' : 'Cloud sync did not answer, so the link was not read. Check that this device is online, and try again.') + below };
-    if (/refused the key/i.test(msg)) return { step: 'signin', fallback: true, text: (own ? 'Your fetch service refused its key. Check the key, at the foot of this window.' : 'Cloud sync did not accept this device, so the link was not read. Open Backup, Cloud sync… and connect again.') + below };
-    if (/no key set|Set the fetch service/i.test(msg)) return { step: 'setup', fallback: true, text: (own ? 'Your fetch service is not fully set up: it needs its address and its key, at the foot of this window.' : 'Cloud sync is not ready to read links on this device. Open Backup, Cloud sync… and connect again.') + below };
+    if (/refused the key/i.test(msg)) return { step: 'signin', fallback: true, text: (own ? 'Your fetch service refused its key. Check the key, at the foot of this window.' : 'Cloud sync did not accept this device, so the link was not read. Press the farm’s name, then Devices and sync, and connect again.') + below };
+    if (/no key set|Set the fetch service/i.test(msg)) return { step: 'setup', fallback: true, text: (own ? 'Your fetch service is not fully set up: it needs its address and its key, at the foot of this window.' : 'Cloud sync is not ready to read links on this device. Press the farm’s name, then Devices and sync, and connect again.') + below };
     if (/blocked the reader|verification page/i.test(msg)) return { step: 'supplier', fallback: true, text: `${host || 'The supplier'} refused to give its page to the reader.` + only };
     if (/took too long/i.test(msg)) return { step: 'supplier', fallback: true, text: `${host || 'The supplier’s site'} took too long to answer. Try again.` + below };
     if (/could not be reached|could not be verified|could not be resolved|empty response/i.test(msg)) return { step: 'supplier', fallback: true, text: `${host || 'The supplier’s site'} could not be reached. Try again.` + below };
@@ -111,7 +111,7 @@
     const readBtn = button('Read page', () => read('link'), 'primary'), pasteBtn = button('Read pasted page', () => read('paste'));
     const suppliers = 'Johnny’s, Berbee, Harris, Fedco and 11 other suppliers are on its list.';
     const hint = how === 'cloud' ? 'Paste the product page’s address. It is read through your Cloud sync: ' + suppliers : how === 'own' ? 'Paste the product page’s address. It is read through your fetch service: ' + suppliers
-      : how === 'cloud-old' ? 'Your Cloud sync can read links once its newer code is pasted into Cloudflare (one paste, in the Worker lrf-plan-sync).' : 'Links are read through Cloud sync once this device is connected (Backup, Cloud sync…).';
+      : how === 'cloud-old' ? 'Your Cloud sync can read links once its newer code is pasted into Cloudflare (one paste, in the Worker lrf-plan-sync).' : 'Links are read through Cloud sync once this device is connected (Devices and sync, on the farm’s page).';
     // said where the link failed, above what to do instead; both stay out of sight until a link has failed
     const failed = h('p.sd-fail', { id: 'sdFail', role: 'alert', hidden: true });
     const fallback = h('section.sd-fallback', { id: 'sdFallback', hidden: true, 'aria-label': 'Copy the page’s text instead' },

@@ -162,7 +162,7 @@
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
   // A message showing when a window opens stays above it: a modal window enters the top layer after the message, so the message is
-  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window). Read by the API reviewer of #226.
+  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window).
   if (root.HTMLDialogElement && !root.HTMLDialogElement.prototype.showModal.__lrfToast) {
     const open = root.HTMLDialogElement.prototype.showModal;
     const modalStack = [];
@@ -182,11 +182,9 @@
         const top = topModal() || document.querySelector('dialog[open]');
         const active = document.activeElement;
         if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
-        const menu = document.getElementById('dataMenu');
         // the page under the window may have been drawn again meanwhile: the same key then stands there anew
         const from = opener && opener.id && !opener.isConnected ? document.getElementById(opener.id) : opener;
         let target = from && from.isConnected && !from.closest('[hidden]') && from.offsetParent !== null ? from : null;
-        if (!target && opener && menu && menu.contains(opener)) target = document.getElementById('dataBtn');
         if (top && (!target || !top.contains(target))) return;
         if (target && typeof target.focus === 'function') target.focus();
       };
@@ -334,9 +332,9 @@
 
   /* A control's title, said by the planner's own hint (the card of "?", smaller) in place of the browser's slow box: a quarter second
    * after the pointer comes to rest on it, and at once when the keyboard brings it focus. The title is taken off while the hint
-   * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map,
-   * the Timeline, the Forecast and Crop data; a bar of the Timeline has a hint of its own (js/card.js). */
-  const TIP_IN = '#mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
+   * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map, the ground of
+   * Edit layout, the Timeline, the Forecast and Crop data; a bar of the Timeline has a hint of its own (js/card.js). */
+  const TIP_IN = '#mapPage, #mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
   let tip = null, tipFor = null, tipTimer = 0;
   function tipOff() {
     clearTimeout(tipTimer);

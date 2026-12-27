@@ -339,10 +339,6 @@ const placeHouseA = (book, overrides = {}, uid = 'pl-ha-1') => E.placeProbe(book
 }, { plan: houseAPlan, book, uid: () => uid });
 
 test('meter marks (#801): House A tomato example turns sensor readings into % of usable water and clamps to 0–100', () => {
-  // Part 1 leaves screens read-only until part 2 updates joinPlacement in js/merge.js
-  assert.equal(E.markMeter, undefined);
-  assert.equal(E.markProbe, undefined);
-
   const p0 = placeHouseA({});
   assert.equal(p0.placed.marks, null);
   const none = E.bandsFor(p0.placed, '2027-03-16', 0.40);
@@ -350,13 +346,13 @@ test('meter marks (#801): House A tomato example turns sensor readings into % of
   assert.equal(none.markedOn, null);
   assert.equal(none.pct(25), null);
 
-  const s1 = E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
+  const s1 = E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
   const oneMark = E.bandsFor(s1.placement, '2027-03-16', 0.40);
   assert.equal(oneMark.source, 'table');
   assert.equal(oneMark.markedOn, null);
   assert.equal(oneMark.pct(25), null);
 
-  const s2 = E.setMark(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
+  const s2 = E.markMeter(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
   const beforeRefill = E.bandsFor(s2.placement, '2027-03-19', 0.40);
   assert.equal(beforeRefill.source, 'table');
   assert.equal(beforeRefill.markedOn, null);
@@ -398,8 +394,8 @@ test('meter marks (#801): House A tomato example turns sensor readings into % of
 
   // Farm-day timezone boundary: 9 pm EDT on Mar 16 (01:00Z Mar 17) counts on 2027-03-16
   const tz0 = placeHouseA({}, { channel: 'soil_moisture_ec_ch2' }, 'pl-ha-tz');
-  const tz1 = E.setMark(tz0.book, tz0.placed.id, 'full', { reading: 27, at: '2027-03-16T11:00:00Z' }, { plan: houseAPlan });
-  const tz2 = E.setMark(tz1.book, tz0.placed.id, 'refill', { reading: 17, at: '2027-03-17T01:00:00Z' }, { plan: houseAPlan });
+  const tz1 = E.markMeter(tz0.book, tz0.placed.id, 'full', { reading: 27, at: '2027-03-16T11:00:00Z' }, { plan: houseAPlan });
+  const tz2 = E.markMeter(tz1.book, tz0.placed.id, 'refill', { reading: 17, at: '2027-03-17T01:00:00Z' }, { plan: houseAPlan });
   const tzBands = E.bandsFor(tz2.placement, '2027-03-16', 0.40, { plan: houseAPlan });
   assert.equal(tzBands.source, 'meter');
   assert.equal(tzBands.markedOn, '2027-03-16');
@@ -408,8 +404,8 @@ test('meter marks (#801): House A tomato example turns sensor readings into % of
 
 test('meter marks (#801): redoing a mark changes figures from that day on, never before, and keeps Undo and plan shape', () => {
   const p0 = placeHouseA({});
-  const s1 = E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
-  const s2 = E.setMark(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
+  const s1 = E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
+  const s2 = E.markMeter(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
   assert.deepEqual(s2.placement.marks, {
     full: { reading: 27, at: '2027-03-16' },
     refill: { reading: 17, at: '2027-03-20' },
@@ -417,7 +413,7 @@ test('meter marks (#801): redoing a mark changes figures from that day on, never
   assert.deepEqual(SH.check(s2.placement, 'lrfNext.waterFeed.probePlacements.*'), { unknown: [], wrong: [] });
 
   // Redo full on May 10 to 30%
-  const s3 = E.setMark(s2.book, p0.placed.id, 'full', { reading: 30, at: '2027-05-10' }, { plan: houseAPlan });
+  const s3 = E.markMeter(s2.book, p0.placed.id, 'full', { reading: 30, at: '2027-05-10' }, { plan: houseAPlan });
   assert.deepEqual(s3.placement.marks.full, { reading: 30, at: '2027-05-10' });
   assert.deepEqual(s3.placement.marks.refill, { reading: 17, at: '2027-03-20' });
   assert.equal(s3.placement.marks.history.length, 3);
@@ -435,9 +431,9 @@ test('meter marks (#801): redoing a mark changes figures from that day on, never
   assert.equal(onRedoDay.pct(23.5), 80);
 
   // Redo refill on June 1 to 20%, then redo refill again the same day to 18%
-  const s4 = E.setMark(s3.book, p0.placed.id, 'refill', { reading: 20, at: '2027-06-01' }, { plan: houseAPlan });
+  const s4 = E.markMeter(s3.book, p0.placed.id, 'refill', { reading: 20, at: '2027-06-01' }, { plan: houseAPlan });
   assert.equal(E.bandsFor(s4.placement, '2027-06-01', 0.40).pct(25), 80);
-  const s5 = E.setMark(s4.book, p0.placed.id, 'refill', { reading: 18, at: '2027-06-01' }, { plan: houseAPlan });
+  const s5 = E.markMeter(s4.book, p0.placed.id, 'refill', { reading: 18, at: '2027-06-01' }, { plan: houseAPlan });
   assert.equal(E.bandsFor(s5.placement, '2027-04-15', 0.40).pct(25), 92);
   assert.equal(E.bandsFor(s5.placement, '2027-05-20', 0.40).pct(23.5), 80);
   assert.equal(E.bandsFor(s5.placement, '2027-06-01', 0.40).pct(24), 80);
@@ -449,7 +445,7 @@ test('meter marks (#801): redoing a mark changes figures from that day on, never
   assert.deepEqual(s3.undoBook.probePlacements[p0.placed.id].marks, s2.placement.marks);
   assert.equal(s2.book.probePlacements[p0.placed.id].marks.full.reading, 27);
 
-  // Older backup placement with no marks field opens unmarked and accepts setMark
+  // Older backup placement with no marks field opens unmarked and accepts markMeter
   const legacy = {
     id: 'pl-legacy',
     gateway: 'House A GW',
@@ -471,16 +467,16 @@ test('meter marks (#801): redoing a mark changes figures from that day on, never
   };
   assert.equal(E.bandsFor(legacy, '2027-03-20', 0.40).source, 'table');
   const legBook = { probePlacements: { [legacy.id]: legacy } };
-  const leg1 = E.setMark(legBook, legacy.id, 'full', { reading: 27, at: '2027-03-16' });
-  const leg2 = E.setMark(leg1.book, legacy.id, 'refill', { reading: 17, at: '2027-03-20' });
+  const leg1 = E.markMeter(legBook, legacy.id, 'full', { reading: 27, at: '2027-03-16' });
+  const leg2 = E.markMeter(leg1.book, legacy.id, 'refill', { reading: 17, at: '2027-03-20' });
   assert.equal(E.bandsFor(leg2.placement, '2027-03-20', 0.40).pct(25), 92);
   assert.deepEqual(SH.check(leg2.placement, 'lrfNext.waterFeed.probePlacements.*'), { unknown: [], wrong: [] });
 });
 
 test('meter marks (#801): moving a meter starts unmarked while keeping old marks on the ended placement', () => {
   const p0 = placeHouseA({});
-  const s1 = E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
-  const s2 = E.setMark(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
+  const s1 = E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }, { plan: houseAPlan });
+  const s2 = E.markMeter(s1.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' }, { plan: houseAPlan });
   const moved = E.moveProbe(s2.book, p0.placed.id, {
     bedId: 'ha-b1',
     spot: 'door',
@@ -502,46 +498,46 @@ test('meter marks (#801): moving a meter starts unmarked while keeping old marks
 
 test('meter marks (#801): refuses inverted marks, out-of-range readings, and ended placements with plain reasons', () => {
   const p0 = placeHouseA({});
-  const sFull = E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' });
+  const sFull = E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' });
 
   // Refill at or above full
-  assert.throws(() => E.setMark(sFull.book, p0.placed.id, 'refill', { reading: 27, at: '2027-03-20' }), /lower than the full mark/i);
-  assert.throws(() => E.setMark(sFull.book, p0.placed.id, 'refill', { reading: 30, at: '2027-03-20' }), /lower than the full mark/i);
+  assert.throws(() => E.markMeter(sFull.book, p0.placed.id, 'refill', { reading: 27, at: '2027-03-20' }), /lower than the full mark/i);
+  assert.throws(() => E.markMeter(sFull.book, p0.placed.id, 'refill', { reading: 30, at: '2027-03-20' }), /lower than the full mark/i);
 
   // Full at or below existing refill
   const pRefFirst = placeHouseA({}, { channel: 'soil_moisture_ec_ch2' }, 'pl-ref-first');
-  const sRef = E.setMark(pRefFirst.book, pRefFirst.placed.id, 'refill', { reading: 17, at: '2027-03-16' });
-  assert.throws(() => E.setMark(sRef.book, pRefFirst.placed.id, 'full', { reading: 17, at: '2027-03-20' }), /lower than the full mark/i);
-  assert.throws(() => E.setMark(sRef.book, pRefFirst.placed.id, 'full', { reading: 15, at: '2027-03-20' }), /lower than the full mark/i);
+  const sRef = E.markMeter(pRefFirst.book, pRefFirst.placed.id, 'refill', { reading: 17, at: '2027-03-16' });
+  assert.throws(() => E.markMeter(sRef.book, pRefFirst.placed.id, 'full', { reading: 17, at: '2027-03-20' }), /lower than the full mark/i);
+  assert.throws(() => E.markMeter(sRef.book, pRefFirst.placed.id, 'full', { reading: 15, at: '2027-03-20' }), /lower than the full mark/i);
 
   // Redo and backdate inversions
-  const both = E.setMark(sFull.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' });
-  assert.throws(() => E.setMark(both.book, p0.placed.id, 'full', { reading: 17, at: '2027-05-10' }), /lower than the full mark/i);
-  const raisedRefill = E.setMark(both.book, p0.placed.id, 'refill', { reading: 20, at: '2027-05-10' });
-  const raisedFull = E.setMark(raisedRefill.book, p0.placed.id, 'full', { reading: 30, at: '2027-06-01' });
-  assert.throws(() => E.setMark(raisedFull.book, p0.placed.id, 'full', { reading: 19, at: '2027-04-01' }), /lower than the full mark/i);
+  const both = E.markMeter(sFull.book, p0.placed.id, 'refill', { reading: 17, at: '2027-03-20' });
+  assert.throws(() => E.markMeter(both.book, p0.placed.id, 'full', { reading: 17, at: '2027-05-10' }), /lower than the full mark/i);
+  const raisedRefill = E.markMeter(both.book, p0.placed.id, 'refill', { reading: 20, at: '2027-05-10' });
+  const raisedFull = E.markMeter(raisedRefill.book, p0.placed.id, 'full', { reading: 30, at: '2027-06-01' });
+  assert.throws(() => E.markMeter(raisedFull.book, p0.placed.id, 'full', { reading: 19, at: '2027-04-01' }), /lower than the full mark/i);
 
   // Out-of-range and non-numeric readings
   for (const bad of [-0.1, -5, 100.1, 120, NaN, Infinity, null, undefined, '', true, 'abc']) {
-    assert.throws(() => E.setMark(p0.book, p0.placed.id, 'full', { reading: bad, at: '2027-03-16' }), /0 and 100/);
+    assert.throws(() => E.markMeter(p0.book, p0.placed.id, 'full', { reading: bad, at: '2027-03-16' }), /0 and 100/);
   }
   // Exact 0 and 100 boundaries succeed
-  const edgeFull = E.setMark(p0.book, p0.placed.id, 'full', { reading: 100, at: '2027-03-16' });
-  const edgeBoth = E.setMark(edgeFull.book, p0.placed.id, 'refill', { reading: 0, at: '2027-03-20' });
+  const edgeFull = E.markMeter(p0.book, p0.placed.id, 'full', { reading: 100, at: '2027-03-16' });
+  const edgeBoth = E.markMeter(edgeFull.book, p0.placed.id, 'refill', { reading: 0, at: '2027-03-20' });
   assert.equal(E.bandsFor(edgeBoth.placement, '2027-03-20', 0.40).pct(50), 80);
 
   // Ended placement (via endPlacement or moveProbe)
   const ended = E.endPlacement(p0.book, p0.placed.id, '2027-04-01T12:00:00Z');
-  assert.throws(() => E.setMark(ended.book, p0.placed.id, 'full', { reading: 27, at: '2027-04-02' }), /already ended/i);
+  assert.throws(() => E.markMeter(ended.book, p0.placed.id, 'full', { reading: 27, at: '2027-04-02' }), /already ended/i);
   const moved = E.moveProbe(p0.book, p0.placed.id, { bedId: 'ha-b1', startAt: '2027-04-01T12:00:00Z' }, { plan: houseAPlan, book: p0.book, uid: () => 'pl-moved-end' });
-  assert.throws(() => E.setMark(moved.book, p0.placed.id, 'full', { reading: 27, at: '2027-04-02' }), /already ended/i);
+  assert.throws(() => E.markMeter(moved.book, p0.placed.id, 'full', { reading: 27, at: '2027-04-02' }), /already ended/i);
 
   // Unknown/voided placement, bad kind, bad date, bad marks on placementRecord
-  assert.throws(() => E.setMark(p0.book, 'missing-id', 'full', { reading: 27, at: '2027-03-16' }), /could not be found/i);
-  assert.throws(() => E.setMark({ ...p0.book, voids: { [p0.placed.id]: true } }, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }), /could not be found/i);
-  assert.throws(() => E.setMark(p0.book, p0.placed.id, 'wet', { reading: 27, at: '2027-03-16' }), /full.*refill/i);
-  assert.throws(() => E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-02-30' }), /valid calendar day/i);
-  assert.throws(() => E.setMark(p0.book, p0.placed.id, 'full', { reading: 27, at: '' }), /timestamp|YYYY-MM-DD/i);
+  assert.throws(() => E.markMeter(p0.book, 'missing-id', 'full', { reading: 27, at: '2027-03-16' }), /could not be found/i);
+  assert.throws(() => E.markMeter({ ...p0.book, voids: { [p0.placed.id]: true } }, p0.placed.id, 'full', { reading: 27, at: '2027-03-16' }), /could not be found/i);
+  assert.throws(() => E.markMeter(p0.book, p0.placed.id, 'wet', { reading: 27, at: '2027-03-16' }), /full.*refill/i);
+  assert.throws(() => E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '2027-02-30' }), /valid calendar day/i);
+  assert.throws(() => E.markMeter(p0.book, p0.placed.id, 'full', { reading: 27, at: '' }), /timestamp|YYYY-MM-DD/i);
   assert.throws(() => placeHouseA({}, { channel: 'soil_moisture_ec_ch3', marks: { full: { reading: 17, at: '2027-03-16' }, refill: { reading: 27, at: '2027-03-20' } } }), /lower than the full mark/i);
   assert.throws(() => placeHouseA({}, { channel: 'soil_moisture_ec_ch3', marks: { full: { reading: 105, at: '2027-03-16' } } }), /0 and 100/);
 });
@@ -567,10 +563,10 @@ test('unmarked (#801): lists active shallow meters still to mark and excludes de
   add({ channel: 'soil_ch1', spot: 'middle', depthIn: 12 }, 'pl-deep-12');
   add({ channel: 'soil_ch2', spot: 'back', depthIn: 18 }, 'pl-deep-18');
   const oneMark = add({ channel: 'soil_moisture_ec_ch4', bedId: 'ha-b1', spot: 'door', depthIn: 6 }, 'pl-one-mark');
-  book = E.setMark(book, oneMark.id, 'full', { reading: 27, at: '2027-03-16' }).book;
+  book = E.markMeter(book, oneMark.id, 'full', { reading: 27, at: '2027-03-16' }).book;
   const markedMar20 = add({ channel: 'soil_moisture_ec_ch5', bedId: 'ha-b1', spot: 'middle', depthIn: 6 }, 'pl-marked-20');
-  book = E.setMark(book, markedMar20.id, 'full', { reading: 27, at: '2027-03-16' }).book;
-  book = E.setMark(book, markedMar20.id, 'refill', { reading: 17, at: '2027-03-20' }).book;
+  book = E.markMeter(book, markedMar20.id, 'full', { reading: 27, at: '2027-03-16' }).book;
+  book = E.markMeter(book, markedMar20.id, 'refill', { reading: 17, at: '2027-03-20' }).book;
   const futureMeter = add({ channel: 'soil_moisture_ec_ch6', bedId: 'ha-b1', spot: 'back', depthIn: 6, startAt: '2027-03-25T08:00:00Z' }, 'pl-future');
   const endedMeter = add({ channel: 'soil_moisture_ec_ch7', bedId: 'ha-b1', spot: null, depthIn: 6 }, 'pl-ended');
   book = E.endPlacement(book, endedMeter.id, '2027-03-20T12:00:00Z').book;

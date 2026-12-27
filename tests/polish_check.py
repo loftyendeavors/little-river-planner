@@ -128,14 +128,12 @@ def run(browser, open_pages, close_page):
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
-        for v in ("succession", "harvest", "assume", "water", "seeds"):
+        for v in ("sow", "succession", "harvest", "assume", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
-        # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
-        # tab to tab; the sheets' names stand at one height; Forecast and
-        # Seeds may run wider, never narrower
-        framed = {k: at[k] for k in ("succession", "water")}
-        edge = framed["succession"] and framed["succession"]["left"]
-        check(f"3. at {width} wide the pages in the frame (Successions, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        # a page's name does not move from tab to tab: Today and Water stand at one edge; the sheets' names stand at one height;
+        # Forecast, Seeds and Crop data may run wider than Successions, never narrower
+        check(f"3. at {width} wide Today and Water put their name at one edge", at["sow"] and at["water"] and abs(at["sow"]["left"] - at["water"]["left"]) <= 1, {k: at[k] for k in ("sow", "water")})
+        edge = at["succession"] and at["succession"]["left"]
         sheets = [at[k] for k in ("succession", "assume")]
         check(f"3. at {width} wide the sheets' names stand at one height", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets), {"sheets": [x and x["top"] for x in sheets]})
         wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
@@ -148,19 +146,20 @@ def run(browser, open_pages, close_page):
     rest = js("""const s = $('saveState'), r = $('dataBtn').getBoundingClientRect();
       return { shown: vis(s), text: s.textContent, state: s.dataset.state, backup: [...document.querySelectorAll('header.np-bar button')].filter(vis).filter(x => x.textContent.trim() === 'Backup').length, open: [Math.round(r.width), Math.round(r.height)] };""")
     check("4. at rest on this device the bar says nothing about saving, and there is no Backup button as well", not rest["shown"] and rest["text"] == "Saved on this device" and rest["state"] == "saved" and rest["backup"] == 0, rest)
-    check("4. the farm's name, which opens the Save menu, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
+    check("4. the farm's name, which opens its page, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
     page.click("#dataBtn"); page.wait_for_timeout(200)
-    menu = js("return { open: !$('dataMenu').hidden, said: ($('saveSaid') || {}).innerText || '', items: ['saveNowBtn', 'syncBtn', 'snapBtn', 'exportBtn', 'importBtn', 'photosBtn'].every(id => vis($(id))) };")
-    check("4. pressed, it opens what Backup opened, and says the whole status first, where the plan is kept", menu["open"] and menu["items"] and menu["said"].startswith("Saved on this device") and "browser" in menu["said"], menu)
-    js("$('saveState').click(); return 1;"); page.wait_for_timeout(200)
-    check("4. with the menu open, a press on the status leaves it open, as on main", js("return !$('dataMenu').hidden;"))
-    page.click("#dataBtn"); page.wait_for_timeout(200)
-    check("4. and the farm's name closes it", js("return $('dataMenu').hidden;"))
-    page.mouse.click(640, 600); page.wait_for_timeout(200)
+    kept = js("return { view: S.view, said: $('saveSaid').innerText, keys: ['syncBtn', 'snapBtn', 'copyBtn', 'photosBtn'].every(id => vis($(id))) };")
+    page.click("#copyBtn")
+    copies = js("return ['exportBtn', 'importBtn'].every(id => vis($(id)));")
+    page.keyboard.press("Escape")
+    check("4. pressed, it opens the farm's page, which says how the plan is saved and holds sync, earlier versions, photos and copies", kept["view"] == "farm" and kept["keys"] and copies and kept["said"].startswith("Saved on this device"), [kept, copies])
+    page.fill("#farmYear", "1999"); page.keyboard.press("Tab"); page.wait_for_timeout(200)
+    check("4. a year that is refused goes back to the plan's own", js("return [$('farmYear').value, S.undo.length];") == [str(js("return A.planYear();")), 0])
+    view("map")
     # with a plan folder, a click on the status writes the file now, as it always did (the folder held as the page's own function gives it)
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
-      $('saveState').click(); const out = { saved: n, menu: !$('dataMenu').hidden }; A.folder = f0; A.saveNow = s0; $('dataMenu').hidden = true; return out;""")
-    check("4. with a plan folder a click on the status saves now, as before, and opens no menu", folder == {"saved": 1, "menu": False}, folder)
+      $('saveState').click(); const out = { saved: n, view: S.view }; A.folder = f0; A.saveNow = s0; return out;""")
+    check("4. with a plan folder a click on the status saves now, as before, and leaves the page open", folder == {"saved": 1, "view": "map"}, folder)
     # the cloud: the bar is silent while it is in step; waiting and each trouble stand there in their own words
     CLOUD = """const s = A.sync(); if (!s) return { none: true }; const was = s.info; s.info = () => ({ ...was.call(s), configured: true, status: arg, savedAt: new Date().toISOString(), error: 'The cloud did not answer.' });
       A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: vis(el), text: el.textContent, short: el.dataset.short, state: el.dataset.state };
@@ -181,7 +180,7 @@ def run(browser, open_pages, close_page):
     check("4. a failure stands in the bar in today's words, in the color of what needs him now", bad["shown"] and bad["text"] == "Save failed · click to retry" and [bad["color"], bad["ground"]] == bad["want"], bad)
     page.click("#dataBtn"); page.wait_for_timeout(200)
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
-    check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
+    check("4. the farm's page says it too, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
     page.evaluate(plan_store.allow_js())
     if page.locator("#saveSaid [data-hook='save-act']").count(): page.click("#saveSaid [data-hook='save-act']")
     else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here
@@ -254,10 +253,10 @@ def run(browser, open_pages, close_page):
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
-      return [...document.querySelectorAll('#mapView [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
+      return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
     TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
     hovers = {}
-    for v, sel in (("map", "#mapView .map-tools [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
+    for v, sel in (("map", "#mapPage [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)
         same = js(SAME)
         el = page.locator(sel).filter(visible=True).first
@@ -368,7 +367,7 @@ def run(browser, open_pages, close_page):
         check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", picked["D"] == cannot["garden"] and swapped["crop"] == cannot["b"] and swapped["garden"] != cannot["garden"] and swapped["planted"], [picked, swapped, cannot])
     else: check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", False, "no subject")
     # and the garden the planner chose then is not taken for a pick: a third crop that can grow there, but would not be put there by
-    # itself, has its own (Codex on #131)
+    # itself, has its own
     triple = js(G + """const own = c => { const g = gs(c); return g.find(x => x.planted && x.garden.type === 'field' && x.kind === 'bed') || g.find(x => x.planted) || g.find(x => x.garden.type === 'field' && x.kind === 'bed') || g[0]; };
       for (const a of all) for (const ga of gs(a).filter(g => g.kind !== 'bed')) for (const b of all) { if (b === a) continue; const gb = gs(b);
         if (gb.some(g => g.garden.id === ga.garden.id && g.kind === ga.kind) || !gb.some(g => g.planted)) continue; const ob = own(b);

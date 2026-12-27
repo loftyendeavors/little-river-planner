@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — the two windows opened from Backup: Cloud sync and Snapshots, the strip that asks which plan to keep, and the strip of a window that only shows the plan. */
+/* Little River Farm Planner — the two windows opened from the farm's page: Cloud sync and Earlier versions, the strip that asks which plan to keep, and the strip of a window that only shows the plan. */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, { h } = UI;
@@ -24,11 +24,11 @@
     const c = App.syncInfo(), dirty = c.status === 'conflict' && !App.isSample();
     if (dirty) {
       const m = (c.cloud && c.cloud.meta) || {};
-      const ok = await UI.confirm({ title: 'Open the cloud’s plan here?', body: `The plan in this browser (${plural(hereCount(), 'planting')}) is replaced by the one in the cloud, saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? ` with ${plural(m.plantings, 'planting')}` : ''}. The plan here is kept as a snapshot first: Backup, Snapshots has it.`, confirmLabel: 'Open the cloud’s plan' });
+      const ok = await UI.confirm({ title: 'Open the cloud’s plan here?', body: `The plan in this browser (${plural(hereCount(), 'planting')}) is replaced by the one in the cloud, saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? ` with ${plural(m.plantings, 'planting')}` : ''}. The plan here is kept first, under Earlier versions on the farm’s page.`, confirmLabel: 'Open the cloud’s plan' });
       if (!ok) return false;
     }
     const ok = await sync().openCloud();
-    if (ok) UI.toast(`The cloud’s plan is open here${dirty ? '. The plan that was here is under Backup, Snapshots' : ''}.`);
+    if (ok) UI.toast(`The cloud’s plan is open here${dirty ? '. The plan that was here is under Earlier versions, on the farm’s page' : ''}.`);
     return ok;
   }
   async function keepMine() {
@@ -85,7 +85,7 @@
     const el = h('dialog.dialog.bk.snaps', { id: 'joinDlg', oncancel: e => { e.preventDefault(); close(); } },
       closeBtn('joinClose', () => close()), h('h2', `Changed on both devices`),
       h('p.dlg-lead', { id: 'joinLead' }, ''), list,
-      h('p.dlg-hint', 'The plan as it stood here just before is under Backup, Snapshots.'),
+      h('p.dlg-hint', 'The plan as it stood here just before is under Earlier versions, on the farm’s page.'),
       h('div.dialog-actions', h('button.btn.primary', { type: 'button', id: 'joinDone', onclick: () => { App.doneJoined(); close(); } }, 'Done')));
     diffDlg = { el, list, close };
     document.body.append(el); drawDiffered(); el.showModal();
@@ -298,7 +298,7 @@
     const take = h('button.btn.primary', { type: 'submit', id: 'snapTake' }, 'Take a snapshot');
     const close = () => { if (!snapDlg) return; snapDlg = null; el.close(); el.remove(); };
     const el = h('dialog.dialog.bk.snaps', { id: 'snapDlg', oncancel: e => { e.preventDefault(); close(); } },
-      closeBtn('snapClose', () => close(), 'Close'), h('h2', 'Snapshots'),
+      closeBtn('snapClose', () => close(), 'Close'), h('h2', 'Earlier versions'),
       h('p.dlg-lead', 'The whole plan as it stood at a moment. Take one before a large change; go back to it if the change was wrong.'),
       h('form.snap-new', { id: 'snapForm', novalidate: true, onsubmit: async e => {
         e.preventDefault();
@@ -328,7 +328,7 @@
     if (!snapDlg || turn !== d.turn) return;
     d.take.disabled = App.isSample() || !!App.state.unreadable || !got.available; d.name.disabled = d.take.disabled;
     $('snapRules').textContent = `The planner also takes one by itself at the start of each day the plan is changed, and before anything that replaces the whole plan. Its newest 20 are kept${c.join ? ', and beside them the plan as it stood before each taking-in of another device’s changes (the newest 5, and the first of each hour for a day)' : ''}. A named one is kept until you delete it${c.configured ? ', and is copied to the cloud' : ''}.`;
-    d.note.textContent = !got.available ? 'This browser gives the page no database to keep snapshots in (a private window does that). Download a backup instead.' : App.isSample() ? 'This is the sample plan. Snapshots are of your own plan.' : got.cloudNote;
+    d.note.textContent = !got.available ? 'This browser gives the page no database to keep snapshots in (a private window does that). Download a backup instead.' : App.isSample() ? 'This is the sample plan. Earlier versions are of your own plan.' : got.cloudNote;
     d.note.hidden = !d.note.textContent;
     if (!got.rows.length) { d.list.replaceChildren(h('li.snap-empty', { id: 'snapEmpty' }, 'None yet.')); return; }
     const where = r => (r.here && r.cloud ? 'this browser + cloud' : r.here ? 'this browser' : 'cloud');
@@ -346,26 +346,16 @@
         } }, 'Delete')))));
   }
 
-  // ───────────────────────── the Backup menu, and wiring ─────────────────────────
-  function menu() {
-    const c = App.syncInfo(), btn = $('syncBtn'), note = $('syncNote');
-    btn.hidden = !c.supported;
-    if ($('firstCloud')) $('firstCloud').hidden = !c.supported;
-    note.textContent = !c.configured && c.status === 'signin' ? 'Needs the passphrase again' : !c.configured ? 'Keep a copy off this computer, for a second computer or a phone' :
-      { 'in-step': c.savedAt ? `In step · sent ${when(c.savedAt)}` : 'In step', sending: 'Sending…', joining: 'Taking in another device’s changes…', receiving: 'Opening the cloud’s plan…', checking: 'Looking…', waiting: 'Waiting for a connection', conflict: 'The cloud holds a different plan: choose', newer: 'A newer plan is in the cloud', error: 'Not syncing: see why', empty: 'Connected · nothing sent yet', held: 'Connected · not syncing' }[c.status] || 'Connected';
-    $('snapBtn').hidden = !App.snapshotsKept();
-  }
+  // ───────────────────────── wiring ─────────────────────────
+  const offer = () => { $('firstCloud').hidden = !App.syncInfo().supported; };
   function init() {
-    const closeMenu = () => { $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); };
-    $('syncBtn').addEventListener('click', () => { closeMenu(); openSync(); });
-    $('snapBtn').addEventListener('click', () => { closeMenu(); openSnaps(); });
-    if ($('firstCloud')) $('firstCloud').addEventListener('click', openSync);
-    App.on('sync', () => { menu(); strip(); drawSync(); if (snapDlg && App.syncInfo().status === 'in-step') drawSnaps(); });
-    App.on('plan', () => { menu(); strip(); windowStrip(); if (syncDlg && App.syncInfo().configured) drawSync(); });
+    $('firstCloud').addEventListener('click', openSync);
+    App.on('sync', () => { offer(); strip(); drawSync(); if (snapDlg && App.syncInfo().status === 'in-step') drawSnaps(); });
+    App.on('plan', () => { offer(); strip(); windowStrip(); if (syncDlg && App.syncInfo().configured) drawSync(); });
     App.on('window', () => { strip(); windowStrip(); });
     App.on('snaps', drawSnaps);
     App.on('joined', () => { strip(); drawDiffered(); if (syncDlg && App.syncInfo().configured) drawSync(); });
-    menu();
+    offer();
   }
   root.LRFBackupUI = { init, openSync, openSnaps, openCloud, keepMine, setJoin, openDiffered };
 })(window);

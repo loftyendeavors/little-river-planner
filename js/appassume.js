@@ -911,6 +911,16 @@
       toast(label, { label: 'Undo', run: undo });
       return true;
     }
+    /**
+     * Say where the farm is ({ lat, lon, name }), or take it away (null). One step, one Undo. No date, room or figure reads it: the
+     * land behind the Map is drawn from it (js/land.js).
+     */
+    function setPlace(given) {
+      const { place: had, ...rest } = state.plan.settings || {}, was = root.LRFPlanShape.place(had), place = given ? root.LRFPlanShape.place(given) : null;
+      if (given && !place) return refuse('That is not a place on the map.');
+      if (JSON.stringify(place) === JSON.stringify(was) && (place || had === undefined)) return false;
+      return commit(place ? 'Set where the farm is' : 'Take away where the farm is', [{ kind: 'settings', before: state.plan.settings, after: place ? { ...rest, place } : rest }], { unchecked: true });
+    }
     /** Say what kind of place a garden is. Its house factor and frost setting follow. */
     function setGardenType(gardenId, type) {
       const before = state.plan.gardens.find(g => g.id === gardenId), preset = Lib.gardenTypes[type];
@@ -973,6 +983,7 @@
       seenEngine,
       setFeature,
       setFarmInfo,
+      setPlace,
       setGardenType,
       setGardenFloor
     };

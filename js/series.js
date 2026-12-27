@@ -14,8 +14,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, T = root.LRFThumbs;
-  const { h, clear, add, num, day, span, plainDays: plain } = UI;
-  const $ = UI.$;
+  const { h, add, num, day, span, plainDays: plain } = UI;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);
@@ -73,7 +72,7 @@
   // ───────────────────────────── "To place": the third side of the library's switch, and a row of Loose ends ─────────────────────────────
   // The plantings that wait for a bed are listed where crops are picked, as a third choice beside My crops and All crops: not a box that
   // stands above the library. The choice carries an orange count while anything waits, seen from either list of crops. From any other
-  // page Loose ends counts them, in a row that opens the list (the grower's kept card, Dec 24, 2026).
+  // page Loose ends counts them, in a row that opens the list.
   function drawBox(fromSel) {
     const count = document.querySelector('.lib-wait-n');
     if (!App.state.ready) return;
@@ -102,26 +101,16 @@
     }
     if (!shown) add(host, h('p.empty', `No planting waiting matches “${query}”.`));
   }
-  /** To place, opened in the library beside the Map or the Timeline. */
+  /** The Map's crops to plant: those that wait for a bed stand first. */
   function showWaiting() {
-    if (!['map', 'timeline'].includes(App.state.view)) App.setView('timeline');
-    if (root.LRFPanels) {
-      if (root.LRFPanels.openLibrary) root.LRFPanels.openLibrary();
-      root.LRFPanels.setScope('wait');
-    }
-    const el = $('libList');
-    el.classList.remove('flash');
-    void el.offsetWidth;
-    el.classList.add('flash');
-    if (App.state.view === 'timeline') {
-      const s = $('tlScroll');
-      if (s) s.scrollTop = 0;
-    }
+    if (root.LRFMapEdit.on()) root.LRFMapEdit.close();   // the list is the Map's, not the ground's
+    App.setView('map');
+    root.LRFMapPage.crops();
   }
   /** Its row in Loose ends. */
   function loose() {
     const n = App.waiting().length;
-    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map or Timeline: not counted until placed', word: num(n), n, open: showWaiting }] : [];
+    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map: not counted until placed', word: num(n), n, open: showWaiting }] : [];
   }
 
   // ───────────────────────────── sharing a bed ─────────────────────────────

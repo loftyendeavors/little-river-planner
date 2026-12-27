@@ -1,4 +1,4 @@
-"""The desktop bed's season in the sidebar, and where a planting comes out on the panel, the card's Map and its Timeline, on the made-up farm.
+"""The desktop bed's season in the sidebar, and where a planting comes out on the panel, the card and the Timeline, on the made-up farm.
 usage: python3 -I bed_season_check.py <app-or-site-dir> <shots-dir> [backup.zip]
 """
 import functools
@@ -69,7 +69,7 @@ def load(page):
 SUBJECT = """() => {
   const a = LRFApp, e = a.state.engine, E = LRFEngine, S = LRFSuccession;
   for (const b of a.state.plan.beds) {
-    if (!e.isSoilBed(b) || b.active === false || !LRFMap.element(b.id) || LRFForecast.useOfBed(e, b).personal) continue;
+    if (!e.isSoilBed(b) || b.active === false || !LRFMap.shapeOf(b.id) || LRFForecast.useOfBed(e, b).personal) continue;
     const list = e.plantingsIn(b.id).map(p => ({p, r: e.calc(p)})).filter(x => x.r).sort((x,y) => x.r.field - y.r.field);
     if (list.length < 3) continue;
     const gaps = S.openings(e, {bedId: b.id, empty: true});
@@ -105,9 +105,9 @@ def run_surface(context, floating):
     verify = lambda name, ok, detail=None: check(f"{mode}: {name}", ok, detail)
     loc = lambda name: page.locator(hook(name))
     load(page)
-    page.evaluate("LRFApp.setView('map')")
+    page.evaluate("LRFApp.setView('timeline')")
     if floating:
-        page.locator("#mapHelp").click()
+        page.locator("[aria-label='How the Timeline works']").click()
         loc("card-try").check()
         page.keyboard.press("Escape")
     sample = page.evaluate(SUBJECT)
@@ -139,14 +139,12 @@ def run_surface(context, floating):
     if not floating:
         row = page.locator(planting(sample["id"]))
         date(sample["picking"])
-        page.evaluate("id => LRFMap.fitSpaces([id], false, .65)", sample["bed"])
-        fill = page.locator(f'#mapBeds [data-planting={json.dumps(sample["id"])}]').first
-        fill.click()
+        page.evaluate("([bed, id]) => LRFCard.openBedFromMap(bed, id)", [sample["bed"], sample["id"]])   # as Find and the crop card go to it
         season = loc("bed-season")
-        verify("an ordinary click on a painted planting opens its bed's season", selection() == {"type": "bed", "id": sample["bed"]} and season.is_visible(), selection())
+        verify("the way to a planting in its bed opens the bed's season", selection() == {"type": "bed", "id": sample["bed"]} and season.is_visible(), selection())
         if not season.is_visible():
             select_bed(sample["bed"])
-        verify("a painted planting opens its own date and variety row", row.get_attribute("aria-expanded") == "true" and loc("bed-planting-date").is_visible() and loc("bed-planting-variety").is_visible())
+        verify("and that planting's own date and variety row", row.get_attribute("aria-expanded") == "true" and loc("bed-planting-date").is_visible() and loc("bed-planting-variety").is_visible())
         year = loc("card-year")
         months = year.locator("span").all_text_contents()
         verify("the season strip labels every month clearly and the plantings are in chronological order",
@@ -164,8 +162,7 @@ def run_surface(context, floating):
         date(sample["turnover"]["day"])
         turn = sample["turnover"]
         marker = page.locator(item(turn["id"])).locator(hook("bed-planting-status") + '[data-state="turnover"]')
-        hatch = page.evaluate("id => LRFMap.element(id).classList.contains('is-resting')", sample["bed"])
-        verify("on a hatched day, the corresponding row shows the engine's turnover date", hatch and marker.is_visible() and turn["clear"] in marker.inner_text())
+        verify("on a day of turnover the row shows the engine's turnover date", marker.is_visible() and turn["clear"] in marker.inner_text())
         gap = sample["gap"]
         date(gap["date"])
         gap_card = page.locator(opening(gap["id"]))
@@ -255,13 +252,10 @@ def run_surface(context, floating):
         # Two crops share the same painted bed on this date in the bundled farm.
         split_bed = "north-field-1"
         date("2027-04-20")
-        page.evaluate("id => LRFMap.fitSpaces([id], false, .6)", split_bed)
-        first_fill = page.locator('#mapBeds [data-planting="p0001"]').first
-        second_fill = page.locator('#mapBeds [data-planting="p0002"]').first
-        first_fill.click()
+        page.evaluate("bed => LRFCard.openBedFromMap(bed, 'p0001')", split_bed)
         first_open = page.locator(planting("p0001")).get_attribute("aria-expanded") == "true"
-        second_fill.click()
-        verify("the second painted crop in a split bed replaces the first open row",
+        page.evaluate("bed => LRFCard.openBedFromMap(bed, 'p0002')", split_bed)
+        verify("the second crop in a split bed replaces the first open row",
                first_open and selection() == {"type": "bed", "id": split_bed} and
                page.locator(planting("p0001")).get_attribute("aria-expanded") == "false" and
                page.locator(planting("p0002")).get_attribute("aria-expanded") == "true" and
@@ -429,7 +423,7 @@ def run_surface(context, floating):
         away = key() == before and record(sample["id"]) is not None
         if not away and record(sample["id"]) is None:
             page.evaluate("LRFApp.undo()")
-        page.evaluate("LRFApp.setView('map')")
+        page.evaluate("LRFApp.setView('timeline')")
         select_bed(sample["bed"])
         verify("with the row open and another view on screen, Delete removes nothing and the row's Remove is inactive",
                away and not leaving["acted"] and not leaving["stillDrawn"] and row.get_attribute("aria-expanded") == "true",
@@ -448,28 +442,29 @@ def run_surface(context, floating):
             kept_keys.append(key() == before and record(sample["id"]) is not None and cal.is_visible())
         page.keyboard.press("Escape")
         verify("with a day focused in the open row's date picker, Delete and Backspace remove nothing", has_days and all(kept_keys), kept_keys)
-        # the other things that can stand over the pick (Codex on #152): the share question on the map, the backup menu, and another view
+        # the other things that can stand over the pick: the share question on the map, the backup menu, and another view
         def both_keys(still):
             out = []
             for k in ("Delete", "Backspace"):
                 page.keyboard.press(k)
                 out.append(key() == before and record(sample["id"]) is not None and still())
             return out
+        page.evaluate("LRFApp.setView('map')")   # there a crop put on ground that is held asks how to share it
         asked_here = page.evaluate("""a => { const p = LRFApp.state.engine.planting(a.id); LRFApp.setDate(LRFEngine.s2d(a.day));
           LRFApp.place({ cropId: p.cropId, varietyId: p.varietyId || undefined }, a.bed, LRFEngine.s2d(a.day), {}); return !!document.getElementById('shareAsk'); }""",
           {"id": sample["id"], "bed": sample["bed"], "day": sample["picking"]})
         share_keys = both_keys(lambda: page.locator("#shareAsk").count() == 1) if asked_here else []
         page.keyboard.press("Escape")
+        page.evaluate("bed => { LRFApp.setView('timeline'); LRFApp.select({type: 'bed', id: bed}); }", sample["bed"])
         verify("with the share question open, Delete and Backspace remove nothing and leave it open", asked_here and all(share_keys) and page.locator("#shareAsk").count() == 0, [asked_here, share_keys])
         select_bed(sample["bed"])
         if row.get_attribute("aria-expanded") != "true":
             row.click()
         page.click("#dataBtn")
-        menu_open = page.evaluate("!document.getElementById('dataMenu').hidden")
-        menu_keys = both_keys(lambda: page.evaluate("!document.getElementById('dataMenu').hidden")) if menu_open else []
-        page.keyboard.press("Escape")
-        page.evaluate("(() => { document.getElementById('dataMenu').hidden = true; })()")
-        verify("with the backup menu open, Delete and Backspace remove nothing", menu_open and all(menu_keys), [menu_open, menu_keys])
+        farm_open = page.evaluate("LRFApp.state.view === 'farm'")
+        farm_keys = both_keys(lambda: page.evaluate("LRFApp.state.view === 'farm'")) if farm_open else []
+        page.evaluate("LRFApp.setView('map')")
+        verify("on the farm's page, Delete and Backspace remove nothing", farm_open and all(farm_keys), [farm_open, farm_keys])
         page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
         page.evaluate("LRFApp.setView('sow')")
         page.locator("body").focus()
@@ -478,7 +473,7 @@ def run_surface(context, floating):
         for _ in range(2):   # a fault removed it (once for each key at most): put it back before reading its row
             if key() != before:
                 page.evaluate("LRFApp.undo()")
-        page.evaluate("LRFApp.setView('map')")
+        page.evaluate("LRFApp.setView('timeline')")
         select_bed(sample["bed"])
         if row.count() and row.get_attribute("aria-expanded") != "true":
             row.click()
@@ -510,7 +505,7 @@ def run_surface(context, floating):
                label == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
         page.keyboard.press("Escape")
         verify("Escape closes that question and leaves the plan alone", not menu.is_visible() and key() == kept)
-        # the Delete key asks the same question (Codex on #152)
+        # the Delete key asks the same question
         row.focus()
         page.keyboard.press("Delete")
         keyed = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
@@ -542,7 +537,7 @@ def run_surface(context, floating):
         second_page = context.new_page()
         load(second_page)
         second_page.wait_for_function("!!LRFApp.windowState()")
-        second_page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({type: 'bed', id}); }", sample["bed"])
+        second_page.evaluate("id => { LRFApp.setView('timeline'); LRFApp.select({type: 'bed', id}); }", sample["bed"])
         second_page.locator(planting(sample["id"])).click()
         verify("a secondary window can browse the season but cannot change date, variety, or sale use", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-date")).is_disabled() and second_page.locator(hook("bed-planting-variety")).is_disabled() and second_page.locator(hook("card-sale")).is_disabled())
         verify("a secondary window has no Remove on an open row", second_page.locator(hook("bed-season")).is_visible() and second_page.locator(hook("bed-planting-remove")).count() == 0)
@@ -558,7 +553,7 @@ def run_surface(context, floating):
         if (!rem || rem.kind === 'never-in-ground' || !E.validDate(rem.out)) return null;
         const next = W.nextHere(eng, p, r, { rem });
         return { id: p.id, bed: r.b.id, crop: r.c.name, soil: eng.isSoilBed(r.b), env: eng.envOf(r.b), ct: !!r.ct, rack: !!r.rack,
-          onMap: !!LRFMap.element(r.b.id), out: E.d2s(rem.out), outLabel: LRFUI.day(rem.out),
+          onMap: !!LRFMap.shapeOf(r.b.id), out: E.d2s(rem.out), outLabel: LRFUI.day(rem.out),
           freeFrom: E.validDate(rem.freeFrom) ? E.d2s(rem.freeFrom) : '',
           mid: E.d2s(E.addDays(r.field, Math.max(1, Math.floor(E.dayDiff(rem.out, r.field) / 2)))),
           hasOpen: !!(eng.isSoilBed(r.b) && !rem.follows && !rem.crowded && E.validDate(rem.freeFrom) && rem.freeUntil === null && LRFOpenings.forBed(r.b.id, rem.freeFrom).length),
@@ -630,33 +625,6 @@ def run_surface(context, floating):
         if floating:
                 initial = key()
                 oa = subjects["openAfter"]
-                # 3. Map hover tip shows Comes out + nextHere
-                page.evaluate("LRFApp.select(null)")
-                date(oa["mid"])
-                page.evaluate("id => LRFMap.fitSpaces([id], false, .65)", oa["bed"])
-                page.wait_for_timeout(250)
-                pt = page.evaluate("""id => {
-                  const b = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect();
-                  for (const f of [0.5, 0.35, 0.65, 0.25, 0.75]) {
-                    const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height * f);
-                    if (document.elementFromPoint(x, y)?.closest('[data-bed="' + id + '"]')) return { x, y };
-                  }
-                  return null;
-                }""", oa["bed"])
-                if pt:
-                    page.mouse.move(pt["x"], pt["y"])
-                    page.wait_for_timeout(300)
-                tip_out = page.evaluate("""() => {
-                  const tip = document.querySelector('[data-hook="map-tip"]');
-                  const outs = [...document.querySelectorAll('[data-hook="map-tip-out"]')].map(el => el.textContent);
-                  return { visible: !!(tip && !tip.hidden), outs, bad: /nothing follows|day out/i.test((tip && tip.textContent) || '') };
-                }""")
-                want_oa = f"Comes out {oa['outLabel']} · {oa['next']}"
-                verify("#444 Map hover tip shows exact Comes out sentence",
-                       tip_out["visible"] and want_oa in tip_out["outs"] and not tip_out["bad"], {"want": want_oa, "got": tip_out})
-                page.mouse.move(5, 5)
-                page.wait_for_timeout(150)
-
                 # 4. Containers and benches never say what is next and never show Find a crop for this bed
                 for label, sub in (("container group", subjects["ct"]), ("bench", subjects["rack"])):
                     if label == "container group":
@@ -721,7 +689,7 @@ def run_surface(context, floating):
                            tl_hint["visible"] and tl_hint["text"] == "Comes out Nov 24 · Nothing planned here after this" and not tl_hint["bad"], tl_hint)
                     page.mouse.move(5, 5)
                     page.wait_for_timeout(150)
-                page.evaluate("LRFApp.select(null); LRFApp.undo(); LRFApp.setView('map');")
+                page.evaluate("LRFApp.select(null); LRFApp.undo(); LRFApp.setView('timeline');")
                 page.wait_for_timeout(300)
                 verify("#444 Undo after staged Nov 24 check restores the plan", key() == initial)
 

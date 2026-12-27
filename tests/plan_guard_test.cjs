@@ -214,6 +214,20 @@ if (Before) tryCase('the build before keeps both records: in a backup it opens a
   const joined = Before.joinTexts(text(dressed), text(worked), text(dressed)), first = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.gardens[0].notes = 'by the older build'; })), text(dressed));
   return [whole(old('planio.js').split(file).core) && whole(old('store.js').fromParts(stored.parts, stored.buckets)) && joined.ok && whole(joined.plan) && first.ok && whole(first.plan) && first.plan.gardens[0].notes === 'by the older build', [joined.why, first.why]];
 });
+// where the farm is
+tryCase('where the farm is, within its bounds: not noted, read to five places, and left out of a plan a page ships', () => {
+  const p = edited(FARM, q => { q.settings.place = { lat: 44.1234567, lon: -72.5, name: 'Up north' }; });
+  return [Shape.check(p, opt).length === 0 && M.same(Shape.place(p.settings.place), { lat: 44.12346, lon: -72.5, name: 'Up north' }) && !('place' in IO.unpack(IO.pack(p)).settings), Shape.check(p, opt)];
+});
+tryCase('a place for the farm that is none: noted, left out, and the plan opens', () => {
+  const bad = ['Vermont', { lat: 44 }, { lat: 91, lon: 0 }, { lat: '44', lon: -72 }, { lat: 44, lon: -181 }], got = bad.map(place => Shape.gate(edited(FARM, q => { q.settings.place = place; }), 'import', opt));
+  return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.place') && bad.every(b => Shape.place(b) === null), got];
+});
+if (Before) tryCase('the build before keeps where the farm is: in a backup, in the browser’s storage, and in a join of its own edits', () => {
+  const old = f => require(path.join(OLD, f)), place = { lat: 44.12345, lon: -72.5, name: 'Up north' }, put = edited(FARM, q => { q.settings.place = place; }), worked = edited(put, q => { q.gardens[0].notes = 'by the older build'; });
+  const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
+  return [[old('planio.js').split(file).core, old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(p => M.same(p.settings.place, place)) && joined.plan.settings.farm === 'Renamed', joined.why];
+});
 const SL = require(path.join(APP, 'js/seedlib.js'));
 tryCase('the seed tables link a variety’s page only where its address is a web page (js/seedlib.js hostOf)', () => {
   const got = ['https://www.seeds.example/x', 'http://seeds.example/x', 'javascript://example.com/%0aalert(1)', 'javascript:alert(1)', 'data:text/html,x', 'not an address'].map(SL.hostOf);
