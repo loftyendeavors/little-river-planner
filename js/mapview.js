@@ -66,8 +66,8 @@
     give(c) {
       if (this.free.includes(c)) return;
       this.lent.delete(c);
+      quiet(c);   // while it is on the page: off it, a browser no longer names the fade that has ended, and the canvas would come back unseen
       c.remove();
-      quiet(c);
       if (this.free.length < this.most) this.free.push(c);
     }
     /** Give it back when something has ended. Asked twice, or given back in the meantime, it still comes back once: two places never hold one canvas. */
@@ -736,7 +736,7 @@
     refresh() {
       if (!this.lay || !this.lay.gardens.length) return;
       this.front = this.frontOf ? this.frontOf(this.day) : null;
-      const home = this.home(), to = this.goal, near = to.s > home.s * 1.2, w = this.w / 2 / to.s, tall = this.h / 2 / to.s, sweep = this.sweep;
+      const home = this.home(), to = this.goal, near = Math.abs(to.s / home.s - 1) > 0.003, w = this.w / 2 / to.s, tall = this.h / 2 / to.s, sweep = this.sweep;
       const today = { day: this.day, ask: this.ask, front: !!this.front, marks: this.before && this.before.day === this.day ? this.before.marks : this.say.marks(this.day) }, change = this.changed(this.before, today);
       this.before = today;
       for (const [id, G] of this.gardens) {
@@ -787,7 +787,7 @@
       const [x, y, w, tall] = g.sheet, far = 36 / s;
       return this.lay.gardens.filter(o => o !== g && o.sheet[0] < x + w + far && o.sheet[0] + o.sheet[2] > x - far && o.sheet[1] < y + tall + far && o.sheet[1] + o.sheet[3] > y - far).map(o => o.sheet);
     }
-    /** Near, a garden has a second picture, made for exactly the scale the camera is going to. The far one rests while it lies over it. */
+    /** At any scale but the whole farm's own, a garden has a second picture, made for exactly the scale the camera is going to: a stretched one has soft letters. The far one rests while it lies over it. */
     nearer(G, id, spec, close) {
       if (G.close === close) return;
       const had = !!G.top;

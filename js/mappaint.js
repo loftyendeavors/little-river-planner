@@ -17,7 +17,7 @@
   'use strict';
   function make(draw, open) {
     'use strict';
-    const MARGIN = 34, LARGEST = 4096;
+    const MARGIN = 34, LARGEST = 6144;   // points along a picture's longer side: a long garden, near, on a screen with small points
     // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
     const pen = c => c.getContext('2d', { willReadFrequently: true });
     function canvas(w, h) {
