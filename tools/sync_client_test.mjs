@@ -224,6 +224,20 @@ check('a press opens it once it can be opened', (await a.sync.openCloud()) === t
     check('a photo added while the newer plan is fetched holds it back', i.status === 'joining' && held() === before && !!inn.thumbs, i.status);
     await idleTimers(); check('and is sent and still here once it has opened', ids(inn.plan).includes('photo-3') && /AAAA/.test(inn.thumbs || '') && inn.sync.info().status === 'in-step', [inn.sync.info().status, inn.thumbs]); }
 
+  // the farm photo changed on both devices: neither is written over with nobody asked
+  { const at = n => ({ bytes: new Uint8Array([7, 7, n]), mime: 'image/jpeg' }), puts = () => w2.calls.filter(c => c === 'PUT /file/map').length;
+    await out.sync.run('poll'); out.map = at(1); await out.sync.run('poll'); await out.change('both-photos');
+    inn.map = at(2); const before = held(), sent = puts();
+    i = await inn.sync.run('poll');
+    check('a farm photo changed on both devices: nothing is sent or replaced, and the newer plan is offered', i.status === 'newer' && !!i.offer && puts() === sent && held() === before && inn.map.bytes[2] === 2, [i.status, puts() - sent, inn.map.bytes[2]]);
+    await inn.sync.openCloud(); }
+
+  // a form or a window left open for long: the newer plan is offered instead, and opens at the next look that finds the page idle
+  { const long = Sync.timing.offer; await out.change('left-open'); inn.inUse = true; await inn.sync.run('poll'); Sync.timing.offer = -1; await idleTimers(); i = inn.sync.info();
+    check('a page in use for long is offered the newer plan, which waits no more by itself', i.status === 'newer' && !!i.offer && !ids(inn.plan).includes('left-open') && !inn.timers.some(t => t.ms === Sync.timing.idle), i.status);
+    inn.inUse = false; await inn.sync.run('poll'); Sync.timing.offer = long;
+    check('and it opens at the next look that finds the page idle', ids(inn.plan).includes('left-open') && inn.sync.info().status === 'in-step', inn.sync.info().status); }
+
   // started with no connection: the look that follows opens it
   await out.change('p-3');
   { const next = browser(w2, 'in'); next.saved = inn.saved; next.plan = inn.plan; next.make(); inn = next; }

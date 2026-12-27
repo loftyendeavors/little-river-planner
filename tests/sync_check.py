@@ -291,7 +291,20 @@ with sync_playwright() as pw:
         note_of = "(id) => LRFApp.state.plan.plantings.find(p => p.id === id).note || ''"
         kept_joins = "LRFSnaps.list().then(l => l.filter(s => s.auto && s.join).map(s => ({ n: s.plantings, name: s.name })))"
         B.evaluate("LRFSync.timing.idle = 300; 0")
-        # a variety's Details half filled in, the cursor already in another box: nothing is drawn over it, however long the pause
+        # on the Map, the seed used typed on a planting's card, waiting for its button: nothing is drawn over it, however long the pause
+        B.evaluate("""() => { const A = LRFApp, e = A.state.engine; A.setView('map'); A.select({ type: 'planting', id: A.state.plan.plantings.find(q => { const r = e.calc(q), s = A.sowingOf(q);
+          return r && !e.isPool(r.b) && !q.failed && s && !s.done && !s.sown && !s.failed && (s.unit === 'seeds' || s.unit === 'g'); }).id }); }""")
+        B.get_by_role('button', name='All details', exact=True).click()
+        B.click('#mapPage [data-hook="gc-worth"]')
+        B.fill('[data-hook="card-sow-quantity"]', '7'); B.keyboard.press('Tab')
+        B.wait_for_timeout(1700)   # proves the figure itself holds the page: past the 1500 ms touch pause
+        look = "['joining', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy"
+        B.evaluate("LRFApp.sync().run('focus')"); appears(B, look, 20000)
+        B.wait_for_timeout(900)   # past three idle retries
+        figure = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, used: (document.querySelector('[data-hook=\"card-sow-quantity\"]') || {}).value })")
+        check('with a figure typed on a card on the Map and not yet recorded, the newer plan waits', figure == {'status': 'joining', 'n': n0, 'used': '7'}, figure)
+        B.evaluate("LRFSync.timing.idle = 1e8"); B.wait_for_timeout(400)   # no retry between the two pages: the next look is asked for below
+        # a variety's Details half filled in, the cursor already in another box: the same
         B.evaluate("() => { LRFApp.setView('seeds'); LRFSeeds.select({ type: 'variety', id: LRFApp.state.plan.varieties.find(v => v.active !== false && !v.deleted).id }); }"); settle(B)
         if not B.evaluate("!!document.querySelector('[data-hook=\"seed-card-edit\"]')"):
             B.click('[data-hook="seed-card-row"][data-row="details"] [data-hook="seed-card-row-head"]')
@@ -299,7 +312,7 @@ with sync_playwright() as pw:
         B.fill('[data-hook="seed-card-form"] [name="dtmMin"]', '58')
         B.select_option('[data-hook="seed-card-form"] [name="basis"]', 'transplant'); B.focus('[data-hook="seed-card-form"] [name="notes"]')
         B.wait_for_timeout(1700)   # proves the form itself holds the page: past the 1500 ms touch pause
-        B.evaluate("LRFApp.sync().run('focus')"); appears(B, "['joining', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy", 20000)
+        B.evaluate("LRFSync.timing.idle = 300; LRFApp.sync().run('focus')"); appears(B, look, 20000)
         B.wait_for_timeout(900)   # past three idle retries
         held = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, days: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"dtmMin\"]') || {}).value, basis: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"basis\"]') || {}).value, strip: document.getElementById('syncStrip').hidden })")
         check('with a form half filled in, the newer plan waits, and the page asks nothing', held['status'] == 'joining' and held['n'] == n0 and held['days'] == '58' and held['basis'] == 'transplant' and held['strip'], held)

@@ -184,11 +184,11 @@ with sync_playwright() as pw:
             if settled(page)['status'] != 'in-step':
                 page.evaluate(f"LRFApp.sync().{choice}()"); settled(page, 'in-step')
         same = photo(B)
-        A.evaluate("() => { const p = LRFApp.state.plan.plantings.find(x => !x.liveTray && !x.established); LRFApp.commit('Remove a planting', [{ before: p, after: null }]); }")
+        A.evaluate("() => { const p = LRFApp.state.plan.plantings.find(x => !x.liveTray && !x.established); LRFApp.commit('Remove a planting', [{ before: p, after: null }]); LRFApp.setFarmInfo({ farm: 'North ' + (LRFApp.state.plan.settings.farm || 'farm'), year: LRFApp.planYear() }); }")
         settled(A, 'in-step'); A.wait_for_function("LRFApp.contentKey() === JSON.parse(localStorage.getItem('lrf-next:sync')).key", timeout=30000)
         B.wait_for_timeout(1700)   # past the moment after a press in which nothing is taken in
         B.evaluate("LRFApp.sync().run('poll')"); settled(B, 'in-step'); b6 = photo(B)
-        check('where neither plan names its picture, a newer plan that opens by itself leaves the farm photo in place', same['ref'] is None and same['url'] == 'blob:' and b6['n'] == same['n'] - 1 and b6['url'] == 'blob:' and bool(b6['note']), [same, b6])
+        check('where neither plan names its picture, a newer plan that opens by itself leaves the farm photo in place, renamed farm and all', same['ref'] is None and same['url'] == 'blob:' and b6['n'] == same['n'] - 1 and b6['url'] == 'blob:' and bool(b6['note']), [same, b6])
 
         check('no page errors in either browser', A.errors == [] and B.errors == [], [A.errors, B.errors])
     except Exception as e:

@@ -76,7 +76,7 @@ PAGE = [
 PHOTO = [
  ("the first part of the photo fix is taken back out", SV, *KEEP1),
  ("a browser left without its note does not mend itself", SV, "if (!hash || hash !== ref.sha256) return;", "if (true) return;"),
- ("a plan that names no picture loses the farm photo as a newer one opens", SV, " || (extra.entry === 'cloud' && !drawnOn(core) && !drawnOn(was) && sameFarmAndYear(was, core))", ""),
+ ("a plan that names no picture loses the farm photo as a newer one opens", SV, " || (!!extra.sameMap && !drawnOn(core))", ""),
  ("any kept picture is taken for the plan's photo", SV, "if (!hash || hash !== ref.sha256) return;", "if (!hash) return;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE), "photo": len(PHOTO)})); sys.exit(0)
