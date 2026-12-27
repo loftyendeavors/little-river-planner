@@ -92,14 +92,19 @@ def apart(now, was):
     return [now[max(0, i - 120):i + 60], was[max(0, i - 120):i + 60]]
 
 
+def own_farm(page):
+    """The built site opens on the example farm: the farm's own backup is loaded there."""
+    if BACKUP and page.evaluate('LRFApp.isSample()'):
+        page.set_input_files('#importFile', BACKUP)
+        page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
+
+
 def run(page, width):
     js = page.evaluate
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
-    if BACKUP and js('LRFApp.isSample()'):
-        page.set_input_files('#importFile', BACKUP)
-        page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
+    own_farm(page)
     js("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMapEdit.open({}); LRFMap.fit()"); page.wait_for_timeout(500)
     js(HELPERS)
     tag = '%d wide: ' % width
@@ -626,6 +631,7 @@ def run_refusal(browser, width):
     page = ctx.new_page()
     try:
         page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
+        own_farm(page)
         page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(400); page.evaluate("LRFMapEdit.open({})"); page.evaluate(HELPERS)
         pair = page.evaluate("T.row(2).ids.slice(0, 2)")
         page.evaluate("pair => { LRFMapEdit.pick([pair[1]]); LRFMap.fitSpaces(pair, false, 0.5); }", pair); page.wait_for_timeout(300)
