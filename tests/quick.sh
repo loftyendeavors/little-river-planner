@@ -55,6 +55,7 @@ node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
 node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth
+node $T/moves_test.cjs $APP $PLAN | named "moves that spread a crop"   # #1303: which sowings move a week or two, in ground that is free, and what the weeks are then
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
 node $T/run_test.cjs $APP $SHIP | named "runs, compact"
 node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"
@@ -145,6 +146,7 @@ node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
+node $T/scoutwords_test.cjs $APP | named "scout words"   # what Scout says out loud: whole sentences, short enough for her voice, every figure as given
 node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement
 node $T/scoutneeds_test.cjs $APP $SHIP $OLD | named "scout needs, compact"
 node $T/store_test.cjs $APP | named "store"   # saving with two windows of one browser open: the count beside the plan, the one window that holds it

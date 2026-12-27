@@ -670,12 +670,13 @@
     return node;
   }
 
+  const SMALL = 13;   // the smallest letter of the new look (css/parts.css), which every label of this chart is
   function svgText(parent, x, y, text, opts) {
     const o = opts || {};
     const node = sv('text', {
       x: Number(x).toFixed(1),
       y: Number(y).toFixed(1),
-      'font-size': o.size || 11,
+      'font-size': o.size || SMALL,
       fill: o.fill || COLOR.soft,
       'text-anchor': o.anchor || 'middle',
       'font-weight': o.weight || 500,
@@ -733,10 +734,10 @@
     const plotH = compact ? 180 : 196;
     const belowPlot = 24;
     const yDay = T + plotH + belowPlot + 12;
-    const yDate = yDay + 15;
-    const yDiv = yDate + 11;
-    const yHeatHead = yDiv + 18;
-    const yHeatVal = yHeatHead + 22;
+    const yDate = yDay + 18;
+    const yDiv = yDate + 12;
+    const yHeatHead = yDiv + 20;
+    const yHeatVal = yHeatHead + 24;
     const H = yHeatVal + 10;
 
     const scale = scaleOf(days);
@@ -770,7 +771,6 @@
     }
 
     // Solid horizontal gridlines and y-axis labels (no dotted or dashed lines anywhere)
-    const axisFs = compact ? 10.5 : 11;
     for (const t of scale.ticks) {
       const gy = yOf(t);
       const isHotLine = scale.showHotZone && t === 90;
@@ -784,15 +784,15 @@
       }, svg);
       svgText(svg, L - 6, gy + 3.5, t + '°', {
         anchor: 'end',
-        size: axisFs,
+        size: SMALL,
         fill: isHotLine ? COLOR.hot : COLOR.soft,
         weight: isHotLine ? 600 : 500
       });
     }
 
-    const hiFs = compact ? 12 : 13;
-    const outFs = compact ? 10.5 : 11;
-    const noteFs = compact ? 10.5 : 11;
+    const hiFs = SMALL;
+    const outFs = SMALL;
+    const noteFs = SMALL;
 
     days.forEach((d, i) => {
       const cx = L + i * slot + slot / 2;
@@ -883,7 +883,7 @@
       // Uncalled day: "too far off" / "not tested" / "not called" in place of the figure, never drawn as 0
       if (d.hi === null) {
         const lines = reasonLabel(d.highWhy, !wideLabels);
-        const lineH = 12;
+        const lineH = 16;
         const extraBelow = (lines.length - 1) * lineH;
         const blockH = lines.length * lineH;
         const yOut = finite(d.omax) ? yOf(d.omax) : T + plotH * 0.7;
@@ -917,7 +917,7 @@
       }
 
       // Day of week and date
-      svgText(svg, cx, yDay, shortWeekday(d.date), { size: 12, fill: COLOR.ink, weight: 600 });
+      svgText(svg, cx, yDay, shortWeekday(d.date), { size: SMALL, fill: COLOR.ink, weight: 600 });
       svgText(svg, cx, yDate, shortDate(d.date), { size: outFs, fill: COLOR.soft, weight: 500 });
     });
 
@@ -932,7 +932,7 @@
     }, svg);
     svgText(svg, 0, yHeatHead, 'Heat 1, hours a day', {
       anchor: 'start',
-      size: compact ? 11 : 12,
+      size: SMALL,
       fill: COLOR.soft,
       weight: 600
     });
@@ -940,7 +940,7 @@
     if (m.spChanged) {
       svgText(svg, 0, yHeatVal, 'Not said', {
         anchor: 'start',
-        size: 13,
+        size: SMALL,
         fill: COLOR.soft,
         weight: 600
       });
@@ -950,7 +950,7 @@
         const val = heatValueText(d, !wideLabels);
         const known = finite(d.he);
         svgText(svg, cx, yHeatVal, val, {
-          size: known ? (compact ? 12 : 13) : 11,
+          size: SMALL,
           fill: known ? COLOR.ink : COLOR.soft,
           weight: known ? 700 : 500
         });

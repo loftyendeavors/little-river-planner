@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Climate page's weather: the bar of hours at the foot of the page, and the sheet with all of it (#505). The forecast is the
  * National Weather Service's, as the greenhouse service last read it (/houses/weather).
- * start(view) works in the page's own frame and gives back { bar, barAt, open, scrub }: scrub(box, api) lets a chart be dragged across.
+ * start(view) works in the page's own frame and gives back { bar, barAt, open }.
  * view: $ (find in the page), FOCUS, T (the hour: js/climateview.js), setOff, sceneMs, observe.
  */
 (function (root) {
@@ -488,7 +488,7 @@
       setText($('#clSky2'), !r ? '' : [(r.popPct || 0) >= 10 ? 'rain ' + Math.round(r.popPct) + '%' : '', nxt].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()));
     }
 
-    return { bar, barAt, open, scrub: wireScrub };
+    return { bar, barAt, open };
   }
   root.LRFClimateWeather = { start };
 })(typeof window !== 'undefined' ? window : globalThis);

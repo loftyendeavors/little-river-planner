@@ -58,20 +58,27 @@
     const all = lay.gardens.map(g => ({ g, q: g.sheet })), { s, list } = halves(all, W, H), wide = Math.max(...list.map(half => bounds(half)[2])), scale = Math.min(W / wide, s * 1.5);
     const more = Math.max(0, NAME / scale - Math.min(...list.map(closest)));   // the rows move apart until each name has its room
     let from = 0;
-    for (const half of list) {
-      const [x, y, w, tall] = bounds(half), deep = depths(half), done = [];
+    const lands = (p, q) => p.to[0] < q.to[0] + q.to[2] && p.to[0] + p.to[2] > q.to[0] && p.to[1] < q.to[1] + q.to[3] && p.to[1] + p.to[3] > q.to[1];
+    /** One half on the screen. spread: its rows reach the full width. Without, it stands as it is, in the middle: then none can land on another. */
+    function stand(half, deep, spread) {
+      const [x, y, w, tall] = bounds(half), done = [];
       for (const o of half.slice().sort((a, b) => a.q[1] - b.q[1])) {
         if (done.includes(o)) continue;
         // a row of the narrower half is spread to the full width; what stands right under a garden goes along with it
         const row = half.filter(p => !done.includes(p) && Math.abs(p.q[1] - o.q[1]) < 3).sort((a, b) => a.q[0] - b.q[0]), over = row.length < 2 && done.find(p => Math.abs(p.q[0] - o.q[0]) < 3), ends = bounds(row), slack = list.length < 2 ? 0 : Math.max(0, wide - (ends[0] + ends[2] - x));
         row.forEach((p, i) => {
-          p.aside = over ? over.aside : row.length > 1 ? slack * i / (row.length - 1) : 0;
+          p.aside = !spread ? (wide - w) / 2 : over ? over.aside : row.length > 1 ? slack * i / (row.length - 1) : 0;
           // gardens that stood on one line at the foot still do: upright beds grow longer with the ground, others move down
           const rest = (deep - p.over) * more, foot = rest > 0 && Math.abs(p.q[1] + p.q[3] - y - tall) < 3, grows = foot && p.g.kind === 'beds' && p.g.beds.every(b => !b.level);
           p.to = [p.q[0] - x + p.aside, p.q[1] - y + from + p.over * more + (foot && !grows ? rest : 0), p.q[2], p.q[3] + (grows ? rest : 0)];
           done.push(p);
         });
       }
+    }
+    for (const half of list) {
+      const tall = bounds(half)[3], deep = depths(half);
+      stand(half, deep, true);
+      if (half.some((p, i) => half.slice(i + 1).some(q => lands(p, q)))) stand(half, deep, false);
       from += tall + deep * more + Math.max(NAME / scale, 18);
     }
     const where = new Map(), gardens = all.map(({ g, q, to }) => {

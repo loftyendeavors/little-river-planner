@@ -231,7 +231,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A switch | `.seg` | A track, the chosen side raised in white |
 | A switch that works a thing in a greenhouse (Climate only) | `.cl-rock`, `.cl-lever`, `.cl-run`, `.cl-key` | The switch above, 44 high, its track sunk and its key standing on a lip; a run is a round key with its minutes round it. The grower asked for controls that feel like controls (Dec 16, 2026). Never for a choice of view |
 | A setting that can only be looked at (Climate only) | `.cl-mode` | A word in a pill, Auto, Off or On, where the switch will stand once the house takes changes. Never a switch that does not answer; what is in the way, and where to change it meanwhile, is said once over them |
-| What is changed and not sent (Climate only) | `.cl-ask`; in an open house `.cl-foot` | The one orange edge of the page. On the page of all houses it takes the place of the bar of hours while it waits, so it lies over no switch. On that page orange is kept for this, for what is wrong or not known, and for the hour in hand: a suggestion is a white key in ink, the air now a filled dot, a set point a ring that can be moved |
+| What is changed and not sent (Climate only) | `.cl-ask`; on a house's own page the bar at its foot | The one orange edge of the page. On the page of all houses it takes the place of the bar of hours while it waits, so it lies over no switch. On that page orange is kept for this, for what is wrong or not known, and for the hour in hand: a suggestion is a white key in ink, the air now a filled dot, a set point a ring that can be moved |
 | The headline (Climate only) | `.cl-brief`; the rules in `js/climatesay.js` | One sentence at 24, what follows from it at 15. It leads by a fixed order: a house in trouble, wind, the night, the day. A tick where only the grower can say it is done; trouble that a reading shows has none, and goes when the reading does. What it says is not said again under "Needs you" |
 | Tonight's lows (Climate only) | `.cl-lows` | A bar for each house, standing on the lowest outside and reaching the lowest inside, over the frost. Warm yellow: a heater holds it there |
 | A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
@@ -288,6 +288,15 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   key. One Undo takes it all back. Late jobs can go to tomorrow together from under their list. Whole week keeps the older calendar.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
+
+**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
+
+- **Air first.** The dial, one sentence on how the house stands, and the set points under it. A house with no reading says since when, shows no figure on the dial, and sends nothing.
+- **What the grower moves stands apart from what the controller works.** Doors and the shade cloth are marked by hand; vents and heat are switches with Auto beside them.
+- **Water and crop health are read here and worked elsewhere:** each has one key to its own page.
+- **The last days** is one card with a tab for each chart, and from 2400 wide every chart stands open beside the others.
+- **Nothing is sent by a step.** What is changed waits in the bar at the foot of the page, which names every change before its key is pressed (`js/climateset.js`).
+- **On a phone** the page is Air, Water and Crops on three keys at the thumb; vents and heat, and the charts, open as pages of their own with a way back.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
 closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.

@@ -945,6 +945,14 @@
         return matchGlass;
       }
     }
+    if (hid === 'cuke') {
+      const matchCuke = candidates.find(function (g) {
+        return /\b(cuke|cukes|cucumber|cucumbers)\b/i.test(normName(g.id) + ' ' + normName(g.name));
+      });
+      if (matchCuke) {
+        return matchCuke;
+      }
+    }
     return null;
   }
 

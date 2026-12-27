@@ -85,21 +85,23 @@
   }
 
   // ── the farm walk ──
+  /** What the walk found in a garden and has not seen gone: { code, name, place, said, worse, date }, the ones getting worse first, then the newest. */
+  function findsOf(gardenId, now) {
+    const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS, tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
+    const said = { better: 'better last time', same: 'the same last time', worse: 'worse last time' };
+    return K.openFinds(book, gardenId, tomorrow).filter(f => names[f.code]).map(f => {
+      const bed = f.places[0] && eng.bedOf(f.places[0].bedId);
+      return { code: f.code, name: names[f.code].label, place: bed ? App.bedLabel(bed) : '', said: said[f.lastAnswer] || `found ${day(E.s2d(f.date))}`, worse: f.lastAnswer === 'worse', date: f.date };
+    }).sort((a, b) => b.worse - a.worse || b.date.localeCompare(a.date));
+  }
   function finds(now, high) {
-    const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS;
-    const gardens = [...new Set(K.walks(book).map(w => w.gardenId))];
-    const tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
-    const rows = gardens.flatMap(id => K.openFinds(book, id, tomorrow).map(f => ({ ...f, gardenId: id }))).filter(f => names[f.code]).sort((a, b) => b.date.localeCompare(a.date));
+    const gardens = App.state.plan.gardens.filter(g => root.LRFWalkLog.walks(App.state.plan.lrfNext?.waterFeed, g.id).length);
+    const rows = gardens.flatMap(g => findsOf(g.id, now).map(f => ({ ...f, gardenId: g.id, place: f.place || g.name }))).sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length) return null;
     const most = rowsIn(high);
     const title = `${plural(rows.length, 'find is', 'finds are')} still open`;
-    const placeOf = f => {
-      const bed = f.places[0] && eng.bedOf(f.places[0].bedId), g = App.state.plan.gardens.find(x => x.id === f.gardenId);
-      return bed ? App.bedLabel(bed) : g ? g.name : '';
-    };
-    const said = { better: 'better last time', same: 'the same last time', worse: 'worse last time' }, last = f => said[f.lastAnswer] || `found ${day(E.s2d(f.date))}`, worse = rows.some(f => f.lastAnswer === 'worse');
-    return { id: 'finds', name: 'Farm walk', needs: worse, title, note: `${names[rows[0].code].label}, ${placeOf(rows[0])}`, icon: 'ends', open: () => root.LRFWalkView.open(rows[0].gardenId),
-      el: cardOf('np-rest-finds', 'The farm walk', title, 'Farm walk', rows.slice(0, most).map(f => h('p', h('b', names[f.code].label), h('small', { 'data-look': f.lastAnswer === 'worse' ? 'hot' : null }, [placeOf(f), last(f)].filter(Boolean).join(', ')))),
+    return { id: 'finds', name: 'Farm walk', needs: rows.some(f => f.worse), title, note: `${rows[0].name}, ${rows[0].place}`, icon: 'ends', open: () => root.LRFWalkView.open(rows[0].gardenId),
+      el: cardOf('np-rest-finds', 'The farm walk', title, 'Farm walk', rows.slice(0, most).map(f => h('p', h('b', f.name), h('small', { 'data-look': f.worse ? 'hot' : null }, [f.place, f.said].filter(Boolean).join(', ')))),
         foot(rows.length > most ? `${num(rows.length - most)} more` : '', '', P.key('Open the walk', () => root.LRFWalkView.open(rows[0].gardenId)))) };
   }
 
@@ -134,5 +136,5 @@
     return cards.length ? h('section.np-card.np-rest-lines', { 'aria-label': 'Rest of the farm', dataset: { hook: 'farm-lines' } }, h('header', h('h3', 'Rest of the farm')), cards.map(c => h('button', { type: 'button', onclick: c.open, dataset: { hook: 'farm-line', card: c.id } },
       c.pic || h('span.np-tile.np-sign', P.icon(c.icon)), h('span', h('b', c.title), c.note ? h('small', c.note) : null), P.icon('right')))) : null;
   }
-  root.LRFTodayFarm = { page, lines, list, heightIn };
+  root.LRFTodayFarm = { page, lines, list, heightIn, findsOf };
 })(window);

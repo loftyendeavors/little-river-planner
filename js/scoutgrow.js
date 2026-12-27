@@ -78,7 +78,7 @@ window.LRFScoutGrow = (() => {
       const name = eng.variety(p.varietyId)?.name || p.variety || eng.calc(p).c.name;
       beds.get(o.bedId).push(name);
     }
-    return Array.from(beds, ([id, names]) => 'Bed ' + eng.bedOf(id).bed + ' · ' + few(distinct(names), 6));
+    return Array.from(beds, ([id, names]) => ({ bed: eng.bedOf(id).bed, names: distinct(names) }));
   }
   function future(eng, unit, day) {
     const dates = [];
@@ -91,44 +91,50 @@ window.LRFScoutGrow = (() => {
     }
     return distinct(dates).sort();
   }
+  // A line is one text for the screen and for the ear, or [on the screen, said] where a label would not make a sentence.
   function fit(unit) {
     if (unit.occupants.some((o) => !o.crop))
-      return ['A crop has no climate profile. Check Crop data before comparing the house.'];
+      return [['A crop has no climate profile. Check Crop data before comparing the house.', 'One of the crops has no climate figures yet, so I can’t compare them. Add it in Crop data and ask me again.']];
     const climate = C.climateFor(unit, { sun: 0.5, lean: 0, pace: 0 });
-    if (climate.status === 'clash') return ['The crop temperature limits conflict. Review the planting dates or location.'];
-    if (climate.status !== 'ok') return ['No climate comparison for this mix.'];
-    const lines = ['Planning example · Medium light, no steering.'];
+    if (climate.status === 'clash') return [['The crop temperature limits conflict. Review the planting dates or location.', 'These crops don’t suit one house. Their temperature limits clash, so look at the dates, or move one of them.']];
+    if (climate.status !== 'ok') return [['No climate comparison for this mix.', 'I can’t compare the climate for this mix.']];
+    const lines = [['Planning example · Medium light, no steering.', 'This is a planning example, with medium light and no steering.']];
     if (climate.compromise) {
-      lines.push('Shared target compared with each crop grown alone, day / night');
+      lines.push(['Shared target compared with each crop grown alone, day / night', '']);
       const delta = (n) => (n > 0 ? '+' : '') + n + ' °F';
-      for (const r of climate.compromise) lines.push(r.crop + ' · ' + delta(r.dayOff) + ' / ' + delta(r.nightOff));
-      lines.push('Compare both crops on the walk before considering a house-wide change.');
+      const said = (n) => (n ? Math.abs(n) + ' °F ' + (n > 0 ? 'warmer' : 'cooler') : 'no different');
+      for (const r of climate.compromise)
+        lines.push([
+          r.crop + ' · ' + delta(r.dayOff) + ' / ' + delta(r.nightOff),
+          'The ' + LRFScoutWords.crop(r.crop) + ' would be ' + said(r.dayOff) + ' by day and ' + said(r.nightOff) + ' at night than on its own.',
+        ]);
+      lines.push(['Compare both crops on the walk before considering a house-wide change.', 'Look at both crops on the walk before you change the whole house.']);
     } else {
-      lines.push('One climate profile. Check each variety separately on the walk.');
+      lines.push(['One climate profile. Check each variety separately on the walk.', 'They all want the same climate. Look at each variety on its own on the walk.']);
     }
-    if (climate.blockedBy.length) lines.push('Climate guidance still needs source review.');
+    if (climate.blockedBy.length) lines.push(['Climate guidance still needs source review.', 'Some of those climate figures haven’t been checked against a source yet.']);
     return lines;
   }
   function week(eng, g, day, unit, steering) {
     const farm = LRFFarmWeek.farmWeek(eng, day, LRFFarmWeek.weekOpts(eng, day)),
       w = farm.weeks[g.id];
-    if (!w) return ['No weekly reading for this crop mix. Check the crop profiles.'];
-    if (w.mode === 'hand') return ['This house is on manual hold. Review the hold before considering a change.'];
+    if (!w) return [['No weekly reading for this crop mix. Check the crop profiles.', 'I don’t have a weekly reading for this mix of crops.']];
+    if (w.mode === 'hand') return [['This house is on manual hold. Review the hold before considering a change.', 'You have this house on hold. Look at that before you change anything.']];
     const atWalk = C.units(eng, g.id, w.date).climate;
     const key = (u) => JSON.stringify(u.occupants.map((o) => [o.bedId, o.plantingId, o.crop]));
     if (key(atWalk) !== key(unit))
-      return ['The planting mix changed since the walk. Check the beds again before using that reading.'];
+      return [['The planting mix changed since the walk. Check the beds again before using that reading.', 'The plantings have changed since the last walk, so look at the beds again before you go by it.']];
     const missing = farm.notKnown[g.id] || [];
     const lines = [];
     if (steering) {
-      if (unit.occupants.some((o) => !o.crop)) return ['Check the crop without a profile before steering the house.'];
+      if (unit.occupants.some((o) => !o.crop)) return [['Check the crop without a profile before steering the house.', 'One of the crops has no climate figures yet. Sort that out before you steer the house.']];
       if (missing.includes('walk') || w.mode === 'guard')
-        return ['No crop balance reading for this week. Check the plants on the walk before steering.'];
+        return [['No crop balance reading for this week. Check the plants on the walk before steering.', 'I don’t have a reading of the plants for this week. Look them over on the walk before you steer.']];
       const d = C.digest(w, farm.current[g.id]);
-      lines.push('Walk · ' + stamp(w.date), d.say.plant);
+      lines.push(['Walk · ' + stamp(w.date), 'This is from the walk ' + LRFScoutWords.when(w.date, day) + '.'], d.say.plant);
       if (d.status === 'cant-tell') lines.push('Check the crop again on the walk.');
       else {
-        lines.push(w.move.kind === 'move' ? 'This week’s move · ' + d.say.action : d.say.action);
+        lines.push(w.move.kind === 'move' ? ['This week’s move · ' + d.say.action, 'The move this week: ' + d.say.action] : d.say.action);
         if (w.flags.some((f) => f.code === 'crops-disagree')) lines.push('The crops need different steering. Check which controls they share.');
       }
       return lines;
@@ -136,14 +142,14 @@ window.LRFScoutGrow = (() => {
     const valves = farm.valves[g.id] || [];
     if (unit.occupants.some((o) => !valves.some((v) => v.beds.includes(o.bedId))) && valves.length)
       lines.push('Some planned beds have no valve assignment. Confirm the links in Water.');
-    if (!valves.length) return ['No saved water zones here. Confirm which beds share each valve in Water.'];
+    if (!valves.length) return [['No saved water zones here. Confirm which beds share each valve in Water.', 'There are no water zones saved for this house. Set up which beds share a valve in Water.']];
     for (const v of valves) {
       const z = v.consensus;
       const name = v.name || 'Water zone';
       if (!v.beds.length || !v.beds.every((id) => unit.bedIds.includes(id))) {
         lines.push(name + ' · Check the bed assignments.');
       } else if (v.thisWeek.state === 'held') {
-        lines.push(name + ' · Held');
+        lines.push([name + ' · Held', name + ' is on hold.']);
       } else if (z?.lead && z.beds.length > 1) {
         lines.push(
           name +
@@ -159,8 +165,8 @@ window.LRFScoutGrow = (() => {
         lines.push(name + ' · No other bed on this valve.');
       }
     }
-    if (missing.includes('walk')) lines.push('No crop walk this week.');
-    if (missing.includes('forecast')) lines.push('No forecast in this comparison. Review Water before acting.');
+    if (missing.includes('walk')) lines.push(['No crop walk this week.', 'You haven’t walked it this week.']);
+    if (missing.includes('forecast')) lines.push(['No forecast in this comparison. Review Water before acting.', 'That’s without a weather forecast, so check Water before you act on it.']);
     return lines;
   }
   function read(req, app, selected, onDate) {
@@ -193,21 +199,36 @@ window.LRFScoutGrow = (() => {
     const unit = units.climate;
     const title = g.name + ' · ' + crop[i];
     const result = { title, day, lines: [(current ? 'This week · ' : 'Plan · ') + stamp(day)], page, options: [] };
-    const push = (...lines) => result.lines.push(...lines);
+    const said = day === app.today() ? [] : ['This is the plan for ' + LRFScoutWords.when(day, app.today(), { on: false }) + '.'];
+    const push = (...lines) => {
+      for (const line of lines) {
+        const [shown, spoken] = Array.isArray(line) ? line : [line, line];
+        result.lines.push(shown);
+        if (spoken) said.push(spoken);
+      }
+    };
     if (!unit.occupants.length) {
-      push('No planting on the plan for this date.');
+      push(['No planting on the plan for this date.', 'There’s nothing planted there' + (said.length ? ' then.' : ' right now.')]);
     } else if (i === 0) {
-      push(...summary(eng, unit));
+      const beds = summary(eng, unit);
+      push(...beds.map((b) => ['Bed ' + b.bed + ' · ' + few(b.names, 6), '']));
+      said.splice(0, 1, LRFScoutWords.house(g.name, beds, day, app.today()));
     } else if (i === 1) {
       push(...fit(unit));
     } else if (i === 4) {
       push(
-        'The plan alone cannot establish disease risk. Confirm the crop and check recent temperature and humidity together in Climate.',
+        [
+          'The plan alone cannot establish disease risk. Confirm the crop and check recent temperature and humidity together in Climate.',
+          'I can’t tell disease risk from the plan alone. Look at the plants, and at the recent temperature and humidity together in Climate.',
+        ],
       );
     } else if (i === 5) {
       const feeds = units.feeds.filter((f) => !f.unknown && f.occupants.length);
       for (const f of feeds)
-        push((f.name || 'Feed tank') + ' · ' + few(distinct(f.occupants.map((o) => 'Bed ' + eng.bedOf(o.bedId).bed))));
+        push([
+          (f.name || 'Feed tank') + ' · ' + few(distinct(f.occupants.map((o) => 'Bed ' + eng.bedOf(o.bedId).bed))),
+          (f.name || 'The feed tank') + ' feeds ' + LRFScoutWords.places(distinct(f.occupants.map((o) => g.name + ' bed ' + eng.bedOf(o.bedId).bed)).join(', ')) + '.',
+        ]);
       const covered = new Set(feeds.flatMap((f) => f.occupants.map((o) => o.bedId)));
       if (unit.occupants.some((o) => !covered.has(o.bedId))) push('Check missing tank links in Water.');
     } else {
@@ -220,6 +241,7 @@ window.LRFScoutGrow = (() => {
       else if (available('climate') && unit.occupants.length)
         result.options.push({ label: 'Check crop fit', index: 1, id: g.id, date: day });
     }
+    result.speech = LRFScoutWords.lines(said);
     return result;
   }
   return { request, read, offered };

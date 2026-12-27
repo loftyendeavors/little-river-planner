@@ -18,6 +18,14 @@ FARM = """() => { const lay = LRFMapPage.lay(), v = LRFMapPage.view(), bad = [],
   lay.gardens.forEach((a, i) => { const s = a.sheet, q = v.screen(s); if (q[0] < 0 || q[0] + q[2] > w) bad.push(a.name + ' past the side');
     lay.gardens.slice(i + 1).forEach(b => { const t = b.sheet; if (s[0] < t[0] + t[2] && t[0] < s[0] + s[2] && s[1] < t[1] + t[3] && t[1] < s[1] + s[3]) bad.push(a.name + ' over ' + b.name); }); });
   return bad; }"""
+# gardens set down anywhere by hand, sixty farms of them: folded, no two lie on each other (a run of chance that is always the same one)
+SCATTERED = """() => { const flat = LRFMapPage.flat(), v = LRFMapPage.view(), over = (s, t, name) => s[0] < t[0] + t[2] - .2 && t[0] < s[0] + s[2] - .2 && s[1] < t[1] + t[3] + name && t[1] < s[1] + s[3] + name, bad = [];
+  for (let farm = 1; farm <= 60; farm++) { let r = farm * 7919; const chance = () => (r = r * 16807 % 2147483647) / 2147483647 - .5, set = [];
+    const gardens = flat.gardens.map((g, n) => { const [x, y, w, h] = g.sheet; let q = null; for (let i = 0; i < 4000 && !q; i++) { q = [x + chance() * (80 + i / 20), y + chance() * (60 + i / 20), w, h]; if (set.some(t => over(q, t, 18.5))) q = null; }
+      set.push(q = q || [x + 3000 + n * 400, y, w, h]); return { ...g, sheet: q, beds: g.beds.map(b => ({ ...b, q: [b.q[0] - x + q[0], b.q[1] - y + q[1], b.q[2], b.q[3]] })) }; });
+    const out = LRFMapPocket.fold({ gardens, box: flat.box, bed: flat.bed }, v.w - 24, v.h - LRFMapPocket.TOP - 24 - LRFMapPocket.FOOT - 10).gardens;
+    out.forEach((a, i) => out.slice(i + 1).forEach(b => { if (over(a.sheet, b.sheet, -.2)) bad.push(farm + ': ' + a.name + ' over ' + b.name); })); }
+  return bad; }"""
 # every garden opened, and every bed, tower and crop of crates in it pressed: its card, the crops that can go in, or its details
 PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = [], w = ms => new Promise(r => setTimeout(r, ms)); P.view().setDay(day);
   for (const g of P.lay().gardens) { A.goGarden(g.ids[0]); await w(420); const beds = A.garden.now.beds;
@@ -42,6 +50,7 @@ with sync_playwright() as p:
         page.wait_for_selector("#mapPage[data-ready]")
         at, sheet = f"{width} wide: ", page.locator(".np-doing")
         bad = page.evaluate(FARM); check(at + "the whole farm stands between the sides of the screen, no garden over another", not bad and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), bad)
+        bad = page.evaluate(SCATTERED); check(at + "however the gardens were set down by hand, none lies on another", not bad, bad[:5])
         bad = page.evaluate(PRESSED, 200); check(at + "every garden fills the screen, and every bed, tower and crate in it answers a press", not bad, bad)
 
         # towers that say the same share their words, and each is still pressed as itself
