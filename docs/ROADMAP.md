@@ -125,7 +125,8 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
 | **#1282** | Crops | nothing | **Done** December 27 (#1515, #1520, #1522) |
 | #1300 | Seed | nothing: Crops is in | The computer page is in: the list, the photos, a variety's card, and Orders beside "On the way". Left: which lots a recorded sowing used (#778, part 2), and the phone's page after the phone's rules are kept |
-| #1307 | Pests and diseases | #1206 | |
+| **#1551** | Pests, step 1: what was seen, sprayed and released is recorded by bed. A concept; its drawing comes first | nothing | Before House A is planted, the week of March 15 |
+| #1307 | Pests and diseases, the page and its later steps: insects by degree days and the forecast, disease risk, plant disorders, suggested spray and release dates | #1206, #1551 | |
 | #1380 | Feed and tanks | nothing | |
 | #1381 | Loose ends, Find, Print and the small windows | nothing | |
 | #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | His plan stays on today's saving until then |
