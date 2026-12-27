@@ -250,6 +250,7 @@
 .np-kinds i[data-tone="micro"] { background: var(--np-hill-micro); }
 .np-kinds i[data-tone="flower"] { background: var(--np-hill-flower); }
 /* the rest of the farm: rows of cards that share the width, so that no number of them leaves a hole */
+.np-head .np-need[hidden] { display: none; }
 .np-head .np-need { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--np-space-4); padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); }
 .np-rest { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--np-space-12); }
 .np-rest > div { flex: 1; min-height: 0; display: flex; gap: var(--np-space-12); }

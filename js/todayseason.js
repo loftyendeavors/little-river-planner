@@ -89,9 +89,21 @@
     return foot(`Sow ${variety ? variety.name : crop}${variety && !small ? ` ${crop}` : ''} ${offer.nursery ? 'in trays for' : 'in'} ${bed} ${today ? 'today' : `by ${small ? day(offer.sow) : long(offer.sow)}`}`,
       small && more ? `${plural(more, 'more crop runs', 'more crops run')} out` : `Picked ${reach(offer.firstPick, offer.lastPick, small ? day : long)}${whole ? '' : `, ${num(filled.length)} of the ${num(gap.weeks)} weeks`}`, go);
   }
+  const waiting = new Map();   // the cards on the page that still wait for their bed, and what draws each again
+  /** The beds are known: each card that waited is drawn where it stands. The jobs beside it are left alone, because one may be under the grower's finger. */
+  function bedsKnown() {
+    const cards = [...waiting].filter(([el]) => el.isConnected);
+    waiting.clear();
+    for (const [el, make] of cards) {
+      const next = make();
+      if (next) el.replaceWith(next);
+      else el.remove();
+    }
+    root.LRFToday.asks();
+  }
   /** The crops with three weeks or more of none still to come, the first day to sow leading, and the crop pressed with its weeks. */
   function runout(now, high) {
-    const { rows, work } = Fill.now(() => root.LRFToday.again());
+    const { rows, work } = Fill.now(bedsKnown);
     if (!rows.size) return null;
     const list = [...rows.values()].map(gaps => gaps[0]), order = Fill.bySowing(rows);
     list.sort((a, b) => order(a.row, b.row));
@@ -102,13 +114,20 @@
       const keys = small || !many ? null : [h('div.np-crop-keys', { role: 'group', 'aria-label': 'Crops that run out' }, named.map((g, i) => {
         const key = keyOf([UI.cropName(g.row.name), h('span', i ? num(g.weeks) : plural(g.weeks, 'week'))], () => {
           chosen = g.row.key;
-          root.LRFToday.again();
+          root.LRFSowView.render();
         }, { hook: 'runout-crop', on: g === gap, label: `${UI.cropName(g.row.name)}, ${plural(g.weeks, 'week')} with none` });
         key.dataset.key = `runout-${g.row.key}`;
         return key;
       })), list.length > named.length ? P.key(`All ${num(list.length)}`, () => App.setView('harvest'), { look: 'quiet', label: 'Every crop that runs out, on the Forecast' }) : null];
       const title = many && !small && before(now) ? `${num(list.length)} crops run out in ${App.planYear()}` : titleOf(gap, small ? day : long);
-      return h('section.np-card.np-rest-card.np-runout', { 'aria-label': 'Running out', 'data-small': small, dataset: { hook: 'today-runout', crop: gap.row.cropId } }, h('header', h('h3', title), keys || (small ? null : h('span', 'Running out'))), h('div', runoutChart(gap, gaps, offerOf(gap), small, high)), footOf(gap, offerOf(gap), !!work, small, list.length - 1));
+      const el = h('section.np-card.np-rest-card.np-runout', { 'aria-label': 'Running out', 'data-small': small, dataset: { hook: 'today-runout', crop: gap.row.cropId } }, h('header', h('h3', title), keys || (small ? null : h('span', 'Running out'))), h('div', runoutChart(gap, gaps, offerOf(gap), small, high)), footOf(gap, offerOf(gap), !!work, small, list.length - 1));
+      if (work) {
+        waiting.set(el, () => {
+          const known = runout(now, high);
+          return known && (small ? known.small() : known.el);
+        });
+      }
+      return el;
     };
     return { id: 'runout', name: 'Running out', needs: !!offer && offer.sow <= E.addDays(E.s2d(now), SOON), title: titleOf(first, day), note: offer ? `Sow by ${day(offer.sow)}` : '', icon: 'season', open: () => App.setView('harvest'), wide: true, small: () => make(true), get el() {
       return make(false);

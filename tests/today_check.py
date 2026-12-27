@@ -318,9 +318,14 @@ def winter(page):
       for (const c of A.state.plan.crops || eng.plan.crops) { const cell = eng.harvestFor(c.id).cells.field; if (cell && cell.by === 'default' && cell.value > 0) A.setYield('crops', c.id, 'field', cell.value, 'Yield'); }
       A.setView('sow'); }""")
     card = page.locator('[data-hook="today-runout"]')
-    page.wait_for_function("LRFWeeksToFill.now(() => LRFToday.again()).work === null")
-    page.wait_for_timeout(300)
-    gap = page.evaluate("() => { const { rows } = LRFWeeksToFill.now(() => LRFToday.again()), [g] = [...rows.values()].map(x => x[0]).sort((a, b) => LRFWeeksToFill.bySowing(rows)(a.row, b.row)); return g.offer && { crop: g.row.cropId, from: LRFEngine.d2s(g.from), bed: String(g.offer.bed.bed), variety: LRFApp.state.engine.variety(g.offer.varietyId).name }; }")
+    # the beds are found a moment after the page is drawn: the card is drawn again then, and the job under the grower's finger isn't
+    page.evaluate("""() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+      LRFSowView.render();
+      for (const el of document.querySelectorAll('#tkRows, .np-runout')) el.dataset.before = '1';
+      done(); })))""")
+    page.wait_for_selector('.np-runout:not([data-before])')
+    check("the crops that run out get their beds without the jobs being drawn again", page.locator('#tkRows').get_attribute('data-before') == '1')
+    gap = page.evaluate("() => { const { rows } = LRFWeeksToFill.now(() => {}), [g] = [...rows.values()].map(x => x[0]).sort((a, b) => LRFWeeksToFill.bySowing(rows)(a.row, b.row)); return g.offer && { crop: g.row.cropId, from: LRFEngine.d2s(g.from), bed: String(g.offer.bed.bed), variety: LRFApp.state.engine.variety(g.offer.varietyId).name }; }")
     said = card.inner_text() if card.count() else ''
     check("in January the first crop to sow for empty weeks is on the day, with its variety and bed", gap and card.get_attribute("data-crop") == gap["crop"] and gap["variety"] in said and gap["bed"] in said, [gap, said])
     page.locator('[data-hook="runout-plan"]').click()

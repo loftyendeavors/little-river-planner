@@ -114,6 +114,10 @@
     const onDay = dayCards(m).map(c => c.id), away = id => !onDay.includes(id);
     return Farm.list(m.now).filter(c => c.needs && !onDay.includes(c.id)).length + (away('houses') && root.LRFClimateView.forToday()?.needs.length ? 1 : 0) + (away('water') && waterCard(m) ? 1 : 0);
   }
+  function needOf(m) {
+    const need = asksElsewhere(m);
+    return h('i.np-need', { 'aria-label': `${need} to look at`, hidden: !need }, String(need));
+  }
   const arrangeKey = m => {
     const key = P.key('Arrange', () => Arrange.start(dayCards(m).map(c => c.id)), { look: 'white' });
     key.dataset.hook = 'arrange-open';
@@ -125,8 +129,7 @@
       const scout = m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
       return P.phoneHead(titleKey(m), { note: noteOf(m), keys: [scout, act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day })] });
     }
-    const need = large() ? 0 : asksElsewhere(m);
-    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', need ? h('i.np-need', { 'aria-label': `${need} to look at` }, String(need)) : null]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
+    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !tablet() ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
@@ -423,7 +426,7 @@
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
-    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? Farm.lines(m.now, dayCards(m).map(c => c.id)) : null,
+    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
     if (large()) return [headOf(m), stripOf(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
@@ -511,10 +514,12 @@
     }
     hosts.forEach((host, i) => (job && !i ? null : host.replaceWith(next[i])));
   }
-  /** The page again, for a card whose own figures have changed. Words being typed into a job's card stay. */
-  function again() {
-    if (document.activeElement?.matches('#swWrap :is(input, textarea, select)')) refresh();
-    else root.LRFSowView.render();
+  const linesOf = m => Farm.lines(m.now, dayCards(m).map(c => c.id));
+  /** What asks for something away from the day, said again: the number on its tab, or its lines at the foot of a phone. */
+  function asks() {
+    const m = Desk().page(), need = document.querySelector('#swWrap .np-need'), lines = document.querySelector('#swWrap .np-rest-lines');
+    if (need) need.replaceWith(needOf(m));
+    if (lines && phone()) lines.replaceWith(linesOf(m) || '');
   }
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */
   function draw(host) {
@@ -529,5 +534,5 @@
   }
   // a window made wider or narrower takes or gives a column
   for (const at of ['(min-width: 1400px)', '(min-width: 2400px)']) root.matchMedia?.(at).addEventListener('change', () => root.LRFSowView.render());
-  root.LRFToday = { draw, refresh, again };
+  root.LRFToday = { draw, refresh, asks };
 })(window);
