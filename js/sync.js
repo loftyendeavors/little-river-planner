@@ -51,7 +51,7 @@
  *   key()           a fingerprint of the plan's content
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
  *   extrasKey()     -> a fingerprint of the photos, at once        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
- *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the one last in step here, so it is not sent along)          photos({ image, thumbs })
+ *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the very one that is here, so it is not sent along)          photos({ image, thumbs })
  *                   `may`: given when nobody asked for it. Asked in the same turn the plan is swapped: false, and nothing is
  *                   replaced. Nothing is asked of the grower either: what would need an answer is not opened.
  *   loads()         how many whole plans have been loaded over the open one       device()   say(message)
@@ -476,11 +476,15 @@
           st.photoNote = error.message;
         }
       }
-      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), sameMap: !!cfg.mapEtag && !!st.files && !!st.files.map && st.files.map.etag === cfg.mapEtag, why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}) });
+      // The farm photo here is the cloud's own: the stamp says the cloud's has not moved, the fingerprint that this one hasn't either.
+      const there = st.files && st.files.map, sameMap = !!there && !!cfg.mapEtag && there.etag === cfg.mapEtag && mapDigest((await host.extras()).map) === (cfg.mapKey || null);
+      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), sameMap, why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}) });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
+      // Left with no farm photo though the cloud has one: its stamp is forgotten, and the next look brings it.
+      const bare = there && !(await host.extras()).map ? { mapEtag: null, mapKey: null } : {};
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;

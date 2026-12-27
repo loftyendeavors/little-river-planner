@@ -67,6 +67,8 @@ NODE = [
   ('client: a photo added while the newer plan was on its way is replaced', 'js/sync.js', "host.key() !== cfg.key || host.extrasKey() !== photos || ", "host.key() !== cfg.key || ", 'client'),
   ('client: a photo that is only here is not sent before the plan beside it is replaced', 'js/sync.js', "        await photosUp(st.files).catch(error => { st.photoNote = error.message; });\n        if (host", "        if (host", 'client'),
   ('client: a farm photo changed on both devices is written over the cloud\'s', 'js/sync.js', "&& mapDigest((await host.extras()).map) !== (cfg.mapKey || null)) return false;", "&& false) return false;", 'client'),
+  ('client: a farm photo that is not the cloud\'s stays beside the cloud\'s plan', 'js/sync.js', " && mapDigest((await host.extras()).map) === (cfg.mapKey || null);", ";", 'client'),
+  ('client: a device left without its farm photo never gets it back', 'js/sync.js', "...photos.etags, ...bare, extrasKey });", "...photos.etags, extrasKey });", 'client'),
   ('client: a newer plan waits without end on a page left in use', 'js/sync.js', "return overdue() ? false : wait();", "return wait();", 'client'),
   ('client: a newer plan opens though a photo that is only here could not be sent', 'js/sync.js', "        if (host.extrasKey() !== cfg.extrasKey) return false;\n", "", 'client'),
   ('client: a change made while the newer plan was on its way leaves the page saying nothing', 'js/sync.js', "      if (stopped) return wait();", "      if (stopped) return true;", 'client'),

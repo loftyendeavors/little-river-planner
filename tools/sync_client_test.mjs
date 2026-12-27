@@ -39,7 +39,7 @@ function browser(w, name, plan, Impl = Sync) {
     extrasKey: () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
     extras: async () => { b.extrasCalls++; return { map: b.map, thumbs: b.thumbs }; },
     photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs != null) b.thumbs = thumbs; },
-    open: async (text, o) => { b.opened.push(o); if (b.during) await b.during(); if (!b.openOk || (o.may && !o.may())) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
+    open: async (text, o) => { b.opened.push(o); if (b.during) await b.during(); if (!b.openOk || (o.may && !o.may())) return false; b.plan = JSON.parse(text); b.loads++; b.map = o.image ? { bytes: o.image.bytes, mime: o.image.mime } : o.sameMap ? b.map : null; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
     loads: () => b.loads, device: () => 'd-' + name, say: m => b.said.push(m)
   };
   const env = { supported: true, fetch: (...args) => w.fetch(...args), storage: { get: () => b.saved, set: v => { b.saved = v; } }, setTimeout: (fn, ms) => { const t = { fn, ms }; b.timers.push(t); return t; }, clearTimeout: t => { b.timers = b.timers.filter(x => x !== t); } };
@@ -231,6 +231,13 @@ check('a press opens it once it can be opened', (await a.sync.openCloud()) === t
     i = await inn.sync.run('poll');
     check('a farm photo changed on both devices: nothing is sent or replaced, and the newer plan is offered', i.status === 'newer' && !!i.offer && puts() === sent && held() === before && inn.map.bytes[2] === 2, [i.status, puts() - sent, inn.map.bytes[2]]);
     await inn.sync.openCloud(); }
+
+  // a backup with its own farm photo loaded here, and the cloud's plan then chosen: the cloud's photo comes back, and the backup's goes nowhere
+  { await inn.sync.run('poll'); const farm = String(inn.map && inn.map.bytes), puts = () => w2.calls.filter(c => c === 'PUT /file/map').length;
+    await out.change('turned-down'); const sent = puts();
+    inn.map = { bytes: new Uint8Array([5, 5, 5]), mime: 'image/jpeg' }; edit(inn, 'from-a-backup'); i = await inn.sync.run('poll');
+    const asked2 = i.status; await inn.sync.openCloud(); await inn.sync.run('poll'); await out.sync.run('poll'); i = inn.sync.info();
+    check('the cloud’s plan chosen over a backup with another farm photo: the farm’s photo is back here, and the other is sent nowhere', asked2 === 'conflict' && i.status === 'in-step' && farm.length > 3 && String(inn.map && inn.map.bytes) === farm && puts() === sent && String(out.map.bytes) === farm, [asked2, i.status, farm, String(inn.map && inn.map.bytes), puts() - sent]); }
 
   // a form or a window left open for long: the newer plan is offered instead, and opens at the next look that finds the page idle
   { const long = Sync.timing.offer; await out.change('left-open'); inn.inUse = true; await inn.sync.run('poll'); Sync.timing.offer = -1; await idleTimers(); i = inn.sync.info();
