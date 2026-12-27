@@ -147,7 +147,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 
 - Click a figure to see the plantings it comes from.
 - The hill over the weeks is the season's revenue: vegetables in front, microgreens and flowers behind, with the fullest week marked.
-- **Weeks with none** lists crops with a break in their harvest.
+- **Weeks to fill** lists crops with a break in their harvest, and says when to sow for them.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.

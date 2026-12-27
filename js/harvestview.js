@@ -4,7 +4,7 @@
  * What the plan is expected to give, by day, week or month: vegetables, microgreen trays and flower
  * stems, a row to a crop, in amounts or in dollars, with each week's total and the season's. Over the
  * weeks stands their revenue. The color of a week says how much against that crop's own best period; a
- * figure is written where it changes. Crops with weeks of none stand on top, each with the last day to
+ * figure is written where it changes. Crops with weeks to fill stand on top, each with the last day to
  * sow, and open Successions filled in. It opens on the whole season, fitted to the screen. A list for
  * one stretch can be copied, printed or downloaded to send to a chef.
  *
@@ -1007,7 +1007,7 @@
     return F.periods(m, grain, lo, hi);
   }
 
-  // ── weeks with none: the crops that have a gap still to come, on top, each with the last day to sow (js/succession.js, fillGaps) ──
+  // ── weeks to fill: the crops that have a gap still to come, on top, each with the last day to sow (js/succession.js, fillGaps) ──
   // Which crops these are is known at once; which open bed fills a gap and by what day takes longer, so it is worked out a little at a
   // time while the page stands, and kept with the plan's engine and the day.
   const sown = new WeakMap();
@@ -1055,7 +1055,7 @@
   const keepEmpty = (after, words) => App.commit(words, [{ kind: 'own', key: 'gapsHidden', before: leftEmpty(), after }], { unchecked: true }) && UI.toast(`${words}.`, { label: 'Undo', run: App.undo });
   const leaveEmpty = gap => keepEmpty({ ...leftEmpty(), [root.LRFSuccession.gapKey(gap.row, gap)]: E.d2s(gap.to) }, `${UI.cropName(gap.row.name)}: ${UI.span(gap.from, gap.to)} left empty on purpose`);
   const ofRow = row => key => key.slice(0, -11) === row.key;   // a key is the row's own and the gap's first day (js/succession.js, gapKey)
-  const showEmpty = row => keepEmpty(Object.fromEntries(Object.entries(leftEmpty()).filter(([key]) => !ofRow(row)(key))), `${UI.cropName(row.name)}: weeks with none are shown again`);
+  const showEmpty = row => keepEmpty(Object.fromEntries(Object.entries(leftEmpty()).filter(([key]) => !ofRow(row)(key))), `${UI.cropName(row.name)}: weeks to fill are shown again`);
 
   // ── the small windows that open under a key ──
   let menu = '';   // which of the head's two is open: 'show' or 'more'. Both are always in the page, so that Find can press what is in them
@@ -1151,7 +1151,7 @@
       canAsk() || canPick() ? h('div.np-fc-sides', sides()) : null,
       ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
       ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
-      !ask && short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks with none'), short.map(gapLine)) : null,
+      !ask && short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks to fill'), short.map(gapLine)) : null,
       rows.length ? h('section.np-fc-every', { dataset: { hook: 'fc-every' } },
         h('div.np-fc-months', { 'aria-hidden': 'true' }, months.map((c, k) => h('span', { 'data-odd': k % 2 === 0, style: { width: share(c.i1 - c.i0 + 1) } }, UI.MONTHS[c.start.getMonth()][0]))),
         h('h2', kinds.length > 2 ? menuOf('kinds', kindKey, kinds.map(([g, words, n]) => line(words, `${num(n)}`, () => { group = g; render(); }, { 'aria-pressed': String(g === now[0]), dataset: { hook: 'fc-kind' } }))) : now[1]),
@@ -1249,7 +1249,7 @@
       const many = row.varieties.length > 1 || (row.varieties.length === 1 && !!row.varieties[0].id), isOpen = opened.has(row.key), name = UI.cropName(row.name), gap = gaps && gaps[0];
       const more = h('button.np-fc-dots', { type: 'button', 'aria-label': `More for ${row.name}`, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'fc-more', crop: row.cropId, thing: row.thing || '' }, onclick: e => openRow(e.currentTarget, row, { gaps, many }) }, P.icon('more'));
       const label = h('td.np-fc-name', h('div',
-        h('button.np-fc-crop', { type: 'button', dataset: { hook: 'fc-name' }, 'aria-expanded': many && !gap ? String(isOpen) : null, title: gap ? `Plan ${row.name.toLowerCase()} for the weeks with none` : many ? `${isOpen ? 'Hide' : 'Show'} the varieties` : name !== row.name ? row.name : null, onclick: gap ? () => planGap(gap) : many ? () => toggle(row) : e => openRow(e.currentTarget, row, { gaps, many }) },
+        h('button.np-fc-crop', { type: 'button', dataset: { hook: 'fc-name' }, 'aria-expanded': many && !gap ? String(isOpen) : null, title: gap ? `Plan ${row.name.toLowerCase()} for its weeks to fill` : many ? `${isOpen ? 'Hide' : 'Show'} the varieties` : name !== row.name ? row.name : null, onclick: gap ? () => planGap(gap) : many ? () => toggle(row) : e => openRow(e.currentTarget, row, { gaps, many }) },
           root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size: 24 }), h('span', name)), more,
         gap && gap.offer ? h('button.np-fc-by', { type: 'button', dataset: { hook: 'fc-sow-by', sow: E.d2s(gap.offer.sow) }, title: `None ${UI.span(gap.from, gap.to)}. ${gap.offer.garden.name} ${gap.offer.bed.bed} is open: about ${F.amount(gap.offer.week, gap.offer.unit, row.group)} a week, ${money(gap.offer.worth)} in all`, onclick: () => planGap(gap) }, h('span', 'Sow by '), h('b', day(gap.offer.sow))) : gap && gap.why ? h('button.np-fc-by', { type: 'button', 'data-why': true, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'fc-see-why' }, title: gap.why, onclick: e => openRow(e.currentTarget, row, { gaps, many }) }, 'See why') : null));
       // with stock carried in from the year before, the crop's line is the year's own and the carried stock is the line under it
@@ -1268,7 +1268,7 @@
     const heading = (words, data, none) => body.push(h('tr.np-fc-group', { 'data-none': none, dataset: data }, h('th', { colSpan: 2, scope: 'rowgroup' }, words), h('td', { colSpan: cols.length })));
     const short = rows.filter(r => shown.has(r.key));
     if (short.length) {
-      heading('Weeks with none', { hook: 'fc-none' }, true);
+      heading('Weeks to fill', { hook: 'fc-none' }, true);
       for (const row of short.sort(bySowing(shown))) cropLines(row, row.group, shown.get(row.key));
     }
     for (const [g, , long] of F.GROUPS) {
@@ -1304,7 +1304,7 @@
     for (const [key, ask] of led.rows) if (!rows.some(x => x.row.key === key)) rows.push(leftOf(cols, ask.row, ask));
     for (const x of rows) {
       const run = x.short[0], one = x.ask && x.ask.varieties.size === 1 ? [...x.ask.varieties][0] : '';
-      // the day to sow is worked out for the weeks with none; it holds here where those are the short weeks, and the variety is the one asked for
+      // the day to sow is worked out for the weeks to fill; it holds here where those are the short weeks, and the variety is the one asked for
       const gap = run && (gaps.get(x.row.key) || []).find(g => g.offer && g.from <= run.to && g.to >= run.from && (!one || g.offer.varietyId === one));
       x.offer = gap ? gap.offer : null;
       x.variety = one || (gap ? gap.offer.varietyId : '');
