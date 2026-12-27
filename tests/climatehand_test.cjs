@@ -138,21 +138,31 @@ function device(sky, houses, base = UNLIT) {
     houses: () => [base.id], record: () => HC.record(base, (d.houses || {})[base.id]), name: () => base.name, setup() {}, redraw() {}, ask: () => new Promise(() => {}), high: () => sky.high,
     wind: () => (sky.gust === null ? null : { gust: sky.gust }), low: () => (sky.low === null ? null : { v: sky.low })
   });
-  const buttons = () => every(hand.card(base.id)).filter(b => b.dataset && b.dataset.at);
-  d.press = name => { const b = buttons().find(x => x.dataset.at === name); if (b) b.on.click({}); return !!b; };
-  d.button = name => buttons().find(b => b.dataset.at === name);
-  d.names = () => buttons().map(b => b.dataset.at);
+  /** What the house's page offers to press, by the names its keys have there. */
+  const keys = () => {
+    const m = hand.doors(base.id), c = hand.cloth(base.id), out = {};
+    for (const door of m ? m.rows : []) {
+      for (const [far] of H.FAR) out[`${door.end}.${far}`] = () => door.set(far);
+      out[door.end + '.picture'] = () => door.set(door.far ? 0 : 1);
+      if (door.undo) out[door.end + '.undo'] = door.undo;
+    }
+    if (m && m.ask) out.size = () => {};
+    for (const k of c ? c.keys : []) out[k.id] = k.press;
+    for (const end of c && c.days ? ['on', 'off'] : []) out['cloth.' + end] = () => c.days[end].press({});
+    return out;
+  };
+  d.press = name => { const run = keys()[name]; if (run) run(); return !!run; };
+  d.names = () => Object.keys(keys());
   d.log = () => ((d.houses || {})[base.id] || {}).log || {};
-  /** Each door: how far the card shows it, and since when and by whom; what the card and All houses say; what Close up the house names. */
+  /** An end of the cloth's season as the page shows it: [its day, whether that is a mark]. */
+  d.day = end => { const c = hand.cloth(base.id); return c && c.days && [c.days[end].day, c.days[end].did]; };
+  /** Each door: how far the page shows it, and since when and by whom; what the page and All houses say; what Close up the house names. */
   d.look = () => {
-    const card = hand.card(base.id), all = new Box(), kids = every(card);
+    const all = new Box(), m = hand.doors(base.id), c = hand.cloth(base.id);
     hand.lines(base.id, all, () => {});
     return {
-      doors: kids.filter(b => b.dataset && b.dataset.end).map(b => {
-        const on = every(b).find(x => x.attrs && x.attrs['aria-pressed'] === 'true');
-        return [b.dataset.end, on ? Number(on.dataset.at.split('.').slice(1).join('.')) : null, b.kids[0].kids[1].textContent];
-      }),
-      card: card.textContent.replace(/\s+/g, ' '), all: all.textContent.replace(/\s+/g, ' '), open: hand.open(base.id)
+      doors: (m ? m.rows : []).map(x => [x.end, x.known ? x.far : null, x.since]),
+      card: [m, c].filter(Boolean).flatMap(x => [x.say, x.why]).join(' ').replace(/\s+/g, ' '), all: all.textContent.replace(/\s+/g, ' '), open: hand.open(base.id)
     };
   };
   d.passes = () => { if (hand.note) hand.note(); };   // what the page does by itself after a drawing
@@ -416,8 +426,7 @@ t('a cloth left on over the winter comes off when he says so, and that season’
   const next = mark(mark(on, 'off', '2028-01-10', 'y'), 'on', '2028-06-29', 'z');
   assert.deepStrictEqual([H.clothRead(next, '2028-07-01').isOn, H.clothRead(next, '2028-07-01').year], [true, 2028]);
 });
-/** An end of the season's line as the card shows it: [its day, whether that is a mark]. */
-const daySaid = (d, end) => { const b = d.button('cloth.' + end); return b && [b.textContent.trim(), / did$/.test(b.className)]; };
+const daySaid = (d, end) => d.day(end);
 const clothsOf = d => Object.values(d.log()).filter(c => c.kind === 'cloth');
 /** What a day picked on the calendar did wrong. The line showed `shows` and the cloth was on or not: a mark is moved, a planned day is
  * planned, the line shows the day, and the cloth stands as it stood. */

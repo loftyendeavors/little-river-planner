@@ -559,15 +559,15 @@
     if (under(low)) return 'up to ' + say(high);
     return gk ? say(low) + '–' + say(high) : num(low, 1) + '–' + say(high);
   }
-  /** On one line where the day's column holds it, else on two; a range that still will not fit is set smaller. */
+  /** On one line where the day's column holds it, else on two, a range parted after its dash. */
   function backupFigure(s, x, y, width, words) {
     const one = T(s, x, y, words, 11, INK2, 600, 'middle');
     one.dataset.hook = 'climate-backup-figure';
     if (one.getComputedTextLength() <= width) return;
-    const cut = words.lastIndexOf(' ');
-    if (cut < 0) return one.setAttribute('font-size', '9.5');
-    one.textContent = words.slice(cut + 1);
-    T(s, x, y - 13.5, words.slice(0, cut), 11, INK2, 600, 'middle').dataset.hook = 'climate-backup-figure';
+    const cut = Math.max(words.lastIndexOf(' '), words.lastIndexOf('–')) + 1;
+    if (!cut) return;
+    one.textContent = words.slice(cut);
+    T(s, x, y - 16, words.slice(0, cut).trim(), 11, INK2, 600, 'middle').dataset.hook = 'climate-backup-figure';
   }
   function drawGas(box, h) {
     const Wd = box.clientWidth;

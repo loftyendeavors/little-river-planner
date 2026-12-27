@@ -212,7 +212,7 @@ def cards(page):
         name = page.locator('[data-hook="today-house"] b').first.inner_text()
         page.locator('[data-hook="today-house"]').first.click()
         page.wait_for_timeout(900)
-        opened = js("return [...document.querySelectorAll('.cl-house h3')].map(x => x.innerText);")
+        opened = js("return [...document.querySelectorAll('[data-hook=climate-house-page] :is(h1, h2)')].map(x => x.innerText);")
         check("a press on a house opens its own page under Climate", len(opened) > 0 and name in opened[0], [name, opened])
 
 def rest(page):

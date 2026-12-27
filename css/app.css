@@ -4908,42 +4908,9 @@ body.phone .cset-add .btn,body.phone .cset-b .btn{min-height:var(--control-phone
 body.phone .cset .cset-end .cl-link{min-height:32px}
 @media (prefers-reduced-motion:reduce){.cset-hot,.cset-chev{transition:none}}
 
-/* Worked by hand on a house's Controls, and its one line on All houses (js/climatehand.js, #824), on the Season page's own styles */
-.cl-lines>.cs.hb{width:100%;max-width:none;margin:0;padding:0 var(--space-16);border-radius:var(--corner-12);background:var(--raised);box-shadow:inset 0 0 0 1px var(--line)}
-.hb .cs-grp{padding:var(--space-12) 0 var(--space-4);align-items:center}.hb .cs-grp .cl-link{margin-left:auto}
-.hb .cs-ic{padding:0}
-.hb-r{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.45fr) 164px;column-gap:var(--space-16);align-items:center;padding:var(--space-16) 0;border-top:1px solid var(--line-soft)}.cs-grp+.hb-r{border-top:0}
-.hb-r.one{grid-template-columns:44px minmax(0,1fr) auto}
-.hb .cs-nt b .cl-dot{display:inline-block;margin-right:var(--space-8);vertical-align:2px}
-.hb .cs-eff{white-space:normal;align-content:start;grid-template-columns:18px minmax(0,1fr)}.hb .cs-eff.less b{font-size:var(--type-24)}.hb .cs-im{align-content:center}
-.dw-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-16);align-items:end;min-width:0}.dw-two.single{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.dw{min-width:0}.dw>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-8);margin-bottom:var(--space-8);white-space:nowrap}.dw>header b{font-size:var(--type-13)}.dw>header span{overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--type-13)}.dw>header .cl-link{margin-left:auto}
-.dw-box{border-radius:var(--corner-12);overflow:hidden;background:#e8eeea}
-.dw-pic{display:block;width:100%;padding:0;border:0;background:none;cursor:grab;touch-action:pan-y}.dw-pic svg{display:block;width:100%;height:auto}.dw-pic:focus-visible{outline:2px solid var(--flag);outline-offset:-2px;border-radius:var(--corner-12) var(--corner-12) 0 0}
-.dw-leaf{transition:transform var(--speed-move) var(--ease)}.dw-leaf.l{transform:translateX(calc(var(--o)*-36.8px))}.dw-leaf.r{transform:translateX(calc(var(--o)*36.8px))}.held .dw-leaf{transition:none}.dw-pic.held{cursor:grabbing}
-.dw-ar{fill:none;stroke:var(--go);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-.dw-w{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:var(--space-4)}.dw-w button{min-height:var(--control);padding:0;border:0;border-radius:var(--corner-8);background:none;font:600 var(--type-13) var(--body);color:var(--ink-2);cursor:pointer}
-.dw-w button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:0 1px 4px rgb(19 36 28/.18)}.dw-w button.go{color:var(--go);font-weight:700}
-@container clhouse (max-width:820px){.hb-r{grid-template-columns:44px minmax(0,1fr);column-gap:var(--space-12)}.hb-r>.dw-two,.hb-r>.cs-im{grid-column:1/-1;margin-top:var(--space-12)}.hb-r>.cs-im:empty{display:none}.hb .cs-ic{align-self:start}.hb-r.one{grid-template-columns:44px minmax(0,1fr)}.hb-r.one .btn{grid-column:2;justify-self:start;margin-top:var(--space-12)}.hb .cs-eff{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8)}}
-body.phone .hb .btn,body.phone .dw-w button{min-height:var(--control-phone)}body.phone .dw-two{gap:var(--space-12)}body.phone .hb :is(.hb-do,.cs-grp,.dw>header) .cl-link{min-height:32px}body.phone .hand button.cl-eq{min-height:var(--control-phone)}
+/* The doors and the cloth on a house's card, All houses (js/climatehand.js) */
+body.phone .hand button.cl-eq{min-height:var(--control-phone)}
 .cl-eqs.hand{padding-top:var(--space-8);border-top:1px solid var(--line-soft)}.hand button.cl-eq{padding:0;border:0;background:none;font:inherit;cursor:pointer}.cl-card>.do1{margin:0}
-/* the shade cloth's row (#1117): its words, its season line and the light it takes */
-.hb-do{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-12);margin-top:var(--space-12)}.hb-do:empty{display:none}.hb-do [role=status]{font-weight:600}
-.hb .cs-eff.more b{font-size:var(--type-24)}.hb .cs-im .cs-crop{display:block}
-.hb-tk{--p:32px;position:relative;height:64px;min-width:0}.hb-tk.was{height:104px}
-.hb-mo{position:absolute;top:0;transform:translateX(-50%);font-size:var(--type-11);color:var(--muted)}
-.hb-tk .cs-rail{top:38px;left:0;right:0}
-.hb-cl{position:absolute;top:30px;height:26px;background:#b9dfc6;container-type:inline-size;display:grid;place-items:center}.hb-cl i{font-style:normal;font-size:var(--type-11);font-weight:600;color:#2f6b45;white-space:nowrap}@container (max-width:124px){.hb-cl i{display:none}}
-.hb-tk .cs-pl{top:24px;min-width:60px;padding:0;border:0;font-family:var(--body);cursor:pointer}.hb-tk .cs-pl.did{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
-.hb-tk .cs-pl:focus-visible{outline:2px solid var(--flag);outline-offset:2px}.hb-now{position:absolute;top:16px;height:48px;width:2px;margin-left:-1px;background:var(--flag)}.hb-now b{position:absolute;top:-16px;left:50%;transform:translateX(-50%);padding:0 var(--space-8);background:var(--raised);font-size:var(--type-11);color:var(--flag)}
-.hb-tk.was .hb-now{height:68px}
-.hb-was{position:absolute;right:0;top:70px;height:14px;border-radius:var(--corner-4) 0 0 var(--corner-4);background:#dfe7e2}
-.hb-tk .cs-ar{top:68px}.hb-tk .cs-ar.a s{right:6px;left:2px}.hb-tk .cs-ar.b s{right:10px;left:2px}
-.hb-wl{position:absolute;top:89px;font-size:var(--type-11);color:var(--muted);white-space:nowrap}
-.hb-why{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:var(--space-24);max-width:none;padding-top:var(--space-16)}.hb-why p{margin:0 0 var(--space-8);max-width:64ch}.hb-curve{width:100%}.hb-curve text{fill:var(--muted)}.hb-why figure{margin:0}.hb-why figcaption{font-size:var(--type-13);color:var(--muted)}
-@container clhouse (max-width:820px){.hb-r.cloth>.hb-tk{grid-column:1/-1;margin-top:var(--space-16)}.hb-why{grid-template-columns:minmax(0,1fr);gap:var(--space-8)}}
-body.phone .hb-tk .cs-pl{min-width:56px;height:44px;line-height:44px;top:21px}
-@media (prefers-reduced-motion:reduce){.dw-leaf{transition:none}}
 
 /* the picture */
 .cl-slot { position: relative; min-height: clamp(220px, 25vh, 440px); }
@@ -5251,7 +5218,7 @@ body.phone .hb-tk .cs-pl{min-width:56px;height:44px;line-height:44px;top:21px}
 /* what needs the grower */
 .cl-panel { display: grid; align-content: start; gap: var(--space-4); padding: var(--space-12) var(--space-16); min-width: 0; }
 .cl-panel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); }
-.cl-panel-h :is(h3, h4), .cl-house-h h3, .cl-name { font: 700 var(--type-18)/1.25 var(--body); letter-spacing: -0.022em; }
+.cl-panel-h :is(h3, h4), .cl-name { font: 700 var(--type-18)/1.25 var(--body); letter-spacing: -0.022em; }
 .cl-panel-h small { margin-left: auto; }
 .cl-count { color: var(--flag-deep); font-size: var(--type-15); }
 .cl-count:empty { display: none; }
@@ -5296,8 +5263,6 @@ body.phone #clNeeds { max-height: none; }
 .cl-low-f { display: grid; align-content: start; margin-top: var(--space-8); color: var(--ink-2); }
 .cl-low-f b { font-size: var(--type-13); font-weight: 600; color: var(--ink); }
 
-.cl-low { display: flex; align-items: center; gap: var(--space-8); color: var(--ink-2); }
-.cl-low b { font: 700 var(--type-24)/1 var(--body); letter-spacing: -0.03em; color: var(--ink); }
 .cl-set-r { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-height: 40px; padding: var(--space-4) 0; }
 
 /* a house on the page of all of them */
@@ -5344,52 +5309,17 @@ body.phone #clNeeds { max-height: none; }
 :is(.cl-card-t, .cl-ring):is(.old *) { opacity: 0.5; }
 
 /* a house opened: its picture at the left, its page beside it */
-.cl-scrim { position: fixed; inset: 0; z-index: 50; background: var(--look-ground); opacity: 0; transition: opacity var(--speed-move) var(--ease); }
-.cl-scrim.on { opacity: 1; }
-.cl.house-open > .cl-head, .cl.house-open > .cl-time { position: relative; z-index: 58; }
-.cl-house { position: fixed; z-index: 60; top: var(--stage-t); bottom: calc(var(--time-h) + var(--gap-plate)); left: var(--stage-l); width: var(--stage-w); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.cl-house:focus { outline: 0; }
-.cl-house.arrive { animation: cl-in var(--speed-move) var(--ease); }
-.cl-house.leaving { opacity: 0; transition: opacity var(--speed-move) var(--ease); pointer-events: none; }
 @keyframes cl-in { from { opacity: 0; transform: translateY(8px); } }
-.cl-house { grid-template-columns: minmax(280px, 0.42fr) minmax(0, 1fr); }
-.cl-house > :not(.cl-side) { grid-column: 2; }
-.cl-side { grid-row: 1 / span 2; grid-column: 1; display: grid; grid-template-rows: minmax(168px, 1fr) auto; gap: var(--space-8); padding: var(--space-8) 0 var(--space-8) var(--space-8); min-height: 0; overflow: hidden auto; }
-.cl-side > .cl-set { grid-area: 2 / 1; }
-.cl-house-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-12) var(--space-12) var(--space-12) var(--space-24); border-bottom: 1px solid var(--line-soft); }
-.cl-house-h p { display: flex; flex-wrap: wrap; gap: 0 var(--space-12); color: var(--muted); }
-.cl-house-h .icon-btn { box-shadow: none; background: none; }
 .cl-scroll { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: var(--space-12); container: clhouse / inline-size; }
-.cl-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-12); }
 .cl-blk { grid-column: span 4; display: grid; align-content: start; gap: var(--space-12); min-width: 0; padding: var(--space-16); border-radius: var(--corner-12); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.cl-lead, .cl-todo { grid-column: 1 / -1; }
-.cl-todo { gap: 0; }
-.cl-day { grid-column: 1 / -1; }
-.cl-half { grid-column: span 6; }
-.cl-lead-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12) var(--space-16); }
-.cl-lead-tx { flex: 1 1 240px; display: grid; gap: var(--space-8); min-width: 0; }
-.cl-say { font: 700 var(--type-24)/1.2 var(--body); letter-spacing: -0.026em; max-width: 24em; text-wrap: balance; }
-.cl-dials { display: flex; flex-wrap: wrap; justify-content: center; }
-.cl-dial { display: grid; justify-items: center; width: 152px; text-align: center; }
-.cl-dial .cl-ring { width: 100%; height: auto; }
-.cl-dial b { font-size: var(--type-15); }
-.cl-lead > .cl-eqs { padding-top: var(--space-12); border-top: 1px solid var(--line-soft); gap: var(--space-8) var(--space-24); }
 .cl-set-r > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-8); }
 .cl-set-r .row-detail:empty { display: none; }
 .cl-set-r .row-detail { color: var(--muted); }
 .cl-set-v { font: 700 var(--type-18)/1 var(--body); letter-spacing: -0.03em; }
-.cl-box { min-width: 0; }
 .cl-chart { display: block; max-width: 100%; font-family: var(--body); }
 .cl-halo { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
 .cl-none { padding: var(--space-32) var(--space-8); color: var(--muted); text-align: center; }
-.cl-panel-h .cl-legend { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); }
-.cl-legend span::before { content: ""; display: inline-block; width: 16px; height: 3px; margin-right: 6px; vertical-align: 3px; background: var(--ink); }
-.cl-legend .out::before { background: var(--muted); height: 2px; }
-.cl-legend .set::before { background: var(--good); height: 2px; }
-.cl-legend .dew::before { background: var(--frost); height: 2px; }
-.cl-scrub { position: relative; min-height: 320px; touch-action: pan-y; cursor: crosshair; }
 .cl-tip i { display: inline-block; margin-right: var(--space-12); font-style: normal; }
-.cl-legend .draft::before { background: var(--flag); height: 2px; }
 /* the set point, where it can be changed */
 .cl-stepper { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px; border-radius: var(--corner-8); background: var(--tint); }
 .cl-stepper .icon-btn { background: #fff; font-size: var(--type-18); font-weight: 600; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -5405,28 +5335,9 @@ body.phone #clNeeds { max-height: none; }
 .cl-said::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: var(--corner-pill); background: var(--good); }
 .cl-said.bad::before { background: var(--bad); }
 /* the three set points of the day */
-.cl-set-b { display: grid; }
-.cl-now { padding: 0 var(--space-8); border-radius: var(--corner-pill); background: var(--tint); font-size: var(--type-11); font-style: normal; font-weight: 600; color: var(--ink); }
-.cl-tied { display: inline-flex; align-items: center; gap: var(--space-8); color: var(--muted); }
-.cl-set-b { gap: var(--space-8); }
-.cl-stage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); min-height: 56px; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: var(--cl-slab); }
-.cl-stage > svg { color: var(--muted); }
-.cl-stage.now { background: #fff; box-shadow: inset 0 0 0 1.5px rgb(var(--ink-a) / 0.4); }
-.cl-stage.day > svg { color: var(--warn); }
-.cl-stage-n { display: grid; justify-items: start; flex: 1 1 84px; }
-.cl-stage-n .row-name { font-size: var(--type-15); }
-.cl-hoursb { padding: 0; border: 0; background: none; color: var(--muted); font: 500 var(--type-13)/1.4 var(--body); text-align: left; text-decoration: underline; text-decoration-color: rgb(var(--ink-a) / 0.3); text-underline-offset: 2px; white-space: nowrap; }
-.cl-hoursb:hover { color: var(--ink); }
-.cl-hoursb.moved { color: var(--flag-deep); }
-.cl-starts { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: -4px; padding: var(--space-4) var(--space-12); }
-.cl-starts .cl-set-v { min-width: 72px; font-size: var(--type-13); }
-.cl-was { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-4) var(--space-12); border-radius: var(--corner-8); background: var(--tint); font-size: var(--type-13); color: var(--ink-2); }
-.cl-was .btn { margin: 0; }
 .cl-failsafe { font-weight: 600; color: var(--ink-2); }
 
 /* an open house's controls: its set point dial, switches, the order things come on in, and what is set once under them */
-.cl-house.ctl .cl-scroll { padding-bottom: 0; }
-.cl-set + .cl-board { margin-top: var(--space-12); }
 .cl-board, .cl-lines { display: grid; gap: var(--space-12); }
 .cl-clash { display: flex; gap: var(--space-8); max-width: 84ch; font-size: var(--type-13); color: var(--ink-2); }
 .cl-clash::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: var(--corner-pill); background: var(--warn); }
@@ -5515,8 +5426,6 @@ body.phone #clNeeds { max-height: none; }
 .cl-foot { position: sticky; bottom: 0; z-index: 3; justify-items: stretch; margin-inline: calc(-1 * var(--space-12)); padding: var(--space-12) var(--space-16); background: #fff; box-shadow: 0 -1px 0 var(--line), 0 -12px 24px -8px rgb(var(--ink-a) / 0.16); }
 .cl-foot:not(.on) { display: none; }
 .cl-foot .cl-set-go { justify-content: flex-end; }
-.cl-tabs { margin-left: auto; }
-.cl-tabs button { padding-inline: var(--space-16); }
 
 /* the hour the page stands at, and the hours ahead */
 .cl-time { width: calc(100% - 2 * var(--gap-plate)); margin: 0 auto var(--gap-plate); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-16); padding: var(--space-8) var(--space-12); }
@@ -5586,12 +5495,7 @@ body.phone #clNeeds { max-height: none; }
 @container clhouse (max-width: 680px) {
   .cl-blk { grid-column: 1 / -1; grid-row: auto; }
 }
-@container clhouse (max-width: 600px) {
-  .cl-dials { order: -1; flex: 1 1 100%; flex-wrap: nowrap; }
-  .cl-dial { width: auto; flex: 1 1 0; min-width: 0; }
-  .cl-dial .cl-ring { width: 100%; height: auto; }
-  .cl-say { font-size: var(--type-18); }
-}
+
 @media (max-width: 1180px) {
   .cl-autopilot .cl-steer { grid-template-columns: minmax(0, 1fr) auto; }
   .cl-autopilot .cl-steer > .cl-stops { grid-column: 1 / -1; }
@@ -5605,9 +5509,7 @@ body.phone #clNeeds { max-height: none; }
   .cl-aside { display: contents; }
   .cl-night, #clNeed[hidden] + .cl-night { order: 9; grid-row: auto; }
   .cl-lows { grid-template-rows: 140px auto; }
-  .cl-house { grid-template-columns: minmax(0, 1fr); }
-  .cl-house > :not(.cl-side) { grid-column: 1; }
-  .cl-side, .cl .scene.open { display: none; }
+  .cl .scene.open { display: none; }
   .cl-when { display: none; }
   .cl-title .seg { order: 9; flex: 1 0 100%; overflow-x: auto; }
   .cl-title .seg button { flex: 1 0 auto; justify-content: center; }
@@ -5620,9 +5522,6 @@ body.phone .cl :is(.btn, .icon-btn, .seg button) { min-height: var(--control-pho
 body.phone .cl-stepper .cl-set-v { min-width: 64px; }
 body.phone .cl .icon-btn { min-width: var(--control-phone); }
 body.phone .cl-slot { min-height: 188px; }
-body.phone .cl-house-h { flex-wrap: wrap; }
-body.phone .cl-house-h p > span + span { display: none; }
-body.phone .cl-tabs { order: 3; flex: 1 0 100%; margin: 0; }
 body.phone .cl-autopilot-w { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
 body.phone .cl-ask { max-height: 60vh; overflow: auto; }
 body.phone .cl .cl-ask .cl-set-go { flex: 1 0 100%; }
@@ -5668,8 +5567,8 @@ body.phone .cl-unit.wide:not(.vent) > .cl-unit-r { grid-area: 1 / 2; }
 body.phone .cl-unit.wide:not(.vent) > :not(header, .cl-unit-r) { grid-column: 1 / -1; }
 body.phone :is(.cl-rock, .cl-lever) { height: 52px; }
 /* small things to press, with a finger's room round them */
-body.phone :is(.cl-need .tick, .cl-hoursb, .cl-link) { position: relative; }
-body.phone :is(.cl-need .tick, .cl-hoursb, .cl-link)::before { content: ""; position: absolute; inset: -13px -10px; }
+body.phone :is(.cl-need .tick, .cl-link) { position: relative; }
+body.phone :is(.cl-need .tick, .cl-link)::before { content: ""; position: absolute; inset: -13px -10px; }
 body.phone .cl-pick button { flex: 1 0 auto; padding-inline: var(--space-16); }
 body.phone .cl-rung .cl-stepper .icon-btn { min-width: 44px; }
 body.phone .cl-remind .seg { flex-wrap: wrap; }
@@ -5708,16 +5607,11 @@ body.phone .cl-fig b { font-size: var(--type-18); }
 body.phone .cl-fig b small { font-size: var(--type-11); }
 body.phone .cl-panel, body.phone .cl-card { padding-inline: var(--space-16); }
 body.phone .cl-hr { flex: 0 0 60px; }
-body.phone .cl-house { top: 0; bottom: 0; left: 0; width: 100%; position: absolute; border-radius: 0; }
-body.phone .cl-house-h { padding-left: var(--space-16); }
 @media (prefers-reduced-motion: reduce) {
   .cl *, .cl *::before { transition: none !important; animation: none !important; }
 }
 
 /* Climate: a house's coming week (js/climateweek.js, #1125) */
-.cl-blk.cl-week { grid-column: 1 / -1; gap: var(--space-12); }
-.cl-week .cw-head { justify-content: flex-start; gap: var(--space-8); }
-.cl-week .cw-head small { margin-left: 0; font-size: var(--type-13); color: var(--muted); }
 .cw-say { font: 700 var(--type-24)/1.25 var(--body); letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
 .cw-act-row { display: flex; flex-wrap: wrap; align-items: center; }
 .cw-act { display: inline-block; padding: var(--space-8) var(--space-12); border-radius: var(--corner-12); background: #e3f1e7; color: #0f5f2c; font-size: var(--type-15); font-weight: 600; line-height: 1.25; }
