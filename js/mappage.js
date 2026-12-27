@@ -451,6 +451,7 @@
     frame();
     acts.turned();
     engine = standsOn = null;
+    reading++;   // a reading still under way was made for the other page
     page.removeAttribute('data-ready');
     plan();
   }
