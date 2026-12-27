@@ -92,10 +92,10 @@
     }
     // one light week of a crop cut once may be a late cut; a first light week may be a slow start
     if (once || !last || last !== latest || last.off > -OFF || !told.some(w => w.off > -OFF)) return null;
-    // what a finished planting fell short of is past: only what the ones still to be picked are short of a week has to be sown for
+    // what a finished planting fell short of is past, and one in its first week may be a slow start: only what the others are short of has to be sown for
     let due = 0, got = last.picked;
     for (const p of row.plantings) {
-      if (p.p1 >= today) due += F.share(p, last.i0, last.i1, true);
+      if (p.p0 < last.i0 && p.p1 >= today) due += F.share(p, last.i0, last.i1, true);
       else got -= last.of.get(p.p.id) || 0;
     }
     const missing = Math.min(due - got, last.forecast - last.picked);

@@ -47,8 +47,11 @@ check('what is picked so far this week is no longer left to pick: $50 less, with
 // two beds that overlap by a week: the first, picked July 12 to August 1, gave out a week early; the second, from July 26, is all there
 const lapped = farm([bean('a1', 'b1', '2027-05-18'), bean('a2', 'b2', '2027-06-01')]), done = [...weeksOf([12.6, 12.6], '2027-07-13', 'a1'), record('2027-07-27', 12.6, 'a2')];
 check('a bed that is all picked was short in its last week, the next one is on its forecast: nothing is failing', adviceOn(lapped, done, '2027-08-03') === null, adviceOn(lapped, done, '2027-08-03'));
-const weak = adviceOn(lapped, [...done.slice(0, 2), record('2027-07-27', 12.6, 'a1'), record('2027-07-27', 6.3, 'a2')], '2027-08-03');
-check('the next one gives half of its own: 6.3 lb a week to sow for', !!weak && weak.what === 'plan' && near(weak.missing, 6.3), weak);
+const full = [...weeksOf([12.6, 12.6, 12.6], '2027-07-13', 'a1'), record('2027-07-27', 12.6, 'a2')], weak = adviceOn(lapped, [...full, record('2027-08-03', 6.3, 'a2')], '2027-08-10');
+check('the next one gives half of its own in its second week: 6.3 lb a week to sow for', !!weak && weak.what === 'plan' && near(weak.missing, 6.3), weak);
+// the next bed is due from Friday July 30 and first picked on Monday: 12.6 lb of 18 that week
+const lateBy = adviceOn(farm([bean('a1', 'b1', '2027-05-18'), bean('a2', 'b2', '2027-06-05')]), full.slice(0, 3), '2027-08-03');
+check('a bed that starts three days late is a slow start, not failing', lateBy === null, lateBy);
 const toMonday = farm(both('a', '2027-05-18', { hw: 22 })), short = weeksOf([25.2, 25.2, 12.6].map(n => n * 21 / 22), '2027-07-13');
 check('picked until Monday August 2: on Friday it is over, and nothing is failing', adviceOn(toMonday, short, '2027-08-06') === null, adviceOn(toMonday, short, '2027-08-06'));
 const early = adviceOn(eng, [record('2027-07-08', 25), ...weeksOf([20, 20, 20], '2027-07-13')], '2027-08-03'), ahead = adviceOn(longer, [record('2027-07-08', 10), ...weeksOf([13.6, 13.6, 13.6], '2027-07-13')], '2027-08-03');
