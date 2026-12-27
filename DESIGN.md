@@ -129,11 +129,14 @@ on white, with little ink.
 
 **A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
-says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand, lines show what it stands level with, and it is set down clear of the others.
+says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
+It falls in line with a neighbor's edge, touches it, or stops at the gap chosen for the whole farm: a line or a filled gap shows which, and Ctrl leaves it free. All the page shows is ground, and past its edge the ground moves on.
 
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
 The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
-dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot, a garden) is white and does not change with the ground.
+dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot) is white and does not change with the ground.
+**A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
+little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
 
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 

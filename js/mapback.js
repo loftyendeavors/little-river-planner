@@ -3,9 +3,10 @@
  *
  * It is a backdrop and never a measure: it stays where it is while the Map moves, and the gardens are neither at its scale nor in their true
  * places on it. js/mapland.js and js/mapterrace.js paint it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
- * names change. The choice is this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
+ * names change. What the gardens lie on is chosen here too (js/mapdraw.js draws it). The choices are this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
  *
  *   const back = LRFMapBack.create({ page, view, studio });
+ *   back.dress()     what the gardens lie on is chosen for the land under them, before they are painted
  *   back.farm()      the gardens stand, or the page has another size: what lies behind is brought up to them
  *   back.open()      the choices, over the foot of the Map; back.close()
  *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
@@ -13,8 +14,9 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, { h } = UI;
-  const KEY = 'lrf-next:behind-map', FIRST = { look: '', lines: true, water: true, wide: false, strength: 0.6 };
+  const KEY = 'lrf-next:behind-map', FIRST = { look: '', lines: true, water: true, wide: false, strength: 0.6, gardens: 'glass' };
   const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['terraces', 'Terraced fields'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
+  const GARDENS = [['glass', 'Green glass'], ['soil', 'Soil brown']];
   const LARGEST = 2400, MOST = 6.6e6, MOST_FIELDS = 4e6;                      // a photo's longest side; the most points a picture of the land has, and of the terraces, which take twice as long a point
   const green = look => look === 'rich' || look === 'deep', onLand = look => green(look) || look === 'terraces';
 
@@ -24,7 +26,7 @@
       return Object.fromEntries(Object.entries(FIRST).map(([k, v]) => [k, typeof kept[k] === typeof v ? kept[k] : v]));
     } catch (_) { return { ...FIRST }; }
   }
-  let want = read(), grid = null, asked = null, reading = null, photo = null;   // the heights and the photo as they are known now; asked: the place the heights are for
+  let want = read(), grid = null, asked = null, reading = null, without = '', photo = null;   // the heights and the photo as they are known now; asked: the place the heights are for; without: a place that has none, or can't be asked about now
   function set(change) {
     want = { ...want, ...change };
     try {
@@ -35,6 +37,13 @@
   function shown() {
     const look = LOOKS.some(([key]) => key === want.look) ? want.look : 'rich';
     return (onLand(look) && !grid) || (look === 'photo' && !photo) ? 'fields' : look;
+  }
+  /** The ground the gardens get on a look: lighter or darker with the land under it. */
+  const ground = look => `${GARDENS.some(([key]) => key === want.gardens) ? want.gardens : 'glass'}-${look === 'deep' || look === 'terraces' ? 'dark' : look === 'rich' ? 'light' : 'plain'}`;
+  /** The look that is on its way: the gardens are painted for it before the land's heights are here, and not twice. */
+  function coming() {
+    const place = App.state.plan.settings?.place, look = want.look || (place ? 'rich' : 'fields');
+    return onLand(look) && !grid && (!place || without === JSON.stringify(place)) ? 'fields' : look;
   }
   const word = () => {
     const look = LOOKS.find(([key]) => key === want.look);
@@ -48,6 +57,7 @@
     reading = App.land().catch(() => undefined).then(got => {
       if (asked !== place) return heights();
       grid = got || null;
+      without = grid ? '' : place;
       if (got === undefined) asked = null;                                    // out of reach: asked again the next time the Map is drawn
     });
     return reading;
@@ -61,7 +71,7 @@
   function create({ page, view, studio, changed }) {
     const el = h('div.np-behind', { 'aria-hidden': 'true' });
     document.body.prepend(el);
-    let stands = '', turn = 0, box = null, own = null, step = 0;              // step: feet from one height line to the next
+    let stands = '', turn = 0, box = null, own = null, dressed = false, step = 0;              // step: feet from one height line to the next
 
     /** Where words stand on the land with the whole farm in sight: what is drawn on the land steps back there. */
     function calm() {
@@ -94,10 +104,24 @@
       if (root.LRFSpring.still()) gone();
       else next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' }).finished.then(gone, gone);
     }
+    /** True: the gardens have another ground, and are to be painted again. */
+    function dress() {
+      const now = ground(coming());
+      if (studio.ground === now && dressed) return false;
+      dressed = true;
+      studio.ground = now;
+      const css = root.LRFMapDraw.groundCss(now);
+      for (const [name, value] of Object.entries(css)) page.style.setProperty(`--np-ground-${name}`, value);
+      return true;
+    }
     async function farm() {
       const mine = ++turn;
       await (want.look === 'photo' ? kept() : want.look === '' || onLand(want.look) ? heights() : 0);
       if (mine !== turn || page.hidden || !view.w) return;
+      if (dress()) {
+        view.refresh();
+        changed();
+      }
       const look = shown(), W = root.innerWidth, H = root.innerHeight, dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H));
       if (box && box.open) draw();
       if (look === 'plain') {
@@ -187,6 +211,8 @@
         return [key, { button, picture }];
       }));
       parts.shows = h('div.np-behind-shows', h('h3', 'Show on your land'), h('div', row('lines', 'Height lines', ' '), row('water', 'Water', 'Ponds and shoreline')));
+      parts.grounds = new Map(GARDENS.map(([key, name]) => [key, h('button', { type: 'button', dataset: { ground: key }, onclick: () => choose({ gardens: key }) }, h('i', Array.from({ length: 5 }, () => h('u'))), name)]));
+      parts.gardens = h('div.np-behind-grounds', h('h3', { id: 'behindGardens' }, 'Gardens'), h('div', { role: 'group', 'aria-labelledby': 'behindGardens' }, [...parts.grounds.values()]));
       parts.scale = h('div.np-behind-scale');
       parts.much = h('output');
       parts.slide = h('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Strength', dataset: { hook: 'behind-strength' }, oninput: () => {
@@ -206,7 +232,7 @@
         if (e.key !== 'Escape') return;
         close();
         e.stopPropagation();
-      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('Done', close, { look: 'go' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
+      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('Done', close, { look: 'go' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, parts.gardens, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
       page.append(box);
     }
     function strong() {
@@ -221,7 +247,13 @@
         button.hidden = onLand(key) && !grid;
         button.setAttribute('aria-pressed', String(key === look));
         button.toggleAttribute('data-none', key === 'photo' && !photo);
+        button.style.setProperty('--np-ground-ground', root.LRFMapDraw.groundCss(ground(key)).ground);
         if (!button.hidden) thumb(key, picture);
+      }
+      for (const [key, button] of parts.grounds) {
+        const css = root.LRFMapDraw.groundCss(`${key}-plain`);
+        button.setAttribute('aria-pressed', String(ground(look).startsWith(key)));
+        Object.assign(button.firstChild.style, { background: css.ground, boxShadow: css.glow });
       }
       for (const key of ['lines', 'water']) parts[key].side.setAttribute('aria-checked', String(want[key]));
       parts.where.hidden = !!grid || !!App.state.plan.settings?.place;
@@ -244,7 +276,7 @@
     function close() {
       if (box) box.close();
     }
-    return { farm, open, close };
+    return { dress, farm, open, close };
   }
   root.LRFMapBack = { create, word };
 })(window);

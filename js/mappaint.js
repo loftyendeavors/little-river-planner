@@ -17,7 +17,7 @@
   'use strict';
   function make(draw, open) {
     'use strict';
-    const MARGIN = 30, LARGEST = 4096;
+    const MARGIN = 34, LARGEST = 4096;
     // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
     const pen = c => c.getContext('2d', { willReadFrequently: true });
     function canvas(w, h) {
@@ -28,10 +28,10 @@
       c.height = H;
       return c;
     }
-    /** A garden and the shadow round it. job: { spec, S, dpr, run: { was: the spec before, ids } }. */
-    function garden({ spec, S, dpr, run }) {
+    /** A garden and the light round it. job: { spec, S, dpr, near: the sheets it may shine on, run: { was: the spec before, ids } }. */
+    function garden({ spec, S, dpr, run, near }) {
       const q = spec.sheet, K = S * dpr, pad = Math.ceil(MARGIN * dpr), L = Math.floor(q[0] * K) - pad, T = Math.floor(q[1] * K) - pad;
-      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad - T, f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K };
+      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad - T, f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K, near };
       const c = canvas(W * f, H * f), g = pen(c), box = [L / K, T / K, W / K, H / K];
       g.scale(f * dpr, f * dpr);
       draw.garden(g, spec, o);
@@ -72,6 +72,7 @@
         postMessage({ said: 'photos', n });
       },
       paint({ job }) {
+        draw.dress(job.ground);
         const { c, box, pieces } = paint[job.what || 'garden'](job), picture = c && c.transferToImageBitmap(), small = pieces && pieces.map(p => ({ ...p, c: p.c.transferToImageBitmap() }));
         postMessage({ said: 'picture', picture, box, pieces: small }, [...(picture ? [picture] : []), ...(small || []).map(p => p.c)]);
       }
@@ -110,6 +111,7 @@
       this.sent = new Map();
       this.sends = 0;
       this.apart = false;
+      this.ground = 'glass-plain';   // what the gardens lie on (js/mapdraw.js, dress): set by js/mapback.js
     }
     async open(colors) {
       const Draw = root.LRFMapDraw;
@@ -168,6 +170,7 @@
     }
     /** urgency: the lowest goes first; among equals the one asked first. */
     ask(place, job, urgency, done) {
+      job.ground = this.ground;
       this.jobs.set(place, { job, urgency, done, n: this.count++ });
       this.next();
     }
@@ -197,6 +200,7 @@
       }
       const rest = root.requestIdleCallback || (act => root.setTimeout(act, 8));
       rest(() => {
+        root.LRFMapDraw.dress(first.job.ground);
         const { c, box, pieces } = this.paint[first.job.what || 'garden'](first.job), flat = p => (p.transferToImageBitmap ? p.transferToImageBitmap() : p);
         this.hears({ said: 'picture', picture: c && flat(c), box, pieces: pieces && pieces.map(p => ({ ...p, c: flat(p.c) })) });
       }, { timeout: 200 });

@@ -200,6 +200,12 @@ def rest(page):
       return [...document.querySelectorAll('[data-hook="farm-seed"]')].map(b => { const r = by.get(b.dataset.variety), has = stock[r.key] || {}; return r.toSow > (has.onHand || 0) + (has.onOrder || 0); });""")
     check("every variety on the seed card is one the order sheet is short of", all(short) and (PHONE or len(short) > 0), short)
     if not PHONE:
+        said = page.locator('[data-hook="farm-page"] .np-rest-beds h3').inner_text()
+        js("A.setView('map');")
+        page.wait_for_function("LRFMapPage.say() && LRFMapPage.view() && LRFEngine.d2s(LRFMapPage.day()) === LRFApp.today()")
+        there = js("return LRFMapPage.say().open(LRFMapPage.view().day);")
+        check("as many beds are open here as on the Map that day", there > 0 and said == f"{there} beds are open", [said, there])
+        js("A.setView('sow');")
         page.locator('.np-today nav button', has_text="Whole week").click()
         page.wait_for_timeout(300)
         check("and the whole week is one press from there", js("return V.where().day;") is None and page.locator('[data-hook="farm-page"]').count() == 0)

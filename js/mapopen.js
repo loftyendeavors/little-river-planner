@@ -18,8 +18,8 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateEnds, CORNER } = draw.kit;
-    let on = C;   // the colors of the words beside the card
+    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateEnds, CORNER } = draw.kit;
+    let on = C;   // the colors of the words beside the garden's ground; draw.kit.on() are those of the words on it
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
     /** A name on as few lines as it needs. */
@@ -126,15 +126,15 @@
     /** Beds with several varieties, one after the other: each says its name and its day beside its own photo. */
     function partWords(g, list, L, foot) {
       for (const b of list) pale(g, b, () => {
-        if (b.number) say(g, b.number, mid(b), b.q[1] - 9, 16, 600, C.mut);
+        if (b.number) say(g, b.number, mid(b), b.q[1] - 9, 16, 600, K().mut);
         if (b.state === 'crop') {
           const h = b.q[3], w = b.q[2], x = b.q[0] + w + 14, side = b.parts.length > 1 && !b.parts.some(p => p.f0 > 0);
           b.parts.forEach((part, n) => {
             const said = lines(part.full || part.crop, 16, 600, L.p - w - 22).slice(0, 2), last = b.q[1] + h * (1 - part.f0) - w / 2 - (side ? (b.parts.length - 1 - n) * 46 : 0) + (said.length * 18 - 10) / 2, y = last - (said.length - 1) * 18;
-            said.forEach((t, m) => say(g, t, x, y + m * 18, 16, 600, C.ink, 'left'));
+            said.forEach((t, m) => say(g, t, x, y + m * 18, 16, 600, K().ink, 'left'));
             // on a short screen a part of a bed has room for its name and not for its day too: the bed's card says the day
             const room = side ? 46 : h * (part.f1 - part.f0);
-            if (b.parts.length === 1 || said.length * 18 + 18 <= room + 10) say(g, part.when, x, y + said.length * 18 + 1, 15, 400, C.mut, 'left');
+            if (b.parts.length === 1 || said.length * 18 + 18 <= room + 10) say(g, part.when, x, y + said.length * 18 + 1, 15, 400, K().mut, 'left');
           });
         } else if (b.when) say(g, b.when, mid(b), foot + 30, 16, 600, on.ink);
         if (b.then) say(g, b.then.join(', '), mid(b), foot + 30, 15, 400, on.mut);
@@ -160,9 +160,9 @@
         const q = b.q, y = q[1] + q[3] / 2, [first, second] = name(b);
         if (L.columns > 1) {
           const x = q[0] - 190;
-          if (b.number) say(g, b.number, x + 18, y + 5.5, 16, 600, C.mut, 'right');
-          pair(g, L, [first, second], x + 32, y, 150, 16, 600, b.crop === 'Open' ? C.go : C.ink, C.mut);
-          say(g, b.when, q[0] + q[2] + 14, y + 5.5, 15, b.hot ? 600 : 400, b.hot ? C.go : C.ink, 'left');
+          if (b.number) say(g, b.number, x + 18, y + 5.5, 16, 600, K().mut, 'right');
+          pair(g, L, [first, second], x + 32, y, 150, 16, 600, b.crop === 'Open' ? K().go : K().ink, K().mut);
+          say(g, b.when, q[0] + q[2] + 14, y + 5.5, 15, b.hot ? 600 : 400, b.hot ? K().go : K().ink, 'left');
           return;
         }
         const left = x0 - 22 - wide, right = x0 + L.w + 20;
@@ -179,7 +179,7 @@
         const q = at.get(t.id), D = draw.kit.pixels(g), d = Math.round((L.c - 8) * D) / D, x = Math.round((o.x + q[0] + (q[2] - d) / 2) * D) / D, y = Math.round((o.y + q[1] + (q[3] - d) / 2) * D) / D;
         const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [], inside = d - 2 * margin(g, d);
         if (spec.front && !t.show && !t.lit) {
-          g.fillStyle = mix(tone.a, C.card, 0.74);
+          g.fillStyle = mix(tone.a, K().card, 0.74);
           box(g, [x, y, d, d], d / 2);
           g.fill();
           continue;
@@ -192,12 +192,12 @@
       if (o.noWords) return;
       for (let line = 0; line < L.lines; line++) {
         const list = spec.beds.filter(t => t.line === line), y = o.y + 26 + line * (L.c + 44);
-        say(g, `Row ${line + 1}`, o.x + 24, y + L.c / 2 + 5, 16, 600, C.ink, 'left');
+        say(g, `Row ${line + 1}`, o.x + 24, y + L.c / 2 + 5, 16, 600, K().ink, 'left');
         for (let i = 0, j; i < list.length; i = j + 1) {
           j = i;
           while (j + 1 < list.length && list[j + 1].said[0] === list[i].said[0]) j++;
           const a = at.get(list[i].id), z = at.get(list[j].id), room = z[0] + z[2] - a[0] + 20, said = list[i].said, t = said.find(s => width(s, 15) < room) || said[said.length - 1];
-          say(g, t, o.x + (a[0] + z[0] + z[2]) / 2, y + L.c + 21, 15, 600, list[i].hot ? C.go : C.mut);
+          say(g, t, o.x + (a[0] + z[0] + z[2]) / 2, y + L.c + 21, 15, 600, list[i].hot ? K().go : K().mut);
         }
       }
     }
@@ -224,7 +224,7 @@
     const KINDS = { beds, towers, crates };
     /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
     function opened(g, spec, L, o) {
-      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, rib: 15, lift: true });
+      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
       KINDS[spec.kind](g, spec, L, o);
     }
 
@@ -273,12 +273,12 @@
     /** day: drawn as a line through all rows, on paper; on the page the line is the page's own, so that it moves without a new picture. */
     function rowsOf(g, spec, L, o, day) {
       const size = Math.max(13, Math.min(17, L.thick * 0.54));
-      sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, rib: 15, lift: true });
+      sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
       L.months.forEach(([d, m], i) => {
         const x = o.x + across(L, d);
         say(g, MONTHS[m], x + 2, o.y - 16, 15, 600, on.ink, 'left');
         if (!i) return;
-        g.fillStyle = clear(C.ink, 0.18);
+        g.fillStyle = clear(K().ink, K() === C ? 0.18 : 0.34);
         g.fillRect(x - 0.5, o.y + 6, 1, L.h - 12);
       });
       spec.rows.forEach((row, i) => {
