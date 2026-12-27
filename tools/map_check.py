@@ -110,11 +110,16 @@ def run(page, width):
     group = js("""(() => { const e = LRFApp.state.engine; let best = null; for (const id of LRFMap.spaces()) { const b = e.bedOf(id); if (!e.isCt(b)) continue; const n = e.plantingsIn(id).length; if (!best || n > best.n) best = { id, n, count: +b.count }; } return best; })()""")
 
     # ───────────── the view ─────────────
+    # A glide counts at most 50 ms of each frame, so on a busy machine it takes as long as its frames do: what is waited for is the zoom at rest.
+    def rested():
+        js('window.__rest = { z: 0, n: 0 }')
+        page.wait_for_function('() => { const r = window.__rest, z = LRFMap.zoom(); r.n = z === r.z ? r.n + 1 : 0; r.z = z; return r.n > 4; }')
+
     # asked for by hand it is eased, asked for by the planner it lands at once
     home = js('LRFMap.zoom()')
-    page.click('#mapZoomIn'); mid = js('LRFMap.zoom()'); page.wait_for_timeout(450); zoomed = js('LRFMap.zoom()')
+    page.click('#mapZoomIn'); mid = js('LRFMap.zoom()'); rested(); zoomed = js('LRFMap.zoom()')
     check(tag + 'the zoom button is eased: the map is on its way a moment after the click and there after it', home <= mid < zoomed and abs(zoomed / home - 1.5) < 0.01, [home, mid, zoomed])
-    page.click('#mapFit'); part = js('LRFMap.zoom()'); page.wait_for_timeout(500); back = js('LRFMap.zoom()')
+    page.click('#mapFit'); part = js('LRFMap.zoom()'); rested(); back = js('LRFMap.zoom()')
     check(tag + 'Fit farm glides back to the whole farm', part > back and abs(back - home) < 1e-6, [part, back, home])
     js('document.getElementById("mapZoomIn").click()'); js('LRFMap.fit()'); now = js('LRFMap.zoom()'); page.wait_for_timeout(350)
     check(tag + 'a fit asked for by the planner lands at once, and a glide in progress gives way to it', abs(now - home) < 1e-6 and abs(js('LRFMap.zoom()') - home) < 1e-6, [now, home])
@@ -125,7 +130,7 @@ def run(page, width):
     wx, wy = round(box['x'] + box['width'] * 0.3), round(box['y'] + box['height'] * 0.38)   # whole pixels: the event carries no fractions
     js("""(() => { window.__wheelSeen = []; window.__wheelSpy = e => window.__wheelSeen.push({ z: LRFMap.zoom(), at: LRFMap.toWorld(e.clientX, e.clientY) }); window.addEventListener('wheel', window.__wheelSpy, { passive: true }); })()""")
     page.mouse.move(wx, wy); under = js('LRFMap.toWorld(%d, %d)' % (wx, wy))
-    page.mouse.wheel(0, -100); page.wait_for_timeout(600)
+    page.mouse.wheel(0, -100); page.wait_for_function('() => window.__wheelSeen.length'); rested()
     seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); at2 = js('LRFMap.toWorld(%d, %d)' % (wx, wy)); js("window.removeEventListener('wheel', window.__wheelSpy)")
     page.wait_for_timeout(200); w3 = js('LRFMap.zoom()')
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
