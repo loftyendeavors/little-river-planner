@@ -316,7 +316,7 @@
       return h('section.dv-part', h('div.dv-part-head', h('strong', !pair ? 'Tank' : slot === 'a' ? 'Calcium nitrate' : 'The rest'), sizes(d.tanks[slot].gallons, g => put({ tanks: { ...d.tanks, [slot]: { gallons: g } } }))),
         pair && slot === 'b' ? pick('What goes in the second tank', d.formula, [['', 'Choose a formula'], ...Object.entries(D.FORMULAS).map(([key, f]) => [key, f.says])], v => put({ formula: v }), { hook: 'dv-formula' }) : null,
         !pair ? [pick('What goes in the tank', d.productId, [['', products.length ? 'Choose a fertilizer' : 'No fertilizer saved yet'], ...products.map(p => [p.id, p.name])], v => put({ productId: v }), { hook: 'dv-product' }),
-          products.length ? null : h('button.btn', { type: 'button', onclick: () => root.LRFWaterView.library() }, 'Add a fertilizer…'),
+          products.length ? null : h('button.btn', { type: 'button', onclick: () => root.LRFWaterView.openShelf({ face: 'product' }) }, 'Add a fertilizer…'),
           box('Nitrogen, ppm', d.ppm, 'number', v => put({ ppm: v }), { hook: 'dv-ppm' })] : null,
         items ? Object.values(items).map(x => h('p.dv-dose.small', h('span', pair && slot === 'a' ? 'Full tank' : x.name), h('strong', weight(x.lb)))) : null,
         slot === 'b' && D.tooThick(b, d) ? h('p.dv-warn', 'More than will dissolve. Use a stronger setting, like 1:200.') : null);

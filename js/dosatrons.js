@@ -612,7 +612,7 @@
   /** How many days a fill usually lasts, from the last three that ran out; null where none has. */
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
-  const api = { USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
+  const api = { ACID, USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
     weigh, batches, feedOf, tooThick, strength, elements, baseRecipe, ppmFor, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

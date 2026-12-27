@@ -42,6 +42,7 @@ for n in "$@"; do
     gardenmaker) python3 -I $T/gardenmaker_check.py $APP $PLAN $REPO 2>&1 | tally gardenmaker ;;   # #1413: a garden made by words and by numbers on a phone, changes that wait for one Save, beds taken out, leaving, two devices
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;   # the soil meters of a garden at 1707 and 390, a file of readings, and a run's metered gallons
+    fertshelf) python3 -I $T/fertshelf_check.py $APP 2>&1 | tally fertshelf ;;   # the fertilizer shelf at 1707 and 390: bought, counted, spread, taken back
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390

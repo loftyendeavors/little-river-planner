@@ -167,7 +167,8 @@
 .np-hs-go { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-hs-go > span { flex: 1; min-width: 0; }
 .np-hs-go :is(b, small) { display: block; }
-.np-hs-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-hs-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); padding: var(--np-space-8) 0; background: linear-gradient(transparent, var(--np-sage) 12px); }
+.np-hs[data-phone]:has(> .np-hs-thumb) { padding-bottom: 0; }
 .np-hs-thumb .np-key { box-shadow: 0 2px 8px rgb(19 36 28 / 0.12); }
 .np-hs-thumb .np-key[aria-current] { background: var(--np-g4); color: #fff; }
 .np-hs[data-phone] .np-hs-move .np-key[data-look="go"] { flex: 1; height: var(--np-key-big); }

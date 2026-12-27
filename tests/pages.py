@@ -326,3 +326,54 @@ class MeterPage:
             self.tap('sm-load')
         self.hook('sm-file').set_input_files({'name': name, 'mimeType': 'application/json', 'buffer': json.dumps(payload).encode()})
         self.hook('sm-file-meter').select_option(meter)
+
+
+class ShelfPage:
+    """The fertilizer shelf, once it is open: a kind pressed, and beside it what was bought, counted or spread."""
+
+    def __init__(self, page):
+        self.page = page
+        self.page.locator('#waterWeek .np-w-beside').wait_for()
+
+    def hook(self, name):
+        return self.page.locator(f'#waterWeek [data-hook={name}]')
+
+    def tap(self, name):
+        self.hook(name).first.click(timeout=5000)
+
+    def fill(self, name, value):
+        self.hook(name).first.fill(str(value))
+
+    def kind(self, id):
+        """The card of one kind."""
+        return self.page.locator(f'#waterWeek [data-hook=fs-kind][data-kind="{id}"]')
+
+    def pick(self, name, words):
+        """One of a row of choices."""
+        self.hook(name).get_by_role('button', name=words, exact=True).click()
+
+    def mode(self, words):
+        self.pick('fs-mode', words)
+
+    def about(self, **fields):
+        """A fertilizer's own figures as its label says them: name, bag, n, p, k."""
+        for key, value in fields.items():
+            self.fill(f'fs-{key}', value)
+        self.tap('fs-product-save')
+
+    def more(self, by=1):
+        """Presses + of the big number."""
+        for _ in range(by):
+            self.page.locator('#waterWeek .np-w-dial[data-size=big] button').last.click()
+
+    def panel(self):
+        return self.page.locator('#waterWeek .np-w-beside').inner_text()
+
+    def text(self):
+        return self.page.locator('#waterWeek').inner_text()
+
+    def save(self):
+        self.tap('fs-save')
+
+    def close(self):
+        self.tap('gw-close')

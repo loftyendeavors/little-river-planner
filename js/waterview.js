@@ -5,7 +5,7 @@
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView, LT = root.LRFLabTests;
   const G = root.LRFGardenWater, GV = root.LRFGardenWaterView, A = root.LRFAdviceLog;
   const { h, s, num } = UI, Parts = root.LRFParts;
-  let lens = 'This week', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
+  let lens = 'This week', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
   // drawn, and nothing recorded is touched: the records stay in the plan and its backups, and come back when it is on again.
@@ -93,11 +93,6 @@
       return when(stamp);
     }
   };
-  const whenRecorded = raw => {
-    const date = new Date(raw);
-    if (!Number.isFinite(+date) || +date > Date.now() + 60000) throw Error('Enter the time the work actually happened, up to now.');
-    return date.toISOString();
-  };
   function save(next, label, undoBook) {
     const ok = App.saveWaterFeed(next, label, undoBook);
     if (ok) UI.toast(label, { label: 'Undo', run: App.undo });
@@ -110,7 +105,7 @@
     if (!W.groups(book(),row.kind).some(g=>g.id===row.job)) undo.cancelled={...next.cancelled,[row.job]:true};
     return save(next, label, undo);
   }
-  function close() { refreshSheet=null; root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
+  function close() { root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
   function sheet(title, fields, action, submit, layout = '', dismiss=close, back=null) {
     close();
     const error = h('p.wf-error', { role: 'alert', hidden: true });
@@ -130,151 +125,16 @@
     control.value = value ?? '';
     return { control, el: h('label.wf-field', h('span', label), control), get: () => control.value };
   }
-  function productForm(old = {}, afterSave) {
-    const title = field('Product name', old.name), bag = field('Bag weight (lb)', old.bag, 'number');
-    const analysis = ['N','P₂O₅','K₂O'].map((n,i) => field(n + ' on label (%)', old[['n','p','k'][i]], 'number'));
-    sheet('Fertilizer product', [title.el, bag.el, line(analysis.map(f => f.el))], 'Save product', () => {
-      const ok=storeRow('products', W.product(old.id || App.uid(), { name: title.get(), bag: bag.get(), n: analysis[0].get(), p: analysis[1].get(), k: analysis[2].get() }), 'Product saved'); if(ok && afterSave) afterSave(); return ok; });
+  /** The fertilizer shelf, from wherever it is asked for; Close leads back there. opts: js/fertshelfview.js's (fresh). */
+  function openShelf(opts={}) {
+    const from=App.state.view;
+    close();
+    if(from!=='water') {if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');}
+    GV.open('',{show:'shelf',shelf:opts,leave:()=>(from==='water'?render():App.setView(from))});
+    render();
+    document.getElementById('waterView').scrollTop=0;
   }
-  function library() {
-    const products = rows('products');
-    sheet('Fertilizers', [products.length ? h('div.wf-table-scroll',h('table.wf-grid-table',
-        h('thead',h('tr',['Product','Bag',...nutrients.map(([,name])=>name),''].map(label=>h('th',{scope:'col'},label)))),
-        h('tbody',products.map(p=>h('tr',h('th',{scope:'row'},p.name),h('td',p.bag?num(p.bag,2)+' lb':'—'),
-          nutrients.map(([k])=>h('td',p[k]==null?'—':num(p[k],2)+'%')),h('td',button('Edit product',()=>productForm(p),'wf-edit-product'))))))):note('No fertilizers recorded.'),
-      button('Add product',()=>productForm(),'wf-add-product')], 'Done', null, 'wf-wide');
-  }
-  function stockForm(p,kind) {
-    const delivery=kind==='delivery', bags=field('Full bags','','number'), loose=field(p.bag?'Loose pounds':'Total pounds','','number');
-    const opened=new Date(), shownTime=local(opened);
-    const time=field('Received at',shownTime,'datetime-local'), ref=field('Delivery or invoice line reference (optional)','');
-    const result=note('');
-    function input() {
-      return {bags:bags.get(),loose:loose.get(),at:delivery?(time.get()===shownTime?opened.toISOString():whenRecorded(time.get())):now(),entered:now(),reference:delivery?ref.get():''};
-    }
-    function refresh() {
-      try {const row=W.stockEntry(p,kind,input());result.textContent=(delivery?'Receiving ':'Shelf count ')+num(row.items[p.id].lb,3)+' lb';}
-      catch {result.textContent='';}
-    }
-    for(const f of [bags,loose,time]) f.control.addEventListener('input',refresh);
-    sheet((delivery?'Receive delivery':'Count shelf')+' · '+p.name,[
-      note(p.bag?'Full bags weigh '+num(p.bag,3)+' lb each.':'Enter total pounds, or add a bag weight in Fertilizers.'),line(p.bag?bags.el:null,loose.el),result,
-      delivery?[time.el,ref.el,note('Use a unique invoice and line reference. Two reports with the same reference can be reviewed together.')]:
-        note('Count what is on the shelf now. This becomes the starting balance for later work.')],delivery?'Record delivery':'Save shelf count',()=>{
-      const current=book();
-      if(current.products?.[p.id]?.bag!==p.bag) throw Error('The bag weight changed. Reopen this form for the current weight.');
-      const row=W.stockEntry(p,kind,{...input(),id:App.uid()});
-      row.job=W.nextJob(current,row.job);
-      const existing=W.groups(current,kind).find(g=>g.id===row.job);
-      if(existing?.reports.some(r=>r.items[p.id].lb===row.items[p.id].lb && (!delivery || r.at.slice(0,16)===row.at.slice(0,16)))) throw Error('This entry is already in stock history.');
-      if (!report(row,delivery?'Delivery recorded':'Shelf count saved')) return false;
-      stockHistory(p);
-    });
-  }
-  function balanceText(s) {
-    if (s.balance==null) return 'Shelf count needed';
-    if (s.balance<0) return num(s.balance,2)+' lb calculated · recount needed';
-    return num(s.balance,2)+' lb '+(s.uncertain||s.review?'provisional':'on hand');
-  }
-  const movementName={count:'Shelf count',delivery:'Delivery',legacy:'Stock added',refill:'Tank refill',spread:'Field application'};
-  function stockHistory(p) {
-    const inventory=W.stock(book(),p.id);
-    sheet('Stock history · '+p.name,[h('strong',balanceText(inventory)),
-      inventory.timing?note('A movement overlaps the shelf count. Review its recorded time or count the shelf again.'):
-        inventory.review?note('Reports disagree. Open the movement to review the figures.'):null,
-      inventory.uncertain?note('A fresh quantity is unknown. A new shelf count can establish the current balance.'):null,
-      line(button('Receive delivery',()=>stockForm(p,'delivery'),'wf-delivery'),button('Count shelf',()=>stockForm(p,'count'),'wf-count')),
-      inventory.rows.length ? inventory.rows.slice().reverse().map(r=>{
-        const debit=r.kind==='spread'||r.kind==='refill', chosen=r.group?.chosen;
-        const change=r.lb==null?'Fresh weight unknown':(r.kind==='count'?'Counted ':debit?'−':'+')+num(r.lb,3)+' lb';
-        return h('details.wf-history',h('summary',h('b',movementName[r.kind]),' · '+when(r.at)+' · '+change),
-          chosen?.gardenId?note(gardenName(chosen.gardenId)+' · '+chosen.label):null,
-          chosen?.bagLb!=null?note(num(chosen.bags)+' × '+num(chosen.bagLb,3)+' lb bags + '+num(chosen.loose,3)+' lb loose'):null,
-          chosen?.reference?note(chosen.reference):null,
-          note('Balance after entry · '+balanceText({balance:r.balance,review:r.provisional})),
-          r.group?line(r.group.reports.length>1?button('Review reports',()=>reconcile(r.group,r.kind),'wf-review'):null,
-            button('Take back entry',()=>sheet('Take back '+movementName[r.kind].toLowerCase()+'?',[note('Its effect on stock will be reversed.')],'Take back',()=>takeBack(r.group)),'wf-take-back')):null);
-      }) : note('No stock movements yet.')], 'Done');
-  }
-  function orderSheet() {
-    const products=rows('products'), b=book();
-    const batches=D.batches(b).map(x=>({...x, count:field(x.tank.name+' (fills to come)',x.empty?1:0,'number')}));
-    const fieldPounds=products.map(p=>field(p.name+' (field lb)',0,'number'));
-    const spare=field('Spare product (%)',10,'number'), output=h('div',{role:'status'});
-    const capturedInputs=()=>JSON.stringify([book().products,book().dosatrons,book().waters]);
-    const snapshot=capturedInputs();
-    function figures() {
-      if(snapshot!==capturedInputs()) throw Error('The Dosatrons or products changed. Reopen the worksheet.');
-      const need=Object.fromEntries(products.map((p,i)=>[p.id,W.number(fieldPounds[i].get()||0,'planned field pounds')]));
-      for(const {items,count} of batches) {
-        const n=W.number(count.get()||0,'fills to come');
-        if(!Number.isSafeInteger(n)) throw Error('Enter whole fills.');
-        if(!n) continue;
-        for(const [id,item] of Object.entries(items)) need[id]=(need[id]||0)+n*item.lb;
-      }
-      const accepted=W.stockGroups(book());
-      return products.map(p=>{
-        const shelf=W.stock(book(),p.id,accepted);
-        return {product:p,shelf,need:need[p.id],...W.purchase(p,shelf,need[p.id],spare.get())};
-      }).filter(row=>row.need>0);
-    }
-    function resultText(row) {
-      return row.bags==null?(row.short==null?'Check shelf balance':num(row.short,3)+' lb to buy · bag weight unknown'):row.bags===0?'Covered by stock':row.bags+(row.bags===1?' bag':' bags')+' × '+num(row.product.bag,3)+' lb';
-    }
-    function refresh() {
-      try {
-        const orders=figures();
-        output.replaceChildren(...(orders.length?orders.map(row=>h('section.wf-task',h('strong',row.product.name+' · '+resultText(row)),
-          note(num(row.need,3)+' lb planned · '+num(row.gross,3)+' lb including spare · '+balanceText(row.shelf)))):
-          [note('Enter fills to come or field pounds to calculate an order.')]));
-      } catch(ex){output.textContent=ex.message;}
-    }
-    function download() {
-      try {
-        const orders=figures();
-        if(!orders.length) throw Error('Enter remaining work before downloading.');
-        const title='Fertilizer order worksheet · '+App.planYear(), prepared=new Date().toLocaleDateString();
-        const batchesPlanned=batches.filter(row=>Number(row.count.get())>0).map(({tank,items,count})=>
-          tank.name+' · '+count.get()+' × '+num(tank.gallons,3)+' gal · '+amounts(items)+' each');
-        const fieldPlanned=products.flatMap((p,i)=>Number(fieldPounds[i].get())>0?[p.name+' · '+num(Number(fieldPounds[i].get()),3)+' lb']:[]);
-        const lines=[title,'Prepared '+prepared+' · '+spare.get()+'% spare','', 'Tank fills to come',...(batchesPlanned.length?batchesPlanned:['None']),
-          '', 'Remaining field applications',...(fieldPlanned.length?fieldPlanned:['None']),'','Shopping list',...orders.map(row=>row.product.name+' · '+resultText(row)+' · '+num(row.need,3)+' lb planned · '+num(row.gross,3)+' lb with spare · '+balanceText(row.shelf))];
-        const url=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}));
-        const link=h('a',{href:url,download:'fertilizer-order-'+App.planYear()+'.txt'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      } catch(ex){output.textContent=ex.message;}
-    }
-    for(const f of [spare,...fieldPounds,...batches.map(row=>row.count)]) f.control.addEventListener('input',refresh);
-    refresh();
-    sheet('Plan fertilizer order · '+App.planYear(),[note('Estimate the work still ahead. One fill is put in for each tank marked empty. Download the list to keep these figures.'),
-      batches.length?h('details',{open:true},h('summary','Tank fills to come'),batches.map(row=>row.count.el)):null,
-      h('details',{open:!batches.length},h('summary','Remaining field applications'),fieldPounds.map(f=>f.el)),spare.el,output,
-      button('Download order list',download,'wf-download-order')], 'Done');
-    refreshSheet=refresh;
-  }
-  function supplies() {
-    if (!on()) return null;
-    const products=rows('products'), b=book(), accepted=W.stockGroups(b);
-    const due={};
-    for(const x of D.batches(b)) {
-      if(!x.empty) continue;
-      for(const [id,item] of Object.entries(x.items)) due[id]=(due[id] || 0)+item.lb;
-    }
-    return h('section.wf-block',h('h3',{id:'wfSuppliesHeading',tabIndex:-1},'Fertilizer supplies'),products.map(p=>{
-      const s=W.stock(b,p.id,accepted), dueBags=due[p.id]?W.purchase(p,s,due[p.id],0).bags:null;
-      return line(h('strong',p.name),balanceText(s),num(s.used,2)+' lb recorded use',due[p.id]?num(due[p.id],3)+' lb for empty tanks'+(dueBags==null?'':dueBags?' · buy '+dueBags+(dueBags===1?' bag':' bags'):' · covered'):null,button('Stock history',()=>stockHistory(p),'wf-stock-history'));
-    }),line(products.length?button('Plan fertilizer order',orderSheet,'wf-order'):null,button('Fertilizers',library,'wf-products')));
-  }
-  function openSupplies() {
-    if (document.body.classList.contains('phone') && root.LRFSowView?.leavePhone) {
-      root.LRFSowView.leavePhone();
-    }
-    App.setView('trays');
-    root.LRFTraysView.setTab('supplies');
-    requestAnimationFrame(()=>{
-      const heading=document.getElementById('wfSuppliesHeading');
-      if (heading) {heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}
-    });
-  }
+  const shelfKey=()=>button('Fertilizer on the shelf',()=>openShelf(),'wf-shelf');
   const amounts = items => Object.values(items).map(p => (p.lb == null ? 'Unknown lb' : num(p.lb,3) + ' lb')+' '+p.name).join(' + ');
   /** On Tasks: the tanks to see to, and on a phone the ways to the rest of the farm's water. */
   function tasks() {
@@ -548,13 +408,12 @@
       return report(evidence,'Hunter reading attached');
     });
   }
-  /** Which of a refill's or a shelf's reports stands. A watering's are settled on its garden's own page, and here where that garden has none any more. */
+  /** Which of a refill's or a spreading's reports stands. A watering's are settled on its garden's own page, and here where that garden has none any more. */
   function reconcile(group, kind) {
     const run=kind==='run';
     if (run && gardens().some(g=>g.id===group.chosen.gardenId)) { openGarden(group.chosen.gardenId,{entry:group.id}); return; }
-    const supply=kind==='count'||kind==='delivery';
     const waterOf=r=>W.water({chosen:r,reports:[r]}).gallons;
-    const describe=r=>run ? r.status+' · '+duration(r.elapsed)+' · '+(waterOf(r)==null?'gallons unknown':num(waterOf(r),2)+' gal') : supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') :
+    const describe=r=>run ? r.status+' · '+duration(r.elapsed)+' · '+(waterOf(r)==null?'gallons unknown':num(waterOf(r),2)+' gal') :
       kind==='spread' ? amounts(r.items)+' · '+(r.beds.length?r.beds.length+' treated beds':'whole garden') : amounts(r.items)+' · '+num(r.gallons,2)+' gal final · '+(r.remainder==null?'remainder unknown':num(r.remainder,2)+' gal carried');
     function decide(r,choice) {
       const live=W.groups(book(),kind).find(g=>g.id===group.id);
@@ -563,8 +422,8 @@
       const b=book();
       if(save(choice==='separate'?{...b,review:{...b.review,[r.id]:'separate'}}:G.accept(b,group,r.id),'History decision saved')) close();
     }
-    sheet('Review '+(run?'watering reports · '+gardenName(group.chosen.gardenId):supply?'stock reports':'application reports'),[group.overlap?note('Another garden’s watering starts on the same station then. Neither counts until one is taken back.'):null,...group.reports.map(r=>h('section.wf-task', h('strong',when(r.at)),note('Entered '+when(r.entered)),note(describe(r)),
-      line(run && group.reports.length<2 ? null : button('Use these figures for the same job',()=>decide(r,'same'),'wf-use-report'),(kind==='refill'||kind==='delivery') && r.id!==group.chosen.id ? button(kind==='refill'?'Count as a separate refill':'Count as a separate delivery',()=>decide(r,'separate'),'wf-separate') : null))),run?button('Take back this watering',()=>takeBack(group),'wf-take-back'):null],'Done');
+    sheet('Review '+(run?'watering reports · '+gardenName(group.chosen.gardenId):'application reports'),[group.overlap?note('Another garden’s watering starts on the same station then. Neither counts until one is taken back.'):null,...group.reports.map(r=>h('section.wf-task', h('strong',when(r.at)),note('Entered '+when(r.entered)),note(describe(r)),
+      line(run && group.reports.length<2 ? null : button('Use these figures for the same job',()=>decide(r,'same'),'wf-use-report'),kind==='refill' && r.id!==group.chosen.id ? button('Count as a separate refill',()=>decide(r,'separate'),'wf-separate') : null))),run?button('Take back this watering',()=>takeBack(group),'wf-take-back'):null],'Done');
   }
   function takeBack(group) {
     const ok = save(G.without(book(), group), 'Entry taken back');
@@ -732,18 +591,6 @@
       doubt:[waiting?'Two entries of feed disagree, so not all of it is counted.':'',missing?countOf(missing,'feeding')+' of an amount that isn’t known '+(missing===1?'isn’t':'aren’t')+' counted.':''].filter(Boolean).join(' ')};
   }
   const dayKey=stamp=>E.farmDayOf(stamp,E.farmTimeZone(App.state.plan));
-  function spreadForm(id) {
-    const products=rows('products'); if(!products.length){productForm({},()=>spreadForm(id));return;}
-    const pick=field('Product',products[0].id,null,opts(products)), weight=field('Fresh product applied (lb)','','number'), at=field('Applied at',local(),'datetime-local');
-    const beds=App.state.plan.beds.filter(b=>b.gardenId===id && b.active!==false && App.state.engine.isSoilBed(b)).map(b=>[b,h('input',{type:'checkbox'})]);
-    sheet('Record field application · '+gardenName(id),[pick.el,weight.el,at.el,h('details',h('summary','Treated beds'),note('Leave clear for the whole garden.'),beds.map(([b,c])=>h('label.wf-choice',c,String(b.bed||b.id))))],'Record application',()=>{
-      const p=book().products[pick.get()], time=whenRecorded(at.get()), lb=W.number(weight.get(),'the weight applied',0.000001);
-      const selected=beds.filter(([,c])=>c.checked).map(([b])=>b.id).sort();
-      const job=JSON.stringify(['spread',id,time,p.id,selected]);
-      if(W.groups(book(),'spread').some(g=>g.id===job))throw Error('An application for this product, time and area is already in history.');
-      return report({id:App.uid(),job:W.nextJob(book(),job),kind:'spread',gardenId:id,at:time,entered:now(),label:p.name,beds:selected,items:{[p.id]:{name:p.name,lb,n:p.n,p:p.p,k:p.k}}},'Field application recorded');
-    });
-  }
   /** A garden's floor, typed once: the area its lb/acre is worked out over. Empty, the rates use its bed tops. */
   function floorForm(id, back) {
     const g=gardens().find(v=>v.id===id), size=g.measuredSize;
@@ -797,7 +644,7 @@
   }
   function gardenContext() {
     const b=book(), monday=G.mondayOf(E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan))), kept=day=>A.approvalOf(b,day)?.days || [];
-    return { save, report, redraw: render, gardens, fed: fedFigures, goal: keepGoal, spread: spreadForm, test: labTestSheet, testTitle, testFigures: formatLabFigures, tests: id=>LT.forGarden(b,id),
+    return { save, report, redraw: render, gardens, fed: fedFigures, goal: keepGoal, test: labTestSheet, testTitle, testFigures: formatLabFigures, tests: id=>LT.forGarden(b,id),
       meter: attachMeter, floor: floorForm, status: hw.status, feed: id=>{root.LRFFeedView.select(id);openDosatrons('feed',id);}, kept,
       week: ()=>{GV.shut();lens='This week';render();},
       weather: ()=>{const read=root.LRFWaterWeekView.week(hw.status);return {days:read.days.length?read.days:kept(monday),rows:read.rows};} };
@@ -867,7 +714,7 @@
       target||f.applied||f.injected||f.mixed?nutrientTable(f,target):null,wateringRates(f),
       feedNote(f),
       houseBaselineLine(g),
-      line(button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets')));
+      line(button('Spread fertilizer',()=>openShelf({mode:'spread',garden:g.id}),'wf-spread'),button('Season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets')));
   }
   const countOf = (n, word) => n+' '+word+(n===1?'':'s');
   function board(title, meta, ...parts) {
@@ -1030,7 +877,7 @@
     return board(g.name,f.year,nitrogen(f),seasonHistory(f),f.target || f.applied || f.injected || f.mixed ? nutrientTable(f,f.target&&area>0?W.targetPounds(area,f.target):null):null,wateringRates(f),bedLedger(g.id),
       f.mixed?[feedNote(f),h('details.wf-section',h('summary','Recent mixes'),
         W.groups(book(),'refill').filter(x=>x.chosen.gardenId===g.id && new Date(x.chosen.at).getFullYear()===f.year).reverse().map(x=>history(x)))]:null,
-      line(button('Edit season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets'),button('Record field application',()=>spreadForm(g.id),'wf-spread'),button('Fertilizer to buy',openSupplies,'wf-open-supplies')));
+      line(button('Edit season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets'),button('Spread fertilizer',()=>openShelf({mode:'spread',garden:g.id}),'wf-spread'),shelfKey()));
   }
   function fertilityOverview(list, configured) {
     const ready=list.filter(g=>configured.has(g.id)), waiting=list.filter(g=>!configured.has(g.id));
@@ -2293,7 +2140,7 @@
     const phone = Parts.onPhone();
     return [h('header.wf-dashboard-head', h('div', pageTitle()), phone ? null : V.pages()),
       V.page(),
-      phone ? null : line(button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies'))].filter(Boolean);
+      line(shelfKey())].filter(Boolean);
   }
   /** What This week shows beside the week itself: the clocks as last read, the leaks and their cards, and where its keys lead. */
   function weekContext() {
@@ -2390,7 +2237,7 @@
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
     const tools = line(filter.el, all.length ? button('Write down a watering', () => writeWatering(gardenId), 'wf-log-watering', true) : null, isWater
       ? [h('button.btn.small', { type: 'button', onclick: () => root.LRFWalkView.open(gardenId), dataset: { hook: 'wf-walk' } }, 'Walk'), nativeLink()]
-      : [button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
+      : [shelfKey()]);
     tools.classList.add('wf-tools');
     const content = [title, tools];
     if(!all.length) content.push(board('Growing areas',null,note('Add a garden on the Map to get started.'),button('Open Map',()=>{
@@ -2490,7 +2337,6 @@
       const changed = hwResetIfChanged();
       render();
       if (changed && hwShown()) hwLoad(true);
-      if (activeDialog?.open && refreshSheet) refreshSheet();
     });
     App.on('sync', () => {
       show();
@@ -2503,5 +2349,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,supplies,library,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,openShelf,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
 })(window);
