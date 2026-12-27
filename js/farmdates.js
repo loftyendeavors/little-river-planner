@@ -98,9 +98,9 @@
 
   const dayOf = d => E.validDate(d) ? E.d2s(d) : '';
   const through = (eng, p, r) => { const t = eng.occupancyThrough(p, r); return t === Infinity ? 'all' : E.validDate(t) ? E.d2s(t) : ''; };
-  const pairsOf = eng => {
+  const pairsOf = (eng, of) => {
     const set = new Set();
-    for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); }
+    for (const p of eng.plan.plantings) if (of(p)) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); }
     return set;
   };
 
@@ -108,7 +108,8 @@
    * What a change of dates does to the plan as it stands. `before` and `after` are engines made from the same plan with
    * different settings. tools.trouble(engine, planting, calc) says why the season would refuse a planting where it stands
    * (the planner's own rule for what it offers); tools.frost(engine, planting, calc) what a frost date does to it (a note, never a
-   * refusal); tools.worth(engine) is the season's worth. All are optional.
+   * refusal); tools.worth(engine) is the season's worth. tools.of(planting) says which plantings are looked at, where a change
+   * can reach only some of them (one garden's). All are optional.
    *
    * harvest   plantings whose last harvest day moves: { id, cropId, was, now, days }  (days > 0 is later)
    * dates     plantings whose sowing, planting or first harvest day moves (the farm's dates should move none: listed if any does)
@@ -123,7 +124,9 @@
   function compare(before, after, tools = {}) {
     const harvest = [], dates = [], out = [], yields = [], outside = [], inside = [], frosted = [];
     let counted = 0;
+    const of = tools.of || (() => true);
     for (const p of after.plan.plantings) {
+      if (!of(p)) continue;
       const q = before.planting(p.id), a = q && before.calc(q), b = after.calc(p);
       if (!a || !b) continue;
       counted++;
@@ -139,7 +142,7 @@
       }
       if (tools.frost) { const fa = tools.frost(before, q, a), fb = tools.frost(after, p, b); if (fb && !fa) frosted.push({ ...base, why: fb }); }
     }
-    const was = pairsOf(before), now = pairsOf(after);
+    const was = pairsOf(before, of), now = pairsOf(after, of);
     const ground = { fresh: [...now].filter(k => !was.has(k)).map(k => k.split('|')), settled: [...was].filter(k => !now.has(k)).map(k => k.split('|')), standing: [...now].filter(k => was.has(k)).length };
     const worth = tools.worth ? [tools.worth(before), tools.worth(after)] : null;
     const same = !harvest.length && !dates.length && !out.length && !yields.length && !ground.fresh.length && !ground.settled.length && !outside.length && !inside.length && !frosted.length && (!worth || Math.abs(worth[1] - worth[0]) < 0.005);

@@ -43,8 +43,14 @@
       key.addEventListener('pointerdown', () => acts.ahead(by));
       return key;
     };
-    own.where = h('b', { dataset: { hook: 'map-garden' } });
+    own.name = h('b');
     own.about = h('small');
+    own.words = h('span', own.name);
+    own.where = Parts.key(own.words, () => acts.settings(), { look: 'white' });
+    own.where.append(Parts.icon('sliders'));
+    own.where.setAttribute('aria-expanded', 'false');
+    own.where.title = 'Garden settings';
+    own.where.dataset.hook = 'map-garden';
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
@@ -58,7 +64,7 @@
     own.keys.prepend(own.dayKey);
     own.keys.append(own.find);
     own.three = h('div.np-map-three');
-    own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
+    own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('div.np-map-where', { role: 'status' }, own.where, own.about));
 
     own.date = h('b');
     own.note = h('small');
@@ -79,7 +85,7 @@
     own.said = h('p.np-said-of', { 'aria-hidden': 'true', dataset: { hook: 'map-said' } });
     own.menu = h('div.np-menu', { role: 'menu', 'aria-label': 'Each bed says' });
     own.none = h('div.np-none', { hidden: true });
-    own.scrim = h('div.np-scrim', { onclick: () => (menuOpen ? menu(false) : acts.esc()) });
+    own.scrim = h('div.np-scrim', { onclick: () => (menuOpen ? menu(false) : acts.beside()) });
     own.over = h('div.np-over-map', own.said, own.three, own.foot, own.doing, own.scrim, own.menu, own.heard);
     page.append(head, h('div.np-stage', own.map, own.over, own.none));
     own.menuMoves = new Spring({ k: 0 }, [[own.menu, v => ({ transform: move(0, (v.k - 1) * 10), opacity: round3(clamp(v.k)) || '0' })]]);
@@ -88,8 +94,13 @@
   }
   /** The keys stand where the hand is: on a phone the three that begin something are under the farm. */
   function frame() {
-    if (Parts.onPhone()) own.three.append(own.week, own.open, own.plant);
-    else own.find.before(own.week, own.open, own.plant);
+    if (Parts.onPhone()) {
+      own.three.append(own.week, own.open, own.plant);
+      own.words.append(own.about);
+    } else {
+      own.find.before(own.week, own.open, own.plant);
+      own.where.after(own.about);
+    }
     season(false);
   }
   /** On a phone: the season, up from the foot. */
@@ -598,8 +609,8 @@
   function key(e) {
     if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu, #shareAsk') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
-    if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
-    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
+    if (typing && !(e.key === 'Escape' && ['find', 'crops', 'garden'].includes(acts.mode()))) return;
+    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), rests = !!tool || acts.waits(), act = !rests && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
     if (at === 'farm') {
       walk(e);
       e.preventDefault();
@@ -617,7 +628,7 @@
       const all = [...own.menu.querySelectorAll('button')], at = all.indexOf(document.activeElement);
       all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
     } else if (n) {
-      if (!tool) setAsk(n[0]);
+      if (!rests) setAsk(n[0]);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1));
     else if (e.key === 'Escape' && menuOpen) {
       menu(false);

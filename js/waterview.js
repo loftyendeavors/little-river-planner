@@ -1654,7 +1654,7 @@
     });
   }
   /** A garden's floor, typed once: the area its lb/acre is worked out over. Empty, the rates use its bed tops. */
-  function floorForm(id) {
+  function floorForm(id, back = gardenCard) {
     const g=gardens().find(v=>v.id===id), size=g.measuredSize;
     const width=field('Floor width (ft)',size?.widthFt,'number'), length=field('Floor length (ft)',size?.lengthFt,'number');
     const result=h('p.wf-result',{role:'status'});
@@ -1671,8 +1671,16 @@
         if(!App.setGardenFloor(id,w,l)) return false;
         UI.toast(w==null?'Floor size removed · '+g.name:'Floor saved · '+g.name,{label:'Undo',run:App.undo});
       }
-      gardenCard(id);
-    },'',()=>gardenCard(id));
+      back(id);
+    },'',()=>back(id));
+  }
+  /** A garden's soil tests and its floor: opened from its settings on the Map (js/gardencard.js). */
+  function gardenSoil(id) {
+    const g=gardens().find(v=>v.id===id), size=g && g.measuredSize; if(!g) return;
+    sheet('Soil test and floor · '+g.name,[labHistory(id),
+      line(h('button.btn.small',{type:'button',dataset:{hook:'wf-lab'},onclick:()=>labTestSheet(null,id)},'Add lab test')),
+      line(h('b','Floor'),size?.widthFt && size?.lengthFt?num(size.widthFt)+' × '+num(size.lengthFt)+' ft':'Not set · rates use the bed tops',
+        button(size?'Edit floor size':'Set floor size',()=>floorForm(id,gardenSoil),'wf-floor'))],'Done',null,'wf-garden-sheet');
   }
   function gardenCard(id) {
     const g=gardens().find(v=>v.id===id); if(!g) return;
@@ -3440,5 +3448,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,gardenSoil,openDosatrons,on,wordsNow,wordNow};
 })(window);

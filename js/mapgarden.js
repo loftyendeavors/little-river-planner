@@ -36,6 +36,7 @@
         return;
       }
       S.garden = g;
+      S.el.setAttribute('aria-label', g.name);
       const laid = this.laid(g);
       if (JSON.stringify(laid) === JSON.stringify(S.laid)) this.redraw();
       else this.again();

@@ -132,6 +132,9 @@ Every line lies on whole pixels of the screen and all are equally thick. They ar
 drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
 on white, with little ink.
 
+**A garden's settings** (`js/gardencard.js`) stand in the same drawer, opened from the garden's name in the head. One row a setting, its name muted on the left and its value on the right: a key with its list under it, a stepper, or plain words
+where nothing can be chosen. A change waits: what it moves is said in a pale green block, and Cancel and Save stand under it, in sight however short the window is. While it waits the rest of the Map rests, and a press beside the card does nothing.
+
 **A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
