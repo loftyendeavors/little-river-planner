@@ -232,8 +232,8 @@
     const wide = runs.map((r, i) => {
       const near = [runs[i - 1], runs[i + 1]].filter(Boolean).map(s => Math.abs(s.at - r.at)), own = boxes.get(r.z.bed.id)[0] + boxes.get(r.z.bed.id)[2] - boxes.get(r.a.bed.id)[0], w = Math.max(own, Math.min(148, 2 * r.at - 8, 2 * (W - r.at) - 8, ...near.map(n => n - 4)));
       return { r, w };
-    }), tight = wide.some(x => x.w < 88);
-    return wide.map(({ r, w }) => h('p.np-hv-foot', { dataset: { tight: String(tight) }, style: { left: `${r.at - w / 2}px`, width: `${w}px`, top: `${H - FOOT + 8}px` } }, h('b', r.a.last ? { dataset: { hot: '' } } : null, untilOf(r.a)), h('small', r.names)));
+    }), narrow = Math.min(...wide.map(x => x.w)), tight = narrow < 88;
+    return wide.map(({ r, w }) => h('p.np-hv-foot', { dataset: { tight: String(tight) }, style: { left: `${r.at - w / 2}px`, width: `${w}px`, top: `${H - FOOT + 8}px` } }, h('b', r.a.last ? { dataset: { hot: '' } } : null, untilOf(r.a)), narrow < 64 ? null : h('small', r.names)));   // where the days take two lines there is no room for names: a bed that is pressed says its own
   }
   function opened(o, [left, top, w, len], pill) {
     const p = o.part, there = byBed(o.line).get(p.x.bed.id);

@@ -17,8 +17,7 @@
     const amount = label => h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': label });
     const marketable = amount('Marketable quantity'), culls = amount('Cull quantity');
     const history = h('div.np-hv-day-entries'), status = h('p.np-hv-why', { role: 'status' }), id = App.uid(), close = () => dialog.close();
-    const save = P.key('Record harvest', record, { look: 'go' }), field = (words, control) => h('label', h('span', words), control);
-    save.dataset.hook = 'pick-save';
+    const save = P.key('Record harvest', record, { look: 'go', hook: 'pick-save' }), field = (words, control) => h('label', h('span', words), control);
     const dialog = P.sheet('Record a harvest', { close }, h('div.np-hv-form', field('Date', date), field('Find planting', search), field('Planting', place), field('Product and unit', product),
       h('div', field('Marketable', marketable), field('Culls', culls))), status, history, h('footer', save));
     dialog.classList.add('pick-sheet');

@@ -52,6 +52,8 @@
   /** Where the picking begins: in the bed that ends first. */
   const startOf = x => (x.plantings.length ? H.from(x)[0] : null);
   const where = x => (x.garden === null ? 'In no bed on this day' : [x.stop.name, H.numbers(x.plantings.map(p => p.bed))].filter(Boolean).join(' '));
+  /** The same on a row: where a long name has no room it is the garden's that is cut, never the beds. */
+  const whereRow = x => (x.garden === null ? h('small', where(x)) : h('small.np-hv-where', h('span', x.stop.name), h('span', H.numbers(x.plantings.map(p => p.bed)))));
   const kitchens = x => x.kitchens.map(k => `${k.name} ${num(k.amount, 3)}`).join(', ');
   /** What a line says of itself: to be asked, begun, short or done. */
   const shortOf = x => (x.short > 0 ? `${amount(x, x.short)} short` : '');
@@ -156,7 +158,7 @@
   function line(x) {
     const begun = x.have > 0 && x.need > 0, mark = begun ? h('span.np-hv-bar', h('i', { dataset: { short: String(!!x.short) }, style: { '--np-share': `${x.have / x.total * 100}%` } }), h('small', x.short ? { dataset: { hot: '' } } : null, shortOf(x) || `${amount(x, x.need)} to go`)) : null;
     return h('button.np-hv-line', { type: 'button', 'aria-pressed': String(x === m.at), dataset: { line: x.key, done: String(x.done), hook: 'pick-line' }, onclick: () => choose(x.key) }, photoOf(x),
-      h('span', h('b', x.name), h('small', where(x))),
+      h('span', h('b', x.name), whereRow(x)),
       h('span.np-hv-much', h('span', h('b', num(begun || x.done ? x.have : x.total, 3)), ` ${begun ? `of ${num(x.total, 3)} ` : ''}${unitOf(x, x.total)}`), h('small', x.ask ? [x.whole ? `${num(x.whole, 3)} in all: ` : '', kitchens(x)] : m.asked ? (x.personal ? 'Personal use' : 'No order') : `Until ${said(new Date(Math.max(...x.plantings.map(p => +p.until))))}`)),
       mark || h('span'), h('i.np-hv-ring', x.done ? P.icon('check') : null, x.done ? h('span.np-hv-said', 'Picked') : null));
   }
@@ -183,38 +185,40 @@
       }, onkeydown: e => {
         if (e.key === 'Enter') record();
       } });
-    fit(input);
     const small = phone(), word = unitOf(x, x.need), long = small && word.length > 3;   // on a phone a long unit is said once, on the key
     const unitNow = () => (x.done ? unitOf(x, n) : part && x.ask ? `of ${num(x.need, 3)}${long ? '' : ` ${word}`}` : whole && x.ask ? `${long ? '' : `${word} `}to go` : ui.typed || x.ask || small ? unitOf(x, Number(ui.typed) || n) : `${unitOf(x, n)} forecast`), unit = h('small', unitNow());
+    const box = h('label.np-hv-amount', { dataset: { shut: String(input.disabled) } }, input, unit);
+    fit(input);
     const title = x.done ? (shortOf(x) ? `${x.name}, ${shortOf(x)}` : x.name) : part ? `${told.words}${rest ? `, ${amount(x, rest)} to go` : ''}` : x.name;
     const under = x.garden === null ? 'It stands in no bed on this day' : part ? `${x.name}, ${lower(one || 'Bed')} ${Bed.numberOf(part.x.bed)}` : x.done ? (x.now.length ? 'Picked today' : 'Picked this week') : whole ? `${num(x.have, 3)} of ${amount(x, x.total)} picked`
       : [`${kind} ${H.numbers(beds)}`.trim(), many ? `start at ${Bed.numberOf(start.bed)}` : ''].filter(Boolean).join(', ');
     const why = m.can && !x.done && x.plantings.length ? refusal(x) : m.can ? '' : `A picking is recorded on the day it is made. This sheet is for ${root.LRFUI.day(E.s2d(m.day))}.`;
-    return h('div.np-hv-band', h('span.np-hv-photo', root.LRFThumbs.el({ cropId: x.cropId, label: x.name, size: small ? 56 : 72 })), h('label.np-hv-amount', { dataset: { shut: String(input.disabled) } }, input, unit),
+    return h('div.np-hv-band', h('span.np-hv-photo', root.LRFThumbs.el({ cropId: x.cropId, label: x.name, size: small ? 56 : 72 })), box,
       h('p', small && !x.ask && !x.done && !whole ? [h('b', part ? plural(told.list.length, 'row') : `${kind} ${H.numbers(beds)}`.trim()), h('small', `Forecast ${num(n, 3)}`)]
         : small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : ''), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : Bed.untilOf(start))]
         : small && whole && !part ? [h('b', `${num(x.have, 3)}${long ? '' : ` ${word}`} picked`), h('small', `of ${amount(x, x.total)}`)] : small && part ? [h('b', rest ? `${num(rest, 3)}${long ? '' : ` ${word}`} to go` : 'All of it'), h('small', told.words)] : [h('b', title), h('small', under)]),
       why ? h('p.np-hv-why', { role: 'status' }, why) : null, small ? null : keys());
   }
-  const fit = el => el.style.setProperty('--np-chars', String(Math.max(1, (el.value || el.placeholder).length)));
-  const hooked = (el, hook) => {
-    el.dataset.hook = hook;
-    return el;
+  /** The box is as wide as what is in it; three figures or more are set smaller on a phone. */
+  const fit = el => {
+    const n = Math.max(1, (el.value || el.placeholder).length);
+    el.style.setProperty('--np-chars', String(n));
+    if (el.parentNode) el.parentNode.dataset.long = String(n > 2);
   };
   /** The two keys of the crop in hand: one that records, and one other way to go on. */
   function keys() {
     const x = m.at, big = phone(), n = chosen(x), out = [];
-    if (!m.can || x.garden === null) out.push(x.garden === null && m.can ? hooked(P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need }), { look: 'white', big }), 'pick-form') : null);
+    if (!m.can || x.garden === null) out.push(x.garden === null && m.can ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need }), { look: 'white', big, hook: 'pick-form' }) : null);
     else if (x.done) {
-      if (x.left) out.push(hooked(P.key('Pick more', () => App.leaveHarvest(x.latest.id, false) && draw(), { look: 'white', big }), 'pick-more'));
-      if (x.now.length) out.push(hooked(P.key('Take back', takeBack, { look: 'white', big }), 'pick-back'));
+      if (x.left) out.push(P.key('Pick more', () => App.leaveHarvest(x.latest.id, false) && draw(), { look: 'white', big, hook: 'pick-more' }));
+      if (x.now.length) out.push(P.key('Take back', takeBack, { look: 'white', big, hook: 'pick-back' }));
     } else {
-      out.push(ui.part ? hooked(P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', () => {
+      out.push(ui.part ? P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', () => {
         letGo();
         draw();
-      }, { look: 'white', big }), 'pick-all') : x.have > 0 && x.latest ? hooked(P.key(`Leave at ${amount(x, x.have)}`, leave, { look: 'white', big }), 'pick-leave')
-        : hooked(P.key('Only part', () => openBed(startOf(x)), { look: 'white', big }), 'pick-part'));
-      out.push(hooked(P.key(n === null ? 'Picked' : `Picked ${amount(x, n)}`, record, { look: 'go', big, shut: !!refusal(x) }), 'pick-save'));
+      }, { look: 'white', big, hook: 'pick-all' }) : x.have > 0 && x.latest ? P.key(`Leave at ${amount(x, x.have)}`, leave, { look: 'white', big, hook: 'pick-leave' })
+        : P.key('Only part', () => openBed(startOf(x)), { look: 'white', big, hook: 'pick-part' }));
+      out.push(P.key(n === null ? 'Picked' : `Picked ${amount(x, n)}`, record, { look: 'go', big, shut: !!refusal(x), hook: 'pick-save' }));
     }
     return h('div.np-hv-keys', out);
   }
@@ -276,7 +280,7 @@
   }
   const allPicked = () => m.asked && m.mode === 'ordered' && !m.left.length;
   function wide() {
-    const head = P.head(dayTitle(), { name: 'Harvest', tabs: P.pagesOf('pick'), view: 'pick', open: v => root.LRFSowView.openPage(v), keys: m.lines.length ? [h('span', h('b', `${m.picked.length} of ${m.lines.length}`), ' picked'), modes(), allPicked() ? P.key('Pack the orders', toOrders, { look: 'white' }) : null, hooked(P.key('Print', print, { look: 'white' }), 'pick-print')] : null });
+    const head = P.head(dayTitle(), { name: 'Harvest', tabs: P.pagesOf('pick'), view: 'pick', open: v => root.LRFSowView.openPage(v), keys: m.lines.length ? [h('span', h('b', `${m.picked.length} of ${m.lines.length}`), ' picked'), modes(), allPicked() ? P.key('Pack the orders', toOrders, { look: 'white' }) : null, P.key('Print', print, { look: 'white', hook: 'pick-print' })] : null });
     if (!m.lines.length) return { els: [head, h('section.np-hv-empty', nothing())] };
     const { card, fill } = gardenCard();
     return { els: [head, h('div.np-hv-work', h('section.np-hv-list', { 'aria-label': 'What to pick, in the order it is walked' }, h('div.np-hv-scroll', stopsList(), notes())), card)], fill };
@@ -291,7 +295,7 @@
       if (el.dataset.side === 'pick' && m.left.length) el.textContent = `Pick ${m.left.length}`;
       if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
     }
-    return { els: [P.phoneHead('Harvest', { note: dayName(m.day), keys: m.lines.length || dayChoices().length > 1 ? hooked(P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing' }), 'pick-more-menu') : null }), sides,
+    return { els: [P.phoneHead('Harvest', { note: dayName(m.day), keys: m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
       !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
       m.picked.length ? h('button.np-hv-tally', { type: 'button', dataset: { hook: 'pick-tally' }, onclick: () => back('picked') }, h('i.np-hv-ring', P.icon('check')), h('span', h('b', `${plural(m.picked.length, 'crop')} picked`), short.length ? h('small', { dataset: { hot: '' } }, short.map(x => `${x.name} ${shortOf(x)}`).join(', ')) : null), P.icon('right')) : null] };
   }
@@ -300,22 +304,23 @@
     ui.screen = screen;
     draw();
   };
-  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.left[0]) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.left[0] ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), h('small', x.done && shortOf(x) ? { dataset: { hot: '' } } : null, x.done && shortOf(x) ? shortOf(x) : where(x))),
+  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.left[0]) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.left[0] ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), x.done && shortOf(x) ? h('small', { dataset: { hot: '' } }, shortOf(x)) : whereRow(x)),
     h('span', h('b', num(x.done ? x.have : x.need, 3)), ' ', unitOf(x, x.done ? x.have : x.need)));
 
   /** On a phone the sheet's day, its list, printing and the other ways to record stand in one window. */
   function more() {
-    const door = (icon, words, note, run, hook) => h('button.np-door', { type: 'button', dataset: { hook }, onclick: () => {
+    const door = (icon, words, note, run, dataset) => h('button.np-door', { type: 'button', dataset, onclick: () => {
       shut();
       run();
     } }, P.icon(icon), h('span', h('b', words), note ? h('small', note) : null), P.icon('right')), shut = () => box.close();
     const box = P.sheet('Harvest sheet', { close: shut, hook: 'pick-menu' }, dayChoices().length > 1 ? h('div.np-hv-pickday', dayTitle()) : null,
-      m.asked ? door('harvest', m.mode === 'ordered' ? `All ${m.ready.length} ready` : `${m.ordered.length} ordered`, m.mode === 'ordered' ? 'And what no one ordered' : 'What the kitchens want', () => setMode(m.mode === 'ordered' ? 'ready' : 'ordered'), 'pick-mode') : null,
-      door('plus', 'Record another harvest', 'For another day, or with culls', () => root.LRFHarvestForm.open(), 'pick-form'), m.stops.length > 1 ? door('field', 'The order I walk', 'Garden after garden', walk, 'pick-walk') : null, door('print', 'Print', 'The picking sheet', print, 'pick-print'));
+      m.asked ? door('harvest', m.mode === 'ordered' ? `All ${m.ready.length} ready` : `${m.ordered.length} ordered`, m.mode === 'ordered' ? 'And what no one ordered' : 'What the kitchens want', () => setMode(m.mode === 'ordered' ? 'ready' : 'ordered'), { hook: 'pick-mode' }) : null,
+      door('plus', 'Record another harvest', 'For another day, or with culls', () => root.LRFHarvestForm.open(), { hook: 'pick-form' }), m.stops.length > 1 ? door('field', 'The order I walk', 'Garden after garden', walk, { hook: 'pick-walk' }) : null, door('print', 'Print', 'The picking sheet', print, { hook: 'pick-print' }));
     box.querySelector('select')?.addEventListener('change', shut);
     showBox(box);
   }
   function showBox(box) {
+    box.classList.add('np-hv-window');
     box.addEventListener('close', () => box.remove(), { once: true });
     document.body.append(box);
     box.showModal();

@@ -35,6 +35,9 @@
 .np-hv-line > .np-tile + span { padding: 0 var(--np-space-12); }
 .np-hv-line :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-hv-line b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np :is(.np-hv-line, .np-hv-row1) .np-hv-where { display: flex; gap: var(--np-space-4); }
+.np-hv-where > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.np-hv-where > span:last-child { flex: none; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 .np-hv-much > span { display: block; overflow: hidden; color: var(--np-mut); text-overflow: ellipsis; white-space: nowrap; }
 .np-hv-much b { display: inline; font: 600 var(--np-type-20)/20px var(--np-face); letter-spacing: -0.015em; color: var(--np-ink); }
 .np-hv-line[data-done="true"] b { color: var(--np-mut); }
@@ -114,6 +117,7 @@
 .np-hv-rows[data-lie="true"] > .np-hv-row > b { top: 12px; left: 12px; margin: 0; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip { --np-half: 33px; inset: -4px auto; top: -4px; left: calc(var(--np-at) * (100% - 2 * var(--np-half))); width: 66px; height: auto; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip > span { flex-direction: column; align-items: center; gap: 0; }
+.np-hv-rows[data-lie="true"] > .np-hv-grip b { font-size: var(--np-type-20); line-height: 20px; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip small { font-size: var(--np-type-13); line-height: 16px; }
 .np-hv-rows[data-lie="true"] > .np-hv-grip > u { width: 3px; height: 14px; border-block: 0; border-inline: 2px solid #8fa398; }
 
@@ -183,6 +187,8 @@ button.np-hv-strip { cursor: pointer; }
 .phone .np-hv-band { min-height: 72px; margin: 0; padding: var(--np-space-8) var(--np-space-16) var(--np-space-8) var(--np-space-8); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .phone .np-hv-amount { height: 56px; padding: 0 var(--np-space-12); }
 body.phone .np-hv-amount input { height: 56px; font-size: var(--np-type-48) !important; line-height: 56px; }   /* over the size every box on a phone is given (css/app.css) */
+body.phone .np-hv-amount[data-long="true"] input { font-size: var(--np-type-30) !important; }
+.phone .np-hv-amount[data-long="true"] ~ p > b { font-size: var(--np-type-16); }
 body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np-type-16) !important; }
 .phone .np-hv-amount > small { font: 400 var(--np-type-16)/20px var(--np-face); }
 .phone .np-hv-band > p:not(.np-hv-why) { min-width: 0; margin: 0 0 0 var(--np-space-12); text-align: right; }
@@ -194,6 +200,8 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 .phone .np-hv-strips { border-radius: var(--np-corner-18); }
 .phone .np-hv-notes { margin: 0; justify-content: flex-start; }
 
+body.phone:has(.np-hv-window[open]) .toast { display: none; }   /* it would lie over the window's rows */
+
 /* ── on paper ── */
 .np-hv-paper { white-space: normal; font: 11pt/1.4 var(--np-face); color: #000; }
 .np-hv-paper h1 { margin: 0 0 var(--np-space-12); font: 600 16pt/1.3 var(--np-face); }
@@ -202,4 +210,7 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 .np-hv-paper tr { break-inside: avoid; }
 .np-hv-paper small { display: block; font-size: 9pt; }
 .np-hv-paper th:last-child { min-width: 28mm; }
-@media (max-width: 359px) { .phone .np-hv-strip .np-hv-pic { display: none; } }   /* the variety's name is worth more than its photo */
+@media (max-width: 359px) {   /* the words are worth more than a photo */
+  .phone :is(.np-hv-strip .np-hv-pic, .np-hv-band > .np-hv-photo) { display: none; }
+  .phone :is(.np-hv-strip:not([data-open]), .np-hv-strip > div:first-child) { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; }
+}

@@ -70,9 +70,9 @@
    * A key. look: 'go' the one solid green key of a screen, 'pale' the same act said again elsewhere, 'white' on the page's ground,
    * 'quiet' words alone; none: tinted, on a card. big: 56 high, the main key on a phone. A key with an icon and no words needs `label`.
    */
-  function key(words, press, { look, icon: sign, label, big, on, shut } = {}) {
+  function key(words, press, { look, icon: sign, label, big, on, shut, hook } = {}) {
     return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
-      'data-bare': !words, disabled: !!shut, onclick: press }, sign ? icon(sign) : null, words);
+      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, words);
   }
   /** A window over the page: its name over one gray line, and one way out, the cross at the right. */
   function sheet(title, { id, note, shut, close, hook }, ...body) {
