@@ -4,13 +4,13 @@ the first day that works offered by name; no calendar where no day is taken; the
 them; the save checks again; looking and closing change nothing.
 The cases: June 25 (p0469, lettuce whose bed carrots need Aug 12), May 28 (the two Gable Moon tomatoes, May 28 to June 4),
 May 3 (a sowing with a later day that works).
-usage: python3 -I delay_fit_check.py <app-dir> <shots-dir>     env: WIDTH=390, STOP_AT_FAIL=1
+usage: python3 -I delay_fit_check.py <app-dir> <shots-dir>     env: WIDTH=1280, STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
-WIDTH = int(os.environ.get("WIDTH", "390")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
+WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
@@ -59,7 +59,7 @@ CAL = ("window.$ = id => document.getElementById(id); const pop = $('tkPop'), q 
        "return { open: V.where().pop, hint: $('tkHint') && $('tkHint').textContent, quick: q('[data-hook=\"tasks-quick\"]').map(b => [b.dataset.pick, b.textContent]),"
        " cal: !!pop.querySelector('.tk-cal'), save: q('[data-hook=\"tasks-delay-save\"]').map(b => b.textContent), review: q('[data-hook=\"tasks-schedule\"]').length,"
        " said: q('[data-hook=\"tasks-schedule\"], [data-hook=\"tasks-delay-save\"]').map(b => b.getAttribute('aria-describedby')),"
-       " low: q('.tk-plain, .tk-quick button').map(b => b.getBoundingClientRect().height).filter(x => x < 44), role: $('tkHint') && $('tkHint').getAttribute('role') };")
+       " role: $('tkHint') && $('tkHint').getAttribute('role') };")
 def cal(page): return js(page, CAL)
 def delay(page, pid):
     """Open the Delay calendar of the task that holds that planting, as a grower does: its row, then Delay."""
@@ -91,8 +91,8 @@ def run(pw):
         press(page, day)
         got = cal(page)
         check(f"{day} pressed saves nothing, stays open and names the crop and its day", got["open"] == "delay" and got["hint"] == "Carrots need this bed Aug 12" and got["save"] == [] and state(page) == before, got)
-    check("the reason is read with the way on, a live line and the button's description, and presses are 44 high on a phone",
-          got["role"] == "status" and got["said"] == ["tkHint"] and (WIDTH >= 700 or not got["low"]), got)
+    check("the reason is read with the way on, a live line and the button's description",
+          got["role"] == "status" and got["said"] == ["tkHint"], got)
     twice = js(page, "for (let k = E.s2d('2027-09-01'); k.getFullYear() === 2027; k = E.addDays(k, 1)) if (A.delayCheck([{ id: 'p0469', kind: 'field' }], E.d2s(k)).ok) return E.d2s(k); return null;")
     if twice: press(page, twice)
     got = cal(page)

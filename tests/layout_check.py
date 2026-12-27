@@ -143,8 +143,8 @@ with sync_playwright() as pw:
           phone_overflow["phone"] and phone_overflow["scrollW"] == 390 and phone_overflow["topH"] <= 60 and phone_overflow["topFit"], phone_overflow)
 
     targets = page_p.evaluate("(() => {" + HOOKS + """
-      const checkHooks = ['undo-btn', 'place', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
-      const needWidth = new Set(['undo-btn', 'place', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
+      const checkHooks = ['undo-btn', 'place', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-kind', 'tasks-week-open', 'tasks-upcoming-week', 'tasks-day', 'tasks-tick'];
+      const needWidth = new Set(['undo-btn', 'place', 'tasks-more', 'tasks-mode', 'tasks-tick']);
       const bad = [];
       let total = 0, ticks = 0;
       for (const name of checkHooks) {
