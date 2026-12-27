@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water, Watering
+from pages import save_crops, water, Watering
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -186,7 +186,7 @@ try:
         if crop.count():
             crop.fill('4')
             crop.press('Enter')
-            page.wait_for_timeout(500)
+            save_crops(page)
             saved = js("((LRFApp.state.plan.crops || []).find(c => c.id === 'radish') || {}).tapeLines ?? null")
         check('The crop\'s usual count is set on Crop data', saved == 4, saved)
         if saved == 4:

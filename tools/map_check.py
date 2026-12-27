@@ -218,7 +218,7 @@ def run(page, width):
     lab = js("""(g => { const el = document.querySelector('#mapGardens .garden-label[data-garden="' + g + '"]'); if (!el || el.style.visibility === 'hidden') return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })('%s')""" % row['gardenId'])
     if lab:
         page.mouse.click(lab['x'], lab['y']); page.wait_for_timeout(80)
-        check(tag + 'a click on a garden’s name picks all of it', sorted(js('LRFMapEdit.picked()')) == sorted(ids) and js("!!document.getElementById('leGarden')"), js('LRFMapEdit.picked()'))
+        check(tag + 'a click on a garden’s name picks all of it', sorted(js('LRFMapEdit.picked()')) == sorted(ids) and js("!!document.getElementById('leDrawn')"), js('LRFMapEdit.picked()'))
     page.keyboard.press('Escape'); page.wait_for_timeout(60)
     check(tag + 'with a whole garden picked, Escape lets go of it too', js('LRFMapEdit.picked()') == [] and js('LRFMapEdit.on()'))
     if not js('LRFMapEdit.on()'):
@@ -476,12 +476,10 @@ def run(page, width):
     check(tag + 'a width that would lay the beds on each other is refused', all(w == 4 for w in js("%s.map(id => LRFApp.state.engine.bedOf(id).w)" % json.dumps(new_ids))) and 'would lie on' in js('T.toast()'), js('T.toast()'))
     page.fill('#fLayW', '40'); page.press('#fLayW', 'Tab'); page.wait_for_timeout(150)
     check(tag + 'and so is one no bed could be', all(w == 4 for w in js("%s.map(id => LRFApp.state.engine.bedOf(id).w)" % json.dumps(new_ids))) and 'width is between' in js('T.toast()'), js('T.toast()'))
-    # the whole garden: its name, and how large it is drawn against the photo
-    page.fill('#leGarden', 'Test ground B'); page.press('#leGarden', 'Tab'); page.wait_for_timeout(120)
-    check(tag + 'a garden is renamed from the panel', js("LRFApp.state.plan.gardens.some(g => g.name === 'Test ground B')") and js('T.undoLabel()').startswith('Rename '))
+    # the whole garden: how large it is drawn against the photo
     mid0 = js("(() => { const s = %s.map(id => LRFMap.shapeOf(id)), b = LRFMapGeo.boxAll(s, 0); return { u: b.u, v: b.v, w: b.u1 - b.u0, W: s[0].W }; })()" % json.dumps(new_ids))
     page.fill('#leDrawn', '90'); page.press('#leDrawn', 'Tab'); page.wait_for_timeout(150)
-    mid1 = js("(() => { const s = %s.map(id => LRFMap.shapeOf(id)), b = LRFMapGeo.boxAll(s, 0), g = LRFApp.state.plan.gardens.find(g => g.name === 'Test ground B'); return { u: b.u, v: b.v, w: b.u1 - b.u0, W: s[0].W, scale: g.mapScale, wft: LRFApp.state.engine.bedOf('%s').w }; })()" % (json.dumps(new_ids), new_ids[0]))
+    mid1 = js("(() => { const s = %s.map(id => LRFMap.shapeOf(id)), b = LRFMapGeo.boxAll(s, 0), g = LRFApp.state.plan.gardens.find(g => g.name === 'Test ground'); return { u: b.u, v: b.v, w: b.u1 - b.u0, W: s[0].W, scale: g.mapScale, wft: LRFApp.state.engine.bedOf('%s').w }; })()" % (json.dumps(new_ids), new_ids[0]))
     check(tag + 'a garden drawn at 90% shrinks on the map about its middle, and its beds’ real sizes do not change',
           abs(mid1['scale'] - 0.9) < 1e-9 and abs(mid1['W'] / mid0['W'] - 0.9) < 1e-6 and abs(mid1['w'] / mid0['w'] - 0.9) < 1e-3 and abs(mid1['u'] - mid0['u']) < 0.05 and abs(mid1['v'] - mid0['v']) < 0.05 and mid1['wft'] == 4, {'before': mid0, 'after': mid1})
     page.screenshot(path=os.path.join(shots, 'garden-picked-%d.png' % width))
@@ -494,7 +492,7 @@ def run(page, width):
     c0 = js("(() => { const s = %s.map(id => LRFMap.shapeOf(id)), b = LRFMapGeo.boxAll(s, 0); return [T.client(b.u0 - 8, b.v0 - 8), T.client(b.u1 + 8, b.v1 + 8)]; })()" % json.dumps(new_ids))
     drag(c0[0], c0[1], keys=('Control',))
     over = js("({ on: LRFMapEdit.drafted().on, disabled: document.getElementById('leCreate').disabled, bad: document.querySelectorAll('#mapOver .le-new.bad').length, text: document.getElementById('leMade').textContent })")
-    check(tag + 'a block drawn over ground that is taken is shown in red, says whose ground it is, and cannot be made', over['on'] == 'Test ground B' and over['disabled'] and over['bad'] >= 1 and 'Test ground B' in over['text'], over)
+    check(tag + 'a block drawn over ground that is taken is shown in red, says whose ground it is, and cannot be made', over['on'] == 'Test ground' and over['disabled'] and over['bad'] >= 1 and 'Test ground' in over['text'], over)
     page.keyboard.press('Escape'); page.wait_for_timeout(80)
     check(tag + 'Escape leaves the new garden without making it', js('LRFMapEdit.draft()') is None and js('LRFMapEdit.tool()') is None and js("!document.querySelector('#mapOver .le-new')"))
 
@@ -502,7 +500,7 @@ def run(page, width):
     js("LRFMapEdit.pick(%s)" % json.dumps(new_ids)); page.keyboard.press('Delete'); page.wait_for_timeout(150)
     asked = js("(() => { const d = document.querySelector('dialog[open]'); return d ? d.textContent : ''; })()")
     page.click('dialog[open] .btn.danger'); page.wait_for_timeout(200)
-    check(tag + 'removing a whole garden asks once, and the garden goes with its last bed', 'Test ground B' in asked and 'Undo' in asked and js('LRFApp.state.plan.beds.length') == n_beds0 and js('LRFApp.state.plan.gardens.length') == n_gardens0, asked)
+    check(tag + 'removing a whole garden asks once, and the garden goes with its last bed', 'Test ground' in asked and 'Undo' in asked and js('LRFApp.state.plan.beds.length') == n_beds0 and js('LRFApp.state.plan.gardens.length') == n_gardens0, asked)
     check(tag + 'with the test garden gone the plan reads to the engine exactly as at the start', js('T.digest()') == digest0)
     n_undo = js('LRFApp.state.undo.length')
     for _ in range(n_undo): page.keyboard.press('Control+z')

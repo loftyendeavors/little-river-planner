@@ -137,6 +137,9 @@ Every line lies on whole pixels of the screen and all are equally thick. They ar
 drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
 on white, with little ink.
 
+**A garden's settings** (`js/gardencard.js`) stand in the same drawer, opened from the garden's name in the head. One row a setting, its name muted on the left and its value on the right: a key with its list under it, a stepper, or plain words
+where nothing can be chosen. A change waits: what it moves is said in a pale green block, and Cancel and Save stand under it, in sight however short the window is. While it waits the rest of the Map rests, and a press beside the card does nothing.
+
 **A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
@@ -374,6 +377,10 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **Show both spacings in inches.** In-row measures plant to plant. Between rows measures center to center.
 - **What a crop wants is a question on its own card, with its answers as buttons.** The same crops are gathered under **Check**, where one press answers for all of
   them at once. Published guidance can wait: it stands at the crop's foot and is not counted.
+- **A figure typed or chosen waits for Save.** Its field takes a dark edge and nothing is written to the plan. The foot says what the waiting changes do to the season, then Cancel and
+  one green key that names what it saves. One Save is one step and one Undo; what a change asks today (ground booked twice, what a product counts as) is asked once, for all of them. Leaving with something
+  waiting asks: Save, Leave without saving, Stay. A change that arrives from another device goes into the plan, and what waits goes on waiting on top of it. Ctrl+Z takes back the last figure that waits.
+  Undo, one price confirmed, a name, a photo, a crop, unit or product added or taken away, and the answers under Check that do a whole group are done at once.
 - **What a step did is said along the foot of the card, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
 - **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its card, the "Sold by" table, where
   the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch"). A price with no share of the harvest is kept, asked about and not counted.

@@ -19,6 +19,8 @@
  *   acts.press(p), acts.over(garden), acts.down(garden)     a press on the farm at p; the hand over a garden, and down on it
  *   acts.week(), acts.open(), acts.find(), acts.whole(), acts.next(1), acts.esc()     what the keys do; esc: false when nothing was left to close
  *   acts.dayIs(), acts.asked()                 another day, another question
+ *   acts.settings(), acts.waits()              the opened garden's own settings (js/gardencard.js), or away again; a change in them waits for Save
+ *   acts.beside()                              a press beside a card: false while a change in it waits for Save, so that nothing typed is lost by it
  *   acts.reveal(bed), acts.goGarden(id)        for the doors that name a bed or a garden
  *   acts.enter(bed)                            the same as a press, from the keyboard
  *   acts.keys()                                the keyboard goes to the card of what a door has picked
@@ -35,7 +37,7 @@
 
   function create(page) {
     const { own, view, studio } = page, say = () => page.say(), lay = () => page.lay();
-    /** face: what the drawer holds: { kind: 'bed' | 'crate' | 'details', bed, planting, day, crate, back }. mode: '', 'week', 'open', 'find', 'crop', 'crops',
+    /** face: what the drawer holds: { kind: 'bed' | 'crate' | 'details', bed, planting, day, crate, back }. mode: '', 'week', 'open', 'find', 'crop', 'crops', 'garden',
      *  or the kind of the tool in hand: 'plant', 'move', 'arrange'. muted: the planner's pick is the tool's own doing, and nothing opens for it. */
     let mode = '', tool = null, sought = null, muted = false, face = null, opened = 0, asked = null, sowing = '', keyboard = false, fromPage = false, cameFrom = null;   // cameFrom: on a phone, the garden the grower comes back to after planting or moving
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
@@ -44,15 +46,17 @@
     const garden = new Pocket.Opened(own.over, { view, studio, tell: {
       name: (id, g) => page.words(id, g),
       headline: words => {
-        const g = garden.now && garden.now.garden, [open] = g && phone() && g.kind === 'beds' ? say().name(g, view.day, 'name') : [];
+        const g = garden.now && garden.now.garden;
+        if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
+        const [open] = g && phone() && g.kind === 'beds' ? say().name(g, view.day, 'name') : [];
         own.about.textContent = g && phone() && g.kind === 'beds' ? [beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
       },
       made: S => mover.hands(S),
-      turns: () => shut(),
+      turns: () => putAway(),
       opened: g => {
         opened = Date.now();
         if (own.root.hasAttribute('data-season')) page.season(false);
-        own.where.textContent = g.name;
+        own.name.textContent = g.name;
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
@@ -62,12 +66,13 @@
       },
       closed: () => {
         own.root.removeAttribute('data-open');
-        own.where.textContent = '';
+        own.name.textContent = '';
         own.about.textContent = '';
+        if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
       },
       press: (id, e) => {
-        if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY)) return;   // the second press of two in a hurry belongs to the garden
+        if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY) || settings.waits()) return;   // the second press of two in a hurry belongs to the garden
         keyboard = !e.detail;
         if (tool) tool.press(id);
         else pressBed(id, garden.now.rows && e.detail ? garden.dayAt(e) : null);
@@ -91,20 +96,27 @@
     };
     function setMode(next, by = null) {
       const was = tool;
+      if (mode === 'garden') settings.end();
       tool = by;
       mode = next;
       if (was && was !== by) was.end();
       if (mode !== 'crop') sought = null;
-      own.root.toggleAttribute('data-busy', !!tool);
-      own.keys.inert = !!tool;
       page.unsay();
       view.setFront(front());
       garden.redraw();
+      waits();
+      own.where.setAttribute('aria-expanded', String(mode === 'garden'));
       own.week.setAttribute('aria-pressed', String(mode === 'week'));
       own.open.setAttribute('aria-pressed', String(mode === 'open'));
       if (next && own.root.hasAttribute('data-season')) page.season(false);
       strip();
       room();
+    }
+    /** While a tool has the farm, or a garden's settings wait for Save, the head's keys are at rest. */
+    function waits() {
+      const busy = !!tool || settings.waits();
+      own.root.toggleAttribute('data-busy', busy);
+      own.keys.inert = busy;
     }
     /** On a phone the farm is drawn into what a list from the foot leaves of the screen. */
     function room() {
@@ -175,12 +187,18 @@
     const home = () => {
       if (view.near()) view.fly(view.home());
     };
+    /** What stands in the drawer without anything having been picked. */
+    const listing = () => ['find', 'crops', 'garden'].includes(mode);
     function back() {
-      if (mode === 'find' || mode === 'crops') drawer.hide();
+      const held = mode === 'garden' && drawer.el.contains(document.activeElement);
+      if (listing()) drawer.hide();
       if (mode === 'crops') unmark();
       const had = !!tool || mode === 'crops';
       setMode('');
       if (had) comeBack();
+      if (!held) return;
+      if (garden.now) own.where.focus({ preventScroll: true });
+      else page.takeFocus();
     }
     /** On a phone the farm stands in for the garden while a crop has the hand; then the garden is there again. */
     function comeBack() {
@@ -200,7 +218,7 @@
       view.stop();
       shut();
       garden.close();
-      if (mode === 'find') drawer.hide();
+      if (listing()) drawer.hide();
       setMode(on ? '' : which);
       home();
     }
@@ -250,6 +268,31 @@
       page.takeFocus();
     }
 
+    // ── the opened garden's own settings, from its name ──
+    const settings = root.LRFGardenCard.create({ close: () => back(), changed: () => waits(), again: () => {
+      const parts = settings.parts();
+      if (parts) drawer.show('garden', parts, { name: 'Garden settings' });
+      else back();
+    } });
+    function setUp() {
+      if (mode === 'garden') {
+        back();
+        return;
+      }
+      if (!garden.now || tool) return;
+      view.stop();
+      shut();
+      if (mode) back();
+      if (!settings.open(garden.now.garden)) return;
+      setMode('garden');
+      drawer.show('garden', settings.parts(), { name: 'Garden settings' });
+    }
+    /** Another garden is on its way: what stands in the drawer is this one's. */
+    function putAway() {
+      shut();
+      if (mode === 'garden') back();
+    }
+
     // ── planting, moving, arranging: one of them at a time has the farm in hand ──
     const desk = {
       say, lay, drawer, back, garden, tool: () => tool, day: () => view.day, goDay: d => page.day(d), view, own, studio,
@@ -263,7 +306,7 @@
       begin(next, { stay } = {}) {
         view.stop();
         if (face) shut();
-        if (['find', 'crops'].includes(mode)) drawer.hide();
+        if (listing()) drawer.hide();
         unmark();
         if (phone()) {
           cameFrom = garden.now ? garden.now.garden.id : cameFrom;
@@ -338,7 +381,9 @@
       keyboard = false;
       if (garden.now) {
         if (Date.now() - opened < HURRY) return;
-        if (face) shut();
+        if (mode === 'garden') {
+          if (!settings.waits()) back();
+        } else if (face) shut();
         else garden.close();
         return;
       }
@@ -445,7 +490,7 @@
     }
     function show(next, card) {
       face = { ...next, sel: App.state.sel };
-      if (mode === 'find') setMode('');
+      if (mode === 'find' || mode === 'garden') setMode('');
       if (face.kind === 'details') showDetails();
       else {
         showBed(card);
@@ -536,7 +581,8 @@
         else shut();   // another day since, and nothing stands there on it
       } else if (face && drip.end()) cardAgain();
       else if (face) shut();
-      else if (mode === 'find' || mode === 'crops') back();
+      else if (mode === 'garden' && settings.esc()) return true;
+      else if (listing()) back();
       else if (garden.now) closeGarden();
       else if (mode) back();
       else if (view.near()) view.fly(view.home());
@@ -561,6 +607,8 @@
         shut();
       },
       open: () => toggle('open'),
+      settings: setUp, waits: () => settings.waits(),
+      beside: () => !settings.waits() && esc(),
       mode: () => mode,
       garden, face: () => face, crops, tool: () => tool,
       /** Another plan: what is in hand and the garden that is open take it in before anything is asked of them, for a bed of theirs may be gone. */
@@ -582,6 +630,7 @@
         strip();
         if (mode === 'find' && finder) fill(finder.input.value);
         if (mode === 'crops') plant.fill();
+        if (mode === 'garden') settings.plan();
         const wish = asked;
         asked = null;
         if (wish && wish.garden) this.goGarden(wish.garden);
@@ -615,7 +664,7 @@
       down: g => garden.ready(g),
       next: by => {
         if (!garden.now) return;
-        shut();
+        putAway();
         garden.step(by);
       },
       ahead: by => garden.now && garden.ready(garden.next(by)),

@@ -85,6 +85,12 @@
 /* what a change did, along the foot of the card it was made on */
 .np-cr-said { flex: none; display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-top: 1px solid var(--np-line); }
 .np-cr-said p { flex: 1; min-width: 0; }
+/* what waits for Save: what it does to the season, and the two keys */
+.np-cr-wait { flex: none; display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-top: 1px solid var(--np-line); color: var(--np-mut); }
+.np-cr-wait > p { flex: 1; min-width: 0; }
+.np-crops b.np-cr-to { color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-crops :is(.np-cr-wait, .np-cr-foot) .np-cr-to + b { margin-left: var(--np-space-8); color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; }
+.np-crops :is(.np-cr-wait, .np-cr-foot) .np-cr-to + b.np-cr-hot { color: var(--np-hot-ink); }
 
 /* ── a figure, typed where it stands ── its unit is in the field with it */
 .np-cr-box { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--np-space-4); min-width: 0; height: 32px; padding: 0 var(--np-space-12) 0 0; border-radius: var(--np-corner-8); background: var(--np-field); }
@@ -97,6 +103,9 @@
 .np-crops button.np-cr-f:hover { color: var(--np-g4); }
 .np-cr-box .np-cr-u { flex: none; white-space: nowrap; }
 .np-cr-box:focus-within, .np-crops .np-cr-f:focus:not(.np-cr-box > *, .np-cr-sg *) { box-shadow: inset 0 0 0 1.5px var(--np-g4); background: var(--np-white); }
+/* one that waits for Save has a dark edge */
+.np-cr-box:has(> .on), .np-crops .np-cr-f.on:not(.np-cr-box > *, .np-cr-sg *) { box-shadow: inset 0 0 0 1.5px var(--np-ink); background: var(--np-white); }
+.np-crops input[type="checkbox"].on { outline: 1.5px solid var(--np-ink); outline-offset: 2px; }
 /* the field shows it holds the keyboard; the box inside it draws no second edge */
 .np-crops :is(.np-cr-box, .np-cr-sg) .np-cr-f:is(:hover, :focus, :focus-visible) { box-shadow: none; }
 .np-cr-origin { font-size: var(--np-type-13); }
@@ -153,7 +162,7 @@
 .np-crops .np-cr-sg :is(small, .np-cr-u, .np-cr-origin) { overflow: hidden; font-size: var(--np-type-13); line-height: 16px; color: inherit; text-overflow: ellipsis; }
 @container (max-width: 96px) { .np-cr-f.by + .np-cr-u { display: none; } }
 .np-crops[data-sources] .np-cr-strip { height: 64px; }
-.np-cr-sg:focus-within { box-shadow: inset 0 0 0 2px var(--np-ink); }
+.np-cr-sg:is(:focus-within, :has(.on)) { box-shadow: inset 0 0 0 2px var(--np-ink); }
 .np-cr-sg.s3 { color: #fff; }
 .np-cr-sg.s3.ink { color: var(--np-ink); }
 .np-crops .np-cr-sg.s3 .np-cr-f::placeholder { color: inherit; font-weight: 600; }
@@ -345,6 +354,14 @@ p.np-cr-add { margin-top: var(--np-space-8); }
 .np-cr-n .np-cr-over { display: block; margin: 0 0 var(--np-space-4); overflow: hidden; color: var(--np-mut); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .np-crops[data-phone] .np-cr-foot { flex-wrap: wrap; gap: var(--np-space-8); padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); }
 .np-crops[data-phone] .np-cr-foot > .np-cr-share { flex: 1 1 80px; }
+.np-crops[data-phone] .np-cr-wait { flex-wrap: wrap; padding: var(--np-space-8) var(--np-space-12); }
+.np-crops[data-phone] :is(.np-cr-wait, .np-cr-foot) > p[role="status"] { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--np-space-8); margin: 0; }
+.np-crops[data-phone] :is(.np-cr-wait, .np-cr-foot) .np-cr-to + b { margin-left: 0; }
+.np-crops[data-phone] :is(.np-cr-wait, .np-cr-foot) > .np-key:is([data-key="cancel"], [data-key="save"]) { flex: 1 1 0; height: var(--np-key-big); }
+/* the prices still to confirm stand on the first line, so that Cancel and Save keep one of their own */
+.np-crops[data-phone][data-waits] .np-cr-foot:has(> [data-key="confirm-rest"]) > .np-cr-share { display: none; }
+.np-crops[data-phone][data-waits] .np-cr-foot > p:first-child:not([role]) { flex: 1; order: -2; }
+.np-crops[data-phone][data-waits] .np-cr-foot > [data-key="confirm-rest"] { order: -1; }
 .np-crops[data-phone] .np-cr-sheet { overflow: hidden; }
 .np-crops[data-phone] .np-cr-sheet > .np-key { flex: none; margin: var(--np-space-12) var(--np-space-16) 0; justify-content: flex-start; }
 .np-crops[data-phone] .np-cr-in { padding: var(--np-space-12) var(--np-space-16) var(--np-space-16); }

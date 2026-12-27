@@ -88,9 +88,12 @@
 .np-farm-map:focus-visible:not([data-quiet]) { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: -3px; }
 /* a garden opened (js/mapgarden.js): its place among the gardens in the head, the garden itself over the farm, its pieces on the way */
 .np-turns { display: flex; gap: var(--np-space-8); }
-.np-map-where { display: flex; align-items: baseline; gap: var(--np-space-8); min-width: 0; margin-left: var(--np-space-8); white-space: nowrap; overflow: hidden; }
+/* the opened garden's name is the key to its settings (js/gardencard.js) */
+.np-map-where { display: flex; align-items: center; gap: var(--np-space-12); min-width: 0; white-space: nowrap; }
+.np-map .np-map-where > .np-key { flex: 0 1 auto; min-width: 0; padding: 0 var(--np-space-12) 0 var(--np-space-16); }
+.np-map-where .np-key > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .np-map-where b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
-.np-map-where small { color: var(--np-mut); font-size: var(--np-type-15); overflow: hidden; text-overflow: ellipsis; }
+.np-map .np-map-where small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); overflow: hidden; text-overflow: ellipsis; }
 .np-map:not([data-open]) :is(.np-turns, .np-map-where) { visibility: hidden; }
 .np-map[data-open] .np-way { opacity: 1; visibility: visible; }
 .np-map[data-open] .np-map-strip:not(.np-doing) > .np-keys { visibility: hidden; }
@@ -202,6 +205,38 @@
 .np-several b { flex: 1; min-width: 0; font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-several small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-drawer-card > .np-key { margin-top: var(--np-space-16); }
+/* a garden's settings (js/gardencard.js): a row for each, what a change moves in pale green, its two keys */
+.np-drawer-card:has(> .np-garden-set) { overflow: hidden auto; scrollbar-width: none; }
+.np-garden-set { flex: none; display: flex; flex-direction: column; }
+.np-set-rows { margin-top: var(--np-space-8); }
+.np-set-row, .np-set-more { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); width: 100%; min-height: var(--np-key-big); }
+.np-set-row + *, .np-set-more { border-top: 1px solid var(--np-line); }
+.np-set-row > span { color: var(--np-mut); }
+.np-set-row b, .np-set-more b { font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-set-row > b { text-align: right; }
+.np-set-row .np-step b { font-size: var(--np-type-16); }
+.np-set-more { padding: 0; border-width: 1px 0 0; background: none; color: var(--np-ink); text-align: left; }
+.np-set-name { flex: 0 1 232px; display: block; height: var(--np-key); border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-set-name:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np-map .np-set-name input { width: 100%; height: 100%; padding: 0 var(--np-space-16); border: 0; outline: none; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); text-overflow: ellipsis; }
+.np-set-choice { position: relative; min-width: 0; }
+.np-map .np-set-choice > .np-key { padding: 0 var(--np-space-12) 0 var(--np-space-16); }
+.np-set-choice .np-icon, .np-set-more .np-icon { width: 18px; height: 18px; }
+.np-set-choice > .np-pop { width: 232px; gap: var(--np-space-4); padding: var(--np-space-8); }
+.np-set-choice > .np-pop > button { align-content: center; min-height: var(--np-key); }
+.np-set-choice > .np-pop > [aria-pressed="true"] { background: var(--np-g1); font-weight: 600; }
+.np-set-says { margin-top: var(--np-space-8); padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-g1); }
+.np-set-says :is(b, small) { display: block; font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-set-says > b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-set-says summary { min-height: 24px; font: 600 var(--np-type-15)/24px var(--np-face); cursor: pointer; }
+.np-set-says ul { max-height: 168px; margin: 0; padding: 0; list-style: none; overflow: auto; scrollbar-width: thin; }
+.np-set-says li + li { margin-top: var(--np-space-8); }
+.np-set-says li b { font-weight: 600; }
+/* on a short screen the rows roll under the two keys, which stay in sight */
+.np-garden-set > .np-card-keys { position: sticky; bottom: calc(-1 * var(--np-space-24)); margin: var(--np-space-8) 0 calc(-1 * var(--np-space-24)); padding: var(--np-space-8) 0 var(--np-space-24); background: var(--np-sheet, #fff); }
+.np-garden-set > .np-card-keys[hidden] { display: none; }
+.np-garden-set > .np-card-keys > .np-key { flex: 1; }
+.np-garden-set > .np-card-keys > [data-look="go"] { flex-grow: 1.5; }
 /* the bed from above on its card, and Adjust (js/mapdrip.js): its rows, its drip lines, its plants over them */
 .np-drawer-card:has(.np-bed-above) { padding-top: var(--np-space-24); overflow: hidden auto; scrollbar-width: none; }
 .np-drawer-card:has(.np-bed-above) > *, .np-adjust > * { flex: none; }
@@ -287,7 +322,7 @@ body:has(> .np-map:not([hidden])) { background: #e4ebe7; }   /* --np-map-ground:
   .np-map .np-head .np-key { padding: 0 var(--np-space-12); }
   .np-way { margin-left: var(--np-space-4); }
   .np-way .np-key { width: var(--np-key); padding: 0; gap: 0; font-size: 0; }
-  .np-map-where small { display: none; }
+  .np-map .np-map-where > small { display: none; }
   .np-map-strip:not(.np-doing) .np-keys .np-key:last-child { width: var(--np-key-bar); padding: 0; gap: 0; font-size: 0; }
 }
 /* no room for the gap beside the keys: it stands over them */
@@ -317,7 +352,7 @@ body:has(> .np-map[data-land="photo"]) > .np-behind::after { background: rgba(24
 .np-map[data-land="deep"] { --np-sage: #174832; --np-on: #f3faf5; --np-on-mut: #e2f1e8; --np-on-count: #d2f5de; }
 .np-map[data-land] > .np-head > h1, .np-map[data-land] :is(.np-map-name, .np-map-where, .np-said-of, .np-said-of b, .np-none) { color: var(--np-on); }
 .np-map[data-land] :is(.np-map-name span, .np-said-of em) { color: var(--np-on-count); }
-.np-map[data-land] :is(.np-map-where small, .np-said-of, .np-none span) { color: var(--np-on-mut); }
+.np-map[data-land] :is(.np-said-of, .np-none span), .np-map[data-land] .np-map-where > small { color: var(--np-on-mut); }
 body:not(.phone) .np-map[data-land] :is(.np-map-day, .np-doing > p) { color: var(--np-on); }
 body:not(.phone) .np-map[data-land] :is(.np-map-day small, .np-doing > p small, .np-map-sample) { color: var(--np-on-mut); }
 .np-map[data-land="deep"] > .np-head .np-key[data-look="go"], .np-map[data-land="deep"] .np-over-map > :is(.np-map-three, .np-map-strip) .np-key[data-look="go"] { background: #d8f3e2; color: #0f3d29; }
@@ -404,7 +439,8 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map:not([data-near], [data-open]) .np-way, .phone > .np-map:not([data-open]) :is(.np-turns, .np-map-where), .phone > .np-map[data-open] > .np-head > .np-keys { display: none; }
 .phone > .np-map[data-near]:not([data-open]) .np-way .np-key { width: auto; padding: 0 var(--np-space-16) 0 var(--np-space-12); gap: var(--np-space-4); font-size: var(--np-type-15); }
 .phone > .np-map[data-near]:not([data-open]) :is(.np-map-daykey, .np-map-ask) { display: none; }
-.phone > .np-map .np-map-where { flex: 1; flex-direction: column; align-items: stretch; gap: 0; margin: 0 0 0 var(--np-space-4); }
+.phone > .np-map .np-map-where { flex: 1; }
+.phone > .np-map .np-map-where > .np-key { flex: 1; justify-content: space-between; gap: var(--np-space-4); padding: 0 var(--np-space-8) 0 var(--np-space-12); text-align: left; }
 .phone > .np-map .np-map-where :is(b, small) { display: block; line-height: 20px; overflow: hidden; text-overflow: ellipsis; }
 .phone > .np-map .np-map-where b { line-height: 24px; }
 .phone > .np-map .np-turns { order: 2; }
@@ -459,6 +495,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map .np-drawer-card > .np-key[data-look] { height: var(--np-key-big); margin-top: var(--np-space-8); font-size: var(--np-type-16); }
 .phone > .np-map .np-card-keys > .np-key { height: var(--np-key-big); font-size: var(--np-type-16); }
 .phone > .np-map .np-drip-row .np-seg { width: 204px; }
+.phone > .np-map .np-garden-set > .np-card-keys { bottom: calc(-1 * var(--np-space-12)); margin-bottom: calc(-1 * var(--np-space-12)); padding-bottom: var(--np-space-12); }
 .phone > .np-map .np-form-row { grid-template-columns: 72px 1fr; }
 .phone > .np-map .np-scrim { position: absolute; inset: 0; z-index: 4; display: block; background: rgba(19, 36, 28, 0.38); opacity: 0; pointer-events: none; transition: opacity var(--speed-move) var(--ease); }
 .phone > .np-map .np-over-map:has(> :is(.np-drawer:not([inert]), .np-menu[data-on])) > .np-scrim { opacity: 1; pointer-events: auto; }

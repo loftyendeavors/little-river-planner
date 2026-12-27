@@ -378,6 +378,8 @@ with sync_playwright() as pw:
     if garden:
         sel = '#cdSheet select[data-key="garden|%s"]' % garden['id']
         page.select_option(sel, 'field')
+        page.wait_for_function("!document.querySelector('#cdWrap[aria-busy]')")
+        page.click('[data-hook="cd-save"]')
         page.wait_for_timeout(500)
         asked_first = confirm(page)
         page.wait_for_timeout(400)

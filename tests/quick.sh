@@ -52,6 +52,8 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
+node $T/gardenset_test.cjs $APP $PLAN | named "a garden's settings, backup"   # #1415: each value written and read, what a change moves counted the long way round, what is sown stays, what no longer fits is named
+node $T/gardenset_test.cjs $APP $SHIP | named "a garden's settings, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
 node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth

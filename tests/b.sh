@@ -37,6 +37,7 @@ for n in "$@"; do
   fi
   case $n in
     newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # the Map (#1389): the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet; #1390: every garden opened and closed, every bed pressed, the keyboard alone, a door, paper; #1391: planted from the list, moved and traded by hand, the farm arranged, each taken back
+    gardenset) python3 -I $T/gardenset_check.py $APP $PLAN 2>&1 | tally gardenset ;;   # #1415: a garden's settings from its name on the Map: nothing written before Save, one step and one Undo, a change elsewhere, Esc, a phone
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
@@ -69,7 +70,9 @@ for n in "$@"; do
     step2b) python3 -I $T/step2b_check.py $APP $S/step2b 2>&1 | tally step2b ;;
     maint) python3 -I $T/maint_check.py $APP $S/maint $PLAN 2>&1 | tally maintenance ;;
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
-    crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure saves, answers once and is taken back; days counted from; a planting's card and back
+    crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure waits for Save, answers once and is taken back; days counted from; a planting's card and back
+    crop-save) python3 -I $T/cropsave_check.py $APP $S/crop-save 2>&1 | tally crop-save ;;   # what waits on Crops: several figures in one step, Cancel, the ask on leaving, a change from elsewhere, a phone
+    crop-save-site) python3 -I $T/cropsave_check.py $SITE $S/crop-save-site $ZIP 2>&1 | tally crop-save-built-site ;;
     crop-data-site) python3 -I $T/cropdata_check.py $SITE $S/crop-data-site $ZIP 2>&1 | tally crop-data-built-site ;;
     step3a) python3 -I $T/step3a_check.py $APP $S/step3a 2>&1 | tally step3a ;;
     step3b) python3 -I $T/step3b_check.py $APP $S/step3b 2>&1 | tally step3b ;;
