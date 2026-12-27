@@ -67,6 +67,9 @@
       if (this.free.includes(c)) return;
       this.lent.delete(c);
       quiet(c);   // while it is on the page: off it, a browser no longer names the fade that has ended, and the canvas would come back unseen
+      this.keep(c);
+    }
+    keep(c) {
       c.remove();
       if (this.free.length < this.most) this.free.push(c);
     }
@@ -93,7 +96,7 @@
           corner.append(c);
         }
         await new Promise(done => root.setTimeout(done, 60));
-        for (const c of few) this.give(c);   // new ones: never lent before
+        for (const c of few) this.keep(c);   // new ones have no fade to end, and to ask for one works out the styles of the whole page, whichever page is open
       }
       corner.remove();
     }
