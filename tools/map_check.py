@@ -105,6 +105,10 @@ def run(page, width):
         page.wait_for_timeout(settle)
         return seen
 
+    def rests():
+        """The zoom's glide is over: it ends after a time of its own, and later where frames are slow."""
+        js("async () => { for (let z = 0, still = 0; still < 8;) { await new Promise(requestAnimationFrame); still = LRFMap.zoom() === z ? still + 1 : 0; z = LRFMap.zoom(); } }")
+
     key0, digest0, n_beds0, n_gardens0 = js('LRFApp.contentKey()'), js('T.digest()'), js('LRFApp.state.plan.beds.length'), js('LRFApp.state.plan.gardens.length')
 
     group = js("""(() => { const e = LRFApp.state.engine; let best = null; for (const id of LRFMap.spaces()) { const b = e.bedOf(id); if (!e.isCt(b)) continue; const n = e.plantingsIn(id).length; if (!best || n > best.n) best = { id, n, count: +b.count }; } return best; })()""")
@@ -125,7 +129,8 @@ def run(page, width):
     wx, wy = round(box['x'] + box['width'] * 0.3), round(box['y'] + box['height'] * 0.38)   # whole pixels: the event carries no fractions
     js("""(() => { window.__wheelSeen = []; window.__wheelSpy = e => window.__wheelSeen.push({ z: LRFMap.zoom(), at: LRFMap.toWorld(e.clientX, e.clientY) }); window.addEventListener('wheel', window.__wheelSpy, { passive: true }); })()""")
     page.mouse.move(wx, wy); under = js('LRFMap.toWorld(%d, %d)' % (wx, wy))
-    page.mouse.wheel(0, -100); page.wait_for_timeout(600)
+    page.mouse.wheel(0, -100)
+    rests()
     seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); at2 = js('LRFMap.toWorld(%d, %d)' % (wx, wy)); js("window.removeEventListener('wheel', window.__wheelSpy)")
     page.wait_for_timeout(200); w3 = js('LRFMap.zoom()')
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
@@ -146,7 +151,7 @@ def run(page, width):
     check(tag + 'and back at its first size it is fitted as it was', abs(js('LRFMap.zoom()') - home) < 1e-6, [js('LRFMap.zoom()'), home])
     box = page.locator('#map').bounding_box()
     blank = js("""(() => { const r = document.getElementById('map').getBoundingClientRect(); for (let x = r.left + 30; x < r.right - 30; x += 41) for (let y = r.top + 80; y < r.bottom - 120; y += 37) { if (!LRFMap.nearest(x, y, 40) && !document.elementFromPoint(x, y).closest('.plate, .garden-label, [data-bed]')) return { x, y }; } return null; })()""")
-    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); page.wait_for_timeout(700)
+    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); rests()
     moved = js('LRFMap.zoom()')
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
     check(tag + 'a view the grower has zoomed is left alone when the window changes size', abs(js('LRFMap.zoom()') - moved) < 1e-6 and moved > home, [moved, js('LRFMap.zoom()')])
