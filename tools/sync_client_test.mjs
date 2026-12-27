@@ -36,7 +36,7 @@ function browser(w, name, plan, Impl = Sync) {
     mode: () => (b.held ? 'held' : b.plan ? 'plan' : 'sample'),
     key: () => fnv(JSON.stringify(b.plan)),
     payload: async () => { const p = b.plan; return { text: JSON.stringify(p), savedAt: new Date().toISOString(), key: fnv(JSON.stringify(p)), plantings: p.plantings.length, waiting: 0, year: 2027 }; },
-    extrasKey: async () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
+    extrasKey: () => fnv(JSON.stringify([b.map ? Array.from(b.map.bytes) : null, b.thumbs])),
     extras: async () => { b.extrasCalls++; return { map: b.map, thumbs: b.thumbs }; },
     photos: async ({ image, thumbs }) => { b.gotPhotos.push({ image: !!image, thumbs: !!thumbs }); if (image) b.map = { bytes: image.bytes, mime: image.mime }; if (thumbs != null) b.thumbs = thumbs; },
     open: async (text, o) => { b.opened.push(o); if (b.during) await b.during(); if (!b.openOk || (o.may && !o.may())) return false; b.plan = JSON.parse(text); b.loads++; if (o.image) b.map = { bytes: o.image.bytes, mime: o.image.mime }; if (o.thumbs != null) b.thumbs = o.thumbs; return { key: host.key(), loads: b.loads }; },
@@ -205,6 +205,24 @@ check('a press opens it once it can be opened', (await a.sync.openCloud()) === t
     const before = held(); i = await inn.sync.run('poll'); w2.fetch = real;
     check('a page taken into use while the plan is fetched keeps its own until the pause', i.status === 'joining' && held() === before, i.status);
     inn.inUse = false; await idleTimers(); check('and has the newer one after it', ids(inn.plan).includes('p-2') && inn.sync.info().status === 'in-step', inn.sync.info().status); }
+
+  // photos stand beside the plan and are no part of its fingerprint: ones that are only here are sent before the plan is replaced
+  { const pic = n => ({ bytes: new Uint8Array([9, 9, n]), mime: 'image/jpeg' }), real = w2.fetch;
+    inn.map = pic(1); await inn.sync.run('poll'); await out.change('photo-1');
+    inn.map = pic(2); const sent = w2.calls.filter(c => c === 'PUT /file/map').length;
+    i = await inn.sync.run('poll');
+    check('a photo that is only here is sent first, and stays as the newer plan opens', i.status === 'in-step' && ids(inn.plan).includes('photo-1') && inn.map.bytes[2] === 2 && w2.calls.filter(c => c === 'PUT /file/map').length === sent + 1, [i.status, inn.map.bytes[2], w2.calls.slice(-5)]);
+    await out.change('photo-2'); inn.map = pic(3);
+    w2.fetch = async (url, init = {}) => { if (String(url).includes('/file/') && init.method === 'PUT') throw new Error('no way through'); return real(url, init); };
+    let before = held(); i = await inn.sync.run('poll');
+    check('where it can’t be sent, the plan here stays and the newer one is offered', i.status === 'newer' && !!i.offer && held() === before && inn.map.bytes[2] === 3, i.status);
+    w2.fetch = real; i = await inn.sync.run('poll');
+    check('and it opens at the next look that gets the photo through', i.status === 'in-step' && ids(inn.plan).includes('photo-2') && inn.map.bytes[2] === 3, i.status);
+    await out.change('photo-3'); before = held();
+    w2.fetch = async (url, init = {}) => { const res = await real(url, init); if (String(url).endsWith('/plan')) inn.thumbs = '{"v1":"data:image/png;base64,AAAA"}'; return res; };
+    i = await inn.sync.run('poll'); w2.fetch = real;
+    check('a photo added while the newer plan is fetched holds it back', i.status === 'joining' && held() === before && !!inn.thumbs, i.status);
+    await idleTimers(); check('and is sent and still here once it has opened', ids(inn.plan).includes('photo-3') && /AAAA/.test(inn.thumbs || '') && inn.sync.info().status === 'in-step', [inn.sync.info().status, inn.thumbs]); }
 
   // started with no connection: the look that follows opens it
   await out.change('p-3');

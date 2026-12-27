@@ -290,20 +290,26 @@ with sync_playwright() as pw:
         change(A); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e2, timeout=30000)
         note_of = "(id) => LRFApp.state.plan.plantings.find(p => p.id === id).note || ''"
         kept_joins = "LRFSnaps.list().then(l => l.filter(s => s.auto && s.join).map(s => ({ n: s.plantings, name: s.name })))"
-        B.evaluate("LRFSync.timing.idle = 300; LRFApp.setView('timeline')")
-        # a note half typed: nothing is drawn over it, however long the pause
-        B.evaluate("() => { const b = document.createElement('textarea'); b.id = 'halfTyped'; b.style.cssText = 'position:fixed;top:0;left:0'; document.body.append(b); b.focus(); }")
-        B.keyboard.type('two flats of')
-        B.wait_for_timeout(1700)   # proves the typed text itself holds the page: past the 1500 ms touch pause
-        B.evaluate("LRFApp.sync().run('focus')"); held = settled(B, 'joining')
+        B.evaluate("LRFSync.timing.idle = 300; 0")
+        # a variety's Details half filled in, the cursor already in another box: nothing is drawn over it, however long the pause
+        B.evaluate("() => { LRFApp.setView('seeds'); LRFSeeds.select({ type: 'variety', id: LRFApp.state.plan.varieties.find(v => v.active !== false && !v.deleted).id }); }"); settle(B)
+        if not B.evaluate("!!document.querySelector('[data-hook=\"seed-card-edit\"]')"):
+            B.click('[data-hook="seed-card-row"][data-row="details"] [data-hook="seed-card-row-head"]')
+        B.click('[data-hook="seed-card-edit"]')
+        B.fill('[data-hook="seed-card-form"] [name="dtmMin"]', '58')
+        B.select_option('[data-hook="seed-card-form"] [name="basis"]', 'transplant'); B.focus('[data-hook="seed-card-form"] [name="notes"]')
+        B.wait_for_timeout(1700)   # proves the form itself holds the page: past the 1500 ms touch pause
+        B.evaluate("LRFApp.sync().run('focus')"); settled(B, 'joining')
         B.wait_for_timeout(900)   # past three idle retries
-        held = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, text: document.getElementById('halfTyped').value, save: document.getElementById('saveState').textContent, strip: document.getElementById('syncStrip').hidden })")
-        check('with a note half typed, the newer plan waits, and the page asks nothing', held['status'] == 'joining' and held['n'] == n0 and held['text'] == 'two flats of' and held['strip'], held)
-        B.evaluate("document.getElementById('halfTyped').remove()")
+        held = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, days: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"dtmMin\"]') || {}).value, basis: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"basis\"]') || {}).value, strip: document.getElementById('syncStrip').hidden })")
+        check('with a form half filled in, the newer plan waits, and the page asks nothing', held['status'] == 'joining' and held['n'] == n0 and held['days'] == '58' and held['basis'] == 'transplant' and held['strip'], held)
+        B.click('[data-hook="seed-card-form"] .btn:not(.primary)')
+        # the cursor left in a filled box that says nothing new does not hold it
+        B.evaluate("LRFApp.setView('farm')"); B.click('#farmName')
         settled(B, 'in-step')
         appears(B, "/newer plan was opened from the cloud/.test(document.getElementById('toast').textContent)")
-        came = B.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').textContent, strip: document.getElementById('syncStrip').hidden, view: LRFApp.state.view, asked: document.querySelectorAll('dialog[open]').length })")
-        check('left alone, the page opens the newer plan by itself, with no press and no question, says so, and stays on its view', came['n'] == n0 - 1 and A.evaluate(PLANTS) == B.evaluate(PLANTS) and 'Work laptop' in came['toast'] and 'Earlier versions' in came['toast'] and came['strip'] and came['view'] == 'timeline' and came['asked'] == 0, came)
+        came = B.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').textContent, strip: document.getElementById('syncStrip').hidden, view: LRFApp.state.view, box: document.activeElement.id, asked: document.querySelectorAll('dialog[open]').length })")
+        check('left alone, the page opens the newer plan by itself, with no press and no question, says so, and stays on its view', came['n'] == n0 - 1 and A.evaluate(PLANTS) == B.evaluate(PLANTS) and 'Work laptop' in came['toast'] and 'Earlier versions' in came['toast'] and came['strip'] and came['view'] == 'farm' and came['box'] == 'farmName' and came['asked'] == 0, came)
         kj = B.evaluate(kept_joins)
         check('the plan that was there is kept, beside the 20 automatic snapshots rather than among them', any(s['n'] == n0 and 'Before opening the plan from the cloud' in s['name'] for s in kj), kj)
 
@@ -313,16 +319,19 @@ with sync_playwright() as pw:
         A.wait_for_function("LRFApp.contentKey() === JSON.parse(localStorage.getItem('lrf-next:sync')).key && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy", timeout=30000)
         laptop = state()['plan']['etag']
         B.evaluate("""(id) => { const add = LRFSnaps.add; LRFSnaps.add = async (...a) => { LRFSnaps.add = add; const r = await add(...a); LRFApp.updatePlanting(id, { note: 'typed just before' }, 'A note'); window.changedIn = true; return r; }; }""", pid)
+        B.evaluate("LRFApp.setView('seeds')"); B.click('#sdSearch'); B.keyboard.type('a')   # the cursor stays in the search
+        B.wait_for_timeout(1700)   # past the 1500 ms touch pause
         B.evaluate("LRFApp.sync().run('poll')")
-        B.wait_for_function("window.changedIn", timeout=20000)
-        settled(B, 'conflict')
-        late = B.evaluate("(id) => ({ note: (LRFApp.state.plan.plantings.find(p => p.id === id) || {}).note, n: LRFApp.state.plan.plantings.length, strip: document.getElementById('syncStripText').innerText })", pid)
+        check('a search left with the cursor in it does not hold the newer plan back', appears(B, "window.changedIn === true", 20000) and B.evaluate("document.activeElement.id") == 'sdSearch')
+        appears(B, "['conflict', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy", 20000); settle(B)
+        late = B.evaluate("(id) => ({ note: (LRFApp.state.plan.plantings.find(p => p.id === id) || {}).note, n: LRFApp.state.plan.plantings.length, strip: (document.getElementById('syncStripText') || { innerText: '' }).innerText })", pid)
         check('a change made as the newer plan was about to open is still here, nothing is sent, and the page asks which plan to keep', late['note'] == 'typed just before' and 'different plans' in late['strip'] and state()['plan']['etag'] == laptop and A.evaluate(note_of, pid) == 'from the laptop', late)
         B.click('#stripOpen'); answer(B, True); settled(B, 'in-step')
         check('and the choice of the cloud’s plan is made there', B.evaluate(note_of, pid) == 'from the laptop', B.evaluate(note_of, pid))
         e2 = state()['plan']['etag']
 
         # one that cannot be opened by itself, since the plan here cannot be kept first: it is offered
+        B.evaluate("LRFApp.setView('timeline')")
         change(A); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e2, timeout=30000)
         e3 = state()['plan']['etag']
         B.evaluate("window.addSnap = LRFSnaps.add; LRFSnaps.add = async () => { throw new Error('no room'); }; 0")

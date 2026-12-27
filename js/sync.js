@@ -49,7 +49,7 @@
  *   mode()          'plan' | 'sample' | 'held'      a real plan, the sample, or a stored plan that would not open
  *   key()           a fingerprint of the plan's content
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
- *   extrasKey()     -> a fingerprint of the photos        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
+ *   extrasKey()     -> a fingerprint of the photos, at once        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
  *   open(text, { image, thumbs, sentThumbs, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step)          photos({ image, thumbs })
  *                   `may`: given when nobody asked for it. Asked in the same turn the plan is swapped: false, and nothing is
  *                   replaced. Nothing is asked of the grower either: what would need an answer is not opened.
@@ -501,8 +501,14 @@
       const etag = st.cloud.etag;
       if (st.refused === etag && !asked) return false;
       if (!asked && busy()) return wait();
+      // The plan's fingerprint leaves the photos out. One that is only on this device is sent before the plan it stands beside is
+      // replaced; while it can't be, the newer plan is offered, and this is tried again at the next look.
+      if (host.extrasKey() !== cfg.extrasKey) {
+        await photosUp(null).catch(error => { st.photoNote = error.message; });
+        if (host.extrasKey() !== cfg.extrasKey) return false;
+      }
       let stopped = false;
-      const may = () => { stopped = host.mode() !== 'plan' || host.key() !== cfg.key || (!asked && busy()); return !stopped; };
+      const photos = cfg.extrasKey, may = () => { stopped = host.mode() !== 'plan' || host.key() !== cfg.key || host.extrasKey() !== photos || (!asked && busy()); return !stopped; };
       if (await pull('', may)) { host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); return true; }
       if (stopped) return wait();   // changed or in use meanwhile: the next look says what is there
       st.refused = etag;

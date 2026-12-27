@@ -15,6 +15,7 @@
       day,
       state,
       shared,
+      on,
       emit,
       elsewhere,
       rebuild,
@@ -261,7 +262,9 @@
       const unsentThumbs = Object.fromEntries(Object.entries(carriedThumbs).filter(([id]) => named.has(id) && !sentThumbs.has(id)));
       // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
-      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
+      // A plan started in the planner names no photo it was drawn on: from the cloud, the same farm's plan keeps the photo that is here.
+      const drawnOn = plan => (plan && plan.map && plan.map.imageFile) || null;
+      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && (sameRef(drawnOn(core), drawnOn(was)) || (extra.entry === 'cloud' && !drawnOn(core) && !drawnOn(was) && sameFarmAndYear(was, core)));
       core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
@@ -825,8 +828,8 @@
     // js/sync.js does the talking; this is what it may ask of the app.
     let photoMemo = { at: '', key: '' };
     const thumbList = () => { const all = Thumbs.all(); return (all instanceof Map ? Object.fromEntries(all) : all) || {}; };
-    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. */
-    async function extrasKey() {
+    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. Answers at once: js/sync.js asks in the turn a plan is swapped. */
+    function extrasKey() {
       const mine = state.plan.lrfNext || {}, list = thumbList(), n = Object.keys(list).length, photo = (mine.mapImage && (mine.mapImage.sha256 || 'photo')) || 'none', at = `${photo}|${shared.thumbsRev}|${n}`;
       if (photoMemo.at !== at) {
         const text = JSON.stringify(list);
@@ -858,8 +861,19 @@
       emit('plan'); folderSoon();
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
-    /** Is something typed in the box in use that the plan has not been given yet? Drawing the page again would lose it. */
-    const halfTyped = () => { const el = document.activeElement; return !!el && el.matches('textarea, input:not([type]), input[type="text"], input[type="number"]') && el.value !== el.defaultValue; };
+    /**
+     * Is something typed on the page that the plan has not been given yet? Drawing the page again would lose it. A box on its own
+     * gives what it holds as it is left; a form keeps it until it is saved or closed, wherever the cursor has gone since. What is
+     * still in its box after the page has been drawn for a change of the plan is not lost by drawing. A search holds nothing the
+     * plan is owed.
+     */
+    const typed = new Set(), found = new WeakMap(), holds = el => (/^(checkbox|radio)$/.test(el.type) ? el.checked : el.value);
+    const halfTyped = () => [...typed].some(el => (el.form || el === document.activeElement) && el.getClientRects().length && holds(el) !== found.get(el));
+    const boxOf = e => (e.target instanceof Element && e.target.matches('main :is(input, textarea, select):not([type="search"], [aria-label^="Find"])') ? e.target : null);
+    root.addEventListener('focusin', e => { const el = boxOf(e); if (el && !typed.has(el)) found.set(el, holds(el)); }, true);
+    root.addEventListener('input', e => { const el = boxOf(e); if (el) typed.add(el); }, true);
+    root.addEventListener('change', e => { if (!e.target.form) typed.delete(e.target); }, true);
+    on('plan', () => typed.clear());
     /** May another device's plan or changes be taken in now? Not in the middle of a drag or of typing, with a window open (but the one for syncing, which shows it), or within a moment of a change, a key or a press. */
     const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]:not(#syncDlg)') && !halfTyped() && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
