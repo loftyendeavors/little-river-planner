@@ -73,10 +73,13 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
-    if backup and page.evaluate("LRFApp.isSample()"):
-        page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
-        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-        page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
+    def load_farm(pg):
+        """The built site opens on its sample: every window that needs the farm loads it from the backup."""
+        if not (backup and pg.evaluate("LRFApp.isSample()")): return
+        pg.set_input_files("#importFile", backup); pg.wait_for_timeout(400)
+        if pg.locator("dialog[open] .btn.primary").count(): pg.locator("dialog[open] .btn.primary").click()
+        pg.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); pg.wait_for_timeout(1500)
+    load_farm(page)
     page.evaluate("LRFApp.state.undo.length = 0")
     class Missing(dict):
         """What a reading gives when the thing read is not on the page: false, equal to nothing, so the named line fails and the check goes on."""
@@ -1349,7 +1352,7 @@ with sync_playwright() as pw:
     summer = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light").new_page()
     summer.on("pageerror", lambda e: errors.append(str(e)))
     summer.clock.set_fixed_time(f"{page.evaluate('LRFApp.planYear()')}-07-15T12:00:00-04:00")
-    summer.goto(url); summer.wait_for_function("window.LRFApp && LRFApp.state.ready"); summer.evaluate("LRFApp.setView('harvest')"); summer.wait_for_timeout(900)
+    summer.goto(url); summer.wait_for_function("window.LRFApp && LRFApp.state.ready"); load_farm(summer); summer.evaluate("LRFApp.setView('harvest')"); summer.wait_for_timeout(900)
     # one crop picked at three quarters of its forecast every week, from beds that rest on one yield
     got = summer.evaluate("(arg) => { " + PRE + """ const m = HV.model('commercial'), today = A.today(), weeks = F.periods(m, 'week').filter(w => E.d2s(w.end) < today);
       const try1 = row => { const entries = weeks.flatMap((w, k) => row.plantings.map((x, j) => ({ x, j, n: F.share(x, w.i0, w.i1, true) })).filter(y => y.n > 1e-9).map(({ x, j, n }) => ({ id: `t${k}-${j}`, plantingId: x.p.id, cropId: row.cropId, name: row.name, space: '', date: E.d2s(w.start), unit: row.unit, thing: '', marketable: n * 0.75, culls: 0, use: 'commercial' })));
