@@ -42,7 +42,7 @@ NAMED = """() => { const v = LRFMapPage.view(), bad = [], at = v.host.getBoundin
     for (const m of names.slice(i + 1)) { if (m.text === n.text) bad.push('two are called ' + n.text); if (hit(n.box, m.box)) bad.push(n.text + ' over ' + m.text); } });
   return bad; }"""
 # gardens whose names begin alike: with less room each still says what tells it from the others
-SAYS = """() => { const names = ['Glass GH Garden (East) - Shade', 'Glass GH Front', 'Glass GH Garden South', 'Production House A', 'Production House B', 'Front Field South'], lay = LRFMapLay.whole(names.map((name, i) => ({ id: 'g' + i, name, beds: [], sheet: [i * 9, 0, 5, 5] })));
+SAYS = """() => { const names = ['Glass GH Garden (East) - Shade', 'Glass GH Front', 'Glass GH Garden South', 'Production House A', 'Production House B', 'Front Field South', 'Hoop (Lower) Left', 'Hoop (Lower) Right'], lay = LRFMapLay.whole(names.map((name, i) => ({ id: 'g' + i, name, beds: [], sheet: [i * 9, 0, 5, 5] })));
   return lay.gardens.map(g => lay.says(g)[lay.says(g).length - 1]); }"""
 # one finger draws the farm: up as far as it goes on, and never off the side of the screen
 DRAWN = """async ([dx, dy]) => { const v = LRFMapPage.view(), el = v.host, w = ms => new Promise(r => setTimeout(r, ms)), to = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: x, clientY: y, buttons: 1 }));
@@ -65,7 +65,7 @@ with sync_playwright() as p:
         at, sheet = f"{width} wide: ", page.locator(".np-doing")
         bad = page.evaluate(FARM); check(at + "the whole farm stands between the sides of the screen, no garden over another", not bad and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), bad)
         bad = page.evaluate(NAMED); check(at + "a garden's name lies on no other garden and no other name, and is its own", not bad, bad)
-        said = page.evaluate(SAYS); check(at + "gardens whose names begin alike are told apart by a short name", said == ["East", "Front", "South", "House A", "House B", "Front"], said)
+        said = page.evaluate(SAYS); check(at + "gardens whose names begin alike are told apart by a short name", said == ["East", "Glass Front", "South", "House A", "House B", "Front South", "Left", "Right"], said)
         was = page.evaluate("(() => { const v = LRFMapPage.view(), q = v.screen(v.lay.box); return [Math.round(q[0]), Math.round(q[0] + q[2])]; })()"); drawn = page.evaluate(DRAWN, [-150, -60]); check(at + "a finger can't draw the farm off the side of the screen", drawn[:2] == was, [was, drawn])
         under = page.evaluate("[document.querySelector('#mapPage').hasAttribute('data-under'), (v => v.screen(v.lay.box)[1] - 24 < v.phone.top)(LRFMapPage.view())]"); check(at + "the head has ground of its own once a garden is under it", under[0] == under[1], under); page.evaluate("LRFMapPage.view().stand(LRFMapPage.view().home())")
         small = page.evaluate("['text', 'number', 'date', 'search'].map(type => { const i = document.createElement('input'); i.type = type; document.body.append(i); const s = parseFloat(getComputedStyle(i).fontSize); i.remove(); return s; }).filter(s => s < 16)"); check(at + "a box has letters an iPhone doesn't enlarge the page for", not small, small)
