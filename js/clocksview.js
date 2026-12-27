@@ -42,7 +42,7 @@
     ctx: null,
     active: false,
     lastPhone: false,
-    linkDialog: null
+    runsDialog: null
   };
 
   const hw = {
@@ -955,72 +955,20 @@
     return h('div.ck-today-block', h('span.ck-kicker', 'Today'), svg, legend);
   }
 
-  /* ── Dialogs for linking a station and reviewing unrecorded controller runs ── */
+  /* ── The dialog for reviewing unrecorded controller runs ── */
 
-  function closeLinkDialog() {
-    if (state.linkDialog) {
-      if (state.linkDialog.open) {
-        state.linkDialog.close();
+  function closeRunsDialog() {
+    if (state.runsDialog) {
+      if (state.runsDialog.open) {
+        state.runsDialog.close();
       }
-      state.linkDialog.remove();
-      state.linkDialog = null;
+      state.runsDialog.remove();
+      state.runsDialog = null;
     }
   }
 
-  function openLinkStationDialog(clock, item) {
-    closeLinkDialog();
-    const zones = planZones();
-    const selectId = 'ckLinkZoneSelect';
-    const sel = h('select.field', { id: selectId, dataset: { hook: 'ck-link-zone-select' } },
-      h('option', { value: '' }, 'Not linked to a planner zone'),
-      zones.map(z => h('option', { value: z.id, selected: item.zone && item.zone.id === z.id }, gardenName(z.gardenId) + ' · ' + z.name)));
-    sel.value = item.zone ? item.zone.id : '';
-    const err = h('p.wf-error', { role: 'alert', hidden: true });
-    const form = h('form.wf-form', {
-      onsubmit: e => {
-        e.preventDefault();
-        try {
-          const b = book();
-          const chosen = b.zones && b.zones[sel.value] ? b.zones[sel.value] : null;
-          const was = item.zone && b.zones && b.zones[item.zone.id];
-          if (!item.clash && (chosen ? chosen.id : '') === (was ? was.id : '')) {
-            closeLinkDialog();
-            return;
-          }
-          const next = { ...b, zones: H.link(b.zones, clock.name, item.station.relay, chosen ? chosen.id : '') };
-          const label = chosen ? 'Station linked · ' + chosen.name : 'Station unlinked';
-          if (App.saveWaterFeed(next, label)) {
-            UI.toast(label, { label: 'Undo', run: App.undo });
-            closeLinkDialog();
-          }
-        } catch (ex) {
-          err.textContent = ex.message;
-          err.hidden = false;
-        }
-      }
-    },
-      h('h2', clock.name + ' · Station ' + item.station.relay + (item.station.name ? ' · ' + item.station.name : '')),
-      item.clash ? h('p.wf-error', { role: 'alert' }, 'Two planner zones name this station: ' + item.clash.map(z => z.name).join(' and ') + '. Choose the one it waters.') : null,
-      h('p.ck-muted', 'Linking a station connects its runs to that zone’s records.'),
-      h('label.wf-field', { htmlFor: selectId }, h('span', 'Planner zone'), sel),
-      err,
-      h('div.dialog-actions',
-        h('button.btn.small', { type: 'button', onclick: closeLinkDialog }, 'Cancel'),
-        h('button.btn.primary', { type: 'submit', dataset: { hook: 'ck-link-save' } }, 'Save')));
-    const dlg = h('dialog.dialog.wf-sheet', {
-      'aria-label': 'Link station to planner zone',
-      oncancel: e => {
-        e.preventDefault();
-        closeLinkDialog();
-      }
-    }, form);
-    state.linkDialog = dlg;
-    document.body.append(dlg);
-    dlg.showModal();
-  }
-
   function openPendingRunsDialog(found) {
-    closeLinkDialog();
+    closeRunsDialog();
     const runLine = x => h('div.ck-fact',
       h('span.ck-fact-label', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : x.run.cn + ' · station ' + x.run.relay),
       h('strong.ck-fact-val', formatShortSlot(Date.parse(x.run.start), nowMs()) + ' · ' + WC.formatMins(H.minutes(x.run.seconds))));
@@ -1038,24 +986,24 @@
             }
           }
         }
-        closeLinkDialog();
+        closeRunsDialog();
       }
     },
       h('h2', 'Controller runs'),
       h('p.ck-muted', 'Runs read from your clocks that are not in your watering records yet.'),
       found.ready.map(runLine),
-      found.unlinked.length ? h('p.ck-muted', countWord(found.unlinked.length, 'run') + ' on unlinked stations. Link the station first to add them.') : null,
+      found.unlinked.length ? h('p.ck-muted', countWord(found.unlinked.length, 'run') + ' on unlinked stations. Set up a zone for the station first to add them.') : null,
       h('div.dialog-actions',
-        h('button.btn.small', { type: 'button', onclick: closeLinkDialog }, 'Close'),
+        h('button.btn.small', { type: 'button', onclick: closeRunsDialog }, 'Close'),
         found.ready.length ? h('button.btn.primary', { type: 'submit', dataset: { hook: 'ck-add-runs' } }, 'Add ' + countWord(found.ready.length, 'watering')) : null));
     const dlg = h('dialog.dialog.wf-sheet', {
       'aria-label': 'Controller runs',
       oncancel: e => {
         e.preventDefault();
-        closeLinkDialog();
+        closeRunsDialog();
       }
     }, form);
-    state.linkDialog = dlg;
+    state.runsDialog = dlg;
     document.body.append(dlg);
     dlg.showModal();
   }
@@ -1294,10 +1242,10 @@
 
       const linkBtn = selected.live ? h('button.ck-link-btn.ck-link-subtle', {
         type: 'button',
-        'aria-label': 'Link planner zone for ' + (it.station.name || 'Station ' + it.station.relay),
+        'aria-label': 'Set up the zone of ' + (it.station.name || 'Station ' + it.station.relay),
         dataset: { hook: 'ck-station-link', station: String(it.station.relay) },
-        onclick: () => openLinkStationDialog(selected, it)
-      }, it.clash ? 'Fix clash' : (it.zone ? 'Change zone' : 'Link zone')) : null;
+        onclick: () => root.LRFWaterView.setUpStation(selected.name, it.station.relay, it)
+      }, it.clash ? 'Fix clash' : 'Set up a zone') : null;
 
       return h('tr', { dataset: { hook: 'ck-station-row', station: String(it.station.relay) } },
         h('td.ck-col-num', String(it.station.relay)),
@@ -1485,7 +1433,7 @@
     state.active = false;
     clearTimeout(hw.timer);
     hw.timer = null;
-    closeLinkDialog();
+    closeRunsDialog();
     if (root.LRFClockView) {
       root.LRFClockView.closeSheet();
     }

@@ -837,6 +837,77 @@ check('a count or a row change that comes from elsewhere in the step lets the pl
     && kept.length === 1;
 });
 
+// ── setting up a zone: the beds pressed, the clock, the station and the longest run (js/zonesetup.js) ──
+const Z = require(path.join(appDir, 'js/zonesetup.js'));
+const zoneGarden = { id: 'g-zone', name: 'Row Garden', type: 'field', active: true, order: 98 }, zoneBeds = Array.from({ length: 12 }, (_, i) => ({ id: 'zb' + i, bed: 'R' + (i + 1), gardenId: 'g-zone', type: 'IG', orient: 'NS', w: 4, l: 20, active: true }));
+// ten of the twelve beds are planted, on four lines each; the last two are open
+const zoneEng = E.create({ ...core, gardens: [...core.gardens, zoneGarden], beds: [...core.beds, ...zoneBeds], plantings: [...core.plantings, ...zoneBeds.slice(0, 10).map(b => ({ id: 'zp-' + b.id, bedId: b.id, cropId: 'lettuce_head', date: `${year}-06-20`, tapeLines: 4, tapeLinesAt: `${year}-03-01T10:00:00.000Z` }))] }, Lib);
+const zoneDay = `${year}-07-15`, ids = (from, to) => zoneBeds.slice(from, to).map(b => b.id), draftFor = (book, change = {}, id = '') => ({ ...Z.draftOf(zoneEng, book, 'g-zone', id), ...change, ...(change.beds ? { beds: new Set(change.beds) } : {}) });
+const said = fn => { try { fn(); return ''; } catch (error) { return error.message; } };
+const first = Z.saved(zoneEng, {}, draftFor({}, { beds: ids(0, 8), clock: '205', station: 3, longest: 60 }), 'z1');
+check('eight beds of 20 ft with four lines each give 2.2 gal a minute on the farm\'s usual tape, and an hour of it 131 gal', () => {
+  const now = Z.gives(zoneEng, {}, draftFor({}, { beds: ids(0, 8) }), zoneDay);
+  return near(now.gpm, 2.176, 1e-9) && now.minutes === 60 && near(now.gallons, 130.56, 1e-9) && now.usual === 0 && Z.gives(zoneEng, {}, draftFor({}, { beds: ids(0, 8), longest: 30 }), zoneDay).gallons === now.gallons / 2;
+});
+check('an open bed counts with the lines most of the others have, and how many do is told', () => { const now = Z.gives(zoneEng, {}, draftFor({}, { beds: ids(8, 12) }), zoneDay); return near(now.gpm, 1.088, 1e-9) && now.usual === 2; });
+check('of two counts as common, the smaller is taken for an open bed', () => Z.usualLines([4, 2, 4, 2, null]) === 2 && Z.usualLines([3, 4, 4]) === 4 && Z.usualLines([null, 0]) === null);
+check('saved, a zone keeps its beds, clock, station and longest run, its garden takes the usual tape, and it is named by its station', () => first.zone.beds.join() === ids(0, 8).join() && first.zone.controller === '205' && first.zone.station === 3
+  && W.readZoneLimits(first.zone).maxMinutes === 60 && first.zone.name === 'Station 3' && first.book.setups['g-zone'].tape === W.STANDARD.tapes && !first.book.standard);
+const second = Z.saved(zoneEng, first.book, draftFor(first.book, { beds: ids(8, 12), clock: '205', station: 4 }), 'z2');
+check('a station another zone has is refused, with that zone\'s name', () => /Station 3 already waters Station 3/.test(said(() => Z.saved(zoneEng, first.book, draftFor(first.book, { beds: ids(8, 12), clock: '205', station: 3 }), 'z2')))
+  && Z.freeStation(first.book, { controllers: [{ name: '205', zones: [{ relay: 3 }, { relay: 5 }] }] }, '205') === 5 && Z.freeStation(second.book, null, '205') === 1);
+check('a name the station gave it is given again as the station changes; a typed one stays', () => {
+  const moved = Z.saved(zoneEng, second.book, { ...draftFor(second.book, {}, 'z2'), station: 6 }), named = Z.saved(zoneEng, second.book, { ...draftFor(second.book, {}, 'z2'), name: 'North end' });
+  return moved.zone.name === 'Station 6' && Z.saved(zoneEng, named.book, { ...draftFor(named.book, {}, 'z2'), station: 7 }).zone.name === 'North end';
+});
+check('a bed pressed that another valve waters comes over to this one, and one valve waters it', () => {
+  const next = Z.saved(zoneEng, second.book, draftFor(second.book, { beds: ids(7, 12) }, 'z2')).book;
+  return next.zones.z1.beds.join() === ids(0, 7).join() && next.zones.z2.beds.join() === ids(7, 12).join() && next.zones.z1.station === 3;
+});
+check('a valve is never left with no bed, and a zone is not saved without one: naming none, it would water the whole garden', () => /no bed left/.test(said(() => Z.saved(zoneEng, second.book, draftFor(second.book, { beds: ids(0, 12) }, 'z2'))))
+  && /Press the beds/.test(said(() => Z.saved(zoneEng, first.book, draftFor(first.book, { beds: [] }), 'z2'))));
+check('a zone saved with no beds named waters every bed no other zone names, and gives up the ones that are pressed for another', () => {
+  const whole = { ...first.book, zones: { z1: { ...first.book.zones.z1, beds: [] } } }, next = Z.saved(zoneEng, whole, draftFor(whole, { beds: ids(8, 12), clock: '205', station: 4 }), 'z2').book;
+  return Z.draftOf(zoneEng, whole, 'g-zone', 'z1').beds.size === 12 && next.zones.z1.beds.join() === ids(0, 8).join() && Z.watersOf(zoneEng, { zones: { ...second.book.zones, z1: { ...first.book.zones.z1, beds: [] } } }, { ...first.book.zones.z1, beds: [] }).join() === ids(0, 8).join();
+});
+check('a zone changed on another device since the page opened is not written over', () => {
+  const draft = draftFor(second.book, { beds: ids(8, 11) }, 'z2'), since = W.put(second.book, 'zones', { ...second.book.zones.z2, station: 9 });
+  return /another device/.test(said(() => Z.saved(zoneEng, since, draft))) && said(() => Z.saved(zoneEng, second.book, draft)) === '';
+});
+check('taken off its clock, a zone names no station and keeps its beds', () => { const { zone } = Z.saved(zoneEng, second.book, { ...draftFor(second.book, {}, 'z2'), clock: '', station: '' }); return !('controller' in zone) && !('station' in zone) && zone.beds.length === 4; });
+check('a typed flow takes the place of the tape, for this zone alone; a tape taken again takes the place of the typed flow', () => {
+  const typed = Z.saved(zoneEng, second.book, { ...draftFor(second.book, {}, 'z2'), flow: 'typed', rate: 3, chosen: true }), open = Z.draftOf(zoneEng, typed.book, 'g-zone', 'z2');
+  const back = Z.withKit(typed.book, open.kit, false);
+  return !typed.book.setups['g-zone'] && typed.zone.rate === 3 && typed.book.zones.z1.rate === null && open.flow === 'typed' && Z.gives(zoneEng, typed.book, open, zoneDay).gpm === 3 && Z.draftOf(zoneEng, back, 'g-zone', 'z2').flow === 'tape';
+});
+check('a tape chosen on another device while the page was open is left as it is, and a pressure or a flow typed here is not kept over it', () => {
+  const draft = draftFor(second.book, {}, 'z2'), since = Z.withKit(second.book, { ...draft.kit, tape: 'fc-12-022' }, false), typed = { ...draft, chosen: true, kit: { ...draft.kit, psi: 8 } };
+  const bare = { ...second.book, setups: {} }, flow = { ...draftFor(bare, {}, 'z2'), flow: 'typed', rate: 3, chosen: true };
+  return Z.saved(zoneEng, since, draft).book.setups['g-zone'].tape === 'fc-12-022' && Z.saved(zoneEng, second.book, typed).book.setups['g-zone'].psi === 8 && /drip tape was changed on another device/.test(said(() => Z.saved(zoneEng, since, typed)))
+    && said(() => Z.saved(zoneEng, bare, flow)) === '' && /drip tape was changed on another device/.test(said(() => Z.saved(zoneEng, second.book, flow)));
+});
+check('a station still held by a zone of a garden that is gone from the farm, or switched off, goes to the zone it is set for, and the old one lets go of it', () => {
+  const old = { id: 'old', name: 'Old valve', gardenId: 'gone', beds: ['x'], maxMinutes: 40, controller: '205', station: 4 }, book = { ...first.book, zones: { ...first.book.zones, old } }, draft = draftFor(book, { beds: ids(8, 12), clock: '205', station: 4 });
+  const next = Z.saved(zoneEng, book, draft, 'z2').book, off = { ...book, zones: { ...book.zones, old: { ...old, gardenId: core.gardens[0].id } } }, shown = zoneEng.plan.gardens.filter(g => g.id === 'g-zone');
+  return next.zones.z2.station === 4 && JSON.stringify(next.zones.old) === JSON.stringify({ id: 'old', name: 'Old valve', gardenId: 'gone', beds: ['x'], maxMinutes: 40 })
+    && /already waters Old valve/.test(said(() => Z.saved(zoneEng, off, draft, 'z2'))) && !('station' in Z.saved(zoneEng, off, draft, 'z2', shown).book.zones.old);
+});
+check('once its garden has a tape, a zone gives what the tape gives, whatever was typed for it before', () => {
+  const book = W.put(first.book, 'zones', { ...first.book.zones.z1, rate: 9 });
+  return near(W.zoneRateOn(book, zoneEng, book.zones.z1, E.s2d(zoneDay)).gpm, 2.176, 1e-9) && W.zoneRateOn({ ...book, setups: {} }, zoneEng, book.zones.z1, E.s2d(zoneDay)).gpm === 9;
+});
+check('used for the whole farm, a tape is the usual one from now on, and the other gardens\' own tapes stand', () => {
+  const next = Z.withKit({ ...first.book, setups: { ...first.book.setups, other: { gardenId: 'other', tape: 'fc-12-045' } } }, { ...Z.kitOf(first.book, 'g-zone'), tape: 'fc-12-022' }, true);
+  return next.standard.tapes === 'fc-12-022' && next.setups['g-zone'].tape === 'fc-12-022' && next.setups.other.tape === 'fc-12-045';
+});
+check('a zone under the regulator\'s lowest flow is told, and still saved', () => Z.warnings(first.book, draftFor(first.book, { beds: ids(8, 9) }), 0.272).some(x => /under the regulator/.test(x)) && Z.warnings(first.book, draftFor(first.book, {}, 'z1'), 2.176).length === 0
+  && said(() => Z.saved(zoneEng, first.book, draftFor(first.book, { beds: ids(8, 9) }), 'z2')) === '');
+check('past waterings are counted with their gallons before and after, those no planted bed can explain are left, and with none to change there is nothing to ask', () => {
+  const run = (id, at, extra) => ({ id, job: JSON.stringify(['z1', at]), kind: 'run', gardenId: 'g-zone', zoneId: 'z1', beds: ids(0, 8), label: 'Station 3', at, entered: `${year}-07-15T13:00:00.000Z`, status: 'Completed', elapsed: 60, planned: null, meter: null, rate: 1, source: 'Grower observation', ...extra });
+  const old = run('zr0', `${year - 1}-07-01T12:00:00.000Z`), book = { ...first.book, reports: { zr1: run('zr1', `${year}-07-14T12:00:00.000Z`), zr0: old } }, asked = Z.past(zoneEng, book, 'g-zone');
+  return asked.runs === 1 && asked.left === 1 && asked.before === 60 && near(asked.after, 130.56, 1e-6) && Z.past(zoneEng, asked.book, 'g-zone') === null && !book.reports.zr1.flow && asked.book.reports.zr0 === old;
+});
+
 // ── a bed's card: its lines set by hand (#1490) ──
 const rowsOf = (at, W = 42) => ({ W, n: at.length, gap: at.length > 1 ? at[1] - at[0] : 0, at });
 const TWO = rowsOf([9, 33]), FIVE = rowsOf([5, 13, 21, 29, 37]);

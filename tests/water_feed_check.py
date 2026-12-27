@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature, water, Watering
+from pages import go, bar, farm_page, feature, water, Watering, ZonePage
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -39,6 +39,17 @@ try:
             page.get_by_role('button', name=label, exact=True).first.click()
         def fill(label, value):
             page.get_by_label(label, exact=True).fill(value)
+        def zone_up(name, half, flow=None):
+            # a zone of the garden shown, over the first or the second half of its beds
+            page.locator('[data-hook=wf-zone]').click()
+            zone = ZonePage(page)
+            ids = zone.hook('zn-bed').evaluate_all('els => els.map(el => el.dataset.bed)')
+            zone.beds(ids[:len(ids) // 2] if half == 0 else ids[len(ids) // 2:])
+            zone.about(name=name)
+            if flow is not None:
+                zone.type_flow(flow)
+            zone.save()
+            tap(page.locator('[data-hook=gw-close]'))
         def check(label, result, detail=None):
             (passed if result else failed).append(label)
             if not result and detail is not None:
@@ -165,10 +176,9 @@ try:
         page.evaluate('LRFApp.undo()')
         check('An entry is taken back in one press, and one Undo brings it back',
               taken == 0 and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'spread').length") == 1)
-        page.locator('[data-hook=gw-setup]').click()
-        dialog = page.get_by_role('dialog')
+        page.locator('[data-hook=gw-set-goal]').click()
+        page.locator('[data-hook=gw-size]').click()
         size_was = page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id)
-        press('Edit floor size')
         fill('Floor width (ft)', '')
         fill('Floor length (ft)', '')
         empty = page.get_by_role('status').last.inner_text()
@@ -178,11 +188,10 @@ try:
         key_before = page.evaluate('LRFApp.contentKey()')
         press('Save floor')
         size_now = page.evaluate("(id) => LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize", garden_id)
-        sheet = dialog.inner_text()
-        press('Done')
-        check('A garden’s floor is typed in its set-up: what it comes to is said before it is saved, and the rates are worked out over it',
+        sheet = got.inner_text()
+        check('A garden’s floor is typed beside its goal: what it comes to is said before it is saved, and the rates are worked out over it',
               'rates use the bed tops' in empty and '3,000 sq ft floor' in said and size_now == {'v': 1, 'widthFt': 30, 'lengthFt': 100}
-              and '30 × 100 ft' in sheet and '%.0f lb/acre' % (0.9 * 43560 / 3000) in got.inner_text().replace('\n', ' ')
+              and '30 by 100 ft' in sheet and '%.0f so far' % (0.9 * 43560 / 3000) in got.inner_text().replace('\n', ' ')
               and page.evaluate('LRFApp.contentKey()') != key_before, [empty, said, size_now, sheet, got.inner_text()])
         page.evaluate('LRFApp.undo()')
         check('Undo puts the floor back as it was',
@@ -190,6 +199,7 @@ try:
               and page.evaluate('LRFApp.contentKey()') == key_before)
         page.locator('[data-hook=gw-close]').click()
         press('Fertilizers')
+        dialog = page.get_by_role('dialog')
         check('Fertilizers shows each product’s analysis', '10%' in dialog.get_by_role('row',name='Test feed',exact=False).inner_text())
         press('Done')
         press('Lab tests')
@@ -218,9 +228,7 @@ try:
         press('Now')
         water(page, 'Irrigation')
         check_current_words('Irrigation')
-        press('Add zone')
-        fill('Zone name', 'Test zone')
-        press('Save equipment')
+        zone_up('Test zone', 0)
         card = Watering(page, garden_id, opener='[data-hook=wf-run]')
         card.minutes(8)
         card.more()
@@ -251,10 +259,7 @@ try:
         check('The Season lens says the season’s water and runs, with no null placeholder where the chart is hidden',
               ('Season · ' + str(year)) in season and '1 started · 1 interrupted · 1 skipped · 8 min' in season
               and page.locator('#wfWrap .wf-chart').count() == 0 and 'null' not in season.lower(), season[:300])
-        press('Add zone')
-        fill('Zone name', 'Second line')
-        fill('Rated flow (gal/min, optional)', '2')
-        press('Save equipment')
+        zone_up('Second line', 1, 2)
         page.set_viewport_size({'width': 390, 'height': 844})
         card = Watering(page, garden_id)
         check('The card opens on the valve last run', card.pressed('gw-valve') == ['Test zone'], card.pressed('gw-valve'))

@@ -7,7 +7,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water, Watering
+from pages import water, Watering, ZonePage
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -48,12 +48,18 @@ try:
         page.get_by_text('Daily soil summaries · 1',exact=True).click()
         assert page.get_by_text('2026-05-15 · America/New_York · Demo gateway · WH52 · channel 1',exact=True).is_visible()
         assert page.evaluate('Object.keys(LRFApp.state.plan.lrfNext.waterFeed.soil).length') == 3
-        btn('Add zone').click()
-        page.get_by_label('Zone name').fill('Test station')
-        page.get_by_text('Hunter controller and station',exact=True).click()
-        page.get_by_label('Hydrawise controller name').fill('Trial clock')
-        page.get_by_label('Hunter station number').fill('2')
-        btn('Save equipment').click()
+        def zone_up(name, beds=None, clock=None, station=None):
+            page.locator('[data-hook=wf-zone]').click()
+            zone = ZonePage(page)
+            zone.beds(beds or zone.hook('zn-bed').evaluate_all('els => els.map(el => el.dataset.bed)'))
+            zone.about(name=name, **({'clock': clock} if clock else {}))
+            if station:
+                zone.station(station)
+            zone.save()
+            close = page.locator('[data-hook=gw-close]')
+            if close.count():
+                close.click()
+        zone_up('Test station', clock='Trial clock', station=2)
         card = Watering(page, opener='[data-hook=wf-run]')
         card.minutes(8)
         card.save()
@@ -82,11 +88,7 @@ try:
         }""", garden_id)
         assert len(beds) == 2, beds
         bed_a, bed_b = beds[0], beds[1]
-        btn('Add zone').click()
-        dialog.get_by_label('Zone name').fill('Bed 1 drip')
-        dialog.get_by_text('Served beds', exact=True).click()
-        dialog.get_by_label(bed_a['label'], exact=True).check()
-        btn('Save equipment').click()
+        zone_up('Bed 1 drip', beds=[bed_a['id']])
         btn('Place probe').click()
         dialog.get_by_label('Gateway name').fill('Demo gateway')
         dialog.get_by_label('Probe channel').select_option('soil_moisture_ec_ch1')

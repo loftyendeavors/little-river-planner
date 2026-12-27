@@ -136,33 +136,6 @@
     sheet('Fertilizer product', [title.el, bag.el, line(analysis.map(f => f.el))], 'Save product', () => {
       const ok=storeRow('products', W.product(old.id || App.uid(), { name: title.get(), bag: bag.get(), n: analysis[0].get(), p: analysis[1].get(), k: analysis[2].get() }), 'Product saved'); if(ok && afterSave) afterSave(); return ok; });
   }
-  function zoneForm(id, old = {}) {
-    const title = field('Zone name', old.name);
-    const flowPerHundred = field('Tape rating (gal/min per 100 ft)',old.tapeRate,'number'), lines=field('Tape lines per served bed',old.lines,'number');
-    const rate = field('Rated flow (gal/min, optional)', old.tapeRate ? '' : old.rate, 'number');
-    const controller=field('Hydrawise controller name',old.controller), station=field('Hunter station number',old.station,'number');
-    const beds = App.state.plan.beds.filter(b => b.gardenId === id && b.active !== false);
-    const scope = beds.map(b => [b.id, h('input', { type: 'checkbox', checked: (old.beds || []).includes(b.id) })]);
-    sheet('Irrigation zone · ' + gardenName(id), [title.el, rate.el, h('details',{open:old.tapeRate!=null},h('summary','Calculate flow from bed tape'),line(flowPerHundred.el,lines.el)),
-      h('details',{open:!!old.controller},h('summary','Hunter controller and station'),line(controller.el,station.el)),
-      h('details', h('summary','Served beds'), note('Leave clear if the served beds are unknown.'), scope.map(([bid,c],i) => h('label.wf-choice', c, String(beds[i].bed || bid))))], 'Save equipment', () => {
-      const common = { id: old.id || App.uid(), gardenId: id, name: W.name(title.get(), 'an equipment name'), beds: scope.filter(([,c])=>c.checked).map(([bid])=>bid) };
-      const fromTape = flowPerHundred.get() !== '' || lines.get() !== '';
-      if (fromTape && rate.get() !== '') throw Error('Choose one source for the zone flow: the total or the tape rating.');
-      if (fromTape) W.tapeFlow(beds.filter(b=>common.beds.includes(b.id)),lines.get(),flowPerHundred.get());
-      const flow = rate.get()==='' ? null : W.number(rate.get(),'rated flow',0.000001);
-      const mapping=E.station(controller.get(),station.get());
-      if(mapping.controller && rows('zones').some(z=>z.id!==common.id && z.controller?.toLowerCase()===mapping.controller.toLowerCase() && z.station===mapping.station)) throw Error('This controller and station already belong to another planner zone.');
-      const limits = {};
-      if (old.maxMinutes !== undefined) {
-        limits.maxMinutes = old.maxMinutes;
-      }
-      if (old.maxRuns !== undefined) {
-        limits.maxRuns = old.maxRuns;
-      }
-      return storeRow('zones',{...common,...mapping,...limits,rate:flow,tapeRate:fromTape?Number(flowPerHundred.get()):null,lines:fromTape?Number(lines.get()):null},'Zone saved');
-    });
-  }
   function library() {
     const products = rows('products');
     sheet('Fertilizers', [products.length ? h('div.wf-table-scroll',h('table.wf-grid-table',
@@ -1011,167 +984,22 @@
       line(group.reports.length>1?button('Review reports',()=>reconcile(group,'refill'),'wf-review'):null,button('Take back entry',()=>sheet('Take back '+r.label+'?',[note('Remove this physical job from totals. Its reports stay in the plan.')],'Take back',()=>takeBack(group)),'wf-take-back')));
   }
   // ── H0: drip tape, regulators and injectors; a garden's tape; flow from the plantings in the ground ──
-  const KINDS = [['tapes','Drip tape','tape'],['regulators','Pressure regulators','regulator'],['injectors','Injectors','injector']];
   const dayOfStamp = stamp => root.LRFEngine.s2d(local(new Date(stamp)).slice(0,10));
   const gardenFlow = gardenId => W.gardenFlow(book(),gardenId);
-  const zoneRateOn = (zone, date) => (zone ? W.zoneRateOn(book(),App.state.engine,zone,date).gpm : null);
   /** The runs as they were recorded: a run's flow is stored when it is recorded (or worked again on the grower's word), never on reading. */
   const runGroups = (b=book()) => W.groups(b,'run');
-  /** The flow a garden's tape gives a run, worked from the plantings in its own served beds on its own day: what is stored on it. */
-  function flowFor(setup, gardenId) {
-    const kit=W.gardenKit({...book(),setups:{...book().setups,[gardenId]:setup}},gardenId);
-    if(!kit.tape) return ()=>null;
-    const per=W.zoneFactor(kit.tape,setup).gpm, en=App.state.engine, basis=W.flowBasis(kit);
-    return r => (W.hasTime(r.at) ? W.runFlowOn(en, r, per, dayOfStamp(r.at), basis) : undefined);
-  }
-  /** Each zone's past runs before and after, as reflowRuns worked them: said before anything is kept. Then the runs it leaves as they
-   *  were recorded, and why: the plan holds nothing in the ground in their beds on their day, or a recorded bed was removed (#142). */
-  function reflowLines(zones) {
-    const gal=(v,unknown)=>num(v,2)+' gal'+(unknown?' + '+unknown+' unknown':'');
-    const changed=zones.filter(z=>z.runs).map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow'}},(z.label||'Zone')+' · '+countOf(z.runs,'past run')+' · '+gal(z.before,z.unknownBefore)+' → '+gal(z.after,z.unknownAfter)));
-    const left=[
-      ...zones.filter(z=>z.left).map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow-left'}},(z.label||'Zone')+' · '+countOf(z.left,'past run')+' left as recorded · '+W.NOTHING)),
-      ...zones.filter(z=>z.leftRemoved).map(z=>h('p.wf-note',{dataset:{hook:'wf-reflow-left'}},(z.label||'Zone')+' · '+countOf(z.leftRemoved,'past run')+' left as recorded · '+W.REMOVED)),
-    ];
-    return [...(changed.length?changed:[h('p.wf-note',{dataset:{hook:'wf-reflow'}},'No past run changes.')]),...left];
-  }
-  function equipmentForm(kind, afterSave) {
-    const tape=kind==='tapes', reg=kind==='regulators';
-    const fields=tape?[['name','Name'],['spacing','Emitter spacing (in)'],['gpm','Rated flow (gpm per 100 ft)'],['psi','Rated at (psi)'],['exponent','Emitter exponent'],['minPsi','Lowest pressure (psi)'],['maxPsi','Highest pressure (psi)']]:
-      reg?[['name','Name'],['psi','Pressure (psi)'],['minGpm','Lowest flow (gpm)'],['maxGpm','Highest flow (gpm)']]:[['name','Name'],['maxGpm','Highest flow (gpm)'],['minRatio','Strongest ratio (1:…)'],['maxRatio','Weakest ratio (1:…)']];
-    const boxes=fields.map(([key,label])=>[key,field(label,'',key==='name'?'text':'number')]);
-    sheet('Other '+KINDS.find(k=>k[0]===kind)[2],[note('From the maker’s sheet.'),boxes.map(([,f])=>f.el)],'Save',()=>{
-      const row=W.equipmentItem(kind,App.uid(),Object.fromEntries(boxes.map(([key,f])=>[key,f.get()])));
-      const ok=storeRow(kind,row,row.name+' saved'); if(ok && afterSave) afterSave(row); return ok;
-    },'',afterSave?()=>afterSave(null):close);
-  }
-  const kitText = (kind, x) => kind==='tapes'?num(x.gpm,2)+' gpm/100 ft at '+num(x.psi)+' psi · exponent '+num(x.exponent,2)+' · '+num(x.minPsi)+'–'+num(x.maxPsi)+' psi':
-    kind==='regulators'?num(x.psi)+' psi · '+num(x.minGpm,2)+'–'+num(x.maxGpm,2)+' gpm':'up to '+num(x.maxGpm,2)+' gpm · 1:'+num(x.maxRatio)+' to 1:'+num(x.minRatio);
-  /** The three lists, the makers' rows, the grower's own, and the farm's standard of each. */
-  function equipmentLists() {
-    const b=book();
-    sheet('Tape, regulators and injectors',[note('The farm’s standard of each is offered when a garden’s tape is chosen. A garden may differ.'),
-      KINDS.map(([kind,title])=>{
-        const list=W.equipment(b,kind), chosen=W.standard(b,kind);
-        const pick=field('Farm standard',chosen.id,null,opts(list));
-        pick.control.dataset.hook='wf-standard';
-        pick.control.onchange=()=>{const now=book();save({...now,standard:{...now.standard,[kind]:pick.get()}},'Farm standard · '+W.piece(now,kind,pick.get()).name);equipmentLists();};
-        return board(title,list.length,list.map(x=>h('div.wf-entry',{dataset:{hook:'wf-kit-row'}},h('strong',x.name),note(kitText(kind,x)))),pick.el,
-          button('Other…',()=>equipmentForm(kind,()=>equipmentLists()),'wf-kit-other'));
-      })],'Done',null,'wf-wide');
-  }
-  /**
-   * A garden's tape. Choosing or changing it works the garden's past unmetered runs again once, in the same step, from the
-   * plantings in the ground on each run's day; the sheet first shows each zone's flow in use now and with this tape today, and
-   * its past runs' gallons before and after. preset: what is chosen in the boxes as the sheet opens (a piece just typed in).
-   */
-  function tapeSetup(id, preset={}) {
-    const b=book(), own=b.setups?.[id], kit0=W.gardenKit(b,id), g=gardens().find(x=>x.id===id), kinds={tapes:'tape',regulators:'regulator',injectors:'injector'};
-    const fields={};
-    const pick=(kind,value)=>{const word=kinds[kind], f=field(word[0].toUpperCase()+word.slice(1),value,null,[...opts(W.equipment(book(),kind)),['other','Other…']]);
-      f.control.onchange=()=>{if(f.get()==='other') equipmentForm(kind,row=>tapeSetup(id,{...current(),...(row?{[kind]:row.id}:{})}));else refresh();};return f;};
-    for(const kind of Object.keys(kinds)) {
-      const chosenId=preset[kind] || own?.[kinds[kind]];
-      fields[kind]=pick(kind,W.piece(b,kind,chosenId)?chosenId:W.standard(b,kind).id);
-    }
-    const {tapes:tape,regulators:regulator,injectors:injector}=fields;
-    tape.control.dataset.hook='wf-kit-tape'; regulator.control.dataset.hook='wf-kit-regulator'; injector.control.dataset.hook='wf-kit-injector';
-    const psi=field('Pressure at the tape (psi, optional)',preset.psi ?? own?.psi ?? '','number'), catchMl=field('Catch test: one emitter, 5 minutes (mL, optional)',preset.catchMl ?? own?.catchMl ?? '','number');
-    const current=()=>({tapes:tape.get()==='other'?'':tape.get(),regulators:regulator.get()==='other'?'':regulator.get(),injectors:injector.get()==='other'?'':injector.get(),psi:psi.get(),catchMl:catchMl.get()});
-    const result=h('div.wf-stack',{role:'status',dataset:{hook:'wf-setup-preview'}});
-    const today=root.LRFEngine.s2d(local().slice(0,10));
-    function draft() {
-      const read=(f,label)=>f.get()===''?null:W.number(f.get(),label,0.000001);
-      return {gardenId:id,tape:tape.get(),regulator:regulator.get(),injector:injector.get(),psi:read(psi,'the pressure at the tape'),catchMl:read(catchMl,'the millilitres caught')};
-    }
-    /** The book as it would stand: the setup, and the past runs worked again with it. */
-    function proposed() {
-      const d=draft(), now=book();
-      if(!W.piece(now,'tapes',d.tape)) throw Error('Choose a tape.');
-      const re=W.reflowRuns(now,id,flowFor(d,id));
-      return {d,next:{...re.book,setups:{...now.setups,[id]:d}},zones:re.zones};
-    }
-    function refresh() {
-      try {
-        const {d,next,zones:past}=proposed(), kit=W.gardenKit(next,id), flow=W.zoneFactor(kit.tape,d);
-        const zones=rows('zones',id), flows=zones.map(z=>({name:z.name,old:zoneRateOn(z,today),gpm:W.zoneFlowOn(App.state.engine,z,flow.gpm,today)}));
-        // replaceChildren writes a null as the word "null": only what is there goes in
-        result.replaceChildren(...[note(num(flow.gpm,3)+' gpm per 100 ft · '+flow.basis+(d.catchMl?' (rated catch '+num(W.ratedCatch(kit.tape),1)+' mL)':'')),
-          ...flows.map(x=>line(h('b',x.name),'Now '+(x.old==null?'flow unknown':num(x.old,3)+' gpm'),'With this tape today '+(x.gpm.gpm==null?x.gpm.why:num(x.gpm.gpm,3)+' gpm'))),
-          zones.length?null:note('No zones yet. Add one to work out its flow.'),
-          note(PAST_RUNS),...reflowLines(past),
-          ...W.kitWarnings(kit,flows.map(x=>({name:x.name,gpm:x.gpm.gpm}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text))].filter(Boolean));
-      } catch(ex) {result.replaceChildren(note(ex.message));}
-    }
-    for(const f of [psi,catchMl]) f.control.addEventListener('input',refresh);
-    refresh();
-    const clearing=W.reflowRuns(b,id,()=>null);
-    const canClear=Boolean(own || clearing.zones.some(z=>z.runs));
-    sheet('Drip tape · '+g.name,[
-      kit0.missingTape?h('p.wf-note',{dataset:{hook:'wf-missing-tape'}},'Saved tape is no longer on the list. Pick one below, or use the typed flow again.'):null,
-      note('Lines are set on each planting. Until a tape is chosen here, this garden’s zones keep their typed flow.'),tape.el,line(regulator.el,injector.el),
-      h('details.wf-section',{open:!!(own?.psi || own?.catchMl || preset.psi || preset.catchMl)},h('summary','Pressure at the tape or a catch test'),line(psi.el,catchMl.el)),result,
-      canClear?h('details.wf-section',h('summary','Use the typed flow again'),note('Past runs go back to their typed flow:'),...reflowLines(clearing.zones),
-        button('Use the typed flow again',()=>{
-          let next=clearing.book;
-          if(own) {
-            const setups={...clearing.book.setups};
-            delete setups[id];
-            next={...clearing.book,setups};
-          }
-          if(save(next,own?'Drip tape cleared · '+g.name:'Use the typed flow again · '+g.name)) setupSheet(id);
-        },'wf-setup-clear')):null],
-      own && !kit0.missingTape?'Save':'Use this tape',()=>{
-        const {d,next}=proposed();
-        if(!save(next,'Drip tape · '+g.name+' · '+W.piece(next,'tapes',d.tape).name)) return false;
-        setupSheet(id);
-      },'',()=>setupSheet(id));
-  }
-  /** "Work past waterings again": after a line count or a date is corrected, the garden's past unmetered runs worked again from the
-   *  plantings as they now stand, shown before and after; nothing changes until it is confirmed. No other edit changes a stored run. */
-  function reflowSheet(id) {
-    const g=gardens().find(x=>x.id===id), own=book().setups?.[id];
-    if(!own || !gardenFlow(id)) return;
-    const re=W.reflowRuns(book(),id,flowFor(own,id));
-    sheet('Work past waterings again · '+g.name,[note(PAST_RUNS),...reflowLines(re.zones)],
-      'Work them again',()=>{ if(re.zones.some(z=>z.runs) && !save(re.book,'Past waterings worked again · '+g.name)) return false; setupSheet(id); },'',()=>setupSheet(id));
-  }
-  /** Clear stored tape flows (and any dangling missing-tape setup) so past runs return to their typed flow, shown before and after (#142). */
-  function clearFlowsSheet(id) {
-    const g=gardens().find(x=>x.id===id);
-    if(!g) return;
-    const b=book();
-    const re=W.reflowRuns(b,id,()=>null);
-    const hasSetup=Boolean(b.setups?.[id]);
-    sheet('Use the typed flow again · '+g.name,[note('Past runs go back to their typed flow:'),...reflowLines(re.zones)],
-      'Use the typed flow again',()=>{
-        if(!re.zones.some(z=>z.runs) && !hasSetup) {
-          setupSheet(id);
-          return;
-        }
-        let next=re.book;
-        if(hasSetup) {
-          const setups={...next.setups};
-          delete setups[id];
-          next={...next,setups};
-        }
-        if(!save(next,'Use the typed flow again · '+g.name)) return false;
-        setupSheet(id);
-      },'',()=>setupSheet(id));
-  }
-  /** What a garden's past runs were worked with, against its tape now: said, never changed (only Work past waterings again changes them). */
-  const PAST_RUNS='Past runs, worked again from the plantings in the ground on the day each ran. A metered run keeps its metered gallons and only gains its shares by bed:';
+  /** What a garden's past runs were worked with, against its tape now: said, never changed here: only the grower's yes on Set up a zone changes them. */
   function flowSaid(status, hook='wf-flow-status', mode='tape') {
     if(mode==='missing') {
       const runsPart=status.other?' · '+countOf(status.other,'past run')+' in all years still on a tape flow':'';
-      return h('p.wf-note',{dataset:{hook}},'Saved tape missing from the list'+runsPart+'. Choose a tape, or use the typed flow again.');
+      return h('p.wf-note',{dataset:{hook}},'Saved tape missing from the list'+runsPart+'. Choose a tape or type its flow in Set up a zone.');
     }
     if(mode==='none') {
-      return status.other?h('p.wf-note',{dataset:{hook}},'In all years: '+countOf(status.other,'past run')+' still on an earlier tape. Use the typed flow again to clear it.'):null;
+      return status.other?h('p.wf-note',{dataset:{hook}},'In all years: '+countOf(status.other,'past run')+' still on an earlier tape. Fix them in Set up a zone, under More about it.'):null;
     }
     const parts=[status.other?countOf(status.other,'past run')+' worked with a tape or pressure that is not this garden’s now':'',
       status.none?countOf(status.none,'past run')+' with no flow by bed':''].filter(Boolean);
-    return parts.length?h('p.wf-note',{dataset:{hook}},'In all years: '+parts.join(' · ')+'. Work past waterings again to work them with this tape.'):null;
+    return parts.length?h('p.wf-note',{dataset:{hook}},'In all years: '+parts.join(' · ')+'. Fix them in Set up a zone, under More about it.'):null;
   }
   /** The ledger by bed and week, from logged waterings, beside the garden's own figures. Each run is shared among the beds it recorded (r.beds) by the flow stored on it; a run with no stored flow has no share by bed. */
   function bedLedger(id) {
@@ -1184,7 +1012,7 @@
         flowSaid(noTapeStatus,'wf-flow-status','none'));
     }
     const year=App.planYear(), basis=W.bedBasis(App.state.engine,g), runs=[];
-    const status=kit.tape?W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)),flowFor(book().setups[id],id)):W.flowStatus(b,id,null);
+    const status=kit.tape?W.flowStatus(book(),id,W.flowBasis(W.gardenKit(book(),id)),root.LRFZoneSetup.flowFor(App.state.engine,book(),book().setups[id],id)):W.flowStatus(b,id,null);
     for(const group of runGroups()) {
       const r=group.chosen;
       if(r.gardenId!==id || new Date(r.at).getFullYear()!==year || r.status==='Skipped') continue;
@@ -1321,7 +1149,7 @@
     });
   }
   /** A garden's floor, typed once: the area its lb/acre is worked out over. Empty, the rates use its bed tops. */
-  function floorForm(id, back = setupSheet) {
+  function floorForm(id, back) {
     const g=gardens().find(v=>v.id===id), size=g.measuredSize;
     const width=field('Floor width (ft)',size?.widthFt,'number'), length=field('Floor length (ft)',size?.lengthFt,'number');
     const result=h('p.wf-result',{role:'status'});
@@ -1338,8 +1166,8 @@
         if(!App.setGardenFloor(id,w,l)) return false;
         UI.toast(w==null?'Floor size removed · '+g.name:'Floor saved · '+g.name,{label:'Undo',run:App.undo});
       }
-      back(id);
-    },'',()=>back(id));
+      back?.(id);
+    },'',back && (()=>back(id)));
   }
   /** A garden's soil tests and its floor: opened from its settings on the Map (js/gardencard.js). */
   function gardenSoil(id) {
@@ -1349,29 +1177,8 @@
       line(h('b','Floor'),size?.widthFt && size?.lengthFt?num(size.widthFt)+' × '+num(size.lengthFt)+' ft':'Not set · rates use the bed tops',
         button(size?'Edit floor size':'Set floor size',()=>floorForm(id,gardenSoil),'wf-floor'))],'Done',null,'wf-garden-sheet');
   }
-  /** How a garden is watered: its floor, its feed, its drip tape and its zones. */
-  function setupSheet(id) {
-    const g=gardens().find(v=>v.id===id); if(!g) return;
-    const b=book(), zones=rows('zones',id), measured=g.measuredSize, legacy=g.liquidFeedProfile, gf=gardenFlow(id), kit=W.gardenKit(b,id), today=root.LRFEngine.s2d(local().slice(0,10));
-    const noTapeStatus=gf?null:W.flowStatus(b,id,null);
-    sheet('Garden set-up · '+g.name,[
-      legacy?.enabled ? note('Saved feed profile · '+legacy.productName+' · '+num(legacy.ppmN)+' ppm N') : null,
-      line(h('b','Floor'),measured?.widthFt && measured?.lengthFt?num(measured.widthFt)+' × '+num(measured.lengthFt)+' ft':'Not set · rates use the bed tops',
-        button(measured?'Edit floor size':'Set floor size',()=>floorForm(id),'wf-floor')),
-      fedLine(id),
-      line(h('b','Drip tape'),gf?gf.kit.tape.name+' · '+num(gf.gpm,3)+' gpm/100 ft · '+gf.basis:kit.missingTape?'Saved tape missing from the list · zones use their typed flow':'Not chosen · zones use their typed flow',
-        button(gf?'Change tape':'Choose tape',()=>tapeSetup(id),'wf-setup-tape'),
-        gf?button('Work past waterings again',()=>reflowSheet(id),'wf-reflow-open'):(kit.missingTape || noTapeStatus.other)?h('button.btn.small',{type:'button',onclick:()=>clearFlowsSheet(id),dataset:{hook:'wf-clear-flows'}},'Use the typed flow again'):null),
-      gf?flowSaid(W.flowStatus(b,id,W.flowBasis(gf.kit),flowFor(b.setups[id],id)),'wf-setup-flow-status'):flowSaid(noTapeStatus,'wf-setup-flow-status',kit.missingTape?'missing':'none'),
-      zones.map(z=>{
-        const rate=zoneRateOn(z,today);
-        return line(h('b',z.name),rate==null?'Flow unknown':num(rate,2)+(gf?' gal/min today, from the planted beds':' gal/min rated'),button('Edit zone',()=>zoneForm(id,z),'wf-edit-zone'));
-      }),
-      gf?W.kitWarnings(gf.kit,zones.map(z=>({name:z.name,gpm:zoneRateOn(z,today)}))).map(text=>h('p.wf-note',{dataset:{hook:'wf-setup-warning'}},text)):null,
-      line(button('Add zone',()=>zoneForm(id),'wf-add-zone'))],'Done',null,'wf-garden-sheet');
-  }
   // ── one garden's page: js/gardenwaterview.js ──
-  /** Opens a garden's page on Water, from wherever the grower is, and its Close leads back there. opts: { show: 'got', 'goals' or 'write', entry, zoneId }. */
+  /** Opens a garden's page on Water, from wherever the grower is, and its Close leads back there. opts: { show: 'got', 'goals', 'write' or 'zone', entry, zoneId, station }. */
   function openGarden(id, opts={}) {
     if(id && !gardens().some(g=>g.id===id)) return;
     const from=App.state.view;
@@ -1386,10 +1193,16 @@
     const all=gardens(), only=id || (all.length===1?all[0].id:'');
     openGarden(only,{show:only?'write':'pick',zoneId});
   }
+  /** Set up a zone, from a station of a clock: the zone that names it (the first, where two do) in a garden the farm shows, or the garden it waters, which the grower picks. */
+  function setUpStation(clock, relay, { zone, clash } = {}, gardenId='') {
+    const all=gardens(), of=[zone,...(clash || [])].find(z=>z && all.some(g=>g.id===z.gardenId)), station={clock,relay}, only=gardenId || (all.length===1?all[0].id:'');
+    if(of) openGarden(of.gardenId,{show:'zone',zoneId:of.id});
+    else openGarden(only,{show:only?'zone':'pick',station});
+  }
   function gardenContext() {
     const b=book(), monday=G.mondayOf(E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan))), kept=day=>A.approvalOf(b,day)?.days || [];
     return { save, report, redraw: render, gardens, fed: fedFigures, goal: keepGoal, spread: spreadForm, test: labTestSheet, testTitle, testFigures: formatLabFigures, tests: id=>LT.forGarden(b,id),
-      meter: attachMeter, setup: setupSheet, feed: id=>{root.LRFFeedView.select(id);openDosatrons('feed',id);}, kept,
+      meter: attachMeter, floor: floorForm, status: hw.status, feed: id=>{root.LRFFeedView.select(id);openDosatrons('feed',id);}, kept,
       week: ()=>{GV.shut();lens='This week';render();},
       weather: ()=>{const read=root.LRFWaterWeekView.week(hw.status);return {days:read.days.length?read.days:kept(monday),rows:read.rows};} };
   }
@@ -1439,7 +1252,7 @@
         const last=r ? latest.workConflict?'Run details disputed':r.status+' · '+(latest.elapsed==null?'Duration unknown':num(latest.elapsed,2)+(latest.planned==null?'':' of '+num(latest.planned,2))+' min') : '';
         const leak = states[z.id]?.open ? h('strong', 'Leak open · Not counted · runs as approved') : null;
         return line(h('strong',z.name),leak,stationText(z)||null,r?last+' · '+when(r.at):'No run in this period',hwZone(z),button('Record run',()=>writeWatering(g.id,z.id),'wf-run'));
-      }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Add zone',()=>zoneForm(g.id),'wf-add-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')));
+      }),probePlacementsSection(g.id),soilHistory(g.id),soilDays(g.id),line(button('Set up a zone',()=>openGarden(g.id,{show:'zone'}),'wf-zone'),button('Place probe',()=>placementForm(g.id),'wf-probe-place'),button('Read soil probes',()=>soilImport(g.id),'wf-soil-import')));
   }
   /** What feeds a garden, and the way to change it. */
   function fedLine(id) {
@@ -1488,7 +1301,7 @@
   }
   function gardenTools(g) {
     sheet('Set up '+g.name,[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
-      button('Add irrigation zone',()=>zoneForm(g.id),'wf-add-zone'),
+      button('Set up a zone',()=>openGarden(g.id,{show:'zone'}),'wf-zone'),
       button('Set season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets'),
       h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => labTestSheet(null, g.id) }, 'Add lab test')],'Done',null,'wf-work-sheet');
   }
@@ -1789,31 +1602,6 @@
   function hwStop(row, all) {
     hwAsk('/hw/command', H.command(all ? 'stopall' : 'stop', row.controller, all ? null : row.station)).then(() => { UI.toast(all ? 'All stations stopped · ' + row.controller.name : 'Watering stopped · ' + (row.zone ? row.zone.name : hwName(row))); setTimeout(() => hwLoad(true), 4000); }, ex => UI.toast(ex.message));
   }
-  /** A station's own sheet: the planner zone it is, and its schedule held back for some days or let go again. */
-  function hwStation(row) {
-    const zones = rows('zones'), pick = field('Planner zone', row.zone?.id || '', null, [['', 'Not a planner zone'], ...zones.map(z => [z.id, gardenName(z.gardenId) + ' · ' + z.name])]);
-    const days = field('Days to suspend', '', 'number'), status = h('p.wf-error', { role: 'alert', hidden: true });
-    let suspendBtn;
-    let resumeBtn;
-    const act = (action, said) => {
-      try {
-        hwSend(H.command(action, row.controller, row.station, days.get()), said, status, [suspendBtn, resumeBtn]);
-      } catch (ex) {
-        status.textContent = ex.message;
-        status.hidden = false;
-      }
-    };
-    suspendBtn = button('Suspend', () => act('suspend', 'Schedule suspended · ' + hwName(row)), 'wf-hw-suspend');
-    resumeBtn = button('Resume schedule', () => act('resume', 'Schedule resumed · ' + hwName(row)), 'wf-hw-resume');
-    sheet(row.controller.name + ' · ' + hwName(row), [row.clash ? h('p.wf-error', { dataset: { hook: 'wf-hw-clash-note' } }, 'Two zones name this station: ' + row.clash.map(z => z.name).join(' and ') + '. Choose the one it waters and save.') : null, note('Linked to a zone, this station’s runs are offered for that zone’s records, and the zone can be started from its garden.'), pick.el,
-      h('details.wf-section', h('summary', 'Suspend its schedule'), note('The controller skips this station’s scheduled runs until the days are up. Resume lets them go again now.'), days.el,
-        line(suspendBtn, resumeBtn)), status],
-      'Save', () => {
-        const b = book(), chosen = b.zones?.[pick.get()] || null, was = row.zone && b.zones?.[row.zone.id];
-        if (!row.clash && (chosen?.id || '') === (was?.id || '')) return true;
-        return save({ ...b, zones: H.link(b.zones, row.controller.name, row.station.relay, chosen?.id || '') }, chosen ? 'Station linked · ' + chosen.name : 'Station unlinked');
-      }, 'wf-work-sheet');
-  }
   /** A zone as a run of it is recorded: its rated flow worked out, and its flow from the beds planted that day where its garden has a tape. */
   function hwPrep(zone, at) {
     const tape = zone.beds?.length ? gardenFlow(zone.gardenId) : null;
@@ -1826,7 +1614,7 @@
   function hwRuns(found) {
     sheet('Controller runs', [note('Runs the controllers made that are not in your records. Each is added as a watering of its zone, with the controller as its source. One within five minutes of a watering you recorded joins it as a second report.'),
       found.ready.map(hwRunLine),
-      found.unlinked.length ? h('details.wf-section', h('summary', countOf(found.unlinked.length, 'run') + ' on stations that are no planner zone'), note('Link the station to a zone, then add them.'), found.unlinked.map(hwRunLine)) : null,
+      found.unlinked.length ? h('details.wf-section', h('summary', countOf(found.unlinked.length, 'run') + ' on stations that are no planner zone'), note('Set up a zone for the station, then add them.'), found.unlinked.map(hwRunLine)) : null,
       found.unseen.length ? h('details.wf-section', h('summary', countOf(found.unseen.length, 'start') + ' never seen running'), note('Started from the planner, but the controller did not show them running. They are not offered as water applied.'), found.unseen.map(hwRunLine)) : null],
       found.ready.length ? 'Add ' + countOf(found.ready.length, 'watering') : 'Done', found.ready.length ? () => {
         const b = book(), fresh = H.pending(b, rows('zones'), found.ready.map(x => x.run)).ready;
@@ -1853,8 +1641,8 @@
       (hw.status.controllers || []).filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
         return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null),
-          own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), x.clash ? h('strong', { dataset: { hook: 'wf-hw-clash' } }, 'Two zones name it · choose one in Station…') : h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
-            x.station.running ? hwButton('Stop', () => hwStop(x), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(x), { hook: 'wf-hw-start' }), hwButton('Station…', () => hwStation(x), { hook: 'wf-hw-station-open' }))));
+          own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), x.clash ? h('strong', { dataset: { hook: 'wf-hw-clash' } }, 'Two zones name it') : h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
+            x.station.running ? hwButton('Stop', () => hwStop(x), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(x), { hook: 'wf-hw-start' }), hwButton('Set up its zone', () => setUpStation(x.controller.name, x.station.relay, x, garden?.id), { hook: 'wf-hw-station-open' }))));
       }), line(hwButton('Read again', () => hwLoad(true), { hook: 'wf-hw-refresh' })));
   }
   /** On a zone's own row in its garden: what its station is doing, and Start or Stop. */
@@ -3005,8 +2793,8 @@
     const title=h('header.wf-dashboard-head',h('div',pageTitle(),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
     const tools = line(filter.el, all.length ? button('Write down a watering', () => writeWatering(gardenId), 'wf-log-watering', true) : null, isWater
-      ? [h('button.btn.small', { type: 'button', onclick: () => root.LRFWalkView.open(gardenId), dataset: { hook: 'wf-walk' } }, 'Walk'), nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
-      : [button('Fertilizers', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
+      ? [h('button.btn.small', { type: 'button', onclick: () => root.LRFWalkView.open(gardenId), dataset: { hook: 'wf-walk' } }, 'Walk'), nativeLink()]
+      : [button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
     tools.classList.add('wf-tools');
     const content = [title, tools];
     if(!all.length) content.push(board('Growing areas',null,note('Add a garden on the Map to get started.'),button('Open Map',()=>{
@@ -3119,5 +2907,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,supplies,library,openGarden,gardenSoil,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,supplies,library,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
 })(window);

@@ -238,3 +238,43 @@ class Watering:
 
     def close(self):
         self.press('gw-close')
+
+
+class ZonePage:
+    """Set up a zone, once it is open: its beds pressed, its clock and station, what is kept under More about it."""
+
+    def __init__(self, page):
+        self.page = page
+        self.hook('zn-more').wait_for()
+
+    def hook(self, name):
+        return self.page.locator(f'#waterWeek [data-hook={name}]')
+
+    def beds(self, ids):
+        """Presses beds until just these are on the valve."""
+        for id in self.hook('zn-bed').evaluate_all("els => els.map(el => el.dataset.bed)"):
+            bed = self.page.locator(f'#waterWeek [data-hook=zn-bed][data-bed="{id}"]')
+            if (bed.get_attribute('aria-pressed') == 'true') != (id in ids):
+                bed.click()
+
+    def about(self, **fields):
+        """Under More about it: name, clock."""
+        self.hook('zn-more').click()
+        for key, value in fields.items():
+            self.hook({'name': 'zn-name', 'clock': 'zn-clock-name'}[key]).fill(str(value))
+        self.hook('zn-more-done').click()
+
+    def station(self, number):
+        self.hook('zn-station').fill(str(number))
+
+    def type_flow(self, gallons):
+        self.hook('zn-tape').click()
+        self.hook('zn-type').click()
+        self.hook('zn-rate').fill(str(gallons))
+        self.hook('zn-use-flow').click()
+
+    def text(self):
+        return self.page.locator('#waterWeek').inner_text()
+
+    def save(self):
+        self.hook('zn-save').click()

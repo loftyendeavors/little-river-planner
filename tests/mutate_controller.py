@@ -40,7 +40,6 @@ FAULTS = [
     ("service: a command that went is answered as failed when its record cannot be written", W, "} catch (_) { late = true; }", "} catch (error) { throw error; }"),
     ("service: a command that went is answered as failed when the bucket fails", W, "} catch (_) { late = true; }", "} catch (error) { if (!error.hw) throw error; late = true; }"),
     ("rules: a station two zones name is the first of them", R, "return all.length === 1 ? all[0] : null; };", "return all[0] || null; };"),
-    ("rules: a link leaves the station on another zone that named it", R, "z.station === station && z.id !== zoneId) {", "z.station === station && z.id !== zoneId && false) {"),
     ("rules: a zone whose station another zone names can still be started", R, "    if (zones && zonesOf(zones, zone.controller, zone.station).length > 1) return null;", "    if (false) return null;"),
     ("service: a scheduled run first seen late starts when it was seen", W, "now - was.next <= was.run + 180", "now - was.next <= 180"),
     ("service: the minute's read runs with no key", W, "if (!env || !env.PLAN || typeof env.HYDRAWISE_KEY !== 'string' || !env.HYDRAWISE_KEY) return;", "if (!env || !env.PLAN) return;"),
