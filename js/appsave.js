@@ -15,6 +15,7 @@
       day,
       state,
       shared,
+      on,
       emit,
       elsewhere,
       rebuild,
@@ -223,7 +224,10 @@
       // Whatever replaces a whole plan, the plan that was open is kept as a snapshot first, so it can be gone back to.
       // When it cannot be kept, nothing is replaced until the grower has a copy: the plan is downloaded first, or the load stops.
       // (Not when what was stored could not be opened: the grower has already agreed that it is gone.)
-      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true });
+      // A plan that opens by itself (extra.may) may come many times a day: what it replaces is kept with the plans from before a
+      // taking-in, so the start-of-day ones are not pushed out. Where it can't be kept, the plan is left to be asked for.
+      if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true, join: !!extra.may });
+      if (extra.may && replacing && !state.lastAuto) return false;
       if (replacing && !state.lastAuto && !wasUnreadable) {
         const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept as a snapshot, so it has not been replaced. Download it as a backup first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
         if (!go) { toast('Nothing was loaded. The plan here is as it was.'); return false; }
@@ -258,7 +262,9 @@
       const unsentThumbs = Object.fromEntries(Object.entries(carriedThumbs).filter(([id]) => named.has(id) && !sentThumbs.has(id)));
       // The farm photo is kept on its own terms, whether or not variety photos came with the plan: a plan opened from the cloud
       // brings only the photos that changed there, and new variety photos must not cost the browser its farm photo.
-      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && sameRef(core.map && core.map.imageFile, was && was.map && was.map.imageFile);
+      // A plan started in the planner names no photo it was drawn on. From the cloud (extra.sameMap) it keeps the one here, which is the one the cloud holds beside it.
+      const drawnOn = plan => (plan && plan.map && plan.map.imageFile) || null;
+      const keepMap = !parsed.zip && !parsed.image && !!wasInfo.mapImage && !!state.mapImageUrl && (sameRef(drawnOn(core), drawnOn(was)) || (!!extra.sameMap && !drawnOn(core)));
       core.lrfNext = extra.fresh ? { attic: cloud ? 'cloud' : 'session', source: 'new', startedAt: new Date().toISOString() }   // a plan started here from nothing (startPlan): it came from no file
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
@@ -267,6 +273,7 @@
       const picks = extra.exact ? null : root.LRFForecast.keptPicks({ ...split.core, lrfNext: ownKeep }, core);
       if (picks) core.lrfNext.harvestEntries = picks;
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
+      if (extra.may && !extra.may()) return false;   // nothing below waits: the plan replaced is the one just asked about
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
@@ -821,8 +828,8 @@
     // js/sync.js does the talking; this is what it may ask of the app.
     let photoMemo = { at: '', key: '' };
     const thumbList = () => { const all = Thumbs.all(); return (all instanceof Map ? Object.fromEntries(all) : all) || {}; };
-    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. */
-    async function extrasKey() {
+    /** A fingerprint of the photos kept beside the plan, worked out again only when they have changed. Answers at once: js/sync.js asks in the turn a plan is swapped. */
+    function extrasKey() {
       const mine = state.plan.lrfNext || {}, list = thumbList(), n = Object.keys(list).length, photo = (mine.mapImage && (mine.mapImage.sha256 || 'photo')) || 'none', at = `${photo}|${shared.thumbsRev}|${n}`;
       if (photoMemo.at !== at) {
         const text = JSON.stringify(list);
@@ -854,8 +861,21 @@
       emit('plan'); folderSoon();
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
-    /** May another device's changes be taken in now? Not in the middle of a drag, with a window open, or within a moment of a change, a key or a press. */
-    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
+    /**
+     * Is something typed on the page that the plan has not been given yet? Drawing the page again would lose it: a form half
+     * filled in, or a figure that waits for its button. It counts for as long as it is on the screen and says something else than
+     * it did, wherever the cursor has gone, until the plan changes: what is still in its box after that is not lost by drawing.
+     * A pick outside a form is given as it is made. A search, and the line to Scout, hold nothing the plan is owed.
+     */
+    const typed = new Set(), found = new WeakMap(), picked = el => el.matches('select, [type="checkbox"], [type="radio"], [type="range"]');
+    const holds = el => (el.matches('[type="checkbox"], [type="radio"]') ? el.checked : el.value);
+    const halfTyped = () => [...typed].some(el => el.getClientRects().length && holds(el) !== found.get(el));
+    const boxOf = e => (e.target instanceof Element && e.target.matches('input, textarea, select') && !e.target.matches('[type="search"], [aria-label^="Find"], dialog *, #pbar *') ? e.target : null);
+    root.addEventListener('focusin', e => { const el = boxOf(e); if (el && !typed.has(el)) found.set(el, holds(el)); }, true);
+    root.addEventListener('input', e => { const el = boxOf(e); if (el && (el.form || !picked(el))) typed.add(el); }, true);
+    on('plan', () => typed.clear());
+    /** May another device's plan or changes be taken in now? Not in the middle of a drag or of typing, with a window open (but the one for syncing, which shows it), or within a moment of a change, a key or a press. */
+    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]:not(#syncDlg)') && !halfTyped() && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
     /** Pairs of plantings booked on the same ground at the same time, as the overview counts them. */
     function bookedTwice(eng) { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set.size; }
@@ -1038,7 +1058,7 @@
         key: () => contentKey(),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
-        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, entry: 'cloud' }),
+        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
@@ -1110,7 +1130,7 @@
         else if (c.status === 'error') { text = 'Cloud sync failed · click'; state2 = 'error'; ask = 'cloud'; title = c.error; }
         else if (c.status === 'sending') { text = 'Sending to the cloud…'; state2 = 'saving'; }
         else if (c.status === 'receiving') { text = 'Opening from the cloud…'; state2 = 'saving'; }
-        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. Its changes are joined with the plan here when you pause.'; }
+        else if (c.status === 'joining') { text = 'Taking in changes…'; state2 = 'saving'; title = 'Another device has saved. What it saved comes in here when you pause.'; }
         else if (c.status === 'waiting' && info.state === 'saved') { text = filed ? `Saved · ${f.name} · cloud waiting` : 'Saved here · cloud waiting'; title = 'The cloud could not be reached. The plan is saved in this browser and is sent when there is a connection.'; }
         else if (c.status === 'in-step' && info.state === 'saved' && c.savedAt) { text = filed ? `Saved · folder + cloud ${clock(c.savedAt)}` : `Saved · cloud ${clock(c.savedAt)}`; title = `Kept in this browser${filed ? `, written to the folder “${f.name}” at ${clock(f.savedAt)}` : ''}, and sent to the cloud at ${clock(c.savedAt)}.`; }
       }

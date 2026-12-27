@@ -2039,7 +2039,7 @@ def main():
                 if want('d9'):
                     name_9a = 'd9: offline device refuses to join across a snapshot restore and keeps its work'
                     name_9b = 'd9: openCloud saves an auto-snapshot that restores the offline work cleanly'
-                    name_9c = 'd9: keepMine keeps replaced cloud plan in snapshots and stops other device before overwriting'
+                    name_9c = 'd9: keepMine keeps the replaced plan in the cloud and on the other device, which had nothing unsent and opens the plan kept'
                     saw_conflict_ok = True
                     for choice in ('openCloud', 'keepMine'):
                         dev_call(sync_url, wipe=True)
@@ -2163,8 +2163,9 @@ def main():
                                 B.evaluate('() => LRFApp.sync().keepMine()')
                                 settled(B, 'in-step')
                                 A.evaluate("() => LRFApp.sync().run('poll')")
-                                st_a = settled(A)
+                                st_a = settled(A, 'in-step')
                                 a_counts = A.evaluate(COUNTS_JS)
+                                kept_t0 = A.evaluate("async n => (await LRFApp.snapshots()).rows.some(r => r.here && r.name.includes('Before opening the plan from the cloud') && r.plantings === n)", t0['plantings'])
                                 cloud_has_t0 = B.evaluate(
                                     """async (pCount) => {
                                       const rows = (await LRFApp.snapshots()).rows;
@@ -2174,13 +2175,13 @@ def main():
                                 )
                                 copy_a = inspect_copy(A, wait_same=True)
                                 ok_9c = (
-                                    st_a['status'] == 'newer'
-                                    and 'Whole plans are not joined' in (st_a.get('joinNote') or '')
-                                    and a_counts['plantings'] == t0['plantings']
+                                    a_counts['plantings'] == t2['plantings']
+                                    and a_counts['ticks'] == t2['ticks']
+                                    and kept_t0
                                     and cloud_has_t0
                                     and copy_a['relation'] == 'same'
                                 )
-                                check(name_9c, ok_9c, {'stA': st_a, 'aCounts': a_counts, 'cloudHasT0': cloud_has_t0, 'copyA': copy_a})
+                                check(name_9c, ok_9c, {'stA': st_a, 'aCounts': a_counts, 'keptT0': kept_t0, 'cloudHasT0': cloud_has_t0, 'copyA': copy_a})
                         except Exception as exc:
                             saw_conflict_ok = False
                             check(name_9b if choice == 'openCloud' else name_9c, False, str(exc)[:300])

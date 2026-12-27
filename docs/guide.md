@@ -216,7 +216,7 @@ The plan in the browser stays the one you work on, with or without a connection.
 - **Ask me which plan to keep.** Every device starts this way. Nothing is replaced until you choose.
 - **Keep both, record by record.** The two plans are joined while the page is idle, with a snapshot kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
 
-On a device set to ask, a newer plan is opened by itself only when the planner starts, and only if nothing has changed on this device since it last synced.
+When only the other device has changed the plan, there is nothing to ask. The newer plan opens by itself, when the planner starts and on a page you left open: as you come back to the page, or within about five minutes. It waits until you pause, it keeps the plan that was here under **Earlier versions**, and it never replaces a change that has not reached the cloud.
 
 The passphrase is typed once on each device and not kept. The browser holds a sign-in instead, which ends if the passphrase is changed. Five wrong tries lock the service for a quarter of an hour, and longer each time after.
 

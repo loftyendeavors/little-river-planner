@@ -266,7 +266,7 @@
       note,
       act.length ? h('div.bk-choice', act) : null,
       c.photoNote ? h('p.dlg-hint', { id: 'syncPhotoNote' }, `The photos could not be synced this time (${c.photoNote}). The plan itself is not affected.`) : null,
-      h('p.dlg-hint', { id: 'syncHow' }, c.join ? 'A change made here is sent a few seconds later. If another device has saved in the meantime, the two plans are joined record by record and what was taken in is said; where that cannot be done safely, the page asks which plan to keep. The plan here is kept as a snapshot before anything is taken in, and the cloud keeps the plan a joined one replaces.' : 'A change made here is sent a few seconds later. If another device has saved in the meantime, nothing is overwritten: the page asks which plan to keep. The cloud also keeps the plan as it stood at the end of each of the last 30 days.'),
+      h('p.dlg-hint', { id: 'syncHow' }, c.join ? 'A change made here is sent a few seconds later. If another device has saved in the meantime, the two plans are joined record by record and what was taken in is said; where that cannot be done safely, the page asks which plan to keep. The plan here is kept as a snapshot before anything is taken in, and the cloud keeps the plan a joined one replaces.' : 'A change made here is sent a few seconds later. When another device has saved and nothing has changed here, its plan opens here by itself. When both have changed, nothing is overwritten: the page asks which plan to keep. The cloud also keeps the plan as it stood at the end of each of the last 30 days.'),
       d.status,
       h('div.dialog-actions',
         h('button.btn', { type: 'button', id: 'syncLeave', disabled: busy, onclick: leave }, 'Disconnect…'), h('span.grow'),
@@ -327,7 +327,7 @@
     const got = await App.snapshots();
     if (!snapDlg || turn !== d.turn) return;
     d.take.disabled = App.isSample() || !!App.state.unreadable || !got.available; d.name.disabled = d.take.disabled;
-    $('snapRules').textContent = `The planner also takes one by itself at the start of each day the plan is changed, and before anything that replaces the whole plan. Its newest 20 are kept${c.join ? ', and beside them the plan as it stood before each taking-in of another device’s changes (the newest 5, and the first of each hour for a day)' : ''}. A named one is kept until you delete it${c.configured ? ', and is copied to the cloud' : ''}.`;
+    $('snapRules').textContent = `The planner also takes one by itself at the start of each day the plan is changed, and before anything that replaces the whole plan. Its newest 20 are kept${c.configured ? ', and beside them the plan from before each time another device’s plan or changes came in by themselves (the newest 5, and the first of each hour for a day)' : ''}. A named one is kept until you delete it${c.configured ? ', and is copied to the cloud' : ''}.`;
     d.note.textContent = !got.available ? 'This browser gives the page no database to keep snapshots in (a private window does that). Download a backup instead.' : App.isSample() ? 'This is the sample plan. Earlier versions are of your own plan.' : got.cloudNote;
     d.note.hidden = !d.note.textContent;
     if (!got.rows.length) { d.list.replaceChildren(h('li.snap-empty', { id: 'snapEmpty' }, 'None yet.')); return; }

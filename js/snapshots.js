@@ -5,9 +5,9 @@
  *   named      taken on purpose ("before releasing pins"). Kept until deleted.
  *   automatic  taken by the planner before anything that replaces the whole plan (restoring a snapshot, opening the
  *              cloud's plan, loading a backup file), and at the start of each day the plan is worked on. The newest 20 are kept.
- *   before changes from another device were taken in (`join`): the plan as it stood here just before. These are kept apart from
- *              the 20, so that a day of two devices does not push the start-of-day snapshots out: the newest 5, and the first
- *              of each hour of the last day.
+ *   before another device's changes were taken in, or its newer plan opened by itself (`join`): the plan as it stood here just
+ *              before. These are kept apart from the 20, so that a day of two devices does not push the start-of-day snapshots
+ *              out: the newest 5, and the first of each hour of the last day.
  *
  * They live in the browser's database, not in the plan and not in the browser's text storage: a snapshot is about a megabyte.
  * No page of the app is touched here; the app hands over the text and asks for it back.
