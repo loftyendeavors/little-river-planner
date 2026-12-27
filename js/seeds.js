@@ -936,8 +936,10 @@
     });
     App.on('view', () => {
       if (App.state.view === 'seeds') schedule();
-      else shutOrders();
+      else { shutOrders(); root.LRFSeedOrders.leave(); }   // the tabs on a phone keep what was chosen for the order until Seed is left
     });
+    // a phone and the full planner each have a drawing of their own of this page: the one that comes up shows the plan as it is now
+    App.on('phone', () => { if (App.state.view === 'seeds') schedule(); });
   }
   /** For js/seedpage.js, which draws the page. */
   const page = { ui, schedule, sheetOf, orderSaid, saveOrder, copyText, printText, markOrdered, framed, redraw, select, supplierShort, noStart, daysText, stockDisplay, cropName, toStart, openVariety, openImporter, openOrder, shutOrders, showQuick, receiveAll, refile, unitChoice, cardKit, setStart, download: () => download(model()), BASIS_TEXT, serviceReady };

@@ -166,6 +166,32 @@ with sync_playwright() as p:
     page.click('#phoneBar [data-place="today"]'); settle(page); more(page, "more-seed"); settle(page)
     check("a variety short on Today opens as its page here, the order opens on To order, and Seed from More on its varieties", from_today == {"view": "seeds", "at": "one", "phone": True} and order == {"view": "seeds", "at": "order"} and js(page, "return at();") == "list", [from_today, order])
 
+    # ── to the full planner and back, with Seed on the screen ──
+    tab(page, 1); more(page, "full-planner"); settle(page)
+    wide = js(page, "return { view: S.view, phone: drawn(host), orders: drawn($('sdOrders')) && $('sdOrders').querySelectorAll('.np-so-r').length };")
+    check("the full planner opens on Seed as a computer has it, on the same orders", wide["view"] == "seeds" and not wide["phone"] and wide["orders"] > 0, wide)
+    g = js(page, "const g = OR.sheet().groups.find(x => x.key); return { key: g.key, lines: g.lines.map(l => [l.key, l.buy, ...stock(l.key)]), undo: S.undo.length };")
+    page.evaluate("(k) => { const b = document.querySelector(`#sdOrders [data-supplier=\"${CSS.escape(k)}\"] [data-hook=\"order-mark\"]`); if (b) b.click(); else LRFSeeds.page.markOrdered(LRFSeedOrders.sheet().groups.find(x => x.key === k)); }", g["key"]); settle(page)
+    page.click("#phoneBack"); settle(page)
+    press(page, f'#sdPhone [data-supplier="{g["key"]}"] [data-hook="order-mark"]')
+    twice = js(page, "return { view: S.view, at: at(), steps: S.undo.length - arg.undo, wrong: arg.lines.filter(([k, buy, hand, on]) => Math.abs(stock(k)[1] - on - buy) > 0.11).length };", g)
+    check("what was ordered there is not offered again on the phone", twice["view"] == "seeds" and twice["at"] == "order" and twice["steps"] == 1 and not twice["wrong"], twice)
+    js(page, "await back(arg); return 1;", g["undo"])
+
+    # ── what is open and is gone, and what was chosen and not ordered ──
+    js(page, """const v = { ...S.plan.varieties.find(x => x.id === arg), id: 'v_for_the_check', name: 'One for the check' }; A.commit('A variety for the check', [{ kind: 'variety', before: null, after: v }], { unchecked: true }); LRFSeeds.select({ type: 'variety', id: v.id }); await frame(); return 1;""", first["id"])
+    one = js(page, "return { at: at(), head: host.querySelector('.np-top').textContent };")
+    js(page, "A.undo(); await frame(); await frame(); return 1;")
+    gone = js(page, "return { at: at(), rows: all('[data-hook=\"seed-phone-row\"]').length };")
+    check("a variety taken back while its page is open leads to the list", one["at"] == "one" and "One for the check" in one["head"] and gone["at"] == "list" and gone["rows"] > 0, [one, gone, errors[:1]])
+    more(page, "full-planner"); settle(page); page.evaluate("LRFSeeds.select({ type: 'unlisted' })"); settle(page); page.click("#phoneBack"); settle(page)
+    check("lots to put right, which a phone has no page for, leave the list there", js(page, "return at() === 'list' && all('[data-hook=\"seed-phone-row\"]').length > 0;"), errors[:1])
+    tab(page, 1); js(page, "await more(); return 1;"); press(page, pick); press(page, '.np-sp-packs label:has(input[value="amount"])'); typed = page.locator(".np-sp-typed input")
+    if typed.count(): typed.fill("9,999"); typed.press("Enter"); settle(page)
+    tab(page, 0); tab(page, 1); kept = js(page, "return (line(arg) || {}).amount;", first["key"]); tab(page, 0)
+    page.click('#phoneBar [data-place="today"]'); settle(page); more(page, "more-seed"); settle(page)
+    check("an amount chosen stays while the grower looks at another tab, and is forgotten on leaving Seed", kept == 9999 and js(page, "return (line(arg) || {}).amount !== 9999;", first["key"]), kept)
+
     # ── on the narrowest phone, and with long names ──
     page.set_viewport_size({"width": 320, "height": 640}); settle(page)
     js(page, "S.plan.varieties.forEach((v, i) => { if (i % 3 === 0) v.name = 'Benary’s Giant Salmon Rose'; }); LRFSeeds.page.redraw(); await frame(); return 1;")
