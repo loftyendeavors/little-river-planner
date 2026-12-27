@@ -229,101 +229,15 @@
     });
   }
 
-  function pickSources(app,F,g,today) {
-    const age = (Date.parse(today)-Date.parse(g.week))/86400000;
-    if (!(age >= 0 && age < 7)) return [];
-    const eng = app.state.engine;
-    const rows = F.kept(eng,{use:'commercial'}).rows.filter(r =>
-      r.unit===g.unit && stockRow(eng,r)===g.row);
-    if (rows.length!==1) return [];
-    const r = rows[0], sources = new Map();
-    for (const {p} of r.plantings) {
-      if (p.date>today || F.useOf(eng,p).personal || !eng.bedOf(p.bedId)) continue;
-      if (!app.harvestProducts(p).some(h=>h.unit===g.unit && h.thing===(r.thing||''))) continue;
-      sources.set(p.id,{plantingId:p.id,thing:r.thing||'',unit:r.unit,
-        label:app.bedLabel(eng.bedOf(p.bedId))+' · '+app.cropLabel(p)+' · '+p.date});
-    }
-    return [...sources.values()];
-  }
-  function savePick(app,F,g,choice,marketable,culls,id,today) {
-    // Use the normal planner commit for undo, sync, planting locks and count validation.
-    const found = pickSources(app,F,g,today).find(p=>p.plantingId===choice.plantingId &&
-      p.thing===choice.thing && p.unit===choice.unit && p.label===choice.label);
-    if (!found || ![marketable,culls].every(n=>Number.isFinite(n)&&n>=0&&n<=100000&&
-      (F.counted(g.unit)?Number.isInteger(n):Math.abs(n*1000-Math.round(n*1000))<1e-7)) ||
-      !(marketable+culls)) return false;
-    const {plantingId,thing,unit} = found;
-    return app.recordHarvest({id,plantingId,thing,unit,date:today,marketable,culls});
+  /** The product a row of the book stands for, as a harvest names it: { cropId, unit, thing }, or null where no one crop of the plan gives it. */
+  function productOf(app,F,s) {
+    const eng = app.state.engine, rows = F.kept(eng,{use:'commercial'}).rows.filter(r=>r.unit===s.unit && stockRow(eng,r)===s.row);
+    return rows.length===1 ? {cropId:rows[0].cropId,unit:rows[0].unit,thing:rows[0].thing || ''} : null;
   }
   function visible(app) {
     const service = app.linkService?.();
     return !!service?.key && new URL(service.base).pathname === '/' && !!app.sync()?.chefOrigin?.();
   }
-  // Phone and field capture share this confirmation. A draft never changes availability.
-  function basketWeights(unit,amount,culls,basis) {
-    if (!['total','marketable'].includes(basis)) return null;
-    const scale = ['lb','oz'].includes(unit) ? 1000 : 1;
-    const valid = n => Number.isFinite(n) && n>=0 && n<=100000 &&
-      Math.abs(Math.round(n*scale)-n*scale)<1e-7;
-    if (!valid(amount) || !valid(culls)) return null;
-    const good = Math.round(amount*scale) - (basis==='total' ? Math.round(culls*scale) : 0);
-    if (good<0 || (!good && !culls)) return null;
-    return {marketable:good/scale,culls:Math.round(culls*scale)/scale};
-  }
-  function planStamp(source) {
-    const app = source.app;
-    return visible(app) && app.linkService().base===source.base && app.sync()?.chefBase?.() || null;
-  }
-  function basketDraft(source,g,choice,amount,culls,basis,id,today=localDay()) {
-    const weights = basketWeights(g.unit,amount,culls,basis);
-    if (!weights || !choice || !id || choice.unit!==g.unit) return null;
-    const {week,row,unit} = g;
-    return {id,base:source.base,stamp:planStamp(source),day:today,choice:{...choice},group:{week,row,unit},...weights};
-  }
-  function basketState(app,d) {
-    const found = app.harvestEntries().filter(x=>x.id===d.id);
-    if (!found.length) return 'draft';
-    const h = found[0];
-    const same = found.length===1 && h.plantingId===d.choice.plantingId && h.date===d.day &&
-      stockRow(app.state?.engine,h)===d.group.row && (h.thing||'')===d.choice.thing &&
-      h.unit===d.group.unit && h.marketable===d.marketable && h.culls===d.culls;
-    return same ? 'local' : 'conflict';
-  }
-  function commitBasket(source,d,today=localDay()) {
-    const {app,F} = source;
-    const result = status => ({id:d.id,status});
-    if (!d.id || !source.base || source.base!==d.base || app.linkService()?.base!==d.base) return result('conflict');
-    const before = basketState(app,d);
-    if (before!=='draft') return result(before);
-    if (d.day!==today || !d.stamp || planStamp(source)!==d.stamp) return result('draft');
-    try {
-      savePick(app,F,d.group,d.choice,d.marketable,d.culls,d.id,today);
-    } catch (error) {
-      // An interrupted save can still have reached the local plan. Read back by ID.
-      if (basketState(app,d)==='draft') throw error;
-    }
-    return result(basketState(app,d));
-  }
-  async function refreshBasket(source,d,read=input=>orderCall(source,input)) {
-    const {app} = source;
-    const pending = {id:d.id,status:'local'};
-    if (source.base!==d.base || app.linkService()?.base!==d.base || basketState(app,d)!=='local') {
-      return {id:d.id,status:'conflict'};
-    }
-    const stamp = planStamp(source);
-    if (!stamp || stamp===d.stamp) return pending;
-    const view = await read({action:'list'});
-    if (planStamp(source)!==stamp || basketState(app,d)!=='local') return pending;
-    const same = x => x.week===d.group.week && x.unit===d.group.unit && x.row===d.group.row;
-    const entry = view.stock.find(same);
-    const expected = harvestOf(app,source.F).find(same);
-    if (!Number.isSafeInteger(view.revision) || !entry || entry.picked!==(expected?.picked ?? 0) ||
-        (d.marketable>0 && !expected) || !Number.isSafeInteger(entry.free)) return pending;
-    const g = pickTotals(view,source).find(same);
-    return {id:d.id,status:'synced',stamp,revision:view.revision,view,
-      free:entry.free,requested:g?.requested ?? 0,need:g?.need ?? Math.max(0,-entry.free)};
-  }
-
   function enabled(app) {
     return root.self === root.top && visible(app) && app.sync()?.ordersEnabled?.() === true;
   }
@@ -417,7 +331,7 @@
       source?.photos?.();
     });
     root.addEventListener('focus',readCounts);
-    // Only a count read. Never re-render an open basket, a split or a packing form.
+    // Only a count read. Never re-render an open window, a split or a packing form.
     root.setInterval(readCounts,60000);
     sync();
   }
@@ -450,14 +364,12 @@
   const readBook = (app,F) => orderCall({app,F,base:app.linkService().base},{action:'list'});
   const SVG = {
     cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
-    basket:'<path d="M4 10h16l-1.6 9H5.6zM8 10l3-6M16 10l-3-6"/>',
     box:'<rect x="4" y="9" width="16" height="11" rx="1"/><path d="M3 5h18v4H3zM10 13h4"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
     search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
     back:'<path d="M14 6l-6 6 6 6"/>',
     off:'<path d="M7 7l10 10M17 7L7 17"/>',
     check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    print:'<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
     pin:'<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     right:'<path d="M9 6l6 6-6 6"/>',
@@ -508,8 +420,7 @@
       const pool = view.stock.find(s=>s.week===r.week && s.row===r.row && s.unit===r.unit)?.byDay?.[day];
       r.need = pool ? Math.max(0,pool.demand-pool.stock) : 0;
     }
-    return {orders,waiting:view.orders.filter(o=>o.day===day && o.state==='pending'),
-      rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+    return {orders,rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name))};
   }
 
   /**
@@ -531,9 +442,10 @@
   function mount(host,call,source) {
     host.classList.add('fo');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
-    let tab = 'orders', query = '', finding = false, earlier = false, sheetDay = '', stockWeek = '';
+    // tab: 'orders', 'stock', or 'share' while a short harvest is shared out, which no key of the row above leads to
+    let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '', stockWeek = '';
     // Where one column fits, the list and the open order take turns.
-    let modal = null, waiting = null, opened = false;
+    let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
     const check = {open:'',line:'',typed:{},error:null,people:null};
     const $ = s => host.querySelector(s);
     // To the top of the orders: past the billing check, where it stands over them.
@@ -672,7 +584,7 @@
       const bad = rows.some(r=>r.bad), none = rows.every(denied);
       const sum = o.lines.reduce((n,l,i)=>n+line(l,wants[i]),0);
       const unpicked = [...new Set(o.lines.filter((l,i)=>wants[i]>have[i]).map(l=>l.name))].join(', '), short = !!unpicked;
-      const share = !reviewingSplit && shortGroups(o.week).some(g=>g.parts.length>1 && g.parts.some(p=>p.key===o.key));
+      const share = !reviewingSplit && shortGroups(o.week).some(g=>g.parts.some(p=>p.key===o.key) && (g.parts.length>1 || g.parts.some(p=>drafts.has(draftKey(p)))));
       return `<section class="fo-card fo-det" data-panel>${head(o)}
         ${reviewingSplit?'<p class="fo-note">These amounts are this kitchen’s share of a short harvest.</p>':''}
         <div class="fo-grid fo-rv">${o.lines.map((l,i)=>{
@@ -791,7 +703,7 @@
       return `<div class="fo-two" ${opened?'data-opened':''}>${orderList()}${!o?'':o.state==='pending'?review(o):o.state==='reserved'?packing(o):ready(o)}</div>`;
     }
 
-    // ---- Harvest sheet ----
+    // ---- a short harvest, shared out ----
     // A suggestion never writes an order. The reviewed order is checked against fresh stock on reserve.
     const drafts = new Map(), splitBases = new Map();
     const draftKey = p => JSON.stringify([p.key,p.index]);
@@ -809,7 +721,7 @@
           const left = splitBalance(g,set.map(n=>n??0)), fits = left!==null && left>=0;
           if (fits || g.free>0) for (const p of g.parts) splitBases.set(draftKey(p),basis);
           if (!fits && set.some(n=>n>0)) over.push(g.free>0 ?
-            `The shares set for ${g.name} are more than what is left. On the harvest sheet, reduce them or press Share in proportion.` :
+            `The shares set for ${g.name} are more than what is left. Open one of them, press Share the short harvest, and reduce them or press Share in proportion.` :
             `Nothing is left of ${g.name} to share, so the other kitchens’ shares were cleared.`);
         }
         for (const p of g.parts) {
@@ -892,52 +804,8 @@
       });
       saveReview(o);
     }
-    function chosenDay(days) {
-      const d = days.find(x=>x.day===sheetDay) || days.find(x=>x.day>=localDay() && x.sent!==x.orders.length) ||
-        days.filter(x=>x.sent!==x.orders.length).pop() || days[days.length-1];
-      if (d) sheetDay = d.day;
-      return d;
-    }
-    /** Delivery days gone by that were never all sent: the sheet does not open on them, so they are named. */
-    function unsent(days,shown) {
-      const old = days.filter(x=>x!==shown && x.day<localDay() && x.sent!==x.orders.length).map(x=>date(x.day));
-      if (!old.length) return '';
-      const more = old.length>3 ? ` and ${old.length-3} earlier` : '';
-      return `<p class="fo-note">Not marked as sent: ${old.slice(-3).join('; ')}${more}.</p>`;
-    }
-    function sheetTab() {
-      if (groupWeek) return weeklyReview();
-      const days = deliveryDays(data), d = chosenDay(days);
-      splits = [];
-      if (!d) return '<section class="fo-card fo-none">No deliveries yet. Approved orders are listed here by day.</section>';
-      const {orders,waiting:pending,rows} = harvestSheet(data,d.day);
-      return `<div class="fo-bar"><select data-set="sheet" aria-label="Delivery date">${days.map(x=>`<option value="${x.day}" ${x===d?'selected':''}>${date(x.day)}</option>`).join('')}</select>
-          ${pending.length?button('choose',`<span class="fo-dot late">${pending.length} still to review</span>`,`class="quiet fo-wait" data-key="${esc(pending[0].key)}"`):''}
-          ${rows.length?button('print',icon('print')+'<span>Print</span>','aria-label="Print"'):''}</div>
-        ${unsent(days,d)}${rows.length?`<div class="fo-card fo-table"><table><thead><tr><th>Crop</th><th class="t">To pick</th>${orders.map(o=>`<th class="k">${esc(o.name)}</th>`).join('')}</tr></thead>
-          <tbody>${rows.map(r=>`<tr><td><span class="fo-prod">${pic(r,40)}<span><b>${esc(r.name)}</b><small class="fo-for">${r.cells.map((c,k)=>c.amount?`<span>${esc(orders[k].name)} <b>${c.amount/1000}</b></span>`:'').filter(Boolean).join(' ')}</small></span></span></td>
-            <td class="t"><span class="fo-need"><span><b class="${r.need?'late':'good'}">${units(r,r.need || r.total)}</b>${r.need && r.need<r.total?`<small>of ${r.total/1000}</small>`:''}</span>
-              ${r.need?button('harvest',icon('plus'),`class="fo-act late" data-row="${esc(r.row)}" data-unit="${esc(r.unit)}" data-week="${r.week}" data-need="${r.need}" title="Record harvest" aria-label="Record harvest of ${esc(r.name)}, ${units(r,r.need)} to pick"`):`<span class="fo-ok" role="img" aria-label="Picked">${icon('check')}</span>`}</span></td>
-            ${r.cells.map(c=>`<td class="k">${c.amount?units(r,c.amount)+(c.names.length?`<small>${c.names.map(esc).join(', ')}</small>`:''):'<i>–</i>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-          <div class="fo-mid">${button('packday','Open approved orders','class="big"')}</div>`:'<section class="fo-card fo-none">Nothing approved for this day yet.</section>'}
-        ${sharing(d.week ?? mondayOf(d.day))}`;
-    }
-    function printSheet() {
-      const {orders,rows} = harvestSheet(data,sheetDay);
-      let sheet = document.getElementById('printSheet');
-      if (!sheet) {
-        sheet = document.createElement('div');
-        sheet.id = 'printSheet';
-        document.body.append(sheet);
-      }
-      sheet.innerHTML = `<div class="fo-paper"><h1>Harvest sheet · ${date(sheetDay)}</h1><table><thead><tr><th>Crop</th><th>Total</th><th>Still to pick</th>${orders.map(o=>`<th>${esc(o.name)}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td><b>${units(r,r.total)}</b></td><td>${r.need?units(r,r.need):'Picked'}</td>${r.cells.map(c=>`<td>${c.amount?units(r,c.amount)+(c.names.length?'<br><small>'+c.names.map(esc).join(', ')+'</small>':''):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>
-        ${orders.filter(o=>o.note).map(o=>`<p><b>${esc(o.name)}:</b> ${esc(o.note)}</p>`).join('')}</div>`;
-      document.body.classList.add('printing');
-      const done = () => { document.body.classList.remove('printing'); root.removeEventListener('afterprint',done); };
-      root.addEventListener('afterprint',done);
-      try { root.print(); } catch { error = 'Printing is not available in this view.'; paint(); }
-      setTimeout(done,1500);
+    function shareTab() {
+      return groupWeek ? weeklyReview() : sharing(shareWeek) || '<section class="fo-card fo-none">There is enough for every kitchen now.</section>';
     }
 
     // ---- Inventory ----
@@ -965,34 +833,10 @@
         }).join('')}</section>`;
     }
 
-    // ---- the two forms: a harvest by bed, and other use ----
-    function openPick(week,row,unit,need) {
-      const rows = weekRows(week);
-      const s = rows.find(x=>x.row===row && x.unit===unit) || rows[0];
-      modal = {kind:'pick',week,error:''};
-      if (!s) return;
-      const g = {week,row:s.row,unit:s.unit,name:s.name};
-      Object.assign(modal,{g,need,options:source?.F ? pickSources(source.app,source.F,g,localDay()) : [],id:crypto.randomUUID(),draft:null});
-    }
-    const tiles = rows => `<div class="fo-tiles">${rows.map(s=>`<button type="button" data-go="tile" data-row="${esc(s.row)}" data-unit="${esc(s.unit)}" data-index="${s.index}" data-need="${s.needed || 0}"
-      aria-pressed="${modal.kind==='use'?s.index===modal.index:s.row===modal.g?.row && s.unit===modal.g?.unit}">${pic(s,56)}<small>${esc(s.name)}</small></button>`).join('')}</div>`;
+    // ---- other use ----
+    const tiles = rows => `<div class="fo-tiles">${rows.map(s=>`<button type="button" data-go="tile" data-row="${esc(s.row)}" data-unit="${esc(s.unit)}" data-index="${s.index}"
+      aria-pressed="${s.index===modal.index}">${pic(s,56)}<small>${esc(s.name)}</small></button>`).join('')}</div>`;
     const stepper = (unit,attrs,value) => `<div class="fo-step xl">${button('mless','−','aria-label="Less"')}<label><input type="number" ${attrs} value="${value}"><span>${unitName(unit)}</span></label>${button('mmore','+','aria-label="More"')}</div>`;
-    function pickForm() {
-      const {g,options} = modal;
-      const age = (Date.parse(localDay())-Date.parse(modal.week))/86400000;
-      const cancel = button('close','Cancel','class="big"');
-      if (!g || !options.length) return `${g?tiles(weekRows(modal.week)):''}<p>${age<0?'Record this harvest during its delivery week.':age>=7?'This week is past. Check its harvest log in Tasks.':
-        g?'No bed on the plan has '+esc(g.name)+' to pick this week.':'No crop has been ordered or picked this week.'}</p>
-        <div class="fo-foot">${cancel}${age>=0?button('record-task','Record harvest in Tasks','class="big grow"'):''}</div>`;
-      const step = source.F.counted(g.unit) ? 1 : 0.001;
-      return `${tiles(weekRows(modal.week))}<form data-pick="0" novalidate>
-        <label>Bed and planting<select data-bed required><option value="">Choose a bed</option>${options.map((p,j)=>`<option value="${j}" ${options.length===1?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
-        ${stepper(g.unit,`data-amount inputmode="decimal" required min="0" max="100000" step="${step}" aria-label="Amount picked"`,modal.need?modal.need/1000:'')}
-        <div class="fo-halves"><label>Amount entered is<select data-basis><option value="marketable">Marketable only</option><option value="total">Total, culls included</option></select></label>
-          <label>Culls (${esc(g.unit)})<input type="number" inputmode="decimal" required min="0" max="100000" step="${step}" value="0"></label></div>
-        <p role="status"></p>
-        <div class="fo-foot">${cancel}<button type="submit" class="big main grow">Review basket</button></div></form>`;
-    }
     // QuickBooks, one step at a time: sign in on Intuit's page, check the company, match each kitchen once.
     const kinds = [['veg','Vegetables'],['flower','Flowers'],['micro','Microgreens']];
     const kitchens = () => {
@@ -1204,79 +1048,6 @@
         <p class="late" role="status">${esc(modal.error)}</p>
         <div class="fo-foot">${button('close','Cancel','class="big"')}<button type="submit" class="big main grow">Save</button></div></form>`;
     }
-    function editPick(form) {
-      if (!modal?.draft) return;
-      modal.draft = null;
-      form.querySelector('[role="status"]').textContent = '';
-      form.querySelector('[type="submit"]').textContent = 'Review basket';
-    }
-    function capturePick(form) {
-      const select = form.querySelector('[data-bed]');
-      const choice = select.value==='' ? null : modal.options[+select.value];
-      const [n,c] = [...form.querySelectorAll('input')].map(x=>x.valueAsNumber);
-      const note = form.querySelector('[role="status"]');
-      const draft = basketDraft(source,modal.g,choice,n,c,form.querySelector('[data-basis]').value,modal.id,localDay());
-      if (!draft) {
-        note.textContent = choice?'Check both amounts. Culls cannot exceed the total.':'Choose the bed it came from.';
-        return;
-      }
-      if (!modal.draft || JSON.stringify(modal.draft)!==JSON.stringify(draft)) {
-        modal.draft = draft;
-        const amount = x=>units(modal.g,Math.round(x*1000));
-        note.innerHTML = esc(choice.label)+' · '+amount(draft.marketable)+' good · '+amount(draft.culls)+' culled.';
-        form.querySelector('[type="submit"]').textContent = 'Save basket';
-        return;
-      }
-      let saved;
-      try {
-        saved = commitBasket(source,draft,localDay());
-      } catch {
-        note.textContent = 'Save uncertain. Check the harvest log before entering this basket again.';
-        return;
-      }
-      if (saved.status!=='local') {
-        note.textContent = saved.status==='draft'?'Not saved. Check sync and the planting first.':
-          'Check this basket in the harvest log. Its saved amounts or planting differ.';
-        return;
-      }
-      waiting = draft;
-      modal = null;
-      error = confirmed = '';
-      paint();
-      top();
-      source.app.sync()?.run?.('change');
-    }
-    async function checkBasket(quiet) {
-      if (busy || !waiting) return;
-      busy = true;
-      host.inert = true;
-      if (!quiet) error = '';
-      try {
-        const result = await refreshBasket(source,waiting,call);
-        if (result.status==='synced') {
-          data = result.view;
-          error = '';
-          dropReviews();
-          settleTicks();
-          reconcileSplits();
-          const g = waiting.group;
-          const short = data.stock.find(s=>s.week===g.week && s.row===g.row && s.unit===g.unit)?.needed || 0;
-          say(units(g,Math.round(waiting.marketable*1000))+' saved. '+(short?units(g,short)+' still to pick for approved orders.':
-            result.need>0?'Approved orders are covered.':'The week is covered.'));
-          waiting = null;
-        } else if (result.status==='conflict') {
-          waiting = null;
-          error = 'The harvest record changed. Check the original entry and refresh orders.';
-        } else if (!quiet) error = 'Sync is still pending. Do not enter this basket again.';
-      } catch {
-        if (!quiet) error = 'Could not refresh orders. Check sync and try again.';
-      } finally {
-        busy = false;
-        host.inert = false;
-        paint();
-      }
-    }
-
     // ---- the page ----
     // One answer, in the page and over no control. It stands until the next press that does something.
     let undoKey = '';
@@ -1303,33 +1074,25 @@
       const at = focus && (focus.id ? '#'+focus.id : ['go','i','key','row','unit','pack','why','set','find','id','bill','line','yes','bcust','item'].filter(k=>focus.dataset?.[k]!==undefined)
         .map(k=>`[data-${k}="${root.CSS.escape(focus.dataset[k])}"]`).join(''));
       const errorBar = error ? `<p class="fo-warn" role="status">${esc(error)}</p>` : '';
-      if (waiting) {
-        host.innerHTML = `<section class="fo-card fo-det"><h3>Basket saved on this device</h3>
-          <p>${esc(waiting.choice.label)}</p>
-          <p>${units(waiting.group,Math.round(waiting.marketable*1000))} good · ${units(waiting.group,Math.round(waiting.culls*1000))} culled</p>
-          <small>Waiting for Cloud sync. Orders open again as soon as it is confirmed.</small>
-          ${errorBar}<div class="fo-foot">${button('refresh','Check now','class="big main grow"')}</div></section>`;
-        return;
-      }
       if (!data) {
         host.innerHTML = errorBar+button('refresh','Refresh orders');
         return;
       }
       const pending = data.orders.filter(o=>o.state==='pending').length;
-      const tabs = [['orders','cal','Orders'],['sheet','basket','Harvest sheet'],['stock','box','Inventory']];
+      const tabs = [['orders','cal','Orders'],['stock','box','Inventory']];
       const mail = data.mail ? (data.mail.ready?'Farm email on':'Farm email waiting for sender')+(data.mail.pending?' · '+data.mail.pending+' queued':'')+(data.mail.review?' · '+data.mail.review+' need review':'') : '';
       host.innerHTML = `<h2 class="fo-sr">Restaurant orders</h2>
-        <div class="fo-top"><nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k}"`)).join('')}</nav>
+        <div class="fo-top"><nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k || tab==='share' && k==='orders'}"`)).join('')}</nav>
           ${button('harvest',icon('plus')+'Harvest','class="main" aria-label="Record harvest"')}</div>
         <p class="fo-result" role="status" data-changes hidden>Orders changed. ${button('refresh','Refresh')}</p>
         ${tab==='orders'?billingCheck():''}${modal?'':errorBar}${answer()}${deficits()}
-        ${tab==='orders'?ordersTab():tab==='sheet'?sheetTab():stockTab()}
+        ${tab==='orders'?ordersTab():tab==='share'?shareTab():stockTab()}
         <div class="fo-end"><small>${mail}</small>${data.quickbooks?button('qb','QuickBooks','class="quiet"'):''}${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
         ${!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
-          `<dialog class="fo-dialog" aria-label="${modal.kind==='use'?'Other use':'Record harvest'}"><h3>${modal.kind==='use'?'Other use':'Record harvest'}</h3>${modal.kind==='use'?useForm():pickForm()}</dialog>`}`;
+          `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`}`;
       drawPhotos();
       updatePack();
-      if (tab==='sheet') checkSplits();
+      if (tab==='share') checkSplits();
       const box = $('dialog');
       if (box?.showModal) {
         box.oncancel = e => { e.preventDefault(); modal = null; paint(); };
@@ -1357,7 +1120,11 @@
         // Approving one share changes the group behind the others. That is this press, not news; a share that no longer fits is.
         if (input.action.startsWith('reserve')) error = unfit;
         if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '');
-        if (input.action==='reserve' && reviewingSplit && weekOrders(active().week).length) tab = 'sheet';
+        // One kitchen's share approved: back to the sharing while another kitchen still waits for its own.
+        if (input.action==='reserve' && reviewingSplit && sharing(active().week)) {
+          shareWeek = active().week;
+          tab = 'share';
+        }
         reviewingSplit = false;
         if (!active()) selected = (listed().find(o=>o.state==='pending') || listed().find(o=>!finished(o)) || listed()[0])?.key;
         const poll = () => host.isConnected && !root.document?.hidden && tab==='orders' && !modal && !confirm && ['queued','posting'].includes(active()?.invoice?.state);
@@ -1436,14 +1203,12 @@
         return paint();
       }
       if (t.matches('[data-set]')) {
-        if (t.dataset.set==='sheet') sheetDay = t.value;
         if (t.dataset.set==='week') stockWeek = t.value;
         // An open question belongs to the order it was asked of, never to the next one shown.
         confirm = '';
         reviewingSplit = false;
         return paint();
       }
-      if (t.closest('[data-pick]')) editPick(t.form);
     };
     host.oninput = e => {
       const t = e.target;
@@ -1474,7 +1239,6 @@
         Object.assign(editsFor(active())[+t.dataset.pack],{value:t.value,checked:false});
         return updatePack();
       }
-      if (t.closest('[data-pick]')) editPick(t.form);
     };
     host.onsubmit = e => {
       e.preventDefault();
@@ -1482,7 +1246,6 @@
       if (busy || !data) return;
       if (form.dataset.check) return saveCheck(form.dataset.check,!check.line.startsWith(form.dataset.check+' '));
       if (!modal) return;
-      if (modal.kind==='pick') return capturePick(form);
       const s = data.stock[+form.dataset.stock], field = form.querySelector('input');
       const amount = otherUseAmount(s,field.value);
       modal.amount = field.value;
@@ -1497,13 +1260,13 @@
       const b = e.target.closest('[data-go]');
       if (!b || b.disabled || busy) return;
       const k = b.dataset.go, i = +b.dataset.i, o = active();
-      if (k==='refresh') return waiting ? checkBasket() : run({action:'list'});
+      if (k==='refresh') return run({action:'list'});
       if (k==='choose') {
         reviewingSplit = false;
         groupWeek = confirm = '';
         return choose(b.dataset.key);
       }
-      if (['orders','sheet','stock'].includes(k)) {
+      if (['orders','stock'].includes(k)) {
         tab = k;
         opened = false;
         confirmed = '';
@@ -1603,17 +1366,11 @@
         return;
       }
 
-      if (k==='print') return printSheet();
-      if (k==='packday') {
-        const day = data.orders.filter(x=>x.day===sheetDay);
-        const next = day.find(x=>x.state==='reserved') || day.find(x=>x.state==='final');
-        return choose(next.key);
-      }
       if (k==='sharing') {
-        sheetDay = o.day;
-        tab = 'sheet';
+        shareWeek = o.week;
+        tab = 'share';
         paint();
-        return $('[data-sharing]')?.scrollIntoView({block:'start'});
+        return top();
       }
       if (k==='resetSplit') {
         const {g} = splits[i], shares = shareAvailable(g.parts,g.free,g.unit);
@@ -1639,20 +1396,23 @@
         const week = groupWeek;
         const orders = weekOrders(week).map(x=>({key:x.key,buyer:x.buyer,year:x.season,amounts:allocation(x)}));
         groupWeek = '';
+        tab = 'orders';
         return run({action:'reserve-group',week,orders},()=>orders.length+' orders approved. Pack each kitchen on its own.');
       }
 
       if (k==='harvest') {
-        openPick(b.dataset.week || mondayOf(localDay()),b.dataset.row,b.dataset.unit,Number(b.dataset.need) || 0);
-        return paint();
+        const {app,F} = source, row = b.dataset.row && {row:b.dataset.row,unit:b.dataset.unit};
+        return root.LRFHarvestForm.open({product:row && productOf(app,F,row) || undefined,amount:Number(b.dataset.need)/1000 || 0,saved:()=>{
+          stale = true;
+          app.sync()?.run?.('change');
+        }});
       }
       if (k==='use') {
         modal = {kind:'use',index:+b.dataset.index,reason:'Farm stand',error:''};
         return paint();
       }
       if (k==='tile') {
-        if (modal.kind==='use') Object.assign(modal,{index:+b.dataset.index,amount:'',error:''});
-        else openPick(modal.week,b.dataset.row,b.dataset.unit,Number(b.dataset.need));
+        Object.assign(modal,{index:+b.dataset.index,amount:'',error:''});
         return paint();
       }
       if (k==='reason') {
@@ -1661,17 +1421,9 @@
         return;
       }
       if (k==='mless' || k==='mmore') {
-        const form = b.closest('form');
-        step(form.querySelector('[data-amount]'),modal.kind==='use'?data.stock[modal.index].unit:modal.g.unit,k==='mmore');
-        return editPick(form);
+        return step(b.closest('form').querySelector('[data-amount]'),data.stock[modal.index].unit,k==='mmore');
       }
       if (k==='close') { modal = null; return paint(); }
-      if (k==='record-task' && source) {
-        modal = null;
-        paint();
-        source.app.setView('sow');
-        document.querySelector('#swWrap [data-act="harvest"]')?.click();
-      }
     };
     if (source) {
       source.notice = work => {
@@ -1681,21 +1433,22 @@
       source.resume = () => {
         if (modal?.kind==='books' && modal.away) return books('qb');
         if (busy || confirm || groupWeek || modal) return;
-        return waiting ? checkBasket(true) : run({action:'list'});
+        return run({action:'list'});
       };
-      // A basket waits for the plan to reach the cloud. Look again as soon as sync reports.
-      // So does a page that could not load for the same reason.
+      // The book is read once the plan is in the cloud: the first time, and again after a harvest was recorded here.
       source.synced = () => {
-        if (waiting) checkBasket(true);
-        else if (!data && !busy && source.app.sync()?.chefBase?.()) run({action:'list'});
+        const waits = data ? stale && !modal && !confirm && !groupWeek && source.app.sync()?.chefBase?.()!==source.reviewed : true;
+        if (!waits || busy || !source.app.sync()?.chefBase?.()) return;
+        stale = false;
+        run({action:'list'});
       };
       source.photos = drawPhotos;
     }
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
-    basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
+  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
+    deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrders = api;

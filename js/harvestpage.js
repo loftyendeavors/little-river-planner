@@ -32,7 +32,7 @@
     const mode = asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
     for (const s of stops) for (const x of s.lines) x.stop = s;
     m = { ...got, days, of, asked: !!asked, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
-      late: days.filter(d => d.day < today && d.day !== day && open(d)), waiting: of ? of.orders.filter(o => o.state === 'pending').length : 0, view };
+      late: days.filter(d => d.day < today && d.day !== day && open(d)), waiting: days.filter(d => d.day >= today).reduce((n, d) => n + d.pending, 0), view };
     m.at = lines.find(x => x.key === ui.at) || m.left[0] || lines[0] || null;
     if (!m.at || m.at.key !== ui.at) letGo();
     ui.at = m.at ? m.at.key : '';
@@ -211,7 +211,7 @@
       out.push(ui.part ? hooked(P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', () => {
         letGo();
         draw();
-      }, { look: 'white', big }), 'pick-all') : x.ask && x.have > 0 && x.latest ? hooked(P.key(`Leave at ${amount(x, x.have)}`, leave, { look: 'white', big }), 'pick-leave')
+      }, { look: 'white', big }), 'pick-all') : x.have > 0 && x.latest ? hooked(P.key(`Leave at ${amount(x, x.have)}`, leave, { look: 'white', big }), 'pick-leave')
         : hooked(P.key('Only part', () => openBed(startOf(x)), { look: 'white', big }), 'pick-part'));
       out.push(hooked(P.key(n === null ? 'Picked' : `Picked ${amount(x, n)}`, record, { look: 'go', big, shut: !!refusal(x) }), 'pick-save'));
     }

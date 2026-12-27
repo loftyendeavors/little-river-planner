@@ -60,44 +60,52 @@
     const byGarden = all => [...new Set(all.map(x => x.garden))].sort((g, h) => place.get(g) - place.get(h)).map(g => [g, all.filter(x => x.garden === g)]);
 
     const lines = [], seen = new Set();
+    /** What is asked of a product, shared over its gardens as they are walked. */
+    function shared(row, mine, ask) {
+      // what is already picked for it lies with the gardens it came from; the rest is asked where it stands
+      let have = Math.max(0, ask.total - ask.need), need = ask.need;
+      for (const x of mine) {
+        x.have = Math.min(have, x.week);
+        have -= x.have;
+      }
+      mine[0].have += have;
+      for (const x of mine) x.left = x.have > NONE && !!x.latest && x.latest.left === true;
+      const step = F.counted(row.unit) ? 1 : 0.25, near = ask.total * 0.1;   // a forecast isn't exact to a tenth, so no garden is walked to for the last of an order
+      for (const x of mine) {
+        x.need = x.left ? 0 : x.ripe > NONE && need - x.ripe <= near ? need : Math.min(need, Math.floor(x.ripe / step + NONE) * step);
+        need = round(need - x.need);
+      }
+      // more than the forecast has is still asked: the bed can hold more than was forecast, and the picker says if it doesn't
+      const more = [...mine].reverse().find(x => !x.left && x.ripe > NONE) || mine.find(x => !x.left) || mine[mine.length - 1];
+      more.need = round(more.need + need);
+      for (const x of mine) Object.assign(x, { have: round(x.have), total: round(x.have + x.need), short: x.left ? x.need : 0, done: x.left || x.need <= NONE });
+      const split = mine.filter(x => x.total > NONE || x.now.length);
+      for (const x of split) Object.assign(x, { kitchens: ask.kitchens, whole: split.length > 1 ? ask.total : null });
+      return split;
+    }
+    /** What there is of a product nobody has ordered, by the forecast. */
+    function forecast(mine) {
+      for (const x of mine) {
+        const last = x.now[x.now.length - 1];
+        x.have = round(picked(x.now, () => true));
+        x.total = round(Math.max(tidy(x.ripe + x.have, x.unit), x.have));
+        x.left = !!last && last.left === true;
+        x.done = x.left || (x.have > 0 && (!last.part || x.total - x.have <= NONE));
+        Object.assign(x, { need: x.done ? 0 : round(x.total - x.have), short: 0, kitchens: [], whole: null });
+        if (x.done) x.total = x.have;
+      }
+      return mine.filter(x => x.total > NONE);
+    }
     for (const row of model.rows) {
       const ask = asked ? asked.get(row.key) : null;
       if (row.group === 'micro' && !ask) continue;   // trays are cut to orders
-      const mine = byGarden(standing(row)).map(([garden, all]) => line(row, garden, all, ask));
-      if (ask) {
-        if (!mine.length) continue;
+      // an order is filled from what is grown to sell; what is grown for the farm's own table is a line of its own
+      const all = standing(row), sold = ask ? all.filter(x => !F.useOf(eng, x.p).personal) : [], rest = sold.length ? all.filter(x => !sold.includes(x)) : all;
+      if (sold.length) {
         seen.add(row.key);
-        // what is already picked for it lies with the gardens it came from; the rest is asked where it stands
-        let have = Math.max(0, ask.total - ask.need), need = ask.need;
-        for (const x of mine) {
-          x.have = Math.min(have, x.week);
-          have -= x.have;
-        }
-        mine[0].have += have;
-        for (const x of mine) x.left = x.have > NONE && !!x.latest && x.latest.left === true;
-        const step = F.counted(row.unit) ? 1 : 0.25, near = ask.total * 0.1;   // a forecast isn't exact to a tenth, so no garden is walked to for the last of an order
-        for (const x of mine) {
-          x.need = x.left ? 0 : x.ripe > NONE && need - x.ripe <= near ? need : Math.min(need, Math.floor(x.ripe / step + NONE) * step);
-          need = round(need - x.need);
-        }
-        // more than the forecast has is still asked: the bed can hold more than was forecast, and the picker says if it doesn't
-        const more = [...mine].reverse().find(x => !x.left && x.ripe > NONE) || mine.find(x => !x.left) || mine[mine.length - 1];
-        more.need = round(more.need + need);
-        for (const x of mine) Object.assign(x, { have: round(x.have), total: round(x.have + x.need), short: x.left ? x.need : 0, done: x.left || x.need <= NONE });
-        const split = mine.filter(x => x.total > NONE || x.now.length);
-        for (const x of split) Object.assign(x, { kitchens: ask.kitchens, whole: split.length > 1 ? ask.total : null });
-        lines.push(...split);
-        continue;
+        lines.push(...shared(row, byGarden(sold).map(([garden, list]) => line(row, garden, list, ask)), ask));
       }
-      for (const x of mine) {
-        x.have = round(picked(x.now, () => true));
-        x.total = round(Math.max(tidy(x.ripe + x.have, x.unit), x.have));
-        x.left = !!x.now.length && x.now[x.now.length - 1].left === true;
-        x.done = x.left || (x.have > 0 && !x.now[x.now.length - 1].part) || (x.have > 0 && x.total - x.have <= NONE);
-        Object.assign(x, { need: x.done ? 0 : round(x.total - x.have), short: 0, kitchens: [], whole: null });
-        if (x.done) x.total = x.have;
-        if (x.total > NONE) lines.push(x);
-      }
+      if (!ask || sold.length) lines.push(...forecast(byGarden(rest).map(([garden, list]) => line(row, garden, list, null, sold.length ? '+' : ''))));
     }
     // what was ordered and stands in no bed on that day still has to be seen
     for (const [key, ask] of asked || []) {
