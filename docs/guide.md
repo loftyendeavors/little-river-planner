@@ -29,7 +29,7 @@ If a stored plan can't be opened, the strip says so. Nothing is saved over it, a
 
 ## Where things are
 
-The **Map** stands first in the bar over every page, one press away on a computer. The words after it lead to the rest.
+The **Map** stands first in the bar over every page, one press away on a computer. The words after it lead to the rest. **Houses** opens Climate, with Water beside it, and **Field** opens Water. Water is the same page under both: it lists the zones of the word you pressed first, and one approval covers the whole farm.
 
 | Page | What it is for |
 |---|---|
@@ -51,7 +51,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 

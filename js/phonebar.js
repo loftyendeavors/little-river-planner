@@ -1,16 +1,17 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The phone's own frame (#1302): the bar at the foot with Today, Map, Houses, Harvest and More, the page More, and the line over the bar where
+/* The phone's own frame (#1302): the bar at the foot with Today, Map, Houses, Field, Harvest and More, the page More, and the line over the bar where
  * trouble with saving stands on every page. Which pages a phone has is PLACES.
  * js/sowview.js decides when the planner is on a phone and which page is on screen there; css/parts.css draws all of it.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
-  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden);
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (view !== 'water' || root.LRFWaterView.wordsNow().includes(place)));
+  const isAt = place => pagesOf(place).includes(App.state.view) && (App.state.view !== 'water' || root.LRFWaterView.wordNow() === place);
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
@@ -22,7 +23,7 @@
       const place = key.dataset.place, pages = place === 'more' ? null : pagesOf(place);
       const waits = pages ? pages.map(view => tab(view).dataset.pending).find(Boolean) : ends.hidden ? '' : ends.querySelector('b').textContent;
       key.hidden = !!pages && !pages.length;   // its part of the farm is off: the bar closes up
-      if (pages ? !more && pages.includes(App.state.view) : more || UNDER_MORE.includes(App.state.view)) key.setAttribute('aria-current', 'page');
+      if (pages ? !more && isAt(place) : more || UNDER_MORE.includes(App.state.view)) key.setAttribute('aria-current', 'page');
       else key.removeAttribute('aria-current');
       if (waits) key.dataset.pending = waits;
       else delete key.dataset.pending;
@@ -32,9 +33,10 @@
   }
   function press(place) {
     if (place === 'more') return open();
-    const from = isOpen(), pages = pagesOf(place);
+    const from = isOpen(), pages = pagesOf(place), here = isAt(place);
+    if (pages.includes('water')) App.state.waterWord = place;
     close();
-    if (from && pages.includes(App.state.view)) return;   // back from More to the page that was left
+    if (from && here) return;   // back from More to the page that was left
     root.LRFSowView.openPage(root.LRFOrders.opensOn(pages));
   }
 
@@ -105,6 +107,7 @@
       close();
       draw();
     });
+    App.on('plan', draw);
     const watch = new MutationObserver(draw);
     watch.observe($('settleBadge'), { childList: true, attributeFilter: ['hidden'] });
     watch.observe($('dataBtn'), { attributeFilter: ['data-newer'] });
