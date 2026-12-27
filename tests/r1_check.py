@@ -82,10 +82,10 @@ with sync_playwright() as pw:
     said = lambda n: "Loose ends" + (str(n + st["lots"]) if n + st["lots"] else "")   # what the button reads with n to settle
     check("the header counts what waits under To settle: ground booked twice, and plantings longer than their bed a garden at a time", n_settle > 0 and not st["hidden"] and st["text"] == said(n_settle) and st["count"] == n_settle, st)
     check("it is quiet: the page's own ink on its own surface, not the colour of a warning, and its tooltip says what it counts", st["bg"] != st["flagBg"] and "booked twice" in st["title"], st)
-    go(page, 'sow'); wait(500)
+    go(page, 'timeline'); wait(500)
     click("#settleBadge", 300); click('#looseList [data-loose="ground"]', 600)
     went = js("const el = $('toSettle'), host = $('inspectorBody'); return { view: S.view, sel: S.sel, there: !!el, head: el ? el.querySelector('h3').textContent : '', seen: el ? el.getBoundingClientRect().top < innerHeight - 80 && el.getBoundingClientRect().top >= host.getBoundingClientRect().top - 4 : false, fixes: el ? el.querySelectorAll('.fix').length : 0, undo: S.undo.length, key: A.contentKey() };")
-    check("a click on it from another view goes to the map with the list in view, whole, and changes nothing", went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {n_settle}" and went["seen"] and went["fixes"] == n_settle and went["undo"] == 0 and went["key"] == key0, went)
+    check("a click on it beside the Timeline puts the list in view, whole, and changes nothing", went["view"] == "timeline" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {n_settle}" and went["seen"] and went["fixes"] == n_settle and went["undo"] == 0 and went["key"] == key0, went)
     # a box above the list comes and goes (pictures being read after a backup is loaded): the list stays where the click put it
     held = js("""const host = $('inspectorBody'), real = A.photoGaps, top = () => { const el = $('toSettle'); return el ? Math.round(el.getBoundingClientRect().top - host.getBoundingClientRect().top) : null; };
       const out = { before: top(), boxBefore: !!$('photoGaps') };
@@ -194,8 +194,11 @@ with sync_playwright() as pw:
           and all(len(h["rows"]) == h["want"] > 0 for h in tk["lists"]) and len(set(hv["nursery"]["rows"] + hv["field"]["rows"])) == hv["nursery"]["want"] + hv["field"]["want"], tk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
     js("V.show(A.today())"); wait(300)
-    lineOk = js("const p = B.figures().weeks.find(w => w.week === now).pools.heated; return { said: (document.querySelector('#bnLine') || {}).textContent || '', used: Math.round(p.used), cap: p.cap };")
-    check("the day's page says what stands on the benches this week, the engine's own figure", f"This week{lineOk['used']} of {lineOk['cap']}" in lineOk["said"], lineOk)
+    rest = page.locator('.np-today nav button', has_text="Rest of the farm")
+    if rest.count(): rest.click(); wait(300)   # a very large screen has the whole farm beside the day; a smaller one has the benches behind the tab while other cards fill the day
+    lineOk = js("const p = B.figures().weeks.find(w => w.week === now).pools.heated; return { said: (document.querySelector('.np-rest-bench') || {}).textContent || '', used: Math.round(p.used), cap: p.cap };")
+    check("Rest of the farm says what stands on the benches this week, the engine's own figure", f"{lineOk['used']} of {lineOk['cap']} taken this week" in lineOk["said"], lineOk)
+    js("V.show(A.today())"); wait(300)
     # a day, back to the week, and a week on
     tomorrow = js("return E.d2s(E.addDays(E.s2d(A.today()), 1))")
     click(f'#tkDays [data-day="{tomorrow}"]')
@@ -274,10 +277,10 @@ with sync_playwright() as pw:
 
     # ── the ways into Live trays from the plan ──
     go(page, 'timeline'); wait(700)
-    strip = js("const row = document.querySelector('.tl-row.tl-strip'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
+    strip = js("const row = document.querySelector('.np-tl-row.np-tl-strip'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.querySelector('.np-tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
     if strip:
         wait(200)
-        strip = js("const row = document.querySelector('.tl-row.tl-strip'), r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
+        strip = js("const row = document.querySelector('.np-tl-row.np-tl-strip'), r = row.querySelector('.np-tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
         page.mouse.click(strip["x"], strip["y"]); wait(500)
         got = js("return { view: S.view, tab: NV.tab(), title: txt('nuTitle') };")
         check("a click on the timeline's strip of live trays goes to Live trays in the Nursery, and its tooltip says so", got["view"] == "trays" and got["tab"] == "live" and "in the Nursery view" in strip["title"], [got, strip["title"]])

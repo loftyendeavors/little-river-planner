@@ -13,7 +13,10 @@ import http.server
 import json
 import sys
 import threading
+from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -69,7 +72,7 @@ try:
         check('The made-up tunnel is added to the farm', js(TUNNEL) is True)
 
         # ── the side panel ──
-        js("LRFCard.turn(false); LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
+        js("LRFCard.turn(false); LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
         box = page.locator('[data-hook=card-lines]')
         check('A planting with no count of its own shows its bed-mate\'s in its panel: six buttons, 2 pressed, said as the bed\'s',
               box.count() == 1 and box.is_visible() and box.locator('button').count() == 6 and box.locator('button[aria-pressed=true]').inner_text() == '2'
@@ -139,7 +142,7 @@ try:
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
-        js("LRFCard.turn(true); LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
+        js("LRFCard.turn(true); LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: 'h0-a' }); LRFTimelineCard.more()")
         page.wait_for_timeout(200)
         cell = page.locator('[data-hook=card] [data-cell=drip]')
         shown = lambda: cell.locator('b').inner_text() if cell.count() == 1 and cell.is_visible() else None
@@ -155,7 +158,7 @@ try:
         page.wait_for_timeout(200)
         check('A pressed bed\'s card at a desk\'s width has the lines of the planting in the ground on the map\'s day', shown() == '4', shown())
         page.set_viewport_size({'width': 600, 'height': 900})
-        js("LRFSowView.leavePhone(); LRFApp.setView('map'); LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")   # "Full planner" in a narrow window
+        js("LRFSowView.leavePhone(); LRFApp.setView('timeline'); LRFApp.select(null); LRFApp.select({ type: 'bed', id: 'h0-bed-1' })")   # "Full planner" in a narrow window
         page.wait_for_timeout(300)
         check('A pressed bed\'s card in a narrow window (Full planner) has them too', shown() == '4', shown())
         page.set_viewport_size({'width': 1480, 'height': 900})
@@ -165,7 +168,7 @@ try:
         water_off = None
         if unset_p:
             title = lambda: cell.get_attribute('title') if cell.count() == 1 else ''
-            js(f"LRFApp.setFeature('water', false); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p)} }})")
+            js(f"LRFApp.setFeature('water', false); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p)} }}); LRFTimelineCard.more()")
             page.wait_for_timeout(150)
             off_note = title()
             js("LRFApp.undo()")
@@ -358,7 +361,7 @@ try:
         page.keyboard.press('Escape')
         # the Fertility lens's Season board carries the ledger beside the garden's figures
         js("LRFApp.setView('water')")
-        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        water(page, 'Fertility')
         page.locator('#wfWrap').get_by_role('button', name='Season', exact=True).click()
         page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
         check('The Fertility lens\'s Season board shows the garden\'s water and feed by bed and week', page.locator('#wfWrap [data-hook=wf-ledger]').count() == 1)
@@ -368,7 +371,7 @@ try:
         page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
         page.locator('[data-hook=wf-kit-tape]').select_option('other')
         for label, value in [('Name', 'Own tape'), ('Emitter spacing (in)', '8'), ('Rated flow (gpm per 100 ft)', '0.5'), ('Rated at (psi)', '8'), ('Emitter exponent', '0.5'), ('Lowest pressure (psi)', '4'), ('Highest pressure (psi)', '12')]:
-            page.get_by_label(label, exact=True).fill(value)
+            page.locator('dialog[open]').get_by_label(label, exact=True).fill(value)
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
         chosen = page.locator('[data-hook=wf-kit-tape]')

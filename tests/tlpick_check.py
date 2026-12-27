@@ -1,5 +1,5 @@
 """The Timeline shows the bed the card is showing (#88), in a real browser, and an opening's way back to its bed.
-A bed picked is edged in orange along its Timeline row; the planting row open in the bed's season (in the side panel, with the card
+A bed picked has its name in green on its Timeline row; the planting row open in the bed's season (in the side panel, with the card
 off) has its bar ringed, and the ring follows as rows are opened and closed. Going to the Timeline, or a pick
 made anywhere but on the Timeline, brings the row into view when none of it could be seen, up or down only; a row that shows at all is
 left where it is. An opening's panel leads with "‹" and the bed's name as the way back, and it goes back to
@@ -27,19 +27,18 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
-# What the page shows of the pick, read from what is drawn: the rows edged in orange (a line along a row's top and bottom, drawn on that
-# row and as tall as it, not on the Timeline round it: Codex on #89), the bars ringed in
-# orange, where the row of a bed stands in the Timeline's window, and the Timeline's scroll.
+# What the page shows of the pick, read from what is drawn: the rows whose name is in the picked green, the bars ringed in ink,
+# where the row of a bed stands in the Timeline's window, and the Timeline's scroll.
 PRE = ("const A = LRFApp, S = A.state, eng = S.engine, sc = document.getElementById('tlScroll');"
        "const sleep = ms => new Promise(r => setTimeout(r, ms));"
        "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]');"
        "const drawn = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';"
-       "const flag = (() => { const d = document.createElement('i'); d.style.color = 'var(--flag)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })();"
+       "const shade = v => { const d = document.createElement('i'); d.style.color = 'var(' + v + ')'; document.getElementById('timelineView').append(d); const c = getComputedStyle(d).color; d.remove(); return c; };"
        "const rowOf = id => document.querySelector('#tlBody [data-hook=\"tl-space\"][data-bed=\"' + CSS.escape(id) + '\"]');"
        "const barOf = id => document.querySelector('#tlBody [data-hook=\"tl-planting\"][data-planting=\"' + CSS.escape(id) + '\"]');"
-       "const edged = () => [...document.querySelectorAll('#tlBody [data-hook=\"tl-space\"]')].filter(r => { const a = getComputedStyle(r, '::after'), h = r.getBoundingClientRect().height; return a.borderTopWidth === '2px' && a.borderTopColor === flag && a.borderBottomColor === flag && a.top === '0px' && parseFloat(a.height) >= h - 2 && parseFloat(a.height) <= h; }).map(r => r.dataset.bed);"
-       "const ringed = () => [...document.querySelectorAll('#tlBody [data-hook=\"tl-planting\"]')].filter(b => getComputedStyle(b).boxShadow.includes(flag)).map(b => b.dataset.planting);"
-       "const seen = id => { const r = rowOf(id); if (!r) return null; const b = r.getBoundingClientRect(), v = sc.getBoundingClientRect(), top = v.top + sc.querySelector('.tl-head').offsetHeight, bottom = v.top + sc.clientHeight; return b.bottom > top && b.top < bottom; };"
+       "const edged = () => { const green = shade('--np-g4'); return [...document.querySelectorAll('#tlBody [data-hook=\"tl-space\"]')].filter(r => getComputedStyle(r.querySelector('.np-tl-label')).color === green).map(r => r.dataset.bed); };"
+       "const ringed = () => { const ink = shade('--np-ink'); return [...document.querySelectorAll('#tlBody [data-hook=\"tl-planting\"]')].filter(b => getComputedStyle(b).boxShadow.includes(ink)).map(b => b.dataset.planting); };"
+       "const seen = id => { const r = rowOf(id); if (!r) return null; const b = r.getBoundingClientRect(), v = sc.getBoundingClientRect(), top = v.top + sc.querySelector('.np-tl-head').offsetHeight, bottom = v.top + sc.clientHeight; return b.bottom > top && b.top < bottom; };"
        "const at = () => ({ top: Math.round(sc.scrollTop), left: Math.round(sc.scrollLeft) });")
 def run_js(page, body, arg=None):
     return page.evaluate("async (arg) => { %s %s }" % (PRE, body), arg)
@@ -79,10 +78,10 @@ def run(pw):
     # ══ the card off: the bed's season stands in the side panel ══
     # zoomed in, so the year runs past the window and there is a date across to keep
     went = js("""LRFTimeline.setScale(LRFTimeline.scale() * 4); await sleep(400); sc.scrollLeft = Math.round((sc.scrollWidth - sc.clientWidth) / 2); sc.scrollTop = 0; await sleep(200); const before = at();
-      A.setView('map'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
+      A.setView('timeline'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
       A.setView('timeline'); await sleep(800);
       return { edged: edged(), ringed: ringed(), seen: seen(arg.bed), before, after: at() };""", arg)
-    check("a bed picked on the Map is edged in orange along its Timeline row, and no other row is; no bar is ringed while no planting is open", went["edged"] == [BED] and went["ringed"] == [], went)
+    check("a bed picked on the Map has its name in green on its Timeline row, and no other row is; no bar is ringed while no planting is open", went["edged"] == [BED] and went["ringed"] == [], went)
     check("going to the Timeline with that bed picked, its row out of sight, brings the row into view", went["seen"] is True and went["after"]["top"] > went["before"]["top"], went)
     check("it is brought into view up or down only: the date across stays where it was", went["before"]["left"] > 0 and went["after"]["left"] == went["before"]["left"], went)
 
@@ -121,14 +120,14 @@ def run(pw):
       return { hidden, seen: seen(arg.bed), ringed: ringed(), before, after: at() };""", arg)
     check("a planting picked from elsewhere, its row out of sight, is ringed and brought into view, up or down only", plant["hidden"] is False and plant["seen"] is True and plant["ringed"] == [P1] and plant["before"]["left"] > 0 and plant["after"]["left"] == plant["before"]["left"], plant)
 
-    # ── hidden by the Timeline's own settings, kept by the browser: its kind filtered out, its garden closed (Codex on #89) ──
+    # ── hidden by the Timeline's own settings, kept by the browser: its kind filtered out, its garden closed ──
     hid = js("""const T = LRFTimeline, P = T.prefs(), g = eng.gardenOf(eng.bedOf(arg.bed)).id;
       A.select(null); await sleep(150);
       let left = null;
       for (const k of ['field', 'cover', 'tower', 'crate']) { T.setFilter(k); await sleep(300); if (!rowOf(arg.bed)) { left = k; break; } }
       const out = { left };
       if (left) {
-        A.setView('map'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
+        A.setView('timeline'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
         A.setView('timeline'); await sleep(800);
         out.filtered = { row: !!rowOf(arg.bed), edged: edged(), seen: seen(arg.bed) };
       }
@@ -165,22 +164,22 @@ def run(pw):
     drop_setup = js("""A.select(null); A.setView('timeline'); await sleep(400);
       LRFTimeline.setScale(40); await sleep(250);
       sc.scrollLeft = 1200; sc.scrollTop = 0; await sleep(150);
-      const sr = sc.getBoundingClientRect(), headH = sc.querySelector('.tl-head').offsetHeight;
+      const sr = sc.getBoundingClientRect(), headH = sc.querySelector('.np-tl-head').offsetHeight;
       let chosen = null;
       for (const bar of document.querySelectorAll('#tlBody [data-hook="tl-planting"]')) {
         const row = bar.closest('[data-hook="tl-space"]');
         if (!row || !row.dataset.bed) continue;
         const p = eng.planting(bar.dataset.planting), r = p && eng.calc(p);
         if (!r) continue;
-        const lane = row.querySelector('.tl-lane');
+        const lane = row.querySelector('.np-tl-lane');
         const bx = bar.offsetLeft;
         if (bx < 1500) continue;
         sc.scrollLeft = Math.max(1200, Math.round(bx - 160));
         sc.scrollTop = Math.max(0, row.offsetTop - 120);
         await sleep(100);
-        const br = bar.getBoundingClientRect(), rr = row.getBoundingClientRect(), lr = row.querySelector('.tl-label').getBoundingClientRect();
+        const br = bar.getBoundingClientRect(), rr = row.getBoundingClientRect(), lr = row.querySelector('.np-tl-label').getBoundingClientRect();
         const barX = Math.round(Math.max(br.left + 4, lr.right + 12));
-        const barY = Math.round(rr.top + rr.height / 2);
+        const barY = Math.round(br.top + br.height / 2);
         if (barX > Math.min(br.right - 2, sr.right - 20) || barY < sr.top + headH + 6 || barY > sr.bottom - 10) continue;
         const overX = Math.round(sr.left + 60);
         const rightX = Math.round(lr.right + 8);
@@ -194,7 +193,7 @@ def run(pw):
           const b2 = r2.getBoundingClientRect();
           if (b2.top < sr.top + headH + 4 || b2.bottom > sr.bottom - 4) continue;
           const y2 = Math.round(b2.top + b2.height / 2);
-          for (let x2 = Math.round(lr.right + 40); x2 < sr.right - 20; x2 += 40) {
+          for (let x2 = Math.round(lr.right + 60); x2 < sr.right - 20; x2 += 40) {   // the middle of a day, never the line between two
             const t = LRFTimeline.targetAt(x2, y2, grabDays);
             if (!t) continue;
             const prev = A.preview({ plantingId: p.id, copy: true }, t);
@@ -325,8 +324,8 @@ def run(pw):
 
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
-        return { year: y, first: [...document.querySelectorAll('#tlTicks .tk.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };
-      A.select(null); A.setView('timeline'); await sleep(200); LRFTimeline.setScale(5); await sleep(200);
+        return { year: y, first: [...document.querySelectorAll('#tlTicks .np-tl-tick.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };
+      A.select(null); A.setView('timeline'); await sleep(200); LRFTimeline.setScale(LRFTimeline.levels.weeks * 1.05); await sleep(200);
       const was = shown(), plan = JSON.parse(JSON.stringify(A.state.plan)); delete plan.lrfNext; plan.settings.year = was.year - 1;
       A.setView('map'); await sleep(200);
       await A.importBackup(new File([JSON.stringify(plan)], 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, entry: 'cloud' });

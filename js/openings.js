@@ -471,7 +471,7 @@
     requestAnimationFrame(() => {
       const scroll = $('tlScroll'), T = root.LRFTimeline;
       if (!scroll || !T) return;
-      const label = 148, x = label + E.dayDiff(o.from, new Date(App.planYear(), 0, 1)) * T.scale();
+      const label = T.labelWidth(), x = label + E.dayDiff(o.from, new Date(App.planYear(), 0, 1)) * T.scale();
       if (x < scroll.scrollLeft + label || x > scroll.scrollLeft + scroll.clientWidth - 40) scroll.scrollLeft = Math.max(0, x - label - 24);
     });
   }
@@ -521,7 +521,5 @@
 
   // the plan changed under the list (a Plant here, an Undo, anything else): drawn again, where it was
   App.on('plan', () => { if (isOpen()) draw(); });
-  const button = $('tlOpenList');
-  if (button) button.addEventListener('click', () => open({ cropId: '' }));   // from the Timeline, on no crop: the crop is chosen each time
   root.LRFOpenings = { open, close, isOpen, forBed, rows: () => rows().list, view: () => ({ ...view }) };
 })(window);

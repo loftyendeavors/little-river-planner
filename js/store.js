@@ -40,7 +40,7 @@
   // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
   // refused for room, the save fails with FULL, which names the cause and the way out.
   const ROOM = 2000000;
-  const FULL = 'This browser has no room left for the plan, so it is not saved here. Download a backup now (Backup), then keep the plan in a folder or in the cloud.';
+  const FULL = 'This browser has no room left for the plan, so it is not saved here. Download a backup now (Take a copy, on the farm’s page), then keep the plan in a folder or in the cloud.';
   const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
   const SESSION = Math.random().toString(36).slice(2, 10);
   const BUCKETED = ['plantings', 'varieties'], WHOLE = ['gardens', 'beds', 'crops'];

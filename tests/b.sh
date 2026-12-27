@@ -36,14 +36,18 @@ for n in "$@"; do
     echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi
   case $n in
+    newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # the Map (#1389): the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet; #1390: every garden opened and closed, every bed pressed, the keyboard alone, a door, paper; #1391: planted from the list, moved and traded by hand, the farm arranged, each taken back
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390
     clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #859, #874: Water Clocks tab and each clock's control page at 1440 and 390
+    water-week) python3 -I $T/water_week_check.py $APP 2>&1 | tally water-week ;;   # #858: Water, This week: the farm's week approved in one press, an extra run, a zone left out, Undo; WIDTH=390 for the phone
     meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # #861: meter card in % of usable water, March To do, and meter scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
+    farmplace) python3 -I $T/farmplace_check.py $APP $S/farmplace 2>&1 | tally farmplace ;;   # the farm's page: a town or an address, the photo under the pin, the place kept in one step, at 1480 and 390
+    mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on both greens, at 1480 and 390
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
     controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
@@ -138,6 +142,7 @@ for n in "$@"; do
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
     find) python3 -I $T/find_check.py $APP $S/find 2>&1 | tally find ;;   # Find: one card that finds anything in the plan and takes you there; the header's button fits with Water on
     river) python3 -I $T/river_check.py $APP 2>&1 | tally river ;;
+    phone-map) python3 -I $T/phone_map_check.py $APP $PLAN 2>&1 | tally phone-map ;;   # #1392: the farm folded to a phone, every garden opened and every bed pressed, a crop planted and a planting moved, both undone
     phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near
@@ -148,7 +153,7 @@ for n in "$@"; do
     messages-site) python3 -I $T/messages_check.py $SITE $S/messages-site $ZIP 2>&1 | tally l3-messages-built-site ;;
     controls) python3 -I $T/controls_check.py $APP $S/controls 2>&1 | tally l3-controls ;;   # #91, L3 part 2: the plain controls
     controls-site) python3 -I $T/controls_check.py $SITE $S/controls-site $ZIP 2>&1 | tally l3-controls-built-site ;;
-    hand) python3 -I $T/hand_check.py $APP $S/hand 2>&1 | tally carried-crop ;;   # a crop carried from the library onto the Map: put down once planted, Shift keeps it, named on the map with Done
+    hand) python3 -I $T/hand_check.py $APP $S/hand 2>&1 | tally carried-crop ;;   # a crop from the library onto the Timeline, clicked or dragged, and put down again
     hand-site) python3 -I $T/hand_check.py $SITE $S/hand-site $ZIP 2>&1 | tally carried-crop-built-site ;;
     bed-add) python3 -I $T/bed_add_check.py $APP $S/bed-add 2>&1 | tally bed-add ;;
     bed-add-site) python3 -I $T/bed_add_check.py $SITE $S/bed-add-site $ZIP 2>&1 | tally bed-add-site ;;
@@ -180,10 +185,7 @@ for n in "$@"; do
     ground) WIDTHS=$(widths 1280) python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
     map-views) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
-    map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in (#252)
-    map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
     map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
-    map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;
     polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;
     mapgeo) node $REPO/tools/mapgeo_test.cjs 2>&1 | tally map-geometry ;;

@@ -79,7 +79,7 @@ with sync_playwright() as pw:
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
     check("opened from its tab, the page asks for the crop in one card headed “New succession” and drafts nothing", asked.get("ask") and asked.get("cards") == 0 and asked.get("inside") and asked.get("head") == "New succession", asked)
-    # a crop he grows is a tile: one press starts the setup of that crop, as the menu does; the page is then put back to the blank asking state
+    # a crop the grower grows is a tile: one press starts the setup of that crop, as the menu does; the page is then put back to the blank asking state
     tile = js("const t = q('succ-crop-tile'); return t ? t.dataset.crop : null;")
     page.locator('[data-hook="succ-crop-tile"]').first.click(); wait(1200)
     opened = js("return { crop: D.cropId, cards: qa('succ-card').length };") or {}
@@ -157,7 +157,7 @@ with sync_playwright() as pw:
         record: r && r.run ? r.run.bedIds : null, want: all.filter(id => id !== bed), rows: qa('succ-row').length };
       sq2.click(); await new Promise(res => setTimeout(res, 1200)); out.back = D.out.length === 0; return out;""") or {}
     check("a bed pressed in Where is left out: the page sends the garden's other beds as bedIds, and no planting goes in it", not bp.get("none") and bp.get("pressed") == "true" and bp.get("out") and not bp.get("rowsBed") and not bp.get("solverBed") and bp.get("record") == bp.get("want") and bp.get("rows", 0) >= 1 and "left out" in bp.get("title", "") and bp.get("back"), bp)
-    # ── a bed left out and dates with no bed, together (Codex on #157): the notice does not offer the succession's own garden, and a garden it
+    # ── a bed left out and dates with no bed, together: the notice does not offer the succession's own garden, and a garden it
     #    does offer brings no planting into the bed left out. Read off the page's own answer, as Add would keep it ──
     lo = js("""const sq = qa('succ-bed-pick'); if (!sq.length) return { none: true };
       const keep = { by: D.by, every: D.every, datesFor: D.datesFor, from: D.from, to: D.to, then: D.then.slice(), out: D.out.slice() };
@@ -191,7 +191,7 @@ with sync_playwright() as pw:
     check("“Leave this planting out” takes exactly that planting out of the proposal, says so, and adds nothing", dropped.get("ns") == [n for n in before.get("ns", []) if n != target] == dropped.get("solved") and dropped.get("said", "").startswith("1 planting left out") and dropped.get("n") == before.get("n"), dropped)
     press("succ-undrop", 1500)
     check("Put them back brings the planting back", js("return qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b);") == before.get("ns"))
-    # every planting left out: the line and its way back stay (Codex on #157)
+    # every planting left out: the line and its way back stay
     one = js("""const keep = { by: D.by, every: D.every, to: D.to, drop: D.drop.slice() }; Object.assign(D, { by: 'beds', every: '7', to: D.from, drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500));
       const bars = qa('succ-bar'); if (bars.length !== 1) { Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1200)); return { bars: bars.length }; }
       bars[0].click(); await new Promise(res => setTimeout(res, 500)); q('succ-leave-out').click(); await new Promise(res => setTimeout(res, 1500));
@@ -257,7 +257,7 @@ with sync_playwright() as pw:
     press("succ-undo", 1500)
     check("its Undo puts the run back on its plantings", js("return state();").get("runs") == 1 and js("return state();").get("inRuns") == len(want_rows))
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
-    # a planting of the run sent to To place is said on the run, and counted by the tick that takes them out (Codex on #103)
+    # a planting of the run sent to To place is said on the run, and counted by the tick that takes them out
     wt = js("""const run = A.runs()[0], p = S.runPlantings(St.plan, run.id)[0]; A.sendToWait(p.id); await new Promise(r => setTimeout(r, 600));
       document.querySelector('[data-hook="succ-run"][data-run="' + run.id + '"]').click(); await new Promise(r => setTimeout(r, 900));
       const out = { said: txt('succ-kept-waiting'), tick: (q('succ-remove-all') && q('succ-remove-all').closest('label') || {}).textContent || '', n: S.runPlantings(St.plan, run.id).length };
@@ -331,7 +331,7 @@ with sync_playwright() as pw:
         check("a crop on a yield nobody has checked is refused to an amount, in words, with nothing to add", "nobody has checked" in un.get("said", "") and un.get("unchecked") == "1" and not un.get("add"), un)
     else: check("a crop on a yield nobody has checked is refused to an amount, in words, with nothing to add", False, "no such crop in this plan")
 
-    # ── a variety sold in a unit of its own: the amount starts from, and the crop's line is said in, that unit (Codex on #103) ──
+    # ── a variety sold in a unit of its own: the amount starts from, and the crop's line is said in, that unit ──
     vu = js("""const c = eng.crop(arg.crop), v = eng.varietiesOf(c.id)[0]; if (!v) return { none: true };
       const base = eng.unitOf(c), other = base === 'pint' ? 'quart' : 'pint', u0 = St.undo.length; await A.setSellV(v.id, { unit: other }, 'A unit of its own'); await new Promise(r => setTimeout(r, 400));
       A.openAhead({ mode: 'succession', cropId: c.id, varietyId: v.id, by: 'amount' }); await new Promise(r => setTimeout(r, 1800));
@@ -513,7 +513,7 @@ with sync_playwright() as pw:
         taken = resumed = returned = None
         if member:
             run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
-            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
+            js("""LRFCard.turn(true); A.setView('timeline'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); LRFTimelineCard.more(); return null;""", member); wait(650)
             more = page.locator('[data-hook="card-more"]')
             if more.is_visible():
                 more.click(); wait(300)
@@ -560,15 +560,15 @@ with sync_playwright() as pw:
       const own = c => { const gs = S.gardensFor(eng, c).filter(g => g.kind === 'bed'); return ((gs.find(g => g.planted && g.garden.type === 'field') || gs.find(g => g.planted) || gs[0] || {}).garden || {}).id; };
       const p = St.plan.plantings.find(p => { const r = eng.calc(p); return r && eng.spaceKind(r.b) === 'bed' && !eng.isRack(r.b) && SU.plans(eng, eng.crop(p.cropId)) && eng.gardenOf(r.b).type === 'field' && p.varietyId && own(eng.crop(p.cropId)) !== r.b.gardenId; });
       // a bed's panel
-      A.setView('map'); A.select({ type: 'bed', id: p.bedId }); await new Promise(r => setTimeout(r, 500));
+      A.setView('timeline'); A.select({ type: 'bed', id: p.bedId }); await new Promise(r => setTimeout(r, 500));
       const bedBtn = q('bed-succession') || q('card-succession'); if (bedBtn) { bedBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.bed = { btn: !!bedBtn, open: open(), garden: D.gardenId === eng.bedOf(p.bedId).gardenId, dates: D.datesFor, from: D.from === E.d2s(St.date) };
       // a planting's panel
-      A.setView('map'); A.select({ type: 'planting', id: p.id }); await new Promise(r => setTimeout(r, 500));
+      A.setView('timeline'); A.select({ type: 'planting', id: p.id }); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 500));
       const pBtn = q('panel-succession'); if (pBtn) { pBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.planting = { btn: !!pBtn, open: open(), crop: D.cropId === p.cropId, variety: D.varietyId === p.varietyId, garden: D.gardenId === eng.bedOf(p.bedId).gardenId, every: +D.every > 0, after: D.from > p.date };
       // a crop in the library
-      A.setView('map'); A.select(null); await new Promise(r => setTimeout(r, 400));
+      A.setView('timeline'); A.select(null); LRFPanels.openLibrary(); await new Promise(r => setTimeout(r, 400));
       const lib = document.querySelector('[data-hook="lib-succession"][data-succession="' + p.cropId + '"]'); if (lib) { lib.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.library = { btn: !!lib, open: open(), crop: D.cropId === p.cropId, armed: St.armed == null };
       // the old ways are gone
@@ -581,7 +581,7 @@ with sync_playwright() as pw:
     check("from a planting: it opens on that crop, variety and garden, the run starting after the planting", pl.get("btn") and pl.get("open") and pl.get("crop") and pl.get("variety") and pl.get("garden") and pl.get("after"), pl)
     check("from a crop in the library: it opens on that crop, and does not pick the crop up to plant", lb.get("btn") and lb.get("open") and lb.get("crop") and lb.get("armed"), lb)
     op = js("""const o = S.openings(eng).find(o => o.garden.type === 'field' && S.fits(eng, o, { mine: true }).some(t => t.ok && SU.plans(eng, t.crop)));
-      if (!o) return null; A.setView('map'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); await new Promise(r => setTimeout(r, 600));
+      if (!o) return null; A.setView('timeline'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 600));
       const chip = document.querySelector('#inspectorBody .ah-fit'); if (chip) { chip.click(); await new Promise(r => setTimeout(r, 600)); }
       const btn = q('opening-succession'); if (!btn) return { btn: false };
       const day0 = (LRFAhead.state && LRFAhead.state.O && LRFAhead.state.O.pick) ? null : null; btn.click(); await new Promise(r => setTimeout(r, 1500));
@@ -625,12 +625,12 @@ with sync_playwright() as pw:
     words = js("""const bad = []; A.setView('succession'); await new Promise(r => setTimeout(r, 900));
       for (const el of [document.body]) { const t = el.innerText; for (const w of ['Plan a series', 'A series', 'Repeat as successions', 'Add successions', 'Plan to a weekly amount', 'Plan a longer series']) if (t.includes(w)) bad.push(w); }
       A.setView('timeline'); await new Promise(r => setTimeout(r, 300));
-      const labels = [...document.querySelectorAll('#timeline [title], .tl-wait [title], .tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
+      const labels = [...document.querySelectorAll('#timeline [title], .np-tl-wait [title], .np-tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
       return bad.concat(labels.filter(t => /the series|a series/i.test(t)));""")
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
     # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top.
     # The controls are named first at the wide page, way by way: one that is there wide and not drawn at a phone's width is said, by name,
-    # and not passed over for having no place on the screen (Codex on #157)
+    # and not passed over for having no place on the screen
     CTRL = """const ctrl = () => { const count = new Map(); return [...document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')].filter(el => !el.disabled).map(el => {
         const k = (el.dataset.hook || el.id || el.tagName) + ':' + (el.dataset.value || el.dataset.bed || el.dataset.garden || el.dataset.n || ''), i = count.get(k) || 0; count.set(k, i + 1); return { el, key: k + '#' + i }; }); };"""
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
@@ -670,7 +670,9 @@ with sync_playwright() as pw:
           foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15" and outside.get("kept"),
           {"focus": foc, "typed": typed_to, "outside": outside})
     # #613: Ctrl+Z clears the green Added line, a later change of something else leaves it, and Edit remaining plantings is off with none remaining
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    def new613():   # the subject's own run, whatever the planning date has become on the pages visited above
+        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.by = 'amount'; D.want = String(arg.want); D.datesFor = 'picking'; D.gardenId = arg.garden; D.then = arg.then; D.from = year + '-08-02'; D.to = year + '-09-30'; SU.render(); return 1;", sub); wait(500)
+    new613()
     added613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
       const before = St.plan.plantings.length, u0 = St.undo.length;
@@ -680,7 +682,7 @@ with sync_playwright() as pw:
     page.keyboard.press("Control+z"); wait(300)
     undone613 = js("""return { count: St.plan.plantings.length, answer: !!q('succ-answer') };""")
     # Redo does not have to bring the line back, and a fresh run followed by another change keeps the line without Undo
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    new613()
     later613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
       btn.click();

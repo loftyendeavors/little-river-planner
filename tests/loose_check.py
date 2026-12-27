@@ -101,7 +101,7 @@ with sync_playwright() as pw:
         bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), hot: colour('var(--np-hot)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
     check("this plan has something of each kind to list: ground to settle, and things that can wait", st["raw"] > 0 and st["wait"] >= 4 and {"ground", "differ", "guide", "yields", "starts"} <= set(st["keys"]), st)
     check("the header says Loose ends, and its count is what needs the grower and nothing that can wait", not st["hidden"] and st["drawn"] and st["text"] == f"Loose ends{st['needs']:,}" and st["n"] == f"{st['needs']:,}" and st["said"] == st["needs"] and st["settle"] == st["raw"] and st["needs"] == st["raw"], st)
-    # the bar's own surface, never a coloured panel; the count in the one colour for what needs him now
+    # the bar's own surface, never a coloured panel; the count in the one colour for what needs the grower now
     check("the button is the bar's own surface, never a coloured panel; its count alone is coloured; its tooltip says what is counted", st["bg"] == "rgba(0, 0, 0, 0)" and st["nBg"] == st["hot"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
 
     fits = {}
@@ -129,8 +129,8 @@ with sync_playwright() as pw:
 
     # ══ each row opens where the thing is mended ══
     js("A.setView('sow')"); wait(500)
-    went = row("ground") and js("const el = $('toSettle'); return { view: S.view, sel: S.sel, there: drawn(el), head: el ? el.querySelector('h3').textContent : '', fixes: el ? el.querySelectorAll('.fix').length : 0, list: !!$('looseList'), ...saved() };")
-    check("ground booked twice opens the Map from another view with its list of fixes, one for each counted, and changes nothing", bool(went) and went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {st['raw']}" and went["fixes"] == st["raw"] and not went["list"] and went["key"] == key0 and went["undo"] == 0, went)
+    went = row("ground") and js("return { view: S.view, sel: S.sel, walk: LRFCard.walking(), count: (document.querySelector('[data-hook=card-settle-count]') || {}).textContent || '', list: !!$('looseList'), ...saved() };")
+    check("ground booked twice opens the Map from another view and walks what is counted, bed by bed, and changes nothing", bool(went) and went["view"] == "map" and bool(went["sel"]) and went["walk"] and went["count"].endswith(f"of {st['raw']}") and not went["list"] and went["key"] == key0 and went["undo"] == 0, went)
 
     js("A.setView('map')"); wait(300)
     n = js("const c = LRFCropCheck.count(); return c.figures")
@@ -270,15 +270,19 @@ with sync_playwright() as pw:
         wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
     check("pressing it opens the list as a sheet inside the screen with 44 px rows",
           bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
-    press('#looseList [data-loose="ground"]', 250)
-    pdesk = js("""const n = document.querySelector('#looseList [data-loose-note="ground"]'), b = document.querySelector('#looseList [data-loose="ground"]');
-      return { open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() };""")
+    page_of = js("""return ['lots', 'starts', 'differ', 'look', 'yields', 'guide'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`))""")
+    press(f'#looseList [data-loose="{page_of}"]', 250)
+    pdesk = js(f"""const n = document.querySelector('#looseList [data-loose-note="{page_of}"]'), b = document.querySelector('#looseList [data-loose="{page_of}"]');
+      return {{ open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() }};""")
     check("pressing a desktop-page row on a phone keeps the sheet open and says so in one line rather than failing",
-          pdesk["open"] and pdesk["view"] == "sow" and "Map" in pdesk["note"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, pdesk)
+          pdesk["open"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, [page_of, pdesk])
     shot("loose-phone-sheet")
     page.keyboard.press("Escape"); wait(250)
     pclose = js("return { open: !!$('looseList'), back: document.activeElement.dataset.hook }")
     check("Escape closes the phone sheet, and the keyboard is back on its line", not pclose["open"] and pclose["back"] == "more-loose", pclose)
+    press('[data-hook="more-loose"]', 300); press('#looseList [data-loose="ground"]', 900)
+    settles = js("return { phone: document.body.classList.contains('phone'), view: S.view, more: !$('morePage').hidden, card: !!document.querySelector('#mapPage .np-drawer:not([inert]) .lrf-card, #mapPage .np-details-card'), sel: !!S.sel }")
+    check("ground booked twice opens on the phone's own Map, on the bed's card (#1392)", settles["phone"] and settles["view"] == "map" and not settles["more"] and settles["card"] and settles["sel"], settles)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
 
     if undo0: js("A.undo()"); wait(700)

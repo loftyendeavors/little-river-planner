@@ -22,7 +22,11 @@
   const on = () => App.feature('climate');
   const shown = () => App.state.ready && App.state.view === 'climate' && on();
   const beside = () => App.state.ready && App.state.view === 'sow' && on();   // Today shows the houses in a card
-  const watched = () => (shown() || beside()) && !document.hidden;
+  /* another page that rests on the houses' days and the forecast while it is open, as Water's week does */
+  let borrower = null;      // { open(): is it on screen, read(): there is something new }
+  const lent = () => !!(App.state.ready && on() && borrower?.open());
+  const whole = () => shown() || lent();   // the days are read, not only what a card stands on
+  const watched = () => (whole() || beside()) && !document.hidden;
   const phone = () => document.body.classList.contains('phone');
   let R = null;             // the page's own root element, null until it is first opened
   const $ = selector => R.querySelector(selector);
@@ -105,7 +109,7 @@
       render();
       return;
     }
-    const full = shown(), last = full ? live.at : live.lookedAt, wait = last + EVERY - Date.now();
+    const full = whole(), last = full ? live.at : live.lookedAt, wait = last + EVERY - Date.now();
     if (busy && !force) return;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
     if (!force && last && wait > 0) {
       timer = setTimeout(load, wait);
@@ -142,6 +146,7 @@
       }
     }
     render();
+    if (lent()) borrower.read();
     if (watched()) timer = setTimeout(load, EVERY);
   }
   /** Why there is nothing to show, or why what is shown is not new: { text, act }, or null. */
@@ -1504,7 +1509,7 @@
   /** The daily email opens the planner at #climate: taken out of the address at once, and followed when the plan is open. */
   let linked = root.location.hash === '#climate';
   if (linked) root.history.replaceState(null, '', root.location.pathname + root.location.search);
-  let full = false;         // the Climate page itself is on screen, not Today's card
+  let full = false;         // the days were being read, for Climate or a page that stands on them, not only what Today's card needs
   /** Where the page stands after the view, the plan, the sign-in or the window has changed. */
   function follow() {
     if (linked && App.state.ready) {
@@ -1518,15 +1523,15 @@
       return;
     }
     // from one page to the other what is under way was asked for the page that is left
-    if (!watched() || full !== shown()) stop();
-    full = shown();
+    if (!watched() || full !== whole()) stop();
+    full = whole();
     if (!watched()) return;
-    if (full && !R) build();
+    if (shown() && !R) build();
     if (!tick) {
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
       load();
     } else if (Service.signIn() !== signIn) load();
-    else {
+    else if (shown()) {
       if (SEASON) SEASON.follow();
       // a moment later: the box being typed in keeps the keyboard, and the record is read at once by everything that draws it
       if (saved() !== drawn) setTimeout(render);
@@ -1548,8 +1553,7 @@
     document.addEventListener('keydown', keys);
     follow();
   }
-  // The walk can use the house days already read on this account. No polling
-  // from Water, and no stale readings from the previous sign-in.
+  // What was read on this account, never on the one signed in before. The walk uses what is there and asks for nothing.
   function walkDays() {
     if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
     return H.shape(records(), live, Date.now());
@@ -1575,7 +1579,23 @@
         opens: first ? first.ms : null, says: !fresh ? '' : openF !== null && h.now.tempF >= openF ? openWords(h) : K.headline(h).text };
     });
     const out = K.outAt(now), high = highToday(now), low = lowTonight(now);
-    return { houses, needs, outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+    return { houses, needs, night: nightAhead(now), outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+  }
+  const FREEZE = 32;
+  /**
+   * What is left of the night ahead, hour by hour from sunset to sunrise, by the forecast and the estimate of the air inside: { set, rise, low, hours, houses }.
+   * hours: { ms, out }; a house: { id, name, low, holds, temps, heat }: its lowest, whether that is where its heat keeps it, and the hour its heater is first expected. Null unless it freezes outside and a house needs heat.
+   */
+  function nightAhead(now) {
+    const low = lowTonight(now, true), rise = [0, 24].map(x => wxSunTimes(now + x * HOUR).rise).find(t => t && t + HOUR > now);
+    if (!low || low.v > FREEZE) return null;
+    const { set } = wxSunTimes(rise - 24 * HOUR), first = Math.max(Math.ceil(set / HOUR), Math.ceil(now / HOUR)) * HOUR, hours = [];
+    for (let ms = first; ms <= rise + HOUR / 2; ms += HOUR) hours.push({ ms, out: K.outAt(ms) });
+    const houses = sortedHouses().filter(h => h.now && !H.isOld(h, now)).map(h => {
+      const heat = heatTonight(h);
+      return heat && { id: h.id, name: viewName(h), low: heat.lowF, holds: heat.lowF >= (K.heatPointAt(h, heat.lowMs) ?? -Infinity) - 2, heat: heat.by ? heat.ms : null, temps: hours.map(({ ms }) => K.valuesAt(h, ms)?.temp ?? null) };
+    }).filter(h => h && h.temps.some(t => t !== null));
+    return houses.some(h => h.heat) && hours.length > 2 ? { set, rise, low, hours, houses } : null;
   }
   /** What is open in a house warm enough to open, as the controller last said it. */
   const openWords = h => [h.now.ventPct === null ? '' : h.now.ventPct > 0 ? `Its vents are ${Math.round(h.now.ventPct)}% open.` : 'Its vents are shut.', h.now.coolOn ? 'Its louvers or fans are on.' : ''].filter(Boolean).join(' ');
@@ -1587,5 +1607,12 @@
     render();   // the house's own page grows out of its card on Climate, which has to be there
     if (K.S.houses[id]) openHouse(id);
   }
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt };
+  /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
+  function lend(page) {
+    borrower = page;
+    follow();
+  }
+  /** Are the houses' days still being read for the first time? */
+  const reading = () => busy && !live.at;
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading };
 })(window);

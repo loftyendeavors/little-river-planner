@@ -39,36 +39,43 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Successions** | Repeat plantings of one crop |
 | **Nursery** | This week's trays, the benches, live trays and supplies |
 | **Climate** | The greenhouses, their readings and controls |
-| **Water** | Tanks and feed, irrigation, clocks and soil readings |
+| **Water** | Every zone's week for one approval, tanks and feed, clocks and soil readings |
 | **Forecast** | What the plan gives and earns, week by week |
 | **Orders** | Restaurant requests: review, pick, pack and send |
 | **Figures** | Every number a crop rests on |
 | **Seed** | Varieties, seed stock and orders |
 
-- **The farm's name**, at the left, opens saving, cloud sync, snapshots, backups, photos and **What changed**.
+- **The farm's name**, at the left, opens the farm's page:
+  - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map. **Behind the Map** chooses what you see there.
+  - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
+  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **Features…**, under the farm's name, switches off a part of the planner the farm doesn't use. Its records are kept.
-- **On a phone** the bar is at the foot of the screen: Today, Houses, Harvest and More. **More** holds the Nursery, Count seed, saving, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
-Drag a crop or a variety from the library onto a bed. If the bed is taken on those days, the planner asks:
+Press **Plant a crop** and pick one from the list. The day at the foot of the page is the day it goes in: every bed that can take the crop then lights up and says when you would pick. Press a bed, then **Plant it**. Shift with **Plant it** keeps the crop in hand for the next bed. The plus on an open bed works the other way round: it lists what can go there.
+
+If the bed is taken on those days, the planner asks:
 
 - **Split the length:** everything in the bed closes up, and the new crop takes an equal share at the end.
 - **Split the rows:** the bed's rows are divided.
-- **Replace:** the crop there leaves the bed and waits under **To place**. It is not deleted.
+- **Replace:** the crop there leaves the bed and waits for another. It is not deleted.
 
-After a split, the next varieties dropped on that bed split it again until you press **Done**. No date is moved by any of this, and each drop is one Undo. A planting with recorded work gives up no ground.
+No date is moved by any of this, and each planting is one Undo. A planting with recorded work gives up no ground.
 
-- **To place** holds plantings that have no bed. They count toward nothing (seed, trays or the Forecast) until they have one. A date is never moved to make a planting fit.
-- The menu beside the date sets what the map shows: **Whole season** (everything each bed grows this year), **On this date**, projected revenue, or how much of the season a bed is in use.
+- **Waiting for a bed**, at the head of the list, holds plantings that have none. They count toward nothing (seed, trays or the Forecast) until they have one. A date is never moved to make a planting fit.
+- **To move a crop**, press its bed and then **Move to another bed**, or carry it there with the mouse. Two crops can trade beds. Alt while you carry leaves a copy behind.
+- **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, or how much of the season the bed is in use.
+- **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. It changes the picture only, never the ground.
+- **Behind the Map**, under **Arrange** and on the farm's page, chooses what lies behind the gardens: your own land in **Rich green** or **Deep green** once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On your land, turn the height lines and the water on or off, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The choice and the photo stay on the device you make it on.
 - **Grown for:** a planting, a bed or a garden can be marked for personal use. It is still sown and picked like the rest, but left out of revenue and out of the lists you send.
-- Changes in the panel at the side are saved as you make them, each with its own Undo.
+- Changes on a bed's card are saved as you make them, each with its own Undo.
 
 ## Changing the layout
 
-**Edit layout**, on the map, turns the plan into a drawing of the ground. Plantings stay with their beds.
+**Edit layout**, under **Arrange** on the Map, turns the plan into a drawing of the ground, true to scale. Plantings stay with their beds.
 
 | To | Do this |
 |---|---|
@@ -84,7 +91,7 @@ One bed can't be laid over another. A bed with plantings can't be removed, or ma
 
 ## The season's dates
 
-**Season…**, below the map, holds five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends.
+The farm's page, and **Season…** below the Timeline, hold five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends. On the farm's page, press a date and the calendar says what each day would do to the plan before you pick it.
 
 - A frost-tender crop isn't offered open ground before the last spring frost.
 - In open ground, the first fall frost ends a frost-tender crop's harvest. What it would have given after that day is taken off its yield: lose 40 of 90 picking days and it loses 40/90. A planting given a last day of its own is picked to that day.
@@ -94,7 +101,10 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Timeline and successions
 
-- **Timeline:** a bar for each planting, from nursery to turnover. Drag a bar to change its dates. Dashed boxes are openings: click one to see which crops would fit in it.
+- **Timeline** has a row for each bed and a bar for each planting: pale while it grows, deeper while it is picked. Drag a bar to change its dates. Press one to read its days, its yield, and the weeks that crop has none.
+  - **Open ground:** a white pill marks a stretch when a whole bed is empty. Press it to see what fits, with what fills weeks you run short first. The crop you choose is drawn in the bed, and nothing is planted until you say so. The key at the top keeps only the beds with room.
+  - **One garden at a time:** press a garden's name. On a phone the Timeline is under **More**.
+  - The **Months** key changes the scale and goes to a day. It also shows the season strip, which plays the season week by week.
 - **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so.
 
 ## Nursery and daily jobs
@@ -142,10 +152,12 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 
 ## Climate, water and orders
 
-These need services of the farm's own, and Climate and Water can be switched off under **Features…**.
+These need services of the farm's own, and Climate and Water can be switched off on the farm's page.
 
 - **Climate** reads the greenhouse controllers through the farm's sync service, and is empty until the device is on cloud sync.
 - **Water** works by hand from the start: record tanks, waterings, soil and lab results. Irrigation clocks join it through the sync service. Soil meters are read from a file, or by a small [reader on the farm's computer](../tools/equipment/START-HERE.txt).
+  A meter is read by its own scale once it is marked. On its card, or in Today, press **Mark full** the morning after a soak and **Mark refill point** the first hot midday the leaves droop and recover by evening. Until then its figures say "estimated".
+  **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
 - **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
 
 ## Scout
@@ -161,13 +173,13 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 ## Saving, backup and sync
 
-**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its snapshots, so keep a copy somewhere else in at least one of these ways. All of them are under the farm's name.
+**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its earlier versions, so keep a copy somewhere else in at least one of these ways. All of them are on the farm's page, behind the farm's name.
 
 | Way | What it does |
 |---|---|
-| **Keep the plan in a folder…** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
-| **Download a backup** | One `.json` file with the plan. **It holds no photos and no snapshots** |
-| **Cloud sync…** | The plan and its photos in the farm's own storage, for a second computer or a phone |
+| **Take a copy**, **Keep the plan in a folder** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
+| **Take a copy**, **Download a backup** | One `.json` file with the plan. **It holds no photos and no earlier versions** |
+| **Devices and sync** | The plan and its photos in the farm's own storage, for a second computer or a phone |
 
 **Save now**, or Ctrl+S, writes at once.
 
@@ -175,7 +187,7 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 The plan in the browser stays the one you work on, with or without a connection. Changes are sent a few seconds after you make them, and the cloud keeps a copy from the end of each of the last 30 days. Setting up the service is in [worker/README.md](../worker/README.md#plan-sync-setting-it-up).
 
-**When two devices have both changed the plan**, each device follows its own setting under **Cloud sync…**:
+**When two devices have both changed the plan**, each device follows its own setting under **Devices and sync**:
 
 - **Ask me which plan to keep.** Every device starts this way. Nothing is replaced until you choose.
 - **Keep both, record by record.** The two plans are joined while the page is idle, with a snapshot kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
@@ -184,12 +196,12 @@ On a device set to ask, a newer plan is opened by itself only when the planner s
 
 The passphrase is typed once on each device and not kept. The browser holds a sign-in instead, which ends if the passphrase is changed. Five wrong tries lock the service for a quarter of an hour, and longer each time after.
 
-### Snapshots
+### Earlier versions
 
-**Snapshots…** lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
+**Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
 
-Snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
+These snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
 
 ## Photos
 
-The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Add photos…** adds pictures without replacing the plan, and never writes over a variety photo you already have.
+The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Photos**, on the farm's page, adds pictures without replacing the plan, and never writes over a variety photo you already have.

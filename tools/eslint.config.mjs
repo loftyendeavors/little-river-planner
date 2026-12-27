@@ -24,7 +24,7 @@ const LEGACY_MULTI_STATEMENT_FILES = [
   'js/climatesetup.js', 'js/climatehand.js', 'js/climateseason.js', 'js/climateset.js', 'js/climateview.js', 'js/crewsheet.js', 'js/cropcheck.js',
   'js/cropdata.js', 'js/cropview.js', 'js/dosatrons.js', 'js/dosatronview.js', 'js/drag.js',
   'js/engine.js', 'js/equipment.js', 'js/farmcore.js', 'js/farmdates.js', 'js/features.js',
-  'js/featuresview.js', 'js/find.js', 'js/folder.js', 'js/forecast.js', 'js/guide.js',
+  'js/find.js', 'js/folder.js', 'js/forecast.js', 'js/guide.js',
   'js/harvestview.js', 'js/housecontrols.js', 'js/hydrawise.js', 'js/invite.js', 'js/kept.js',
   'js/library.js', 'js/main.js', 'js/map.js', 'js/mapedit.js', 'js/mapgeo.js', 'js/maplens.js',
   'js/merge.js', 'js/nursery.js', 'js/nurserysheet.js', 'js/nurseryweek.js', 'js/openings.js', 'js/orders.js', 'js/panels.js', 'js/planio.js',

@@ -20,6 +20,7 @@ print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'fa
 PY
 cat > "$W/quick.list" <<'CHECKS'
 node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
+node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
@@ -53,6 +54,7 @@ node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
+node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
 node $T/run_test.cjs $APP $SHIP | named "runs, compact"
 node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"

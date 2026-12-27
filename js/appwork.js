@@ -85,7 +85,7 @@
       rebuildThumbs();
     }
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
-    const FULL_PHOTO_WAY = 'Download a backup (Backup), then keep the plan in a folder or in the cloud';
+    const FULL_PHOTO_WAY = 'Download a backup, then keep the plan in a folder or in the cloud';
     const backupAction = () => ({ label: 'Backup', run: () => mods.save.exportBackup() });
     let thumbSaveQueue = Promise.resolve();
     function queueThumbWrite(run) {
@@ -584,7 +584,7 @@
           if (root.LRFZip.isZip(bytes)) { const found = await zipPictures(bytes); if (found.map) await mapFrom(found.map, pictureType(found.map) || 'image/jpeg', false); tally(await addThumbs(found.thumbs)); continue; }
           let data;
           try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { throw new Error('is not a picture, a photo file or a backup'); }
-          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Backup, Load a backup');
+          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Take a copy, Load a backup, on the farm’s page');
           if (data && data.format === 'lrf-photos-1') { if (data.map && data.map.data) { const b = mods.save.fromBase64(data.map.data); await mapFrom(b, pictureType(b) || data.map.mime || 'image/jpeg', false); } tally(await addThumbs(data.thumbs)); continue; }
           if (!data || typeof data !== 'object' || !Object.values(data).some(isThumb)) throw new Error('holds no photos');
           tally(await addThumbs(data));
@@ -809,6 +809,15 @@
     function takeBackSowing(id) {
       const p = state.engine.planting(id), s = p && sowingOf(p);
       return s ? sowingStep(`${cropLabel(p)}: sowing taken back`, ctx => ({ before: p, ...Week.takeBack(state.engine, inventoryNow(), p, s.kind, ctx) })) : null;
+    }
+    /** More seed sown for a planting already sown, or one such taken back: input { date, quantity }. One undoable step each. */
+    function sowAgain(id, input) {
+      const p = state.engine.planting(id);
+      return p ? sowingStep(`${cropLabel(p)}: more sown ${day(E.s2d(input.date))}`, ctx => ({ before: p, ...SL.sowAgain(state.engine, inventoryNow(), p, input, ctx) })) : null;
+    }
+    function takeBackAgain(id, batchId) {
+      const p = state.engine.planting(id);
+      return p ? sowingStep(`${cropLabel(p)}: more sown, taken back`, ctx => ({ before: p, ...SL.takeBackAgain(state.engine, inventoryNow(), p, batchId, ctx) })) : null;
     }
     /**
      * Several sowings as one undoable step. Each planting is worked exactly as it would be alone, with the seed stock
@@ -1536,6 +1545,8 @@
       sowingOf,
       recordSowing,
       takeBackSowing,
+      sowAgain,
+      takeBackAgain,
       recordSowings,
       recordWork,
       previewWork,

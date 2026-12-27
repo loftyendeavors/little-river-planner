@@ -166,7 +166,7 @@ with sync_playwright() as pw:
         shot('after')
         some = ev("(() => { const A = LRFApp, e = A.state.engine, a = A.state.plan.assumptions, id = Object.keys(a.crops || {})[0] || null; const p = A.state.plan.plantings.find(p => !e.pinned(p) && e.effective(p) && e.effective(p).assumed); return p ? { id: p.id, level: e.effective(p).assumed.level } : null; })()")
         if some:
-            insp = ev("(async () => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: '%s' }); await new Promise(r => setTimeout(r, 500)); const help = [...document.querySelectorAll('.insp-section.form .help')].map(x => x.textContent).join(' '), dtm = document.getElementById('fDtm').value; LRFApp.select(null); LRFApp.setView('assume'); return { help, dtm }; })()" % some['id'])
+            insp = ev("(async () => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: '%s' }); await new Promise(r => setTimeout(r, 500)); const help = [...document.querySelectorAll('.insp-section.form .help')].map(x => x.textContent).join(' '), dtm = document.getElementById('fDtm').value; LRFApp.select(null); LRFApp.setView('assume'); return { help, dtm }; })()" % some['id'])
             settle(500)
             check('a planting let go has an empty days field and says it follows the list', insp['dtm'] == '' and 'From Crop data' in insp['help'], insp)
         undo()

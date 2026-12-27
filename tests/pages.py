@@ -97,7 +97,13 @@ def to_place(page, by='mouse'):
 
 
 def on_phone(page):
-    return page.evaluate("document.body.classList.contains('phone')")
+    """Two frames first: just after a new window size the page still wears the layout of the old one."""
+    return page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.body.classList.contains('phone')))))")
+
+
+def width_taken(page):
+    """The page turns into the phone's, or back, a moment after the window's width changes."""
+    page.wait_for_function("document.body.matches('.phone, .full-here') === matchMedia('(max-width: 700px)').matches")
 
 
 def more(page, hook):
@@ -112,9 +118,52 @@ def full_planner(page):
         more(page, 'full-planner')
 
 
-def save_menu(page):
-    """Open the Save menu: the farm's name, or on a phone its line under More."""
+def farm_page(page):
+    """Open the farm's page: the farm's name, or on a phone its line under More."""
+    width_taken(page)
     if on_phone(page):
-        more(page, 'more-save')
+        more(page, 'more-farm')
     else:
         page.click('#dataBtn')
+
+
+def on_timeline(page, sel, wait=150):
+    """On the Timeline: press a choice that stands in the menu of its head (the scale, a day to go to, the list of open ground, the
+    season strip). The menu is opened first where it is shut, and shut again after, so that nothing is left lying over the chart.
+    A key can move from the head to the menu as the head is drawn again with the beds that have room: it is looked for once more then."""
+    key, opened = page.locator('[data-hook="tl-menu-key"]'), False
+    for last in (False, True):
+        if not page.locator(sel).locator('visible=true').count():
+            opened = True
+            key.click()
+        try:
+            page.locator(sel).locator('visible=true').first.click(timeout=4000)
+            break
+        except Exception:  # noqa: BLE001 — a second miss is the check's to report
+            if last:
+                raise
+    page.wait_for_timeout(wait)
+    if opened and key.get_attribute('aria-expanded') == 'true':
+        key.click()
+    page.wait_for_timeout(50)
+
+
+def water(page, name):
+    """Water, open on one of its pages. Irrigation and Fertility, which hold the records, open from the foot of This week."""
+    width_taken(page)
+    if page.evaluate("LRFApp.state.view") != 'water':
+        if on_phone(page):
+            page.click('#phoneBar [data-place="houses"]')
+        go(page, 'water')
+    tab = lambda word: page.locator('#waterView').get_by_role('button', name=word, exact=True).first
+    if not tab(name).is_visible():
+        tab('This week').click()
+    tab(name).click()
+
+
+def feature(page, key, on):
+    """Switch a part of the planner on or off where the grower does: the farm's page, the part's switch, and the question before off."""
+    farm_page(page)
+    page.click(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-switch]')
+    if not on:
+        page.click('dialog[open] .btn.primary')

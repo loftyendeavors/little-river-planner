@@ -49,7 +49,7 @@
     ['out', 'Pull out', 'Crops coming out of heated houses and tunnels at the end of picking.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, work: null, more: null, mapPick: {}, asked: new Set() };
+  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, work: null, farm: false, more: null, mapPick: {}, asked: new Set() };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -765,7 +765,7 @@
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'),
           showAdjust ? h('button.tk-soft', { type: 'button', dataset: { act: 'adjust-seed', hook: 'tasks-adjust-seed' }, 'aria-expanded': String(adjustOpen) }, 'Adjust seed used') : null,
           isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
-          mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
+          mapWrap(t, h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
         adjustOpen ? adjustSeedEl(t, now) : null) : null)));
   }
   /**
@@ -1307,7 +1307,7 @@
       const head = outRecordedText(t.line.crop.name, date, t.due, yieldTotal(beforeEngine, doneIds), yieldTotal(App.state.engine, doneIds));
       UI.toast([head, groundText(was, ids, done.overlaps), said.text,
         done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-        done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
+        done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
       return true;
     }
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
@@ -1316,10 +1316,10 @@
       said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
+      done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
     return true;
   }
-  const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
+  const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '') + (done.failed.length ? ` · ${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '');
   /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
   function takeBack(t) {
     const l = t.line, unit = stockUnitOf(t);
@@ -1403,7 +1403,7 @@
       said.text, ...moved, !moved.length && !sown && !area ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
+      done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
   }
   function markAll(keys, el) {
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
@@ -1897,7 +1897,7 @@
   /** One day on screen, or a whole week (day null). What the lists hold comes in with a small rise when it changes. */
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
-    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null;
+    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = false;
     ui.adjust = null;
     if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
@@ -1931,8 +1931,8 @@
     arrive = null;
     show(to.day, to.week);
   }
-  /** A line's place on the map. On a phone the page is the tasks and nothing else, so there is no way there. */
-  function showOnMap(m) { if (isPhone()) return; App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
+  /** A line's place on the map. */
+  function showOnMap(m) { App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
@@ -2216,14 +2216,14 @@
   function todayPage() {
     const now = App.today(), k = ui.day, every = tasks(), s = onScreen(), listed = every.filter(t => ui.shown.earlier || !isEarlier(t, now)), stock = App.stockNow(), end = k || plus(ui.week, 6);
     if (ui.adjust && ui.adjust.ids !== openIds(byKey(ui.adjust.key) || { line: {} })) ui.adjust = null;
-    const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const cells = Array.from({ length: 14 }, (_, i) => {   // the week shown and the one after it
       // today counts today's own work, done on any day; a day gone by, what was done on it and what of it is late
       const x = plus(ui.week, i), due = listed.filter(t => t.due === x), open = due.filter(isOpen).length;
       return { day: x, today: x === now, open: x < now ? 0 : open, late: x < now ? open : 0, done: x === now ? due.length - open : every.filter(t => !isOpen(t) && t.on === x).length };
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
-    return { now, day: k, week: ui.week, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
+    return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
       missed: k && k < now ? listed.filter(t => isOpen(t) && t.due === k).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
@@ -2352,8 +2352,11 @@
   /** One day, or the whole week it is in; and back to a day of that week that has work. */
   function setMode(mode) {
     if (mode === 'week') { if (ui.day) show(null, ui.week); return; }
+    const now = App.today();
+    if (mode === 'farm') { show(now, T.monday(now)); ui.farm = true; render(); return; }   // what the farm asks for is true today only
+    if (ui.farm) { show(now, T.monday(now)); return; }
     if (ui.day) return;
-    const now = App.today(), on = x => (isOpen(x) ? x.due : x.on);
+    const on = x => (isOpen(x) ? x.due : x.on);
     if (ui.week === T.monday(now)) { viewDay(now); return; }
     const busy = tasks().find(x => on(x) >= ui.week && on(x) <= plus(ui.week, 6));
     viewDay(busy ? on(busy) : ui.week);
@@ -2471,7 +2474,7 @@
     if (!done) return;
     UI.toast([`Everything recorded in ${year} taken back`, done.sowings ? plural(done.sowings, 'sowing') : '', done.jobs ? plural(done.jobs, 'other task') : '', done.delays ? `${plural(done.delays, 'task')} put back on ${done.delays === 1 ? 'its' : 'their'} day` : '',
       done.skips ? `${plural(done.skips, 'skip')} cleared` : '', done.lost ? 'some seed could not go back: its lot is gone' : '', done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see Loose ends` : '', done.snapshot ? 'the plan as it stood is under Snapshots' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see Loose ends` : '', done.snapshot ? 'the plan as it stood is under Earlier versions' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
   const hint = nodes => { const el = $('tkHint'); if (el) { clear(el); add(el, nodes); } };
 
@@ -2533,16 +2536,18 @@
   }
 
   // ── a phone: one page at a time, over the bar at its foot (js/phonebar.js) ──
-  // Narrower than a small tablet, the planner opens on this view and has Climate, Water and Orders beside it: no map, no library, no
+  // Narrower than a small tablet, the planner opens on this view and has the Map, Climate, Water and Orders beside it: no library, no
   // other view to stray into. "Full planner" leaves that for the visit; there "Phone", in the bar over the page, comes back.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phonePage = '';   // phonePage: the one other page a phone has been sent to (climate, water, orders)
+  let fullHere = false, phonePage = '', begun = false;   // phonePage: the one other page a phone has been sent to (climate, water, orders). begun: the planner has shown its first page, Today on a phone; from then on any door may open the Map
   function fitPhone() {
     const small = !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
     list.toggle('phone', phone);
     list.toggle('full-here', small && fullHere);
     if (phone !== was) App.emit('phone');
+    if (phone && begun && App.state.view === 'map') phonePage = 'map';
     if (!phone || App.state.view !== phonePage) phonePage = '';
+    if (App.state.ready) begun = true;
     if (phone && App.state.ready && !phonePage && App.state.view !== 'sow') { App.setView('sow'); return; }
     if (phone !== was && App.state.ready) render();
   }
@@ -2575,7 +2580,7 @@
     if (view === 'sow' && lastView !== 'sow' && App.state.ready) {
       // today first; but from the Nursery's Week on another week, that week
       const now = App.today(), kept = lastView === 'trays' && root.LRFTraysView.tab() === 'week' && ui.week !== T.monday(now), to = arrive || (kept ? { day: ui.day, week: ui.week } : { day: now, week: T.monday(now) });
-      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; swapped = false;
+      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; ui.farm = false; swapped = false;
     }
     if (view === 'trays' && lastView !== 'trays' && App.state.ready) {
       // it opens on the whole week: Tasks' own when it comes from there, the one it was sent to, or the week the planner's date is in

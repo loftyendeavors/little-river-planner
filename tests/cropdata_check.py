@@ -223,7 +223,7 @@ def main():
         check('a variety that is not planted yet can be given its days', spare and any(x.get('dtm') for x in page.evaluate("v => Object.values((LRFApp.state.plan.assumptions?.varieties || {})[v] || {})", spare['v'])), spare)
         back_to(steps)
 
-        # nursery days that take the sowings away, and a press on the tick of a price he typed, are said as they are
+        # nursery days that take the sowings away, and a press on the tick of a price the grower typed, are said as they are
         open_crop('Kale')
         page.fill(f'[data-key="strip|{kale}|{page.evaluate("id => LRFCropView.crops().get(id).main.env", kale)}|nursery"]', '0')
         page.keyboard.press('Enter')
@@ -380,7 +380,7 @@ def main():
 
         # ── a planting's card opens its crop, and the page goes back to the card ──
         pid = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.cropId === id && LRFApp.state.engine.envOf(LRFApp.state.engine.bedOf(p.bedId)) === 'heated').id", tomato)
-        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.evaluate("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); }", pid)
         page.click('[data-hook="card-more"]')
         page.click('[data-hook="card-menu-item"][data-act="data"]')
         settle()
@@ -388,7 +388,7 @@ def main():
         check('a planting’s card opens its crop, at the place it grows in', here == ['assume', tomato, 'heated'], here)
         page.click('[data-hook="cd-back-card"]')
         settle()
-        check('and the way back is the card, with the planting still picked', page.evaluate("() => [LRFApp.state.view, LRFApp.state.sel && LRFApp.state.sel.id]") == ['map', pid])
+        check('and the way back is the card, with the planting still picked', page.evaluate("() => [LRFApp.state.view, LRFApp.state.sel && LRFApp.state.sel.id]") == ['timeline', pid])
 
         # ── the figures of the page are the Forecast's ──
         sums = page.evaluate("""() => { const F = LRFForecast.build(LRFApp.seenEngine()), by = new Map(); for (const r of F.rows) by.set(r.cropId, (by.get(r.cropId) || 0) + r.worth);
@@ -437,7 +437,7 @@ def main():
         undo()
         th_undone = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
         check('changing a second product’s unit asks for a typed crop price again, and Undo brings back confirmed', was_confirmed_th and th_unconfirmed and th_undone, [was_confirmed_th, th_unconfirmed, th_undone])
-        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.evaluate("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); }", pid)
         page.wait_for_timeout(300)
         page.evaluate("([pid, t]) => LRFApp.setGives(pid, t)", [pid, tid])
         gives = page.evaluate("id => { const e = LRFApp.state.engine, p = e.planting(id); return (e.soldOf(p, e.calc(p)) || []).filter(y => y.units > 0).map(y => y.thing || ''); }", pid)

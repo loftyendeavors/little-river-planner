@@ -388,7 +388,7 @@
       ['use', use.personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], use.personal ? 'commercial' : 'personal')],
       use.by === 'planting' ? ['asbed', `As its bed, ${root.LRFForecast.useOfBed(e, bed).personal ? 'for personal use' : 'for sale'}`, () => App.setUse('planting', [p.id], null)] : null, null,
       from(theirs, 'layout'), from(theirs, 'water'),
-      App.state.view === 'map' ? null : ['map', 'Show on the Map', () => {
+      App.onMap() ? null : ['map', 'Show on the Map', () => {
         App.setView('map');
         H.openBedFromMap(bed.id, p.id);
       }], null,

@@ -404,9 +404,9 @@
   }
 
   function revealOnMap(s) {
-    if (!s?.b || A.state.view !== 'map' || isPhone()) return;
+    if (!s?.b || !A.onMap() || isPhone()) return;
     place();
-    root.LRFMap?.revealBed(s.b.id, s.p?.id);
+    root.LRFMapPage.reveal(s.b.id);
   }
 
   function adoptSubj(next, openOnMap) {
@@ -430,8 +430,8 @@
   // ── placement & rendering ──
   function hasPlantingCard() {
     return !!(
-      (A.state.view === 'map' || A.state.view === 'timeline') &&
-      document.querySelector('.stage > .lrf-card:not(.leaving)')
+      (A.state.view === 'timeline' && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
+      (root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face())
     );
   }
 
@@ -884,7 +884,7 @@
     render(false);
     update();
     if (!isPhone() || viaKeyboard) box.focus();
-    if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+    if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
   }
 
   function close(restoreFocus = true) {
@@ -1078,7 +1078,7 @@
   }
 
   function commitSpeech(draft, storedFailed) {
-    if (storedFailed) return 'Saved in memory, but browser saving failed. Check Backup before leaving.';
+    if (storedFailed) return 'Saved in memory, but browser saving failed. Check the farm’s page before leaving.';
     if (draft.kind === 'harvest') return 'Done. It’s in the harvest log.';
     if (draft.kind === 'count') return 'Done. Seed count updated.';
     if (draft.kind === 'done') return 'Done. Marked done in Tasks.';
@@ -1142,7 +1142,7 @@
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
       const storedFailed = A.lastChange()?.stored === false;
-      const note = storedFailed ? 'Saving failed. Check Backup before leaving.' : next.heading;
+      const note = storedFailed ? 'Saving failed. Check the farm’s page before leaving.' : next.heading;
       updateTurn(infoNodes('Applied to the plan', note, [h('div.sc-acts', acts)]), {
         kind: 'info',
         spoken: !!opts.spoken,
@@ -2483,7 +2483,7 @@
         intent = null;
         clearSuggestions();
         render(false);
-        if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+        if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
       } else {
         place();
       }

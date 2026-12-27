@@ -6,7 +6,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import shown
+from pages import on_timeline, shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -65,19 +65,20 @@ with sync_playwright() as pw:
         looked.append(where)
         if got is None or len(got): named[where] = got
 
-    start = js("return { n: S.plan.plantings.length, label: ($('buildNote') || {}).textContent || '', sample: A.isSample(), key: A.contentKey(), undo: S.undo.length };") or {}
-    check("a plan is open and the build says “Preview” and its own label", start.get("n", 0) > 300 and start.get("label", "").startswith("Preview %s ·" % (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)")) and not start.get("sample"), start)
+    start = js("return { n: S.plan.plantings.length, label: `Preview ${LRFChanges.running()}`, sample: A.isSample(), key: A.contentKey(), undo: S.undo.length };") or {}
+    check("a plan is open and the build says “Preview” and its own label", start.get("n", 0) > 300 and start.get("label") == ("Preview %s" % (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)")) and not start.get("sample"), start)
     js("A.setDate(E.s2d('2027-06-15')); return 1;"); wait(400)
 
-    # ── the Backup menu ──
+    # ── the farm's page and its copies ──
     menu = js("return { load: ($('importBtn').querySelector('b') || {}).textContent, loadSmall: ($('importBtn').querySelector('small') || {}).textContent, down: ($('exportBtn').querySelector('b') || {}).textContent, downSmall: ($('exportBtn').querySelector('small') || {}).textContent };") or {}
-    check("the Backup menu says “Load a backup…” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup…" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
-    page.click("#dataBtn"); wait(300); look("the Backup menu"); page.keyboard.press("Escape"); js("$('dataMenu').hidden = true; return 1;")
+    check("“Take a copy” says “Load a backup” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
+    page.click("#dataBtn"); wait(300); look("the farm's page"); page.click("#copyBtn"); wait(300); look("Take a copy"); page.keyboard.press("Escape")
+    js("A.setView('map'); return 1;"); wait(300)
 
-    # ── the map and its panels ──
-    look("the map, with the plan's overview")
-    page.click("#mapHelp"); wait(300); look("the Map's “?”"); page.keyboard.press("Escape"); wait(200)
-    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
+    # ── the Map, and the panels beside the Timeline ──
+    look("the Map")
+    js("A.setView('timeline'); return 1;"); wait(500); look("the Timeline, with the plan's overview")
+    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What's new"); page.keyboard.press("Escape"); js("A.setView('timeline'); return 1;"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
       if (!p) return null; A.select({ type: 'planting', id: p.id }); return p.id;""")
@@ -115,7 +116,7 @@ with sync_playwright() as pw:
       return { bad, gardens: groups.filter(t => /run out of room|runs out of room/.test(t)).length, rows: groups.length, kept, edited }; })()""") or {}
     check("no screen of the Successions page says “run” or “sowings” for a succession and its plantings, and its “?” says the gardens to go on to in one line", words.get("kept") is True and words.get("edited") is True and words.get("bad") == [] and words.get("gardens") == 1, words)
     page.keyboard.press("Escape"); wait(200)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400)
+    js("A.setView('timeline'); A.select(null); A.setDate(E.s2d('2027-06-15')); return 1;"); wait(400)
 
     # ── the season bar ──
     frost = js("return [...document.querySelectorAll('#seasonMarks .season-frost')].map(el => { const b = el.querySelector('b'), bg = b ? getComputedStyle(b).backgroundColor : ''; return { word: b ? b.textContent : null, bg, plain: [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).length }; });") or []
@@ -124,7 +125,7 @@ with sync_playwright() as pw:
 
     # ── the timeline ──
     js("A.setView('timeline'); return 1;"); wait(900); look("the timeline")
-    page.click('[data-hook="openings-open"]'); wait(700); look("Openings, the list"); page.keyboard.press("Escape"); wait(300)
+    on_timeline(page, '[data-hook="openings-open"]', 700); look("Openings, the list"); page.keyboard.press("Escape"); wait(300)
 
     # ── Harvest ──
     js("A.setView('harvest'); return 1;"); wait(1100)
@@ -208,7 +209,7 @@ with sync_playwright() as pw:
         check("the review window is read both ways: by kind of figure, then by crop", False, "the review window did not open: the plan has no planting that differs from the list, so nothing was read")
         check("the review window names no “old copy”: a copied figure is a “Copied value”", False, "the review window did not open")
 
-    # ── the words, from one glossary (his notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
+    # ── the words, from one glossary (the grower's notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
     def card(hook, n=0, wait_ms=300):
         """Opens the n-th "?" with this hook, reads its card (by the card's own hook), and closes it again by the same button."""
         got = js("const b = document.querySelectorAll('[data-hook=%s]')[%d]; if (!b || !b.offsetWidth) return null; b.scrollIntoView({ block: 'center' }); b.click();"
@@ -219,7 +220,7 @@ with sync_playwright() as pw:
     js("A.setView('seeds'); return 1;"); wait(800)
     long = (long or []) + (js("const b = $('sdReceiveAll'); return b && b.title.length >= 140 ? [b.title] : [];") or [])
     check("the long hovers are cut to their point: none of those the build rewrote is 140 characters or more", long == [], long)
-    js("A.setView('map'); A.select(null); return 1;"); wait(800)
+    js("A.setView('timeline'); A.select(null); return 1;"); wait(800)
     settle = js("const s = $('toSettle'); return s ? { paras: [...s.children].filter(x => x.tagName === 'P').length } : null;")
     said = card("settle-help") or {}
     check("To settle's note is behind its “?”: no paragraph stands under its head, and the “?” leads with “To settle” in bold, then says what is counted", settle is not None and settle["paras"] == 0 and (said.get("rows") or [""])[0] == "To settle" and "booked twice" in said.get("text", ""), {"settle": settle, "said": said})
@@ -248,10 +249,9 @@ with sync_playwright() as pw:
     RETIRED = ["Count them on the benches instead", "Let varieties of one crop share trays", "Count every variety in trays of its own", "They stand on the floor", "plan one now", "Plan a longer series: see it first"]
     old_words, shown = {}, "return " + json.dumps(RETIRED) + ".filter(w => document.body.innerText.includes(w));"
     js("A.select(null); A.setView('trays'); LRFTraysView.setTab('setup'); return 1;"); wait(700); old_words["Nursery's Set-up"] = js(shown)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400); page.click("#mapHelp"); wait(300); old_words["the Map's “?”"] = js(shown); page.keyboard.press("Escape"); wait(200)
     js("const p = S.plan.plantings.find(q => { const r = eng.calc(q); return r && eng.isSoilBed(r.b); }); A.setView('timeline'); A.select({ type: 'planting', id: p.id }); return 1;"); wait(500); old_words["a planting's panel"] = js(shown)
     js("A.select(null); return 1;")
-    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up, the Map's “?” and a planting's panel (L3)", len(old_words) == 3 and all(v == [] for v in old_words.values()), old_words)
+    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up and a planting's panel (L3)", len(old_words) == 2 and all(v == [] for v in old_words.values()), old_words)
     dtm = {}
     for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('week');"),
                        ("seeds", "A.setView('seeds');"), ("crop data", "LRFCropView.open('farm');"), ("a crop's data", "LRFCropView.open(LRFCropView.crops().list[0].id);")]:
@@ -265,7 +265,6 @@ with sync_playwright() as pw:
     js("A.setView('map'); void LRFBackupUI.openSnaps(); return 1;"); wait(700); look("Snapshots"); page.keyboard.press("Escape"); wait(300)
     if js("return !!$('syncBtn') && !$('syncBtn').hidden;"):
         js("void LRFBackupUI.openSync(); return 1;"); wait(700); look("Cloud sync"); page.keyboard.press("Escape"); wait(300)
-    js("LRFFeaturesView.open(); return 1;"); wait(400); look("Features"); page.keyboard.press("Escape"); wait(300)   # #342
 
     # ── a second window of the same browser: it only shows the plan, and a strip across the page says so ──
     second = ctx.new_page(); second.goto(url); second.wait_for_function("window.LRFApp && LRFApp.state.ready"); second.wait_for_timeout(700)

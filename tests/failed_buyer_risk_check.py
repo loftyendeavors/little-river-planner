@@ -105,8 +105,9 @@ def open_card_fail_cal(page, planting_id="p0140"):
     js(page, """
       LRFCard.turn(true);
       A.setDate(E.s2d('2027-06-25'));
-      A.setView('map');
+      A.setView('timeline');
       A.select({ type: 'planting', id: arg });
+      LRFTimelineCard.more();
       return null;
     """, planting_id)
     page.wait_for_timeout(250)
@@ -467,7 +468,7 @@ def run(pw):
     ], allocations=[])
     js(page, """
       LRFCard.turn(false);
-      A.setView('map');
+      A.setView('timeline');
       A.select({ type: 'planting', id: 'p0140' });
       return null;
     """)

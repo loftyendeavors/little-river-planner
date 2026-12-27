@@ -12,7 +12,7 @@
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
  *     set       weekly fruit set answer, by crop: { crop, answer: 'setting' | 'dropping', at }
  *     pages     pages passed on this walk, by page name: { at } (resume where the walk stopped; finish marks the walk done)
- *     picks     weekly move choices kept on the walk: way ({ id, crop, at }) and worked ({ week, id, crop, answer, at })
+ *     picks     weekly move choices kept on the walk: way ({ id, crop, at }; id is farmcore's NO_MOVE for "Not this week") and worked ({ week, id, crop, answer, at })
  *     jobs      the one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
@@ -1553,7 +1553,18 @@
     return { way, worked };
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  /**
+   * The moves some weeks' records keep (advicelog.movesOf) that the house was given. A week approved before the grower said "Not this week"
+   * still holds its move, but only Water carried it out, by the minutes approved: any other lever left the house as it was.
+   */
+  function movesGiven(book, gardenId, records) {
+    return A.movesOf(records).filter(move => {
+      const last = walks(book, gardenId).filter(w => A.weekOf(w.date) === move.week).map(w => picksOf(w).way).findLast(Boolean);
+      return move.lever === 'water' || !last || last.id !== F.NO_MOVE;
+    });
+  }
+
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

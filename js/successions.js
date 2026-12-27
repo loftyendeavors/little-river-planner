@@ -542,7 +542,7 @@
   // ── one row a bed, its strip drawn as the Timeline draws a bed ──
   const pictureOf = p => p.varietyId && T.has(p.varietyId) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
   /**
-   * One bar in the Timeline's own look (tl-bar, ph-grow, ph-pick, ph-turn, ph-nursery, tl-name), placed by share of the strip rather
+   * One bar in a strip (ph-grow, ph-pick, ph-turn, ph-nursery), placed by share of the strip rather
    * than by the Timeline's pixels a day. It is not a planting of the Timeline: nothing drags it or picks it up.
    */
   function tlBar(eng, sp, x, lane) {
@@ -551,10 +551,10 @@
     const part = (a, b) => { a = a < lo ? lo : a; b = b > hi ? hi : b; return b < a ? null : { left: `${((E.dayDiff(a, lo) / n) * 100).toFixed(3)}%`, width: `${(((E.dayDiff(b, a) + 1) / n) * 100).toFixed(3)}%` }; };
     const seg = (cls, a, b) => { const at = part(a, b); return at ? h('i.' + cls, { style: at }) : null; };
     const r = x.r, color = eng.cropColor(r.c), pic = pictureOf(x.p), beforePick = E.addDays(r.first, -1);   // a planting with no harvest grows to its last day, and is picked never (8b0ca2d)
-    const el = h('div.tl-bar.su-tlbar' + x.cls, { dataset: x.data, title: x.title, style: { left: `${((E.dayDiff(lo, sp.lo) / sp.days) * 100).toFixed(3)}%`, width: `${((n / sp.days) * 100).toFixed(3)}%`, top: `${lane * 22 + 3}px`, '--crop': color, color: UI.inkOn(color) } },
+    const el = h('div.su-tlbar' + x.cls, { dataset: x.data, title: x.title, style: { left: `${((E.dayDiff(lo, sp.lo) / sp.days) * 100).toFixed(3)}%`, width: `${((n / sp.days) * 100).toFixed(3)}%`, top: `${lane * 22 + 3}px`, '--crop': color, color: UI.inkOn(color) } },
       seg('ph-grow', r.field, r.last < beforePick ? r.last : beforePick), r.harvestDays > 0 ? seg('ph-pick', r.first, r.last) : null,
       x.to > r.last ? seg('ph-turn', E.addDays(r.last < r.field ? r.field : r.last, 1), x.to) : null,
-      h('span.tl-name' + (pic ? '.pic' : ''), pic ? T.el({ ...pic, color, label: r.c.name, size: 14 }) : null, r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name));
+      h('span.su-tlname' + (pic ? '.pic' : ''), pic ? T.el({ ...pic, color, label: r.c.name, size: 14 }) : null, r.c.vname ? `${r.c.name} · ${r.c.vname}` : r.c.name));
     // the nursery is off the bed: a lead-in line before the bar, as on the Timeline
     if (r.sow && r.sow < r.field && r.sow >= sp.lo) { const d = E.dayDiff(r.field, r.sow); el.append(h('i.ph-nursery', { style: { left: `${((-d / n) * 100).toFixed(3)}%`, width: `${((d / n) * 100).toFixed(3)}%` }, title: `Sow ${day(r.sow)}` })); }
     return el;

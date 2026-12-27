@@ -59,7 +59,7 @@ import io
 from PIL import Image
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, on_timeline
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
@@ -122,7 +122,7 @@ with sync_playwright() as pw:
     # ═══ A. the app with its own data: names, labels, the one-line lot, wording, the garden ═══
     server_a, url_a = serve(app)
     ctx, page, errors = new_page(browser, url_a)
-    check('the build says its own label', (os.environ.get('LRF_LABEL') or '(LRF_LABEL is not set)') in page.evaluate("document.getElementById('buildNote').textContent"))
+    check('the build says its own label', (os.environ.get('LRF_LABEL') or '(LRF_LABEL is not set)') in page.evaluate("LRFChanges.running()"))
     seen = {}
     for name in ('map', 'timeline', 'sow', 'trays', 'harvest', 'assume', 'seeds'):
         view(page, name)
@@ -137,33 +137,33 @@ with sync_playwright() as pw:
 
     # the opening label is never clipped, at any zoom
     view(page, 'timeline')
-    kinds = {'full': 0, 'short': 0, 'bare': 0}
+    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n', state='attached')   # which beds have room is worked out between frames; their number stands there unseen where the letters are wide
+    kinds = {'words': 0, 'bare': 0}
     clipped = []
-    for zoom in page.eval_on_selector_all('[data-tl-zoom]', 'els => els.map(e => e.dataset.tlZoom)'):
-        page.click('[data-tl-zoom="%s"]' % zoom)
+    for zoom in ('days', 'weeks', 'months'):
+        on_timeline(page, '[data-tl-zoom="%s"]' % zoom)
         page.wait_for_timeout(300)
-        boxes = page.eval_on_selector_all('.tl-open', """els => els.map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
-          return { text: e.textContent, box: b.width, inner: e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ink: t.width, title: e.title, days: e.title.match(/: ([\\d,]+) days/)[1] }; })""")
+        boxes = page.eval_on_selector_all('.np-tl-open', """els => els.map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+          return { text: e.textContent, box: b.width, inner: e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ink: t.width, title: e.title, says: /: [\\d,]+ days/.test(e.title) }; })""")
         for b in boxes:
-            kind = 'bare' if not b['text'] else 'short' if b['text'].endswith(' d') else 'full' if b['text'].endswith(' days open') else '?'
-            kinds[kind] = kinds.get(kind, 0) + 1
-            if b['text'] and (b['ink'] > b['inner'] + 0.6 or not b['text'].startswith(b['days'])):
+            kinds['words' if b['text'] else 'bare'] += 1
+            if b['text'] and b['ink'] > b['inner'] + 0.6:
                 clipped.append({'zoom': zoom, **b})
-            if not b['title'].startswith('Open '):
+            if not b['title'].startswith('Open ') or not b['says']:
                 clipped.append({'zoom': zoom, 'no title': b})
-    check('every opening’s label fits its box: words in full, “26 d”, or none, with the detail on hover', not clipped and kinds.get('?', 0) == 0 and kinds['full'] > 0 and kinds['short'] > 0, {'kinds': kinds, 'clipped': clipped[:3]})
+    check('every opening’s words fit its box or give way to its plus alone, with its days and how many on hover', not clipped and kinds['words'] > 0, {'kinds': kinds, 'clipped': clipped[:3]})
     # a bar names its crop first, then its variety; the crop's name is the last thing to give way, and nothing is cut off
     bars_by_zoom = {}
-    for zoom in page.eval_on_selector_all('[data-tl-zoom]', 'els => els.map(e => e.dataset.tlZoom)'):
-        page.click('[data-tl-zoom="%s"]' % zoom)
+    for zoom in ('days', 'weeks', 'months'):
+        on_timeline(page, '[data-tl-zoom="%s"]' % zoom)
         page.wait_for_timeout(300)
         bars_by_zoom[zoom] = page.evaluate("""(() => { const eng = LRFApp.state.engine, out = { bars: 0, both: 0, crop: 0, bare: 0, pics: 0, bad: [] };
-          const plain = n => String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim() || String(n || '');
-          for (const el of document.querySelectorAll('.tl-row:not(.tl-pool) .tl-bar[data-planting]')) {
-            const p = eng.planting(el.dataset.planting), r = eng.calc(p), name = el.querySelector('.tl-name'), text = name.textContent, crop = r.c.name, variety = r.c.vname || '';
+          const plain = n => String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim() || String(n || ''), named = n => [LRFUI.cropName(n), plain(LRFUI.cropName(n))];
+          for (const el of document.querySelectorAll('.np-tl-row:not(.np-tl-pool) .np-tl-bar[data-planting]')) {
+            const p = eng.planting(el.dataset.planting), r = eng.calc(p), name = el.querySelector('.np-tl-name'), text = name.textContent, crop = r.c.name, variety = r.c.vname || '';
             out.bars++; if (name.querySelector('.thumb img')) out.pics++;
-            const ok = text === '' || text === crop || text === plain(crop) || (variety && (text === crop + ' · ' + variety || text === plain(crop) + ' · ' + variety));
-            if (!text) out.bare++; else if (text.includes(' · ')) out.both++; else out.crop++;
+            const ok = text === '' || named(crop).some(n => text === n || (variety && text.startsWith(n + ', ') && variety.startsWith(text.slice(n.length + 2))));
+            if (!text) out.bare++; else if (variety && text.endsWith(variety)) out.both++; else out.crop++;
             const fits = name.scrollWidth <= name.clientWidth + 1 && name.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
             if (!ok || !fits || !el.title.toLowerCase().includes(crop.toLowerCase())) out.bad.push({ text, crop, variety, ok, fits, w: Math.round(el.getBoundingClientRect().width) });
           }
@@ -174,8 +174,9 @@ with sync_playwright() as pw:
     # pressing on a picture starts the planner's drag, not the browser's dragging of the image (which cancels it)
     page.evaluate("window.__ev = []; for (const t of ['dragstart', 'pointercancel']) window.addEventListener(t, e => window.__ev.push(t), true)")
     grabbed = {}
-    for what, selector in (('a bar on the timeline', '.tl-row:not(.tl-pool) .tl-bar[data-planting] .thumb img'), ('a crop in the library', '#libList .lib-row .thumb img')):
-        page.evaluate("(sel) => { const s = document.getElementById('tlScroll').getBoundingClientRect(), el = [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return !sel.startsWith('.tl-row') || (r.left > s.left + 160 && r.right < s.right - 60); }); el.setAttribute('data-grab', '1'); el.scrollIntoView({ block: 'center' }); }", selector)
+    on_timeline(page, '[data-hook="tl-library"]')
+    for what, selector in (('a bar on the timeline', '.np-tl-row:not(.np-tl-pool) .np-tl-bar[data-planting] .thumb img'), ('a crop in the library', '#libList .lib-row .thumb img')):
+        page.evaluate("(sel) => { const s = document.getElementById('tlScroll').getBoundingClientRect(), el = [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return !sel.startsWith('.np-tl-row') || (r.left > s.left + 160 && r.right < s.right - 60); }); el.setAttribute('data-grab', '1'); el.scrollIntoView({ block: 'center' }); }", selector)
         page.wait_for_timeout(150)
         box = page.locator('[data-grab="1"]').bounding_box()
         page.evaluate("document.querySelector('[data-grab]').removeAttribute('data-grab')")
@@ -188,7 +189,7 @@ with sync_playwright() as pw:
         page.mouse.up()
         page.wait_for_timeout(100)
     check('a drag can start on a photo: on a timeline bar and in the crop library', all(g['dragging'] and not g['events'] for g in grabbed.values()), grabbed)
-    page.click('[data-tl-zoom="months"]')
+    on_timeline(page, '[data-tl-zoom="months"]')
     page.screenshot(path=os.path.join(shots, 'timeline-openings-1480.png'))
 
     # a seed lot in one line
@@ -289,8 +290,8 @@ with sync_playwright() as pw:
         page.evaluate("k => { const d = [...document.querySelectorAll('[data-hook=\"seed-day\"]')].find(x => x.dataset.day === k); const b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }", key); page.wait_for_timeout(250)
         where += page.evaluate("[...document.querySelectorAll('#sdPanel [data-hook=\"seed-planting\"]')].map(b => { const em = b.querySelector('span em'), s = b.querySelector('span'); return { em: em && em.textContent, title: s.title, emShown: em && em.getBoundingClientRect().right <= b.getBoundingClientRect().right }; })")
     check('each planting in the variety’s panel shows its bed’s own number, ahead of the garden’s name', len(where) > 1 and all(w['em'] and w['emShown'] and w['title'].endswith(w['em'].split(' ')[-1]) for w in where), where[:3])
-    # the sowing note, set out as figures
-    view(page, 'map')
+    # the sowing note, set out as figures, in the side panel: it stands beside the Timeline
+    view(page, 'timeline')
     page.evaluate("LRFApp.select({ type: 'planting', id: '%s' })" % shared['p'])
     page.wait_for_timeout(400)
     note = page.evaluate("(() => { const el = document.getElementById('sowHow'); if (!el) return null; const figs = Object.fromEntries([...el.querySelectorAll('.sow-fig')].map(f => [f.querySelector('span').textContent, f.querySelector('b').textContent.replace(/,/g, '')])); return { head: el.querySelector('.sow-head b').textContent, tag: (el.querySelector('.sow-tag') || {}).textContent, figs, share: [...el.querySelectorAll('.sow-share b')].map(b => b.textContent.replace(/,/g, '')), foot: (el.querySelector('.sow-foot') || {}).textContent, prose: el.textContent.includes('Sown as one batch with'), oneLine: [...el.querySelectorAll('.sow-fig b, .sow-fig span')].every(x => x.getClientRects().length === 1) }; })()")
@@ -301,7 +302,7 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(shots, 'sowing-note-1480.png'))
 
     # "To settle" in plain words
-    view(page, 'map')
+    view(page, 'timeline')
     page.evaluate('LRFApp.select(null)')
     setup = page.evaluate("""(() => { const eng = LRFApp.state.engine, plan = LRFApp.state.plan;
       for (const g of plan.gardens) { const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && eng.isSoilBed(b)), full = beds.filter(b => eng.plantingsIn(b.id).some(p => { const r = eng.calc(p); return r && !r.partial; }));
@@ -322,7 +323,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
 
     # a bed's size: read at a glance from its panel, and changed in one place only, the layout on the map
-    view(page, 'map')
+    view(page, 'timeline')
     bed = page.evaluate("""(() => { const eng = LRFApp.state.engine, b = LRFApp.state.plan.beds.find(x => x.active !== false && eng.isSoilBed(x) && eng.plantingsIn(x.id).length === 0 && x.px && x.l >= 6); if (!b) return null; LRFApp.select({ type: 'bed', id: b.id }); return { id: b.id, w: b.w, l: b.l }; })()""")
     check('there is an empty bed on the photo, at least 6 ft long, to try sizes on', bed is not None, bed)
     bed = bed or {'id': 'none', 'w': 0, 'l': 0}   # with no subject the lines below fail by name; the check does not stop
@@ -413,7 +414,7 @@ with sync_playwright() as pw:
     tiles = page.evaluate("(() => { const imgs = [...document.querySelectorAll('#sdGallery .thumb img')]; return { kept: imgs.filter(i => i.src.startsWith('data:')).length, far: imgs.filter(i => i.src.startsWith('https:')).length, noReferrer: imgs.filter(i => i.src.startsWith('https:')).every(i => i.referrerPolicy === 'no-referrer') }; })()")
     check('the gallery shows both kinds, and tells a supplier nothing about where the request came from', tiles['kept'] >= 1 and tiles['far'] >= 1 and tiles['noReferrer'], tiles)
     page.click('[data-sd-tab="list"]')
-    view(page, 'map')
+    view(page, 'timeline')
     page.evaluate('LRFApp.select(null)')
     page.wait_for_timeout(300)
     card = page.inner_text('#photoGaps') if page.locator('#photoGaps').count() else ''
@@ -432,11 +433,14 @@ with sync_playwright() as pw:
     page.wait_for_function("LRFApp.state.mapImageUrl.startsWith('blob:') && LRFThumbs.count() >= %d" % len(all_photos), timeout=60000)
     page.wait_for_timeout(500)
     said = toast(page)
+    page.evaluate('LRFMapEdit.open({})')   # the photo lies under the beds while the layout is edited
+    page.wait_for_function("(document.getElementById('mapPhoto').getAttribute('href') || '').startsWith('blob:')")
     now = page.evaluate("({ plantings: LRFApp.state.plan.plantings.length, thumbs: LRFThumbs.count(), gaps: LRFApp.photoGaps(), mapInfo: (LRFApp.state.plan.lrfNext || {}).mapImage, ref: LRFApp.state.plan.map.imageFile.sha256, card: !!document.getElementById('photoGaps'), href: document.getElementById('mapPhoto').getAttribute('href') || '', w: document.getElementById('mapPhoto').getAttribute('width') })")
     check('Add photos takes the farm photo and the thumbnails: every variety with a photo has one kept, the photo is on the map, the plan is the same plan', now['plantings'] == count0 and now['thumbs'] == len(all_photos) and not now['gaps']['map'] and now['gaps']['varieties'] == 0 and not now['card'] and now['href'].startswith('blob:') and str(now['w']) == str(plan['map']['imgW']), {k: now[k] for k in ('plantings', 'thumbs', 'gaps', 'card', 'w')})
     check('it is recognised as the photo the plan was drawn on', now['mapInfo'] and now['mapInfo']['sha256'] == now['ref'] and 'not the same file' not in said and 'farm photo is set' in said, said)
     check('a picture fetched earlier is not written over by the file’s', ('%d variety photos added' % (len(all_photos) - len(handed))) in said, said)
     page.screenshot(path=os.path.join(shots, 'map-with-photo-1480.png'))
+    page.evaluate('LRFMapEdit.close()')
     view(page, 'seeds')
     page.click('[data-sd-tab="gallery"]')
     page.wait_for_timeout(600)

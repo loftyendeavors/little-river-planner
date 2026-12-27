@@ -256,6 +256,34 @@ for (const wildcard of [true, false, 'throws']) {
   }
 }
 
+// ── where a street address is ──
+{
+  const s = make(), t = (await login(s)).token, real = globalThis.fetch, asked = [];
+  let answer = () => Response.json({ result: { addressMatches: [{ matchedAddress: '12 MAIN ST, NEW DOVER, DE, 19901', coordinates: { x: -75.52, y: 39.16 }, addressComponents: { city: 'NEW DOVER', state: 'DE' } }] } });
+  globalThis.fetch = async href => {
+    asked.push(new URL(href));
+    return answer();
+  };
+  const place = (body, token) => ask(s, 'place', { method: 'POST', token, body: JSON.stringify(body) });
+  try {
+    r = await place({ address: '12 Main Street, New Dover, DE' });
+    check('an address is not looked up for someone who is not signed in', r.status === 401 && !asked.length, r.status);
+    r = await place({ address: ' 12 Main  Street, New Dover, DE ' }, t);
+    const said = await r.json();
+    check('signed in, an address gives its town and its place', JSON.stringify(said.found) === JSON.stringify([{ name: 'New Dover, DE', address: '12 MAIN ST, NEW DOVER, DE, 19901', lat: 39.16, lon: -75.52 }])
+      && asked[0].hostname === 'geocoding.geo.census.gov' && asked[0].searchParams.get('address') === '12 Main Street, New Dover, DE', said);
+    const n = asked.length, bad = [];
+    for (const body of [{}, { address: ' ' }, { address: 'x'.repeat(121) }, null]) bad.push((await place(body, t)).status);
+    check('no address, or one too long, is refused and never asked for', bad.every(b => b === 400) && asked.length === n, bad);
+    answer = () => new Response('down', { status: 503 });
+    r = await place({ address: '12 Main Street' }, t);
+    check('a geocoder that is down is said, not taken for no such address', r.status === 502, r.status);
+    check('nothing of an address is kept in the bucket', ![...s.store].some(([k, v]) => /place|main/i.test(k) || /Main Street/.test(new TextDecoder().decode(v.bytes || new Uint8Array()))));
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
 // ── version 3: an older planner does not write over a newer one's plan; the plan before a join is kept ──
 {
   const v = make(), t = (await login(v)).token, held = async () => (await ask(v, 'plan', { token: t })).text();

@@ -302,6 +302,7 @@
   /** A planting whose record of work this script cannot read is joined by shape alone. */
   const readable = p => (p.done == null || isObj(p.done)) && (p.workflow == null || (isObj(p.workflow) && ['history', 'seedUse'].every(k => p.workflow[k] == null || Array.isArray(p.workflow[k]))));
   const kindOf = line => (isObj(line) ? line.kind : undefined), batchOf = line => (isObj(line) && line.batchId != null ? line.batchId : null);
+  const isAgain = line => isObj(line) && line.source === 'again';   // seed sown again into a tray already sown: no line of history names it
   /** The sowing a line of history names, if it names one. */
   const sowingOf = line => (isObj(line) && isObj(line.sowingReview) && line.sowingReview.batchId != null ? line.sowingReview.batchId : null);
   /** A job as it is recorded on a planting: its day, and the line of history that recorded it (the last line of its kind, when that is a completion). */
@@ -396,6 +397,13 @@
     // which side's record of each sowing stands: the seed lines below follow it, and so do the lots (settleStock)
     const sowing = new Map();
     for (const x of [...hs, ...hm, ...ht]) if (sowingOf(x) != null && side.has(kindOf(x))) sowing.set(sowingOf(x), side.get(kindOf(x)));
+    // Seed sown again has no line of history: its own seed lines tell its story. What one side changed is that side's. Where both did,
+    // one undone as if it never was (no line left) goes first, then one taken back (a line of 0 seeds), and otherwise the cloud's stand.
+    const us = linesOf(s0, 'seedUse'), um = linesOf(m, 'seedUse'), ut = linesOf(t, 'seedUse');
+    for (const batch of new Set([...us, ...um, ...ut].filter(isAgain).map(batchOf).filter(b => b != null))) {
+      const [ls, lm, lt] = [us, um, ut].map(list => list.filter(u => batchOf(u) === batch)), back = list => list.every(u => !(num(u.quantity) > 0));
+      sowing.set(batch, same(lm, lt) || same(ls, lm) ? 't' : same(ls, lt) ? 'm' : !lt.length ? 't' : back(lm) ? 'm' : 't');
+    }
     for (const [batch, who] of sowing) ctx.sowings.set(batch, who);
     // history: the cloud's lines in the cloud's order, without the lines of a job whose story is this device's and which this
     // device no longer has; then this device's lines of those jobs that the cloud's history lacks. Lines of no kind: by the bag.
@@ -404,7 +412,7 @@
     for (const x of hm) if (!loose(x) && side.get(kindOf(x)) === 'm' && take(mineHas, x)) history.push(x);
     history.push(...minus(minus(hm.filter(loose), hs.filter(loose)), ht.filter(loose)));
     // seed used: the lines of a sowing come from the side whose record of that sowing stands. Lines of no known sowing: by the bag.
-    const us = linesOf(s0, 'seedUse'), um = linesOf(m, 'seedUse'), ut = linesOf(t, 'seedUse'), whose = u => sowing.get(batchOf(u)), free = u => whose(u) === undefined;
+    const whose = u => sowing.get(batchOf(u)), free = u => whose(u) === undefined;
     const goneUse = bagOf(minus(us.filter(free), um.filter(free)));
     const seedUse = [...ut.filter(u => (free(u) ? !take(goneUse, u) : whose(u) === 't')), ...um.filter(u => whose(u) === 'm'), ...minus(minus(um.filter(free), us.filter(free)), ut.filter(free))];
     const special = { done: Object.keys(done).length ? done : undefined };
@@ -533,7 +541,10 @@
     //   its planting is in no plan               what only one side changed is that side's (a planting removed after it was sown)
     const net = (inv, batch) => { let n = 0; for (const e of listOf(inv, 'adjustments')) if (batchIn(e) === batch && e.lotId != null) n = round6(n + changeOf(e)); return n; };
     const home = new Map(), lines = new Map();
-    for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+    for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) {
+      for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+      for (const u of linesOf(p, 'seedUse')) if (isAgain(u) && batchOf(u) != null) home.set(String(batchOf(u)), p.id);
+    }
     const placed = new Set(listOf(plan, 'plantings').map(p => p.id));
     for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) lines.set(String(batchOf(u)), round6((lines.get(String(batchOf(u))) || 0) - num(u.quantity)));
     const startIds = new Set(listOf(iS, 'adjustments').map(e => e.id)), sideOf = new Map(), unlinked = [];
@@ -543,8 +554,10 @@
       const known = ctx.sowings.get(batch), sN = net(iS, batch), mN = net(iM, batch), tN = net(iT, batch);
       // where both sides' logs would do, the side that has lines of this sowing the start lacks (recorded and taken back there)
       const fresh = inv => listOf(inv, 'adjustments').some(x => batchIn(x) === batch && !startIds.has(x.id)), tie = () => (fresh(iM) && !fresh(iT) ? 'm' : 't');
-      if (known) sideOf.set(batch, known);
-      else if (placed.has(home.get(batch))) { const want = lines.get(batch) || 0, t = near(tN, want), m = near(mN, want); sideOf.set(batch, t && m ? tie() : t ? 't' : m ? 'm' : 't'); }
+      const want = lines.get(batch) || 0, t = near(tN, want), m = near(mN, want);
+      // the log of the side that stands can say more than its lines do: seed taken back after its lot was gone went onto no lot
+      if (known) sideOf.set(batch, t === m ? known : t ? 't' : 'm');
+      else if (placed.has(home.get(batch))) sideOf.set(batch, t && m ? tie() : t ? 't' : m ? 'm' : 't');
       else {
         const who = near(mN, sN) && near(tN, sN) ? tie() : near(mN, sN) ? 't' : near(tN, sN) ? 'm' : 't';
         sideOf.set(batch, who);
@@ -1640,14 +1653,27 @@
     const inv = stockOf(plan);
     if (inv) {
       for (const p of listOf(plan, 'plantings')) {
-        const n = q => new Set(linesOf(q, 'seedUse').map(batchOf).filter(b => b != null)).size;
+        const n = q => new Set(linesOf(q, 'seedUse').filter(u => !isAgain(u)).map(batchOf).filter(b => b != null)).size;   // a tray sown again draws more than once
         if (n(p) > Math.max(1, n(M.get(p.id)), n(T.get(p.id)))) return `A planting draws seed for more than one sowing (${p.id}).`;
       }
-      const home = new Map(), lines = new Map();
-      for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
-      for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) { const key = batchOf(u) + '\u0000' + u.lotId; lines.set(key, round6((lines.get(key) || 0) + num(u.quantity))); }
+      const home = new Map();
+      for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) {
+        for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+        for (const u of linesOf(p, 'seedUse')) if (isAgain(u) && batchOf(u) != null) home.set(String(batchOf(u)), p.id);
+      }
+      const unitOf = new Map(), lotP = new Map(listOf(inv, 'lots').map(l => [String(l.id), l]));
+      const drawn = plan => { const out = new Map(); for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) { const key = batchOf(u) + '\u0000' + u.lotId; out.set(key, round6((out.get(key) || 0) + num(u.quantity))); unitOf.set(key, u.unit); } return out; };
+      drawn(start);   // for the units
+      const lines = drawn(plan), linesM = drawn(mine), linesT = drawn(theirs);
+      // What a sowing drew from a lot: its seed lines. Only seed taken back after its lot was gone is in the logs and not in the lines:
+      // both logs then say so alike, and either both sides hold the planting with those lines, or one does and the lot is
+      // deleted or refiled in the joined plan too. A lot that stays on hand has to get its seed back.
+      const drew = (batch, lotId, m, t) => {
+        const key = batch + '\u0000' + lotId, id = home.get(batch), n = lines.get(key) || 0, own = [[M, linesM], [T, linesT]].filter(([has, x]) => has.has(id) && near(x.get(key) || 0, n)).length, lot = lotP.get(String(lotId));
+        return near(m, t) && (own === 2 || (own === 1 && !!lot && (lot.deleted === true || (unitOf.has(key) && lot.unit !== unitOf.get(key))))) ? t : -n;
+      };
       let want;
-      try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? -(lines.get(batch + '\u0000' + lotId) || 0) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }
+      try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? drew(batch, lotId, m, t) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }
       for (const lot of listOf(inv, 'lots')) {
         const to = want.get(lot.id);
         if (!to) continue;

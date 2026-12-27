@@ -196,7 +196,7 @@ def run(pw):
     settle(page)
     check("Undo takes the lot back", js(page, "return JSON.stringify(S.plan);") == start["plan"])
 
-    # ── the grower, then the lot, typed one after the other before the panel is drawn again (Codex on #81): both are kept, and the
+    # ── the grower, then the lot, typed one after the other before the panel is drawn again: both are kept, and the
     # other way round too; the order sheet then lists the plants under that grower in whole lots ──
     for first, second, a1, a2 in (("buy-from", "buy-lot", "A plug grower", "72"), ("buy-lot", "buy-from", "72", "A plug grower")):
         js(page, "LRFSeeds.select({ type: 'variety', id: arg.tv }); return null;", pick)
@@ -236,7 +236,7 @@ def run(pw):
     js(page, "A.undo(); A.undo(); return null;")
     settle(page)
     check("two Undos take the arrival and the order back", js(page, "return A.contentKey();") == start["key"])
-    # ── a crop bought in by the library's word alone, given weeks in the nursery (Codex on #81): sown as before N2, and its switch at
+    # ── a crop bought in by the library's word alone, given weeks in the nursery: sown as before N2, and its switch at
     # Seed, as Tasks and the benches have it; Bought in on it is the planting's own word, and Undo gives the plan back ──
     js(page, """const lib = id => (LRFLibrary.crops || []).find(c => c.id === id);
       const p = S.plan.plantings.find(p => p.varietyId && !p.startedFrom && !p.done && !p.established && lib(p.cropId) && lib(p.cropId).plantingMaterial === 'plant' && lib(p.cropId).method === 'TP'
@@ -305,7 +305,7 @@ def run(pw):
     """)
     check("potato, garlic, tulip, and container bulb subjects exist for #662 UI checks", mat_setup and mat_setup["pot"] and mat_setup["crate"] and mat_setup["potPlants"] == 108 and mat_setup["gpPlants"] == 60 and mat_setup["tpPlants"] == 210 and mat_setup["crateBulbs"] > 0, mat_setup)
     if mat_setup and mat_setup["pot"] and mat_setup["crate"]:
-        js(page, "LRFCard.turn(true); A.setView('map'); return null;")
+        js(page, "LRFCard.turn(true); A.setView('timeline'); return null;")
         settle(page)
         crate_bulbs = mat_setup["crateBulbs"]
         card_cases = (
@@ -315,7 +315,7 @@ def run(pw):
             (mat_setup["crate"], f"Bulbs {crate_bulbs}"),
         )
         for pid, want_qty in card_cases:
-            js(page, "A.select({ type: 'planting', id: arg }); return null;", pid)
+            js(page, "A.select({ type: 'planting', id: arg }); LRFTimelineCard.more(); return null;", pid)
             settle(page)
             js(page, "const b = hook('gc-worth'); if (b && !hook('gc-more')) b.click(); return null;")   # its quantities, under every figure and step
             settle(page)

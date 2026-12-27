@@ -77,7 +77,7 @@ with sync_playwright() as pw:
     press_read(""); b = show()
     check("Read page on an empty box asks for the address, and offers nothing else: no read has failed", b.get("step") == "address" and "address first" in b.get("fail", "") and not b.get("fallback"), b)
     press_read(KALE); c = show()
-    check("with no way to read links, a press on Read page is a failed read that says what would make links work", c.get("step") == "setup" and "not connected" in c.get("fail", "") and "Backup, Cloud sync" in c.get("fail", "") and stage["asked"] == 0, c)
+    check("with no way to read links, a press on Read page is a failed read that says what would make links work", c.get("step") == "setup" and "not connected" in c.get("fail", "") and "Devices and sync" in c.get("fail", "") and stage["asked"] == 0, c)
     check("after the failed read, and only then, copying the page's text is offered under the reason", c.get("fallback") and "Copy the page’s text instead" in c.get("text", "") and "Ctrl" in c.get("text", "") and "Paste it here." in c.get("text", "") and "Type the variety’s name" in c.get("text", "") and "Read pasted page" in c.get("read", []) and js("return [...$('sdFallback').querySelectorAll('ol.sd-steps > li')].length") == 3, c)
     check("the fetch service of his own is inside it, last, and the window still says how links are read", c.get("settings") and c.get("how") == "none" and (c.get("read") or [""])[-1] == "Use a fetch service of your own instead…", c.get("read"))
     check("the box to paste into has the focus", c.get("focus") in ("pasteText", "sdPasteText"), c.get("focus"))
@@ -120,7 +120,7 @@ with sync_playwright() as pw:
     def fails(mode, address=KALE):
         stage["mode"] = mode; open_importer(); before = show(); press_read(address); wait(500); out = show(); close_all(); return before, out
     b4, f1 = fails("key")
-    check("the service refusing the device: said as not signed in, with where to connect again", f1.get("step") == "signin" and "Backup, Cloud sync" in f1.get("fail", "") and f1.get("fallback") and not b4.get("fallback"), f1)
+    check("the service refusing the device: said as not signed in, with where to connect again", f1.get("step") == "signin" and "Devices and sync" in f1.get("fail", "") and f1.get("fallback") and not b4.get("fallback"), f1)
     b4, f2 = fails("down")
     check("no answer from the service: said as a connection to check", f2.get("step") == "connection" and "online" in f2.get("fail", "") and f2.get("fallback"), f2)
     b4, f3 = fails("blocked")

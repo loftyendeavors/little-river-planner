@@ -100,7 +100,18 @@
         rank: 0
       }));
     }
-    if (viewOpen('map') && document.getElementById('crewPrintMap')) {
+    if (viewOpen('map')) {
+      out.push(thing('action', 'action:print-map', 'Print', ['map', 'farm', 'garden', 'paper'], {
+        detail: 'On Map · what is on the screen, on its day',
+        thumb: { glyph: true },
+        go: () => {
+          toMap();
+          root.LRFMapPrint.print();
+        },
+        rank: 0
+      }));
+    }
+    if (viewOpen('map') && root.LRFCrewSheet) {
       out.push(thing('action', 'action:print-crew', 'Print for the crew', ['crew sheet', 'field', 'map', 'sheet'], {
         detail: 'On Map · field crew sheet for the map’s day',
         thumb: { glyph: true },
@@ -370,12 +381,17 @@
   }
 
   // ── where each thing goes ──
-  const toMap = () => { if (App.state.view !== 'map') App.setView('map'); };
+  const toMap = () => { if (!App.onMap()) App.setView('map'); };
   function goGarden(id) {
+    if (root.LRFMapEdit && root.LRFMapEdit.on()) {   // the ground is on screen: the garden is framed there
+      const beds = App.state.plan.beds.filter(b => b.gardenId === id && b.active !== false).map(b => b.id);
+      if (beds.length) root.LRFMap.fitSpaces(beds, true);
+      return;
+    }
     toMap();
     App.select(null);
     // after the Map has framed the farm on coming into view
-    requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMapPage.garden(id)));
   }
   function goBed(id) { toMap(); root.LRFCard.openBedFromMap(id); }
   /** A day the Map shows the planting in its bed: the day in hand if it does, else its first such day in the plan's year. */
@@ -464,8 +480,7 @@
   }
   function goMapPrint() {
     toMap();
-    const btn = document.getElementById('crewPrintMap');
-    if (btn && !btn.hidden) btn.focus({ preventScroll: true });
+    root.LRFCrewSheet.printMap();
   }
   function goNurseryPrint(id) {
     if (!root.LRFTraysView) return;
@@ -573,18 +588,23 @@
       return known ? known.get(k) : alive(t) ? t : null;
     }).filter(Boolean);
   }
+  /** What the words find, in groups: the card's list, and the Map's own Find under the crops it finds on the farm. */
+  function found(q) {
+    ensure();
+    const indexed = viewOpen('harvest') ? index : index.filter(t => t.kind !== 'buyer');
+    return grouped(match(q, [...views(), ...actions(), ...indexed]));
+  }
+  function search(q) {
+    if (!q.trim()) return [];
+    return found(q).map(g => ({ label: g.label, items: g.items.map(t => ({ name: t.name, detail: t.detail, thumb: thumbOf(t), go: () => { recall(t); jump(t); } })) }));
+  }
   function draw() {
     const t0 = performance.now(), q = box.value;
     let groups;
     if (!q.trim()) {
       const picked = lately();
       groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Views', items: views(), more: 0 }];
-    } else {
-      ensure();
-      const buyersOpen = viewOpen('harvest');
-      const indexed = buyersOpen ? index : index.filter(t => t.kind !== 'buyer');
-      groups = grouped(match(q, [...views(), ...actions(), ...indexed]));
-    }
+    } else groups = found(q);
     rows = [];
     const parts = [];
     groups.forEach((g, gi) => {
@@ -634,12 +654,13 @@
     else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0) go(at); }
     else if (e.key === 'Tab') e.preventDefault();   // the keyboard stays in the box: the arrows move through the rows
   }
+  const recall = t => { recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT); };
   /** Go to a row's thing. Remembered first among what was picked lately (in memory only). */
   function go(i) {
     const t = rows[i];
     if (!t) return;
     if (t.kind === 'more') { t.go(); return; }
-    recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
+    recall(t);
     close(false);
     jump(t);
   }
@@ -650,7 +671,8 @@
   function settle(t) {
     const keepFocus = t && (t.kind === 'action' || t.kind === 'buyer');
     const held = document.querySelector('.lrf-card:not(.leaving)');
-    if (!keepFocus && held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
+    if (!keepFocus && App.state.sel && root.LRFMapPage.showing() && root.LRFMapPage.acts()) root.LRFMapPage.acts().keys();
+    else if (!keepFocus && held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
     if (guard) guard();
     if (!App.state.sel || App.state.sel.type !== 'planting') return;   // only a planting picked can be removed by those keys
     let timer = 0;
@@ -705,7 +727,7 @@
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     if (button) {
       button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;
-      button.addEventListener('click', () => { if (card && card.open) close(true); else open(); });
+      button.addEventListener('click', () => { if (card && card.open) close(true); else if (!root.LRFMapPage.find()) open(); });
     }
     document.addEventListener('keydown', e => {
       const typing = e.target && (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable);
@@ -722,11 +744,11 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:trays', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
+    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();
-    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();
+    if (phone() && !here(t.id) && !['garden', 'bed', 'planting'].includes(t.kind)) root.LRFSowView.leavePhone();
     if (phone() && t.kind === 'view') root.LRFSowView.openPage(t.id.slice(5));
     else { t.go(); settle(t); }
   }
@@ -754,9 +776,7 @@
         add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
       }
     }
-    if (root.LRFFeaturesView && document.getElementById('featuresBtn')?.hidden === false) {
-      add('action:features', 'Features', 'Parts of the planner available on this farm', () => root.LRFFeaturesView.open());
-    }
+    if (!root.LRFPutAway.on) add('action:farm', 'Your farm', 'The season, what the farm does, saving and backup', () => root.LRFFarmPage.open());
     return out;
   }
 
@@ -774,5 +794,5 @@
   function ask(text) {
     if (open()) { box.value = text; draw(); }
   }
-  root.LRFFind = { riverRoutes, riverGo, river, ask, init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
+  root.LRFFind = { search, riverRoutes, riverGo, river, ask, init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };
 })(window);

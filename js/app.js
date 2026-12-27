@@ -14,7 +14,6 @@
     plan: null, engine: null, attic: null, extras: null, inventoryBase: null, inventoryAsked: null, inventoryRead: null, inventoryLoad: null, packsBase: {}, keptThumbs: {}, bundled: null, mapImageUrl: '',
     date: new Date(), view: 'map', sel: null, armed: null,
     undo: [], redo: [], ready: false,
-    mixing: null,   // the bed varieties are being dropped into one after another: { bedId, by: 'length' | 'rows' } (see shareDrop)
     last: null   // the last change taken or refused: { kind: 'saved' | 'refused', label | text, at, step }, read by the panel's "Saved" line
   };
   const listeners = {};
@@ -64,7 +63,11 @@
   /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
   const fileStem = () => { const name = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').trim(), farm = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || (name ? 'farm' : 'little-river')}-plan`; };   // accents are dropped, not their letters; a name with no letter a file can carry is "farm"
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
-  function setView(view) { state.view = view; document.body.dataset.view = view; emit('view'); }
+  function setView(view) {
+    state.view = view; document.body.dataset.view = view;
+    emit('view');
+  }
+  const onMap = () => state.view === 'map';
   function arm(payload) { state.armed = payload; document.body.classList.toggle('armed', !!payload); emit('armed'); }
 
   const bedLabel = (b, eng = state.engine) => { const g = eng.gardenOf(b); return `${g ? g.name : 'Garden'} · ${eng.isTower(b) ? 'Tower ' : ''}${b.bed}`; };
@@ -405,7 +408,11 @@
     return commit(short ? `${before.name}: ${short} for short` : `${before.name}: short name removed`, [{ kind: 'variety', before, after: changed(before, { short }) }], { unchecked: true });
   }
   /** The heights of the land round the farm's place (js/land.js): a promise of the grid, or of null where there is no place or no survey. */
-  const land = () => root.LRFLand.of(root.LRFPlanShape.place(state.plan.settings?.place), shared.store);
+  const land = async () => root.LRFLand.of(root.LRFPlanShape.place(state.plan.settings?.place), shared.store);
+  /** Keep heights already read for a place about to be set, as js/land.js packed them. Not kept is no fault: they are read again. */
+  const keepLand = text => shared.store.saveBlob('land', text).catch(() => {});
+  /** The grower's own picture behind the Map (js/mapback.js), as a data address: kept with a text, read without one. On this device alone. */
+  const backPhoto = text => (text ? shared.store.saveBlob('backphoto', text) : shared.store.loadBlob('backphoto'));
   // ───────────────────── personal use or commercial ─────────────────────
   /**
    * Whom a planting is grown for: the farm's own table, or to sell. A flag, not a share. A planting follows its bed and a bed its
@@ -709,7 +716,7 @@
     emit('plan'); emit('date'); emit('sel'); emit('view');
     save.onFolderChange();
     if (loadError) {
-      // Kept as it is: saving is held until he brings a plan in or says to start from the one shown. (Before 0.20 the next change wrote over it.)
+      // Kept as it is: saving is held until the grower brings a plan in or says to start from the one shown.
       shared.store.hold();
       state.unreadable = { why: loadError.message, stored: shared.store.raw() != null };
       save.showStatus({ backend: shared.store.backend, state: 'held', detail: loadError.message });
@@ -754,12 +761,12 @@
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
     // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
-    if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Backup before starting a new one.');
+    if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Devices and sync before starting a new one.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await save.importBackup(file, { quiet: true, fresh: true, entry: 'new plan' }))) return false;
-    // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it (Codex on #125)
+    // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');
@@ -777,7 +784,7 @@
     if (elsewhere()) return refuse(elsewhere());
     if (isSample()) return startPlan(input);
     if (state.unreadable) return refuse('The plan stored in this browser could not be opened. The choices are at the top of the page.');
-    if (save.syncConfigured()) return refuse('Disconnect Cloud sync under Backup first, so the old plan is not joined back in. Connect again afterwards and keep the new plan.');
+    if (save.syncConfigured()) return refuse('Disconnect Cloud sync first, under Devices and sync on the farm’s page, so the old plan is not joined back in. Connect again afterwards and keep the new plan.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const kept = await save.snapshot(`Before starting over (${start.farm}, ${start.year})`, { plan: state.plan, quiet: true });
@@ -785,7 +792,7 @@
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await save.importBackup(file, { quiet: true, fresh: true, asked: true, entry: 'new plan', why: `Before starting over (${start.farm}, ${start.year})` }))) return false;
     try { await shared.store.saveNow(state.plan); } catch (_) { /* the save line says so */ }
-    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Snapshots.`, { label: 'Snapshots', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() });
+    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Earlier versions.`, { label: 'Earlier versions', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() });
     return true;
   }
 
@@ -827,11 +834,11 @@
   });   // first listener: views drawn after it see the right crop pictures
 
   root.LRFApp = {
-    state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setPlace: assumeMod.setPlace, land, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, mixing: () => state.mixing, endMixing: () => placeMod.setMixing(null), updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
+    state, on, emit, start, planYear, setDate, select, setView, onMap, arm, bedLabel, cropLabel,
+    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setPlace: assumeMod.setPlace, land, keepLand, backPhoto, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
     waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
-    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, delayCheck: work.delayCheck, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'), pending: () => !!(shared.store && shared.store.pending),
+    revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, sowAgain: work.sowAgain, takeBackAgain: work.takeBackAgain, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, delayCheck: work.delayCheck, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'), pending: () => !!(shared.store && shared.store.pending),
     yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
     saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),

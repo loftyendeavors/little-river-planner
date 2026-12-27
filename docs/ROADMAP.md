@@ -101,7 +101,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 |---|---|---|---|---|
 | 1 | **#1302** | The shared parts: the top bar with six words, a phone's bar at the foot, letters, keys, colors, corners. Claude | nothing | **Done** December 25 (#1396, #1398) |
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
-| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Steps 1 to 3 are built, in one pull request (#1456) |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Steps 1 to 3 are in the planner (#1456); the phone is built (#1469) |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | **Done** December 26 (#1452) |
 | 4 | **#1373** | What comes on when. Claude | nothing | The houses need it from March 15 |
 
@@ -135,7 +135,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 **Work in them that has no screen** gets its own issue when its page is next. #1372, #1374 and #1388 are built, #1387 is in its last reading (#1455), #1375 comes in its turn.
 
-**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3). After it too: the land behind the Map (#1440, on #1441).
+**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3).
 
 **When Today, Forecast, the walk and the Map are on `main`,** the new pages are laid side by side at three widths and what doesn't match is corrected.
 

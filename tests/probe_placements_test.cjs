@@ -1001,8 +1001,8 @@ check('meter marks join across offline devices: full and refill survive, later d
   const startPlan = planOf(basePlaced.book);
 
   // 1. Expected example: laptop marks full at 27%, phone marks refill at 17%, both offline (both orders + file join)
-  const laptopFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 27, at: '2027-03-16' }, { plan: tzPlan }).book;
-  const phoneRefill = EQ.setMark(basePlaced.book, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
+  const laptopFull = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 27, at: '2027-03-16' }, { plan: tzPlan }).book;
+  const phoneRefill = EQ.markMeter(basePlaced.book, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[laptopFull, phoneRefill], [phoneRefill, laptopFull]]) {
     const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1032,10 +1032,10 @@ check('meter marks join across offline devices: full and refill survive, later d
   });
 
   // 2. Both devices redo full on different days: later day counts, history keeps both devices' entries once each
-  const bothInitial = EQ.setMark(laptopFull, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
+  const bothInitial = EQ.markMeter(laptopFull, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
   const bothStart = planOf(bothInitial);
-  const laptopMay5 = EQ.setMark(bothInitial, pid, 'full', { reading: 28, at: '2027-05-05' }, { plan: tzPlan }).book;
-  const phoneMay10 = EQ.setMark(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan }).book;
+  const laptopMay5 = EQ.markMeter(bothInitial, pid, 'full', { reading: 28, at: '2027-05-05' }, { plan: tzPlan }).book;
+  const phoneMay10 = EQ.markMeter(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[laptopMay5, phoneMay10], [phoneMay10, laptopMay5]]) {
     const joined = M.merge(bothStart, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1056,8 +1056,8 @@ check('meter marks join across offline devices: full and refill survive, later d
   }
 
   // 3. Both devices redo refill on different days, and starting unmarked both set full on different days (no prior history)
-  const laptopRefMay5 = EQ.setMark(bothInitial, pid, 'refill', { reading: 18, at: '2027-05-05' }, { plan: tzPlan }).book;
-  const phoneRefMay12 = EQ.setMark(bothInitial, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
+  const laptopRefMay5 = EQ.markMeter(bothInitial, pid, 'refill', { reading: 18, at: '2027-05-05' }, { plan: tzPlan }).book;
+  const phoneRefMay12 = EQ.markMeter(bothInitial, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[laptopRefMay5, phoneRefMay12], [phoneRefMay12, laptopRefMay5]]) {
     const joined = M.merge(bothStart, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1071,7 +1071,7 @@ check('meter marks join across offline devices: full and refill survive, later d
       { kind: 'refill', reading: 19, at: '2027-05-12' }
     ]);
   }
-  const phoneFullMar20 = EQ.setMark(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-20' }, { plan: tzPlan }).book;
+  const phoneFullMar20 = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-20' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[laptopFull, phoneFullMar20], [phoneFullMar20, laptopFull]]) {
     const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1085,22 +1085,22 @@ check('meter marks join across offline devices: full and refill survive, later d
   }
 
   // 4. Farm-day boundary (9pm EDT Mar 15 = 01:00Z Mar 16 vs calendar day Mar 16), same-day ISO times, and same-day tie
-  const mar15Eve = EQ.setMark(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T01:00:00Z' }, { plan: tzPlan }).book;
+  const mar15Eve = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T01:00:00Z' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[mar15Eve, laptopFull], [laptopFull, mar15Eve]]) {
     const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
     assert.equal(joined.report.items.length, 0);
     assert.deepEqual(joined.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 27, at: '2027-03-16' });
   }
-  const amFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T11:00:00Z' }, { plan: tzPlan }).book;
-  const pmFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 28, at: '2027-03-16T15:00:00Z' }, { plan: tzPlan }).book;
+  const amFull = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T11:00:00Z' }, { plan: tzPlan }).book;
+  const pmFull = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 28, at: '2027-03-16T15:00:00Z' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[amFull, pmFull], [pmFull, amFull]]) {
     const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
     assert.equal(joined.report.items.length, 0);
     assert.deepEqual(joined.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 28, at: '2027-03-16T15:00:00.000Z' });
   }
-  const sameDayOther = EQ.setMark(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-16' }, { plan: tzPlan }).book;
+  const sameDayOther = EQ.markMeter(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-16' }, { plan: tzPlan }).book;
   const tied = M.merge(startPlan, planOf(laptopFull), planOf(sameDayOther));
   assert.equal(tied.ok, true, tied.why);
   assert.deepEqual(tied.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 29, at: '2027-03-16' });
@@ -1126,9 +1126,9 @@ check('meter marks join across offline devices: full and refill survive, later d
     assert.deepEqual(p.marks.full, { reading: 27, at: '2027-03-16' });
   }
   // Undo of a redone mark on one device while the other device redoes the other mark
-  const undoneFull = EQ.setMark(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan });
+  const undoneFull = EQ.markMeter(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan });
   const startWithRedo = planOf(undoneFull.book);
-  const otherRefillRedo = EQ.setMark(undoneFull.book, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
+  const otherRefillRedo = EQ.markMeter(undoneFull.book, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[undoneFull.undoBook, otherRefillRedo], [otherRefillRedo, undoneFull.undoBook]]) {
     const joined = M.merge(startWithRedo, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1147,7 +1147,7 @@ check('meter marks join across offline devices: full and refill survive, later d
     assert.deepEqual(again.plan.lrfNext.waterFeed.probePlacements[pid].marks, p.marks);
   }
   // 6. Undo of latest mark on one device + backdated mark on the other keeps top mark aligned with history
-  const backdated = EQ.setMark(undoneFull.book, pid, 'full', { reading: 28, at: '2027-04-01' }, { plan: tzPlan }).book;
+  const backdated = EQ.markMeter(undoneFull.book, pid, 'full', { reading: 28, at: '2027-04-01' }, { plan: tzPlan }).book;
   for (const [mineBook, theirsBook] of [[undoneFull.undoBook, backdated], [backdated, undoneFull.undoBook]]) {
     const joined = M.merge(startWithRedo, planOf(mineBook), planOf(theirsBook));
     assert.equal(joined.ok, true, joined.why);
@@ -1175,8 +1175,8 @@ check('meter marks join across offline devices: full and refill survive, later d
   assert.equal(legacyJoin.ok, true, legacyJoin.why);
   assert.equal('marks' in legacyJoin.plan.lrfNext.waterFeed.probePlacements[pid], false);
 
-  // 8. One mark for each kind and day, as setMark keeps them: a day put right on one device, against anything on the other, both ways round
-  const mark = (book, kind, reading, at) => EQ.setMark(book, pid, kind, { reading, at }, { plan: tzPlan });
+  // 8. One mark for each kind and day, as markMeter keeps them: a day put right on one device, against anything on the other, both ways round
+  const mark = (book, kind, reading, at) => EQ.markMeter(book, pid, kind, { reading, at }, { plan: tzPlan });
   const withMarks = marks => ({ ...laptopFull, probePlacements: { ...laptopFull.probePlacements, [pid]: { ...laptopFull.probePlacements[pid], marks } } });
   const bothWays = (start, a, b, look) => {
     for (const [mineBook, theirsBook] of [[a, b], [b, a]]) {

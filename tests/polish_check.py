@@ -92,8 +92,8 @@ def run(browser, open_pages, close_page):
     rows = js("return [...document.querySelectorAll('[data-hook=\"fc-row\"]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. every crop's row of the Forecast is one height, and low enough for 20 on a laptop's screen", len(rows) > 20 and len(set(rows)) == 1 and rows[0] <= 32, sorted(set(rows)))
     view("timeline")
-    tf = js(EVERY, ['#timelineView .tl-label small', '#timelineView .tl-month', '#timelineView .tl-group-name small'])
-    check("1. the Timeline's lengths, months and counts are in the text typeface, with tabular figures", tf == [], tf)
+    tf = js(EVERY, ['#timelineView .np-tl-label:not(.words) b'])
+    check("1. the Timeline's column of bed numbers is in the text typeface, with tabular figures", tf == [], tf)
     view("assume")
     js("LRFCropView.open(LRFCropView.crops().list[0].id); return 1;"); page.wait_for_timeout(500)
     af = js(EVERY, ['#cdList .c-price', '#cdList .c-price .cd-f'])
@@ -105,20 +105,19 @@ def run(browser, open_pages, close_page):
     arows = js("return [...document.querySelectorAll('#cdList .cd-r')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. and its list keeps one height to a crop", len(arows) > 8 and len(set(arows)) == 1, sorted(set(arows)))
 
-    # ══ 2. a Timeline bar's name on a light plate ══
+    # ══ 2. a Timeline bar's name reads on every crop's color ══
     view("timeline")
-    plate = js("""const bars = [...document.querySelectorAll('#timelineView [data-hook="tl-planting"]')].filter(b => vis(b) && b.querySelector('.tl-name').textContent.trim()).slice(0, 60);
-      const rgb = c => { const m = c.match(/[\\d.]+/g).map(Number); return c.startsWith('color(srgb') ? m.slice(0, 3).map(x => x * 255) : m.slice(0, 3); };
-      const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-      const out = bars.map(b => { const n = b.querySelector('.tl-name'), cs = getComputedStyle(n), br = b.getBoundingClientRect(), nr = n.getBoundingClientRect();
-        return { above: Math.round((nr.top - br.top) * 10) / 10, below: Math.round((br.bottom - nr.bottom) * 10) / 10, ratio: cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? 0 : ratio(cs.color, cs.backgroundColor) }; });
-      // every colour a crop can be drawn in (the families and the colour groups of the library), on a bar made for the purpose
-      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = document.querySelector('#timelineView [data-hook="tl-planting"]');
-      const every = !first ? [] : hues.map(hue => { const b = document.createElement('div'); b.className = 'tl-bar'; b.style.setProperty('--crop', hue); const n = document.createElement('span'); n.className = 'tl-name'; n.textContent = 'Name'; b.append(n); first.parentElement.append(b); const cs = getComputedStyle(n), r = ratio(cs.color, cs.backgroundColor); b.remove(); return [hue, Math.round(r * 100) / 100]; });
-      return { bars: out.length, worst: out.length ? Math.min(...out.map(x => x.ratio)) : 0, edges: [...new Set(out.map(x => x.above + '/' + x.below))], every, hues: hues.length };""")
-    check("2. a bar's name stands on a plate, with the bar showing 2 px above and below it", plate["bars"] > 20 and plate["edges"] == ["2/2"], plate)
-    check("2. the name reads at 4.5:1 or more on its plate, on the farm's bars (some found) and in every crop colour", plate["bars"] > 0 and plate["worst"] >= 4.5 and plate["hues"] >= 20 and len(plate["every"]) == plate["hues"] and all(r >= 4.5 for _, r in plate["every"]), plate)
+    named = js("""const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const rgb = c => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+      const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; };
+      const bars = [...document.querySelectorAll('#timelineView [data-hook="tl-planting"]')].filter(b => vis(b) && b.querySelector('.np-tl-name').textContent.trim());
+      // every color a crop can have (the families and the color groups of the library), on a bar made for the purpose
+      const L = LRFLibrary, hues = [...new Set([...Object.values(L.familyColors || {}), ...((L.colorGroups || {}).groups || []).map(g => g.color)])], first = bars[0];
+      const every = !first ? [] : hues.map(hue => { const b = first.cloneNode(true); b.style.cssText += ';' + LRFTimeline.hueOf(hue); first.parentElement.append(b); const ink = getComputedStyle(b.querySelector('.np-tl-name')).color;
+        const parts = [...b.querySelectorAll('.ph-grow, .ph-pick')].map(e => { e.style.background = 'var(--np-fill)'; return getComputedStyle(e).backgroundColor; }).filter(c => rgb(c)[3] === 255); const r = Math.min(...parts.map(c => ratio(ink, c))); b.remove(); return [hue, parts.length, r]; });
+      return { bars: bars.length, every, hues: hues.length };""")
+    check("2. a bar's name reads at 4.5:1 or more on what grows and on what is picked, in every crop's color (some bars found)", named["bars"] > 20 and named["hues"] >= 20 and len(named["every"]) == named["hues"] and all(n and r >= 4.5 for _, n, r in named["every"]), named)
 
     # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2, .np-head h1')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
@@ -128,14 +127,12 @@ def run(browser, open_pages, close_page):
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
-        for v in ("succession", "harvest", "assume", "water", "seeds"):
+        for v in ("sow", "succession", "harvest", "assume", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
-        # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
-        # tab to tab; the sheets' names stand at one height; Forecast and
-        # Seeds may run wider, never narrower
-        framed = {k: at[k] for k in ("succession", "water")}
-        edge = framed["succession"] and framed["succession"]["left"]
-        check(f"3. at {width} wide the pages in the frame (Successions, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        # a page's name does not move from tab to tab: Today and Water stand at one edge; the sheets' names stand at one height;
+        # Forecast, Seeds and Crop data may run wider than Successions, never narrower
+        check(f"3. at {width} wide Today and Water put their name at one edge", at["sow"] and at["water"] and abs(at["sow"]["left"] - at["water"]["left"]) <= 1, {k: at[k] for k in ("sow", "water")})
+        edge = at["succession"] and at["succession"]["left"]
         sheets = [at[k] for k in ("succession", "assume")]
         check(f"3. at {width} wide the sheets' names stand at one height", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets), {"sheets": [x and x["top"] for x in sheets]})
         wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
@@ -148,19 +145,20 @@ def run(browser, open_pages, close_page):
     rest = js("""const s = $('saveState'), r = $('dataBtn').getBoundingClientRect();
       return { shown: vis(s), text: s.textContent, state: s.dataset.state, backup: [...document.querySelectorAll('header.np-bar button')].filter(vis).filter(x => x.textContent.trim() === 'Backup').length, open: [Math.round(r.width), Math.round(r.height)] };""")
     check("4. at rest on this device the bar says nothing about saving, and there is no Backup button as well", not rest["shown"] and rest["text"] == "Saved on this device" and rest["state"] == "saved" and rest["backup"] == 0, rest)
-    check("4. the farm's name, which opens the Save menu, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
+    check("4. the farm's name, which opens its page, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
     page.click("#dataBtn"); page.wait_for_timeout(200)
-    menu = js("return { open: !$('dataMenu').hidden, said: ($('saveSaid') || {}).innerText || '', items: ['saveNowBtn', 'syncBtn', 'snapBtn', 'exportBtn', 'importBtn', 'photosBtn'].every(id => vis($(id))) };")
-    check("4. pressed, it opens what Backup opened, and says the whole status first, where the plan is kept", menu["open"] and menu["items"] and menu["said"].startswith("Saved on this device") and "browser" in menu["said"], menu)
-    js("$('saveState').click(); return 1;"); page.wait_for_timeout(200)
-    check("4. with the menu open, a press on the status leaves it open, as on main", js("return !$('dataMenu').hidden;"))
-    page.click("#dataBtn"); page.wait_for_timeout(200)
-    check("4. and the farm's name closes it", js("return $('dataMenu').hidden;"))
-    page.mouse.click(640, 600); page.wait_for_timeout(200)
+    kept = js("return { view: S.view, said: $('saveSaid').innerText, keys: ['syncBtn', 'snapBtn', 'copyBtn', 'photosBtn'].every(id => vis($(id))) };")
+    page.click("#copyBtn")
+    copies = js("return ['exportBtn', 'importBtn'].every(id => vis($(id)));")
+    page.keyboard.press("Escape")
+    check("4. pressed, it opens the farm's page, which says how the plan is saved and holds sync, earlier versions, photos and copies", kept["view"] == "farm" and kept["keys"] and copies and kept["said"].startswith("Saved on this device"), [kept, copies])
+    page.fill("#farmYear", "1999"); page.keyboard.press("Tab"); page.wait_for_timeout(200)
+    check("4. a year that is refused goes back to the plan's own", js("return [$('farmYear').value, S.undo.length];") == [str(js("return A.planYear();")), 0])
+    view("map")
     # with a plan folder, a click on the status writes the file now, as it always did (the folder held as the page's own function gives it)
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
-      $('saveState').click(); const out = { saved: n, menu: !$('dataMenu').hidden }; A.folder = f0; A.saveNow = s0; $('dataMenu').hidden = true; return out;""")
-    check("4. with a plan folder a click on the status saves now, as before, and opens no menu", folder == {"saved": 1, "menu": False}, folder)
+      $('saveState').click(); const out = { saved: n, view: S.view }; A.folder = f0; A.saveNow = s0; return out;""")
+    check("4. with a plan folder a click on the status saves now, as before, and leaves the page open", folder == {"saved": 1, "view": "map"}, folder)
     # the cloud: the bar is silent while it is in step; waiting and each trouble stand there in their own words
     CLOUD = """const s = A.sync(); if (!s) return { none: true }; const was = s.info; s.info = () => ({ ...was.call(s), configured: true, status: arg, savedAt: new Date().toISOString(), error: 'The cloud did not answer.' });
       A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: vis(el), text: el.textContent, short: el.dataset.short, state: el.dataset.state };
@@ -181,7 +179,7 @@ def run(browser, open_pages, close_page):
     check("4. a failure stands in the bar in today's words, in the color of what needs him now", bad["shown"] and bad["text"] == "Save failed · click to retry" and [bad["color"], bad["ground"]] == bad["want"], bad)
     page.click("#dataBtn"); page.wait_for_timeout(200)
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
-    check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
+    check("4. the farm's page says it too, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
     page.evaluate(plan_store.allow_js())
     if page.locator("#saveSaid [data-hook='save-act']").count(): page.click("#saveSaid [data-hook='save-act']")
     else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here
@@ -199,7 +197,7 @@ def run(browser, open_pages, close_page):
     page = open_page(1280, 800)   # Water and feed on: the made-up farm holds no switch (#342)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
-    js("A.setView('timeline'); return 1;")
+    js("A.setView('map'); return 1;")
     TAKE = "const e = document.getElementById('lrfTake90'); if (!arg) { if (e) e.remove(); return 1; } if (!e) { const x = document.createElement('span'); x.id = 'lrfTake90'; x.style.cssText = 'display:inline-block;flex:none;width:90px;height:8px'; document.querySelector('.np-acts').prepend(x); } return 1;"
     names = {"short": "Example Farm", "30": "Thirty Letters Of A Farm Name.", "60": "A Farm Name Of Sixty Letters, Which Is Long For Any Header.."}
     whole = {}
@@ -242,7 +240,7 @@ def run(browser, open_pages, close_page):
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
     check("6. the Map and each of the six words opens its page and shows its pages after the last word, one word marked; a word with one page shows none",
           bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
-          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", ["Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
@@ -254,10 +252,10 @@ def run(browser, open_pages, close_page):
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
-      return [...document.querySelectorAll('#mapView [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
+      return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
     TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
     hovers = {}
-    for v, sel in (("map", "#mapView .map-tools [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
+    for v, sel in (("map", "#mapPage [title]"), ("timeline", "#tlHead [title]"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)
         same = js(SAME)
         el = page.locator(sel).filter(visible=True).first
@@ -368,7 +366,7 @@ def run(browser, open_pages, close_page):
         check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", picked["D"] == cannot["garden"] and swapped["crop"] == cannot["b"] and swapped["garden"] != cannot["garden"] and swapped["planted"], [picked, swapped, cannot])
     else: check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", False, "no subject")
     # and the garden the planner chose then is not taken for a pick: a third crop that can grow there, but would not be put there by
-    # itself, has its own (Codex on #131)
+    # itself, has its own
     triple = js(G + """const own = c => { const g = gs(c); return g.find(x => x.planted && x.garden.type === 'field' && x.kind === 'bed') || g.find(x => x.planted) || g.find(x => x.garden.type === 'field' && x.kind === 'bed') || g[0]; };
       for (const a of all) for (const ga of gs(a).filter(g => g.kind !== 'bed')) for (const b of all) { if (b === a) continue; const gb = gs(b);
         if (gb.some(g => g.garden.id === ga.garden.id && g.kind === ga.kind) || !gb.some(g => g.planted)) continue; const ob = own(b);

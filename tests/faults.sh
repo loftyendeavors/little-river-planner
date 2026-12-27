@@ -66,7 +66,6 @@ tlpick
 openings
 find
 messages
-hand
 bed-add
 controls
 early
@@ -82,7 +81,6 @@ waterneed
 cropguide
 sales
 tape
-lenses
 bedrow
 polish
 runs
@@ -192,7 +190,6 @@ script() {
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)
-    lenses) SCRIPT=$T/mutate_lenses.py; ARGS="$APP $F $T" ;;   # The map's lenses and the year (page)
     bedrow) SCRIPT=$T/mutate_bedrow.py; ARGS="$APP $F $T" ;;   # a bed's open row with Remove (page)
     polish) SCRIPT=$T/mutate_polish.py; ARGS="$APP $F $T" ;;   # the polish release (0.99): its look, measured in the planner's own typefaces (page)
     runs) SCRIPT=$T/mutate_runs.py; ARGS="$APP $F $T $PLAN" ;;   # E4 stage 1: the solver of a run (node), Back to back's laying rule (b2b) and the two steps (page)
@@ -201,7 +198,6 @@ script() {
     openings) SCRIPT=$T/mutate_openings.py; ARGS="$APP $F $T" ;;   # every opening on the farm in one list (#118)
     find) SCRIPT=$T/mutate_find.py; ARGS="$APP $F $T" ;;   # Find: one card that finds anything in the plan
     messages) SCRIPT=$T/mutate_messages.py; ARGS="$APP $F $T" ;;
-    hand) SCRIPT=$T/mutate_hand.py; ARGS="$APP $F $T" ;;   # a crop carried from the library onto the Map: put down once planted (page)
     bed-add) SCRIPT=$T/mutate_bed_add.py; ARGS="$APP $F $T" ;;
     controls) SCRIPT=$T/mutate_controls.py; ARGS="$APP $F $T" ;;
     controller) SCRIPT=$T/mutate_controller.py; ARGS="$APP $F $T $REPO" ;;   # the irrigation controllers: the service's /hw and /houses routes and the planner's rules (node)
