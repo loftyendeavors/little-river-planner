@@ -199,10 +199,14 @@
   let name = null;
   function make() {
     name = h('h1');
+    const openCopy = () => {
+      drawFolder();   // the width may have changed since it was drawn: a phone's line leaves out the keyboard shortcut
+      sheet.showModal();
+    };
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
-      copy: door('Take a copy', 'file', () => { drawFolder(); sheet.showModal(); }, 'copyBtn', { hook: 'copy-open' }),
+      copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),

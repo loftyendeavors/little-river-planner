@@ -85,8 +85,8 @@ with sync_playwright() as pw:
         page.evaluate("void LRFBackupUI.openSync()"); page.wait_for_selector('#syncUrl')
         page.fill('#syncUrl', SYNC); page.fill('#syncKey', KEY); page.fill('#syncLabel', label); page.click('#syncConnect')
         got = settled(page, 'in-step')
-        if page.query_selector('#syncDone'):
-            page.click('#syncDone')
+        if page.query_selector('#syncClose'):
+            page.click('#syncClose')
         return got
     def photo(page, wait=True):
         if wait:
