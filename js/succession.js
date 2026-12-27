@@ -2097,18 +2097,19 @@
     if (!crop || !mine || mine.failed || !(mine.harvestDays > 0) || !eng.isSoilBed(mine.b)) return none;
     const total = weekly(row).map((n, i) => n - (row.carried ? F.sum(row.carried, weeks[i].i0, weeks[i].i1) : 0)), hot = weeks.map(c => eng.blackoutOverlapDays(crop, c.start, c.end, eng.variety(mostGrown(eng, row))) >= HOT_DAYS);
     const near = r => r.first <= E.addDays(mine.last, NEARBY) && r.last >= E.addDays(mine.first, -NEARBY), swap = (all, was, now) => all.map((n, i) => { const x = n - was[i] + now[i]; return x > EPS ? x : 0; });
-    const can = [], stretch = [];   // the sowings that can move, and every planting picked near this one, those that can't among them
+    const can = [], stretch = [];   // the sowings that can move, and the weeks of every planting picked near this one, those that can't among them
     for (const p of eng.plan.plantings) {
       if (p.cropId !== crop.id) continue;
       const r = eng.calc(p);
       if (!r || r.failed || !(r.harvestDays > 0) || !near(r)) continue;
-      stretch.push(r);
+      const now = gives(p, r);
+      if (!now) continue;
+      stretch.push(now.weeks);   // with the weeks it keeps, where a crop is fullest after its last picking
       if (eng.standKey(p) || !free(p) || !eng.isSoilBed(r.b) || (r.sow || r.field) < today) continue;   // a stand is in the ground for years: its day is no sowing to move
       yield 0;
-      const now = gives(p, r), warned = eng.dateWarnings(p, r).map(w => w.k + w.side);
+      const warned = eng.dateWarnings(p, r).map(w => w.k + w.side);
       // a warning the sowing already has may stay only where the move goes away from it: a late one sooner, an early one later
       const worse = (w, days) => !warned.includes(w.k + w.side) || !(['late', 'fall'].includes(w.side) ? days < 0 : ['early', 'spring'].includes(w.side) && days > 0);
-      if (!now) continue;
       for (const days of MOVES) {
         const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), days)) };
         delete q.sowOn;   // a sowing day set by hand belongs to the day in the bed it was set against
@@ -2154,7 +2155,7 @@
       after = best.to;
       yield 0;
     }
-    const touched = weeks.map((c, i) => (total[i] > EPS && stretch.some(r => r.first <= c.end && r.last >= c.start)) || moves.some(x => x.then.weeks[i] > EPS));
+    const touched = weeks.map((c, i) => stretch.some(own => own[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS));
     // the fullest week and the weeks of picking are read from every week drawn
     const first = touched.indexOf(true), last = touched.lastIndexOf(true), drawn = list => list.slice(first, last + 1), top = list => Math.max(0, ...drawn(list)), picked = list => drawn(list).filter(n => n > EPS).length;
     const spread = moves.length && top(after) <= top(total) * LOWER ? {

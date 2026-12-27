@@ -31,7 +31,7 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
   const garden = { id: 'g', name: 'Front Field Extension', type: 'field', active: true, order: 0, dtmFactor: 1, frost: true }, like = core.beds.find(b => E.create(copy(core), Lib).isSoilBed(b));
   const plain = { family: 'Other', method: 'DS', inRow: 6, rowSp: 12, seedsFt: 2, gh: 0, tray: 72, spc: 1, n: 1, p: 1, k: 1, yBasis: 'ft', yield: 1, mk: 1, seed1000: 1, tower: false, blackout: null };
   const NEXT = { ...plain, id: 'next', name: 'Next crop', baseUnit: 'lb', price: 1, dtm: 40, hw: 7 }, BEAN = { id: 'bean_bush', price: 5, dtm: 55, hw: 21, mk: 0.9, yBasis: 'ft', blackout: null };
-  const make = (plantings, crop = BEAN) => E.create({ ...copy(core), settings: { ...core.settings, year: 2027, turnover: 7, frostLast: '05-03', frostFirst: '11-01', firstCoolField: '04-01', firstWarmField: '05-03', lastOutdoorField: '10-01' }, gardens: [garden], beds: [1, 2, 3, 4, 5].map(n => ({ ...copy(like), id: 'b' + n, gardenId: 'g', bed: String(n), l: 35, active: true })), plantings, crops: [crop, NEXT], varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops: { bean_bush: { field: { yield: 1.2 } } }, varieties: {}, sell: {} } }, Lib);
+  const make = (plantings, crop = BEAN, sell = {}) => E.create({ ...copy(core), settings: { ...core.settings, year: 2027, turnover: 7, frostLast: '05-03', frostFirst: '11-01', firstCoolField: '04-01', firstWarmField: '05-03', lastOutdoorField: '10-01' }, gardens: [garden], beds: [1, 2, 3, 4, 5].map(n => ({ ...copy(like), id: 'b' + n, gardenId: 'g', bed: String(n), l: 35, active: true })), plantings, crops: [crop, NEXT], varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops: { bean_bush: { field: { yield: 1.2 } } }, varieties: {}, sell } }, Lib);
   const bean = (bed, date, more = {}) => ({ id: 'p' + bed, bedId: 'b' + bed, cropId: 'bean_bush', date, ...more }), next = (bed, date) => ({ id: 'n' + bed, bedId: 'b' + bed, cropId: 'next', date });
 
   // four beds sown June 1, all picked July 26 to August 15: 50.4 lb a week for three weeks
@@ -70,6 +70,9 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
   check('a full week of a sowing that can’t move counts: the others’ moves don’t bring the fullest week down, so nothing is offered', !better(make(fixed), 'p1').spread, tell(better(make(fixed), 'p1')));
   const edge = better(make(fixed.slice(0, -1)), 'p1');
   check('nor where that week is the last of the stretch, one week past every sowing that could move', !edge.spread, tell(edge));
+  // beans that keep three weeks are at their fullest after the last picking: beds 3 and 4, picked August 16 to 22 and not free to move, have 25.2 lb a week into September
+  const kept = [bean(1, '2027-06-01'), bean(2, '2027-06-01'), ...[3, 4].flatMap(n => [bean(n, '2027-06-22'), { ...next(n, '2027-04-29'), id: `n${n}a` }, { ...next(n, '2027-08-30'), id: `n${n}b` }])], keeps = better(make(kept, { ...BEAN, hw: 7 }, { bean_bush: { keep: 3 } }), 'p1');
+  check('the weeks a crop keeps count too: a week as full after the last picking leaves nothing to offer', !keeps.spread, tell(keeps));
 
   // a gap: picked July 12 to August 1 and August 23 to September 12, none for the three weeks between
   const apart = [bean(1, '2027-05-18'), bean(2, '2027-06-29')], fill = better(make(apart), 'p2').fill;
