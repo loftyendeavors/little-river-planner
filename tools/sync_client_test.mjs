@@ -398,7 +398,7 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     { d1Map: Array.from(d1.map.bytes), d2Map: Array.from(d2.map.bytes), d1T: Object.keys(JSON.parse(d1.thumbs || '{}')), d2T: Object.keys(JSON.parse(d2.thumbs || '{}')) });
 }
 { // #530: an unsent variety photo (or deletion) is not lost when a device opens the cloud's plan or finishes a photo sync.
-  // The plan is opened by hand here (openCloud): one that opens by itself has sent the photos first, which is checked further up.
+  // The plan is mostly opened by hand here (openCloud), where the photos have not been sent yet; one that opens by itself has sent them first.
   const sortedObj = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
   const thumbsOf = dev => sortedObj(JSON.parse(dev.thumbs || '{}'));
 
@@ -446,23 +446,25 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     l2GotTomato && same(thumbsOf(p2), expectedFromEmpty) && same(thumbsOf(l2), expectedFromEmpty),
     { l2GotTomato, p2: thumbsOf(p2), l2: thumbsOf(l2) });
 
-  // phone A adds a photo unsent while laptop B edits the plan, deletes v1, and adds another photo; A opens cloud's plan
-  const u3 = world();
-  const l3 = browser(u3, 'l3', planOf(2, 'p'));
-  const p3 = browser(u3, 'p3');
-  l3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
-  await l3.sync.connect(URL_, KEY, 'L3');
-  await p3.sync.connect(URL_, KEY, 'P3');
-  p3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', tomato: 'data:image/jpeg;base64,TOMATO' });
-  l3.thumbs = JSON.stringify({ v2: 'data:image/jpeg;base64,TWO', basil: 'data:image/jpeg;base64,BASIL' });
-  await l3.change('l3-edit-and-photos');
-  await p3.sync.openCloud();
-  await p3.sync.run('poll');
-  await l3.sync.run('poll');
-  const expectedMergedPull = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO', v2: 'data:image/jpeg;base64,TWO' };
-  check('opening a cloud plan that also changed photos keeps an unsent local photo and still applies the other device\'s deletion',
-    same(thumbsOf(p3), expectedMergedPull) && same(thumbsOf(l3), expectedMergedPull),
-    { p3: thumbsOf(p3), l3: thumbsOf(l3) });
+  // phone A adds a photo unsent while laptop B edits the plan, deletes v1, and adds another photo; A opens cloud's plan, by hand and by itself
+  for (const [how, open] of [['opening a cloud plan that also changed photos', d => d.sync.openCloud()], ['a cloud plan that also changed photos, opening by itself,', d => d.sync.run('poll')]]) {
+    const u3 = world();
+    const l3 = browser(u3, 'l3', planOf(2, 'p'));
+    const p3 = browser(u3, 'p3');
+    l3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO' });
+    await l3.sync.connect(URL_, KEY, 'L3');
+    await p3.sync.connect(URL_, KEY, 'P3');
+    p3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', tomato: 'data:image/jpeg;base64,TOMATO' });
+    l3.thumbs = JSON.stringify({ v2: 'data:image/jpeg;base64,TWO', basil: 'data:image/jpeg;base64,BASIL' });
+    await l3.change('l3-edit-and-photos');
+    await open(p3);
+    await p3.sync.run('poll');
+    await l3.sync.run('poll');
+    const expectedMergedPull = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO', v2: 'data:image/jpeg;base64,TWO' };
+    check(how + ' keeps an unsent local photo and still applies the other device\'s deletion',
+      same(thumbsOf(p3), expectedMergedPull) && same(thumbsOf(l3), expectedMergedPull),
+      { p3: thumbsOf(p3), l3: thumbsOf(l3) });
+  }
 
   // deletions on one device still propagate across opening the cloud's plan (cloud photos unchanged, cloud photos changed, or remote deletion only)
   const u4 = world();
