@@ -1212,7 +1212,7 @@ check('meter marks join across offline devices: full and refill survive, later d
     assert.deepEqual(p.marks.full, { reading: 30, at: '2027-05-10' });
     assert.deepEqual(items.map(x => [x.kind, x.path.slice(-3).join('.'), x.mine.reading, x.theirs.reading]), [['same-box', 'marks.full.2027-03-16', cloud === 29 ? 25 : 29, cloud]]);
   });
-  // two clashed days of one kind are two things to tell him, each by its day (js/appsave.js shows one row for each place)
+  // two clashed days of one kind are two things to tell the grower, each by its day (js/appsave.js shows one row for each place)
   bothWays(refillOnly, mark(mark(refillOnly, 'full', 25, '2027-03-16').book, 'full', 31, '2027-05-10').book, mark(theirsOne, 'full', 30, '2027-05-10').book, (p, items) => {
     assert.deepEqual(items.map(x => x.path[x.path.length - 1]).sort(), ['2027-03-16', '2027-05-10']);
   });

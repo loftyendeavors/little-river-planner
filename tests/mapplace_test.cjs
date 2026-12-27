@@ -1,7 +1,7 @@
 'use strict';
 /* Where the gardens stand on the Map (#1387, js/mapplace.js), with no browser:
  *   1. a farm nobody has arranged: every drawn garden on one card, none on another, each pair parted in its true order; the same farm gives
- *      the same answer, a change of crops works nothing out again, and a farm of the owner's size takes less than 0.3 s
+ *      the same answer, a change of crops works nothing out again, and a full-sized farm takes less than 0.3 s
  *   2. what is saved wins, part by part, and a wrong part is left out
  *   3. one garden not placed goes beside its true neighbor, and nothing saved moves
  *   4. towers on one card and crates on one, their record on the first garden of each; what is not shown takes no room

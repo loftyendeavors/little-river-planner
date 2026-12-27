@@ -3,7 +3,7 @@
  * a planting has given weeks in the nursery, or a sowing day set by hand, is raised as before N2. Its sowing day, trays, hardening
  * off, room on a bench and nursery work on Tasks are the build before's, and Seeds counts it in plants as the build before did.
  * Neither a crop record in the plan nor a planting's own record of its crop is the grower's choice where it only repeats the
- * library's word: editing a crop's timing writes one. What is his choice: the planting's own Seed | Bought in, and a crop set to
+ * library's word: editing a crop's timing writes one. What is a choice: the planting's own Seed | Bought in, and a crop set to
  * bought-in plants where the library sows it (js/engine.js boughtInOf). Each case is read again after the plan is saved as a
  * backup and as the compact plan the app keeps, and must read the same.
  *   1. a planting's own record of its crop with nursery weeks, no crop record in the plan

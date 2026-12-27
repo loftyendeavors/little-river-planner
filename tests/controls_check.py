@@ -144,7 +144,7 @@ def run(pw):
     if drop:
         undone = js("const b = hooks('toast-action').find(x => x.textContent === 'Undo'); if (b) b.click(); await sleep(400); return fieldOf(arg);", drop["id"])
         check("Undo in that answer puts it back on its day", undone == drop["was"], [drop, undone])
-    # a copy dropped from the planting the panel shows picks the copy: what the page says, it says once (Codex on #97)
+    # a copy dropped from the planting the panel shows picks the copy: what the page says, it says once
     copy = js("""A.setView('timeline'); await sleep(300);
       for (const p of S.plan.plantings) { const r = eng().calc(p); if (!r || !eng().isSoilBed(r.b) || p.done) continue;
         const to = S.plan.beds.find(b => b.id !== p.bedId && b.active !== false && eng().isSoilBed(b) && A.preview({ plantingId: p.id, copy: true }, { bedId: b.id, date: r.field }).state === 'ok'); if (!to) continue;

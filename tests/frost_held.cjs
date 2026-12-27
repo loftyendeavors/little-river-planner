@@ -2,7 +2,7 @@
 /* E2c: in open ground the first fall frost ends a frost-tender crop's harvest, and its yield follows the days that are left.
  * A build before E2c knows nothing of it. The checks that hold this build to the one before it ("with nothing set, nothing
  * moves") therefore compare the build before with this build on the plan with every planting the frost cuts held at the last
- * day it was to be picked, by a last day of its own: the one way the rule leaves a planting alone (his word of Nov 18). Every
+ * day it was to be picked, by a last day of its own: the one way the rule leaves a planting alone. Every
  * other planting is compared as it is. What the rule does to the plantings it cuts is tests/frost_test.cjs's.
  *
  *   held(E, Lib, plan, old)   the plan to give this build: `plan` itself when nothing is cut or when the build before (`old`, an

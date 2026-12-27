@@ -75,7 +75,7 @@ test('the list: every lot of seed on hand and every variety still to sow with no
   assert(rows.some(r => !r.lot) && rows.filter(r => !r.lot).every(r => r.toSow > 0 && !lots.some(l => l.usable && l.key === r.stockKey)));
   same(names, names.slice().sort((a, b) => a.localeCompare(b)));
   const plugs = one({ quantity: 72 }); lotOf(plugs.plan, plugs.id).unit = 'plants';
-  same(row(plugs.plan, plugs.id), undefined);   // plugs bought in for a crop he also sows
+  same(row(plugs.plan, plugs.id), undefined);   // plugs bought in for a crop that is also sown
 });
 test('counted is remembered where the figure did not change and where nothing is entered, and a new count begins at zero with the log kept', () => {
   const lot = listOf(FARM).rows.find(r => r.lot && r.lot.year), none = listOf(FARM).rows.find(r => !r.lot);

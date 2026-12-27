@@ -954,7 +954,7 @@
   /**
    * What is late stands under today's work as one line that opens: the word Late, how much it holds (as a group's line says it)
    * and how far back it goes. A press opens its rows in place, oldest first, with "Mark all done"; another folds them. Each half
-   * stays as the grower left it while the page is open (owner, Nov 30: Today first, late work folded to one line that opens).
+   * stays as the grower left it while the page is open: today's work comes first.
    */
   let lateArrive = null;
   /** The Late line's figures: how many, its trays, since when. On a phone the trays and the weekday are left off, so the line, pinned at the top, is one line. */
@@ -976,7 +976,7 @@
   /**
    * What today holds for a half, decided in this one place from every task of it due today, wherever and whenever it was recorded
    * or skipped: some still to do ('due'), all of it done ('done'), or nothing due ('none'). Late work and what was recorded today
-   * do not change it, so the day and the week say the same (Codex on #129).
+   * do not change it, so the day and the week say the same.
    */
   /** Whether some of a half's work due today was skipped: then what is closed is "nothing left", not "done", wherever it is said. */
   const skippedToday = (id, now) => tasks().some(t => (!id || t.half === id) && t.due === now && t.state === 'skipped');
@@ -996,7 +996,7 @@
   const dayLabel = (k, now) => k === plus(now, 1) ? ['Tomorrow ', h('i', shortDay(k))] : [`${FULL[d(k).getDay()]} `, h('i', day(d(k)))];
 
   /**
-   * The figures that lead on today's day view and on This week (owner, Nov 30: Today first): the half's own work, today's or the
+   * The figures that lead on today's day view and on This week (today first): the half's own work, today's or the
    * rest of this week's, with work done on any day counting as done, as todayIs reads it; and beside it what is late, which is the
    * Late line's own count. Null on any other day or week, which keep their own figures.
    */

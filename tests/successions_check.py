@@ -198,8 +198,7 @@ with sync_playwright() as pw:
       const out = { bars: 1, left: qa('succ-bar').length, said: txt('succ-dropped'), back: !!q('succ-undrop') };
       if (q('succ-undrop')) { q('succ-undrop').click(); await new Promise(res => setTimeout(res, 1500)); } out.again = qa('succ-bar').length;
       Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1500)); return out;""") or {}
-    # a planting's menu open, and a real press on another control of the page: the menu closes and that one press does its work (Codex on
-    # #157: the page was drawn again under the press, and the control lost its click). A press of the mouse, not a click called on the element
+    # a planting's menu open, and a real press on another control of the page: the menu closes and that one press does its work (the page was drawn again under the press, and the control lost its click). A press of the mouse, not a click called on the element
     js("const b = qa('succ-bar')[0]; if (b) b.click(); return 1;"); wait(900)
     opened = js("return { menu: !!q('succ-bar-menu'), expanded: (qa('succ-bar')[0] || { getAttribute() {} }).getAttribute('aria-expanded'), then: D.then.slice() };") or {}
     chip = page.locator('[data-hook="succ-then-garden"]').first   # pressed or not: one press turns its garden on or off

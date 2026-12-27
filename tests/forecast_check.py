@@ -34,7 +34,7 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 
-# The "?" text, word for word from the glossary note (his notes of Nov 16, section 3), "days to harvest" kept in place of "DTM".
+# The "?" text, word for word from the glossary note, "days to harvest" kept in place of "DTM".
 HELP = [
     "How the forecast is worked out\nAmount = plants (or bed-feet, or trays) × marketable yield × sold share.",
     "When it lands follows each crop’s harvest pattern:\nGradually: a week’s picking, every week of its harvest window.\nClear: all of it on the day it is ready.\nOn demand: spread evenly over its harvest window.",
@@ -182,7 +182,7 @@ with sync_playwright() as pw:
     check(f"“Whole season” shows every week of the season and no other, at {WIDTH} wide", f["pressed"] == "true" and f["fit"] == "season" and len(f["weeks"]) > 10 and f["cols"] == f["weeks"], {"cols": len(f["cols"]), "weeks": len(f["weeks"]), "fit": f["fit"]})
     check(f"and it fits the window at {WIDTH} wide: nothing to scroll sideways, in the table or the page", f["side"] <= 0 and f["page"] <= 0 and f["right"] <= 0, f)
     check("no figure spills out of its cell, and each cell's full figure is the forecast's", f["over"] == 0 and f["titles"] and f["cells"] > 10, f)
-    # what a fitted cell says: "1.2k" rounded down from the figure itself, whatever it rounds to as a whole dollar (Codex on #69)
+    # what a fitted cell says: "1.2k" rounded down from the figure itself, whatever it rounds to as a whole dollar
     tf = js("""const T = HV.tight, t = table(), m = fresh(HV.use()), at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0), bad = [];
       t.rows.forEach(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); t.cols.forEach((k, i) => { const c = at.get(k), v = F.sum(row.value, c.i0, c.i1), want = T(cash(v), v); if (r.cells[i] !== want) bad.push([r.crop, k, r.cells[i], want]); }); });
       t.cols.forEach((k, i) => { const c = at.get(k), v = list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0), want = t.thousands ? (v >= 1 ? (Math.floor(v / 100 + 1e-9) / 10).toFixed(1) : '') : T(cash(v), v); if (t.thin[i] !== want) bad.push(["week", k, t.thin[i], want]); });
@@ -321,7 +321,7 @@ with sync_playwright() as pw:
     check("and both changes made for it are taken back", js("return S.undo.length;") == u0, u0)
 
     # a figure in dollars comes only from the plantings that earn it: one of two plantings in a week is marked for personal use, the
-    # page shows Everything in dollars, and that week's popup lists the other alone (Codex on #69)
+    # page shows Everything in dollars, and that week's popup lists the other alone
     u2 = js("return S.undo.length;")
     mix = js("""const m = HV.model(), at = F.periods(m, 'week');
       for (const row of m.rows.filter(r => !r.thing && r.total > 0 && r.worth > 0)) for (const c of at) { const here = row.plantings.filter(x => F.share(x, c.i0, c.i1) > 1e-9 && x.price > 0 && !x.personal); if (here.length >= 2) { A.setUse('planting', [here[0].p.id], 'personal'); return { crop: row.cropId, key: c.key, mine: here[0].p.id }; } }

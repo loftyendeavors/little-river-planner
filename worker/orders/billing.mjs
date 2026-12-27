@@ -53,7 +53,7 @@ function earlier(data) {
     let address = null;
     try {
       address = place({street,town:a.City,state:a.CountrySubDivisionCode,zip:a.PostalCode});
-    } catch { /* not a whole address: he fills it in */ }
+    } catch { /* not a whole address: the grower fills it in */ }
     if (emails.length || address) out[buyer] = {business:text(c.name),emails:emails.filter(e => EMAIL_RE.test(e)),address,checked:''};
   }
   return out;
@@ -84,7 +84,7 @@ export async function saveContact(env,input,kitchens,today) {
   need(!input.ok || emails.length && address,'Add an email and a whole mailing address first.',400);
   const snap = await loadContacts(env), {data} = snap;
   need(Number.isSafeInteger(input.revision) && input.revision === data.revision,'These details changed. Check them again.');
-  // Only his press on Yes puts a day here. Any other save takes it off.
+  // Only the grower's press on Yes puts a day here. Any other save takes it off.
   data.kitchens = {...data.kitchens,[b.id]:{business:text(input.business) || b.name,emails,address,checked:input.ok === true ? today : ''}};
   data.revision++;
   need(await store(env,snap),'These details changed. Check them again.');
