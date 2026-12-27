@@ -400,7 +400,7 @@
    */
   function takeFocus() {
     own.map.toggleAttribute('data-quiet', !tabbed || (!!document.activeElement && document.activeElement.matches('input, textarea, select')));
-    (Parts.onPhone() ? acts.garden.el : own.map).focus({ preventScroll: true });
+    ((Parts.onPhone() && acts.garden.el) || own.map).focus({ preventScroll: true });   // while the page turns to a phone's, the garden is still the computer's
   }
   /**
    * The keys mean the beds only where the keyboard brought the grower: after a press with the mouse the arrows stay the days. The browser alone can't
@@ -663,7 +663,7 @@
   /** Where a bed is drawn now, in the window's pixels: for what is asked beside it. Null: this page does not show it. */
   function boxOf(id) {
     if (!showing() || !say || !lay.bed(id)) return null;
-    const button = own.stage.querySelector(`:is(.np-open > .np-map-beds, .np-fm:not([hidden]) .np-fm-body, .np-fm:not([hidden])) [data-bed="${CSS.escape(id)}"]`);
+    const button = own.stage.querySelector(`${Parts.onPhone() ? '.np-fm:not([hidden])' : '.np-open > .np-map-beds'} [data-bed="${CSS.escape(id)}"]`);
     if (button) return button.getBoundingClientRect();
     if (Parts.onPhone()) return null;
     const r = own.map.getBoundingClientRect(), [x, y, w, tall] = view.place(id);

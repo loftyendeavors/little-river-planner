@@ -19,7 +19,7 @@
   const UI = root.LRFUI, Parts = root.LRFParts, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, E = root.LRFEngine, App = root.LRFApp, { h } = UI, { still } = root.LRFSpring;
   const COLUMNS = 3, SMALL = 24;                  // tiles to a row; the most beds a tile shows one by one
   const MONTH = 28;                               // days: ground that stays empty this long has time for a crop before the next one
-  const BED = 18, TOWER = 34, BETWEEN = 4, SIDE = 16, PAD = 8;   // pixels: the least a finger can tell apart in a garden's strip, the room between beds, at the screen's edges, and round a tile and in it
+  const BED = 18, HUNDRED = 26, TOWER = 34, BETWEEN = 4, SIDE = 16, PAD = 8;   // pixels: the least a finger can tell apart in a garden's strip, or that holds a number over 99, the room between beds, at the screen's edges, and round a tile and in it
   const uniq = a => [...new Set(a)];
   const upTo = (n, list) => list.reduce((out, x, i) => ((out[Math.floor(i * n / list.length)] ||= []).push(x), out), []);
 
@@ -38,10 +38,10 @@
   // ── what a bed says ──
   const photosOf = parts => uniq(parts.flatMap(p => p.photos));
   const toneOf = b => (b.more != null ? Draw.tones.more(b.more) : b.parts.length ? Draw.tones.crop({ pick: b.parts.some(p => p.pick), grown: Math.max(...b.parts.map(p => p.grown || 0)) }) : b.state === 'rest' ? Draw.tones.rest() : Draw.tones.open());
-  /** A bed on a day: { b, state: 'pick' | 'grow' | 'open' | 'rest', key: what beds that say the same share, name, crop, photos, d: its next day, tone }. */
+  /** A bed on a day: { b, state: 'pick' | 'grow' | 'open' | 'rest', key: what beds that say the same share, name, crop, photos, d: its next day as it is said, on: that day as a number, tone }. */
   function read(say, b, { day, ask, front }) {
     const parts = say.partsOf(b, day, front), [x] = say.opened({ kind: 'beds', beds: [b] }, day, ask, front).spec.beds, tone = toneOf(x), asked = !front && (ask === 'money' || ask === 'use') ? [x.when, ''] : !front && ask === 'next' && x.then ? x.then : null;
-    const more = { b, tone, asked, lit: front ? front.lit.has(b.id) || front.show.has(b.id) : true }, key = list => [...list, ...(asked || [])].join();
+    const more = { b, tone, asked, on: say.dueOn(b.id, day), lit: front ? front.lit.has(b.id) || front.show.has(b.id) : true }, key = list => [...list, ...(asked || [])].join();
     if (parts.length) {
       const names = uniq(parts.map(p => p.name)), full = uniq(parts.map(p => p.x.full).filter(Boolean));
       return { ...more, state: parts.some(p => p.pick) ? 'pick' : 'grow', key: key(names), name: full.join(', ') || names.join(', '), crop: x.crop, photos: photosOf(parts), d: say.due(b.id, day).replace(/^to /, '') };
@@ -51,7 +51,7 @@
     if (open && (!next || E.dayDiff(from(next), today) >= MONTH)) return { ...more, state: 'open', key: key(['open']), name: 'Open', d: say.due(b.id, day).replace(/^to /, ''), photos: [] };
     if (!next) return { ...more, state: 'rest', key: key(['']), name: 'Nothing planned', d: '', photos: [] };
     const comes = say.planting(next.p, next.r);
-    return { ...more, state: 'rest', key: key(['to plant', comes.name]), name: comes.full || comes.crop, crop: comes.crop, d: UI.day(from(next)), photos: [comes.varietyId || root.LRFThumbs.varietyOf(comes.cropId)].filter(Boolean) };
+    return { ...more, state: 'rest', key: key(['to plant', comes.name]), name: comes.full || comes.crop, crop: comes.crop, d: UI.day(from(next)), on: +from(next), photos: [comes.varietyId || root.LRFThumbs.varietyOf(comes.cropId)].filter(Boolean) };
   }
   /** Beds beside each other that say the same stand as one row. */
   function runs(list) {
@@ -63,14 +63,14 @@
     }
     return out;
   }
-  /** What stands at the end of a row: a word, and a day under it. */
+  /** What stands at the end of a row: a word, and a day under it. Of several beds the first to plant, to pick or to close, and the last still picked. */
   function when(run) {
-    const [x] = run, days = uniq(run.map(x => x.d).filter(Boolean)), season = d => /season/i.test(d);
+    const [x] = run, days = uniq(run.filter(x => x.d).sort((a, b) => a.on - b.on).map(x => x.d)), season = d => /season/i.test(d), first = days.length > 1 ? `from ${days[0]}` : days[0];
     if (x.asked) return x.asked;
     if (x.state === 'pick') return ['Picking', days.length ? `to ${days[days.length - 1]}` : ''];
-    if (x.state === 'grow') return days.length ? ['Pick', days.length > 1 ? `from ${days[0]}` : days[0]] : ['Growing', ''];
+    if (x.state === 'grow') return days.length ? ['Pick', first] : ['Growing', ''];
     if (x.state === 'open') return ['', !days.length ? '' : days.every(season) ? 'All season' : `Until ${days.find(d => !season(d))}${days.length > 1 ? ' or later' : ''}`];
-    return x.d ? ['Plant', x.d] : ['', ''];
+    return days.length ? ['Plant', first] : ['', ''];
   }
   const numbers = run => {
     const [a, z] = [run[0].b, run[run.length - 1].b], of = b => b.number || '';
@@ -177,6 +177,7 @@
     }
     // a computer keeps these for the hand of a mouse and for the room beside a card
     ready() {}
+    forget() {}
     aside() {}
     drip() {}
     point() {}
@@ -235,7 +236,7 @@
       this.draw();
     }
     draw() {
-      if (!this.say || !this.lay) return;
+      if (!this.say || !this.lay || !Parts.onPhone()) return;   // it still stands behind a computer's Map, whose keys are not its own
       this.wide = this.stage.clientWidth;
       if (this.now) this.garden(this.now.garden);
       else this.farmed();
@@ -369,7 +370,7 @@
         return made('level', X.count, list.map(x => bed(x, { gridColumn: X(x.b.q[0]) + 1, gridRow: Y(x.b.q[1]) + 1 })));
       }
       // the beds of every block stand in one line; a field with more than the screen's width holds goes on under it
-      const line = towers ? Math.max(...uniq(g.beds.map(b => b.line)).map(n => g.beds.filter(b => b.line === n).length)) : list.length, each = Math.ceil(line / Math.ceil(line / most(towers ? TOWER : BED)));
+      const line = towers ? Math.max(...uniq(g.beds.map(b => b.line)).map(n => g.beds.filter(b => b.line === n).length)) : list.length, each = Math.ceil(line / Math.ceil(line / most(towers ? TOWER : list.some(x => (x.b.number || '').length > 2) ? HUNDRED : BED)));
       return made(towers ? 'towers' : list.length > 3 * each ? 'many' : 'upright', each, list.map(x => bed(x)));
     }
     /** A garden's name for a key half as wide as the screen. */

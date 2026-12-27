@@ -116,6 +116,10 @@
         return kept.front;
       };
     };
+    /** This week and Open ground stand pressed while they are on. On a phone js/mapfarm.js says which of them its list shows. */
+    const keysSay = () => {
+      if (!phone()) for (const which of ['week', 'open']) own[which].setAttribute('aria-pressed', String(mode === which));
+    };
     function setMode(next, by = null) {
       const was = tool;
       if (mode === 'garden') settings.end();
@@ -128,7 +132,7 @@
       garden.redraw();
       waits();
       own.where.setAttribute('aria-expanded', String(mode === 'garden'));
-      if (!phone()) for (const which of ['week', 'open']) own[which].setAttribute('aria-pressed', String(mode === which));
+      keysSay();
       if (next && own.root.hasAttribute('data-season')) page.season(false);
       strip();
     }
@@ -661,11 +665,12 @@
       ahead: by => garden.now && garden.ready(garden.next(by)),
       /** The planner has come to a phone, or left it: the same page, set out the other way. */
       turned() {
+        cameFrom = null;   // no garden opens again while the page is set out anew
         if (mode) back();
-        cameFrom = null;
         shut();
         garden.clear();
         garden = opens();
+        keysSay();
         view.away(false);
         own.root.removeAttribute('data-open');
         for (const s of [strip.comes, strip.goes]) s.set(s.v);
@@ -731,7 +736,7 @@
         if (tool && tool.rest) tool.rest();
       },
       redraw() {
-        garden.specs.clear();
+        garden.forget();
         view.refresh();
         garden.redraw();
       }

@@ -62,7 +62,7 @@
 .np-fm-plot [data-state="rest"] .np-fm-photo { opacity: 0.55; }
 .np-fm-plus { flex: 1; display: grid; place-items: center; color: var(--np-g4); }
 .np-fm-plus .np-icon { width: 14px; height: 14px; }
-.np-fm-plot[data-lies="many"] > button { height: 48px; }   /* a field in more than three lines leaves its list in reach */
+.np-fm-plot[data-lies="many"] > button { height: 40px; }   /* a field in more than three lines leaves its list in reach */
 .np-fm-plot[data-lies="level"] > button { flex-direction: row; height: 28px; }
 .np-fm-plot[data-lies="level"] > button > i { width: 28px; line-height: 28px; }
 .np-fm-plot[data-lies="towers"] > button { height: auto; aspect-ratio: 1; border-radius: var(--np-corner-round); }

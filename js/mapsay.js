@@ -281,12 +281,17 @@
 
     // ── the beds that come forward: this week, open ground, a crop looked for ──
     const none = () => ({ lit: new Set(), show: new Set(), words: new Map(), coming: new Map() });
-    /** The next date of a bed as short as it can be said: "to Nov 1" while it is picked, "Aug 4" before that, "to Sep 4" for open ground. */
-    function due(id, day) {
+    /** The next date of a bed, as a number: its last pick while it is picked, its first before that, the end of open ground. NaN for none. */
+    function dueOn(id, day) {
       const parts = partsOf(lay.bed(id), day), picking = parts.filter(p => p.pick && p.next), waiting = parts.filter(p => p.next), { open } = on(id, day);
+      if (!parts.length) return open ? +open.to : NaN;
+      return picking.length ? Math.max(...picking.map(p => p.next.on)) : waiting.length ? Math.min(...waiting.map(p => p.next.on)) : NaN;
+    }
+    /** The same as short as it can be said: "to Nov 1" while it is picked, "Aug 4" before that, "to Sep 4" for open ground. */
+    function due(id, day) {
+      const parts = partsOf(lay.bed(id), day), { open } = on(id, day), next = dueOn(id, day);
       if (!parts.length) return open ? lower(openTo(open, id)).replace('until', 'to') : '';
-      if (picking.length) return `to ${said(new Date(Math.max(...picking.map(p => p.next.on))))}`;
-      return waiting.length ? said(new Date(Math.min(...waiting.map(p => p.next.on)))) : '';
+      return Number.isNaN(next) ? '' : `${parts.some(p => p.pick && p.next) ? 'to ' : ''}${said(new Date(next))}`;
     }
     const JOB = { in: 'to plant', first: 'to start picking', last: 'in their last week' };
     const count = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -570,7 +575,7 @@
       if (!s || (s.from <= day && s.through >= day)) return day;
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }
-    return { garden, isOpen, stood, where, due, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
+    return { garden, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
       open: day => openIn(beds, day), week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
       total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, partOf, plantingAt, followOf,
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };
