@@ -270,7 +270,7 @@ faults = {
          "Switched off, a bed’s panel has no way in"),
         ("with Water on nothing leaves the bar where room is short", "main.js",
          "    for (let n = 1; !fits() && n <= LEAVES.length; n++) bar.dataset.gone = LEAVES.slice(0, n).join(' ');\n", "",
-         "With Water on the bar’s ten pages fit"),
+         "With Water on the bar’s eleven pages fit"),
         ("everything leaves the bar at once", "main.js",
          "LEAVES.slice(0, n).join(' ')", "LEAVES.join(' ')",
          "Things leave the bar only where the room asks"),

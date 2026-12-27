@@ -150,7 +150,7 @@ def run(page):
     check("a sheet left open over midnight records nothing for the day before", not [h for h in entries()[count:] if h["date"] == DAY], entries()[count:])
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     page = b.new_context(viewport={"width": WIDTH, "height": 844 if PHONE else 900}, has_touch=PHONE).new_page()
     page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e)))
     page.clock.install(time=f"{DAY}T14:00:00Z"); page.context.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())
