@@ -276,6 +276,9 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   something to show is on Rest of the farm, so none is lost, and the tab counts one that asks for something. The choice is kept in the browser. With none made the page chooses.
 - **Four screens.** Below 1400 wide one card stands beside the jobs and the others are on Rest of the farm; Arrange and the photos on the totals leave with them. From 2400 the day
   has every card of the farm, the days of two weeks, and the week to come under the jobs, so Rest of the farm is no longer a tab and Coming up is not needed. The arranged cards stand first.
+- **Putting off a job** (`js/todayputoff.js`) is two presses: the job, then the day. The card draws the free days between the crop and the next one in its bed, and each day says what it
+  gives before it is pressed. A day that changes only the job's own dates is saved at once; one that moves the crops after it, or the season's amounts, shows what changes and waits for one
+  key. One Undo takes it all back. Late jobs can go to tomorrow together from under their list. Whole week keeps the older calendar.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 

@@ -155,7 +155,7 @@ for (const wildcard of [true, false, 'throws']) {
   check('after a quiet day the count starts over' + tag, t.status === 429 && t.wait === 900, t);
   // a burst: many guesses at the same instant get no more tries than a slow guesser
   clock = Date.UTC(2027, 2, 1, 9, 0, 0);
-  const b = make({ wildcard }); await login(b);   // the owner has signed in once, as he will have
+  const b = make({ wildcard }); await login(b);   // the owner has signed in once, as on the live service
   const burst = await Promise.all(Array.from({ length: 60 }, (_, i) => login(b, i === 37 ? KEY : 'burst ' + i)));
   const told = burst.filter(x => x.status === 401).length, got = burst.filter(x => x.status === 200).length, shut = burst.filter(x => x.status === 429).length;
   check('sixty guesses at once: at most five are answered' + tag, told + got <= 5 && shut >= 55 && told + got + shut === 60, { told, got, shut });
@@ -562,7 +562,7 @@ for (const wildcard of [true, false, 'throws']) {
     } finally { globalThis.fetch = real; }
   }
 
-  // 8. A farm name that is not set up answers exactly like one that is (owner's word, Dec 10 2026: which names exist is not told)
+  // 8. A farm name that is not set up answers exactly like one that is (which names exist is not told)
   {
     const u = makeFarms({ meadow: MEADOW_KEY, 'hollow-oak': HOLLOW_KEY });
     const uRoot = (await login(u, KEY)).token, uHollow = (await loginFarm(u, 'hollow-oak', HOLLOW_KEY)).token;

@@ -709,7 +709,7 @@ check('the same lab test typed offline on both devices is kept once (cloud stand
   && distinctOff.report.items.filter(x => x.kind === 'lab-test-twice').length === 0,
   [dedupMem.ok ? dedupMem.report : dedupMem.why, dedupFile.ok ? dedupFile.plan.lrfNextKeep.keep.waterFeed.labTests : dedupFile.why, distinctOff.ok ? distinctOff.plan.lrfNext.waterFeed.labTests.length : distinctOff.why]);
 
-// Two-device sync when one device moves an old test (#636 Done-when line 2 + Claude Opus T3 review)
+// Two-device sync when one device moves an old test
 const startLegacyPlan = withBook(farm, clone(legacySame));
 const movedDevA = L.save(clone(legacySame), oneTest.id, {
   ...oneTest,

@@ -135,7 +135,7 @@ with sync_playwright() as pw:
     check("no failure speaks of Settings, LRF_SITES or \"paste the page\"", all(w not in said for w in ("Settings", "LRF_", "paste the page", "Paste the page", "Read pasted details")), said)
     check("every failure that offers the copied text points down to it", all(("below" in x.get("fail", "")) for x in (c, o2, f1, f2, f3, f4, f5)))
 
-    # ── a fetch service of his own ──
+    # ── a fetch service of the grower's own ──
     stage["mode"] = "down"; open_importer(); press_read(KALE); wait(400)
     if page.locator("#sdSettings").count() and show().get("settings"): page.click("#sdSettings"); wait(400)
     own = js("const d = dlg(); return d ? d.querySelector('h2').textContent : null")

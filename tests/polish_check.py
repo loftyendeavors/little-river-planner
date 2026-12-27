@@ -87,8 +87,8 @@ def run(browser, open_pages, close_page):
       if (cs && Math.abs(probe('1111') - probe('0000')) > 0.01) out.push(['1111 and 0000 differ', probe('1111'), probe('0000')]);
       return out;"""
     view("harvest")
-    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .np-fc-total', '#hvWrap thead th', '#hvWrap tr.np-fc-sum td:not(.np-fc-name)', '#hvWrap tfoot td:not(.np-fc-name)'])
-    check("1. the Forecast table is in the text typeface, with tabular figures in every column of figures (its weeks, totals, sums and foot)", fc == [], fc)
+    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .np-fc-total', '#hvWrap thead th', '#hvWrap tr.np-fc-sum td:not(.np-fc-name)', '#hvWrap tr.np-fc-worth td:not(.np-fc-name)'])
+    check("1. the Forecast table is in the text typeface, with tabular figures in every column of figures (its weeks, totals, sums and each week's dollars)", fc == [], fc)
     rows = js("return [...document.querySelectorAll('[data-hook=\"fc-row\"]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. every crop's row of the Forecast is one height, and low enough for 20 on a laptop's screen", len(rows) > 20 and len(set(rows)) == 1 and rows[0] <= 32, sorted(set(rows)))
     view("timeline")
@@ -327,7 +327,7 @@ def run(browser, open_pages, close_page):
     at_rest = row.locator(".sd-from select").evaluate(LOOK)
     row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
     under = row.locator(".sd-from select").evaluate(LOOK)
-    # the look of Dec 11 draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
+    # the look draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
     check("8. Seeds draws a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
           not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and all(x["room"] for x in (at_rest, under)), [at_rest, under])
 

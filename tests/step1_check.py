@@ -391,7 +391,7 @@ with sync_playwright() as pw:
     check('A: no errors on the page', not errors, errors[:3])
     ctx.close()
 
-    # ═══ B. a plan-only file, as he loaded it: what is missing is said, fetched where it can be, and added from files ═══
+    # ═══ B. a plan-only file, as a grower loads it: what is missing is said, fetched where it can be, and added from files ═══
     server_b, url_b = serve(bare)
     ctx, page, errors = new_page(browser, url_b, net=suppliers)
     check('with nothing beside it the app opens on the sample plan, and says nothing of missing pictures', page.evaluate('LRFApp.isSample()') and page.locator('#photoGaps').count() == 0)

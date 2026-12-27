@@ -34,7 +34,7 @@ PAGE="js css index.html sw.js manifest.webmanifest fonts icons"      # everythin
 rm -rf "$W/old"; mkdir -p "$W/old"
 if git -C "$REPO" rev-parse -q --verify "$BASE^{commit}" > /dev/null 2>&1; then
   # with it, what earlier builds said of themselves (tests/builds), where the build before has any: the file this build adds is its own
-  # only what the build before holds: from Dec 10, 2026 js/built.js and sw.js are written, not committed
+  # only what the build before holds: js/built.js and sw.js are written, not committed, so it may hold neither
   git -C "$REPO" archive "$BASE" $(git -C "$REPO" ls-tree --name-only "$BASE" -- $PAGE) | tar -x -C "$W/old"
   # and any other page standing at the root of the build before (privacy.html): the site serves every file it holds
   ROOTS=$(git -C "$REPO" ls-tree --name-only "$BASE" | grep -vxE '\..*|js|css|index\.html|sw\.js|manifest\.webmanifest|fonts|icons|tests|tools|worker|README\.md|DESIGN\.md|AGENTS\.md|CLAUDE\.md|CHANGELOG\.md|BASE' || true)
