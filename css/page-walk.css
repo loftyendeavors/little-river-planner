@@ -232,7 +232,7 @@
 
 /* leaned and lowered: the picture beside the question, and each row a strip of it that comes into color once it is pressed */
 .np-walk-page[data-page="lowrows"] .np-walk-words h1, body:not(.phone) .np-walk-page[data-page="lowered"] .np-walk-words h1 { font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; }
-.np-walk-lower { display: flex; justify-content: safe space-evenly; gap: var(--np-space-16); min-height: 100%; height: 100%; padding: var(--np-space-16); overflow: auto hidden; border-radius: var(--np-corner-18); background: #fff; }
+.np-walk-lower { display: flex; justify-content: safe space-evenly; gap: var(--np-space-16); min-height: 100%; height: 100%; padding: var(--np-space-16); overflow: auto hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-walk-lower > section { flex: var(--np-rows) 1 0; display: flex; flex-direction: column; min-width: calc(var(--np-rows) * 96px - 8px); max-width: calc(var(--np-rows) * 144px - 8px); }
 .np-walk-lower h2 { display: flex; flex: none; align-items: baseline; gap: var(--np-space-8); margin-bottom: var(--np-space-8); font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-walk-lower small { color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
@@ -365,7 +365,7 @@
 /* leaned and lowered: keys one over the other, and a row a low bar with a stretch of its plants */
 .phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys { flex-direction: column; gap: var(--np-space-8); }
 .phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys > * { flex: none; }
-.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys > .np-key:not([data-look="go"]) { background: #fff; }
+.phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-keys > .np-key:not([data-look="go"]) { background: var(--np-white); }
 .phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate p { letter-spacing: -0.02em; }
 .phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate :is(b, span) { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .phone .np-walk-page:is([data-page="lowered"], [data-page="lowrows"]) .np-walk-plate span { flex: 1 1 0; min-width: 0; max-width: none; }
