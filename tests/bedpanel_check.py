@@ -381,7 +381,8 @@ with sync_playwright() as pw:
     if has_add:
         page_card.locator("#leAdd").click(); page_card.wait_for_timeout(350)
     def layout_scroll_probe(scroll_y):
-        page_card.evaluate("y => { const c = document.querySelector('.lrf-card'); if (c) c.scrollTop = y; }", scroll_y)
+        # the panel is drawn again when a change is saved, which can be after the scroll: it stays where it was scrolled to
+        page_card.evaluate("y => { const c = document.querySelector('.lrf-card'); if (c) c.scrollTop = y; LRFApp.emit('plan'); }", scroll_y)
         page_card.wait_for_timeout(120)
         return page_card.evaluate("""() => {
           const card = document.querySelector('.lrf-card');

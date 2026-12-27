@@ -1417,7 +1417,7 @@
     }
     panel.scrollTop = keep;
     const again = focused && $(focused);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });   // drawn again once a change is saved: the grower may have scrolled on by then
   }
   function panelPicked() {
     const beds = S.picked.map(bedOf).filter(Boolean), first = beds[0], garden = wholeGarden(), soil = beds.filter(b => kindOf(b) === 'bed'), one = beds.length === 1 ? first : null;
