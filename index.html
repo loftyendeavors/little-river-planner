@@ -61,11 +61,15 @@
       </div>
     </div>
     <div class="np-word" data-word="houses">
-      <button type="button" class="np-tab" data-word-btn="houses" data-hook="word">Houses &amp; Fields</button>
-      <div class="np-pages" role="group" aria-label="Houses &amp; Fields">
+      <button type="button" class="np-tab" data-word-btn="houses" data-hook="word">Houses</button>
+      <div class="np-pages" role="group" aria-label="Houses">
         <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
         <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
       </div>
+    </div>
+    <!-- Water stands under Houses and Field; its tab is the one above (js/waterview.js, wordsNow) -->
+    <div class="np-word" data-word="field">
+      <button type="button" class="np-tab" data-word-btn="field" data-hook="word">Field</button>
     </div>
     <div class="np-word" data-word="harvest">
       <button type="button" class="np-tab" data-word-btn="harvest" data-hook="word">Harvest</button>
@@ -286,6 +290,7 @@
   <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
   <button type="button" data-place="map" data-sign="map" data-hook="place">Map</button>
   <button type="button" data-place="houses" data-sign="houses" data-hook="place">Houses</button>
+  <button type="button" data-place="field" data-sign="field" data-hook="place">Field</button>
   <button type="button" data-place="harvest" data-sign="harvest" data-hook="place">Harvest</button>
   <button type="button" data-place="more" data-sign="more" data-hook="place">More</button>
 </nav>

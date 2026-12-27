@@ -23,7 +23,7 @@ FRAME = """(() => { const seen = e => e.getClientRects().length > 0 && getComput
   return { places: [...document.querySelectorAll('#phoneBar button')].filter(seen).map(b => b.textContent + (b.dataset.pending ? ' ' + b.dataset.pending : '')), on: [...document.querySelectorAll('#phoneBar [aria-current]')].map(b => b.textContent),
     pages: [...document.querySelectorAll('.np-bar [data-view-btn]')].filter(seen).map(b => b.textContent), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden,
     said: seen(said) && box(said).left >= 0 && box(said).right <= innerWidth && box(said).bottom <= box(document.getElementById('phoneBar')).top && said.scrollWidth <= said.clientWidth ? said.textContent : '',
-    small: keys.filter(e => !e.disabled && (box(e).width < 48 || box(e).height < 48)).map(name), off: keys.filter(e => box(e).left < 0 || box(e).right > innerWidth).map(name), side: document.documentElement.scrollWidth > innerWidth }; })()"""
+    small: keys.filter(e => !e.disabled && (box(e).width < 48 || box(e).height < 48)).map(name), off: keys.filter(e => box(e).left < 0 || box(e).right > innerWidth).map(name), side: document.documentElement.scrollWidth > screen.width }; })()"""
 SAY = "([words, state]) => { const s = document.getElementById('saveState'); s.replaceChildren(words); s.dataset.state = state; }"
 ORDERS = """() => { const base = location.origin + '/'; LRFApp.linkService = () => ({ base, key: 'made-up' }); LRFApp.sync = () => ({ chefOrigin: () => base, ordersEnabled: () => true, chefBase: () => null, run: async () => {} });
   LRFApp.emit('sync'); document.querySelector('[data-view-btn="orders"]').dataset.pending = '3'; }"""
@@ -50,13 +50,14 @@ with sync_playwright() as p:
         page.evaluate(ORDERS)
         full = frame()
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
-              first["on"] == ["Today"] and first["places"][:4] == ["Today", "Map", "Houses", "Harvest"] and len(first["places"]) == 5 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Harvest 3", f"More {waits}"], [first, full])
+              first["on"] == ["Today"] and first["places"][:5] == ["Today", "Map", "Houses", "Field", "Harvest"] and len(first["places"]) == 6 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Field", "Harvest 3", f"More {waits}"], [first, full])
         seen = {"today": full, "map": press("map"), "houses": press("houses")}
         page.click('.np-bar [data-view-btn="water"]'); seen["water"] = frame()
+        seen["field"] = press("field")
         seen["harvest"] = press("harvest"); page.click('.np-bar [data-view-btn="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
-        check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, and Harvest opens on the Forecast with Orders beside it while nothing is to be packed today",
-              [seen[k]["view"] for k in ("map", "houses", "water", "harvest", "orders")] == ["map", "climate", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Harvest"], ["Harvest"], ["More"]]
-              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Orders", "Forecast"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
+        check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, Field opens Water alone, and Harvest opens on the Forecast with Orders beside it while nothing is to be packed today",
+              [seen[k]["view"] for k in ("map", "houses", "water", "field", "harvest", "orders")] == ["map", "climate", "water", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
+              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Orders", "Forecast"] and seen["today"]["pages"] == seen["field"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
