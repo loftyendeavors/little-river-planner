@@ -130,4 +130,85 @@ one('the latest pick of a planting is its own, culls only included', () => {
   assert.equal(global.LRFWeek.lastPick(plan, id).date, '2027-06-04');
   assert.equal(global.LRFWeek.lastPick({}, id), null);
 });
-console.log(JSON.stringify({passed,of:27,failed:[]}));
+// ── the rows a pick came from: kept on the record, and never counted ──
+{
+  const p = farm.plantings.find(x => { const c = base.engine.calc(x); return base.engine.isSoilBed(c.b) && c.rows >= 4 && c.physicalLength >= 20; });
+  const day = E.d2s(E.addDays(base.engine.calc(p).first, 2)), ground = base.A.harvestRows(p.id), three = [1, 2, 3].map(row => ({ row, from: 0, to: 8 }));
+  const { thing, unit } = base.A.harvestProducts(p)[0], pick = (w, n, part, more) => w.A.recordHarvest({ id: 'g' + n, plantingId: p.id, date: day, thing, unit, marketable: n, culls: 0, ...(part === undefined ? {} : { part }), ...more });
+  const with_ = list => ({ ...farm, lrfNext: { ...farm.lrfNext, harvestEntries: list } });
+  one('17 picked from three rows to 8 feet, then 3 with no rows said: 20 are picked, as they are with no rows said at all', () => {
+    const w = writer(farm);
+    assert.equal(pick(w, 17, three), true);
+    const first = w.saved[0].at(-1), second = writer(with_([first]));
+    assert.deepEqual(first.part, three);
+    assert.equal(pick(second, 3), true);
+    const both = second.saved[0], bare = both.map(({ part, ...x }) => x);
+    assert.equal('part' in both[1], false);
+    const Orders = require('../js/orders.js'), read = list => { const plan = with_(list), engine = E.create(plan, Lib); return [Orders.harvestOf({ state: { engine }, harvestEntries: () => list }, global.LRFForecast), global.LRFForecast.build(engine).rows]; };
+    assert.deepEqual(read(both)[0].map(x => x.picked), [20000]);
+    assert.deepEqual(read(both), read(bare));
+  });
+  one('a pick from rows the planting does not have, from feet past its end, or from no row at all is refused and nothing is written', () => {
+    const w = writer(farm);
+    for (const part of [[{ row: ground.rows + 1, from: 0, to: 8 }], [{ row: 1, from: 0, to: ground.feet + 1 }], [{ row: 1, from: 8, to: 8 }], [three[0], three[0]], [], 'all'])
+      assert.equal(pick(w, 17, part), false, JSON.stringify(part));
+    assert.equal(w.saved.length, 0);
+    assert.match(w.refused[0], /rows of this planting/);
+  });
+  const other = farm.plantings.find(x => x.id !== p.id && x.cropId === p.cropId && !base.A.pickRefusal(x.id, day));
+  const input = (n, plantingId) => ({ id: 'g' + n, plantingId, date: day, thing, unit, marketable: n, culls: 0 });
+  one('one press over two beds writes both picks in one step, and neither where one of them is refused', () => {
+    const w = writer(farm);
+    assert.equal(w.A.recordHarvests([input(12, p.id), input(8, other.id)]), true);
+    assert.deepEqual(w.saved.map(list => list.map(x => [x.plantingId, x.marketable])), [[[p.id, 12], [other.id, 8]]]);
+    for (const list of [[input(12, p.id), { ...input(8, other.id), date: '2026-01-02' }], [input(12, p.id), input(12, other.id)], []]) assert.equal(w.A.recordHarvests(list), false);
+    assert.equal(w.saved.length, 1);
+  });
+  one('a pick left short is marked so and its amounts stay; going on with it takes the mark off', () => {
+    const w = writer(farm);
+    pick(w, 17, three);
+    const [entry] = w.saved[0], left = writer(with_([entry]));
+    assert.equal(left.A.leaveHarvest(entry.id), true);
+    assert.deepEqual(left.saved[0], [{ ...entry, left: true }]);
+    const again = writer(with_(left.saved[0]));
+    assert.equal(again.A.leaveHarvest(entry.id), false);
+    assert.equal(again.A.leaveHarvest(entry.id, false), true);
+    assert.deepEqual(again.saved[0], [entry]);
+    assert.equal(again.A.leaveHarvest('gone'), false);
+  });
+  one('a planting that stands in no rows (a tower) has none to choose', () => {
+    const none = farm.plantings.find(x => { const c = base.engine.calc(x); return x.cropId === 'lettuce_head' && c.b && !base.engine.isSoilBed(c.b); });
+    assert.equal(base.A.harvestRows(none.id), null);
+  });
+}
+// ── the order the gardens are walked in at harvest ──
+{
+  require('../js/planshape.js');
+  const ids = farm.gardens.map(g => g.id), order = global.LRFPlanShape.harvestOrder, walk = list => order({ ...farm, settings: { ...farm.settings, harvestOrder: list } });
+  one('the order walked is the grower\u2019s own, and gardens it does not name come after it in the farm\u2019s order', () => {
+    const farms = order(farm);
+    assert.deepEqual([...farms].sort(), [...ids].sort());
+    assert.deepEqual(walk([ids[5], ids[2]]), [ids[5], ids[2], ...farms.filter(id => id !== ids[5] && id !== ids[2])]);
+  });
+  one('a garden gone from the farm, or named twice, is passed over, and an order that is no list is none', () => {
+    assert.deepEqual(walk([ids[5], 'gone', ids[5], ids[2]]), walk([ids[5], ids[2]]));
+    assert.deepEqual(walk('north'), order(farm));
+  });
+  one('setting the order is one step of the settings; the same again writes nothing, one that names a garden twice or none of the farm is refused, and null goes back to the farm\u2019s order', () => {
+    global.LRFEngine = E;
+    global.LRFCropData = require('../js/cropdata.js');
+    require('../js/appassume.js');
+    const state = { plan: farm }, steps = [], refused = [];
+    const app = global.LRFAppAssume.create({ E, Lib, IO, state, planYear: () => 2027, UI: {}, save: {}, refuse: text => { refused.push(text); return false; },
+      commit: (label, ops) => { steps.push(ops); state.plan = { ...state.plan, settings: ops[0].after }; return true; } });
+    assert.equal(app.setHarvestOrder([ids[5], ids[2]]), true);
+    assert.deepEqual([steps[0].length, steps[0][0].kind, steps[0][0].before, steps[0][0].after], [1, 'settings', farm.settings, { ...farm.settings, harvestOrder: [ids[5], ids[2]] }]);
+    assert.equal(app.setHarvestOrder([ids[5], ids[2]]), false);
+    for (const wrong of [[ids[5], ids[5]], ['gone'], [], 'north']) assert.equal(app.setHarvestOrder(wrong), false);
+    assert.equal(refused.length, 4);
+    assert.equal(app.setHarvestOrder(null), true);
+    assert.deepEqual(state.plan.settings, farm.settings);
+    assert.equal(steps.length, 2);
+  });
+}
+console.log(JSON.stringify({passed,of:35,failed:[]}));

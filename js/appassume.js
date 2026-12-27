@@ -1006,6 +1006,16 @@
       if (JSON.stringify(place) === JSON.stringify(was) && (place || had === undefined)) return false;
       return commit(place ? 'Set where the farm is' : 'Take away where the farm is', [{ kind: 'settings', before: state.plan.settings, after: place ? { ...rest, place } : rest }], { unchecked: true });
     }
+    /**
+     * The order the gardens are walked in at harvest, as a list of their ids, or null to go by the farm's own order of its gardens
+     * again. One step, one Undo. It is only an order: no date, room or figure reads it.
+     */
+    function setHarvestOrder(ids) {
+      const { harvestOrder: had, ...rest } = state.plan.settings || {}, there = new Set(state.plan.gardens.map(g => g.id));
+      if (ids != null && (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !there.has(id)))) return refuse('Each garden stands once in the order you walk.');
+      if (JSON.stringify(ids ?? null) === JSON.stringify(had ?? null)) return false;
+      return commit(ids ? 'Set the order you walk at harvest' : 'Go by the farm’s order at harvest', [{ kind: 'settings', before: state.plan.settings, after: ids ? { ...rest, harvestOrder: [...ids] } : rest }], { unchecked: true });
+    }
     // ── a garden's own settings (js/gardenset.js) ──
     const GS = root.LRFGardenSet;
     /** Say what kind of place a garden is, from Crop data. Its frost setting follows. */
@@ -1100,6 +1110,7 @@
       setFeature,
       setFarmInfo,
       setPlace,
+      setHarvestOrder,
       setGardenType,
       gardenPreview,
       setGarden,

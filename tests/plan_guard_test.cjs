@@ -228,6 +228,21 @@ if (Before) tryCase('the build before keeps where the farm is: in a backup, in t
   const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
   return [[old('planio.js').split(file).core, old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(p => M.same(p.settings.place, place)) && joined.plan.settings.farm === 'Renamed', joined.why];
 });
+// where a harvest was picked, and the order the gardens are walked in at harvest
+tryCase('the rows of a harvest are read in the order of the rows, and a line that is none, or a row said twice, is passed over', () => {
+  const line = (row, from, to) => ({ row, from, to }), read = Shape.pickPart([line(3, 0, 8), line(1, 2.5, 8), line(3, 8, 12), line(0, 0, 8), line(2, 8, 8), line(2, -1, 8), line(4, 0, '8'), null]);
+  return [M.same(read, [line(1, 2.5, 8), line(3, 0, 8)]) && [undefined, null, 'all', {}, [], [line(1.5, 0, 8)]].every(x => Shape.pickPart(x) === null), read];
+});
+tryCase('a harvest order that is no list of gardens is noted, and the plan opens; one that names a garden gone from the farm is not', () => {
+  const ids = FARM.gardens.map(g => g.id), got = ['north', { 0: ids[0] }, [ids[0], 4]].map(order => Shape.gate(edited(FARM, q => { q.settings.harvestOrder = order; }), 'import', opt)), fine = Shape.check(edited(FARM, q => { q.settings.harvestOrder = [ids[2], 'gone']; }), opt);
+  return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.harvestOrder') && !fine.length, [got, fine]];
+});
+if (Before) tryCase('the build before keeps the order walked, the rows of a harvest and that it was left short: in a backup, in the browser’s storage, and in a join of its own edits', () => {
+  const old = f => require(path.join(OLD, f)), order = [FARM.gardens[2].id, FARM.gardens[0].id], entry = { id: 'pick', plantingId: FARM.plantings[0].id, cropId: FARM.plantings[0].cropId, date: '2027-06-02', name: 'Head lettuce', unit: 'head', thing: '', space: 'Bed', marketable: 3, culls: 0, use: 'commercial', part: [{ row: 1, from: 0, to: 8 }], left: true };
+  const put = edited(FARM, q => { q.settings.harvestOrder = order; q.lrfNext = { ...(q.lrfNext || {}), harvestEntries: [entry] }; }), walks = p => M.same(p.settings.harvestOrder, order), whole = p => walks(p) && M.same(p.lrfNext.harvestEntries, [entry]);
+  const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(put), text(edited(put, q => { q.settings.farm = 'Renamed'; })), text(edited(put, q => { q.gardens[0].notes = 'by the older build'; })));
+  return [walks(old('planio.js').split(file).core) && [old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(whole) && joined.plan.settings.farm === 'Renamed', joined.why];
+});
 const SL = require(path.join(APP, 'js/seedlib.js'));
 tryCase('the seed tables link a variety’s page only where its address is a web page (js/seedlib.js hostOf)', () => {
   const got = ['https://www.seeds.example/x', 'http://seeds.example/x', 'javascript://example.com/%0aalert(1)', 'javascript:alert(1)', 'data:text/html,x', 'not an address'].map(SL.hostOf);

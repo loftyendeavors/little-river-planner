@@ -1244,6 +1244,39 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const s = file(FARM, []), r = M.merge(s, file(FARM, [pick('here-1')]), file(FARM, [pick('there-1')]));
     return [ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && twice(r).length === 1 && twice(r)[0].path[0] === 'lrfNextKeep' && twice(r)[0].path[2] === 'harvestEntries', [r.why, got(r), r.report]];
   });
+  // the rows a picking came from: they tell two pickings apart, and are never counted
+  const rows = (id, part, change = {}) => pick(id, { part, ...change }), R13 = [1, 2, 3].map(row => ({ row, from: 0, to: 40 })), R4 = [{ row: 4, from: 0, to: 40 }], R12 = R13.slice(0, 2);
+  const holders = [['plan', with_], ['file', file]], both = run => holders.map(([name, make]) => [name, run(make, make(FARM, []))]), every = list => [list.every(([, x]) => x[0]), list.map(([name, x]) => [name, x[1]])];
+  tryCase('one picking recorded on both from the same rows is counted once; of the same amounts from other rows they are two pickings, and nothing is said', () => every(both((make, s) => {
+    const one = M.merge(s, make(FARM, [rows('here-1', R13)]), make(FARM, [rows('there-1', [...R13].reverse())])), two = M.merge(s, make(FARM, [rows('here-1', R13)]), make(FARM, [rows('there-1', R4)]));
+    return [ok(one) && got(one).length === 1 && twice(one).length === 1 && !twice(one)[0].conflict && ok(two) && got(two).length === 2 && total(two) === 20 && !two.report.items.length, [one.why, got(one), two.why, two.report]];
+  })));
+  tryCase('a second picking further along the same row, and pickings of other amounts from other rows, are pickings of their own: nothing is said', () => {
+    const along = M.merge(S0, with_(S0, [rows('here-1', [{ row: 1, from: 0, to: 20 }])]), with_(S0, [rows('there-1', [{ row: 1, from: 20, to: 40 }])]));
+    const other = M.merge(S0, with_(S0, [rows('here-1', R13)]), with_(S0, [rows('there-1', R4, { marketable: 3 })]));
+    return [[along, other].every(r => ok(r) && got(r).length === 2 && !r.report.items.length), [along.why, along.report, other.why, other.report]];
+  });
+  tryCase('one picking recorded on both keeps the rows one device wrote, whichever record stands', () => every(both((make, s) => {
+    const a = M.merge(s, make(FARM, [rows('here-1', R13)]), make(FARM, [pick('there-1')])), b = M.merge(s, make(FARM, [pick('here-1')]), make(FARM, [rows('there-1', R13)]));
+    return [[a, b].every(r => ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && same(got(r)[0].part, R13) && total(r) === 10 && twice(r).length === 1 && !twice(r)[0].conflict), [a.why, got(a), b.why, got(b)]];
+  })));
+  const feet = to => [1, 2].map(row => ({ row, from: 0, to }));
+  tryCase('pickings from rows that partly meet (three rows or two of them, the same rows to 8 feet or to 9) are for the grower to say: both stay, and are said once', () => every(both((make, s) => {
+    const all = [[R13, R12], [feet(8), feet(9)]].map(([a, b]) => M.merge(s, make(FARM, [rows('here-1', a)]), make(FARM, [rows('there-1', b)])));
+    return [all.every(r => ok(r) && got(r).length === 2 && total(r) === 20 && twice(r).length === 1 && twice(r)[0].conflict && same(twice(r)[0].kept.slice().sort(), ['here-1', 'there-1'])), all.map(r => [r.why, got(r), r.report])];
+  })));
+  tryCase('one picking recorded on both and left short on one of them is left, whichever record stands', () => every(both((make, s) => {
+    const all = [[{ left: true }, {}], [{}, { left: true }], [{}, {}]].map(([a, b]) => M.merge(s, make(FARM, [pick('here-1', a)]), make(FARM, [pick('there-1', b)])));
+    return [all.every(r => ok(r) && got(r).length === 1 && total(r) === 10) && same(all.map(r => got(r)[0].left === true), [true, true, false]), all.map(r => [r.why, got(r)])];
+  })));
+  tryCase('of two recorded here and two there, the two that say the same rows are paired first', () => {
+    const r = M.merge(S0, with_(S0, [pick('here-1'), rows('here-2', R13)]), with_(S0, [rows('there-1', R13), rows('there-2', R4)]));
+    return [ok(r) && same(got(r).map(x => x.id), ['there-1', 'there-2']) && same(got(r).map(x => x.part), [R13, R4]) && total(r) === 20 && twice(r).length === 2, [r.why, got(r), r.report]];
+  });
+  tryCase('the rows of a picking corrected on one device while the other only looks: the correction stands, whole', () => {
+    const s = with_(FARM, [rows('first', R13)]), r = M.merge(s, with_(s, [rows('first', R12)]), setP(s, X2, { note: 't' })), c = M.merge(s, with_(s, [rows('first', R12)]), with_(s, [rows('first', R4)]));
+    return [ok(r) && same(got(r)[0].part, R12) && !r.report.items.length && ok(c) && [R12, R4].some(x => same(got(c)[0].part, x)) && c.report.items.length === 1, [r.why, got(r), c.why, got(c), c.report]];
+  });
   // #739: taking back the last row takes the key out of the plan (js/app.js, an 'own' op whose after is null)
   tryCase('a harvest or buyer demand added offline is kept alone when the other device takes back the last row, in both join orders, in a plan and in a file', () => {
     const order = (id, week, amount) => ({ id, buyerId: 'name/harbor market', buyer: 'Harbor Market', week, product: 'lettuce_head|head', cropId: 'lettuce_head', name: 'Head lettuce', unit: 'head', amount });
@@ -1315,6 +1348,14 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const before = with_(Q, [pick('keep'), pick('gone', { date: '2027-07-07' })]), marked = bedUse(with_(Q, [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })]), 'personal');
     return all(either(before, with_(Q, [pick('keep')]), marked, 'keep:commercial'));
   });
+  tryCase('a pick taken back on one device and recorded anew is not counted twice where the other left it short, or a join gave it its rows', () => all([with_, file].flatMap(make => [{ left: true }, { part: [{ row: 1, from: 0, to: 8 }] }, { left: true, part: [{ row: 1, from: 0, to: 8 }] }].flatMap(says => {
+    const start = make(Q, [pick('h', { marketable: 17 })]);
+    return either(start, make(Q, [pick('g', { marketable: 18 })]), make(Q, [pick('h', { marketable: 17, ...says })]), 'g:');
+  }))));
+  tryCase('a pick taken back on one device stays where the other changed its amount or its rows', () => all([{ marketable: 12 }, { part: [{ row: 2, from: 0, to: 8 }] }].flatMap(change => {
+    const start = with_(Q, [pick('h', { marketable: 17, part: [{ row: 1, from: 0, to: 8 }] })]);
+    return either(start, with_(Q, []), with_(Q, [pick('h', { marketable: 17, part: [{ row: 1, from: 0, to: 8 }], ...change })]), 'h:');
+  })));
   const undone = (make, rows) => bedUse(make(Q, rows), ''), switched = (make, rows) => bedUse(make(Q, rows), 'personal');
   tryCase('an Undo of a switch on one device leaves the pick commercial after a join, in both join orders, in a plan and in a file', () => all([with_, file].flatMap(make => {
     const start = switched(make, [pick('p', { use: 'commercial' })]);
@@ -1555,6 +1596,11 @@ tryCase('variety catalogDtm fields stay together while unrelated notes still joi
     && said.length === 1 && said[0].path[said[0].path.length - 1].includes('catalogDtm')
     && ok(one) && gotOne && gotOne.catalogDtm === 70 && gotOne.notes === 'theirs' && !one.report.items.length,
   { got, gotOne, report: r.report, why: r.why }];
+});
+tryCase('the order walked at harvest set on both devices is taken whole, one of the two, and said; set on one it stands', () => {
+  const ids = FARM.gardens.map(g => g.id), walk = order => ({ ...FARM, settings: { ...FARM.settings, harvestOrder: order } }), A = [ids[2], ids[0], ids[1]], B = [ids[1], ids[2]];
+  const r = M.merge(FARM, walk(A), walk(B)), one = M.merge(FARM, walk(A), setP(FARM, X2, { note: 't' }));
+  return [ok(r) && [A, B].some(x => same(r.plan.settings.harvestOrder, x)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.harvestOrder, A) && !one.report.items.length, [r.why, r.ok && r.plan.settings.harvestOrder, r.report, one.why]];
 });
 tryCase('settings.cropTypeList is taken whole so added, removed and deleted cannot contradict', () => {
   const withTypes = (plan, ctl) => ({ ...plan, settings: { ...plan.settings, cropTypeList: ctl } });

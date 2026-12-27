@@ -493,6 +493,37 @@
     return { lat: fine(lat), lon: fine(lon), name: letters(record.name, 60) };
   }
 
+  // ── where a harvest was picked, and the order the gardens are walked in at harvest ──
+  /**
+   * The rows a harvest came from (lrfNext.harvestEntries[].part), as they may be read: [{ row, from, to }] in the order of the
+   * rows, or null for a record that doesn't say. `row` counts from 1 among the planting's own rows, `from` and `to` are feet along
+   * them, both counted from where js/engine.js footprint() counts. A line that is none, or that names a row again, is passed over.
+   * @param {*} part
+   * @returns {Array<{ row: number, from: number, to: number }>|null}
+   */
+  function pickPart(part) {
+    const rows = new Map();
+    for (const x of Array.isArray(part) ? part : []) {
+      if (!isObj(x) || !Number.isInteger(x.row) || x.row < 1 || rows.has(x.row)) continue;
+      if (!Number.isFinite(x.from) || !Number.isFinite(x.to) || x.from < 0 || x.to <= x.from) continue;
+      rows.set(x.row, { row: x.row, from: x.from, to: x.to });
+    }
+    return rows.size ? [...rows.values()].sort((a, b) => a.row - b.row) : null;
+  }
+  /**
+   * Every garden's id in the order they are walked at harvest: the farm's own order first (settings.harvestOrder), then the gardens
+   * it doesn't name, as the farm orders its gardens. A garden that is gone, or named twice, is passed over.
+   * @param {Plan} plan
+   * @returns {string[]}
+   */
+  function harvestOrder(plan) {
+    const gardens = (isObj(plan) && Array.isArray(plan.gardens) ? plan.gardens : []).filter(isObj), there = idSet(gardens);
+    const said = isObj(plan) && isObj(plan.settings) && Array.isArray(plan.settings.harvestOrder) ? plan.settings.harvestOrder : [];
+    const own = [...new Set(said)].filter(id => there.has(id)), named = new Set(own), at = g => (Number.isFinite(g.order) ? g.order : 0);
+    const rest = gardens.filter(g => !named.has(g.id)).sort((a, b) => at(a) - at(b));   // as the Map orders them
+    return [...own, ...rest.map(g => g.id)];
+  }
+
   /**
    * The note rules. Read only where the hold rules pass: a plan that is held is not read further.
    * @param {Plan} plan
@@ -549,6 +580,8 @@
     }
     for (const v of Array.isArray(plan.varieties) ? plan.varieties : []) if (given(v.short) && !notNumber(v.short) && !shortName(v.short)) note(`varieties.${v.id}.short`, `a variety's short name that is left out (${String(v.short).slice(0, 40)})`);
     if (isObj(plan.settings) && given(plan.settings.place) && !notNumber(plan.settings.place) && !place(plan.settings.place)) note('settings.place', 'a place for the farm that is left out');
+    const walk = isObj(plan.settings) ? plan.settings.harvestOrder : undefined;
+    if (given(walk) && !notNumber(walk) && !(Array.isArray(walk) && walk.every(id => typeof id === 'string'))) note('settings.harvestOrder', 'a harvest order that is not a list of gardens');
     const plantingIds = idSet(plan.plantings);
     const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
     const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));
@@ -1196,7 +1229,7 @@
   /** { 'start-up': { checks, holds, notes, last }, join: … } — a copy. */
   const counts = () => JSON.parse(JSON.stringify(seen));
 
-  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName, place };
+  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName, place, pickPart, harvestOrder };
   root.LRFPlanShape = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

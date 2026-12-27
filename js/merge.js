@@ -107,7 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.
@@ -256,14 +256,17 @@
     return out;
   }
   /**
-   * A pick is given the word for what it was grown for when that setting changes (#771), and an Undo takes it off again. That word
-   * alone is no change of the pick: taken back on one device while the other gave or took off the word, it is taken back.
+   * Some of what a pick keeps is said about it and is no change of it: the word for what it was grown for, given when that setting
+   * changes (#771) and taken off by an Undo; that it was left short; and the rows it was picked from, which a join adds where the other
+   * device recorded them. A pick taken back on one device while the other did no more than that is taken back: it would else count
+   * beside the one recorded in its place.
    */
-  const PICKS = /(^|\.)harvestEntries(\[\])?$/;
+  const PICKS = /(^|\.)harvestEntries(\[\])?$/, SAID = ['use', 'part', 'left'];
   function untouched(pat, was, now) {
     if (same(was, now)) return true;
-    if (!PICKS.test(pat) || !isObj(was) || !isObj(now) || (was.use !== undefined && now.use !== undefined)) return false;
-    const { use: a, ...before } = was, { use: b, ...after } = now;
+    if (!PICKS.test(pat) || !isObj(was) || !isObj(now)) return false;
+    const before = { ...was }, after = { ...now };
+    for (const k of SAID) if (was[k] === undefined || now[k] === undefined) { delete before[k]; delete after[k]; }
     return same(before, after);
   }
   function joinRecords(ctx, pat, path, s, m, t) {
@@ -680,11 +683,20 @@
    * `dropped`). Where the amounts differ they may be one picking typed twice or two (a morning's and an afternoon's): that is for
    * the grower to say, so both stay and the report says so (`conflict`). One to one: of two alike this device recorded, the
    * second stays.
+   *
+   * A record can say which rows it was picked from (`part`). Two that say the same ground are one picking as above; two whose
+   * ground doesn't meet are two pickings, whatever their amounts, and nothing is asked; two whose ground meets without being the
+   * same are for the grower to say. Where only one of them says, the ground can't tell them apart, and the record that stands
+   * takes what was said. So it is with a picking left short of what was asked (`left`): left on one device, it is left.
    */
   const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);
   const pickAmounts = x => [num(x.marketable), num(x.culls)];
   const amountsOf = x => ({ marketable: num(x.marketable), culls: num(x.culls) });
-  const samePick = (a, b) => pickKey(a) === pickKey(b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
+  const partOf = x => { const S = shape(); return S ? S.pickPart(x.part) : null; };
+  const sameGround = (a, b) => same(partOf(a), partOf(b));
+  const groundAgrees = (a, b) => !partOf(a) || !partOf(b) || sameGround(a, b);
+  const groundApart = (a, b) => { const A = partOf(a), B = partOf(b); return !!A && !!B && !A.some(x => B.some(y => x.row === y.row && x.from < y.to && y.from < x.to)); };
+  const samePick = (a, b) => pickKey(a) === pickKey(b) && groundAgrees(a, b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
   function settlePickings(ctx, start, mine, theirs, plan) {
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
     const clean = (own, s, m, t, path) => {
@@ -695,26 +707,30 @@
       const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !S.has(x.id) && !other.has(x.id));
       const newM = fresh(m, T), left = fresh(t, M);
       if (!newM.length || !left.length) return own;
-      const gone = new Set(), open = [], worded = new Map();
-      for (const x of newM) {
-        const i = left.findIndex(y => samePick(x, y));
-        if (i < 0) { open.push(x); continue; }
+      const gone = new Set(), taken = new Map();
+      let open = newM;
+      // the two that say the same of the ground first, so that a record that says nothing of it doesn't take the place of one that does
+      for (const pair of [(x, y) => samePick(x, y) && sameGround(x, y), samePick]) open = open.filter(x => {
+        const i = left.findIndex(y => pair(x, y));
+        if (i < 0) return true;
         const [y] = left.splice(i, 1);
         gone.add(x.id);
-        if (x.use !== undefined && y.use === undefined) worded.set(y.id, x.use);
+        const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
+        if (Object.keys(adds).length) taken.set(y.id, adds);
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
-      }
-      // what is left on each side for one planting, day, product and unit, with other amounts: said once, and all of it stays
+        return false;
+      });
+      // what is left on each side for one planting, day, product and unit, with other amounts or other ground that meets: said once, and all of it stays
       const told = new Set();
       for (const x of open) {
-        const k = pickKey(x), there = left.filter(y => pickKey(y) === k);
+        const k = pickKey(x), here = open.filter(z => pickKey(z) === k), there = left.filter(y => pickKey(y) === k && here.some(z => !groundApart(z, y)));
         if (!there.length || told.has(k)) continue;
         told.add(k);
-        const mineToo = open.filter(z => pickKey(z) === k);
+        const mineToo = here.filter(z => there.some(y => !groundApart(z, y)));
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + there[0].id), id: there[0].id, plantingId: x.plantingId, date: x.date, unit: x.unit, kept: [...there, ...mineToo].map(z => z.id), dropped: [], conflict: true,
           mine: mineToo.map(amountsOf), theirs: there.map(amountsOf) });
       }
-      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && worded.has(x.id) ? { ...x, use: worded.get(x.id) } : x)) } : own;
+      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && taken.has(x.id) ? { ...x, ...taken.get(x.id) } : x)) } : own;
     };
     const out = { ...plan };
     if (isObj(plan.lrfNext)) out.lrfNext = clean(plan.lrfNext, start.lrfNext, mine.lrfNext, theirs.lrfNext, ['lrfNext', 'harvestEntries']);
@@ -2440,7 +2456,8 @@
    *                                                        the one with work recorded. `conflict`: work is recorded on more than one, and each stays
    *   { kind: 'picked-twice', id, plantingId, date, unit, kept, dropped, conflict }   each side recorded a picking of one planting, day,
    *                                                        product and unit. The same amounts: one picking, the cloud's record stands (`kept`) and this
-   *                                                        device's goes (`dropped`). Other amounts (`conflict`; `mine` and `theirs`: each side's { marketable, culls }): all stay
+   *                                                        device's goes (`dropped`). Other amounts, or the same from rows that only partly meet (`conflict`;
+   *                                                        `mine` and `theirs`: each side's { marketable, culls }): all stay
    *   { kind: 'sowing-of-removed-planting', batch, whose, planting }   a side sowed a planting and then took it out, and the other side kept
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say

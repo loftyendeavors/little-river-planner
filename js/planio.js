@@ -440,6 +440,12 @@
       plan.settings = { ...(plan.settings || {}), place };
       notes.push('where your farm is');
     }
+    // the order walked at harvest, of the gardens the backup has
+    const there = new Set((next.gardens || []).map(g => g && g.id)), walk = prev.settings && Array.isArray(prev.settings.harvestOrder) ? prev.settings.harvestOrder.filter(id => there.has(id)) : [];
+    if (walk.length && !(next.settings && next.settings.harvestOrder !== undefined)) {
+      plan.settings = { ...(plan.settings || {}), harvestOrder: walk };
+      notes.push('the order you walk at harvest');
+    }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),

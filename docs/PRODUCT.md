@@ -41,6 +41,20 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
+## Recording a harvest
+
+**The pounds are what counts.** Yield, Forecast, the restaurants' weeks and Inventory read the amounts recorded, and nothing else on a harvest moves them. A harvest can also say which rows it was picked from and how many feet along them; that only tells the next picker where the last one stopped.
+
+**A picking that comes to less than was asked for can be left at that.** "Leave at 17 lb" is kept on the harvest, so every device shows the crop as done and 3 lb short, and no longer as one to go on with. The amounts stay what was picked.
+
+**A harvest taken back on one device is taken back,** also where the other device had only left it at that. It stays where the other device had changed what was picked.
+
+**One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
+
+**Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
+
+**The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
+
 ## Steering: who decides, who sends, who explains
 
 **Approved by the owner, Dec 21, 2026, 1:11 pm:** "the engine decides, autopilot carries out what I approve, Scout takes readings and explains." He had called intelligent decision making and crop steering "the fundamental strength of this app" the same day (12:48 pm).
