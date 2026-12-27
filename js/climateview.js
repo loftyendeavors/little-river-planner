@@ -427,6 +427,7 @@
     });
   }
   let drawn;   // the plan's record the page was last drawn from
+  let planned;   // the plan as the page last followed it
   /** The strongest gust of the next day, and the hour the wind has dropped for good after it; null with no forecast. */
   function windAhead(at) {
     const now = at ?? Date.now(), rows = ((at !== undefined && WX.long) || WX.rows).filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
@@ -1221,6 +1222,8 @@
       if (SEASON) SEASON.follow();
       // a moment later: the box being typed in keeps the keyboard, and the record is read at once by everything that draws it
       if (saved() !== drawn) setTimeout(render);
+      else if (HOUSE.at() && App.state.engine !== planned) setTimeout(HOUSE.draw);   // its water, its crop and which pictures it has come from the plan
+      planned = App.state.engine;
     }
   }
   function keys(e) {
