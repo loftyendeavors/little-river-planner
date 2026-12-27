@@ -407,6 +407,7 @@ for (const wildcard of [true, false, 'throws']) {
     (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
     (await askFarm(gW,'meadow','listen',{ method:'POST',token:mTok.token,body:new Uint8Array(9),headers:{ 'content-type':'audio/mp4' } })).status === 404 &&
     (await askFarm(gW,'meadow','say',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    (await askFarm(gW,'meadow','voice',{ method:'POST',token:mTok.token,body:'{"voice":"aoede"}' })).status === 404 &&
     (await askFarm(gW,'meadow','hear',{ method:'POST',token:mTok.token })).status === 404 &&
     !['river','voice'].some(k => k in gState));
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
@@ -1396,7 +1397,7 @@ for (const wildcard of [true, false, 'throws']) {
       (await say(undefined, { token:null })).status === 401 && (await say(undefined, { origin:'http://localhost:8000' })).status !== 200 &&
       (await ask(s, 'f/friend/say', { method:'POST', token, body:JSON.stringify({ text:WORDS }) })).status !== 200 && !runs.length);
     check('what is not one short reply, or holds money or an address, is refused before the voice and is not counted',
-      (await Promise.all([{}, { text:' ' }, { text:'x'.repeat(481) }, { text:'Hi', voice_id:'other' }, { text:'That is $40.' }, { text:'See https://a.example' }].map(d => say(d).then(r => r.status)))).join() === '400,400,400,400,400,400' &&
+      (await Promise.all([{}, { text:' ' }, { text:'x'.repeat(901) }, { text:'Hi', voice_id:'other' }, { text:'That is $40.' }, { text:'See https://a.example' }].map(d => say(d).then(r => r.status)))).join() === '400,400,400,400,400,400' &&
       (await say(undefined, { body:'not json' })).status === 400 && !runs.length && (await used()) === 0);
     const r = await say(), back = Buffer.from(await r.arrayBuffer());
     check('the reply comes back as sound, whole, and without the address it was kept at',
@@ -1414,7 +1415,7 @@ for (const wildcard of [true, false, 'throws']) {
     file = () => new Response('gone', { status:403, headers:{ 'content-type':'audio/mpeg' } }); check('nor one that could not be fetched', (await say()).status === 502);
     let given = 0; file = () => new Promise(() => {});
     globalThis.setTimeout = (f, ms) => { given = ms; return wait(f, 0); };
-    check('a slow voice is given up in four seconds, so the page can use its own', (await say()).status === 504 && given > 0 && given <= 4000, given);
+    check('a slow voice is given up in four seconds, so the page can use its own', (await say()).status === 502 && given > 0 && given <= 4000, given);
     globalThis.setTimeout = wait;
     check('without the AI bound it says so', (await say(undefined, { e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
     file = () => new Response(sound, { headers:{ 'content-type':'audio/mpeg' } });
@@ -1423,6 +1424,27 @@ for (const wildcard of [true, false, 'throws']) {
     check("the voice has a day's limit of its own: the last reply goes once, and after it none is asked for",
       last === '200,429' && (await say()).status === 429 && runs.length === asked && (await used()) === 30000, last);
     later(24 * 3600); check('and it speaks again the next day', (await say()).status === 200);
+
+    // the voice the grower keeps
+    const keep = (data, opts = {}) => ask(s, 'voice', { method:'POST', token, body:JSON.stringify(data), ...opts }), last1 = () => runs.at(-1);
+    check('only the owner, from the planner, chooses a voice, and only one that is on the list',
+      (await keep({ voice:'aoede' }, { token:null })).status === 401 && (await keep({ voice:'aoede' }, { origin:'http://localhost:8000' })).status !== 200 &&
+      (await ask(s, 'f/friend/voice', { method:'POST', token, body:'{"voice":"aoede"}' })).status !== 200 &&
+      (await Promise.all([{}, { voice:'toString' }, { voice:'other' }, { voice:'aoede', more:1 }].map(d => keep(d).then(r => r.status)))).join() === '400,400,400,400' &&
+      (await say({ text:WORDS, voice:'constructor' })).status === 400 && !s.store.has('river/voice'));
+    const wav = Buffer.from('RIFF made here');
+    made = { audio:'data:audio/wav;base64,' + wav.toString('base64') };
+    let sample = await say({ text:WORDS, voice:'sulafat' });
+    check('a sample is said in the voice that was pressed, and keeps nothing',
+      sample.headers.get('content-type') === 'audio/wav' && Buffer.compare(Buffer.from(await sample.arrayBuffer()), wav) === 0 && last1()[0] === 'google/gemini-3.8-flash-tts' &&
+      JSON.stringify(last1()[1]) === JSON.stringify({ text:WORDS, voice:'Sulafat' }) && last1()[2].gateway.collectLog === false && !s.store.has('river/voice'), last1());
+    made = Error('down'); const tries = runs.length;
+    check('a sample that fails is not said in another voice', (await say({ text:WORDS, voice:'aoede' })).status === 502 && runs.length === tries + 1);
+    check('a kept voice is every reply\'s from then on', (made = { result:{ audio:LINK } }) && (await keep({ voice:'mary-full' })).status === 200 && (await say()).status === 200 && last1()[0] === 'elevenlabs/eleven-v3' && last1()[1].text === WORDS);
+    s.env.RIVER_AI.run = async (...given) => { runs.push(given); if (given[0] === 'elevenlabs/eleven-v3') throw Error('down'); return made; };
+    check('where it fails, her first voice stands in', (await say()).status === 200 && last1()[0] === 'elevenlabs/eleven-flash-v2-5');
+    await s.bucket.put('river/voice', '{"gone":true}');
+    check('a kept voice that is no longer on the list is no reason to say nothing', (await say()).status === 200 && last1()[0] === 'elevenlabs/eleven-flash-v2-5');
   } finally { globalThis.fetch = real; globalThis.setTimeout = wait; }
 }
 
