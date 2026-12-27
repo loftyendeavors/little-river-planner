@@ -8,6 +8,7 @@
  *   6. what is sown keeps its day, and is counted apart; a garden that keeps frost out moves nothing by days of frost
  *   7. what no longer fits the days open is named; ground booked twice by it is counted, and by its going
  *   8. a crop with days to harvest of its own in one kind of place: its first pick moves with the kind, and a cover crop, never picked, is not counted
+ *   9. a planting ready after the frost is no longer picked: it is named with the reason, and the frost's day is not said as its last pick; and the way back
  * Subjects are found on the plan given: nothing here names a garden, a crop or a bed of any plan.
  * usage: node gardenset_test.cjs <app-dir> <plan.json>
  */
@@ -62,21 +63,23 @@ check('Undo names one change by itself, and several together', GS.label(field, G
 // 4. the count, the long way round
 const days = r => [r.first, r.last].map(d => (E.validDate(d) ? E.d2s(d) : '')), picked = r => r.harvestDays > 0;
 {
-  const bad = []; let moved = 0, tests = 0;
+  const bad = []; let moved = 0, tests = 0, none = 0;
   for (const g of plan.gardens) {
     if (!plan.plantings.some(p => (eng.bedOf(p.bedId) || {}).gardenId === g.id)) continue;
     for (const change of [{ days: 14 }, { days: 0 }, { type: 'field' }, { type: 'greenhouse' }, { close: '09-15' }, { open: '06-15', close: '10-01', days: 3 }]) {
-      const { a, b } = tried(plan, g.id, change), m = GS.moves(a, b, g.id, tools), want = plan.plantings.filter(p => { const x = a.calc(p), y = b.calc(p); return x && y && !b.isCoverCrop(y.c) && (picked(x) || picked(y)) && json(days(x)) !== json(days(y)); });
-      tests++; moved += want.length;
-      if (json(m.picks.slice().sort()) !== json(want.map(p => p.id).sort())) bad.push([g.id, change, m.picks.length, want.length]);
-      const lasts = want.flatMap(p => [[days(a.calc(p))[1], days(b.calc(p))[1]]]), top = i => lasts.map(x => x[i]).sort().at(-1);
-      if (json(m.last) !== json(lasts.length && top(0) !== top(1) ? [top(0), top(1)] : null)) bad.push([g.id, change, 'last', m.last]);
+      const { a, b } = tried(plan, g.id, change), m = GS.moves(a, b, g.id, tools), on = [a, b].map(e => new Map(plan.plantings.filter(p => e.calc(p) && !e.isCoverCrop(e.calc(p).c) && picked(e.calc(p))).map(p => [p.id, days(e.calc(p))])));
+      const want = plan.plantings.filter(p => on.every(o => o.has(p.id)) && json(on[0].get(p.id)) !== json(on[1].get(p.id))), gone = [...on[0].keys()].filter(x => !on[1].has(x)), come = [...on[1].keys()].filter(x => !on[0].has(x));
+      tests++; moved += want.length; none += gone.length;
+      if (json([m.picks, m.stops, m.starts].map(list => list.slice().sort())) !== json([want.map(p => p.id), gone, come].map(list => list.sort()))) bad.push([g.id, change, m.picks.length, want.length, m.stops.length, gone.length]);
+      if (!gone.every(x => m.unfit.some(u => u.id === x && u.why))) bad.push([g.id, change, 'no longer picked, and not named']);
+      const top = (o, more) => [...want.map(p => p.id), ...more].map(x => o.get(x)[1]).sort().at(-1), lasts = [top(on[0], gone), top(on[1], come)];
+      if (json(m.last) !== json(want.length && lasts[0] !== lasts[1] ? lasts : null)) bad.push([g.id, change, 'last', m.last]);
       const by = want.map(p => E.dayDiff(b.calc(p).last, a.calc(p).last)), firsts = want.some(p => days(a.calc(p))[0] !== days(b.calc(p))[0]);
       if (want.length && !firsts && by.every(d => d > 0) !== !!(m.longer && m.longer.most > 0)) bad.push([g.id, change, 'longer', m.longer]);
       if (m.longer && json([m.longer.least, m.longer.most].map(Math.abs)) !== json([Math.min(...by.map(Math.abs)), Math.max(...by.map(Math.abs))])) bad.push([g.id, change, 'by', m.longer]);
     }
   }
-  check('for every garden: the plantings said to pick on other days are the ones that do, by the days they do', tests > 50 && moved > 20 && !bad.length, [tests, moved, bad.slice(0, 5)]);
+  check('for every garden: the plantings said to pick on other days are the ones that do, by the days they do', tests > 50 && moved > 20 && none > 2 && !bad.length, [tests, moved, none, bad.slice(0, 5)]);
 }
 
 // 5. the example. A garden under heat whose crops are picked to the season's end, made an open field, has crops that only the frost ends
@@ -114,5 +117,15 @@ check('a crop picked longer runs into the next one: the pair is counted, and set
   check('a crop faster under a tunnel is picked sooner there, and is said to be picked on other days, not for longer', json(x.m.picks) === json([one.id]) && json(x.m.first) === json([day1(x.a), day1(x.b)]) && day1(x.a) > day1(x.b) && !x.m.last && !x.m.longer && !x.m.shifted, x.m);
   check('a cover crop that ends on another day is not a picking', E.d2s(x.a.calc(x.a.planting(cover.id)).first) !== E.d2s(x.b.calc(x.b.planting(cover.id)).first) && !x.m.picks.includes(cover.id), x.m.picks);
   check('one picked for a set number of days is said to be sooner by the days it is, first and last', y.m.shifted < 0 && y.m.shifted === E.dayDiff(E.s2d(day1(y.b)), E.s2d(day1(y.a))) && !y.m.longer, y.m);
+}
+
+// 9. ready after the frost
+{
+  const at = date => ({ ...seven, plantings: [{ ...one, date, done: undefined }] }), first = p => E.create(p, Lib).calc(p.plantings[0]).first, frost = E.s2d(`${YEAR}-10-25`);
+  let from = at(one.date);
+  for (let i = 0; i < 8 && E.dayDiff(first(from), frost) !== 2; i++) from = at(E.d2s(E.addDays(E.s2d(from.plantings[0].date), 2 - E.dayDiff(first(from), frost))));
+  const lost = moves(from, id, { days: 0 }), got = moves(tried(from, id, { days: 0 }).plan, id, { days: 7 });
+  check('a planting ready two days after the frost is said to be no longer picked, by name, and no last pick is said', E.dayDiff(first(from), frost) === 2 && json([lost.picks, lost.stops, lost.starts, lost.last, lost.longer]) === json([[], [one.id], [], null, null]) && lost.unfit.length === 1 && lost.unfit[0].id === one.id && !!lost.unfit[0].why, lost);
+  check('with the frost held off again it is one more that is picked', json([got.picks, got.stops, got.starts, got.last, got.longer]) === json([[], [], [one.id], null, null]) && !got.unfit.length, got);
 }
 finished = true;

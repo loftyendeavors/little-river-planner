@@ -80,11 +80,13 @@
   /** Is it in the ground or its seed sown, by the grower's own record? */
   const begun = p => ['sow', 'field'].some(k => typeof (p.done || {})[k] === 'string');
   /**
-   * { picks, first, last, longer, shifted, sown, held, sowings, fresh, settled, unfit, fits, worth }
+   * { picks, stops, starts, first, last, longer, shifted, sown, held, sowings, fresh, settled, unfit, fits, worth }
    *   picks      the plantings that pick on other days, by id. longer: { least, most } days their last pick moves where no first pick does (later is
    *              more than 0); shifted: the days first and last pick both move, where they do so together; else null
-   *   first      [was, now]: the first pick of all of them; last: the last one; null where it stays
-   *   sown       how many of `picks` are sown or planted already: their own day stays
+   *   stops      the plantings that are no longer picked at all: ready after the frost or the garden's last day. starts: those that now are. Such a
+   *              planting has a last day for the engine, before its first, and no pick on it: that day is never said
+   *   first      [was, now]: the first pick of all three together; last: the last one; null where it stays, and where none picks both before and after
+   *   sown       how many of the three are sown or planted already: their own day stays
    *   held       plantings that pick on the same days, or nothing, but free their ground on another
    *   sowings    plantings still to be sown whose sowing, planting or moving out falls on another day
    *   fresh, settled   pairs booked into the same ground: new ones, and those that are no more
@@ -96,25 +98,25 @@
       const mine = new Set((eng.plan.beds || []).filter(b => b.gardenId === id || (b.shelter && b.shelter.gardenId === id)).map(b => b.id));
       return p => mine.has(p.bedId) || !!(p.shelter && p.shelter.gardenId === id);
     };
-    const x = FD.compare(before, now, { ...tools, of: here(now) }), dayOf = d => E.d2s(d), picks = [], ends = [];
+    const x = FD.compare(before, now, { ...tools, of: here(now) }), dayOf = d => E.d2s(d), picks = [], stops = [], starts = [], ends = [];
     const touched = new Set([...x.harvest, ...x.dates].map(m => m.id));
     for (const pid of touched) {
       const p = now.planting(pid), a = before.calc(before.planting(pid)), b = now.calc(p), was = [dayOf(a.first), dayOf(a.last)], is = [dayOf(b.first), dayOf(b.last)];
       if (now.isCoverCrop(b.c) || !(a.harvestDays > 0 || b.harvestDays > 0) || (was[0] === is[0] && was[1] === is[1])) continue;
-      picks.push(pid);
-      ends.push({ p, was, is, first: E.dayDiff(b.first, a.first), last: E.dayDiff(b.last, a.last) });
+      (a.harvestDays > 0 ? b.harvestDays > 0 ? picks : stops : starts).push(pid);
+      ends.push({ p, was: a.harvestDays > 0 && was, is: b.harvestDays > 0 && is, first: E.dayDiff(b.first, a.first), last: E.dayDiff(b.last, a.last), why: b.harvestDays > 0 ? '' : (tools.frost && tools.frost(now, p, b)) || (tools.trouble && tools.trouble(now, p, b)) });
     }
-    const edge = (i, pick) => {
-      if (!ends.length) return null;
-      const [was, is] = ['was', 'is'].map(k => ends.map(e => e[k][i]).sort().at(pick));
+    const both = ends.filter(e => e.was && e.is), edge = (i, pick) => {
+      if (!both.length) return null;
+      const [was, is] = ['was', 'is'].map(k => ends.filter(e => e[k]).map(e => e[k][i]).sort().at(pick));
       return was === is ? null : [was, is];
     };
-    const lasts = ends.map(e => e.last), one = new Set(ends.map(e => `${e.first}|${e.last}`)).size === 1 && ends[0];
-    const unfit = [...x.outside, ...x.frosted].filter((m, i, all) => all.findIndex(o => o.id === m.id) === i).map(m => ({ id: m.id, why: m.why }));
-    const kept = new Set(picks);
+    const lasts = both.map(e => e.last), one = new Set(both.map(e => `${e.first}|${e.last}`)).size === 1 && both[0];
+    const unfit = [...ends.filter(e => e.why).map(e => ({ id: e.p.id, why: e.why })), ...x.outside, ...x.frosted].filter((m, i, all) => all.findIndex(o => o.id === m.id) === i).map(m => ({ id: m.id, why: m.why }));
+    const kept = new Set([...picks, ...stops, ...starts]);
     return {
-      picks, first: edge(0, 0), last: edge(1, -1),
-      longer: ends.length && ends.every(e => !e.first) && (lasts.every(d => d > 0) || lasts.every(d => d < 0)) ? { least: Math.min(...lasts.map(Math.abs)) * Math.sign(lasts[0]), most: Math.max(...lasts.map(Math.abs)) * Math.sign(lasts[0]) } : null,
+      picks, stops, starts, first: edge(0, 0), last: edge(1, -1),
+      longer: both.length && both.every(e => !e.first) && (lasts.every(d => d > 0) || lasts.every(d => d < 0)) ? { least: Math.min(...lasts.map(Math.abs)) * Math.sign(lasts[0]), most: Math.max(...lasts.map(Math.abs)) * Math.sign(lasts[0]) } : null,
       shifted: one && one.first && one.first === one.last ? one.first : null,
       sown: ends.filter(e => begun(e.p)).length,
       held: x.harvest.filter(m => !kept.has(m.id)).length,

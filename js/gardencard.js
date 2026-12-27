@@ -26,10 +26,12 @@
   };
 
   // ── what the change moves, in the grower's words ──
+  const stopped = ({ stops: { length: n } }) => `${plural(n, 'planting')} ${n === 1 ? 'is' : 'are'} no longer picked`;
+  const started = ({ starts: { length: n } }) => `${n} more ${n === 1 ? 'planting is' : 'plantings are'} picked`;
   /** The one line that leads: how many plantings pick otherwise, and by how much. */
   function lead(m) {
     const n = m.picks.length, pick = `${plural(n, 'planting')} ${n === 1 ? 'picks' : 'pick'}`;
-    if (!n) return 'No picking moves';
+    if (!n) return m.stops.length ? stopped(m) : m.starts.length ? started(m) : 'No picking moves';
     if (m.shifted) return `${pick} ${days(Math.abs(m.shifted))} ${m.shifted > 0 ? 'later' : 'sooner'}`;
     if (!m.longer) return `${pick} on other days`;
     const least = Math.abs(m.longer.least), most = Math.abs(m.longer.most);
@@ -39,7 +41,9 @@
     const out = [], one = (n, a, b) => `${plural(n, 'planting')} ${n === 1 ? a : b}`, { before, after } = view, from = GS.ownFrost(before, Lib), to = GS.read(after);
     if (m.last) out.push(`Last pick ${said(m.last[1])}, not ${said(m.last[0])}`);
     if (m.first) out.push(`First pick ${said(m.first[1])}, not ${said(m.first[0])}`);
-    if (m.sown) out.push(m.sown === m.picks.length ? `${m.sown === 1 ? 'It is' : 'All are'} already sown, and ${m.sown === 1 ? 'keeps its' : 'keep their'} sowing day` : `${m.sown} of them ${m.sown === 1 ? 'is already sown, and keeps its' : 'are already sown, and keep their'} sowing day`);
+    if (m.stops.length && m.picks.length) out.push(stopped(m));
+    if (m.starts.length && (m.picks.length || m.stops.length)) out.push(started(m));
+    if (m.sown) out.push(m.sown === m.picks.length + m.stops.length + m.starts.length ? `${m.sown === 1 ? 'It is' : 'All are'} already sown, and ${m.sown === 1 ? 'keeps its' : 'keep their'} sowing day` : `${m.sown} of them ${m.sown === 1 ? 'is already sown, and keeps its' : 'are already sown, and keep their'} sowing day`);
     if (m.sowings) out.push(`${one(m.sowings, 'is', 'are')} sown or set out on another day`);
     if (m.held) out.push(`${one(m.held, 'leaves its', 'leave their')} ground on another day`);
     if (m.fresh) out.push(`${plural(m.fresh, 'new double booking')}, under Loose ends`);

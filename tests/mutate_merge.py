@@ -201,6 +201,8 @@ NODE = [
   ('soft-deleted seed lot on this device buries concurrent recount', "if (mDel && !tDel && !same(sr, rec))", "if (false)", 'a soft-deleted seed lot does not bury a concurrent recount'),
   ('soft-deleted seed lot on cloud buries concurrent recount', "else if (tDel && !mDel && !same(sr, mr))", "else if (false)", 'a soft-deleted seed lot does not bury a concurrent recount'),
   ('seed lot status and usable are joined apart', "    'seedInventory.lots[]': [['status', 'usable']],\n", "", 'seed lot status and usable stay together'),
+  ('a garden\'s days open are joined apart', "'gardens[]': [['open', 'close'], ", "'gardens[]': [", 'a garden\'s days open are one value'),
+  ('a garden\'s kind and its frost are joined apart', ", ['type', 'dtmFactor', 'frost', 'frostOffset', 'growingEnvironment']],", "],", 'a garden\'s days open are one value'),
   ('assumptions.starts.* is joined key by key', "'assumptions.starts.*', ", "", 'where a crop\'s days start and how many days less are one rule taken whole'),
   ('settings.cropTypeList is joined key by key', "'settings.cropTypeList', ", "", 'settings.cropTypeList is taken whole'),
   ('variety catalogDtm fields are joined apart', "    'varieties[]': [['catalogDtm', 'catalogDtmMax', 'catalogDtmText', 'catalogMaturityBasis', 'catalogHarvestStage']],\n", "", 'variety catalogDtm fields stay together'),
