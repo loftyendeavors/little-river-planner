@@ -226,8 +226,9 @@
   /**
    * The jobs of one planting, in order: [{ kind, planned: Date, done: 'YYYY-MM-DD' | null, passed, late }].
    * `planned` is the day the plan works out now; `passed` says later work is recorded though this job has no day;
-   * `late` is days after the plan's day (negative when early), once done: counted from the day first planned when the
-   * job pushed its planting, whose plan then moved to meet it (`pushed`: { days, from, to }).
+   * `late` is days after the plan's day (negative when early), once done: counted from the day the job was planned for when
+   * it was recorded, which its line of history holds. A transplant's sowing has the engine's own reckoning of that day, and a
+   * record without the day is counted from the plan as it stands, less what the job itself pushed (`pushed`: { days, from, to }).
    * `seed` marks the job that uses the seed or the bulbs, which is recorded with what was used.
    * `skipped` is the day an open job was skipped on. `delayedFrom` is the day a job was first planned for, while it
    * stands where it was put off to; `own` is the day the plan itself works out, whatever was put off. `after` marks a
@@ -272,8 +273,11 @@
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
+      const kept = st.done && (st.kind !== 'sow' || r.rack) ? plannedWhenDone(p, st.kind) : null;
       if (!st.done) {
         st.late = null;
+      } else if (kept) {
+        st.late = dayDiff(s2d(st.done), kept);
       } else if (st.kind === 'sow' && r.sowBaseline === 'unknown') {
         st.late = null;
         st.lateUncertain = true;
@@ -334,6 +338,24 @@
       return x.action === 'complete' ? x : null;
     }
     return null;
+  }
+  /** What a recording keeps of the plan it was made in: the plan's own day for the job, and in `pushedBy` the days late work before it had put on that day. */
+  function planKept(p, kind, own) {
+    const stack = pushStack(p), by = {};
+    stack.forEach((x, i) => { if (!x.cleared && (kind === 'potup' ? x.kind === 'sow' : kind === 'harden' || kind === 'field')) by[x.kind] = combinedFollow(stack, i).days; });
+    return { planned: d2s(own), ...(Object.keys(by).length ? { pushedBy: by } : {}) };
+  }
+  /**
+   * The day a recorded job was planned for when it was recorded (a Date), or null for a record that does not hold it. How late it
+   * was is counted from this day, so nothing moved afterwards changes it. Only late work before it that was a mistake does: once
+   * that is taken back, the days it had put on this day come off again (#776).
+   */
+  function plannedWhenDone(p, kind) {
+    const line = lastRecord(p, kind);
+    if (!line || !isDay(line.planned)) return null;
+    let off = 0;
+    for (const [by, days] of Object.entries(objectOr(line.pushedBy, {}))) if (Number.isInteger(days) && !validFollow(objectOr(lastRecord(p, by), {}).follow)) off += days;
+    return addDays(s2d(line.planned), -off);
   }
   function validFollow(f) {
     return !!(f && typeof f === 'object' && isDay(f.from) && isDay(f.to) && Number.isInteger(f.days) && f.days > 0 && d2s(addDays(s2d(f.from), f.days)) === f.to);
@@ -424,8 +446,11 @@
     if (!st) throw new Error(`This planting has no ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'such work'} to record.`);
     const push = input && input.follow === false ? null : SL.realDay(date) ? pushFor(engine, p, kind, date) : null;
     let result;
-    if (st.seed) result = SL.recordSowing(engine, inventory, p, input, ctx);
-    else {
+    if (st.seed) {
+      result = SL.recordSowing(engine, inventory, p, input, ctx);
+      const history = result.planting.workflow.history;
+      if (kind !== 'sow') history.push({ ...history.pop(), ...planKept(p, kind, st.own) });   // a sowing's line has it from the seed library
+    } else {
       if (kind === 'out' && st.done) {
         throw new Error(`This pull out is already recorded, on ${st.done}.`);
       }
@@ -457,7 +482,7 @@
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
       const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
-      if (kind === 'sow' && validDate(st.planned)) entry.planned = d2s(st.planned);
+      Object.assign(entry, planKept(p, kind, st.own));   // the plan's own day, not the one a potting up was put off to: putting it off does not make it on time
       const planting = { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } };
       if (kind === 'sow' && typeof engine.traySlotFor === 'function') {
         const traySlot = engine.traySlotFor(planting, date);

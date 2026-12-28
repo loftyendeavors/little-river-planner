@@ -1306,6 +1306,9 @@
     'plantings[].workflow.history[].note': 'text',
     'plantings[].workflow.history[].planned': 'text',
     'plantings[].workflow.history[].previousActual': 'null|text',
+    'plantings[].workflow.history[].pushedBy': 'object',   // the days late work before it had put on `planned`, by the job that pushed. Absent where nothing had. A line is kept as it is.
+    'plantings[].workflow.history[].pushedBy.harden': 'number',
+    'plantings[].workflow.history[].pushedBy.sow': 'number',
     'plantings[].workflow.history[].sowingReview': 'object',
     'plantings[].workflow.history[].sowingReview.batchId': 'text',
     'plantings[].workflow.history[].sowingReview.unit': 'text',
