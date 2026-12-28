@@ -71,6 +71,9 @@ At the right stand Find as its sign alone, Loose ends while something needs you,
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
+**The browser's Back is a way back too** (`js/back.js`). Every page of the bar is a step in it. So is what opens within a page, once `js/back.js` is told how to read it, open it and shut it: a garden and a card on the
+Map, a house, a tab. A new page with parts of its own adds them there.
+
 **A card gives one answer first:** the answer, one picture, one row of figures, three totals at most, one key. A figure that hardly changes from day to day becomes a total. The rest
 is one press away.
 

@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature, water, Watering, ZonePage, ShelfPage, TestsPage
+from pages import go, bar, farm_page, width_taken, feature, water, Watering, ZonePage, ShelfPage, TestsPage
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -926,6 +926,7 @@ try:
               and not errors,
               {'sync': sync_check, 'reloadedCount': reloaded_count, 'reloadedText': reloaded_text, 'errors': errors})
         page.set_viewport_size({'width': 390, 'height': 844})
+        width_taken(page)
         lab = TestsPage(page, '', add='lab')
         lab.about(day=f'{year}-05-10', lab='Well Lab', sample='Main well')
         lab.rows([('Alkalinity', '180', 'ppm CaCO3', 'Titration'), ('pH', '7.6', '', '')])
