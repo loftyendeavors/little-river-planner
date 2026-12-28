@@ -1,0 +1,48 @@
+/* A drawing for issue #482: what the crew's pages have that the planner's own do not. Sizes and colors are css/parts.css. */
+.crew #phoneBar > :is([data-place="houses"], [data-place="field"], [data-place="more"]) { display: none; }
+.np-crew-face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--np-corner-round); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-crew-face[data-add] { background: var(--np-field); }
+.np-crew-noring { order: 1; width: 40px; }
+.np-crew-note { color: var(--np-ink); }
+.np-crew-veil .np-job-card, .np-crew-field { display: flex; flex-direction: column; }
+.np-crew-field { gap: var(--np-space-8); }
+.np-crew-field b { font-weight: 600; }
+.np-crew-field .np-input, .np-crew-veil .np-input { width: 100%; box-sizing: border-box; height: var(--np-key-big); font-size: var(--np-type-16); }
+.np-crew-why { display: grid; gap: 0; }
+.np-crew-why button { display: flex; align-items: center; gap: var(--np-space-12); min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-crew-why i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--np-corner-round); box-shadow: inset 0 0 0 2px var(--np-mut); color: transparent; }
+.np-crew-why [aria-checked="true"] { font-weight: 600; }
+.np-crew-why [aria-checked="true"] i { background: var(--np-g4); box-shadow: none; color: #fff; }
+.np-crew-walk { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-16); }
+.np-crew-news { padding: 0 var(--np-space-16); }
+.np-crew-news > .np-crew-walk { padding: var(--np-space-16) 0; }
+.np-crew-news > .np-crew-walk + .np-crew-walk { border-top: 1px solid var(--np-line); }
+.np-crew-walk p { flex: 1; min-width: 0; }
+.np-crew-walk :is(b, small) { display: block; }
+.np-crew-walk b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-crew-walk small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-crew-told { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-crew-told :is(b, small) { display: block; }
+.np-crew-told b { color: var(--np-hot-ink); }
+.np-crew-told small { font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-farm-row.np-crew-row { min-height: 64px; }
+.np-crew-row > span:not(.np-crew-face) { flex: 1 1 auto; min-width: 0; }
+.np-crew-row > span > :is(b, small) { display: block; font-size: var(--np-type-15); line-height: 20px; }
+.np-crew-row > span > small { color: var(--np-mut); }
+.np-crew-row > small { flex: 0 0 auto; }
+.np-crew-row > b { flex: 1; }
+.np-crew-col { display: flex; flex-direction: column; gap: var(--np-space-12); }
+.np-crew-sheet { display: flex; flex-direction: column; gap: var(--np-space-16); }
+.np-crew-sheet > header { margin-bottom: calc(-1 * var(--np-space-8)); }
+.np-crew-sheet .np-seg { display: flex; height: 56px; background: var(--np-field); }
+.np-crew-sheet .np-seg button { flex: 1; height: 48px; }
+.np-crew-sees { display: grid; gap: var(--np-space-8); }
+.np-crew-sees, .np-crew-small { text-wrap: pretty; }
+.np-crew-hello p { text-wrap: balance; }
+.np-crew-sees span:first-child { color: var(--np-ink); }
+.np-key[data-look="warn"] { background: var(--np-hot-soft); color: var(--np-hot-ink); }
+.np-crew-hello { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; }
+.np-crew-hello > img { flex: 1; min-height: 0; width: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.np-crew-hello > section { display: grid; gap: var(--np-space-12); padding: 0 var(--np-space-16) var(--np-space-32); text-align: center; }
+.np-crew-hello h1 { font: 600 var(--np-type-48)/52px var(--np-face); letter-spacing: -0.03em; }
+.np-crew-hello .np-key { margin-top: var(--np-space-12); }
