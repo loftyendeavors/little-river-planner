@@ -82,7 +82,7 @@
 .np-or-sum s { font-size: var(--np-type-20); }
 .np-or-det > footer { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); margin-top: var(--np-space-24); }
 .np-orders .np-or-det > footer > [data-look="quiet"] { padding-right: 0; color: var(--np-mut); font-weight: 400; }
-.np-or-next { display: none; }
+.np-or-next, .np-or-side [data-go="untell"] { display: none; }
 
 /* ── what opens from a key ── */
 .np-or-menu { position: relative; flex: none; }
@@ -152,7 +152,8 @@
   .np-or-three[data-telling] > .np-or-side > div { flex-direction: column; margin-top: var(--np-space-16); }
   .np-or-three[data-telling] > .np-or-side > div > * { flex: none; box-sizing: border-box; width: 100%; }
   .np-or-three[data-changing]:not([data-telling]) > .np-or-side, .np-or-three[data-telling] > .np-or-det { display: none; }
-  .np-or-next { display: grid; margin-top: var(--np-space-16); }
+  .np-or-three[data-telling] > .np-or-side [data-go="untell"] { display: inline-flex; }
+  .np-or-next { display: grid; gap: var(--np-space-8); margin-top: var(--np-space-16); }
   .np-orders .np-or-next > .np-key { height: var(--np-key-big); }
 }
 .phone .np-orders { padding: 0 var(--np-space-16) calc(var(--np-space-24) + env(safe-area-inset-bottom)); }

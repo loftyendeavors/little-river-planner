@@ -683,7 +683,7 @@
     }
     // ---- an approved order, changed before it is packed ----
     // The grower's draft for one order at a time. It belongs to the order as it stood: a change made elsewhere starts it afresh.
-    let changing = '', popped = '', undoChange = null;
+    let changing = '', popped = '', undoChange = null, undoCancel = null;
     const changes = new Map();
     const same = (a,b) => (a?.from || '')+(a?.to || '')===(b?.from || '')+(b?.to || '');
     function draftOf(o) {
@@ -693,6 +693,8 @@
       }
       return changes.get(o.key);
     }
+    // The kitchen is told what is saved: words typed for another amount, day or crop are written again.
+    const rewrite = d => Object.assign(d,{words:null,wording:false});
     /** What the draft comes to: every line with what it was and what it will be (null where the amount can't be), the new total, and whether anything changed. */
     function changeOf(o) {
       const d = draftOf(o);
@@ -720,7 +722,7 @@
       const other = c.lines.filter(x=>x.n!==x.was), rest = c.lines.some(x=>x.n && x.n===x.was);
       const weekday = part(d.day,{weekday:'long'});
       return ['Got it.',c.moved?`Your order now comes ${when(d.day,d.time)}.`:'',
-        other.length?`${c.moved?'It':weekday} is now ${list(other.map(say))}.`:'',rest?other.length?'The rest stays as you asked.':'Everything else stays as it was.':'',
+        other.length?`${c.moved?'It':weekday} is now ${list(other.map(say))}.`:'',rest?`${other.length?'The rest':'Everything else'} stays as it was.`:'',
         c.sum!==total(o)?`New total ${cash(c.sum)}.`:''].filter(Boolean).join(' ');
     }
     function dayPop(o,d) {
@@ -745,14 +747,14 @@
       const wants = c.lines.map(x=>x.was), have = onHand(data,{...o,lines:c.lines.map(x=>x.l.approved===undefined && x.added ? {...x.l,approved:0,requested:0} : x.l)},wants);
       const arrow = (was,more='') => `<s>${was}</s>${icon('to')}${more}`;
       const words = d.words ?? (c.changed && !c.bad && !c.empty ? wordsFor(o,c) : '');
-      const save = c.changed && !c.bad && !c.empty;
+      const save = c.changed && !c.bad && !c.empty, leave = c.changed ? 'Leave it as it was' : 'Back to packing';
       const tell = confirm==='cancel' ? side('Cancel this order?',`<div><p>${esc(o.name)} gets nothing on ${long(o.day)}, and what is picked is free to sell.</p>
           ${nkey('cancel-yes','Cancel the order','go')}${nkey('back','Keep it')}</div>`) :
         side('Tell '+esc(o.name),`<div data-live="tell">${c.empty?'<p>Nothing is left on this order. Cancel the whole order to take everything off.</p>':
           !c.changed?'<p>Change an amount, the day, or add a crop.</p>':d.wording?`<textarea data-words rows="5" aria-label="The message">${esc(words)}</textarea>`:
           words?`<p class="np-or-words">${esc(words)}</p>${button('words','Change the words','class="np-or-link"')}`:''}
           ${nkey('save-text','Save and text them','go',save?'':'disabled')}${nkey('save-told','Save, I told them','',save?'':'disabled')}
-          ${nkey('unchange-draft',c.changed?'Leave it as it was':'Back to packing','quiet')}</div>`);
+          ${nkey('untell','Back to the change','quiet')}${nkey('unchange-draft',leave,'quiet')}</div>`);
       return `<section class="np-or-card np-or-det" data-panel>${head(o,`<div class="np-or-menu">${nkey('pop-day',when(d.day,d.time)+icon('down'),'edge',`aria-haspopup="true" aria-expanded="${popped==='day'}" ${c.moved?'data-on':''}`)}${popped==='day'?dayPop(o,d):''}</div>`)}
         <div class="np-or-lines" data-rows="change">${c.lines.map((x,i)=>{
           const on = x.n!==x.was, under = here || x.n===null ? freed(o,x,have[i]) : '';
@@ -763,7 +765,7 @@
         ${sum('Total',`<span data-live="sum" id="orTotal">${c.sum===null?'—':cash(c.sum)}</span>`,`<span data-live="wasSum">${c.sum!==null && c.sum!==total(o)?arrow(cash(total(o))):''}</span>`)}
         <footer><div class="np-or-menu">${nkey('pop-crop',icon('plus')+'Add a crop','',`aria-haspopup="true" aria-expanded="${popped==='crop'}"`)}${popped==='crop'?cropPop(o,d):''}</div>
           ${nkey('cancel','Cancel the whole order','quiet')}</footer>
-        <div class="np-or-next" data-live="next">${nkey('tell','Next: tell them','go',save?'':'disabled')}</div></section>${tell}`;
+        <div class="np-or-next" data-live="next">${nkey('tell','Next: tell them','go',save?'':'disabled')}${nkey('unchange-draft',leave,'quiet')}</div></section>${tell}`;
     }
     function updateChange(o) {
       const next = freshen(amend(o));
@@ -802,6 +804,18 @@
         return `${esc(o.name)}’s order is changed`;
       },nkey('undo-change','Undo','white')+link);
       if (saved && text) $('[data-sms]')?.click();
+    }
+    /**
+     * The steps that put a canceled order back as it was approved: taken back into review, approved again, and changed to what it
+     * held. Approval can only give what was asked, so whatever the grower had raised, added, moved or taken off comes with the change.
+     */
+    function restoring(was) {
+      const at = {key:was.key,buyer:was.buyer,year:was.season}, asked = was.lines.filter(l=>!l.added), added = was.lines.filter(l=>l.added && holdOf(l));
+      const denial = l => !holdOf(l) && denials.includes(l.reservationReason) ? l.reservationReason : null;
+      const every = asked.every(denial), given = l => denial(l) && !every ? 0 : Math.min(l.requested,holdOf(l) || l.requested);
+      return [{action:'reopen',...at},{action:'reserve',...at,decisions:asked.map(l=>given(l) ? 'approve' : denial(l)),amounts:asked.map(given)},
+        {action:'change',...at,amounts:asked.map(holdOf),day:was.day,time:was.time || null,
+          add:added.map(l=>({row:l.row,variant:l.variant,unit:l.unit,amount:holdOf(l),cents:l.cents}))}];
     }
     async function openCrops(o) {
       const d = draftOf(o), week = mondayOf(d.day);
@@ -1303,7 +1317,7 @@
         if (back.type==='search') back.setSelectionRange(back.value.length,back.value.length);
       }
     }
-    async function run(input,done,more='') {
+    async function run(input,done,more='',then=[]) {
       if (busy) return;
       clearTimeout(timer);
       busy = true;
@@ -1312,6 +1326,13 @@
       try {
         const next = await call({...input,revision:data?.revision});
         data = next;
+        for (const step of then) {
+          try {
+            data = await call({...step,revision:data.revision});
+          } catch (e) {
+            throw new Error('The order is not all the way back. Check it here. '+(e.message || ''),{cause:e});
+          }
+        }
         modal = null;
         dropReviews();
         settleTicks();
@@ -1436,6 +1457,7 @@
         const o = active(), d = draftOf(o), i = +t.dataset.amend;
         if (i<o.lines.length) d.values[i] = t.value;
         else d.add[i-o.lines.length].value = t.value;
+        rewrite(d);
         return updateChange(o);
       }
       if (t.matches('[data-offer]')) {
@@ -1485,12 +1507,14 @@
         if (o.time && !times.some(t=>same(t,o.time))) times.unshift(o.time);
         if (k==='to-day') d.day = b.dataset.day;
         else d.time = times[i];
+        rewrite(d);
         if (k==='to-time' || !times.length) popped = '';
         return paint();
       }
       if (k==='add-line') {
         const d = draftOf(o), c = addable(o,d)[i];
         d.add.push({row:c.row,unit:c.unit,variant:c.variant,variety:c.variety,name:c.name,cents:c.cents,requested:0,value:String(c.min/1000)});
+        rewrite(d);
         popped = '';
         paint();
         return $(`[data-amend="${o.lines.length+d.add.length-1}"]`)?.focus();
@@ -1501,7 +1525,7 @@
         paint();
         return $('[data-words]')?.focus();
       }
-      if (k==='tell') { draftOf(o).telling = true; paint(); return top(); }
+      if (k==='tell' || k==='untell') { draftOf(o).telling = k==='tell'; paint(); return top(); }
       if (k==='unchange-draft') {
         stopChange();
         return paint();
@@ -1509,7 +1533,16 @@
       if (k==='save-text' || k==='save-told') return saveChange(o,k==='save-text');
       if (k==='undo-change') return run(undoChange,()=>esc(data.orders.find(x=>x.key===undoChange.key).name)+'’s order is back as it was');
       if (k==='cancel') { confirm = 'cancel'; popped = ''; paint(); return top(); }
-      if (k==='cancel-yes') { stopChange(); return decide('decline'); }
+      if (k==='cancel-yes') {
+        undoCancel = structuredClone(o);
+        stopChange();
+        return run({action:'decline',key:o.key,buyer:o.buyer,year:o.season},()=>esc(o.name)+'’s order is canceled',nkey('undo-cancel','Undo','white'));
+      }
+      if (k==='undo-cancel') {
+        const was = undoCancel, [first,...then] = restoring(was);
+        selected = was.key;
+        return run(first,()=>esc(was.name)+'’s order is back as it was','',then);
+      }
       if (k==='refresh') return run({action:'list'});
       if (k==='choose') {
         reviewingSplit = false;
