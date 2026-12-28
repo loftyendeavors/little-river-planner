@@ -487,9 +487,11 @@
     const { lb } = acid(book, d);
     return lb == null ? {} : { [ACID]: lb / d.ph.gallons };
   }
+  /** The gallons of water a refill put in: as said, or all that what was left in the tank made room for. */
+  const wentIn = fill => fill.added ?? fill.gallons - (fill.remainder || 0);
   /** The stock a refill made: the scale it was mixed for and its products in a gallon, as weighed in then; null when no fresh gallons were added. */
   function stockOf(fill) {
-    const fresh = fill.gallons - (fill.remainder || 0);
+    const fresh = wentIn(fill);
     if (!(fresh > 0)) {
       return null;
     }
@@ -540,9 +542,23 @@
     return W.injectedFeed({ products, recipes: { [d.id]: { id: d.id, name, gallons: 1, items } } }, { id: d.id, name: d.name, recipeId: d.id }, mode, ratio, treated);
   }
 
+  const cents = n => Math.round(n * 100) / 100;
+  /**
+   * What a tank holds once water is put in it, by the gallons put in and those that its days say were left (null where nothing says):
+   * { holds, left, added }. left: what was in it, where that is known, and null where it was only worked out from the days. A guess kept as
+   * a measurement would be read as a leak. added: the gallons put in, kept where left does not say them.
+   * More water than the days leave room for shows that they were wrong: the tank took it, so it was that empty and now it is full.
+   */
+  function topped(size, water, byDays) {
+    const put = W.number(water, 'the gallons of water added', 0.01, size);
+    if (byDays == null || put + byDays > size + 0.005) return { holds: size, left: cents(size - put) };
+    return { holds: cents(byDays + put), left: null, added: put };
+  }
   /**
    * A refill of the tanks named (a pair's two by default; 'ph' for the pH tank). For a pair it is one press and two reports, each with
-   * its own weights. opts: { at, entered, id(), left: { slot: gallons }, plan }. The scale it was mixed for is kept with it.
+   * its own weights. The scale it was mixed for is kept with it. opts: { at, entered, id(), plan }, and for each tank one of
+   * left: { slot: gallons }, what was seen in it before it was filled to its line, or
+   * water: { slot: { added, byDays } }, what was put in and what its days say was in it, which may leave it part full.
    */
   function refill(book, id, opts) {
     const d = one(book, id), home = opts.plan ? gardenOf(book, opts.plan, id) : '';
@@ -562,10 +578,12 @@
           throw Error('This tank is already full, so there is nothing to mix.');
         }
       }
+      const put = opts.water?.[slot], now = put ? topped(t.gallons, put.added, put.byDays) : { holds: t.gallons, left: left ?? null };
       if (opts.left?.[slot] !== 0 && oldMix(book, d, slot) && level(book, t).state !== 'empty') throw Error('What is left was mixed another way. Use it up or tip it out before you mix the new.');
       const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
       const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: jobOf(book, t.id, opts.at), at: opts.at, entered: opts.entered,
-        gallons: t.gallons, remainder: opts.left?.[slot] ?? null });
+        gallons: now.holds, remainder: now.added ? cents(now.holds - now.added) : now.left });
+      if (now.added) Object.assign(row, { remainder: null, added: now.added });
       return { ...row, ratio: t.ratio, pair: isPair(d) };
     });
     return { ...book, reports: { ...book.reports, ...Object.fromEntries(rows.map(r => [r.id, r])) } };
@@ -582,18 +600,36 @@
   }
   const time = r => Date.parse(r.at);
   const marks = (book, kind, tid) => W.groups(book, kind).filter(g => g.chosen.tankId === tid).map(g => g.chosen);
-  /** A tank as last marked: state full, empty or unknown, when, and how many days its last fills lasted (refilled to empty). */
+  /**
+   * The gallons a fill had given by the next one, where that is known; null where it is not. A level that was only worked out from the days
+   * would prove those same days. A second fill within a day is a correction, and a tank that stood over the winter says nothing about summer.
+   */
+  function usedBy(next, fill, held) {
+    if (next.added != null || !(time(next) - time(fill) >= DAY) || next.at.slice(0, 4) !== fill.at.slice(0, 4)) return null;
+    const used = held - (next.gallons - wentIn(next));
+    return used > 0 ? used : null;
+  }
+  /**
+   * A tank as last marked: { state: full (it has been filled since it ran out), empty or unknown, at: when, gallons: what that fill left in it,
+   * share: that of a full tank, lasted, days, ran }. lasted: the days a full tank lasted, by its last three fills, from each to when it was
+   * marked empty, or to the next by the gallons used. days: how long what the last fill left in it lasts by those; null where none is known.
+   * ran: the days it took to run out, where it has.
+   */
   function level(book, t) {
     const fills = marks(book, 'refill', t.id), empties = marks(book, 'empty', t.id);
+    const holds = f => (f?.gallons > 0 ? f.gallons : t.gallons), daysTo = (f, end) => (time(end) - time(f)) / DAY;
     const lasted = [];
     fills.forEach((f, i) => {
-      const next = fills[i + 1] ? time(fills[i + 1]) : Infinity;
-      const out = empties.find(e => time(e) > time(f) && time(e) <= next);
-      if (out) lasted.push((time(out) - time(f)) / DAY);
+      const next = fills[i + 1], held = holds(f);
+      const out = empties.find(e => time(e) > time(f) && (!next || time(e) <= time(next)));
+      const used = out ? held : next ? usedBy(next, f, held) : null;
+      if (used) lasted.push(daysTo(f, out || next) * (t.gallons / used));
     });
     const fill = fills.at(-1), out = empties.at(-1);
     const state = !fill && !out ? 'unknown' : out && (!fill || time(out) > time(fill)) ? 'empty' : 'full';
-    return { state, at: state === 'empty' ? out.at : fill?.at || null, gallons: state === 'empty' ? 0 : fill?.gallons ?? null, lasted: lasted.slice(-3) };
+    const last = lasted.slice(-3), usual = usualDays(last), share = fill ? Math.min(1, holds(fill) / t.gallons) : 1;
+    return { state, at: state === 'empty' ? out.at : fill?.at || null, gallons: state === 'empty' ? 0 : fill?.gallons ?? null, share, lasted: last,
+      days: usual === null ? null : Math.max(1, Math.round(usual * share)), ran: state === 'empty' && fill ? daysTo(fill, out) : null };
   }
   /** A pair with one tank empty and the other not: the crop gets half its food and nothing looks wrong. */
   function outOfStep(book, d) {
@@ -609,10 +645,10 @@
       return { tank, items, empty: level(book, tank).state === 'empty' };
     })).filter(x => x.items);
   }
-  /** How many days a fill usually lasts, from the last three that ran out; null where none has. */
+  /** How many days a full tank usually lasts, by what its last fills lasted; null where none is known. */
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
   const api = { ACID, USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
-    weigh, batches, feedOf, tooThick, strength, elements, baseRecipe, ppmFor, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, empty, level, usualDays, outOfStep };
+    weigh, batches, feedOf, tooThick, strength, elements, baseRecipe, ppmFor, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, wentIn, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

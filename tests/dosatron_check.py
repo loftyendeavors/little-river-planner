@@ -345,6 +345,7 @@ try:
         weighs = lambda slot: {el.get_attribute('data-product'): float(el.locator('strong').evaluate('el => el.firstChild.textContent')) for el in on(tank(slot), 'tk-weight').all()}
         fills = lambda: page.evaluate(f"LRFWaterFeed.groups({BOOK}, 'refill').length")
         state = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot)).state", [did, slot])
+        put_in = lambda did, slot='a': [last_mix(did, slot)[k] for k in ('added', 'gallons', 'remainder')]   # the water, what the tank then holds, and what was seen in it
         last_mix = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFWaterFeed.lastMix({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot).id).chosen", [did, slot])
         used = lambda: page.evaluate(f"""() => {{ const all = {{}}; for (const g of LRFWaterFeed.groups({BOOK}, 'refill')) for (const [id, x] of Object.entries(g.chosen.items || {{}})) all[id] = Math.round(((all[id] || 0) + x.lb) * 1000) / 1000; return all; }}""")
 
@@ -373,10 +374,11 @@ try:
         on(tank('b'), 'tk-filled').click()
         one = used()
         check('Tank 2 may go first: it alone is filled, and what was weighed for it comes off the shelf',
-              fills() == was + 1 and [state('d1'), last_mix('d1', 'b')['remainder']] == ['full', 1] and one['epsom-salt'] == round(shelf['epsom-salt'] + 2.5, 3) and one['calcium-nitrate'] == shelf['calcium-nitrate'] and lead() == 'd1' and on(tank('b'), 'tk-undo').is_visible(), [shelf, one])
+              fills() == was + 1 and [state('d1'), put_in('d1', 'b')] == ['full', [4, 5, None]] and one['epsom-salt'] == round(shelf['epsom-salt'] + 2.5, 3) and one['calcium-nitrate'] == shelf['calcium-nitrate'] and lead() == 'd1' and on(tank('b'), 'tk-undo').is_visible(), [shelf, one])
         on(tank('a'), 'tk-filled').click()
         both = used()
-        check('With both filled, the next one leads and a line above says so', feed('tk-both').is_visible() and lead() == 'd2' and fills() == was + 2 and both['calcium-nitrate'] == round(shelf['calcium-nitrate'] + 3, 3) and last_mix('d1')['remainder'] == 2, [lead(), both])
+        check('With both filled, the next one leads and a line above says so', feed('tk-both').is_visible() and lead() == 'd2' and fills() == was + 2 and both['calcium-nitrate'] == round(shelf['calcium-nitrate'] + 3, 3), [lead(), both])
+        check('A tank given 3 gallons where 4 would fill it stands at 80%, not full', put_in('d1') == [3, 4, None] and feed('tk-both').locator('[aria-label*="80%"]').count() == 1 and 'filled' in feed('tk-both').inner_text(), [put_in('d1'), feed('tk-both').inner_text()])
         audit('With both filled nothing on the page overlaps, is cut off or runs past its edge', 1440)
         row('d1').click()
         on(tank('b'), 'tk-undo').click()
@@ -446,7 +448,7 @@ try:
         page.evaluate("LRFWaterView.render()")
         feed('tk-yes').click()
         check('One whose days have run out asks if it was filled: Not yet puts it off for the day, Yes fills it from empty',
-              put_off == [0, was] and fills() == was + 1 and last_mix('d2')['remainder'] == 0 and '21 days' in row('d2').inner_text(), [put_off, fills(), row('d2').inner_text()])
+              put_off == [0, was] and fills() == was + 1 and put_in('d2') == [20, 20, None] and '21 days' in row('d2').inner_text(), [put_off, fills(), row('d2').inner_text()])
         page.evaluate("LRFApp.undo()")
         page.clock.set_fixed_time(NOON + timedelta(hours=1))
         check('A trip is offered only where two run out together', feed('tk-trip').count() == 0)
@@ -569,7 +571,7 @@ try:
         feed('tk-use').tap()
         was = fills()
         feed('tk-filled').tap()
-        check('One tank filled, the other comes up', fills() == was + 1 and last_mix('d1')['remainder'] == 2 and feed('tk-tank').get_attribute('data-slot') == 'b' and feed('tk-scout-yes').is_visible())
+        check('One tank filled, the other comes up', fills() == was + 1 and put_in('d1') == [3, 4, None] and feed('tk-tank').get_attribute('data-slot') == 'b' and feed('tk-scout-yes').is_visible())
         audit('With a question on it the phone still holds everything', 390)
         feed('tk-scout-yes').tap()
         check('What is said yes to is weighed', feed('tk-weight', '[data-product="Potassium nitrate"]').is_visible())
