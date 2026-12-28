@@ -12,11 +12,11 @@
   function shut() {
     if (box) box.close();
   }
-  function show(title, note, draw, hook) {
+  function show(title, note, draw, hook, own) {   // own: the title is a name the grower typed
     shut();
     body = h('div.np-tw-window');
     fill = draw;
-    const mine = P.sheet(title, { note: note ? h('small', note) : null, close: () => mine.close(), hook }, body);
+    const mine = P.sheet(title, { note: note ? h('small', note) : null, close: () => mine.close(), hook, own }, body);
     mine.classList.add('np-tw-box');
     mine.addEventListener('close', () => {
       mine.remove();
@@ -77,7 +77,7 @@
           page().goPorts(key);
         }, {}) : null)
       ];
-    }, 'tower-lot-window');
+    }, 'tower-lot-window', true);
   }
   /** What the maker of the towers says of this crop, beside the farm's own figures, and taken with one press each. */
   function maker(l, now) {
@@ -165,7 +165,7 @@
           again();
         }, { look: 'go', shut: !want || losing.length > 0 || all.every(x => x.total === want), hook: 'tower-kind-save' }))
       ];
-    }, 'tower-window');
+    }, 'tower-window', true);
   }
 
   // ── the ports one by one ──

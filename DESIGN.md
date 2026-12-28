@@ -212,8 +212,10 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
 
 ## The scale
 
-- **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, in sentence case (no capitals for
-  a label, no condensed title, no second face for figures), with tabular figures down a column. A figure the grower typed is
+- **Type**: 11, 13, 15, 18, 24, 32. Two weights. One typeface on the screen, Instrument Sans, with a capital on every word
+  of a heading, a tab, a key, a column's title and a short label ("No Jobs"), and sentence case in a sentence. The style sheet does it once
+  (the end of `css/parts.css`), so the words are typed in sentence case in the code; a unit and a name the grower typed keep their own
+  letters (`UI.units`, `data-own`). No condensed title, no second face for figures, with tabular figures down a column. A figure the grower typed is
   ink and bold and a default is grey. Printed sheets keep their three typefaces (Bricolage Grotesque, Instrument Sans, JetBrains
   Mono) until they are redrawn. The sowing report (the tray map, `js/traymapview.js`) is redrawn: Instrument Sans alone, in ink,
   sizes in points.

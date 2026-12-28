@@ -123,7 +123,7 @@
     const control = options ? h('select.field', { 'aria-label': label }, options.map(([id, text]) => h('option', { value: id }, text))) :
       h('input.field', { type: type || 'text', step: type === 'number' ? 'any' : null, min: type === 'number' ? 0 : null, 'aria-label': label });
     control.value = value ?? '';
-    return { control, el: h('label.wf-field', h('span', label), control), get: () => control.value };
+    return { control, el: h('label.wf-field', h('span', UI.units(label)), control), get: () => control.value };
   }
   /** A page of Water, from wherever it is asked for; its Close leads back there. */
   function openPage(id, opts) {
@@ -491,7 +491,7 @@
     const row=(label,x)=>h('tr',{dataset:{hook:'wf-ledger-row'}},h('th',{scope:'row'},label),
       x.removed?h('td',x.gallons==null?'Unknown':num(x.gallons,2)+' gal'):cell(x.inches),
       ...(x.removed?nutrients.map(([k])=>h('td',x.unknown[k]?'Unknown':num(x.pounds[k],3)+' lb')):[cell(x.n),cell(x.p),cell(x.k)]));
-    const head=()=>h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t))));
+    const head=()=>h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t==='in'?h('span',{'data-own':true},t):UI.units(t)))));
     return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week · '+year),
       L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head(),h('tbody',L.season.map(x=>row(rowLabel(x),x)),row('Garden · runs of known gallons',L.garden))),
         L.garden.notCounted?h('p.wf-note',{dataset:{hook:'wf-ledger-uncounted'}},countOf(L.garden.notCounted,'run')+' of unknown gallons not counted in the garden’s row.'):null,
@@ -690,7 +690,7 @@
   }
   function irrigationGarden(g, zones, records, states) {
     const total=W.runSummary(records);
-    return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
+    return h('section.wf-board.wf-garden',line(tile(g),h('h3',{ 'data-own': true }, g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
       records.length?note(volumeLine(total)+' · '+runLine(total)):note(zones.length?'No runs recorded in this period.':'No irrigation zones set up.'),
       zones.map(z=>{
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
@@ -709,7 +709,7 @@
     const latest=mixes.at(-1), f=seasonFigures(g.id);
     const area=f.target?.basis==='floor'?f.floor:f.areaBeds;
     const target=f.target && area>0?W.targetPounds(area,f.target):null;
-    return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
+    return h('section.wf-board.wf-garden',line(tile(g),h('h3',{ 'data-own': true }, g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
       nitrogen(f),
       latest?note('Last refill '+when(latest.chosen.at)):null,
       fedLine(g.id),
@@ -1386,7 +1386,7 @@
     return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
       h('header.wf-board-head', h('h3', 'Planting fertility'), h('div.wf-line', h('span', summaryText), scopeToggle)),
       h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, UI.units(label))))),
         h('tbody', bodyRows))));
   }
   function cropTargetsBoard() {
@@ -1410,7 +1410,7 @@
     return h('section.wf-board', { dataset: { hook: 'wf-crop-targets' } },
       h('header.wf-board-head', h('h3', 'Crop fertility targets'), h('span', countOf(list.length, 'target') + ' · mS/cm')),
       h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, UI.units(label))))),
         h('tbody', bodyRows))),
       h('div.wf-line', button('Add crop target', () => openTests('', { range: { key: '', cropId: '' } }), 'wf-add-crop-target')));
   }

@@ -99,7 +99,7 @@
           App.setView('timeline');
           App.select({ type: 'waiting', id: w.id });
         }, 'su-waiting')).slice(0, 1),
-        x.late && !still ? Parts.key(`${say().where(x.next.r.b.id)} is sown`, () => sown(x), { hook: 'su-sown' }) : null,
+        x.late && !still ? Parts.key(UI.own(say().where(x.next.r.b.id), '', ' is sown'), () => sown(x), { hook: 'su-sown' }) : null,
         !x.run || still || !left.length ? null : h('footer', Parts.key(left.length === x.list.length ? 'Remove it' : `Remove ${num(left.length)} left`, () => remove(x, left), { hook: 'su-remove' }), Parts.key('Change it', () => change(x), { look: 'go', hook: 'su-edit' }))];
     }
     /** The sowing that is late is recorded as done today, as Tasks would. */
@@ -199,7 +199,7 @@
         !beds ? Parts.key('Add a bed', () => {
           desk.back();
           App.setView('plan');
-        }, { look: 'go', hook: 'su-first' }) : bed ? Parts.key(`Plan one in ${say().where(bed.id)}`, () => shell.start(bed.id), { look: 'go', hook: 'su-first' }) : null];
+        }, { look: 'go', hook: 'su-first' }) : bed ? Parts.key(UI.own(say().where(bed.id), 'Plan one in '), () => shell.start(bed.id), { look: 'go', hook: 'su-first' }) : null];
     }
 
     return {

@@ -175,7 +175,7 @@
     function draw() {
       const days = r.levels.find(l => l.lasted.length)?.lasted.map(x => Math.round(x)), old = r.empty.length === r.slots.length ? null : oldOf(r), was = oldOf(r), ready = ph || r.slots.every(slot => D.mixOf(book(), r.d, slot));
       host.replaceChildren(...[
-        h('header.dv-sheet-head', h('div', h('h2', r.name), h('small', `${r.slots.length > 1 ? 'Two in line. Both scales at' : ph ? 'On its own scale, at' : 'Scale at'} 1:${num(r.tanks[0].ratio)}`)),
+        h('header.dv-sheet-head', h('div', h('h2', { 'data-own': true }, r.name), h('small', `${r.slots.length > 1 ? 'Two in line. Both scales at' : ph ? 'On its own scale, at' : 'Scale at'} 1:${num(r.tanks[0].ratio)}`)),
           h('button.btn.quiet', { type: 'button', 'aria-label': 'Close', onclick: () => box.close() }, '×')),
         was && was !== r.tanks[0].ratio ? h('p.dv-note', `Turn ${r.slots.length > 1 ? 'both scales' : 'the scale'} to 1:${num(r.tanks[0].ratio)} as you refill.${old ? ` What is in there now was mixed for 1:${num(old)}. ${USE_UP}` : ''}`)
           : old ? h('p.dv-note', `What is in there now is the old mix. ${USE_UP}`) : null,
@@ -307,7 +307,7 @@
 
   function card(all, d) {
     const b = book(), pair = D.isPair(d), put = (x, label = 'Dosatron set-up') => keep(() => D.save(book(), d.id, { ...D.one(book(), d.id), ...x }), label), products = W.values(b.products).filter(p => p.n > 0 && !D.PRODUCTS[p.id]);
-    const box = (label, value, type, act, { hook, empty }) => h('label.dv-field', h('span', label), h('input.field', { type, value: value ?? '', min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, placeholder: empty || null, disabled: readOnly(),
+    const box = (label, value, type, act, { hook, empty }) => h('label.dv-field', h('span', UI.units(label)), h('input.field', { type, value: value ?? '', min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, placeholder: empty || null, disabled: readOnly(),
       dataset: { hook }, onchange: e => { const typed = e.target.value; afterPress(() => { if (D.one(book(), d.id) && !act(typed)) redraw(); }); } }));
     const pick = (label, value, options, act, { hook }) => { const el = h('select.field', { 'aria-label': label, disabled: readOnly(), dataset: { hook }, onchange: e => act(e.target.value) }, options.map(([v, text]) => h('option', { value: v }, text))); el.value = value; return el; };
     const sizes = (gallons, act) => switchOf('Tank size in gallons', [...new Set([...D.TANK_SIZES, gallons])].sort((x, y) => x - y).map(g => [num(g), gallons === g, () => act(g), `${num(g)} gallons`]));

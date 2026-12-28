@@ -52,7 +52,7 @@
     const title = `${first.variety.name}: ${seedWords(first.short, first.unit)} short`, when = r => (r.first < E.s2d(now) ? 'due before today' : `to sow ${day(r.first)}`);
     const pic = r => P.tile({ varietyId: r.variety.id, cropId: r.crop && r.crop.id, label: r.variety.name, color: App.state.engine.cropColor(r.crop) }), bar = r => h('i', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round((100 * Math.min(r.need, r.hand + r.coming)) / r.need)}%` } }));
     return { id: 'seed', name: 'Seed', needs: first.near, title, note: `${UI.cropName(first.crop.name)}, ${when(first)}`, pic: pic(first), icon: 'packet', open: () => toSeed(first),
-      el: cardOf('np-rest-seed', 'Seed', title, null, rows.slice(0, most).map(r => h('button', { type: 'button', onclick: () => toSeed(r), dataset: { hook: 'farm-seed', variety: r.variety.id } }, pic(r), h('span', h('b', r.variety.name), h('small', when(r))), bar(r), h('small', `${num(r.hand + r.coming, r.unit === 'g' ? 1 : 0)} of ${seedWords(r.need, r.unit)}`))),
+      el: cardOf('np-rest-seed', 'Seed', UI.own(first.variety.name, '', title.slice(first.variety.name.length)), null, rows.slice(0, most).map(r => h('button', { type: 'button', onclick: () => toSeed(r), dataset: { hook: 'farm-seed', variety: r.variety.id } }, pic(r), h('span', h('b', r.variety.name), h('small', when(r))), bar(r), h('small', `${num(r.hand + r.coming, r.unit === 'g' ? 1 : 0)} of ${seedWords(r.need, r.unit)}`))),
         foot(rows.length > most ? `${plural(rows.length, 'variety', 'varieties')} short` : '', first.coming ? 'Seed on order is counted in' : '', P.key('Order seed', toOrder))) };
   }
 

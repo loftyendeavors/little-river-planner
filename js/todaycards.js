@@ -41,7 +41,7 @@
     const ahead = outside.low && !(outside.high !== null && outside.high > outside.now) ? `${deg(outside.low.v)} tonight` : outside.high !== null ? `${deg(outside.high)} today` : '';
     return h('section.np-card.np-houses', { 'aria-label': 'Houses', dataset: { hook: 'today-houses', house: first.id } }, h('header', h('h3', title), h('span', 'Houses')),
       first.old || first.tempF === null ? null : P.dial(first), h('div.np-house-rows', (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))) : null),
-      h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
+      h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(UI.own(first.name, 'Open '), () => root.LRFClimateView.openAt(first.id))));
   }
 
   /** A freezing night ahead: how far the house kept warmest goes down, each house over the cold outside, and when the heat is expected. few: beside other cards, with one house's row. */
@@ -57,7 +57,7 @@
       P.land({ label: title, from: x(hours[0].ms) - 0.8, to: x(rise) + 0.8, low: Math.min(low.v, 26) - 8, tall: phone() || few ? 130 : 240, night: [0, x(rise)], sheets: [...sheets.map(s => ({ points: points(s.temps) })), { points: points(out) }], light: [{ x: at, kind: 'cold' }],
         scale: steps.map(v => [v, `${v}°`]), pins: [{ x: Math.round(at), sheet: sheets.length, name: 'Outside', figure: deg(low.v), look: 'strong' }], places: hours.map(({ ms }) => [x(ms), clock(ms)]),
         rows: [...sheets.map((s, i) => ({ sheet: i, name: s.name, cells: cells(s.temps) })).slice(0, few ? 1 : undefined), { sheet: sheets.length, name: 'Outside', cells: cells(out) }] }),
-      h('footer', h('p', h('b', `Heat from about ${clock(first.heat)}`), h('small', cold.length > 1 ? `Under ${under}° outside, ${clock(cold[0].ms)} to ${clock(cold[cold.length - 1].ms)}` : '')), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
+      h('footer', h('p', h('b', `Heat from about ${clock(first.heat)}`), h('small', cold.length > 1 ? `Under ${under}° outside, ${clock(cold[0].ms)} to ${clock(cold[cold.length - 1].ms)}` : '')), P.key(UI.own(first.name, 'Open '), () => root.LRFClimateView.openAt(first.id))));
   }
 
   // ── picking ──

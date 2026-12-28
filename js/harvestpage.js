@@ -292,7 +292,7 @@
   };
   function gardenCard() {
     const x = m.at, i = m.stops.indexOf(x.stop), beds = h('div.np-hv-beds');
-    const card = h('section.np-hv-garden', { 'aria-label': 'The garden to pick in' }, h('header', pin(x.stop.n, 'at'), h('h3', x.stop.name || 'In no garden'), x.garden === null ? null : P.key('Map', toMap, { icon: 'map' }),
+    const card = h('section.np-hv-garden', { 'aria-label': 'The garden to pick in' }, h('header', pin(x.stop.n, 'at'), h('h3', { 'data-own': !!x.stop.name }, x.stop.name || 'In no garden'), x.garden === null ? null : P.key('Map', toMap, { icon: 'map' }),
       P.key('', () => step(-1), { icon: 'left', label: 'The stop before', shut: i <= 0 }), P.key('', () => step(1), { icon: 'right', label: 'The next stop', shut: i >= m.stops.length - 1 })), band(), beds);
     return { card, fill: () => beds.replaceChildren(bedsOf(x, [beds.clientWidth, Math.max(300, beds.clientHeight)])) };
   }

@@ -210,7 +210,7 @@
   function head(title, sub, thumb, more) {
     return h('header.card-head',
       thumb,
-      h('div.card-title', h('h2', { dataset: { hook: 'card-title' } }, title), sub ? h('p.card-sub', sub) : null),
+      h('div.card-title', h('h2', { 'data-own': true, dataset: { hook: 'card-title' } }, title), sub ? h('p.card-sub', sub) : null),
       dots(more), cross());
   }
   const dots = more => h('button.icon-btn.card-more', { type: 'button', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', dataset: { hook: 'card-more' }, onclick: e => openMenu(more(), e.currentTarget) }, '⋯');

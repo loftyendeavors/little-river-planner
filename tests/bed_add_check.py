@@ -9,7 +9,7 @@ import threading
 
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import full_planner
+from pages import as_typed, full_planner
 
 target, shots = map(Path, sys.argv[1:3])
 shots.mkdir(parents=True, exist_ok=True)
@@ -271,7 +271,7 @@ def run(page):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=os.environ.get("LRF_CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    browser = as_typed(pw.chromium.launch(executable_path=os.environ.get("LRF_CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]))
     page = browser.new_page(viewport={"width": width, "height": height})
     page.set_default_timeout(6000)
     try:

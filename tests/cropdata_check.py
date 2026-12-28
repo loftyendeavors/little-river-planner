@@ -352,7 +352,7 @@ def main():
         page.keyboard.press('Escape')
         settle()
         offer = page.query_selector('[data-hook="cd-offer"]')
-        check('and the same day is offered for every heated crop', bool(offer) and 'every heated crop' in offer.inner_text())
+        check('and the same day is offered for every heated crop', bool(offer) and 'every heated crop' in offer.text_content())
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         settle()
         # pointer pick on a crop's own last picking, and typing a day

@@ -48,7 +48,7 @@
   }
   function needsCard(m) {
     const { title, why } = says(m);
-    return h('section.np-card.np-fl-needs', { 'aria-label': 'Water outside', dataset: { hook: 'fields-needs' } }, h('h2', { role: 'status' }, title), why ? h('p', why) : null,
+    return h('section.np-card.np-fl-needs', { 'aria-label': 'Water outside', dataset: { hook: 'fields-needs' } }, h('h2', { role: 'status', 'data-own': true }, title), why ? h('p', why) : null,
       m.zones.map(z => named(h('button.np-fl-zone', { type: 'button', 'aria-pressed': String(z.id === at.zone), dataset: { hook: 'fields-zone', zone: z.id }, onclick: () => press(z.id) }, h('b', z.name), z.line(), h('span', { 'data-look': extraOf(z) ? 'go' : null }, extraOf(z) || z.minutes)), 'zone.' + z.id)),
       h('div.np-fl-keys', answers(m).reverse()), m.extra || m.waits ? h('small', 'It is kept in the plan. Nothing is sent to a clock.') : null);
   }
@@ -56,7 +56,7 @@
     if (!m.byHand.length) return null;
     const tanks = root.LRFHousesView.feeds(m.byHand.map(g => g.id)).filter(f => f.look);
     return h('section.np-card.np-fl-hand', { 'aria-label': 'Watered by hand' }, h('header', h('h3', 'Watered by hand'), h('span', 'no valve')),
-      h('div.np-fl-keys', m.byHand.map(g => named(P.key(g.name, () => root.LRFWaterView.openGarden(g.id)), 'hand.' + g.id))),
+      h('div.np-fl-keys', m.byHand.map(g => named(P.key(UI.own(g.name), () => root.LRFWaterView.openGarden(g.id)), 'hand.' + g.id))),
       tanks.map(f => h('div.np-fl-line', h('p', h('b', f.d.name), h('small', { 'data-look': f.look }, f.say)), named(P.key('Open the fill', () => root.LRFWaterView.openDosatrons('feed', f.d.id)), 'fill.' + f.d.id))));
   }
 
@@ -125,7 +125,7 @@
   }
   function zoneCard(m) {
     const z = m.zones.find(x => x.id === at.zone);
-    return z ? h('section.np-card.np-fl-pressed', { 'aria-label': z.name, dataset: { zone: z.id } }, h('header', h('h3', z.name), z.says ? h('span', { 'data-look': LOOK[z.state] }, z.says.words) : null), h('p', `${cropsIn(z)}. ${z.minutes}${/\d min$/.test(z.minutes) ? ' a day' : ''}`), zoneBody(z)) : null;
+    return z ? h('section.np-card.np-fl-pressed', { 'aria-label': z.name, dataset: { zone: z.id } }, h('header', h('h3', { 'data-own': true }, z.name), z.says ? h('span', { 'data-look': LOOK[z.state] }, z.says.words) : null), h('p', `${cropsIn(z)}. ${z.minutes}${/\d min$/.test(z.minutes) ? ' a day' : ''}`), zoneBody(z)) : null;
   }
 
   // ── what the walk found outside ──

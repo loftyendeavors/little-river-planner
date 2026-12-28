@@ -135,7 +135,7 @@
         cell('need', num(r.need)), cell('have', onHand(r)), cell('buy', r.buy ? num(r.buy) : h('span', { title: 'Enough on hand' }, '—')), cell('cases', casesOf(r)),
         cell('each', r.fills > 0 ? mixEach(r) : null), cell('mix', r.fills > 0 && r.mixCuFt != null ? (r.mixCuFt > 0 && r.mixCuFt < 10 ? cuft(r.mixCuFt) : num(r.mixCuFt, 1)) : null));
     });
-    const th = words => h('th', { scope: 'col' }, words);
+    const th = words => h('th', { scope: 'col' }, UI.units(words));
     return h('section.np-card.np-sup-table', h('table', h('thead', h('tr', th('Supply'), th('Needed'), th('On hand'), th('To buy'), th('In cases'), th('Mix each'), th('Mix, cu ft'))), h('tbody', rows)));
   }
   /** Where the bags of the season go: a mark for each, those on hand pale. */

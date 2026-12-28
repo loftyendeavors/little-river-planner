@@ -39,7 +39,7 @@
   // ── the clocks ──
   function offlineCard(c) {
     const gardens = watered(c.name);
-    return h('section.np-card.np-fl-off', { 'aria-label': `${clockName(c.name)} is offline`, dataset: { hook: 'equipment-offline' } }, h('header', h('h3', clockName(c.name)), h('i', 'Offline')), h('h2', c.since ? `Not reached since ${timeOf(c.since)}` : 'Never reached yet'),
+    return h('section.np-card.np-fl-off', { 'aria-label': `${clockName(c.name)} is offline`, dataset: { hook: 'equipment-offline' } }, h('header', h('h3', { 'data-own': true }, clockName(c.name)), h('i', 'Offline')), h('h2', { 'data-own': true }, c.since ? `Not reached since ${timeOf(c.since)}` : 'Never reached yet'),
       gardens.length ? h('p', `${list(gardens)} ${gardens.length === 1 ? 'runs' : 'run'} on the schedule the clock already holds.`) : null, c.waiting ? h('p', h('b', `${plural(c.waiting, 'change')} ${c.waiting === 1 ? 'waits' : 'wait'} for it.`)) : null,
       h('div.np-fl-keys', named(P.key('Open the clock', () => root.LRFWaterView.openClock(c.name)), 'offline.' + c.name)));
   }

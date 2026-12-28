@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  const { h, s, num } = root.LRFUI;
+  const { h, s, num, units } = root.LRFUI;
 
   /** One line weight, 24 by 24, in the color of the words beside it. */
   const ICONS = {
@@ -73,16 +73,16 @@
    */
   function key(words, press, { look, icon: sign, label, big, on, shut, hook } = {}) {
     return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
-      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, words);
+      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, units(words));
   }
-  /** A window over the page: its name over one gray line, and one way out, the cross at the right. */
-  function sheet(title, { id, note, shut, close, hook }, ...body) {
+  /** A window over the page: its name over one gray line, and one way out, the cross at the right. own: its title is a name the grower typed. */
+  function sheet(title, { id, note, shut, close, hook, own }, ...body) {
     const cross = key('', close, { icon: 'close', look: 'white', label: 'Close' });
     if (shut) cross.id = shut;
     return h('dialog.np.np-dialog', { id, 'aria-label': title, dataset: hook ? { hook } : {}, oncancel: e => {
       e.preventDefault();
       close();
-    } }, h('header', h('div', h('h2', title), note), cross), body);
+    } }, h('header', h('div', h('h2', { 'data-own': own }, title), note), cross), body);
   }
   /** A choice of view: its sides lie in one tray, the chosen one in white. sides: [[value, words], …] */
   function segment(name, sides, chosen, choose) {

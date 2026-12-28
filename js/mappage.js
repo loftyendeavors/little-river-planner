@@ -45,7 +45,7 @@
       key.addEventListener('pointerdown', () => acts.ahead(by));
       return key;
     };
-    own.name = h('b');
+    own.name = h('b', { 'data-own': true });
     own.about = h('small');
     own.words = h('span', own.name);
     own.where = Parts.key(own.words, () => acts.settings(), { look: 'white' });

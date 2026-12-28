@@ -84,7 +84,7 @@
       top.prepend(step);
       return top;
     }
-    return h('header.np-head', step, h('h1', v.name), h('p', words), h('div.np-keys', out));
+    return h('header.np-head', step, h('h1', { 'data-own': true }, v.name), h('p', words), h('div.np-keys', out));
   }
 
   /** To a page beside this one, whose Back leads here again: the one its zones are set up on, and the one of its soil meters. */

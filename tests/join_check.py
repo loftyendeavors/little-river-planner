@@ -21,6 +21,7 @@ The rules under test:
 import functools, http.server, json, os, socket, socketserver, subprocess, sys, threading, time, urllib.request
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pages import as_typed
 import plan_store
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
@@ -71,7 +72,7 @@ P = "(id) => { const p = LRFApp.state.plan.plantings.find(x => x.id === id); ret
 LOT = "(id) => (LRFApp.inventoryNow().lots.find(l => l.id === id) || {}).quantity"
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
     def device(width, sample=False):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, accept_downloads=True)
         ctx.add_init_script(SIDE_PANEL)

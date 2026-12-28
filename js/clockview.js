@@ -293,7 +293,7 @@
       : (clock.atMs ? 'Read ' + S.formatClockTime(clock.atMs) : 'Not read yet');
 
     const headRow = h('div.ck-home-top',
-      h('div.ck-home-id', h('h3.ck-home-name', clock.name), h('span.ck-muted', 'Hunter HPC · ' + S.countWord(clock.items.length, 'zone'))),
+      h('div.ck-home-id', h('h3.ck-home-name', { 'data-own': true }, clock.name), h('span.ck-muted', 'Hunter HPC · ' + S.countWord(clock.items.length, 'zone'))),
       h('div.ck-home-meta',
         h('span.ck-muted', readStamp),
         clock.live ? h('button.ck-link-btn.ck-link-subtle', { type: 'button', dataset: { hook: 'ck-refresh' }, onclick: () => S.load(true) }, 'Read again') : null));

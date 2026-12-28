@@ -110,11 +110,11 @@
 
     // ── the right side ──
     const row = (name, note, control) => h('div.np-w-row', h('p', h('b', name), note), control);
-    const field = (name, value, change, { hook, words, type = 'number' }) => h('label.np-w-field', h('span', name, words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', dataset: { hook }, oninput: e => change(e.target.value) }));
+    const field = (name, value, change, { hook, words, type = 'number' }) => h('label.np-w-field', h('span', UI.units(name), words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', dataset: { hook }, oninput: e => change(e.target.value) }));
     const top = (name, note, back = '') => h('header.np-w-back', key('', face(back), { hook: 'zn-back', icon: 'left', label: 'Back to the zone' }), h('p', h('b', name), h('small', note)));
     const trouble = () => {
       const [held] = Z.holders(eng(), v.book, zone, v.ctx.gardens()).here;
-      return zone.wrong ? [h('p', zone.wrong), held && !zone.face ? key(`Open ${held.name}`, () => to(held.id, held.gardenId), { hook: 'zn-open-other', look: 'white' }) : null] : null;
+      return zone.wrong ? [h('p', zone.wrong), held && !zone.face ? key(UI.own(held.name, 'Open '), () => to(held.id, held.gardenId), { hook: 'zn-open-other', look: 'white' }) : null] : null;
     };
     const wrong = () => slot(h('div.np-w-wrong', { role: 'alert' }), trouble);
     const foot = (...keys) => h('footer.np-w-keys', wrong(), keys);

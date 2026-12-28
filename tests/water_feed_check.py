@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, width_taken, feature, water, Watering, ZonePage, ShelfPage, TestsPage
+from pages import as_typed, go, bar, farm_page, width_taken, feature, water, Watering, ZonePage, ShelfPage, TestsPage
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -21,7 +21,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 passed, failed = [], []
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
         page = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
         page.add_init_script(SIDE_PANEL)
         errors = []

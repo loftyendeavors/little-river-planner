@@ -149,7 +149,7 @@
       return [h('p', h('b', root.LRFUI.dayLong(E.s2d(v))), n ? ` ${plural(n, 'crate')} planted` : ' Nothing planted in these crates')];
     } });
   }
-  const title = () => h('button.np-tw-day', { type: 'button', title: 'Pick a day from the calendar', dataset: { hook: 'crates-day' }, disabled: !!ui.draft, onclick: calendar }, `${bedName(m.bed)}, ${dayOf(ui.day)}`);
+  const title = () => h('button.np-tw-day', { type: 'button', title: 'Pick a day from the calendar', dataset: { hook: 'crates-day' }, disabled: !!ui.draft, onclick: calendar }, root.LRFUI.own(bedName(m.bed), '', `, ${dayOf(ui.day)}`));
   const groups = () => (m.beds.length > 1 ? P.segment('Which crates', m.beds.map(b => [b.id, bedName(b)]), ui.bed, bed => {
     turnTo({ bed });
     draw();

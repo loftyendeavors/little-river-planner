@@ -194,7 +194,7 @@
     }
     const over = c => { const n = c.total - l.amount; return n > 0.05 ? `${num(n, 1)} ${thing} over` : 'Nothing over'; };
     shutPacks();
-    packs = P.sheet(v.name, { note: h('small', saidOf(l)), close: shutPacks, hook: 'order-packs' },
+    packs = P.sheet(v.name, { own: true, note: h('small', saidOf(l)), close: shutPacks, hook: 'order-packs' },
       h('div.np-sp-opts', { role: 'radiogroup', 'aria-label': `${v.name}: packets to buy` }, said.map(x => choice(x.id, packsSaid(x.cover, unit, v), `${over(x.cover)}${x.id === 'least' && priced && x.cover.cost != null ? '. Lowest price' : ''}`, h('b', x.cover.cost != null ? SL.money(x.cover.cost) : ''))),
         h('div.np-sp-other', choice('amount', 'Another amount', '', null), typing)), keep,
       l.short > 0 ? null : page.key('Take it off the order', () => { drop(l.key); ask.added.delete(v.id); shutPacks(); schedule(); }, { look: 'quiet' }, { hook: 'order-pack-off' }));
@@ -209,7 +209,7 @@
   function phoneSupplier(g, main) {
     const n = g.lines.length, L = g.lines.slice().sort(byDay), now = L.filter(l => l.short > 0 && page.isSoon(l.row)), wait = L.filter(l => !now.includes(l)), room = Math.max(0, FEW - now.length), all = opened.has(g.key) || wait.length <= room + 1;
     const seed = L.every(l => sold(l.unit)), from = wait.map(dayOf).find(Boolean), word = seed ? 'sown' : 'wanted', part = (name, note, lines) => [h('div.np-sp-part', h('b', name), h('small', note)), lines.map(phoneOrderLine)];
-    return h('section.np-sp-card', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' }, h('header', h('h2', g.key ? g.name : 'No supplier on file'), g.cost > 0 ? h('b', SL.money(g.cost)) : h('small', plural(n, 'line'))),
+    return h('section.np-sp-card', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' }, h('header', h('h2', { 'data-own': !!g.key }, g.key ? g.name : 'No supplier on file'), g.cost > 0 ? h('b', SL.money(g.cost)) : h('small', plural(n, 'line'))),
       now.length ? part('Order now', now.some(l => dayOf(l) < E.s2d(App.today())) ? `late, or ${word} within two weeks` : `${word} within two weeks`, now) : null, wait.length ? part('Can wait', from ? `${word} ${UI.day(from)} or later` : '', all ? wait : wait.slice(0, room)) : null,
       all ? null : h('button.np-sp-more', { type: 'button', dataset: { hook: 'order-more', key: `more|${g.key}` }, onclick: () => { opened.add(g.key); schedule(); } }, `${num(wait.length - room)} more`, P.icon('down')),
       page.key(n > 1 ? `Mark all ${num(n)} as ordered` : 'Mark as ordered', () => order(g), main ? { look: 'go' } : {}, { hook: 'order-mark', key: `mark|${g.key}` }));
@@ -221,7 +221,7 @@
   }
   function phoneOrderOf(g, main) {
     const who = g.supplier || 'No supplier named', left = g.lots.filter(x => !x.came);
-    return h('section.np-sp-card', { dataset: { order: g.key }, 'aria-label': who }, h('header', h('h2', who), h('small', g.date ? `ordered ${UI.day(E.s2d(g.date))}` : '')), g.lots.map(phoneWayLine),
+    return h('section.np-sp-card', { dataset: { order: g.key }, 'aria-label': who }, h('header', h('h2', { 'data-own': true }, who), h('small', g.date ? `ordered ${UI.day(E.s2d(g.date))}` : '')), g.lots.map(phoneWayLine),
       left.length ? page.key('All of it came', () => allCame(who, left), main ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : null);
   }
   /** How the order leaves the phone: its own Share, which offers mail, messages and notes; copied where a browser has none. */

@@ -124,7 +124,7 @@
   /** One house's benches of a kind. With nothing on them that day it is one line: its name, and the room free. */
   function houseEl(name, k, list, several) {
     const used = list.reduce((n, b) => n + b.used, 0), cap = list.reduce((n, b) => n + (b.active ? b.cap : 0), 0);
-    return h('section.np-bp-house', { dataset: { pool: k }, 'data-empty': !used }, h('header', h('h3', name || N.kindName(k)), name && several ? h('small', ROOM[k]) : null, h('span', used ? `${num(used)} of ${num(cap)}` : `all ${num(cap)} free`)),
+    return h('section.np-bp-house', { dataset: { pool: k }, 'data-empty': !used }, h('header', h('h3', { 'data-own': !!name }, name || N.kindName(k)), name && several ? h('small', ROOM[k]) : null, h('span', used ? `${num(used)} of ${num(cap)}` : `all ${num(cap)} free`)),
       used ? h('div.np-bp-benches', list.map(benchEl)) : null);
   }
   function floorsEl(m) {
@@ -194,7 +194,7 @@
     const rows = list => list.map(c => h('button.np-bp-row', { type: 'button', dataset: { crop: c.key, hook: 'bench-crop' }, onclick: () => pick(c.key, null) },
       h('i', { style: { background: c.color } }), tile(m.eng, c), h('span', h('b', nameOf(c)), h('small', outWords(c.lots))), h('b.np-num', num(whole(c.n)))));
     const first = all.filter(soon), rest = all.filter(c => !soon(c));
-    return [h('header', h('h3', bench ? bench.name : all.length ? 'On the benches' : 'Nothing on the benches'), all.length ? h('span', plural(all.length, 'crop')) : null),
+    return [h('header', h('h3', { 'data-own': !!bench }, bench ? bench.name : all.length ? 'On the benches' : 'Nothing on the benches'), all.length ? h('span', plural(all.length, 'crop')) : null),
       h('div.np-bp-scroll', first.length ? [h('h4', 'Moving out this week'), rows(first)] : null, rest.length ? [first.length ? h('h4', 'Staying longer') : null, rows(rest)] : null)];
   }
   function lotEl(m, crop, lot, first) {
@@ -280,7 +280,7 @@
     put(m.date);
     chart.querySelector('.np-land-view').append(mark, range);
     const NAMES = { produce: 'Vegetables', micro: 'Microgreens', flower: 'Flowers' };
-    return h('section.np-card.np-bp-season', { id: 'bnRoom', 'aria-label': said.title }, h('header', { dataset: { hook: 'bench-reading' } }, h('h3', { 'data-over': !!said.over }, said.title), h('span', said.note),
+    return h('section.np-card.np-bp-season', { id: 'bnRoom', 'aria-label': said.title }, h('header', { dataset: { hook: 'bench-reading' } }, h('h3', { 'data-over': !!said.over, 'data-own': true }, said.title), h('span', said.note),
       groups.length > 1 ? h('ul', groups.map(([g, tone]) => h('li', { dataset: { tone } }, NAMES[g]))) : null,
       kinds.length > 1 ? P.segment('Which benches', kinds.map(x => [x, N.kindName(x)]), k, to => {
         kind = to;

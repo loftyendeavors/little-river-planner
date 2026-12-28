@@ -1827,7 +1827,7 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .card-work { margin: 0; }
 .card-work li > span { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .card-sow { display: grid; gap: var(--space-8); padding-top: var(--space-8); border-top: 1px solid var(--line-soft); }
-.card-sow h3, .card-hosted h3 { margin: 0; font: 600 var(--type-13) var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }
+.card-sow h3, .card-hosted h3 { margin: 0; font: 600 var(--type-13) var(--body); letter-spacing: 0; color: var(--muted); }
 .card-figs { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); margin: 0; font-size: var(--type-13); color: var(--muted); }
 .card-figs b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .card-failed { display: grid; gap: var(--space-8); justify-items: start; }
@@ -2128,29 +2128,45 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   --gap-plate: 12px;                             /* between plates, and from the window's edge */
 }
 
-/* generated from app.css: one voice. Labels in sentence case, titles at their own width, figures aligned. */
-:is(.as th,
-  .au th,
+/* Labels in their own letters, or with a capital on every word as other headings have (at the end), titles at their own width, figures aligned. */
+:is(.as tbody th,
+  .au tbody th,
   .au-figs i,
   .bk-label,
-  .bn-facts dt,
   .btn.quiet.sow-own,
   .date-sub,
   .eyebrow,
+  .find-group-name,
+  .lib-meta,
+  .season-month,
+  .sow-tag,
+  .su-run .row-word) { text-transform: none; letter-spacing: 0; }
+:is(.as thead th,
+  .au thead th,
+  .bn-facts dt,
   .fd-group h3,
   .fd-farm h3,
-  .find-group-name,
   .insp-section h3,
-  .lib-meta,
   .op-cols,
   .sd-review h3,
-  .season-month,
   .sow-row label span,
-  .sow-tag,
   .su-row-head,
-  .su-run .row-word,
   .su-weeks-head h4,
   .sw-h) { text-transform: none; letter-spacing: 0; }
+@media screen {
+  :is(.as thead th,
+    .au thead th,
+    .bn-facts dt,
+    .fd-group h3,
+    .fd-farm h3,
+    .insp-section h3,
+    .op-cols,
+    .sd-review h3,
+    .sow-row label span,
+    .su-row-head,
+    .su-weeks-head h4,
+    .sw-h) { text-transform: capitalize; }
+}
 :is(.as-head h2,
   .bn h3,
   .bn-edit-head h3,
@@ -2434,7 +2450,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 
 /* ── 11.4 one table: quiet heads, rows that answer the pointer, boxes that wait until wanted ── */
 .as thead th, .bn-edit thead th, .wf-grid-table thead th {
-  font: 550 var(--type-11)/1.25 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none;
+  font: 550 var(--type-11)/1.25 var(--body); color: var(--muted); letter-spacing: 0;
 }
 :where(.as, .bn-edit table) > tbody > tr { transition: background-color var(--speed-press) var(--ease); }
 :where(.as, .bn-edit table) > tbody > tr:hover > td { background-color: rgb(var(--ink-a) / 0.028); }
@@ -4671,4 +4687,16 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-form select, .gc-form input:not([type="radio"], [type="checkbox"]), .gc-more .mix-mates button { min-height: 44px; }
   .gc-more .mix-mates li { align-items: center; }
   .gc-more .schedule li::before { top: 22px; }
+}
+
+/* A heading, a tab, a key, a column's title and a short label have a capital on every word: "No Jobs". Said here once, and for the parts of the new
+   look at the end of css/parts.css, so the words in the code and in every name read aloud stay as they are typed. It weighs nothing (:where), so a
+   page can say otherwise. A sentence, a unit and a name as the grower typed it keep their own letters: data-own marks one that is a heading or
+   stands in one, and UI.units (js/ui.js) does so for a unit. */
+@media screen {
+  :where(p, small) { text-transform: none; }
+  :where(h1, h2, h3, h4, h5, h6, legend, summary, dt, thead th, [role="columnheader"], [role="columnheader"] > button, [role="tab"], [role="menuitem"],
+    .field > span, .fld > span, .dv-field > span, .wf-field > span, .stat > span, .btn, .seg > button, .season-frost, .gc-cell > small:first-child,
+    [data-act="upweek"] b, .tk-up-row b) { text-transform: capitalize; }
+  :where(input, textarea, select, output, .sc-h, [data-own]) { text-transform: none; }
 }

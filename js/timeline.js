@@ -1043,7 +1043,7 @@
     let place = filterSeg();
     if (one) {
       const at = drawn.indexOf(one), go = by => standAlone(drawn[at + by].key);
-      place = h('div.np-tl-one', said(P.key('Whole farm', () => standAlone(''), { icon: 'left', look: 'white' }), { hook: 'tl-whole' }), h('h2', { dataset: { hook: 'tl-alone' } }, one.garden.name),
+      place = h('div.np-tl-one', said(P.key('Whole farm', () => standAlone(''), { icon: 'left', look: 'white' }), { hook: 'tl-whole' }), h('h2', { 'data-own': true, dataset: { hook: 'tl-alone' } }, one.garden.name),
         said(P.key('', () => go(-1), { icon: 'up', look: 'white', label: at > 0 ? `The garden before, ${drawn[at - 1].garden.name}` : 'The garden before', shut: at <= 0 }), { hook: 'tl-before' }),
         said(P.key('', () => go(1), { icon: 'down', look: 'white', label: at < drawn.length - 1 ? `The next garden, ${drawn[at + 1].garden.name}` : 'The next garden', shut: at >= drawn.length - 1 }), { hook: 'tl-after' }));
     }

@@ -32,7 +32,7 @@
   const serviceReady = () => { const how = linkHow(); return how === 'own' || how === 'cloud'; };
 
   // ───────────────────────── small form pieces ─────────────────────────
-  const fld = (label, control, hint) => h('label.fld', h('span', label), control, hint ? h('small', hint) : null);
+  const fld = (label, control, hint) => h('label.fld', h('span', UI.units(label)), control, hint ? h('small', hint) : null);
   const inp = (name, value, attrs = {}) => h('input', { name, value: value == null ? '' : value, autocomplete: 'off', ...attrs });
   const numIn = (name, value, attrs = {}) => inp(name, value, { type: 'number', step: 'any', min: 0, ...attrs });
   const sel = (name, options, value, attrs = {}) => h('select', { name, ...attrs }, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));

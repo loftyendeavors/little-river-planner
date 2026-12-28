@@ -197,7 +197,7 @@ try:
             check(f'the grower’s photo is there after a reload, {size}', look() == 'photo', look())
             page.evaluate("LRFSowView.openPage('farm')")
             page.wait_for_selector('.np-quiet')
-            check(f'the other pages have the land in their own faint picture, not the Map’s, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
+            check(f'the other pages have the land in their own faint picture, not the Map’s, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').text_content().strip() == 'Your photo', page.locator('#farmBehind').text_content())
             page.locator('#farmBehind').click()
             page.wait_for_selector('[data-hook="behind-map"][open]')
             page.locator('[data-look="plain"]').click()

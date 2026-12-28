@@ -201,8 +201,8 @@
       if (!s) return null;
       if (away) return h('section.np-card.np-ov-away', { 'aria-label': 'Put away' }, h('p', s.short || 'The headline is put away until tomorrow'), named(P.key('Show', () => putAway(false), { look: 'quiet' }), 'back', 'climate-headline-back'));
       const item = open.find(i => i.id === s.item && i.wx), id = s.takes.map(t => view.houses().find(x => t.startsWith(x.id + '-'))).find(Boolean)?.id;
-      return h('section.np-ov-lead', { 'data-look': s.level, 'data-long': s.text.length > LONG, 'aria-label': 'What matters most now', dataset: { hook: 'climate-headline' } }, h('h2', { role: 'status' }, s.text), s.more ? h('p', s.more) : null,
-        h('div.np-ov-keys', s.takes.includes('all-silent') ? named(P.key('Read again', view.read, { look: 'white' }), 'lead.read') : item ? named(P.key('Done', () => view.settle(item, 'done'), { look: 'white', label: `Done: ${item.title}` }), 'lead.done') : id ? named(P.key(`Open ${K.viewName(view.houses().find(x => x.id === id))}`, () => view.open(id), { look: 'white' }), 'lead.open') : null,
+      return h('section.np-ov-lead', { 'data-look': s.level, 'data-long': s.text.length > LONG, 'aria-label': 'What matters most now', dataset: { hook: 'climate-headline' } }, h('h2', { role: 'status', 'data-own': true }, s.text), s.more ? h('p', s.more) : null,
+        h('div.np-ov-keys', s.takes.includes('all-silent') ? named(P.key('Read again', view.read, { look: 'white' }), 'lead.read') : item ? named(P.key('Done', () => view.settle(item, 'done'), { look: 'white', label: `Done: ${item.title}` }), 'lead.done') : id ? named(P.key(UI.own(K.viewName(view.houses().find(x => x.id === id)), 'Open '), () => view.open(id), { look: 'white' }), 'lead.open') : null,
           item && item.alerts ? named(P.key(item.alerts.length > 1 ? 'Read the notices' : 'Read the notice', () => view.press(item), { look: 'quiet' }), 'lead.notices') : null,
           named(P.key('Not today', () => putAway(true), { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.' }), 'away', 'climate-headline-away')));
     }
@@ -274,7 +274,7 @@
     function airBody() {
       return view.houses().map(x => {
         const d = K.dayStats(x, Date.now()), last = K.lastDay(x, C.DAMP), v = K.valuesAt(x, Date.now()) || {}, old = isOld(x), figure = (words, n) => h('p', h('small', words), h('b', n));
-        return h('section.np-ov-day', { 'aria-label': K.viewName(x) }, h('header', h('h3', K.viewName(x)), h('span', old ? (x.now ? `No reading since ${of.readAt(x)}` : 'No reading') : K.headline(x).text)),
+        return h('section.np-ov-day', { 'aria-label': K.viewName(x) }, h('header', h('h3', { 'data-own': true }, K.viewName(x)), h('span', old ? (x.now ? `No reading since ${of.readAt(x)}` : 'No reading') : K.headline(x).text)),
           h('div.np-facts', old ? null : figure('Inside', deg(x.now.tempF)), d.max === null ? null : figure('High today', deg(d.max)), d.min === null ? null : figure('Low today', deg(d.min)), last ? figure('24-hour average', deg(last.meanF)) : null, !old && v.dew != null ? figure('Dew point', deg(v.dew)) : null,
             last && last.hours ? figure(`Over ${C.DAMP}% humidity`, `${num(last.damp)} of ${num(last.hours)} h`) : null, d.usd != null ? figure('Gas today', K.money(d.usd)) : null), chart(x));
       });
@@ -285,7 +285,7 @@
     };
     function doorsBody() {
       const rows = view.houses().map(x => [x, HAND.doors(x.id)]).filter(([, m]) => m);
-      return rows.length ? rows.map(([x, m]) => h('section.np-ov-day', { 'aria-label': K.viewName(x) }, h('header', h('h3', K.viewName(x)), h('span', { 'data-look': m.warn ? 'hot' : null }, m.say)), clothLine(x.id), m.rows.map(d => {
+      return rows.length ? rows.map(([x, m]) => h('section.np-ov-day', { 'aria-label': K.viewName(x) }, h('header', h('h3', { 'data-own': true }, K.viewName(x)), h('span', { 'data-look': m.warn ? 'hot' : null }, m.say)), clothLine(x.id), m.rows.map(d => {
         const scale = P.scale(`${K.viewName(x)}, ${d.name === 'Door' ? 'door' : `${d.name.toLowerCase()} door`}`, root.LRFClimateHand.FAR, { chosen: d.known ? d.far : null, choose: d.set });
         scale.querySelectorAll('button').forEach(b => named(b, `${x.id}.${d.end}.${b.dataset.word}`));
         return h('div.np-hs-row', h('p', h('b', d.name), h('small', d.since), d.undo ? named(P.key('Undo', d.undo, { look: 'quiet' }), `${x.id}.${d.end}.undo`) : null), scale);

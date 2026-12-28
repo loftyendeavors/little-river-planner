@@ -245,7 +245,7 @@
           add(main, el);
           add(el, section(
             pair(h('b', day(week.start) + ' – ' + day(week.end)), h('b', { style: { color: gap || attention.length ? 'var(--flag-deep)' : 'var(--good)' } }, text)),
-            h('h3', row.name), meter,
+            h('h3', { 'data-own': true }, row.name), meter,
             pair(amount(wanted) + ' requested', amount(available) + ' forecast'),
             extra ? amount(target) + ' including existing commitments' : null,
             priorGap ? 'Saved orders already account for ' + amount(priorGap) + ' of the shortage.' : null,

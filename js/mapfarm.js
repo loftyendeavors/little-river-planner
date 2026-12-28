@@ -318,7 +318,7 @@
     // ── a garden ──
     garden(g) {
       const { say, view } = this, { day } = view, tool = this.tell.tool(), S = this.now, press = id => e => this.tell.press(id, e);
-      const to = [this.next(-1), this.next(1)], turns = h('div.np-fm-turn', to.map((x, i) => (x ? Parts.key(this.short(x), () => this.tell.next(i ? 1 : -1), { icon: i ? 'right' : 'left', look: 'white', label: x.name }) : h('span'))));
+      const to = [this.next(-1), this.next(1)], turns = h('div.np-fm-turn', to.map((x, i) => (x ? Parts.key(UI.own(this.short(x)), () => this.tell.next(i ? 1 : -1), { icon: i ? 'right' : 'left', look: 'white', label: x.name }) : h('span'))));
       let plot = null, body;
       if (g.kind === 'crates') {
         this.tell.headline(say.headline(g, day));

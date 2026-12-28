@@ -374,7 +374,7 @@
     options.map(([v, text, title]) => h('button', { type: 'button', 'aria-pressed': String(value === v), title: title || null, dataset: { hook: 'succ-choice', value: v }, onclick: () => { if (value !== v) onpick(v); } }, text)));
   // typed, a date is taken on Enter or on leaving the field (UI.dateTyped): drawing the page again at each key took the field away mid-date
   const dateBox = (id, data, value, onset) => UI.dateTyped(h('input', { type: 'date', id, value, dataset: data }), v => { if (E.validDate(E.s2d(v))) onset(v); else render(); });
-  const cardOf = (n, title, ...body) => h('section.su-card', { dataset: { hook: 'succ-card' }, 'aria-label': title }, h('header.su-card-head', h('span.su-num', n), h('h3', title)), ...body);
+  const cardOf = (n, title, ...body) => h('section.su-card', { dataset: { hook: 'succ-card' }, 'aria-label': title }, h('header.su-card-head', h('span.su-num', n), h('h3', UI.units(title))), ...body);
 
   /** How long one planting holds its space, as the solver works it out: said under Plan by in every way of planning. */
   const holdLine = result => result && !result.error && result.hold ? h('p.su-line', { dataset: { hook: 'succ-hold' } },
@@ -513,7 +513,7 @@
       if (firstShort) says.push(short.length === 1 ? `${firstShort === weeks[0] ? 'The first week' : (partialDates(firstShort) || `The week of ${day(firstShort.start)}`)} gives ${num(firstShort.run, 0)}.` : `${plural(short.length, 'week')} ${short.length === 1 ? 'gives' : 'give'} less: ${short.slice(0, 3).map(w => `${tickLabel(w)} (${num(w.run, 0)})`).join(', ')}${short.length > 3 ? `, and ${num(short.length - 3)} more` : ''}.`);
       const have = result.average.have;
       return h('div.su-weeks', { dataset: { hook: 'succ-weeks' } },
-        h('div.su-weeks-head', h('h4', asked ? `${w2(2)} a week, against ${num(want, 1)}` : `${w2(2)} a week`), h('p', { dataset: { hook: 'succ-average' } }, says.join(' '))),
+        h('div.su-weeks-head', h('h4', UI.units(asked ? `${w2(2)} a week, against ${num(want, 1)}` : `${w2(2)} a week`)), h('p', { dataset: { hook: 'succ-average' } }, says.join(' '))),
         h('div.su-bars' + (asked ? '' : '.no-line'), { role: 'img', 'aria-label': `${w2(2)} a week from this succession: ${weeks.map(w => num(w.run, 0)).join(', ')}${asked ? `, against ${num(want, 1)} wanted` : ''}`, style: { '--n': String(weeks.length), '--line': `${(((want || 0) / top) * 100).toFixed(2)}%` } },
           weeks.map(w => h('div.su-bar' + (w.short ? '.short' : ''), { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.run), short: String(!!w.short) }, title: `${weekHeading(w)}: ${amt(w.run)} from this succession${asked ? `, ${amt(w.wanted)} wanted` : ''}${w.have > 1e-9 ? `; the plan already gives ${amt(w.have)}` : ''}` },
             h('b', num(w.run, 0)), h('i.su-mine', { style: { height: pct(w.run, top) } })))),
@@ -525,7 +525,7 @@
     }
     const top = Math.max(...weeks.map(w => w.have + w.run), 1) * 1.22, personal = F.useOf && eng.plan.plantings.some(p => p.cropId === crop.id && F.useOf(eng, p).personal);
     return h('div.su-weeks', { dataset: { hook: 'succ-weeks' } },
-      h('div.su-weeks-head', h('h4', `${crop.name} a week, ${w2(2)}`), h('p', { dataset: { hook: 'succ-average' } }, `This succession adds about ${num(result.average.run, 0)} a week.`)),
+      h('div.su-weeks-head', h('h4', UI.units(`${crop.name} a week, ${w2(2)}`)), h('p', { dataset: { hook: 'succ-average' } }, `This succession adds about ${num(result.average.run, 0)} a week.`)),
       h('div.su-bars.no-line', { role: 'img', 'aria-label': `${w2(2)} a week, this succession and what the plan already gives: ${weeks.map(w => num(w.have + w.run, 0)).join(', ')}`, style: { '--n': String(weeks.length) } },
         weeks.map(w => h('div.su-bar', { dataset: { hook: 'succ-week', week: w.key, run: String(w.run), have: String(w.have), total: String(w.have + w.run), short: 'false' },
           title: `${weekHeading(w)}: ${amt(w.have + w.run)} in all, ${amt(w.run)} from this succession and ${amt(w.have)} already in the plan` },

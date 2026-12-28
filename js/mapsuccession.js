@@ -217,7 +217,7 @@
     }
     const middle = (x, s) => x.at(E.addDays(s.firstPick, Math.floor(E.dayDiff(s.lastPick, s.firstPick) / 2)));
     function big(units, worth, note, x) {
-      return h('header', h('h2', W.amount(units, x), worth > 0 ? h('span', dollars(worth)) : null), h('p', note));
+      return h('header', h('h2', UI.units(W.amount(units, x)), worth > 0 ? h('span', dollars(worth)) : null), h('p', note));
     }
     function planWeeks(d) {
       const { e, crop, result, ok, x, sowings, want } = d;
@@ -390,7 +390,7 @@
     }
     function spreadWeeksCard(d) {
       const { spread } = advice, x = spreadWeeks(d, spread), picked = x.list.filter(w => w.all > 1e-6), least = Math.min(...picked.map(w => w.all)), most = Math.max(...picked.map(w => w.all)), from = spread.moves.reduce((a, m) => (m.r.first < a ? m.r.first : a), spread.moves[0].r.first), to = spread.moves.reduce((a, m) => (m.r.last > a ? m.r.last : a), spread.moves[0].r.last), { list, labels } = frame(x, from, to);
-      return [h('header', h('h2', least < most * 0.95 && least > most / 2 ? `${W.figure(least, x)} to ${W.amount(most, x)}` : W.amount(most, x), h('span', least > most / 2 ? 'a week' : 'at most a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`)),
+      return [h('header', h('h2', least < most * 0.95 && least > most / 2 ? UI.units(`${W.figure(least, x)} to ${W.amount(most, x)}`) : UI.units(W.amount(most, x)), h('span', least > most / 2 ? 'a week' : 'at most a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`)),
         W.chart(list, x, { want: d.want, filled: false, labels, was: new Map(d.x.list.map(w => [w.i, w.have])), marks: spread.moves.slice().sort((a, b) => a.r.field - b.r.field).map((m, i) => ({ n: i + 1, week: middle(x, { firstPick: m.r.first, lastPick: m.r.last }) })) })];
     }
     async function move() {

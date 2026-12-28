@@ -61,7 +61,7 @@
     if (sel) {
       const v = sel.type === 'variety' ? m.eng.variety(sel.id) : null, crop = m.eng.crop(v ? v.cropId : sel.id), from = v ? S.supplierShort(v) : '';
       body = h('div.np-sp-body', { dataset: { hook: 'seed-phone-one' } });
-      add(clear(host), P.phoneHead(v ? v.name : cropName(crop), { note: v ? [cropName(crop), from].filter(Boolean).join(', ') : 'No variety chosen', back: () => { ui.sel = null; schedule(); } }), body);
+      add(clear(host), P.phoneHead(v ? UI.own(v.name) : cropName(crop), { note: v ? [cropName(crop), from].filter(Boolean).join(', ') : 'No variety chosen', back: () => { ui.sel = null; schedule(); } }), body);
       use.card(body, { bar: r => use.level(use.enough(r)), openOrder: () => { const x = lines.find(y => y.key === sel.line) || lines.find(y => y.v && y.v.id === sel.id); ui.orderAt = x && x.r.variety ? `v:${x.r.variety.id}|${x.r.unit}` : ''; S.openOrder(); } });
     } else {
       const sheet = root.LRFSeedOrders.phone(use), next = short.map(x => use.shortFrom(x.r)).filter(Boolean).sort((a, b) => a - b)[0];

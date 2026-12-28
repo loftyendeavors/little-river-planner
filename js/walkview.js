@@ -1332,7 +1332,7 @@
         const names = state.at ? '' : kit.namesAt?.(makeContext(stop));
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
-          h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
+          h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
             tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));

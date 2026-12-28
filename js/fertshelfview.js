@@ -102,7 +102,7 @@
 
     // ── the kind in hand ──
     const back = (name, note) => h('header.np-w-back', key('', face(''), { hook: 'fs-back', icon: 'left', label: 'Back' }), h('p', h('b', name), note ? h('small', note) : null));
-    const field = (name, value, change, { hook, words, type = 'number', ...more }) => h('label.np-w-field', h('span', name, words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', disabled: v.shut, ...more, dataset: { hook }, oninput: e => change(e.target.value) }));
+    const field = (name, value, change, { hook, words, type = 'number', ...more }) => h('label.np-w-field', h('span', UI.units(name), words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', disabled: v.shut, ...more, dataset: { hook }, oninput: e => change(e.target.value) }));
     const figure = (value, words) => h('p', h('b', value), h('small', words));
     /** When it was done: at this press, this time yesterday, or as typed. The page can stand open for hours, so the time it was drawn is not it. */
     function stamp() {

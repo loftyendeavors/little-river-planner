@@ -173,8 +173,8 @@
 
   // ═════════════════════════════ inspector ═════════════════════════════
   const Rails = root.LRFRails;
-  const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);
-  const stat = (label, value) => h('div.stat', h('span', label), h('b', value));
+  const field = (label, control, help) => h('label.field', h('span', UI.units(label)), control, help ? h('small', help) : null);
+  const stat = (label, value) => h('div.stat', h('span', UI.units(label)), h('b', value));
   const names = list => list.length <= 2 ? list.join(' and ') : `${list[0]} and ${list.length - 1} more`;
 
   // ── "Saved": the panel's own word that a change was taken ──
@@ -1109,7 +1109,7 @@
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } },
         root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: c.vname || c.name, size: 64, cls: 'head' }),
-        h('p.eyebrow', c.name), h('h2', c.vname || c.name),
+        h('p.eyebrow', c.name), h('h2', { 'data-own': true }, c.vname || c.name),
         h('button.link', { type: 'button', dataset: fromBedSeason ? { hook: 'bed-planting-back' } : { hook: 'panel-bed' },
           onclick: () => fromBedSeason ? root.LRFCard.backToBed(bed.id) : App.select({ type: 'bed', id: bed.id }) }, App.bedLabel(bed)),
         // what takes the planting out of its bed is in "⋯" at the head, as on its card (L3)

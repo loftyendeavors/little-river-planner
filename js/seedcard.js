@@ -84,7 +84,7 @@
     const dots = key('', () => turn({ menu: !state.menu }), { icon: 'more', look: 'quiet', label: `More of ${kit.name}` }, { hook: 'seed-card-more', key: 'card-more' });
     dots.setAttribute('aria-expanded', String(state.menu));
     return h('header.np-sd-head', P.tile({ ...(v ? { varietyId: v.id } : { cropId: crop && crop.id, cls: 'faint' }), color: crop && App.state.engine.cropColor(crop), label: v ? v.name : cropName }, true),
-      h('div.np-sd-tt', h('h2', { dataset: { hook: 'seed-card-name' } }, v ? v.name : 'No variety chosen'), h('p', cropName, from, v ? varietyTags(v).map(x => h('small', x)) : null)),
+      h('div.np-sd-tt', h('h2', { 'data-own': !!v, dataset: { hook: 'seed-card-name' } }, v ? v.name : 'No variety chosen'), h('p', cropName, from, v ? varietyTags(v).map(x => h('small', x)) : null)),
       h('div.np-sd-sums', { dataset: { hook: 'seed-card-figs' } }, figures()),
       h('div.np-sd-keys', kit.less || !crop ? null : key(figs, kit.toStart, {}, { hook: 'seed-card-crop', key: 'card-crop' }),
         items.length ? h('div.np-sd-pop', dots, state.menu ? h('div.np-pop', { role: 'group', 'aria-label': `More of ${kit.name}`, dataset: { hook: 'seed-card-menu' } }, items.map(it => h('button', { type: 'button', dataset: { act: it.act, hook: it.hook, key: `menu|${it.act}` }, onclick: () => { turn({ menu: false }); it.run(); } }, h('b', it.label)))) : null) : null,
