@@ -61,9 +61,13 @@ export function saveDelivery(book, input) {
 }
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
-const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
+// What an order takes of the kitchen's weekly share: never more than it asked for, in the week it asked for.
+// What the grower gives beyond that, or adds, is the grower's own to give. `share` is kept on a line that holds less of the share
+// than it gives: its amount was raised after another order had taken the room.
+const used = (order, line) => order.state === 'declined' || line.added ? 0 :
+  Math.min(line.requested,line.share ?? line.requested,line.final ?? line.approved ?? line.requested);
 function claimed(book, buyer, line, week, variant = null) {
-  return book.orders.filter(o => o.buyer === buyer && o.week === week)
+  return book.orders.filter(o => o.buyer === buyer && (o.asked || o).week === week)
     .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit && (variant === null || l.variant === variant) ? used(o,l) : 0), 0), 0);
 }
 export function offers(book, sheet, week) {
@@ -220,7 +224,7 @@ export function farmView(book,harvest) {
     key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, ...(o.time && {time:o.time}), week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
     invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
-  return { revision:book.revision, stock, orders, lineReview:true, reopen:true, delivery:book.delivery || null };
+  return { revision:book.revision, stock, orders, lineReview:true, reopen:true, change:true, delivery:book.delivery || null };
 }
 // The service owns the uncommitted snapshot. Any failure discards it in full.
 export function reserveWeek(book, input, harvest, today, now, sheets) {
@@ -257,6 +261,78 @@ export function workSummary(book) {
   return work;
 }
 
+// The grower changes an approved order before it is packed: amounts either way, crops taken off or added, another day or time.
+// What the kitchen asked for stays beside what it gets. The kitchen's weekly share binds the kitchen, not the grower.
+function change(book, o, input, harvest, today, sheet) {
+  check(o.state === 'reserved', 'Only an approved order that is not packed yet can be changed.',409);
+  const { amounts, day = o.day, time = o.time, add = [] } = input;
+  check(Array.isArray(amounts) && amounts.length === o.lines.length && Array.isArray(add) && o.lines.length + add.length <= 48,
+    'Check every line.');
+  check(!sheet || sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before changing this order.',412);
+  const week = monday(day);
+  if (day !== o.day) check(day >= today && Date.parse(day) < Date.parse(today) + 14 * dayMs, 'Choose one of the next 14 days.');
+  const same = t => t.from === time?.from && t.to === time?.to;
+  check(!time || (o.time && same(o.time)) || book.delivery?.times.some(same), 'That delivery time is not offered. Choose another.',409);
+  const before = availability(book,harvest);
+  const took = new Map(), raised = new Set();
+  const lines = o.lines.map((l,i) => {
+    const n = quantity(amounts[i],l.unit);
+    check(!n || lineCents(l,n) > 0, 'Check the amount.');
+    const { reservationReason, ...rest } = l;
+    const line = {...rest,approved:n,...(n ? {} : {reservationReason:reservationReason || 'Taken off'})};
+    took.set(line,used(o,l));
+    if (!l.added && Math.min(l.requested,n) > Math.min(l.requested,l.approved ?? l.requested)) raised.add(line);
+    return line;
+  }).filter(l => l.approved || !l.added);
+  // Raised without the live link (a planning link offers nothing), an amount would take no share, and the kitchen would be offered that share again.
+  check(!raised.size || sheet && !sheet.planning, 'The restaurant link is not up to date. Raise this amount once it is.',412);
+  if (add.length) {
+    check(sheet, 'Refresh the restaurant link before adding a crop.',412);
+    const catalog = offers(book,sheet,week);
+    for (const item of add) {
+      const row = catalog.find(r => r.row === item?.row && r.unit === item.unit);
+      const v = item?.variant ? row?.varieties.find(x => x.id === item.variant) : null;
+      check(row && (item.variant === '' || v) && (v || row).cents === item.cents, 'The offer changed. Refresh and check the crop and its price.',412);
+      check(!lines.some(l => l.row === row.row && l.unit === row.unit && l.variant === item.variant), 'That crop is already on the order. Change its amount.');
+      const n = quantity(item.amount,row.unit), cents = (v || row).cents;
+      check(n && lineCents({cents},n) > 0, 'Check the amount.');
+      const sku = before.get(slot(row,week))?.sku;
+      lines.push({ row:row.row, unit:row.unit, cents, name:row.name, kind:row.kind, requested:n, variant:item.variant, variety:v?.name || '',
+        approved:n, ...(sku && {sku}), added:true });
+    }
+  }
+  check(lines.some(l => l.approved), 'Cancel the order to take everything off.');
+  const holds = (list,at) => {
+    const sum = new Map();
+    for (const l of list) sum.set(slot(l,at),(sum.get(slot(l,at)) || 0) + (l.approved ?? l.requested));
+    return sum;
+  };
+  const had = holds(o.lines,o.week);
+  // The day and time the kitchen asked for, kept from the first move for when the order goes back to review.
+  const asked = o.asked || {day:o.day,week:o.week,...(o.time && {time:o.time})};
+  Object.assign(o,{lines,day,week});
+  if (time) o.time = {from:time.from,to:time.to};
+  else delete o.time;
+  if (day === asked.day && same(asked.time || {})) delete o.asked;
+  else o.asked = asked;
+  // A lowered amount gives its share back to the kitchen. A raised one takes only what is left of it by then. A crop or variety
+  // no longer offered shows nothing left, so it takes all it had asked for, unless another order counts on that crop.
+  const wants = l => Math.min(l.requested,l.approved);
+  for (const l of lines) if (!l.added) l.share = Math.min(wants(l),took.get(l));
+  for (const l of raised) {
+    const row = offers(book,sheet,asked.week).find(r => r.row === l.row && r.unit === l.unit);
+    const offer = l.variant ? row?.varieties.find(v => v.id === l.variant) : row;
+    check(offer || !claimed({orders:book.orders.filter(x => x !== o)},o.buyer,l,asked.week),
+      'This crop is no longer offered to the kitchen, and another of its orders counts on it. Offer it again before raising this amount.',412);
+    l.share = Math.min(wants(l),l.share + (offer ? offer.remaining : Infinity));
+  }
+  for (const l of lines) if (l.share === wants(l)) delete l.share;
+  if (o.planned) return;
+  // A share of a short harvest is held from what is picked, so it can only grow by what was free, never by what another order counts on.
+  for (const [id,n] of holds(lines,week)) {
+    check(n - (had.get(id) || 0) <= Math.max(0,before.get(id)?.free ?? 0), 'There is not enough picked and free for that amount.',409);
+  }
+}
 export function decide(book, input, harvest, today, now, sheet) {
   check(input.revision === book.revision, 'Orders changed. Refresh before deciding.', 409);
   const { action, key, decisions } = input;
@@ -283,12 +359,21 @@ export function decide(book, input, harvest, today, now, sheet) {
     o.dispatchedAt = now;
     return;
   }
+  if (action === 'change') return change(book,o,input,harvest,today,sheet);
   // Take back an approval or a decline. The request returns as the chef sent it,
   // and must fit the kitchen's weekly share again: another order may have used the room.
   if (action === 'reopen') {
     check(o.state !== 'final', 'This order is packed. It can no longer be taken back.',409);
     check(['reserved','declined'].includes(o.state), 'This order is already back in review.',409);
     check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before taking this back.',412);
+    o.lines = o.lines.filter(l => !l.added);
+    if (o.asked) {
+      const { day, week, time } = o.asked;
+      Object.assign(o,{day,week});
+      if (time) o.time = time;
+      else delete o.time;
+      delete o.asked;
+    }
     const catalog = offers(book,sheet,o.week);
     for (const l of o.lines) {
       const c = catalog.find(x => x.row === l.row && x.unit === l.unit);
@@ -305,7 +390,7 @@ export function decide(book, input, harvest, today, now, sheet) {
           `This kitchen’s weekly share no longer covers ${l.variety || l.name}. The order stays as it is.`,409);
       }
     }
-    o.lines = o.lines.map(({ approved, sku, reservationReason, declineReason, ...asked }) => asked);
+    o.lines = o.lines.map(({ approved, share, sku, reservationReason, declineReason, ...asked }) => asked);
     o.state = 'pending';
     delete o.planned;
     delete o.approvedAt;
