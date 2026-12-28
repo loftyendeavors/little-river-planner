@@ -26,19 +26,27 @@
     };
     return `M${at(17, 0.86)}${Array.from({ length: 9 }, (_, i) => `Q${at(2 * i, 1.16)} ${at(2 * i + 1, 0.86)}`).join('')}Z`;
   })();
-  let made = 0;
-  /** The plants of every row, over the bands of the rows and the drip lines (under), clipped by the picture's edge. k: pixels to an inch. Rows of three and more stand close and are round heads, set in between each other. */
-  function plants(R, inRow, k, wide, under) {
-    const id = `np-plant-${++made}`, close = R.n > 2, gap = R.gap || R.W, dia = Math.max(1.6, Math.min(10.5, inRow * 0.9, gap * 0.78)), step = Math.max(inRow, dia), size = dia * k / 2, spots = [];
-    R.at.forEach((y, row) => {
-      for (let i = 0, x = step * (close ? 0.5 + (row % 2) / 2 : 0.5); x * k < wide + size; i++, x += step) spots.push([x * k, y * k, i * 13 + row * 29]);
-    });
+  /** How wide across a plant is drawn, in inches: its spacing in the row, held small enough for the gap between rows. */
+  const span = (inRow, gap) => Math.max(1.6, Math.min(10.5, inRow * 0.9, gap * 0.78));
+  /** One plant from above in a circle of radius 1, for a picture's <defs>: a <use> of #id draws it. A rosette, or a round head where rows stand close. */
+  function glyph(id, close) {
     const use = (what, turn, scale, fill) => s('use', { href: `#${id}-${what}`, transform: `rotate(${turn}) scale(${scale})`, fill });
     const one = close ? [use('head', 0, 1, '#5ead6a'), use('head', 20, 0.7, '#8bca8c'), use('head', 0, 0.42, '#c0e8b0'), s('circle', { r: 0.2, fill: '#def4cb' })]
       : [...[0, 1, 2, 3, 4, 5, 6].map(i => use('leaf', i * 360 / 7, 1, `url(#${id}-deep)`)), ...[0, 1, 2, 3, 4].map(i => use('leaf', 26 + i * 72, 0.62, `url(#${id}-pale)`)), s('circle', { r: 0.11, fill: '#c5efc6' })];
     const fade = (name, from, to) => s('linearGradient', { id: `${id}-${name}`, x1: 0, y1: 1, x2: 0, y2: 0 }, s('stop', { offset: 0, 'stop-color': from }), s('stop', { offset: 1, 'stop-color': to }));
+    return [s('path', { id: `${id}-leaf`, d: LEAF }), s('path', { id: `${id}-head`, d: HEAD }), fade('deep', '#2c7a50', '#4f9c6d'), fade('pale', '#4c9a6c', '#93d3a5'), s('g', { id }, one)];
+  }
+  /** The darker ground under a row, for a picture's <defs>. */
+  const band = id => s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, [['0', '#b9dcc1'], ['0.5', '#aad4b3'], ['1', '#b9dcc1']].map(([offset, color]) => s('stop', { offset, 'stop-color': color })));
+  let made = 0;
+  /** The plants of every row, over the bands of the rows and the drip lines (under), clipped by the picture's edge. k: pixels to an inch. Rows of three and more stand close and are round heads, set in between each other. */
+  function plants(R, inRow, k, wide, under) {
+    const id = `np-plant-${++made}`, close = R.n > 2, dia = span(inRow, R.gap || R.W), step = Math.max(inRow, dia), size = dia * k / 2, spots = [];
+    R.at.forEach((y, row) => {
+      for (let i = 0, x = step * (close ? 0.5 + (row % 2) / 2 : 0.5); x * k < wide + size; i++, x += step) spots.push([x * k, y * k, i * 13 + row * 29]);
+    });
     return s('svg', { class: 'np-bed-above', 'aria-hidden': 'true', style: { height: `${R.W * k}px` } },
-      s('defs', {}, s('linearGradient', { id: `${id}-band`, x1: 0, y1: 0, x2: 0, y2: 1 }, [['0', '#b9dcc1'], ['0.5', '#aad4b3'], ['1', '#b9dcc1']].map(([offset, color]) => s('stop', { offset, 'stop-color': color }))), s('path', { id: `${id}-leaf`, d: LEAF }), s('path', { id: `${id}-head`, d: HEAD }), fade('deep', '#2c7a50', '#4f9c6d'), fade('pale', '#4c9a6c', '#93d3a5'), s('g', { id }, one)),
+      s('defs', {}, band(`${id}-band`), glyph(id, close)),
       under(`url(#${id}-band)`),
       s('g', { class: 'np-plants' }, spots.map(([x, y, turn]) => s('use', { href: `#${id}`, transform: `translate(${round3(x)} ${round3(y)}) rotate(${turn}) scale(${round3(size)})` }))));
   }
@@ -197,5 +205,5 @@
       }
     };
   }
-  root.LRFMapDrip = { create, picture, where };
+  root.LRFMapDrip = { create, picture, where, glyph, band, span };
 })(window);

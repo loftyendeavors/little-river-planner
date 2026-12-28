@@ -5268,8 +5268,8 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-grip::after { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 4px; border-radius: var(--corner-pill); background: var(--ink); box-shadow: 0 0 0 2px #fff; }
 .gc-grip:hover::after { background: var(--flag); }
 .gc-bed .face { fill: #fff; filter: drop-shadow(0 1px 2px rgb(19 36 28 / 0.12)); }
-/* the ground: a quiet soil, darker at the bed's two shoulders */
-.gc-bed { --soil: #e4ddd1; --soil-edge: #cdc3b2; } .gc-bed .soil { stop-color: var(--soil); } .gc-bed .soil-edge { stop-color: var(--soil-edge); }
+/* the ground, rows and plants of a bed's card (js/mapdrip.js) */
+.gc-bed .ground { stroke: rgba(27, 58, 42, 0.1); }
 .gc-bed .tape { stroke: #0d1410; stroke-width: 2; } .gc-bed .arm { stroke: #0d1410; stroke-width: 1.5; opacity: 0.45; } .gc-bed .knob { fill: #0d1410; stroke: #fff; stroke-width: 2; pointer-events: none; }
 .gc-bed .grab { fill: transparent; touch-action: none; } .gc-bed .line[data-tape] { cursor: ns-resize; outline: 0; touch-action: none; } .gc-bed .line[data-tape]:hover .grab, .gc-bed .line.on .grab { fill: rgb(31 90 153 / 0.12); }
 .gc-bed .line:focus-visible .knob, .gc-bed .line.on .knob, .gc svg .line.on text.wet { fill: var(--flag-deep); }

@@ -555,17 +555,21 @@
     }
 
     // ── a bed under the pointer ──
+    /** label: the two lines of its tag beside the bed, what stands there and until when. name and rest say it in full, for a screen reader. */
     function pointed(id, day, ask) {
       const b = lay.bed(id), here = on(id, day), number = b.number;
       if (ask === 'money' || ask === 'use') {
         const [head, ...rest] = root.LRFMapLens.said(b.bed, ask === 'money' ? 'revenue' : 'use').split(' · ');
-        return { number, name: head, rest: rest.join(', ') };
+        return { number, name: head, rest: rest.join(', '), label: [head, rest.join(', ')] };
       }
-      if (!here.crops.length) return { number, name: b.garden.kind === 'towers' || here.open ? 'Open' : 'Resting', rest: here.open ? `to ${said(here.open.to)}` : '' };
+      if (!here.crops.length) {
+        const name = b.garden.kind === 'towers' || here.open ? 'Open' : 'Resting', rest = here.open ? `to ${said(here.open.to)}` : '';
+        return { number, name, rest, label: [name, rest] };
+      }
       const parts = partsOf({ ...b, level: true }, day), x = parts[0].x, n = next(parts), several = new Set(parts.map(p => p.x.varietyId || p.x.cropId)).size > 1;
       const when = n ? `${n[0] === 'To' ? 'until' : 'pick'} ${said(n[1])}` : over(parts) === 'Done' ? 'done for the year' : 'not picked this year', booked = parts.some(p => clashes(p.x, dateOf[day])) ? ', booked twice' : '';
-      if (several) return { number, name: both(cropsOf(parts)), rest: `${[...new Set(parts.map(p => p.x.full))].filter(Boolean).join(', ')}, ${when}${booked}` };
-      return { number, name: x.full || x.crop, rest: `${x.full ? `${x.crop}, ` : ''}${when}${booked}` };
+      if (several) return { number, name: both(cropsOf(parts)), rest: `${[...new Set(parts.map(p => p.x.full))].filter(Boolean).join(', ')}, ${when}${booked}`, label: [both(cropsOf(parts)), `${when}${booked}`] };
+      return { number, name: x.full || x.crop, rest: `${x.full ? `${x.crop}, ` : ''}${when}${booked}`, label: [x.full ? `${x.full} ${lower(x.crop)}` : x.crop, `${when}${booked}`] };
     }
     function kin(id, day) {
       const here = on(id, day).crops[0], said = c => {

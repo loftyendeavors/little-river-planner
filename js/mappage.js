@@ -56,7 +56,7 @@
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { look: 'go' })] });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
     own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', 'Map'), h('small', own.dayWord = h('span'), Parts.icon('down')));
     own.dayKey.setAttribute('aria-expanded', 'false');
@@ -325,18 +325,18 @@
     });
   }
   function sayOf(b, first) {
-    const tool = acts.tool(), { number, name, rest } = (tool && { number: b.number, ...tool.pointed(b.id) }) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
+    const tool = acts.tool(), { name, rest, label } = (tool && tool.pointed(b.id)) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
     if (view.front) pointer.to(null);   // what comes forward is what a press means now
-    else pointer.to(b.id, kin);
-    const mine = onBed ? pointer.group(b.id, kin).ids : [b.id], others = kin.filter(id => !mine.includes(id)), gardens = [...new Set(others.map(id => lay.bed(id).garden.name))];
-    const more = [mine.length > 1 ? `${mine.length} beds` : '', others.length ? `${others.length} more in ${gardens.length === 1 ? gardens[0] : `${gardens.length} gardens`}` : ''].filter(Boolean).join(', ');
-    own.said.replaceChildren(...(number ? [h('i', number)] : []), h('b', name), ...(rest ? [h('span', rest)] : []), ...(more ? [h('em', more)] : []));
+    else pointer.to(b.id, kin, false, marked);
+    const [what, when] = label || [name, rest];
+    own.said.replaceChildren(h('b', what), ...(when ? [h('span', when.charAt(0).toUpperCase() + when.slice(1))] : []));
     own.said.toggleAttribute('data-first', first);
-    const w = own.said.offsetWidth, q = view.screen(b.garden.sheet), r = view.place(b.id), line = q[1] - 32, x = Math.round(clamp(q[0] + 1, 12, Math.max(12, view.w - w - 12)));
-    const y = Math.round(line > -3 && line < view.h - FOOT - 40 ? line : r[1] > 56 ? r[1] - 34 : r[1] + r[3] + 8);
+    // beside the bed: after it, or before it where the page ends
+    const w = own.said.offsetWidth, tall = own.said.offsetHeight, r = view.place(b.id), after = r[0] + r[2] + 10;
+    const x = Math.round(after + w <= view.w - 8 ? after : Math.max(8, r[0] - w - 10)), y = Math.round(clamp(r[1] + (r[3] - tall) / 2, 4, Math.max(4, view.h - FOOT - tall - 8)));
     own.said.style.transform = `translate(${x}px,${y}px)`;
     own.said.dataset.on = '';
-    aside([x - 8, y, w + 16, 30]);
+    aside([x, y, w, tall]);
   }
   function aside(box) {
     for (const n of view.names.values()) {
