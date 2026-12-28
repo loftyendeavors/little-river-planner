@@ -1456,10 +1456,6 @@
   }
 
   const SONNET = 'claude-sonnet-5.6';
-  const sentTo = (sonnet, claude) =>
-    sonnet
-      ? 'Sent to Anthropic: '
-      : 'Answered by Scout’s backup AI, gpt-oss-120b. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
 
   function searchBtn(query) {
     return makeBtn('Search the planner', () => {
@@ -1486,7 +1482,6 @@
     const reads = [];
     let last = false;
     let older = false;
-    let claude = false;
     try {
       let data;
       for (;;) {
@@ -1512,7 +1507,6 @@
         }
         if (!res.ok) throw Error();
         older = older || data.first === 'slow';
-        if (data.model === SONNET || (data.first && !['credits', 'budget'].includes(data.first))) claude = true;
         if (!data.look || last) break;
         const got = await root.LRFScoutReads.read(data.look);
         if (request !== ctl) return;
@@ -1524,10 +1518,7 @@
       }
       if (typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
       const head = reads.some(r => !r.gap) ? 'Scout · From your records' : 'Scout · Advice only';
-      const rests =
-        sentTo(data.model === SONNET, claude) +
-        (reads.length ? 'your question and ' + reads.map(root.LRFScoutReads.told).join(', ') : 'your question only') +
-        '. Nothing was changed.';
+      const rests = data.model === SONNET ? '' : 'Answered by Scout’s backup AI';
       const btns = [];
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
         const kind = data.topic === 'recordHarvest' ? 'harvest' : 'count';
