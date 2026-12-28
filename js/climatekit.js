@@ -1,7 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What the Climate page is drawn with: the sun over the farm, the forecast, and every figure at the hour the page stands at. The
- * readings are js/houses.js's; the parts are
- * drawn by js/climatecharts.js, js/climatescene.js and js/climateview.js. It keeps nothing and asks for nothing.
+/* What the Climate pages are drawn with: the houses as they were read, the forecast, and every figure through time. The readings are
+ * js/houses.js's; the parts are drawn by js/climatecharts.js, js/housesview.js and js/housepage.js. It keeps nothing and asks for nothing.
  */
 (function (root) {
   'use strict';
@@ -113,9 +112,8 @@
       m = d.getHours() * 60 + d.getMinutes();
     return (stages.filter(q => q[0] <= m).pop() || stages[stages.length - 1])[1];
   }
-  /* where the controller brings its heat on. It is an offset the readings do not carry, so the model's own figure: 2 °F under */
-  const heatPoint = h => (h.now && isNum(h.now.setF) ? h.now.setF - WXK.heatUnderSetF : null);
-  /* and at an hour ahead, by the stage the programme will be in */
+  /* where the controller brings its heat on, at an hour, by the stage the programme is in then. It is an offset the readings do not carry, so the model's
+   * own figure: 2 °F under */
   const heatPointAt = (h, ms) => {
     const set = setAt(h, ms);
     return isNum(set) ? set - WXK.heatUnderSetF : null;
@@ -254,13 +252,6 @@
     }
     return best;
   }
-  /* " at 7:56 am" when the outside figure for this time is a reading more than 20 minutes old */
-  function outAge(ms) {
-    const lm = outHeld(ms);
-    if (!lm) return '';
-    const t = WX.out && WX.out.src !== 'forecast' && WX.out.v === lm.v ? WX.out.at : lm.ms;
-    return Date.now() - t > 20 * 60000 ? ' at ' + hourText(new Date(t)) : '';
-  }
   /* ---------- a house in words ---------- */
   /** What the air is doing and the next thing to expect: { text, sub }. */
   function headline(h) {
@@ -315,9 +306,6 @@
     if (!frost.length) return '';
     return 'Frost outside from ' + whenWords(frost[0].ms).replace(/^around /, '') + ', down to about ' + Math.round(minOf(frost.map(p => p.outF))) + '°F.';
   }
-  const ventCmd = h => (h.now && h.now.ventPct) || 0;
-  const heatOnNow = h => !!h.now && h.now.heatOn;
-  const fansOnNow = h => !!h.now && h.now.coolOn === true;
   const readingAgeMin = h => H.age(h, Date.now());
   function viewName(h) {
     const s = shortName(h);
@@ -387,7 +375,6 @@
   const dateKey = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
     lerp = (a, b, t) => a + (b - a) * t;
-  const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   function sv(tag, attrs, parent) {
     const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -672,35 +659,6 @@
     const said = [...String((a && a.text) || '').matchAll(/(\d+)\s*mph/gi)].map(m => +m[1]);   // a wind's own words give the strongest last or not: the largest
     return /gust/i.test(String((a && a.text) || '')) && said.length ? Math.max(...said) : null;
   }
-  function wxSkyWord(p) {
-    return p == null ? '' : p <= 10 ? 'Clear' : p <= 35 ? 'Mostly clear' : p <= 65 ? 'Partly cloudy' : p <= 85 ? 'Mostly cloudy' : 'Overcast';
-  }
-  function wxRowAt(ms) {
-    let b = null;
-    (WX.long || WX.rows).forEach(r => {
-      if (Math.abs(r.ms - ms) <= 90 * 60000 && (!b || Math.abs(r.ms - ms) < Math.abs(b.ms - ms))) b = r;
-    });
-    return b;
-  }
-  /* where the hour sits in the day: day 0..1 through twilight, gold near sunrise and sunset, frac along the sun's or the moon's arc */
-  function wxPhase(ms) {
-    const s = wxSunTimes(ms),
-      tw = 40 * 60000;
-    if (!s.rise || !s.set) return { day: 0.5, gold: 0, frac: 0.5, isDay: true };
-    const day = clamp((ms - (s.rise - tw)) / (2 * tw), 0, 1) * clamp((s.set + tw - ms) / (2 * tw), 0, 1),
-      gold = Math.max(0, 1 - Math.abs(ms - s.rise) / (75 * 60000), 1 - Math.abs(ms - s.set) / (75 * 60000));
-    const isDay = ms >= s.rise && ms <= s.set;
-    let frac;
-    if (isDay) frac = (ms - s.rise) / (s.set - s.rise);
-    else if (ms > s.set) {
-      const n = wxSunTimes(ms + 864e5).rise || s.rise + 864e5;
-      frac = (ms - s.set) / (n - s.set);
-    } else {
-      const p = wxSunTimes(ms - 864e5).set || s.set - 864e5;
-      frac = (ms - p) / (s.rise - p);
-    }
-    return { day, gold, frac: clamp(frac, 0, 1), isDay };
-  }
   function setText(node, s) {
     if (node.textContent !== s) node.textContent = s;
   }
@@ -813,18 +771,10 @@
     WX,
     set,
     HOUR,
-    LAT,
-    LON,
-    NS,
     P1,
-    RAD,
-    RM,
     TL,
     WXK,
-    ageText,
     ago,
-    at,
-    buildTL,
     clamp,
     clockOf,
     clr,
@@ -838,69 +788,42 @@
       doorsAt = f;
     },
     el,
-    eventOf,
-    factsOf,
-    fansOnNow,
     hasHum,
     headline,
-    heatOnNow,
-    heatPoint,
     heatPointAt,
     heatTonight,
     hourText,
-    isNightAt,
     isNum,
     lastDay,
-    leadOf,
     lerp,
     maxOf,
-    measured,
     minOf,
-    minutesOf,
     money,
     monoPath,
     nights,
     num,
     otherHeat,
-    outAge,
     outAt,
-    outHeld,
-    outsideRead,
-    pad2,
     pointMs,
     programmeAt,
     readingAgeMin,
     setAt,
     setText,
-    shortName,
     sortedHouses,
     stagesOf,
-    sun,
     sv,
-    tonight,
     txt,
     valuesAt,
-    ventCmd,
     viewName,
     whenWords,
-    wxDayWord,
     wxFlags,
     wxGust,
     wxHouseParams,
     wxInsideModel,
     wxIsNight,
     wxNear,
-    wxOutNow,
-    wxPhase,
-    wxRowAt,
-    wxRows,
-    wxRuns,
-    wxSkyWord,
     wxSource,
-    wxSpan,
-    wxSunFactor,
     wxSunTimes,
-    wxWeekday,
     wxWind
   };
 })(typeof window !== 'undefined' ? window : globalThis);

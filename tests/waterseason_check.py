@@ -324,7 +324,7 @@ try:
             key_before = page.evaluate("() => LRFApp.contentKey()")
             page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('climate') : LRFApp.setView('climate'))")
             wait_for_text(page, "#climateView", "House A")
-            page.evaluate("() => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes('House A')).click()")
+            page.evaluate("() => document.querySelector('.np-ov [data-at=\"name.a\"]').click()")
             wait_for_text(page, "#climateView", "Readings")
             if width < 600:
                 page.click("[data-at='past']")   # on a phone the last days are a page of their own
