@@ -761,3 +761,60 @@ test('an order carries its time, and a day that closes keeps the basket and asks
   assert.deepEqual(sent[1].items,sent[0].items);
   assert.notEqual(sent[1].id,sent[0].id);
 });
+
+test('My orders’ own refresh brings the basket to the new price, what is left and an open day',async t=>{
+  const item = (cents,remaining,varieties=[])=>({row:'lettuce',name:'Lettuce',unit:'head',min:2000,cents,remaining,varieties});
+  const day = '2027-08-12', next = '2027-08-19';
+  const menuOf = (dates,row)=>({restaurant:'Guest Kitchen',dates,orders:[],weeks:[{week:'2027-08-09',items:[row]},{week:'2027-08-16',items:[row]}]});
+  const heard = {}, was = globalThis.document;
+  globalThis.document = {hidden:false,addEventListener:(name,fn)=>{ heard[name] = fn; },removeEventListener(){}};
+  t.mock.method(globalThis,'setInterval',()=>0);
+  t.after(()=>{ globalThis.document = was; });
+  let menu = menuOf([day,next],item(175,20000,[{id:'meadow',name:'Meadow Tide',min:2000,cents:175,remaining:9000}]));
+  const {host,action,basket,pick,click} = ordersPage();
+  await ordering.mountOrders(host,async()=>menu,()=>'');
+  click(0,'more');
+  for (let i=0;i<8;i++) click(0,'more');
+  pick(0,'meadow');
+  assert.match(basket(),/\$17\.50/);
+  await action('orders');
+  menu = menuOf([next],item(195,4000));
+  await heard.visibilitychange();
+  assert.doesNotMatch(host.innerHTML,/co-sheet/);
+  action('shop');
+  assert.match(host.innerHTML,/Which day\?/);
+  assert.match(host.innerHTML,/August 12 has closed/);
+  action('shut');
+  assert.match(host.innerHTML,/4 heads this week, not 10/);
+  assert.match(basket(),/\$7\.80/);
+  assert.doesNotMatch(host.innerHTML,/None left to order this week/);
+});
+test('a request with no reply keeps its own day after that day closes, and editing it asks for another',async t=>{
+  const row = {row:'beets',name:'Beets',unit:'bunch',min:1000,cents:300,remaining:9000,varieties:[]};
+  const day = '2027-08-12', next = '2027-08-19';
+  const early = {from:'08:00',to:'10:00'}, late = {from:'11:00',to:'13:00'};
+  const menu = {restaurant:'Guest Kitchen',dates:[day,next],orders:[],times:[early,late],
+    cutoffs:{[day]:Date.parse('2027-08-11T16:00:00Z'),[next]:Date.parse('2027-08-18T16:00:00Z')},
+    weeks:[{week:'2027-08-09',items:[row]},{week:'2027-08-16',items:[row]}]};
+  let now = Date.parse('2027-08-10T12:00:00Z');
+  const was = globalThis.confirm;
+  globalThis.confirm = ()=>true;
+  t.after(()=>{ globalThis.confirm = was; });
+  const {host,action,press,click} = ordersPage();
+  await ordering.mountOrders(host,async input=>{
+    if (input.action==='submit') throw Error('No reply.');
+    return menu;
+  },()=>'',undefined,undefined,undefined,undefined,{now:()=>now});
+  press('time','11:0013:00');
+  click(0,'more');
+  action('review');
+  await action('submit');
+  now = Date.parse('2027-08-11T17:00:00Z');
+  await action('reload');
+  assert.match(host.innerHTML,/Retry same request/);
+  assert.match(host.innerHTML,/August 12/);
+  assert.match(host.innerHTML,/11/);
+  assert.doesNotMatch(host.innerHTML,/August 19/);
+  action('shop');
+  assert.match(host.innerHTML,/August 12 has closed\. Your basket is kept/);
+});

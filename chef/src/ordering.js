@@ -394,7 +394,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask,{p
     const holder = held?.closest('[data-i]')
     const at = holder?.getBoundingClientRect().top
     const spot = held && (holder ? `[data-i="${holder.dataset.i}"] ` : '')+`[data-do="${held.dataset.do}"]`+(held.dataset.v != null ? `[data-v="${held.dataset.v}"]` : '')
-    const inSheet = choosing && !!data && !!day
+    const inSheet = choosing && phase !== 'orders' && !!data && !!day
     const page = !data ? '' : phase === 'shop' ? shop() : phase === 'review' ? review() : history()
     host.dataset && (host.dataset.phase = phase)
     host.innerHTML = `<div class="co-page" ${inSheet ? 'inert' : ''}><div class="co-top">${phase === 'review' ? button('shop',icon('left')+'Edit','class="co-key"') : '<span></span>'}
@@ -416,6 +416,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask,{p
       const fresh = await api({action:'menu'})
       if (busy || pending || phase !== 'orders' || JSON.stringify(fresh) === JSON.stringify(data)) return
       data = fresh
+      settle()
       paint()
     } catch { /* The next look tries again. What is on the page stays. */ }
   }
@@ -445,17 +446,19 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask,{p
   // After a fresh read the basket is never thrown away. A day that has closed asks for another,
   // and a line the farm can no longer fill goes to what there is.
   function settle() {
+    // A request with no reply yet is sent again exactly as it was, so its own day and time stay in view.
+    if (pending) return
     const open = openDays(), closed = !!day && !open.includes(day)
     if (closed || !day) {
       const was = day
       const next = open.filter(d => rowsOf(mon(d)).length)
       goTo(next.find(d => cart.length && fitsWeek(mon(d))) || next.find(d => d===initialDay) || next[0] || open[0])
-      if (was && cart.length && !pending) {
+      if (was && cart.length) {
         error = 'Ordering for '+dateLabel(was)+' has closed. Your basket is kept.'
         choosing = true
       }
     } else goTo(day)
-    if (!cart.length || pending || !day || fitsWeek(mon(day))) return
+    if (!cart.length || !day || fitsWeek(mon(day))) return
     const {add,said} = fill(cart)
     cart = add
     told = said
@@ -658,6 +661,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask,{p
       remember(null)
       pending = null
       error = ''
+      settle()
     }
     if (op === 'clear') {
       cart = []
