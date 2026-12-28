@@ -68,3 +68,6 @@ body:not(.phone) .np-or-end[data-tab="bills"] > [data-go="qb"] { display: none; 
 .phone .np-bi-end { padding-left: var(--np-space-12); font-size: var(--np-type-15); }
 .phone :is(.np-bi-paper, .np-bi-send) { padding: var(--np-space-16); }
 .phone .np-bi-paper { border-radius: var(--np-corner-18); }
+@media (max-width: 374px) {
+  .phone .np-orders-top [data-hook^="orders-in"] { min-width: 0; padding-inline: var(--np-space-4); }
+}
