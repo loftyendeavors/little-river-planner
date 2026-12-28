@@ -632,6 +632,12 @@ faults = {
          "const silent = Boolean(house.silent) || (false && hasNow && (",
          "#1012 expected example 1"),
         ("#702 a day off is not counted in which way the water goes", "farmweek.js", "(plan.minutesADay * (7 - plan.skipDays.length) - lastMinutes)", "(plan.minutesADay * 7 - lastMinutes)", "weekWater (#702): each zone says"),
+        ("a squeeze loses its time on the way to the week", "walklog.js", "soil: rows(walk.soil),", "soil: rows(walk.soil).map(untimed),", "a valve run after the walk"),
+        ("a run after a squeeze is not counted", "farmcore.js", "FEEL[o.feel] * raw - after", "FEEL[o.feel] * raw", "water run after a squeeze"),
+        ("a run before a squeeze comes on top of it", "farmcore.js", "Date.parse(r.at) > Date.parse(o.at)", "Date.parse(r.at) !== Date.parse(o.at)", "water run after a squeeze"),
+        ("a day's runs lose their times", "farmweek.js", "...(runsByDay.has(d) ? { runs: runsByDay.get(d) } : {})", "", "a valve run after the walk"),
+        ("of two squeezes in a day the one the record lists last is read", "farmcore.js", " || (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0);", ";", "a valve run after the walk"),
+        ("water lost to a leak is counted after a squeeze", "farmcore.js", "day.runs.filter(r => !lostWater(book, zoneId, r.at, tz))", "day.runs", "leak repair day credits only water"),
     ],
     # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
     "move": [

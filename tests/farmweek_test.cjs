@@ -486,6 +486,18 @@ t('a dry squeeze is said in minutes of that valve, from its own flow over its ow
   const gallons = call.inches * W.bedBasis(bare, bare.gardenOf(bed)).areaOf(bed.id) * 144 / 231;
   assert.ok(call.run && Math.abs(call.minutes - gallons / 2) <= 2, JSON.stringify(call));
 });
+t('a valve run after the walk found its soil dry is not asked for the same water again that day', () => {
+  const book = (time, minutes = 600) => K.soil(reports([ran('zc', `${DAY}T${time}:00.000Z`, minutes)]), HB, DAY, { zoneId: 'zc', feel: 'dry', at: at(DAY) });
+  const call = kept => week(kept).weeks[HB].rows.water.find(x => x.unitId === 'zc').call;
+  const asked = call(K.soil({ zones: ZONES }, HB, DAY, { zoneId: 'zc', feel: 'dry', at: at(DAY) }));
+  assert.ok(asked.run && asked.minutes > 0);
+  assert.deepStrictEqual([call(book('16:00')).run, call(book('11:00')).run], [false, true]);
+  assert.ok(call(book('16:00', Math.round(asked.minutes / 3))).minutes < asked.minutes * 0.8, 'a third of it leaves the rest to run');
+  // felt at two spots that day, once before the water and once after: the later hand is read, in whichever order the record holds them
+  const felt = (...hands) => hands.reduce((b, [spot, time]) => K.soil(b, HB, DAY, { bedId: ZONES.zc.beds[0], spot, feel: 'dry', at: `${DAY}T${time}:00.000Z` }), reports([ran('zc', `${DAY}T16:00:00.000Z`, 600)]));
+  const [early, late] = [['door', '13:00'], ['middle', '18:00']];
+  assert.deepStrictEqual([felt(early, late), felt(late, early), felt(early)].map(b => call(b).run), [true, true, false]);
+});
 /** One Dosatron on House B (and on any garden named), as Set-up saves it. */
 const FED = (more, ...others) => ({ dosatrons: { i1: { id: 'i1', name: 'House B feed', ratio: 100, tanks: { a: { gallons: 5 } }, ec: null, ph: null, ...more } }, fedBy: Object.fromEntries([HB, ...others].map(id => [`garden:${id}`, 'i1'])) });
 t('two valves on one Dosatron each name the other; each carries its own root-zone check in the planner\'s own word', () => {

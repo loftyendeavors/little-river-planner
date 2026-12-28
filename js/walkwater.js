@@ -392,6 +392,7 @@
     const kept = () => ctx.walk?.soil?.['bed:' + at.bedId + '|' + at.spot]?.feel || null;
     const metersOf = eq => Q.activePlacements(eq).filter(p => p.gardenId === ctx.house.id && p.bedId === at.bedId && p.endAt == null);
     let picked = codes.includes(kept()) ? kept() : null;
+    let felt = false;   // a word pressed on this visit
 
     const reel = h('div.np-walk-reel.np-walk-soil', codes.map((code, i) =>
       h('img', { src: pictureSrc('pictures/walk-soil-' + code + '.webp'), alt: words[i] + ' soil in a hand. ' + say[i] })));
@@ -400,6 +401,7 @@
     };
     const bar = P.scale(ASK.soil.word, codes.map((code, i) => [code, words[i]]), { chosen: picked, tint: 'soil', choose: code => {
       picked = code;
+      felt = true;
       show();
     }, slide: place => {
       reel.setAttribute('data-held', '');
@@ -421,7 +423,8 @@
     ctx.onNext(() => {
       if (!picked) return;
       const before = kept();
-      if (before === picked) return ctx.next();
+      // The same word pressed again is a new squeeze with a time of its own: water run since then did not reach this spot.
+      if (!felt && before === picked) return ctx.next();
       ctx.save(() => {
         let next = ctx.book;
         const now = stamp();

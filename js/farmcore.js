@@ -824,7 +824,8 @@
       ? { ...i, end: resolveLeakEnd(book, i.walkDay, i, i.start, farmDay), tz }
       : i));
     let runs;
-    return days.map(x => {
+    return days.map(day => {
+      const x = day.runs ? { ...day, runs: day.runs.filter(r => !lostWater(book, zoneId, r.at, tz)) } : day;
       const overlaps = active.some(i => x.date >= farmDay(i.start) && (!finite(i.end) || x.date <= farmDay(i.end)));
       if (!overlaps || !x.appliedIn) return x;
       if (finite(Date.parse(x.at))) return lostWater(book, zoneId, x.at, tz) ? { ...x, appliedIn: 0 } : x;
@@ -1112,6 +1113,14 @@
     return { items, tasks, states, meters, unmarkedMeters };
   }
 
+  /**
+   * How far under full the hand found the soil, in inches, and what ran after it that day on top: x.runs, each { at, inches }. A squeeze or a
+   * run with no time says nothing of which came first, and the squeeze then stands for its whole day.
+   */
+  function feltDr(o, raw, x) {
+    const after = (x?.runs || []).filter(r => Date.parse(r.at) > Date.parse(o.at)).reduce((sum, r) => sum + r.inches, 0);
+    return Math.max(0, FEEL[o.feel] * raw - after);
+  }
   function soilWater(zone, days, obs = []) {
     const d0 = SOIL_DEFAULTS[zone.method] || SOIL_DEFAULTS.soil;
     const taw = finite(zone.tawIn) ? zone.tawIn : d0.tawIn;
@@ -1132,7 +1141,7 @@
       } else dr = Math.min(next, taw);
       const o = byDate.get(x.date);
       if (o) {
-        dr = FEEL[o.feel] * raw;
+        dr = feltDr(o, raw, x);
         lastObs = o;
         source = o.from === 'probe' ? 'probe' : 'feel';
       }
@@ -2354,11 +2363,13 @@
     return { stops, complete: stops.every(s => !s.missing.length), tasks: (walk.tasks || []).length, problems: stops.reduce((a, s) => a + s.problems, 0) };
   }
 
+  /* Squeezes oldest first, by day and then by time. One with no time stands before the timed ones of its day. */
+  const bySqueeze = (a, b) => day(a.date) - day(b.date) || (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0);
   /* What the grower felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
   const feltIn = (zoneId, bedIds, checkin) => ((checkin && checkin.soil) || [])
     .filter(x => x.zoneId === zoneId || (x.bedId && (bedIds || []).includes(x.bedId)))
     .map(x => ({ ...x, date: x.date || checkin.date }))
-    .sort((a, b) => day(a.date) - day(b.date));
+    .sort(bySqueeze);
 
   /* ---------- One move a week, with the reason each other way is out (#701) ----------
      Reads the walk's look (-2 lean to +2 bullish), second signs, Vermont stem thresholds (>12 mm leafy, <8 mm lean),
@@ -3610,7 +3621,7 @@
       : ((checkin && checkin.soil) || [])
         .filter(s => s && s.bedId && a.bedIds.includes(s.bedId))
         .map(s => ({ ...s, date: s.date || checkin.date }))
-        .sort((a2, b2) => day(a2.date) - day(b2.date));
+        .sort(bySqueeze);
     let handFeel = handSqueezes.length ? handSqueezes[handSqueezes.length - 1].feel : null;
     if (!handFeel && typeof input.soilFeel === 'string' && FEEL[input.soilFeel] !== undefined) {
       handFeel = input.soilFeel;
