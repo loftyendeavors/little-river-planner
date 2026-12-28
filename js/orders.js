@@ -280,6 +280,7 @@
     function head() {
       const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
+      const days = () => on.ready ? P.key('Delivery days',()=>source.days(),{look:'white',hook:'orders-days'}) : null;
       if (P.onPhone()) {
         const o = on.order;
         return top.replaceChildren(...(o ? [P.phoneHead(o.name,{note:o.word,back:()=>source.back()})] :
@@ -292,7 +293,7 @@
       tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock',aged],['bills','Invoices']);
       top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:on.tab,
         open:view=>['stock','bills','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
-        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : null,kitchens()]}));
+        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days(),kitchens()]}));
     }
     app.on('phone',head);
     document.addEventListener('pointerdown',e=>{
@@ -1362,7 +1363,7 @@
       host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
         ${modal?'':errorBar}${answer()}${old(deficits())}
         ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?billsTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
-        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
         ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
       source?.drawHead?.();
@@ -1425,6 +1426,19 @@
         paint();
         if (input.action!=='list' && input.action!=='other') top();
       }
+    }
+    // The window says itself what went wrong, so the page behind it does not.
+    function editDays() {
+      root.LRFOrderDays.open(data.delivery,async delivery=>{
+        if (busy) return 'The orders are being read. Press Save again.';
+        await run({action:'delivery-save',delivery},()=>delivery.days.length ? 'Delivery days saved' : 'Saved. Chefs can’t order now.');
+        const failed = error;
+        if (failed) {
+          error = '';
+          paint();
+        }
+        return failed;
+      });
     }
     function decide(action,more={}) {
       const o = active();
@@ -1610,6 +1624,7 @@
         selected = was.key;
         return run(first,()=>esc(was.name)+'’s order is back as it was','',then);
       }
+      if (k==='days') return editDays();
       if (k==='refresh') return run({action:'list'});
       if (k==='choose') {
         reviewingSplit = false;
@@ -1812,10 +1827,11 @@
     if (source) {
       // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
       const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
-      Object.assign(source,{where:()=>({tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
+      Object.assign(source,{where:()=>({ready:!!data,tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
         tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} :
         tab==='bills' && billsOpen && active() ? {name:active().name,word:active().invoice?.number ? 'Invoice '+active().invoice.number : 'Invoice'} : null}),
-        show:act,back:()=>act('list'),record:()=>act('harvest')});
+        show:act,back:()=>act('list'),record:()=>act('harvest'),
+        days:editDays});
       source.notice = work => {
         const note = $('[data-changes]');
         if (note && data?.summary) note.hidden = !Object.keys(work).some(k=>work[k]!==data.summary[k]);

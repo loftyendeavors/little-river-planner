@@ -17,7 +17,7 @@ The trial uses a rolling 14-day request window in New York time. Any listed date
 
 ## Delivery days and times
 
-The grower saves `{action:'delivery-save', revision, delivery:{days:[1..7], times:[{from,to}], by:'HH:MM', before:0..7}}` on the farm side (Monday is 1; `delivery:null` clears it). No screen sends it yet (#1318). A chef's link cannot. The farm view returns it as `delivery`.
+The grower saves `{action:'delivery-save', revision, delivery:{days:[1..7], times:[{from,to}], by:'HH:MM', before:0..7}}` on the farm side (Monday is 1; no day on means no deliveries; `delivery:null` clears it). The Delivery days window on Orders sends it. A chef's link cannot. The farm view returns it as `delivery`.
 
 While it is set, the chef menu's `dates` holds only delivery days still open, with `times` and `cutoffs` (date to instant, milliseconds). A request may carry `time:{from,to}` from that list; one without a time is still taken. The cut-off is New York clock time on the calendar day `before` days ahead; with 0, a time that has started is refused, and the day closes when its last time starts. An order keeps its time, and changing the setting never touches orders already sent. With no setting everything works as before and a `time` is refused.
 
