@@ -349,12 +349,14 @@
     tipFor = el; el.lrfTip = text; el.removeAttribute('title');
     tipTimer = setTimeout(() => {
       if (tipFor !== el || !el.isConnected) return;
-      tip = h('div.hint.tip', { role: 'tooltip', dataset: { hook: 'tip' } }, text);
+      const tag = el.hasAttribute('data-tag') && /^(.*): (.*)$/.exec(text);   // "Tomatoes, week of Sep 13: 42 lb" with the figure first and large, over the week it is of
+      tip = tag ? h('div.hint.tip.np-tag', { role: 'tooltip', 'aria-label': text, dataset: { hook: 'tip' } }, h('b', tag[2]), h('small', tag[1])) : h('div.hint.tip', { role: 'tooltip', dataset: { hook: 'tip' } }, text);
       document.body.append(tip);
       const r = el.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
+      if (tag) { tip.style.left = Math.round(Math.max(12, Math.min((r.left + r.right - w) / 2, root.innerWidth - w - 12))) + 'px'; tip.style.top = Math.round(r.top - ht - 6) + 'px'; return; }
       tip.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
       tip.style.top = Math.round(r.bottom + 6 + ht > root.innerHeight - 12 ? Math.max(12, r.top - ht - 6) : r.bottom + 6) + 'px';
-    }, soon ? 0 : 250);
+    }, soon || el.hasAttribute('data-tag') ? 0 : 250);
   }
   const tipTarget = t => { const el = t && t.closest ? t.closest('[title]') : null; return el && el.closest(TIP_IN) && !el.closest(TIP_NOT) ? el : null; };
   document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e.target); if (el) tipOn(el); else if (tipFor && !tipFor.contains(e.target)) tipOff(); }, true);

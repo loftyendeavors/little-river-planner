@@ -88,6 +88,7 @@ swipe, a hold or a drag. A slide to send only for the large climate and water ch
 
 **Charts.** What rises and falls along one line and helps decide something is drawn as hills, by one part (`LRFParts.land`, `js/landchart.js`): a night, a week, a season, a
 field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
+A crop's weeks in the Forecast are one bar: its color runs from the middle of one week to the middle of the next, deepest in the crop's own fullest week, and a figure stands once, in the middle of the weeks it holds for. A pointed week says its own. Where the color says what kind of week it is (picked, under, still to come), it changes at the week's edge.
 
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
