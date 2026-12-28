@@ -164,6 +164,10 @@ the one green key that records it, and one other key beside it (Only part, All b
 An amount nobody has weighed yet, the forecast, is gray in the box. Beds that lie level, towers and crates are strips under each other. On a phone the list and the garden take turns: the beds are strips, the rows run across, and the two keys stand at the foot.
 What the sheet has no line for (another day, culls, a planting that is not listed) is recorded in one window (`js/harvestform.js`), the same from every page.
 
+**Towers** (`js/towerspage.js`, `js/towersheets.js`, `js/towerpic.js`, `css/page-towers.css`) stand side by side as they do in the greenhouse, all to one scale, each a drawing with a plant in every port that is planted. Beside a tower a thin line runs along the sections of a variety, with its name and its count; whole towers come before those that are shared.
+The varieties are keys at the top with their count, each opening its window, and the one green key says how many plants it puts in the plan. Under the towers lie the rockwool sheets, 14 rows of 7, a row in the color of what is sown in it and an empty one in outline; a last sheet of three rows or fewer says so in red.
+On a phone one tower fills the page: its sections are numbered from the top and the next to plant stands in a green outline. A press on a section says it is planted down to there.
+
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
 The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
@@ -347,7 +351,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **On a phone** the picture stands over a list of the numbers, for one part of the day at a time.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
-closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
+closes with "Done". This week (`js/nurseryweek.js`) and Live trays (`js/livetrays.js`) are built again, for a computer and a phone; Benches and Supplies keep the old look under the new head, and are for a computer.
 
 - **This week is by the tray that is filled.** Each day is a heading and its trays, a tray's varieties in the order they go in it, each with its rows, its cells and
   its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray 1 sown".
