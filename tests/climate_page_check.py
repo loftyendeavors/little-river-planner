@@ -1887,6 +1887,7 @@ with sync_playwright() as pw:
     text = page.evaluate(TEXT)
     bars = page.evaluate("() => document.querySelectorAll('[data-hook=\\\"climate-backup-bar\\\"]').length")
     check("House A says the backup's estimate as one figure, draws it as a lighter part, and no longer calls it not counted", said and bars >= 1 and "not counted" not in text and "Main heater: " in text, [bars, text[:2500]])
+    check("a day whose backup was not counted says so, over its main heater's own figure", "no count" in text and page.evaluate("() => document.querySelectorAll('[data-hook=\\\"climate-backup-uncounted\\\"]').length") == 2, text[:2500])
     page.screenshot(path=str(shots / "house-backup-1280.png"))
     check("House B, whose two counts are far apart, says both ends", page.evaluate("() => { document.querySelectorAll('.np-hs .np-places button')[2].click(); return true; }") and wait(page, "Backup heater, estimated: $3 to $7, lit 16 times yesterday."), page.evaluate(TEXT)[:2500])
     context.close()
