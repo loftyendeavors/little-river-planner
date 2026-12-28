@@ -61,9 +61,11 @@ export function saveDelivery(book, input) {
 }
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
-const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
+// What an order takes of the kitchen's weekly share: never more than it asked for, in the week it asked for.
+// What the grower gives beyond that, or adds, is the grower's own to give.
+const used = (order, line) => order.state === 'declined' || line.added ? 0 : Math.min(line.requested,line.final ?? line.approved ?? line.requested);
 function claimed(book, buyer, line, week, variant = null) {
-  return book.orders.filter(o => o.buyer === buyer && o.week === week)
+  return book.orders.filter(o => o.buyer === buyer && (o.asked || o).week === week)
     .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit && (variant === null || l.variant === variant) ? used(o,l) : 0), 0), 0);
 }
 export function offers(book, sheet, week) {
@@ -297,14 +299,17 @@ function change(book, o, input, harvest, today, sheet) {
     return sum;
   };
   const had = holds(o.lines,o.week);
+  // The day and time the kitchen asked for, kept from the first move for when the order goes back to review.
+  const asked = o.asked || {day:o.day,week:o.week,...(o.time && {time:o.time})};
   Object.assign(o,{lines,day,week});
   if (time) o.time = {from:time.from,to:time.to};
   else delete o.time;
+  if (day === asked.day && same(asked.time || {})) delete o.asked;
+  else o.asked = asked;
   if (o.planned) return;
-  // A share of a short harvest is held from what is picked, so it can only grow by what is free.
-  const after = availability(book,harvest);
+  // A share of a short harvest is held from what is picked, so it can only grow by what was free, never by what another order counts on.
   for (const [id,n] of holds(lines,week)) {
-    check(n <= (had.get(id) || 0) || after.get(id).free >= 0, 'There is not enough picked and free for that amount.',409);
+    check(n - (had.get(id) || 0) <= Math.max(0,before.get(id)?.free ?? 0), 'There is not enough picked and free for that amount.',409);
   }
 }
 export function decide(book, input, harvest, today, now, sheet) {
@@ -341,6 +346,13 @@ export function decide(book, input, harvest, today, now, sheet) {
     check(['reserved','declined'].includes(o.state), 'This order is already back in review.',409);
     check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before taking this back.',412);
     o.lines = o.lines.filter(l => !l.added);
+    if (o.asked) {
+      const { day, week, time } = o.asked;
+      Object.assign(o,{day,week});
+      if (time) o.time = time;
+      else delete o.time;
+      delete o.asked;
+    }
     const catalog = offers(book,sheet,o.week);
     for (const l of o.lines) {
       const c = catalog.find(x => x.row === l.row && x.unit === l.unit);

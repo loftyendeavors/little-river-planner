@@ -1915,6 +1915,38 @@ test('a share held from a short harvest grows only by what is picked and free',a
   await assert.rejects(change({amounts:[24000],day:'2027-08-16'}),{status:409});
   assert.equal(tom(await change({amounts:[12000]})).free,12000);
 });
+test('a held share never grows out of what another approved order counts on',async()=>{
+  const {env,farm,change} = await approved([item(10000)],{fixed:true});
+  await handle(env,'/kitchen',{input:cart(item(12000)),sheet:sheet('b')},now);
+  const v = await farm(), other = v.orders.find(o=>o.buyer==='b');
+  const both = await handle(env,'/farm',{input:{action:'reserve',key:other.key,revision:v.revision,amounts:[12000],decisions:['approve']},harvest,sheet:sheet('b')},now);
+  assert.equal(tom(both).free,2000);
+  const mine = both.orders.find(o=>o.buyer==='a').key;
+  await assert.rejects(change({key:mine,amounts:[12500]}),{status:409});
+  const more = await change({key:mine,amounts:[12000]});
+  assert.deepEqual([tom(more).free,tom(more).byDay[day].stock],[0,12000]);
+});
+test('an order that was moved goes back to review on the day and time the kitchen asked for',async()=>{
+  const {farm,change,act,saved} = await approved();
+  await farm({action:'delivery-save',revision:(await farm()).revision,delivery:rule});
+  const amounts = [20000,1000];
+  await change({amounts,day:'2027-08-16',time:{from:'08:00',to:'10:00'}});
+  await change({amounts,day:'2027-08-17'});
+  await assert.doesNotReject(async()=>farm(act(await farm(),'reopen')));
+  const back = (await farm()).orders[0];
+  assert.deepEqual([back.day,back.week,back.time,back.state],[day,week,undefined,'pending']);
+  assert.equal('asked' in (await saved()).orders[0],false);
+});
+test('what the grower gives beyond a request leaves the kitchen its weekly share',async()=>{
+  const {farm,change,chef,act} = await approved([item(20000)]);
+  await chef(cart(item(10000)));
+  const first = (await farm()).orders.find(o=>o.state==='reserved').key;
+  await change({key:first,amounts:[24000]});
+  const next = async () => { const v = await farm(); return {...act(v,'reserve',{amounts:[10000],decisions:['approve']}),key:v.orders.find(o=>o.state==='pending').key}; };
+  await assert.doesNotReject(async()=>farm(await next()));
+  await change({key:first,amounts:[20000],day:'2027-08-16'});
+  assert.equal((await chef({action:'menu'})).weeks[0].items.find(x=>x.row==='tom').remaining,0);
+});
 test('a change is told to the farm once: in the notice still waiting, or in one of its own',async()=>{
   const {change,saved,env,farm,act} = await approved();
   const mine = async kind => (await saved()).outbox.filter(j=>j.subject.includes(kind));
