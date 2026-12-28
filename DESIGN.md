@@ -113,7 +113,7 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
   crop (`houseOf`).
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed, the farm's page, Scout and the full planner, one line each with what it
+- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed library, the farm's page, Scout and the full planner, one line each with what it
   says now. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
@@ -398,7 +398,7 @@ chart, Nov 20).
 
 ## Crops
 
-The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **One figure** and Seed.
+The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **Crop figures** and Seed library.
 
 - **Every crop is one line of the list**: its photo, price, what is ready this week, what the season gives, the season as a bar on the months, and
   its revenue as a bar and a figure. The season bar is strongest in the crop's best weeks. A press opens the crop beside the list; the list then keeps the name,
@@ -419,7 +419,8 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **What a step did is said along the foot of the card, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
 - **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its card, the "Sold by" table, where
   the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch"). A price with no share of the harvest is kept, asked about and not counted.
-- **One figure is one figure of every crop, down a column**: price, yield, days, spacing, trays, seed or water. Enter goes to the crop under it. A figure a crop does not have is a dash.
+- **Crop figures is one figure of every crop, down a column**: price, yield, days, spacing, trays, seed or water. Enter goes to the crop under it. A figure a crop does not have is a dash.
+- **Every crop is for prices, what a season gives and what it earns.** The weeks belong to Forecast: a press on a crop's season bar opens its line there, varieties and all, with any search or choice made on Forecast put away. On a phone the bar is too thin to press, and the line opens the crop.
 - **Below 1,400 px** the kinds of crop, Check and the revenue bars leave the head and the list; below 1,100 a crop takes the page and × goes back to the list. From 2,400 a crop
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
 - A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.

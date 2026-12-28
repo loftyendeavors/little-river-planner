@@ -26,7 +26,7 @@
     const name = one ? one.variety?.name || cap(crops[0]) : crops.length <= 2 ? cap(crops.join(', ')) : `${lines.length} varieties`;
     const kind = h(`span.sg-shots`, { dataset: { n: String(few.length) } }, pics);
     return tile('photo', kind, name, one && one.variety && !one.variety.name.toLowerCase().includes(crops[0].toLowerCase()) ? cap(crops[0]) : !one && crops.length <= 2 ? `${lines.length} varieties` : '',
-      `${name}: see it in Seeds`, () => {
+      `${name}: see it in Seed library`, () => {
         if (id) root.LRFSeeds?.showFound?.({ varietyId: id });
         root.LRFFind.riverGo('view:seeds');
       });

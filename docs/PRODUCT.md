@@ -239,6 +239,10 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **Looking around the Map** (Dec 28, 2026). Zooming toward a garden with the wheel slides it to the middle and stops where it fits whole; the next turn goes closer. Only the bed pointed at changes: one soft green outline, a little stronger on the chosen bed, and its tag beside it in two lines, what grows there and until when. A garden closes back into its own place. In an open garden every planted bed has the same lines at its foot, with the crop's name where there is no variety. A bed seen from above is one drawing, on its card and in All details.
 - **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
 
+## Crops, and its three pages
+
+- **Every crop** is for prices, what a season gives and what it earns; a press on a crop's season bar opens that crop on Forecast, where the weeks are. **Crop figures** is one figure of every crop, down a column. **Seed library** is the seed on hand, on order and short. Each page has that one name everywhere: the menus, Scout and the other pages (Dec 28, 2026).
+
 ## Seed packets and lots
 
 - **The seed wall** (not kept yet; its fifth drawing waits for an answer): the page is the wall of bins, each packet with its crop's photo, and a bin says what is short. **How a bin is done is settled** (Dec 28, 2026): the bin is tipped out and the new, unopened packets are read from their labels and added on one yes. Then it moves by itself to the opened and old lots: each is tipped out, counted by eye from the photo as an estimate, and the next comes up once the grower says the number seems right or gives another. It should run hands free, by voice, from a Scout key on the page. A lot that was not seen is kept until the grower says none is left. Drawn in `docs/design/seed-by-photo/round-5`.

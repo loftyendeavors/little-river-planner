@@ -1074,6 +1074,17 @@
     rowMenu = { box, key };
     box.querySelector('button').focus({ preventScroll: true });
   }
+  /** A crop's own line, asked for from another page: every crop there is to sell, for whatever was searched or chosen here could hide it. */
+  function openCrop(cropId) {
+    if (page !== 'sell' && before) ({ fit, grain } = before);
+    page = 'sell'; use = 'all'; series = 'days'; group = 'all'; query = '';
+    for (const row of shownModel().rows) if (row.cropId === cropId) opened.add(row.key);
+    render();
+    const line = $('hvWrap').querySelector(`tr[data-crop="${CSS.escape(cropId)}"] .np-fc-crop`);
+    if (!line) return;
+    line.scrollIntoView({ block: 'center' });
+    line.focus({ preventScroll: true });
+  }
   const toggle = row => { if (!opened.delete(row.key)) opened.add(row.key); render(); };
 
   /** The four steps of a run of weeks: the nearer a week is to the crop's own best, the stronger. */
@@ -1537,13 +1548,14 @@
     const phone = onPhone(), nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
     const none = () => nothing('Nothing in this plan has a harvest to forecast yet.', phone ? 'Open the full planner' : 'Open the Map', () => { if (phone) root.LRFSowView.leavePhone(); App.setView('map'); });
     // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
-    const held = host.contains(document.activeElement) ? document.activeElement.id : '';
+    const on = host.contains(document.activeElement) ? document.activeElement : null, held = on?.id || '', line = on?.matches('.np-fc-crop') ? on.closest('tr') : null;
     host.toggleAttribute('data-phone', phone);
     UI.add(clear(host), phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it
     if (back) back.focus({ preventScroll: true });
+    else if (line) [...host.querySelectorAll('tr[data-crop] .np-fc-crop')].find(b => b.closest('tr').dataset.crop === line.dataset.crop && b.closest('tr').dataset.thing === line.dataset.thing)?.focus({ preventScroll: true });
     const scroller = $('hvScroll'), at = ask ? 'asked' : pick ? 'picked' : fit ? 'season' : grain;
     if (scroller) {
       if (fit) {
@@ -1598,6 +1610,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { shutRow(); if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, pricesOf, openBuyerDemand, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, openCrop, model, pricesOf, openBuyerDemand, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);
