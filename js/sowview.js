@@ -605,7 +605,7 @@
     const units = summary && Array.isArray(summary.units) ? summary.units : [];
     if (!units.length) return fallbackUnit ? 'nothing off stock' : '';
     return units.map(u => u.untracked > 1e-9
-      ? `${seedQtyText(u.total, u.unit)} used · ${bareQtyText(u.fromInventory, u.unit)} from inventory · ${bareQtyText(u.untracked, u.unit)} untracked`
+      ? `${seedQtyText(u.total, u.unit)} used, ${u.fromInventory > 1e-9 ? `${bareQtyText(u.untracked, u.unit)} more than you had counted` : 'none of it counted in stock'}`
       : u.fromInventory > 1e-9 ? `${seedQtyText(u.fromInventory, u.unit)} off stock` : '').filter(Boolean).join(' · ') || (fallbackUnit ? 'nothing off stock' : '');
   }
   const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length

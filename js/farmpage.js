@@ -154,7 +154,7 @@
   }
 
   // ── "Take a copy" ──
-  let sheet = null;
+  let sheet = null, photoSheet = null;
   const line = (id, name, note, run) => h('button.np-door', { type: 'button', id, onclick: run }, h('span', h('b', name), note ? h('small', { id: id.replace(/(Btn)?$/, 'Note') }, note) : null));
   const act = run => () => {
     sheet.close();
@@ -190,7 +190,10 @@
       line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
       line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
-    document.body.append(sheet);
+    photoSheet = Parts.sheet('Photos', { id: 'photosSheet', hook: 'photos-sheet', close: () => photoSheet.close() },
+      h('p', 'Add the photo of your farm, or your variety photos: a complete copy (.zip) or the plan folder’s thumbnails.json. Your plan is not replaced.'),
+      line('photosChooseBtn', 'Choose files', '', () => { photoSheet.close(); $('photosFile').click(); }));
+    document.body.append(sheet, photoSheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();
   }
@@ -209,7 +212,7 @@
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
-      photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
+      photos: door('Photos', 'photo', () => photoSheet.showModal(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),

@@ -54,7 +54,7 @@
     own.where.title = 'Garden settings';
     own.where.dataset.hook = 'map-garden';
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
-    own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
+    own.week = Parts.key([own.weekName = h('span', 'This week'), ' ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
@@ -195,7 +195,9 @@
     own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
     own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
-    own.openCount.textContent = say.open(day);
+    const open = say.open(day), from = open ? '' : say.openFrom(day);
+    own.openCount.textContent = from ? `from ${from}` : open;
+    own.weekName.textContent = t.true && day === t.day ? 'This week' : `Week of ${say.said(say.dateOf[day])}`;
     own.weekCount.textContent = say.week(day);
     own.curve.setAttribute('aria-valuenow', day);
     own.curve.setAttribute('aria-valuetext', own.date.textContent);

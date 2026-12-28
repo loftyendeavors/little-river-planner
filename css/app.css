@@ -270,12 +270,12 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .drag-ghost[data-state="ok"], .drag-ghost[data-state="partial"], .drag-ghost[data-state="swap"] { border-left-color: var(--flag); }
 .drag-ghost.copying b::after { content: " · copy"; font-weight: 500; opacity: 0.8; }
 .drag-ghost[data-state="blocked"] { border-left-color: var(--bad); }
-.toast { position: fixed; inset: auto; left: 50%; top: 120px; margin: 0; border: 0; transform: translate(-50%, -14px); background: var(--ink); color: var(--surface); padding: var(--space-8) var(--space-12); border-radius: var(--corner-20); box-shadow: var(--shadow-float); display: flex; gap: var(--space-12); align-items: center; width: max-content; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font-size: var(--type-13); }
+.toast { position: fixed; inset: auto; left: 50%; top: 120px; margin: 0; border: 0; transform: translate(-50%, -14px); background: #fff; color: var(--np-ink); padding: var(--space-8) var(--space-16); border-radius: var(--np-corner-18); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); display: flex; gap: var(--space-12); align-items: center; width: max-content; max-width: min(620px, 92vw); opacity: 0; pointer-events: none; transition: opacity var(--speed-press) var(--ease), transform var(--speed-press) var(--ease); z-index: 90; font: 500 var(--type-13)/1.4 var(--np-face); }
 .toast:popover-open { display: flex; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* a card floating on the Map: a message stands in the part of the map the card leaves, not under it */
 body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast { left: calc((100% - 396px) / 2); max-width: max(260px, min(620px, calc(100vw - 396px - 24px))); }
-.toast-action { border: 0; background: var(--flag-deep); color: var(--flag-ink); border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); font-weight: 700; white-space: nowrap; }
+.toast-action { flex: none; min-height: var(--np-key-bar); border: 0; background: var(--np-g1); color: var(--np-g4); border-radius: var(--np-corner-12); padding: var(--space-4) var(--space-12); font: 600 var(--type-13)/1.4 var(--np-face); white-space: nowrap; }
 .dialog { border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); color: var(--ink); padding: var(--space-16); max-width: 440px; box-shadow: var(--shadow); }
 .dialog::backdrop { background: rgba(10, 20, 16, 0.5); }
 .dialog h2 { font: 700 var(--type-18) var(--display); font-stretch: 80%; margin-bottom: 8px; }
@@ -2409,7 +2409,6 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 .frame-figs { color: var(--muted); }
 .frame-figs b, .frame-figs strong { color: var(--ink); }
 .card { border: 0; box-shadow: var(--shadow-card); border-radius: var(--corner-20); }
-.toast { border: 0; border-radius: var(--corner-20); box-shadow: var(--shadow-float); }
 
 @media (prefers-reduced-motion: reduce) { .btn, .tool-btn, .icon-btn, .chip, .seg button { transition: none; scale: none !important; } }
 
@@ -2527,7 +2526,6 @@ dialog, .dialog { border-radius: var(--corner-20); }
 .dialog h3, dialog h3, .dialog h2, dialog h2 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.025em; font-stretch: 100%; }
 .menu-pop { padding: var(--space-4); border-radius: var(--corner-12); }
 .menu-pop button { border-radius: var(--corner-8); }
-.toast { border-radius: var(--corner-20); padding: var(--space-8) var(--space-16); }
 .tip { border: 0; box-shadow: var(--shadow-float); border-radius: var(--corner-8); }
 
 /* ── 11.9 room used: where a page is wide enough, its parts stand side by side ── */

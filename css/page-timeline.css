@@ -4,7 +4,7 @@
 .np-timeline { height: 100%; min-height: 0; padding: var(--np-space-12) var(--np-space-24) 0; }
 body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: var(--np-space-12); }
 /* the colors of the crops: each its own hue (js/timeline.js, hueOf), all as light and as full as this says, about two thirds of the plan's own */
-.np-timeline :is(.np-tl-bar, .np-tl-weeks) {
+.np-timeline :is(.np-tl-bar, .np-tl-weeks, .np-tl-key) {
   --np-pick: oklch(calc(0.775 + var(--l) * 0.045) clamp(0.055, calc(var(--c) * 0.58), 0.078) var(--h));   /* the days it is picked, */
   --np-ripe: oklch(calc(0.7 + var(--l) * 0.045) clamp(0.06, calc(var(--c) * 0.66), 0.092) var(--h));   /* deeper to the last of them */
   --np-grow: oklch(0.955 calc(clamp(0.045, calc(var(--c) * 0.48), 0.058) * 0.36) var(--h));   /* while it grows, */
@@ -249,6 +249,10 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-weeks > [data-own=""] b { font-weight: 600; }
 .np-tl-weeks > [data-none=""] :is(b, small) { color: var(--np-hot-ink); font-weight: 600; }
 .np-tl-weeks > [data-none=""] i { height: 4px; background: var(--np-hot); }
+.np-tl-key { display: flex; gap: var(--np-space-16); margin: var(--np-space-8) 0 0; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-tl-key span { display: inline-flex; align-items: center; gap: var(--np-space-8); }
+.np-tl-key i { width: 12px; height: 12px; border-radius: 4px; background: var(--np-pick); }
+.np-tl-key i[data-rest] { background: var(--np-edge); }
 .np-tl-fits-list { margin: 0 calc(-1 * var(--np-space-16)); }
 .np-tl-fits-list h3 { padding: 0 var(--np-space-16) var(--np-space-8); font: 400 var(--np-type-16)/20px var(--np-face); color: var(--np-mut); }
 .np-tl-fits-list button + h3 { padding-top: var(--np-space-16); }

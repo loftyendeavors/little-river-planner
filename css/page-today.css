@@ -371,9 +371,9 @@
 .np-wk-kind > div { margin: 0 calc(-1 * var(--np-space-8)) var(--np-space-8); padding: 0 var(--np-space-8); border-radius: var(--np-corner-12); background: var(--np-field); }
 .np-wk-day > .np-do-fold { width: 100%; padding: 0 var(--np-space-16); min-height: 56px; }
 
-/* the narrowest phones: the week's dates keep to one line, and a total's words wrap under its figure */
+/* the narrowest phones: the week's dates keep to one line. On every phone a total's words wrap under its figure */
 @media (max-width: 340px) {
   [data-phone] .np-title-key { gap: var(--np-space-4); font-size: var(--np-type-16); white-space: nowrap; }
-  [data-phone] .np-sums button, [data-phone] .np-sums button:is([data-look], [aria-pressed="true"]) { height: auto; min-height: 76px; justify-content: flex-start; padding-top: var(--np-space-16); padding-bottom: var(--np-space-16); }
-  [data-phone] .np-sums button > span:not(.np-stack) > span { white-space: normal; text-align: left; }
 }
+[data-phone] .np-sums button, [data-phone] .np-sums button:is([data-look], [aria-pressed="true"]) { height: auto; min-height: 76px; justify-content: flex-start; padding-top: var(--np-space-16); padding-bottom: var(--np-space-16); }
+[data-phone] .np-sums button > span:not(.np-stack) > span { white-space: normal; text-align: left; }
