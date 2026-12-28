@@ -515,12 +515,46 @@
       : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
         : `Only ${qty(onHand, s.stockUnit)} on hand: this records the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} as used without a counted lot.`;
   }
-  /** What a recorded sowing took, in words, from the planting's own record. */
+  // the packets a sowing was sown from, in words: its variety, and what stands on the packet
+  const packetWords = lot => [lot.year ? `packed for ${lot.year}` : '', lot.lotNumber ? `lot ${lot.lotNumber}` : ''].filter(Boolean).join(', ');
+  const packetsIn = lots => { const said = [...new Set(lots.map(packetWords).filter(Boolean))]; return said.length ? ` (${said.join('; ')})` : ''; };
+  const sownName = x => (x.variety ? x.variety.name : x.key.startsWith('v:') ? 'a variety no longer on the list' : x.key ? 'seed with no variety chosen' : 'a packet that isn’t recorded');
+  const and = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+  /** What a recorded sowing used and which packets it came off. The variety is named where it is not the one the planting has now. */
   function sownText(s) {
     const mine = s.uses.filter(u => u && u.source === 'sowing' && u.unit === s.stockUnit), total = mine.reduce((n, u) => n + (+u.quantity || 0), 0), again = SL.sownAgain(s.r.planting).map(x => ` ${s.stockUnit === 'g' ? `${qty(x.quantity, 'g')} more` : `${num(x.quantity)} more seed${x.quantity === 1 ? '' : 's'}`} sown ${dayY(E.s2d(x.date))}.`).join(''), loose = mine.filter(u => !u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
     if (!total) return `No seed use was recorded with it.${again}`;
-    const word = s.unit === 'g' ? 'g of seed' : s.unit;
-    return loose >= total ? `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used, none of it from a counted lot.${again}` : `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used${loose ? `, ${num(loose, s.unit === 'g' ? 1 : 0)} of them not from a counted lot` : ', all off stock'}.${again}`;
+    const word = s.unit === 'g' ? 'g of seed' : s.unit, eng = App.state.engine, inv = App.inventoryNow(), from = SL.sownFrom(eng, inv, s.r.planting), amount = n => num(n, s.unit === 'g' ? 1 : 0);
+    const off = loose >= total ? 'none of it from a counted lot' : loose ? `${amount(loose)} of them not from a counted lot` : 'all off stock';
+    if (!from.some(x => x.key && x.key !== s.key)) return `${amount(total)} ${word} used, ${off}${packetsIn(from.flatMap(x => x.lots))}.${again}`;
+    return `${s.kind === 'sow' || s.unit === 'seeds' || s.unit === 'g' ? 'Sown' : 'Planted'} from ${and(from.map(x => `${sownName(x)}${from.length > 1 ? `, ${amount(x.quantity)}` : ''}${packetsIn(x.lots)}`))}: ${amount(total)} ${word}, ${off}.${again}`;
+  }
+  /** "Its 80 seeds stay counted from Marsh Spire", for a planting recorded as sown from another variety than it has now; else an empty string. */
+  function stillFrom(p) {
+    const s = App.sowingOf(p), eng = App.state.engine, inv = App.inventoryNow(), from = s && SL.sownElse(eng, inv, p) ? SL.sownFrom(eng, inv, p).filter(x => x.key && x.key !== s.key) : [];
+    return from.length ? `Its ${qty(from.reduce((n, x) => n + x.quantity, 0), s.stockUnit)} stay counted from ${and(from.map(sownName))}` : '';
+  }
+  /**
+   * "Correct sowing", for a sowing recorded from another variety than the planting has now, or null. A press says in the same place what goes
+   * back on which packet and what comes off which; nothing is saved until that is confirmed, and Cancel leaves both as they were.
+   */
+  function correctKey(p, part) {
+    const s = App.sowingOf(p);
+    if (!s || !s.done || !SL.sownElse(App.state.engine, App.inventoryNow(), p)) return null;
+    const name = s.variety.name, open = () => {
+      const x = App.previewCorrection(p.id), was = App.stockNow(), kids = [...part.children];
+      if (x.why) { toast(x.why); return; }
+      const held = (stock, key) => (stock[`${key}|${s.stockUnit}`] || { onHand: 0 }).onHand;
+      const rows = [...SL.sownFrom(App.state.engine, App.inventoryNow(), p).filter(y => y.key && y.key !== s.key), { key: s.key, variety: s.variety }]
+        .map(y => ({ name: sownName(y), from: held(was, y.key), to: held(x.stock, y.key) })).filter(y => y.from !== y.to);
+      const lines = [...rows.map(y => `${y.name}: ${num(y.from, 1)} → ${qty(y.to, s.stockUnit)} on hand`), rows.length ? '' : 'The seed on hand stays as it is.',
+        x.lost ? `${qty(x.lost, s.stockUnit)} can’t go back: that packet was deleted.` : '', x.untracked ? `${qty(x.untracked, s.stockUnit)} of it not from a counted lot: ${name} has no more on hand.` : ''].filter(Boolean);
+      const yes = h('button.btn.small', { type: 'button', dataset: { hook: 'sow-correct-yes' }, onclick: () => { if (App.correctSowing(p.id)) toast(`${App.cropLabel(p)}: ${qty(x.quantity, s.stockUnit)} now counted from ${name}`, { label: 'Undo', run: App.undo }); } }, `Count from ${name}`);
+      const no = h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'sow-correct-no' }, onclick: () => { part.replaceChildren(...kids); part.querySelector('[data-sow="correct"]').focus(); } }, 'Cancel');
+      part.replaceChildren(h('p.sow-done.sow-ask', { dataset: { hook: 'sow-correct-says' } }, h('strong', `Was it ${name} that was opened?`), lines.map(l => h('span', l))), h('div.sow-keys', yes, no));
+      yes.focus({ preventScroll: true });
+    };
+    return h('button.btn.small', { type: 'button', dataset: { sow: 'correct', hook: 'sow-correct' }, onclick: open }, 'Correct sowing');
   }
   /**
    * The sowing of one planting: a date and the seed used, recorded in one step, or what was recorded and a way to
@@ -533,10 +567,10 @@
     const box = h('div.sow', { dataset: { sowing: p.id, state: s.done ? 'done' : s.sown ? 'later' : 'open' } });
     if (s.done) {
       return add(box, h('p.sow-done', h('b', `✓ ${act} ${dayY(E.s2d(s.done))}`), h('span', sownText(s))),
-        h('button.btn.small', { type: 'button', dataset: { sow: 'back', hook: 'sow-back' }, onclick: () => {
+        h('div.sow-keys', correctKey(p, box), h('button.btn.small', { type: 'button', dataset: { sow: 'back', hook: 'sow-back' }, onclick: () => {
           const done = App.takeBackSowing(p.id);
           if (done) toast(`${App.cropLabel(p)}: sowing taken back${done.returned ? ` · ${qty(done.returned, done.stockUnit)} returned to stock` : ''}${done.lost ? ` · ${qty(done.lost, done.stockUnit)} could not go back: that lot is gone` : ''}${done.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
-        } }, 'Take it back'));
+        } }, 'Take it back')));
     }
     if (s.sown) {
       // seed counted in seeds or grams, closed by later work and never recorded: its seed can still be taken off stock here (#140)
@@ -1506,5 +1540,5 @@
   root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, setLibraryShut, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
-    failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesFrom, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
+    failSays, failBuyerRisk, failBuyerRiskNow, sownText, stillFrom, correctKey, rowPicker, linesFrom, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
 })(window);

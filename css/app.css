@@ -387,6 +387,9 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
 .sow-done b { font-weight: 600; color: var(--good, #2f7d4f); }
 .sow-done span { color: var(--ink-2); font-size: var(--type-13); }
 .sow .btn { justify-self: start; }
+.sow-keys { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-4); }
+.sow-keys .btn.small { margin-left: 0; }
+.sow-ask strong { font-weight: 600; } .schedule li.done .sow-ask span { font-weight: 500; }
 .schedule li.done::before { background: var(--good, #2f7d4f); border-color: var(--good, #2f7d4f); }
 .schedule li.done span { color: var(--ink); font-weight: 600; }
 

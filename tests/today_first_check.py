@@ -876,6 +876,44 @@ def run(pw):
     check("#777 card: recording 40 leaves 60 on hand and Take it back returns 40 -> 100",
           c40_left["done"] == "2027-03-17" and c40_left["onHand"] == 60 and c40_back["done"] is None and c40_back["onHand"] == 100, [c40_left, c40_back])
 
+    # ── #778: the planting is given another variety after its sowing was recorded. The card says once where its seed stays counted, and
+    # "Correct sowing" says what would change before anything is saved; Cancel leaves it, and one Undo takes the correction back ──
+    HAS = """const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')), on = k => (A.stockNow()[k + '|seeds'] || {}).onHand || 0;
+      return { done: s.done, was: on(arg.was), now: on(arg.now), steps: S.undo.length };"""
+    v778 = js(p777, """const p = S.engine.planting('p0001'), held = v => (A.stockNow()['v:' + v.id + '|seeds'] || {}).onHand || 0;
+      const to = S.engine.varietiesOf(p.cropId).find(v => v.id !== p.varietyId && held(v) >= 80);
+      A.recordSowing('p0001', { date: '2027-03-17', quantity: 80 });
+      return { was: 'v:' + p.varietyId, now: 'v:' + to.id, from: S.engine.variety(p.varietyId).name, to: to.name };""")
+    settle(p777)
+    start778 = js(p777, HAS, v778)
+    p777.locator('[data-hook="gc-name"]').click()
+    p777.locator('[role="menu"] button', has_text=v778["to"]).first.click()
+    settle(p777)
+    said778 = js(p777, "return (hook('card-said-text') || {}).textContent || '';")
+    named778 = js(p777, HAS, v778)
+    p777.locator('[data-hook="card-said-action"]').click()
+    settle(p777)
+    asked778 = js(p777, "return (hook('sow-correct-says') || {}).innerText || '';")
+    p777.locator('[data-hook="sow-correct-no"]').click()
+    left778 = js(p777, HAS, v778)
+    line778 = js(p777, "return hook('card-sow').innerText;")
+    p777.locator('[data-hook="sow-correct"]').click()
+    p777.locator('[data-hook="sow-correct-yes"]').click()
+    settle(p777)
+    fixed778 = js(p777, HAS, v778)
+    offered778 = js(p777, "return !!hook('sow-correct');")
+    p777.locator('[data-hook="card-undo"]').click()
+    settle(p777)
+    undone778 = js(p777, HAS, v778)
+    check("#778: renamed after it was sown, the planting's seed stays on the packet it came from, and the card says which",
+          v778["from"] in said778 and "80" in said778 and v778["from"] in line778 and (named778["was"], named778["now"]) == (start778["was"], start778["now"]), [v778, said778, line778, start778, named778])
+    check("#778: “Correct sowing” names both packets and saves nothing until it is confirmed",
+          v778["from"] in asked778 and v778["to"] in asked778 and left778 == named778, [asked778, named778, left778])
+    check("#778: confirmed, the seed is back on the first packet and off the second, the day stands, and one Undo takes it back",
+          fixed778 == {"done": start778["done"], "was": start778["was"] + 80, "now": start778["now"] - 80, "steps": named778["steps"] + 1} and not offered778 and undone778 == named778, [named778, fixed778, undone778])
+    js(p777, "A.undo(); A.undo(); return null;")
+    settle(p777)
+
     # Details panel form: blank, Use planned 80, -5, 2.5, 0, 40, Record, Undo
     js(p777, "LRFCard.turn(false); A.select({ type: 'planting', id: 'p0001' }); return null;")
     settle(p777)
