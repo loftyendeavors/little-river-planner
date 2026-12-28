@@ -748,6 +748,17 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
       dates([...late, ['fix', 'sow']]) === dates(late) && dates([...late, ['fix', 'sow'], ['back', 'harden']]) === dates([...late, ['back', 'harden']]) && dates([...late, ['fix', 'sow'], ['back', 'harden']]) === plusDays(x.p.date, 3)
       && dates([...late, ['fix', 'sow'], ['back', 'harden'], ['back', 'sow']]) === x.p.date,
       [dates(late), dates([...late, ['fix', 'sow'], ['back', 'harden']]), dates([...late, ['back', 'harden']])]);
+
+    // a packet put right moves nothing: where the planting stands and when is joined as if it had not been
+    const otherBed = base3.beds.find(b => b.id !== x.p.bedId && b.active !== false && engBase3.isSoilBed(b)).id, moveTo = (plan, change) => withP(plan, { ...own(plan), ...change });
+    const kept = (r, change) => r.ok && Object.keys(change).every(k => own(r.plan)[k] === change[k]) && !r.report.items.length;
+    const there = { bedId: otherBed, date: plusDays(x.p.date, 7) }, moved = moveTo(renamedPlan, there), k = [[fixed.plan, moved], [moved, fixed.plan]].map(([m, t]) => M.merge(renamedPlan, m, t));
+    check('#778: two devices: a packet put right on one, the planting moved to another bed and day on the other: both stand, whichever was sent first',
+      k.every(r => stands(r, true) && kept(r, there)), k.map(r => [r.ok, r.why, r.ok && [own(r.plan).bedId, own(r.plan).date], r.report]));
+    const pushed = jobs(base3, [['record', 'sow', 3]]), since = moveTo(pushed, { date: plusDays(x.p.date, 10) }), here = { date: plusDays(x.p.date, 20) }, sent = jobs(since, [['fix', 'sow']]), both = jobs(pushed, [['fix', 'sow']]);
+    const l = [M.merge(since, moveTo(sent, here), moveTo(sent, { note: 't' })), M.merge(base3, moveTo(both, here), both)];
+    check('#778: a late sowing’s packet put right and sent, its answer lost, then the day moved here: the day set here stands',
+      own(pushed).date === plusDays(x.p.date, 3) && l.every(r => kept(r, here)), l.map(r => [r.ok, r.why, r.ok && own(r.plan).date, r.report]));
   }
 }
 

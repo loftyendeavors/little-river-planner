@@ -319,6 +319,12 @@
     for (let i = history.length - 1; i >= 0; i--) { const x = history[i]; if (kindOf(x) === kind) { line = x.action === 'complete' ? x : null; break; } }
     return { date, line };
   }
+  /**
+   * A job's lines without those written when a sowing's packet was put right (js/seedlib.js, correctSowing): they moved its seed and never
+   * the planting, whose place and day follow from the lines that are left. The last of these, where it recorded the job, is `lastOf`.
+   */
+  const told = lines => lines.filter(x => !(isObj(x) && x.corrected === true));
+  const lastOf = lines => { const x = told(lines).at(-1); return isObj(x) && x.action === 'complete' ? x : null; };
   const sameJob = (a, b) => (!a && !b) || (!!a && !!b && same(a.date, b.date) && same(a.line, b.line));
   /** Lines as a bag that can be taken from one at a time. */
   const bagOf = lines => { const bag = new Map(); for (const x of lines) { const k = canon(x); bag.set(k, (bag.get(k) || 0) + 1); } return bag; };
@@ -356,7 +362,8 @@
       else if (!(carriesOn(ks, km) && begins(km, kt)) && !sameJob(jm, js)) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : null, theirs: jt ? jt.date : null });
       // the same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen
       const alike = sameJob(jm, jt) && same(km, kt);
-      side.set(kind, who); jobs.set(kind, { js, jm, jt, alike, mineMoved: !mineSame && !alike, theirsMoved: !theirsSame && !alike });
+      const moved = (job, lines) => !alike && !(same(js && js.date, job && job.date) && same(told(ks), told(lines)));
+      side.set(kind, who); jobs.set(kind, { js, jm, jt, alike, last: jt ? lastOf(kt) : null, mineMoved: moved(jm, km), theirsMoved: moved(jt, kt) });
     }
     // a failed mark and work recorded after its day, one on each side, are an order the planner refuses too (it takes no work
     // after a planting failed, nor a failure day before its last work): the cloud's stands and this device's is dropped, reported.
@@ -434,7 +441,7 @@
     // side's day is measured from. (A sowing day set by hand goes when a recording pushes the planting, js/week.js.)
     // The last such push in the cloud's history is where the shared state left the day.
     let pushedTo = null;
-    const sharedLines = [...kinds].map(kind => jobs.get(kind)).filter(j => j.alike && j.jt && j.jt.line && !hs.some(x => same(x, j.jt.line))).map(j => j.jt.line);   // added since the start: a push the start holds is in the start's day already
+    const sharedLines = [...kinds].map(kind => jobs.get(kind)).filter(j => j.alike && j.last && !hs.some(x => same(x, j.last))).map(j => j.last);   // added since the start: a push the start holds is in the start's day already
     for (const x of ht) if (sharedLines.some(line => same(line, x)) && isObj(x.follow) && x.follow.to && !same(x.follow.from, x.follow.to)) pushedTo = x.follow.to;
     const shared = pushedTo ? { ...s0, date: pushedTo, sowOn: undefined } : s0;
     for (const [keys, what] of [[PLACE, 'place'], [TIME, 'day']]) {
