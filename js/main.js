@@ -295,9 +295,9 @@
   // The boxes that hold typing the plan has not taken: from a box's first keystroke until its typing is taken (its "change") or
   // the box is left. The undo and redo keys below are read against it.
   const unsent = new WeakSet();
-  /** What can stand over the pick and take the removal keys: a sheet, a card's calendar or question (or a seed card's menu), the
-   *  share question on the map. */
-  const OVER = ['dialog:modal', '.card-cal', '.card-menu', '#shareAsk', '.menu-pop:not([hidden])', '.loose', '.hint', '.year', '.hand-list'].join(', ');
+  /** What can stand over the pick and take the removal keys: a sheet, a card of the bar, a card's calendar or question (or a seed
+   *  card's menu), the share question on the map. */
+  const OVER = ['dialog:modal', '.np-bar-card[open]', '.card-cal', '.card-menu', '#shareAsk', '.menu-pop:not([hidden])', '.loose', '.hint', '.year', '.hand-list'].join(', ');
   document.addEventListener('input', e => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '')) unsent.add(e.target); }, true);
   for (const kind of ['change', 'focusout']) document.addEventListener(kind, e => { if (e.target) unsent.delete(e.target); }, true);
   document.addEventListener('keydown', e => {

@@ -1343,6 +1343,145 @@ for (const wildcard of [true, false, 'throws']) {
   await ownerLink.withdraw();
 }
 
+// ── the crew's own phones (#482) ──
+{
+  clock = Date.UTC(2027, 3, 12, 11, 0, 0);
+  const s = make(), owner = (await login(s)).token, told = async r => { const text = await r.text(); try { return { status: r.status, ...JSON.parse(text) }; } catch (_) { return { status: r.status, text }; } };
+  const boss = async (path, method = 'GET', body, headers) => told(await ask(s, path, { method, token: owner, body: typeof body === 'string' ? body : body && JSON.stringify(body), headers }));
+  const mine = async (key, path = 'crew/my', method = 'GET', body) => told(await ask(s, path, { method, token: key, body: body && JSON.stringify(body) }));
+  const invite = async (name, kind) => { const r = await boss('crew', 'POST', { name, kind }); return { ...r, token: `c1.${r.id}.${r.key}` }; };
+  const copyOf = (kind, etag, n, m = 1, text = 'COPY FOR ' + kind) => boss('crew/copy/' + kind, 'PUT', text, { 'x-lrf-base': etag, 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), n, m, device: 'd-owner', label: 'Office computer' }) });
+  let ids = 0;
+  const rec = (kind, more = {}) => ({ id: 'record-' + String(++ids).padStart(8, '0'), kind, day: '2027-04-12', at: new Date(clock).toISOString(), ...more });
+  const press = (key, ...records) => mine(key, 'crew/my/records', 'POST', { records });
+
+  const plan = (await (await putPlan(s, owner, 'THE WHOLE PLAN, PRICES AND ALL', 'none', { m: 5 })).json()).plan.etag;
+  let state = await boss('state');
+  check('a farm with no crew is told nothing of one', !('crew' in state) && (await boss('crew')).people.length === 0, state);
+  check('no copy is taken while nobody is let in', (await copyOf('jobs', plan, 0)).status === 409);
+
+  // letting someone in
+  const maya = await invite('  Maya\n ', 'jobs'), sam = await invite('Sam', 'walk');
+  let crew = await boss('crew');
+  const stored = () => [...s.store.values()].map(x => new TextDecoder().decode(x.bytes) + JSON.stringify(x.customMetadata)).join('\n');
+  check('the owner lets two people in, each with a key of their own', maya.status === 200 && /^[A-Za-z0-9_-]{43}$/.test(maya.key) && maya.key !== sam.key && crew.people.map(p => p.name + ':' + p.kind).join() === 'Maya:jobs,Sam:walk', crew);
+  check('a key is told once and not kept', !stored().includes(maya.key) && !JSON.stringify(crew).includes(maya.key) && !/hash/.test(JSON.stringify(crew)));
+  check('nobody is let in without a name, or for more than the two kinds of work', (await boss('crew', 'POST', { name: ' \n', kind: 'jobs' })).status === 400 && (await boss('crew', 'POST', { name: 'Ana', kind: 'owner' })).status === 400);
+  check('the crew is let in, listed and taken off by the owner only', (await Promise.all([['crew', 'GET'], ['crew', 'POST'], ['crew/' + maya.id, 'DELETE'], ['crew/log', 'GET']].map(([p, method]) => ask(s, p, { method, body: method === 'POST' ? '{"name":"Eve","kind":"walk"}' : undefined })))).every(r => r.status === 401));
+
+  // what a helper's key opens, and everything it does not
+  await copyOf('jobs', plan, 0); await copyOf('walk', plan, 0);
+  await ask(s, 'file/map', { method: 'PUT', token: owner, body: 'MAP', headers: { 'x-lrf-type': 'image/webp' } });
+  await ask(s, 'snap/s-abc123', { method: 'PUT', token: owner, body: 'SNAP', headers: { 'x-lrf-meta': metaHeader({ name: 'Before' }) } });
+  let me = await mine(maya.token);
+  check('a helper\'s phone is told who it is for and which copy there is', me.status === 200 && me.me.name === 'Maya' && me.me.kind === 'jobs' && me.copy.meta.n === 0 && me.seq === 0 && !/Office|d-owner/.test(JSON.stringify(me)), me);
+  const textOf = async (key, path) => { const r = await ask(s, path, { token: key }); return r.status + ' ' + (await r.text()); };
+  check('each kind of helper gets the copy made for it, and the farm\'s picture', await textOf(maya.token, 'crew/my/copy') === '200 COPY FOR jobs' && await textOf(sam.token, 'crew/my/copy') === '200 COPY FOR walk' && await textOf(maya.token, 'crew/my/file/map') === '200 MAP');
+  const shut = [['plan', 'GET'], ['plan', 'PUT'], ['state', 'GET'], ['snaps', 'GET'], ['snap/s-abc123', 'GET'], ['snap/s-abc123', 'DELETE'], ['day/2027-04-12', 'GET'], ['file/map', 'GET'], ['file/map', 'PUT'], ['fetch?url=https://www.johnnyseeds.com/', 'GET'], ['place', 'POST'],
+    ['orders', 'POST'], ['chef/requests', 'GET'], ['chef/links', 'GET'], ['chef/links/x', 'PUT'], ['hw/status', 'GET'], ['hw/command', 'POST'], ['hw/schedule', 'POST'], ['houses/status', 'GET'], ['houses/approve', 'POST'], ['houses/propose', 'POST'], ['river', 'POST'], ['listen', 'POST'], ['say', 'POST'], ['voice', 'POST'], ['hear', 'POST'],
+    ['crew', 'GET'], ['crew', 'POST'], ['crew/' + maya.id, 'PUT'], ['crew/' + sam.id, 'DELETE'], ['crew/log', 'GET'], ['crew/copy/jobs', 'PUT'], ['crew/my/plan', 'GET'], ['crew/my/copy', 'PUT'], ['crew/my/file/map', 'PUT'], ['crew/my/file/constructor', 'GET'], ['crew/my/../plan', 'GET'], ['crew/my/%2e%2e/plan', 'GET'], ['CREW/my', 'GET'], ['', 'POST']];
+  const before = JSON.stringify([...s.store].map(([k, v]) => [k, v.etag])), opened = [];
+  for (const [path, method] of shut) { const r = await ask(s, path, { method, token: sam.token, body: method === 'GET' || method === 'DELETE' ? undefined : '{"name":"Eve","kind":"walk"}' }); if (r.status !== 403 || (await r.json()).error !== 'That is not open to the crew.') opened.push([path, method, r.status]); }
+  check('a helper\'s key opens nothing else the service answers: ' + shut.length + ' addresses tried', !opened.length && JSON.stringify([...s.store].map(([k, v]) => [k, v.etag])) === before, opened);
+  check('nor when it is sent the way the seed library sends its token', (await ask(s, 'fetch?url=https://www.johnnyseeds.com/', { headers: { 'x-lrf-key': maya.token } })).status === 401);
+  check('a key that was changed, another person\'s id, a made-up one and the owner\'s sign-in open no helper\'s phone', (await Promise.all([maya.token.slice(0, -2) + (maya.token.endsWith('AA') ? 'BB' : 'AA'), `c1.${sam.id}.${maya.key}`, `c1.aaaaaaaa.${maya.key}`, `c1.${maya.id}.`, owner, undefined].map(t => ask(s, 'crew/my/copy', { token: t })))).every(r => r.status === 401));
+  check('another website is not answered, whatever key it holds', (await ask(s, 'crew/my/copy', { token: maya.token, origin: 'https://someone-else.example' })).status === 403);
+  check('a helper\'s answers carry no sign-in to the owner\'s service', !(await ask(s, 'crew/my', { token: maya.token })).headers.get('x-lrf-token'));
+
+  // records
+  const sow = rec('done', { job: 'sow:p1:0', data: { trays: 4 } });
+  let r = await press(maya.token, sow);
+  check('a record is numbered, and the service says who made it', r.results[0].seq === 1 && (await boss('crew/log')).records[0].name === 'Maya' && (await boss('crew/log')).records[0].by === maya.id, r);
+  r = await press(maya.token, sow);
+  check('sent again because the answer was lost, it is not kept twice', r.results[0].seq === 1 && (await boss('crew/log')).records.length === 1, r);
+  r = await press(sam.token, rec('done', { job: 'sow:p1:0' }), rec('done', { job: 'sow:p1:0', day: '2027-04-13' }), { ...sow, data: { trays: 99 } });
+  check('the second to say a job is done is told who did it; the same job on another day is another job; nobody writes over another\'s record', r.results[0].no === 'held' && r.results[0].by === 'Maya' && r.results[1].seq === 2 && r.results[2].no === 'bad' && (await boss('crew/log')).records[0].data.trays === 4, r);
+  r = await press(sam.token, rec('undo', { of: sow.id }));
+  check('a helper takes back only what is their own', r.results[0].no === 'notyours', r);
+  r = await press(maya.token, rec('undo', { of: sow.id })); const again = await press(sam.token, rec('done', { job: 'sow:p1:0' }));
+  check('and once it is taken back, someone else can do the job', r.results[0].seq === 3 && again.results[0].seq === 4, again);
+  r = await press(maya.token, rec('walk', { data: { house: 'a' } }), rec('approve'), rec('done'), rec('done', { job: ['x'] }), rec('pick', { data: [1] }), rec('pick', { day: '2027-02-30' }), rec('pick', { day: { toString: 1 } }), { ...rec('pick'), id: '../plan' }, { ...rec('pick'), id: ['record-00000099'] }, null, rec('job', { data: { title: 'x'.repeat(9000) } }), rec('pick', { data: { lb: 8.5 }, by: sam.id, name: 'Sam', seq: 900 }));
+  const last = (await boss('crew/log?since=4')).records;
+  check('a walk from someone who has no walk, a kind that is not on the list and a record that is not whole are refused, and the good one with them is kept, under the name of whoever sent it', r.results.filter(x => x.no === 'bad').length === 11 && r.results[11].seq === 5 && last.length === 1 && last[0].name === 'Maya' && last[0].by === maya.id && last[0].seq === 5, [r, last]);
+  await press(sam.token, rec('walk', { data: { house: 'a', words: 'x'.repeat(20000) } }));
+  check('a walk is not shown to someone who has only the jobs', !(await mine(maya.token, 'crew/my/log')).records.some(x => x.kind === 'walk') && (await mine(sam.token, 'crew/my/log?since=5')).records.map(x => x.kind).join() === 'walk');
+  r = await press(maya.token, rec('pick', { at: '2030-01-01T00:00:00Z' }), rec('pick', { at: '1999-01-01T00:00:00Z' }), rec('pick', { at: { toString: 1 } }));
+  const times = (await boss('crew/log?since=6')).records.map(x => x.at), made = (await boss('crew')).people[0].made;
+  check('a phone whose clock is wrong records nothing from the future, or from before its owner was let in', times[0] === new Date(clock).toISOString() && times[1] === made && times[2] === times[0], times);
+  state = await boss('state');
+  check('a device that asks how the plan stands also hears that the crew wrote something', state.crew.people === 2 && state.crew.seq === 9 && state.v === 3, state.crew);
+  { // two phones press the same job in the same moment
+    const held = s.bucket.get;
+    s.bucket.get = async key => { const found = await held(key); await new Promise(resolve => setTimeout(resolve, 15)); return found; };
+    const two = await Promise.all([press(maya.token, rec('done', { job: 'pot:p2' })), press(sam.token, rec('done', { job: 'pot:p2' }))]);
+    s.bucket.get = held;
+    const log = (await boss('crew/log?since=9')).records;
+    check('of two phones that press one job in the same moment, one has it and the other is told who', log.length === 1 && two.map(x => x.results[0].no || 'kept').sort().join() === 'held,kept' && two.find(x => x.results[0].no).results[0].by === log[0].name, two);
+  }
+
+  // the copies
+  check('a copy is stored only if it was made from the plan the service holds', (await copyOf('jobs', 'some-older-plan', 10)).status === 412 && (await copyOf('jobs', plan, 10)).status === 200);
+  check('a copy that does not say what it holds of the crew\'s records is refused', (await copyOf('jobs', plan, undefined)).status === 400 && (await copyOf('orders', plan, 10)).status === 404 && (await copyOf('jobs', plan, 99)).status === 400);
+  check('an older planner, which may leave less out, does not replace the copy of a newer one', (await copyOf('jobs', plan, 10, 0)).status === 409 && await textOf(maya.token, 'crew/my/copy') === '200 COPY FOR jobs');
+  r = await press(maya.token, rec('done', { job: 'pot:p2' }));
+  check('a job is the first one\'s until both copies hold it: then the planner judges', r.results[0].no === 'held');
+  await copyOf('walk', plan, 10); r = await press(maya.token, rec('done', { job: 'pot:p2' }));
+  check('what both copies already hold is not held against a new record', r.results[0].seq === 11, r);
+  later(22 * 86400); await press(maya.token, rec('pick'));
+  check('records the plan has taken in go after three weeks; one it has not taken stays, however old', (await boss('crew/log')).records.map(x => x.seq).join() === '11,12');
+
+  // limits, a new link, and being taken off
+  let busy; for (let i = 0; i < 9; i++) busy = await press(sam.token, ...Array.from({ length: 60 }, () => rec('pick')));
+  check('one person records 500 things a day at most', busy.status === 429 && (await press(maya.token, rec('pick'))).status === 200, busy);
+  check('nor send more than sixty at once', (await press(maya.token, ...Array.from({ length: 61 }, () => rec('pick')))).status === 400);
+  const fresh = await boss('crew/' + maya.id, 'PUT', { link: true }), token2 = `c1.${maya.id}.${fresh.key}`;
+  check('a new link ends the old one', fresh.status === 200 && (await mine(maya.token)).status === 401 && (await mine(token2)).me.name === 'Maya');
+  await boss('crew/' + maya.id, 'PUT', { kind: 'walk', name: 'Maya R' });
+  check('what someone may do changes at once', (me = await mine(token2)).me.kind === 'walk' && me.me.name === 'Maya R' && await textOf(token2, 'crew/my/copy') === '200 COPY FOR walk', me);
+  const seq = (await boss('crew/log')).seq;
+  await boss('crew/' + maya.id, 'DELETE');
+  const out = await Promise.all([mine(token2), mine(token2, 'crew/my/copy'), mine(token2, 'crew/my/log'), press(token2, rec('pick'))]);
+  check('someone taken off is shut out at once, and their phone is told so', out.every(x => x.status === 403 && x.error === 'off') && (await boss('crew/log')).seq === seq && (await mine(sam.token)).status === 200, out);
+  check('with the wrong key it is not told even that', (await mine(maya.token)).status === 401);
+  check('what they recorded stays, and they can\'t be let back in by changing them', (await boss('crew/log')).records.some(x => x.name === 'Maya') && (await boss('crew/' + maya.id, 'PUT', { link: true })).status === 404);
+  await boss('crew/' + sam.id, 'DELETE');
+  check('when the last one is taken off, no copy is left', ![...s.store.keys()].some(k => k.startsWith('crew/copy')) && (await boss('state')).crew.people === 0 && await textOf(owner, 'plan') === '200 THE WHOLE PLAN, PRICES AND ALL');
+  for (let i = 0; i < 20; i++) await invite('Helper ' + i, 'jobs');
+  check('twenty people at a time', (await boss('crew', 'POST', { name: 'One more', kind: 'jobs' })).status === 409);
+  await s.bucket.put('crew/people', '{"people":[{"id":"secret');
+  r = await mine(sam.token); check('a list that can\'t be read lets nobody in, and says nothing of what is in it', r.status === 500 && !/secret/.test(r.error), r);
+}
+{ // the crew's record: the first two into it, and a full one
+  const s = make(), owner = (await login(s)).token, post = async (key, path, body) => { const r = await ask(s, path, { method: 'POST', token: key, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const plan = (await (await putPlan(s, owner, 'PLAN', 'none', { m: 5 })).json()).plan.etag, keys = [];
+  for (const name of ['Maya', 'Sam']) { const { id, key } = await post(owner, 'crew', { name, kind: 'walk' }); keys.push(`c1.${id}.${key}`); }
+  let ids = 0;
+  const rec = data => ({ id: 'record-' + String(++ids).padStart(8, '0'), kind: 'walk', day: '2027-04-12', at: new Date(clock).toISOString(), data }), press = (key, ...records) => post(key, 'crew/my/records', { records });
+  const log = async () => (await (await ask(s, 'crew/log', { token: owner })).json()).records.map(x => x.name).sort().join();
+  const real = s.bucket.put, read = s.bucket.get, firsts = [rec({ a: 1 }), rec({ a: 2 })];
+  // R2 takes about one write a second under one name, and can answer the next with an error rather than with "changed"
+  s.bucket.put = async (key, value, options) => { const lost = await real(key, value, options); if (key === 'crew/log' && !lost) throw new Error('Too many requests for this object.'); return lost; };
+  s.bucket.get = async key => { const found = await read(key); await new Promise(resolve => setTimeout(resolve, 15)); return found; };
+  const sent = await Promise.all(keys.map((key, i) => press(key, firsts[i])));
+  s.bucket.put = real; s.bucket.get = read;
+  check('of the first two records ever sent, in the same moment, neither takes the place of the other: the one not kept is told so', sent.map(x => x.status).sort().join() === '200,500' && (await log()) === ['Maya', 'Sam'][sent.findIndex(x => x.status === 200)], sent);
+  const late = sent.findIndex(x => x.status !== 200); await press(keys[late], firsts[late]);
+  check('and it is kept when it is sent again', (await log()) === 'Maya,Sam');
+  const long = () => rec({ words: 'x'.repeat(125000) }), full = [];
+  for (let i = 0; i < 9; i++) full.push((await press(keys[1], long(), long(), long())).status);
+  check('a record the plan has not taken in is never dropped to make room: the phone is told to wait', full.join() === '200,200,200,200,200,200,200,200,507' && (await press(keys[0], long(), long())).status === 507 && (await log()).split(',').length === 26, full);
+  for (const kind of ['jobs', 'walk']) await ask(s, 'crew/copy/' + kind, { method: 'PUT', token: owner, body: 'COPY', headers: { 'x-lrf-base': plan, 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), n: 25, m: 1 }) } });
+  const after = await press(keys[0], long(), long()), left = (await (await ask(s, 'crew/log', { token: owner })).json()).records.map(x => x.seq);
+  check('once the owner\'s planner has taken them in, the oldest of them make room at once', after.status === 200 && left[0] > 1 && left.slice(-3).join() === '26,27,28', [after, left]);
+}
+{ // each farm's crew is its own
+  const s = make(); s.env.SYNC_FARMS = '{"meadow":"other passphrase"}';
+  const own = (await login(s)).token, theirs = (await (await ask(s, 'f/meadow/login', { method: 'POST', body: '{"key":"other passphrase"}' })).json()).token;
+  const { id, key } = await (await ask(s, 'f/meadow/crew', { method: 'POST', token: theirs, body: '{"name":"Ana","kind":"walk"}' })).json(), t = `c1.${id}.${key}`;
+  check('a helper on a friend\'s farm is let into that farm only', (await ask(s, 'f/meadow/crew/my', { token: t })).status === 200 && (await ask(s, 'crew/my', { token: t })).status === 401 && (await ask(s, 'f/nobody/crew/my', { token: t })).status === 401 &&
+    !(await (await ask(s, 'crew', { token: own })).json()).people.length && (await ask(s, 'f/meadow/crew', { token: own })).status === 401);
+}
+
 // ── What was said to Scout, written down (/listen) ──
 {
   const s = make(), token = (await login(s)).token, runs = [];

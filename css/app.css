@@ -784,38 +784,12 @@ body.phone .dialog .hv-var-btn { min-height: var(--control-phone); display: inli
 .dialog .hv-demand-row input[aria-invalid="true"] { border-color: var(--bad); }
 body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 #printSheet { display: none; }
-/* the crew's sheets (#269): ink on white, nothing carried by colour alone; landscape letter for the map */
-.crew-sheet { color: #000; font: 11pt/1.35 Georgia, "Times New Roman", serif; white-space: normal; }
-.crew-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5pt solid #000; margin-bottom: 8pt; }
-.crew-top h1 { font-size: 15pt; margin: 0; }
-.crew-top p { margin: 0; font-size: 10pt; }
-.crew-body { display: grid; grid-template-columns: 1fr 4.1in; gap: 12pt; align-items: start; }
-.crew-mapbox { border: 1pt solid #000; height: 6.6in; }
-.crew-ink { width: 100%; height: 100%; display: block; }
-.crew-bed { fill: #fff; stroke: #000; stroke-width: 0.8px; vector-effect: non-scaling-stroke; }
-.crew-bed.used { fill: #d6d6d6; }
-.crew-disc circle { fill: #fff; stroke: #000; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
-.crew-disc text, .crew-scale text, .crew-north text { fill: #000; font-family: Arial, sans-serif; font-weight: 700; }
-.crew-scale path, .crew-north path { fill: none; stroke: #000; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.crew-list { width: 100%; border-collapse: collapse; font-size: 9pt; line-height: 1.25; }
-.crew-list th, .crew-list td { border-bottom: 0.5pt solid #777; padding: 2pt 3pt; text-align: left; vertical-align: top; }
-.crew-n { width: 18pt; font: 700 10pt Arial, sans-serif; }
-.crew-where { width: 30%; }
-.crew-box { width: 16pt; text-align: center; font-size: 13pt; }
-.crew-side h2 { font-size: 12pt; margin: 0 0 4pt; }
-.crew-also h3 { font-size: 10.5pt; margin: 8pt 0 2pt; }
-.crew-also ul { margin: 0; padding-left: 14pt; font-size: 10pt; }
-.crew-notes { margin-top: 12pt; font-size: 10pt; }
-.crew-page2 { break-before: page; }
-@page crewland { size: letter landscape; }
-body.print-landscape #printSheet { page: crewland; }
 @media print {
   body:not(.printing) { display: block; overflow: visible; height: auto; background: #fff; }
   body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season, body:not(.printing) .toast, body:not(.printing) .first-run { display: none !important; }
   body:not(.printing) .work, body:not(.printing) .stage { display: block; overflow: visible; height: auto; }
   body:not(.printing) .view { overflow: visible; height: auto; }
   body.printing { display: block; overflow: visible; background: #fff; }
-  body.printing #printSheet .crew-sheet { white-space: normal; font: 11pt/1.35 Georgia, "Times New Roman", serif; }
   @page { margin: 0.4in; }
   body.printing > *:not(#printSheet) { display: none !important; }
   body.printing #printSheet { display: block; padding: 0; font: 12pt/1.45 Georgia, "Times New Roman", serif; color: #000; white-space: pre-wrap; }
@@ -2059,6 +2033,13 @@ body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
 /* Climate fills the stage */
 body[data-view="farm"] .view-farm, body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest, body[data-view="pick"] .view-pick { display: block; min-height: 0; }
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
+/* The Forecast's table is some thousands of cells. Behind another page it stands out of sight as it is and is not taken apart, so that coming
+   back draws it and does not work it out again. A phone's Forecast is a short page. */
+@media screen {
+  @supports (content-visibility: hidden) {
+    body:not(.phone, [data-view="harvest"]) .view-harvest { display: block; position: absolute; inset: 0; clip-path: inset(100%); content-visibility: hidden; }
+  }
+}
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) .stage { grid-template-rows: minmax(0, 1fr); }
 body.phone[data-view="harvest"] .view-harvest, body.phone[data-view="pick"] .view-pick { overflow-y: auto; overscroll-behavior: contain; }
@@ -2906,7 +2887,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 }
 
 /* ── The tray map's small trays (js/traymapview.js), wherever a sowing in trays is shown: under each Tasks row's picture, under
-   Trays to fill, in the planting card, on the week's printed sheet and the crew's bench sheet. The same picture as the Sowing tab, small: each sowing's rows
+   Trays to fill, in the planting card and on the week's printed sheet. The same picture as the Sowing tab, small: each sowing's rows
    in its colour, sown rows solid; a button opens that tray on the Sowing tab. */
 .tm-mini { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; padding: var(--space-4); border: 0; border-radius: var(--corner-8); background: none; color: var(--muted); font-size: var(--type-13); line-height: 1.3; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
 button.tm-mini { cursor: pointer; }
@@ -5047,6 +5028,12 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
   padding: var(--space-4) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13);
 }
 .sc-kv b { text-align: right; font-weight: 600; color: var(--ink); }
+/* a planting on another day: its two seasons, one under the other, and each day before and after */
+.sc-two { display: grid; gap: var(--space-4); }
+.sc-chg { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-4) var(--space-12); align-items: baseline; font-size: var(--type-15); }
+.sc-chg s { color: var(--muted); text-decoration: none; }
+.sc-chg b { font-weight: 600; }
+.sc-press { display: grid; gap: var(--space-12); min-width: 0; }
 .sc-stack { display: grid; gap: var(--space-8); min-width: 0; }
 .sc-stack > .btn { width: 100%; text-align: left; justify-content: flex-start; padding: var(--space-8) var(--space-12); display: grid; gap: 2px; }
 .sc-stack > .btn.river-confirm { text-align: center; justify-content: center; }

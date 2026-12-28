@@ -1181,7 +1181,7 @@ t('covered trellised vines use FAO-56 Table 12 fn. 2 Kc while untrellised vines,
   assert.strictEqual(pepTrellis.restsOn.kc, 1.15);
   assert.strictEqual(pepFlat.restsOn.kc, 1.05);
 
-  const lettuceEng = makeCoveredCropEng('lettuce_head', '2027-04-28', {}, { dtm: 55, hw: 15 });
+  const lettuceEng = makeCoveredCropEng('lettuce_head', '2027-04-21', {}, { dtm: 55, hw: 15 });
   const lettuceRes = WN.bedWaterNeed(lettuceEng, 'm-1', juneMon, { indoorLight: light20 });
   assert.strictEqual(lettuceRes.restsOn.kc, 1);
   assert.strictEqual(lettuceRes.restsOn.crops[0].trellised, false);

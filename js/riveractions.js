@@ -6,7 +6,8 @@ window.LRFRiverActions = (() => {
   const A = LRFApp,
     E = LRFEngine,
     W = LRFWeek,
-    S = LRFSeedLib;
+    S = LRFSeedLib,
+    UI = LRFUI;
   const norm = x =>
     String(x ?? '')
       .toLowerCase()
@@ -301,9 +302,9 @@ window.LRFRiverActions = (() => {
       const d = Number(shift[1]) || numberWords[shift[1]];
       return d > 0 && d < 366 ? f.add(A.today(), d) : 'invalid';
     }
-    if (/\btomorrow\b/.test(t)) return f.add(A.today(), 1);
     if (/\bday before yesterday\b/.test(t)) return f.add(A.today(), -2);
     if (/\bday after tomorrow\b/.test(t)) return f.add(A.today(), 2);
+    if (/\btomorrow\b/.test(t)) return f.add(A.today(), 1);
     if (/\byesterday\b/.test(t)) return f.add(A.today(), -1);
     if (/\btoday\b/.test(t)) return A.today();
     const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -1203,6 +1204,163 @@ window.LRFRiverActions = (() => {
       { key, source: 'Applies to this planting only. The forecast will recalculate.' }
     );
   }
+  // ── a planting moved to another day ──
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const NEAR = '(?:today|tomorrow|(?:the )?day after tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
+  const SPAN = `(\\d{1,3}|an?|${Object.keys(numberWords).join('|')}) (day|week)s?`;
+  // How far and which day, as they end a request. Group 1 is what stands before them.
+  const FAR = [new RegExp(`^(.*?)\\b(?:by )?${SPAN} (later|earlier|sooner)$`), new RegExp(`^(.*?)\\b(?:(later|earlier|sooner) )?(?:by |for )?${SPAN}$`)];
+  const ON_DAY = [`(${MONTH}) (\\d{1,2})(?: (\\d{4}))?`, `(?:the )?(\\d{1,2}) (?:of )?(${MONTH})(?: (\\d{4}))?`, `(${NEAR})`].map(
+    day => new RegExp(`^(.*?)\\b(to |on |for |until |till )?${day}$`)
+  );
+  const MOVE_VERB = /^(move|shift|push|bump|slide|delay|postpone|reschedule|put|make)(?: |$)/;
+  // Words of other work: a sowing, a pick or an order is not the planting itself.
+  const OTHER_WORK = /\b(?:sow\w*|seed\w*|tasks?|jobs?|transplant\w*|pot|potting|harden\w*|harvest\w*|pick\w*|orders?|deliver\w*|meetings?|notes?|reminders?|date|calendar|map)\b/;
+  // Words for a time that settle no day: "next week sometime", "early May". A request that holds nothing else is asked which day.
+  const TIME = new RegExp(`^(?:days?|weeks?|weekends?|months?|years?|sometime|soon|later|earlier|sooner|early|late|mid|end|start|beginning|middle|spring|summer|fall|autumn|winter|${MONTH}|${NEAR})$`);
+  const LOOSE = new RegExp(`^(?:to|by|for|on|until|till|in|around|about|a|an|the|of|some|few|couple|bit|little|next|last|this|or|so|back|off|out|up|forward|ahead|half|\\d+|${Object.keys(numberWords).join('|')})$`);
+  const planDay = (year, month, day) => {
+    const s = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, d = E.s2d(s);
+    return E.validDate(d) && E.d2s(d) === s ? s : '';
+  };
+  /**
+   * What was said about moving a planting, or null where that isn't what was said. `what` names the planting ('' for the one that is
+   * open), and `by` (days) or `day` says where it goes. With neither, the words settle no day: it is asked, never guessed. `lost`: words
+   * that could mean something and were not understood, so nothing is offered. `reply`: the words answer a question about a move, so a
+   * bare day is one too.
+   */
+  function moving(raw, reply = false) {
+    const t = norm(String(raw ?? '').replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (iso, y, m, d) => (MONTHS[m - 1] ? `${MONTHS[m - 1]} ${+d} ${y}` : iso)).replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, '$1'))
+      .replace(/^(?:hey )?scout /, '')
+      .replace(/^(?:(?:can|could|would|will) (?:you|we|i) )?(?:please )?/, '')
+      .replace(/ please$/, '')
+      .replace(reply ? /^(?:(?:no|actually|i meant|say|try|what about|how about) )+/ : /^(?:and|what about|how about) /, '');
+    const verb = MOVE_VERB.exec(t)?.[1] || '', said = t.replace(MOVE_VERB, '');
+    // "Back" and "up" can each mean sooner or later, so neither settles a day alone. To delay, put off or push back only means later.
+    let way = /^(?:delay|postpone)$/.test(verb) ? 'later' : '';
+    const named = head => head.replace(MOVE_VERB, '').trim().replace(/^(back|off|out|up|forward|ahead)(?: (?=(?:it|this|that|the)\b)|$)|(?:^| )(back|off|out|up|forward|ahead)$/, (m, a, b) => {
+      if (/^(?:push|put)$/.test(verb) && /^(?:back|off|out)$/.test(a || b)) way = 'later';
+      else way ||= 'unclear';
+      return '';
+    }).trim();
+    const words = text => text.split(' ').filter(Boolean);
+    const one = /^(?:it|this|that|them|these|(?:this|the) planting)(?= |$)/;
+    const answer = (what, rest = {}) => ({ kind: 'move', raw, verb, what, ...rest });
+    // ½, 1.5 and 5/3 lose their marks as words, so they are never read as a number or a day.
+    const plain = !odd(raw) && !/(?:^|\s)[-–]\d|\d[.:/]\d|\d,\d{3}\b/.test(raw);
+    const meant = what => !OTHER_WORK.test(what) && (verb || !what || one.test(what) || /\d$/.test(what));
+    const settled = what => !words(what.replace(one, '')).length || !words(what.replace(one, '')).every(w => LOOSE.test(w) || TIME.test(w));
+    if (plain) {
+      for (const [i, re] of FAR.entries()) {
+        const m = re.exec(t);
+        if (!m) continue;
+        const [n, unit, side] = i ? [m[3], m[4], m[2]] : [m[2], m[3], m[4]], what = named(m[1]);
+        if (!meant(what) || !(verb || side || reply)) return null;
+        if (!settled(what)) break;
+        const later = side ? side === 'later' : way === 'later';
+        if (!side && !later) return answer(what);
+        if (side && way && (way !== 'later' || !later)) return answer(what);
+        return answer(what, { by: (/^an?$/.test(n) ? 1 : (numberWords[n] ?? Number(n))) * (unit === 'week' ? 7 : 1) * (later ? 1 : -1) });
+      }
+      for (const [i, re] of ON_DAY.entries()) {
+        const m = re.exec(t);
+        if (!m) continue;
+        const what = named(m[1]);
+        if (!meant(what)) return null;
+        if (!settled(what)) break;
+        if (!(m[2] || reply || verb === 'make')) return null;
+        const [month, date] = i ? [m[4], m[3]] : [m[3], m[4]];
+        const day = i === 2 ? dateOf('on ' + m[3]) : planDay(m[5] || A.planYear(), MONTHS.indexOf(month.slice(0, 3)) + 1, date);
+        return answer(what, day && day !== 'invalid' ? { day } : {});
+      }
+    }
+    // What is left settles no day. Outside a reply only a verb of moving makes it a request.
+    if (!(verb && verb !== 'make' && verb !== 'put') && !reply) return null;
+    const all = words(said.replace(one, '')), from = one.test(said) ? 0 : all.findIndex(w => /^(?:to|by|for|until|till|around|about|some|next|early|late|mid)$/.test(w) || TIME.test(w));
+    const what = one.test(said) ? 'it' : all.slice(0, from < 0 ? all.length : from).join(' '), tail = from < 0 ? [] : all.slice(from);
+    if (OTHER_WORK.test(what) || !(tail.some(w => TIME.test(w)) || (!plain && tail.length) || (what === 'it' && tail.every(w => LOOSE.test(w) && !/^(?:to|in|on)$/.test(w))))) return null;
+    const lost = tail.filter(w => !LOOSE.test(w) && !TIME.test(w)).slice(0, 3).join(' ');
+    return answer(what, lost ? { lost } : {});
+  }
+  const shortDay = d => (E.validDate(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === A.planYear() ? {} : { year: 'numeric' }) }) : '');
+  /** Why a planting isn't moved by words, and where it is changed instead; null where it can be moved. */
+  function staysPut(p, r, eng = A.state.engine) {
+    const stop = (heading, hint, page = 'map') => ({ heading, hint, page });
+    if (p.liveTray || eng.isPool(r.b)) return stop('Live trays follow weekly demand', 'Change it under Live trays, in the Nursery.', 'trays');
+    if (p.run && A.runs().some(run => run.id === p.run.id)) return stop('It is one of a succession', 'Move it under Successions, where the rest can follow.', 'succession');
+    // What is recorded is history: the last thing that was done is the one that stands in the way.
+    const picked = A.harvestEntries().filter(x => x.plantingId === p.id).map(x => x.date).sort()[0];
+    if (picked) return stop(`It was picked ${shortDay(E.s2d(picked))}`, 'Its dates stay while a harvest is recorded on it.');
+    const did = W.ORDER.filter(kind => S.doneDate(p, kind === 'out' ? 'flip' : kind)).at(-1);
+    if (did) return stop(`It was ${W.DID[did]} ${shortDay(E.s2d(S.doneDate(p, did === 'out' ? 'flip' : did)))}`, 'A recorded day stays as it is. Correct it on the planting’s card.');
+    if (eng.failedOn(p)) return stop(`It was marked failed ${shortDay(eng.failedOn(p))}`, 'Take that off on the planting’s card first.');
+    if (p.established === true) return stop('It is already in the ground', 'Change its dates on the planting’s card.');
+    if (LRFRails.fixed(eng, { p }) === 'recorded' || p.harvestComplete || p.outcome || p.workflow?.outcome) return stop('Work is recorded on it', 'Change its dates on the planting’s card.');
+    const here = eng.plantingsIn(p.bedId).filter(q => q !== p), stand = eng.standKey(p);
+    if (stand && here.some(q => eng.standKey(q) === stand)) return stop('It is one stand over several seasons', 'Change its dates on the planting’s card.');
+    const group = p.bedLayout?.groupId, beside = group && here.find(q => q.bedLayout?.groupId === group && eng.calc(q)?.field <= r.last && eng.calc(q)?.last >= r.field);
+    if (beside) return stop(`It shares the bed with ${eng.variety(beside.varietyId)?.name || eng.crop(beside.cropId).name}`, 'Move each one on its own card, so that they stay together.');
+    const crates = eng.sharedCrates(p), other = crates && eng.planting(crates.ids.find(id => id !== p.id));
+    if (other) return stop(`It shares its crates with ${eng.variety(other.varietyId)?.name || eng.crop(other.cropId).name}`, 'Move each one on its own card, so that they stay together.');
+    return null;
+  }
+  /** One planting on another day, in its own bed. The preview and the move are the planner's own, with nothing else swapped or pushed. */
+  function move(d) {
+    if (!farm().pages.some(p => p.id === 'map')) return held('Map is unavailable.');
+    const eng = A.state.engine;
+    if (d.among && !d.plant)
+      return ask(
+        'Which planting?',
+        d.among.map(id => eng.calc(eng.planting(id))).filter(Boolean).map(x => ({
+          field: 'plant', value: x.planting.id, label: eng.variety(x.planting.varietyId)?.name || x.c.name, detail: x.c.name + ' · ' + planted(x)
+        })),
+        '',
+        'plant'
+      );
+    if (d.lost) return held(`I didn’t follow “${d.lost}”, so nothing is offered. Say it without that, such as “move it to May 3”.`);
+    const p = eng.planting(d.plant), r = p && eng.calc(p), was = shortDay(r?.field);
+    if (!r) return held('That planting isn’t in the plan now.');
+    const stays = staysPut(p, r, eng);
+    if (stays) return stays;
+    if (d.by == null && !d.day) return ask('Which day?', [], `It goes in ${was}. Say a day, such as May 3, or how far, such as a week later.`, 'day');
+    const wanted = d.day ? E.s2d(d.day) : E.addDays(r.field, d.by);
+    if (E.d2s(wanted) === E.d2s(r.field)) return { heading: `It goes in ${was} already` };
+    const blocked = (why, heading = 'It does not fit there') => ({ heading, hint: why, say: `${heading.replace('does not', 'doesn’t')}. ${why}` });
+    const aim = { bedId: p.bedId, date: E.addDays(E.s2d(p.date), E.dayDiff(wanted, r.field)), noSwap: true }, seen = A.preview({ plantingId: p.id }, aim);
+    if (!['ok', 'partial'].includes(seen.state)) return blocked(seen.text);
+    // The plan as the move would leave it: the same judgment the save goes through, so the days shown are the days it gets.
+    const next = A.judge([{ before: p, after: seen.p }], { ask: true }), q = next.engine?.planting(p.id), to = q && next.engine.calc(q);
+    if (next.refused) return blocked(next.refused);
+    if (!to || E.d2s(to.field) !== E.d2s(wanted)) return blocked('Move it on the planting’s card.', 'That day can’t be set here');
+    const by = E.dayDiff(to.field, r.field), far = Math.abs(by), weeks = far % 7 === 0, n = weeks ? far / 7 : far;
+    const change = (label, a, b) => (a === b ? null : [label, `${a || 'none'} → ${b || 'none'}`]);
+    const unit = eng.capUnit(r.b), size = x => `${UI.num(x.physicalLength, 1)} ${unit}`, start = (e, x, o) => (e.isSoilBed(x.b) ? `${UI.num(e.footprint(o, x)?.a0 || 0, 1)} ft` : '');
+    const first = x => x.sow || x.field, gone = E.d2s(first(to)) < A.today() && E.d2s(first(r)) >= A.today();
+    const iso = x => ['sow', 'field', 'first', 'last'].map(k => (E.validDate(x[k]) ? E.d2s(x[k]) : ''));
+    const rows = [
+      ['Goes in', `${was} → ${shortDay(to.field)}`],
+      ...(E.validDate(r.first) || E.validDate(to.first) ? [['First picking', `${shortDay(r.first)} → ${shortDay(to.first)}`], ['Last picking', `${shortDay(r.last)} → ${shortDay(to.last)}`]] : []),
+      change('Size', size(r), size(to)),
+      change('Starts at', start(eng, r, p), start(next.engine, to, q)),
+      change('Plants', UI.num(r.plants || 0), UI.num(to.plants || 0)),
+    ].filter(Boolean);
+    return action(
+      `${n} ${weeks ? 'week' : 'day'}${n === 1 ? '' : 's'} ${by > 0 ? 'later' : 'earlier'}`,
+      rows,
+      () => A.place({ plantingId: p.id }, aim.bedId, aim.date, { noSwap: true }),
+      () => {
+        const now = A.state.engine.planting(p.id), x = now && A.state.engine.calc(now);
+        return !!x && now.bedId === p.bedId && iso(x).join() === iso(to).join() && x.plants === to.plants;
+      },
+      'map',
+      {
+        key: JSON.stringify([p.id, iso(r), iso(to)]),
+        move: { from: r, to },
+        warning: [gone ? (to.sow ? `It would have to be sown ${shortDay(to.sow)}, which has gone by.` : 'That day has gone by.') : '', ...next.engine.dateWarnings(q, to).map(w => UI.plainDays(w.t))].filter(Boolean).join('\n'),
+      }
+    );
+  }
   function plan(d, selected) {
     if (d.reject) return held(d.reject);
     if (d.kind !== 'date' && A.isSample()) return held('Start or open your own plan to record changes.');
@@ -1219,6 +1377,7 @@ window.LRFRiverActions = (() => {
     if (d.kind === 'count' && A.stockBlock()) return held(A.stockBlock());
     try {
       if (d.kind === 'planting') return planting(d, selected);
+      if (d.kind === 'move') return move(d);
       if (d.kind === 'count') return count(d);
       if (d.kind === 'harvest') return harvest(d, selected);
       if (d.kind === 'job') return job(d, selected);
@@ -1233,6 +1392,10 @@ window.LRFRiverActions = (() => {
     }
   }
   function revise(d, reply, info) {
+    if (d.kind === 'move' && !info.choices?.length) {
+      const said = moving(reply, true), day = said && !said.lost && (!said.what || said.what === 'it') && (said.by != null || said.day || info.slot === 'day');
+      return day ? { ...d, raw: reply, by: said.by, day: said.day } : null;
+    }
     const t = norm(reply).replace(/^(?:actually|i meant|make it|change it to|no) /, '');
     const input = reply.trim().replace(/^(?:actually|i meant|make it|change it to|no)[,:]?\s+/i, '');
     const a = amount(input);
@@ -1283,5 +1446,5 @@ window.LRFRiverActions = (() => {
     if (['crop', 'variety', 'lot'].includes(info.slot) && input.length <= 100) return { ...d, [info.slot]: input };
     return null;
   }
-  return { parse, plan, revise, verb, norm, told, dateOf };
+  return { parse, plan, revise, verb, norm, told, dateOf, moving, staysPut };
 })();
