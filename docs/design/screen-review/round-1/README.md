@@ -26,12 +26,16 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 
 **One bed card.** The one card a pressed bed opens; "All details" and its second card go. From the top: photo, name with the change arrow, crop and bed, the menu and close; the bed from above with its plants and drip lines; rows, plant spacing and drip lines, which opens Adjust; the bed's year with today and the next crop; its dates; dollars, amount and the bed's total, with the arrows from sowing to sowing; what there is to settle, said in full; Move to another bed. A line with nothing in it is not there. Record harvest, kept on its own page the same day, stands beside Move from the first picking until the crop is out. Two plantings in one bed share the drawing: each name lies on its own part, the pressed one is full and the other pale, and every figure below is the pressed one's.
 - *Read off the made-up farm's own two cards and typed into `shots-bed-card.cjs`, so the build reads them live:* names, photos, dates, seeds, spacing, dollars, amount, bed total, the sowing count and the line to settle.
-- *Made up:* how many drip lines there are and how far each lies from its row. The planner already resolves both (`js/bedlines.js`) and draws them (`js/mapdrip.js`). Without a line set, its usual places are what the card shows.
+- *Made up:* how many drip lines there are and how far each lies from its row. The planner already resolves both (`js/bedlines.js`) and draws them (`js/mapdrip.js`). A bed whose lines were never set shows none, as today: the third fact then asks "Say How Many" in place of a made-up count.
 - *Not drawn:* a tower, a crate, an open bed. They keep the card they have.
 
 **Houses.** A greenhouse, a tunnel or a shade house has a clear roof, a ridge, its hoops, a white frame and a wall under it. Open gardens don't change. Opened, a house keeps only the feet of its hoops, so nothing runs behind the words. It goes with the pale houses in `docs/design/towers-crates/`.
 
 **The background's strength.** A key beside the zoom opens a small card: the strength slides along the picture itself, the Map changes with it, and the other backgrounds are one press away. "All choices" opens today's window, Behind the Map. The pictures are those of #1574.
+
+## Words
+
+Headings, tabs, keys and short labels get a capital on every word (the owner, Dec 28, 12:02 pm). The stills above were taken before that. The shared style sheet does it, so words in code stay as they are.
 
 ## Not checked
 
