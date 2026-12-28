@@ -269,8 +269,15 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal((await post('orders',{input:{...change,action:'offers',day:today},harvest:stock},owner)).status,412);
   const less = await post('orders',{input:change,harvest:stock},owner);
   assert.equal(less.status,200);
+  const to = async (view,amounts,more) => post('orders',{input:{...change,amounts,revision:view.revision,...more},harvest:stock},owner);
+  await put({base:'old'});
+  const lower = await to(await less.json(),[10000]);
+  assert.equal(lower.status,200);
+  // With the live link, an amount raised again takes back the weekly share that is still left.
   await put();
-  assert.equal((await post('orders',{input:{...change,amounts:[12000],add:[pea],revision:(await less.json()).revision},harvest:stock},owner)).status,200);
+  const raised = await (await to(await lower.json(),[12000])).json();
+  assert.equal(raised.orders[0].lines[0].share,undefined);
+  assert.equal((await to(raised,[12000],{add:[pea]})).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
@@ -1946,6 +1953,42 @@ test('what the grower gives beyond a request leaves the kitchen its weekly share
   await assert.doesNotReject(async()=>farm(await next()));
   await change({key:first,amounts:[20000],day:'2027-08-16'});
   assert.equal((await chef({action:'menu'})).weeks[0].items.find(x=>x.row==='tom').remaining,0);
+});
+test('an amount lowered and raised again takes only the weekly share still left, so a later order can be approved',async()=>{
+  const {farm,change,chef,act,saved} = await approved([item(20000)]);
+  const left = async () => (await chef({action:'menu'})).weeks[0].items.find(x=>x.row==='tom').remaining;
+  await change({amounts:[12000]});
+  assert.equal(await left(),18000);
+  await change({amounts:[20000]});
+  assert.equal(await left(),10000);
+  assert.equal((await saved()).orders[0].lines[0].share,undefined);
+  await change({amounts:[12000]});
+  await chef(cart(item(18000)));
+  const first = (await farm()).orders.find(o=>o.state==='reserved').key;
+  await change({key:first,amounts:[20000]});
+  const v = await farm(), later = v.orders.find(o=>o.state==='pending').key;
+  assert.equal(v.orders.find(o=>o.key===first).lines[0].approved,20000);
+  await assert.doesNotReject(farm({...act(v,'reserve',{amounts:[18000],decisions:['approve']}),key:later}));
+  assert.equal(await left(),0);
+  // Back in review, the first order counts as the kitchen sent it again.
+  await change({key:later,amounts:[5000]});
+  const open = await farm();
+  await farm({...act(open,'reopen'),key:first});
+  assert.equal(await left(),5000);
+});
+test('a variety raised again takes only what is left of its own share',async()=>{
+  const t = setup(), s = sheet('a');
+  s.crops[0] = {...s.crops[0],weekly:[30],varieties:[{id:'v1',name:'Red',photo:'',weeks:[0],weekly:[10]}]};
+  const chef = input => handle(t.env,'/kitchen',{input,sheet:s},now), farm = (input={action:'list'}) => handle(t.env,'/farm',{input,harvest,sheet:s},now);
+  await chef(cart({...item(10000),variant:'v1'}));
+  await farm(t.act(await farm(),'reserve',{amounts:[10000],decisions:['approve']}));
+  const first = (await farm()).orders[0].key;
+  const change = async amount => farm({...t.act(await farm(),'change',{amounts:[amount]}),key:first});
+  await change(4000);
+  await chef(cart({...item(6000),variant:'v1'}));
+  await change(10000);
+  const v = await farm();
+  await assert.doesNotReject(farm({...t.act(v,'reserve',{amounts:[6000],decisions:['approve']}),key:v.orders.find(o=>o.state==='pending').key}));
 });
 test('a change is told to the farm once: in the notice still waiting, or in one of its own',async()=>{
   const {change,saved,env,farm,act} = await approved();

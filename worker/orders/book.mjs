@@ -62,8 +62,10 @@ export function saveDelivery(book, input) {
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
 // What an order takes of the kitchen's weekly share: never more than it asked for, in the week it asked for.
-// What the grower gives beyond that, or adds, is the grower's own to give.
-const used = (order, line) => order.state === 'declined' || line.added ? 0 : Math.min(line.requested,line.final ?? line.approved ?? line.requested);
+// What the grower gives beyond that, or adds, is the grower's own to give. `share` is kept on a line that holds less of the share
+// than it gives: its amount was raised after another order had taken the room.
+const used = (order, line) => order.state === 'declined' || line.added ? 0 :
+  Math.min(line.requested,line.share ?? line.requested,line.final ?? line.approved ?? line.requested);
 function claimed(book, buyer, line, week, variant = null) {
   return book.orders.filter(o => o.buyer === buyer && (o.asked || o).week === week)
     .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit && (variant === null || l.variant === variant) ? used(o,l) : 0), 0), 0);
@@ -271,11 +273,14 @@ function change(book, o, input, harvest, today, sheet) {
   const same = t => t.from === time?.from && t.to === time?.to;
   check(!time || (o.time && same(o.time)) || book.delivery?.times.some(same), 'That delivery time is not offered. Choose another.',409);
   const before = availability(book,harvest);
+  const took = new Map();
   const lines = o.lines.map((l,i) => {
     const n = quantity(amounts[i],l.unit);
     check(!n || lineCents(l,n) > 0, 'Check the amount.');
     const { reservationReason, ...rest } = l;
-    return {...rest,approved:n,...(n ? {} : {reservationReason:reservationReason || 'Taken off'})};
+    const line = {...rest,approved:n,...(n ? {} : {reservationReason:reservationReason || 'Taken off'})};
+    took.set(line,used(o,l));
+    return line;
   }).filter(l => l.approved || !l.added);
   if (add.length) {
     check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before adding a crop.',412);
@@ -306,6 +311,18 @@ function change(book, o, input, harvest, today, sheet) {
   else delete o.time;
   if (day === asked.day && same(asked.time || {})) delete o.asked;
   else o.asked = asked;
+  // A lowered amount gives its share back to the kitchen. A raised one takes only what is left of it by then.
+  const wants = l => Math.min(l.requested,l.approved);
+  for (const l of lines) if (!l.added) l.share = Math.min(wants(l),took.get(l) ?? 0);
+  for (const l of lines) {
+    if (l.added) continue;
+    if (sheet && l.share < wants(l)) {
+      const row = offers(book,sheet,asked.week).find(r => r.row === l.row && r.unit === l.unit);
+      const left = l.variant ? row?.varieties.find(v => v.id === l.variant)?.remaining : row?.remaining;
+      l.share = Math.min(wants(l),l.share + (left ?? 0));
+    }
+  }
+  for (const l of lines) if (l.share === wants(l)) delete l.share;
   if (o.planned) return;
   // A share of a short harvest is held from what is picked, so it can only grow by what was free, never by what another order counts on.
   for (const [id,n] of holds(lines,week)) {
@@ -369,7 +386,7 @@ export function decide(book, input, harvest, today, now, sheet) {
           `This kitchen’s weekly share no longer covers ${l.variety || l.name}. The order stays as it is.`,409);
       }
     }
-    o.lines = o.lines.map(({ approved, sku, reservationReason, declineReason, ...asked }) => asked);
+    o.lines = o.lines.map(({ approved, share, sku, reservationReason, declineReason, ...asked }) => asked);
     o.state = 'pending';
     delete o.planned;
     delete o.approvedAt;
