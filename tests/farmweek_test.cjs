@@ -2035,5 +2035,6 @@ t('a run approved for rain that did not come says so when the figure is put righ
   const anew = book => A.approveWeek(book, JUL2, { ...farmWater(book, JUL2, friday({ fell: thursday(0.1) })).approval, by: 'Farm', at: at(JUL2, '16:00') });
   const back = A.undoApproval(yes, JUL2, { at: at(JUL2, '15:00') }), unsaid = [[null, null, false]];
   assert.deepStrictEqual([read(thursday(0.6), anew(yes)), read(thursday(0.7), back), read(thursday(0.1), anew(back)), read(thursday(0.7), anew(back))], [[[null, 'estimate', true]], unsaid, unsaid, unsaid]);
+  assert.deepStrictEqual(read(thursday(0), A.undoApproval(anew(yes), JUL2, { at: at(JUL2, '17:00') })), [[0.6, 'estimate', false]], 'the zones still waiting say how much was short, beside one approved before');
 });
 finished = true;

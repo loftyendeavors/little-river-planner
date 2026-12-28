@@ -515,6 +515,7 @@ faults = {
         ("rain that came after all is not told", "farmweek.js", "came: !isShort && counted", "came: false && counted", "a run approved for rain"),
         ("what a run was for is read from an approval that came after it", "farmweek.js", "!yes || !(Date.parse(approval.at) > Date.parse(yes.at)) || Boolean(approval.was?.approval)", "true", "a run approved for rain"),
         ("one more zone approved hides what a run was for", "farmweek.js", " || Boolean(approval.was?.approval));", ");", "a run approved for rain"),
+        ("one zone approved hides the reason from those still waiting", "farmweek.js", "if (!item.zones.length || !zone.answer) {", "if (!item.zones.length) {", "a run approved for rain"),
         ("a shortfall is rounded before it is judged", "farmweek.js", "const short = counted - got.rainIn;", "const short = round(counted - got.rainIn, 2);", "a run approved for rain"),
         ("a zone with no known schedule is asked for", "farmweek.js", "!(tawIn > 0) || !finite(minutesADay)) {", "!(tawIn > 0)) {", "needsYou (#702): a zone that keeps"),
         ("the rest of today's runs are left out", "farmweek.js", "got && (d.date < date || got.runs >= runsADay) ? got : null", "got || null", "needsYou (#702): a zone that keeps"),

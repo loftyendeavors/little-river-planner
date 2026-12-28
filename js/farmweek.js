@@ -2487,10 +2487,14 @@
     const put = ({ reason, on, zone }) => {
       const cause = reason + ':' + on;
       if (!items.has(cause)) {
-        const rain = reason.startsWith('missed-rain:');
-        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, ...rainShort(reason, approval?.days, opts.forecast, stands(zone.answer)), push: true, zones: [] });
+        items.set(cause, { cause, reason, kind: reason.startsWith('missed-rain:') ? 'rainMissed' : 'crossing', on, push: true, zones: [] });
       }
-      items.get(cause).zones.push(zone);
+      const item = items.get(cause);
+      // a zone still waiting asks by the approval that stands, so it speaks for those approved beside it
+      if (!item.zones.length || !zone.answer) {
+        Object.assign(item, rainShort(reason, approval?.days, opts.forecast, stands(zone.answer)));
+      }
+      item.zones.push(zone);
     };
     for (const line of lines) {
       const extra = extraOf(line.zoneId);
