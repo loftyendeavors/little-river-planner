@@ -1282,7 +1282,6 @@
   function planShort(x) {
     const run = x.short[0];
     if (!plannable(x.row)) { whoAsked(x, E.d2s(F.monday(run.from))); return; }
-    if (onPhone()) root.LRFSowView.leavePhone();
     App.openAhead({ mode: 'succession', by: 'amount', cropId: x.row.cropId, thing: x.row.thing || '', varietyId: x.variety || undefined, bedId: x.offer ? x.offer.bed.id : undefined,
       from: E.d2s(run.from), to: E.d2s(run.to), want: Number(run.most.toFixed(2)) });
   }
@@ -1348,7 +1347,6 @@
   }
   /** Successions with the crop and what is missing a week, from the day the open bed would be picked. */
   function planMore(x, bed) {
-    if (onPhone()) root.LRFSowView.leavePhone();
     App.openAhead({ mode: 'succession', by: 'amount', cropId: x.row.cropId, thing: x.row.thing || '', varietyId: bed.varietyId || undefined, bedId: bed.bed.id, from: E.d2s(bed.firstPick), to: E.d2s(bed.lastPick), want: Number(x.advice.missing.toFixed(2)) });
   }
   /** What a crop that is off asks for: { said, lead, note, words, press }, or null where nothing can be done about it. */

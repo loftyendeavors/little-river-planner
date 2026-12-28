@@ -29,7 +29,7 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 # The things a link names: they go somewhere and change nothing. Any other control drawn underlined is a button drawn as a link.
-LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "opening-back", "fc-from-map",
+LINKS = ["nursery-next-week", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
          "nursery-to-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed"]
@@ -256,7 +256,7 @@ def run(pw):
     sweep = js("""const seen = [];
       const take = where => { for (const b of document.querySelectorAll('button')) { if (!drawn(b) || b.closest('[hidden]')) continue; const l = look(b);
         if (l.under || LINKS.includes(b.dataset.hook)) seen.push({ where, hook: b.dataset.hook || '', text: l.text, ok: LINKS.includes(b.dataset.hook) && (TITLES.includes(b.dataset.hook) ? l.under && !l.edge && !l.ground : asLink(l)) }); } };
-      const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.open({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
+      const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.page({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
         ['this week', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['bench room', () => LRFTraysView.setTab('benches')], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
         ['seeds', () => A.setView('seeds')], ['crop data, every crop', () => LRFCropView.open('farm')], ['crop data', () => LRFCropView.open(LRFCropView.crops().list[0].id)], ['crop data, check', () => LRFCropView.check()]];
       for (const [where, go] of views) { go(); await sleep(700); take(where); }

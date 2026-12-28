@@ -290,6 +290,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **Dosatrons and soil meters are placed by the owner** on the map in Equipment once installed (Dec 18); nothing guesses their place.
 - Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
 - A Dosatron is always a hand job.
+- **A practice week in July** (Dec 28, 2026), opened by **Practice week** on the farm's page, under Practice day (review book, approved Dec 28): a practice copy of the grower's own plan, opened in memory on a Monday in July with made-up waterings, tank fills and meter readings, and clocks that answer out of memory. Every page says that it is practice and that the water figures are made up. Nothing in it is saved, synced or sent to a clock or a greenhouse. No made-up figure is ever written in the grower's own plan.
 
 ## Scout, the planner's assistant
 
@@ -339,6 +340,14 @@ The map is where the farm's information is laid over the ground (owner's word, D
 ## Modules on and off
 
 Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
+
+**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches, and Forecast, Crops and Today still leave out everything of a part that is off, what was picked too.
+
+- **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
+- **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
+- **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
+- **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
+- **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 
 ## The look
 
