@@ -305,7 +305,7 @@
       if (e.key!=='Escape' || !kitchensOpen) return;
       kitchensOpen = false;
       head();
-      top.querySelector('[data-hook="orders-kitchens"]')?.focus();
+      top.querySelector('.np-or-menu > button')?.focus();
     });
     let checking = false;
     let lastRead = 0;
