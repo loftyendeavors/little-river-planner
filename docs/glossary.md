@@ -21,6 +21,7 @@ retired word.
 | Upcoming Weeks | The next four weeks of work | Tasks | |
 | gradually / clear / on demand | How a crop's harvest comes in | Forecast | |
 | Week (the Nursery's page) | One week's nursery jobs, with the trays they fill and the benches | Nursery | Bench room, Sowing (as names of tabs) |
+| Field sheet | The day's work in the beds, on paper: the gardens with today's beds black, a line a bed with its rows and plants apart, then each spacing drawn to plant from | Print, from Find or the Nursery | Crew sheet, Print for the crew |
 | Nursery sheet | The day, or each day of the week, on paper. **Trays drawn**: what to get ready, then every tray cell for cell with its rows. **One page**: the same trays small, and what leaves the benches | Print, from the Nursery | Sowing report |
 | Get ready | The pull list for the day or week: trays by size, bags of potting mix, seed by variety | Nursery › This week, nursery sheet | |
 | Trays and benches | The way from Tasks to the same day or week in the Nursery | Tasks | Tray map (as a link) |
