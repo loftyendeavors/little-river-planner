@@ -14,7 +14,7 @@ Written Dec 18, 2026, from the owner's spoken walkthrough of that day.
 
 One app that runs a market farm's season: what to grow where and when, what to sow and pot up this week, what to pick and record, what the restaurants can expect, and how each greenhouse and each irrigation zone is steered. Its first user is the owner, at Little River Farm; next come a few trusted test growers.
 
-The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Planning requests still guide demand and successions. The grower sets the days, the times and the order cut-off. With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
+The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Planning requests still guide demand and successions.
 
 ## The jobs that must be exactly right
 
@@ -350,6 +350,7 @@ Every module and feature can be turned on or off very easily, from the Features 
 - **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
 - **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
 - **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
+- **The grower sets the delivery days, the times and the order cut-off.** With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
 - **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 
 ## The look
