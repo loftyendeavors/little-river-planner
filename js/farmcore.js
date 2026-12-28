@@ -122,6 +122,15 @@
     }
     return 'soil';
   }
+  /* Whether a plant climbs a string, and so uses the guide's mid-season figure for one 1.5 to 2 m tall: every crop the guide
+     gives one to, in a house or tunnel, unless its planting, or else its bed, is marked not trellised. */
+  function trainedUp(eng, bed, plantingId, crop) {
+    if (!crop || !finite(KC[crop]?.trellisedMid) || !COVERED.includes(eng.envOf(bed))) {
+      return false;
+    }
+    const marked = x => String(x?.lrfTrellis?.type || '').trim().toLowerCase();
+    return (marked(eng.planting(plantingId)) || marked(bed)) !== 'none';
+  }
   /* What grows in a set of beds on a date, each with its weight, age and day out. */
   function occupants(eng, bedIds, date, link) {
     const out = [];
@@ -131,7 +140,8 @@
         const p = r.planting;
         const removal = eng.removalOf ? eng.removalOf(p, r) : null;
         const weight = r.area > 0 ? r.area : r.len > 0 ? r.len : 1;
-        out.push({ plantingId: p.id, bedId, cropId: p.cropId, varietyId: p.varietyId || null, crop: cropKeyOf(r), weight,
+        const crop = cropKeyOf(r);
+        out.push({ plantingId: p.id, bedId, cropId: p.cropId, varietyId: p.varietyId || null, crop, trained: trainedUp(eng, bed, p.id, crop), weight,
           ageDays: daysBetween(iso(r.field), date), method: methodOf(bed, link),
           out: removal ? iso(removal.out) : iso(r.last), follows: removal && removal.follows ? removal.follows.id : null });
       }
@@ -1330,13 +1340,15 @@
     return null;
   }
   /* A bed crop's daily FAO-56 stage, Kc (Table 11/12, eq. 66), rooting depth (Table 22: 0.5 ft at planting to full depth
-     by end of development), TAW and RAW. Mid-season extends when planned removal is later than the table sum. */
-  function bedCropStage(crop, ageDays, planted, out, usableWater) {
+     by end of development), TAW and RAW. Mid-season extends when planned removal is later than the table sum. trained: an
+     occupant's own (trainedUp). */
+  function bedCropStage(crop, ageDays, planted, out, usableWater, trained) {
     const spec = KC[crop];
     if (!spec) {
       return null;
     }
     const [a, b, m, l] = spec.stages;
+    const mid = midKc(spec, trained);
     const total = a + b + m + l;
     let mEff = m;
     if (planted && out && out !== Infinity) {
@@ -1352,13 +1364,13 @@
       kc = spec.ini;
       stage = 'young';
     } else if (t <= a + b) {
-      kc = spec.ini + (spec.mid - spec.ini) * (t - a) / b;
+      kc = spec.ini + (mid - spec.ini) * (t - a) / b;
       stage = 'growing';
     } else if (t <= a + b + mEff) {
-      kc = spec.mid;
+      kc = mid;
       stage = 'full';
     } else {
-      kc = spec.mid + (spec.end - spec.mid) * Math.min(1, l > 0 ? (t - a - b - mEff) / l : 1);
+      kc = mid + (spec.end - mid) * Math.min(1, l > 0 ? (t - a - b - mEff) / l : 1);
       stage = 'late';
     }
     const fullRoot = finite(ROOT_DEPTH[crop]) ? ROOT_DEPTH[crop] : 1.0;
@@ -1804,7 +1816,7 @@
           continue;
         }
         const planted = addDays(date, -o.ageDays);
-        const st = bedCropStage(key, o.ageDays, planted, o.out, bedAwc);
+        const st = bedCropStage(key, o.ageDays, planted, o.out, bedAwc, o.trained);
         if (st) {
           modeled.push({ occ: o, planted, st });
         }
@@ -1867,7 +1879,7 @@
           .filter(d => d && d.date <= date)
           .map(d => {
             const ageOn = daysBetween(driving.planted, d.date);
-            const stOn = bedCropStage(driving.st.crop, ageOn, driving.planted, driving.occ.out, bedAwc) || driving.st;
+            const stOn = bedCropStage(driving.st.crop, ageOn, driving.planted, driving.occ.out, bedAwc, driving.occ.trained) || driving.st;
             const dEt0 = (et0InFrom(d) ?? skyEt0In) * lit(d.date);
             const dEtc = finite(d.etcIn) ? d.etcIn : dEt0 * stOn.kc;
             const dApplied = finite(d.appliedIn)
@@ -4540,8 +4552,8 @@
   }
 
   /* ---------- Crop water use per day (FAO-56) ----------
-     ETc = Kc × ETo (FAO Irrigation and Drainage Paper 56). Kc by stage from Table 12, stage lengths as shares of the season from
-     Table 11, with the season running from the day the crop went into the ground to its day out (removalOf), so the late-season
+     ETc = Kc × ETo (FAO Irrigation and Drainage Paper 56). Kc by stage from Table 12 (footnote 2 for a plant trained up a
+     string, trainedUp), stage lengths as shares of the season from Table 11, with the season running from the day the crop went into the ground to its day out (removalOf), so the late-season
      Kc follows the planned end. Outdoors, etoOutdoor chooses the full FAO-56 Penman-Monteith equation (ch. 4, eq. 6) when
      temperature, humidity, wind, wind height, light, latitude, elevation and date are all present, else falls back to Hargreaves
      (eq. 52) and names what was missing. Impossible readings are refused, never clamped in silence, and covered beds (houses and
@@ -4573,17 +4585,19 @@
   const windAt2m = (uzMs, heightM) => (Math.abs(heightM - 2) < 1e-6 ? uzMs : uzMs * 4.87 / Math.log(67.8 * heightM - 5.42));
   const isValidCalendarDate = raw => typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && E.validDate(E.s2d(raw));
   const hasValue = v => v !== undefined && v !== null;
-  function kcOn(crop, planted, out, date) {
+  const midKc = (k, trained) => (trained && finite(k.trellisedMid) ? k.trellisedMid : k.mid);
+  function kcOn(crop, planted, out, date, trained) {
     const k = KC[crop];
     if (!k || !planted) return null;
+    const mid = midKc(k, trained);
     const total = k.stages.reduce((a, b) => a + b, 0);
     const length = out && out !== Infinity ? Math.max(daysBetween(planted, out), 1) : total;
     const f = clamp(daysBetween(planted, date) / length, 0, 1);
     const [a, b, c] = k.stages.map(x => x / total);
     if (f <= a) return k.ini;
-    if (f <= a + b) return round(k.ini + (k.mid - k.ini) * (f - a) / b, 3);
-    if (f <= a + b + c) return k.mid;
-    return round(k.mid + (k.end - k.mid) * (f - a - b - c) / (1 - a - b - c), 3);
+    if (f <= a + b) return round(k.ini + (mid - k.ini) * (f - a) / b, 3);
+    if (f <= a + b + c) return mid;
+    return round(mid + (k.end - mid) * (f - a - b - c) / (1 - a - b - c), 3);
   }
   /* Solar geometry for a latitude and calendar date (FAO-56 eqs. 21-25, 34). */
   function solarGeometry(latDeg, date) {
@@ -5048,7 +5062,7 @@
     const eto = covered ? sky * (1 - gardenCut(eng, zoneBeds.map(id => eng.bedOf(id)).find(Boolean)?.gardenId, date)) : sky;
     const pairs = [];
     for (const o of occupants(eng, zoneBeds, date)) {
-      const kc = kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
+      const kc = kcOn(o.crop, addDays(date, -o.ageDays), o.out, date, o.trained);
       if (kc !== null) pairs.push({ v: kc, w: o.weight });
     }
     const kc = weightedMean(pairs);
