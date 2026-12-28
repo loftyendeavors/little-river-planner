@@ -126,9 +126,23 @@ test('both devices pour the same packets in another order, or count the packet a
     same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(START, mine, theirs)), [n, [said]]);
   }
 });
+test('the seed both poured was counted together with other seed on one of them: nobody can say whose count holds, so the plans are not joined', () => {
+  const big = farm(lot(TWO, 400, 2024, 90, '3')), C = last(big), m = poured(big, [A, B], 80, laptop), t = poured(big, [A, B], 80, phone), one = poured(big, [A, B], 80, laptop);
+  const asks = (start, a, b) => { for (const [x, y] of [[a, b], [b, a]]) { const res = M.merge(start, x, y); assert.ok(!res.ok && /can’t be joined/.test(res.why), JSON.stringify([res.ok, res.why])); } };
+  asks(big, poured(m, [last(m), C], 120, laptop), t);
+  asks(big, poured(big, [A, B, C], 120, laptop), t);
+  asks(one, poured(big, [A, B], 81, laptop), poured(one, [last(one), C], 440, phone));
+  // only one of them counted: its count stands
+  joined(big, poured(big, [A, B, C], 120, laptop), poured(big, [A, B], 84, phone), (plan, report) => same([total(plan), quiet(report)], [120, []]));
+  // turned to grams after it was counted: a count of seeds can't be taken off grams
+  const grams = (p, who) => ({ ...p, seedInventory: SL.moveLot(p.seedInventory, last(p), { unit: 'g', quantity: 2 }, who()) });
+  asks(START, grams(poured(START, [A, B], 80, laptop), laptop), grams(poured(START, [A, B], 80, phone), phone));
+});
 test('a full packet of a poured one is what was counted in it as it was poured, also after a join', () => {
   const full = plan => plan.seedInventory.lots.filter(l => l.pouredFrom && l.quantity > 0).map(l => SL.packetOf(plan.seedInventory, l).size);
   same([full(poured(START, [A, B], 50, laptop)), full(poured(START, [A, B], 84, laptop))], [[50], [84]]);
+  // both poured them: one packet has the seed, and it is the one whose count stands
+  for (const [mine, theirs, n] of [[90, 50, 50], [80, 70, 70], [50, 90, 90], [80, 84, 80], [84, 80, 80]]) same([mine, theirs, (plan => plan.seedInventory.lots.filter(l => l.quantity > 0).map(l => [l.quantity, SL.packetOf(plan.seedInventory, l).size]))(M.merge(START, poured(START, [A, B], mine, laptop), poured(START, [A, B], theirs, phone)).plan)], [mine, theirs, [[n, n]]]);
   for (const n of [80, 90]) joined(START, poured(START, [A, B], n, laptop), poured(START, [A, B], n, phone), plan => assert.ok(full(plan).length && full(plan).every(x => x === n), JSON.stringify(full(plan))));
   // two devices sowed more from a packet than it held: the join's own line for that is not how the packet was entered
   joined(START, sow(START, 0, 60, laptop), sow(START, 1, 60, phone), (plan, report) => same([quiet(report).some(x => x.kind === 'seed-short'), plan.seedInventory.lots.map(l => SL.packetOf(plan.seedInventory, l).size)], [true, [20, 64]]), false);
@@ -141,6 +155,7 @@ test('a pour is undone here, or undone and made again, while the phone counts th
   for (const [mine, theirs, n, said] of [[again, counted, 75, [82, 75]], [counted, again, 82, [75, 82]]]) same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(one, mine, theirs)), [n, [said]]);
   joined(one, poured(START, [A, B], 84, laptop), counted, (plan, report) => same([total(plan), quiet(report)], [75, []]));
   joined(one, poured(START, [A, B], 84, laptop), one, plan => same(shelf(plan), [84]));
+  joined(one, poured(START, [A, B], 84, laptop), sow(one, 0, 10, phone), (plan, report) => same([total(plan), quiet(report)], [74, []]));
 });
 test('poured twice here while the phone sows from the first lots: it comes off the last packet', () => {
   const three = farm(lot(TWO, 6, 2024, 90, '1')), C = last(three), one = poured(three, [A, B], 84, laptop), two = poured(one, [C, last(one)], 90, laptop);
@@ -161,6 +176,24 @@ test('the packet or one of its lots is turned to grams on the other device: the 
   for (const [mine, theirs] of [[poured(START, [A, B], 84, laptop), farm(grams)], [farm(grams), poured(START, [A, B], 84, laptop)]]) { const res = M.merge(START, mine, theirs); same([res.ok, /another unit/.test(res.why)], [false, true]); }
 });
 test('any run of sowings, take-backs, counts and pours on two devices adds up: what was there, and what each did', () => {
+  // what the join leaves out of the total: this device's counts of seed that both counted as they poured it. null: they counted it with
+  // different other seed, so it has to be asked
+  const left = (start, ...sides) => {
+    const known = new Set(start.seedInventory.lots.map(l => l.id)), groups = [];
+    sides.forEach((plan, side) => plan.seedInventory.lots.filter(l => l.pouredFrom && !known.has(l.id)).forEach(l => {
+      const lots = id => { const x = plan.seedInventory.lots.find(y => y.id === id); return x.pouredFrom ? x.pouredFrom.flatMap(y => lots(y.id)) : [id]; };
+      const one = { lots: [new Set(), new Set()], typed: [0, 0], counted: [false, false] }, typed = plan.seedInventory.adjustments.filter(e => e.lotId === l.id && e.reason === 'Counted as it was poured').map(e => e.after.quantity - e.before.quantity);
+      lots(l.id).forEach(id => one.lots[side].add(id)); one.typed[side] = typed[0] || 0; one.counted[side] = typed.length > 0;
+      for (const g of groups.filter(x => x.lots.some(ids => [...ids].some(id => one.lots[side].has(id))))) {
+        groups.splice(groups.indexOf(g), 1);
+        for (const k of [0, 1]) { g.lots[k].forEach(id => one.lots[k].add(id)); one.typed[k] += g.typed[k]; one.counted[k] = one.counted[k] || g.counted[k]; }
+      }
+      groups.push(one);
+    }));
+    const both = groups.filter(g => g.counted[0] && g.counted[1]);
+    return both.some(g => g.lots[0].size !== g.lots[1].size) ? null : both.reduce((n, g) => n + g.typed[0], 0);
+  };
+  let asked = 0;
   for (let seed = 1; seed <= 120; seed++) {
     let r = seed * 2654435761 % 4294967296;
     const next = n => { r = (r * 1664525 + 1013904223) % 4294967296; return Math.floor(r / 4294967296 * n); };
@@ -175,15 +208,18 @@ test('any run of sowings, take-backs, counts and pours on two devices adds up: w
     let a = start, b = start;
     for (let n = 1 + next(4); n > 0; n--) a = step(a, laptop, [0]);
     for (let n = 1 + next(4); n > 0; n--) b = step(b, phone, [1]);
-    const found = plan => (plan.seedInventory.adjustments || []).filter(e => e.reason === 'Counted as it was poured' && !(start.seedInventory.adjustments || []).some(x => x.id === e.id)).map(e => e.after.quantity - e.before.quantity), sum = list => list.reduce((n, x) => n + x, 0), [byA, byB] = [found(a), found(b)];
-    joined(start, a, b, (plan, report) => {
-      // every count typed at a pour is in the total, but one of two that were typed for the same lots
-      const sums = list => list.reduce((all, x) => all.flatMap(n => [n, n + x]), [0]), all = total(a) + total(b) - total(start), out = all - total(plan);
-      assert.ok(byA.length && byB.length ? [...sums(byA), ...sums(byB)].includes(out) : out === 0, JSON.stringify([seed, total(plan), all, byA, byB]));
-      if (!out) same(quiet(report), []);
-      assert.ok(plan.seedInventory.lots.every(l => l.quantity >= 0));
-    });
+    for (const [mine, theirs] of [[a, b], [b, a]]) {
+      const res = M.merge(start, mine, theirs), out = left(start, mine, theirs), all = total(a) + total(b) - total(start);
+      if (out === null) { assert.ok(!res.ok && /can’t be joined/.test(res.why), JSON.stringify([seed, res.ok, res.why])); asked++; continue; }
+      assert.ok(res.ok, JSON.stringify([seed, res.why]));
+      same([seed, total(res.plan)], [seed, all - out]);
+      assert.ok(res.plan.seedInventory.lots.every(l => l.quantity >= 0));
+      const again = M.merge(theirs, sow(theirs, 3, 1, phone), res.plan);
+      assert.ok(again.ok, JSON.stringify([seed, 'joined again', again.why]));
+      same(total(again.plan), total(res.plan) - 1);
+    }
   }
+  assert.ok(asked > 0 && asked < 60, 'asked ' + asked);
 });
 
 const failed = details.map(d => d.name);

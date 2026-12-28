@@ -526,30 +526,39 @@
     return out;
   }
   /**
-   * The same seed poured twice: a packet on each side that the other side does not have, with a lot in common, however many pours ago.
-   * What each grower counted in it beside what the lots were said to hold (84 in them, 80 counted), as it was poured or on its card
-   * after, is one finding, so it counts once: the cloud's stands, unless only this device counted. A packet whose pour was undone on
-   * the other side, and not counted since, gives way to the one poured in its place.
-   * packet id -> { found, say }: what its count goes without, and what there is to say where the two found different amounts.
+   * The same seed poured on both devices: packets that only one side has, with a bought lot in common, however many pours ago. What a
+   * grower counted in them beside what the lots were said to hold (84 in them, 80 counted), as they were poured or on the card after, is
+   * one finding, so one side's stands whole: that of the side that counted, and the cloud's where both did. Where neither did, a packet
+   * whose pour was undone gives way to the one poured in its place. Two counts of the same seed together with different other seed can't
+   * be told apart, nor a count that has since been turned into grams: then the join is left, and the grower is asked which plan to keep.
+   * packet id -> { found, say, second }: what its count goes without, what there is to say where the two differ, and whether its seed is
+   * the seed of a packet on the other side.
    */
   function pouredTwice(start, mine, theirs) {
     const [iS, iM, iT] = [start, mine, theirs].map(stockOf), known = new Set(listOf(iS, 'lots').map(l => l.id)), out = new Map();
-    const byHand = (inv, lot) => listOf(inv, 'adjustments').filter(e => e.lotId === lot.id && (e.kind === 'count' || e.kind === 'details') && batchIn(e) == null && changeOf(e));
-    const sum = lines => round6(lines.reduce((n, e) => n + changeOf(e), 0));
+    const lines = (inv, id) => listOf(inv, 'adjustments').filter(e => e.lotId === id && (e.kind === 'count' || e.kind === 'details') && batchIn(e) == null && isObj(e.before) && isObj(e.after));
+    const sum = list => round6(list.reduce((n, x) => n + x, 0)), found = (inv, id) => sum(lines(inv, id).map(changeOf));
     const alone = (side, other) => {
       const there = new Set(listOf(other, 'lots').map(l => l.id)), all = new Map(listOf(side, 'lots').map(l => [l.id, l]));
-      const within = (lot, seen) => { for (const x of partsOf(lot)) if (!seen.has(x.id)) { seen.add(x.id); if (all.has(x.id)) within(all.get(x.id), seen); } return seen; };
+      const within = (lot, seen) => { for (const { id } of partsOf(lot)) if (!seen.has(id)) { seen.add(id); if (all.has(id)) within(all.get(id), seen); } return seen; };
       return listOf(side, 'lots').filter(l => usable(l.id) && l.deleted !== true && !there.has(l.id) && partsOf(l).length).map(l => {
-        const lines = byHand(side, l), found = sum(lines), said = lines.filter(e => e.reason !== ONCE).pop(), before = known.has(l.id);
-        return { id: l.id, unit: l.unit, within: within(l, new Set()), found, before, counted: !near(found, before ? sum(byHand(iS, l)) : 0), said: said ? num(said.after.quantity) : 0 };
+        const inIt = within(l, new Set()), log = lines(side, l.id), last = log.filter(e => e.reason !== ONCE && changeOf(e)).pop() || listOf(side, 'adjustments').find(e => e.lotId === l.id && e.kind === 'pour' && e.before == null), n = found(side, l.id);
+        return { id: l.id, side, unit: l.unit, inIt, bought: [...inIt].filter(id => !partsOf(all.get(id)).length), found: n, counted: !near(n, known.has(l.id) ? found(iS, l.id) : 0),
+          said: last && isObj(last.after) && !near(sum(partsOf(l).map(x => num(x.quantity))), 0) ? num(last.after.quantity) : 0, turned: log.some(e => e.before.unit && e.after.unit && e.before.unit !== e.after.unit) };
       });
     };
-    const cloud = alone(iT, iM);
-    for (const here of alone(iM, iT)) for (const there of cloud) {
-      if (here.unit !== there.unit || ![...here.within].some(id => there.within.has(id))) continue;
-      const less = [here, there].find(x => x.before && !x.counted) || (here.counted && there.counted ? here : null);
-      if (!less || near(less.found, 0) || out.has(less.id)) continue;
-      out.set(less.id, { found: less.found, say: !less.counted || near(here.found, there.found) ? null : { mine: here.said, theirs: there.said } });
+    let left = [...alone(iM, iT), ...alone(iT, iM)];
+    while (left.length) {
+      const same = [left.shift()], seed = new Set(same[0].bought);
+      for (let k = 0; k < left.length; k++) if (left[k].bought.some(id => seed.has(id))) { const [x] = left.splice(k, 1); same.push(x); x.bought.forEach(id => seed.add(id)); k = -1; }
+      const here = same.filter(x => x.side === iM), there = same.filter(x => x.side === iT);
+      if (!here.length || !there.length) continue;
+      const both = [here, there].every(g => g.some(x => x.counted)), all = g => new Set(g.flatMap(x => x.bought)).size, old = [here, there].map(g => g.some(x => !near(x.found, 0)));
+      if (same.some(x => x.turned || x.unit !== same[0].unit) || (both ? all(here) !== all(there) : !same.some(x => x.counted) && old[0] && old[1])) throw new Error('Both devices poured the same seed packets into one, and their counts can’t be joined.');
+      const less = both ? here : here.some(x => x.counted) ? there : there.some(x => x.counted) ? here : old[1] ? there : here;
+      const outer = g => sum(g.filter(x => !g.some(y => y.inIt.has(x.id))).map(x => x.said)), differ = both && !near(sum(here.map(x => x.found)), sum(there.map(x => x.found)));
+      less.forEach(x => out.set(x.id, { found: x.found, say: null, second: true }));
+      if (differ) out.get(less.find(x => !near(x.found, 0)).id).say = { mine: outer(here), theirs: outer(there) };
     }
     return out;
   }
@@ -665,7 +674,10 @@
     const evenOut = (i, short, via) => {
       let got = 0;
       const met = [...via, i];
-      for (let j = 0; j < lots.length && short - got > 1e-6; j++) {
+      // where both devices poured the seed, the packet whose count was left out gives first: the other then holds what was counted in it
+      const second = j => isObj(lots[j]) && !!((want.get(lots[j].id) || {}).twice || {}).second, order = [...lots.keys()].sort((a, b) => second(b) - second(a));
+      for (const j of order) {
+        if (!(short - got > 1e-6)) break;
         if (met.includes(j) || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
         const part = usable(lots[j].splitFrom) && lots[j].splitFrom === lots[i].id, whole = usable(lots[i].splitFrom) && lots[i].splitFrom === lots[j].id, to = want.get(lots[j].id);
         const poured = partsOf(lots[j]).some(x => x.id === lots[i].id);
