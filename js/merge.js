@@ -491,16 +491,19 @@
     const reason = String(e.reason || ''), found = e.kind === 'use' ? /^Reviewed sowing (\S+): /.exec(reason) : e.kind === 'count' ? /^Sowing (\S+) taken back: /.exec(reason) || /^Joined: sowing (\S+) drew /.exec(reason) : null;
     return found ? found[1] : null;
   }
-  const changeOf = e => (e.kind !== 'split' && isObj(e.before) && isObj(e.after) ? round6(num(e.after.quantity) - num(e.before.quantity)) : 0);   // packets set apart are counted by setApart
+  const changeOf = e => (e.kind !== 'split' && e.kind !== 'pour' && isObj(e.before) && isObj(e.after) ? round6(num(e.after.quantity) - num(e.before.quantity)) : 0);   // packets set apart or poured into one are counted by setApart
   /**
    * What each lot has gained or lost by packets set apart: lot id -> amount. Of an order that comes in part, the packets still on
    * the way become a lot of their own, which says which lot it came off and with how much (js/seedlib.js, receiveLot). A side that
    * took in the whole order, or took the step back, holds the same seed in one lot. So a count is carried from one side to the
-   * joined plan with the difference between the two in this, and never as a change made to the lot.
+   * joined plan with the difference between the two in this, and never as a change made to the lot. Packets poured into one are the
+   * other way round: the new lot says which lots are in it and what each brought (pourLots there).
    */
+  const partsOf = lot => listOf(lot, 'pouredFrom').filter(x => usable(x.id));
   function setApart(inv) {
     const out = new Map(), add = (id, n) => out.set(id, round6((out.get(id) || 0) + n));
     for (const lot of listOf(inv, 'lots')) if (usable(lot.splitFrom)) { add(lot.id, num(lot.splitQuantity)); add(lot.splitFrom, -num(lot.splitQuantity)); }
+    for (const lot of listOf(inv, 'lots')) for (const x of partsOf(lot)) { add(lot.id, num(x.quantity)); add(x.id, -num(x.quantity)); }
     return id => out.get(id) || 0;
   }
   /** What each sowing has taken from each lot, less what a take-back put back, as one side's change log has it: 'sowing lot' -> amount (zero or less). */
@@ -563,7 +566,7 @@
     const lotsBy = inv => new Map(listOf(inv, 'lots').map(l => [l.id, l])), was = lotsBy(iS), apartIn = [iS, iM, iT].map(setApart);
     for (const [turned, other] of [[iM, 2], [iT, 1]]) for (const [id, lot] of lotsBy(turned)) {
       const before = was.get(id);
-      if (before && lot.unit !== before.unit && !near(apartIn[other](id), apartIn[0](id))) throw new Error('A seed packet was turned to another unit on one device while part of its order came on the other.');
+      if (before && lot.unit !== before.unit && !near(apartIn[other](id), apartIn[0](id))) throw new Error('A seed packet was turned to another unit on one device while part of its order came, or it was poured into another packet, on the other.');
     }
     // Whose record of each sowing stands, so that what it took, and the lines of the change log that say so, come from one side.
     //   its planting was joined in this merge    the side whose story of that job stood (joinPlanting)
@@ -619,23 +622,50 @@
     }) : inv.adjustments;
     // The two sides can draw on one order as different lots: all of it taken in on one, a packet of it on the other. A lot that is
     // drawn below zero then has its seed in the lots it is split from or into, and gets it back from them, by a change to how much
-    // was split, before any of it is called short.
-    const evenOut = (i, short, from) => {
+    // was split, before any of it is called short. So with packets poured into one here while the other device sowed from them: that
+    // packet has as much less in it, down to all that the lot brought. And where both poured the same lots, each into a packet of its
+    // own, the seed is in one of the two: a packet drawn below zero gets it back out of the other, by way of the lots in both.
+    const brought = (lot, id, n) => ({ ...lot, pouredFrom: lot.pouredFrom.map(x => (isObj(x) && x.id === id ? { ...x, quantity: round6(num(x.quantity) + n) } : x)) });
+    const evenOut = (i, short, via) => {
       let got = 0;
+      const met = [...via, i];
       for (let j = 0; j < lots.length && short - got > 1e-6; j++) {
-        if (j === from || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
+        if (met.includes(j) || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
         const part = usable(lots[j].splitFrom) && lots[j].splitFrom === lots[i].id, whole = usable(lots[i].splitFrom) && lots[i].splitFrom === lots[j].id, to = want.get(lots[j].id);
-        if (!(part || whole) || !to) continue;
-        if (to.q < short - got) to.q = round6(to.q + evenOut(j, short - got - to.q, i));
-        const n = Math.min(Math.max(0, to.q), short - got), k = part ? j : i;
+        const poured = partsOf(lots[j]).find(x => x.id === lots[i].id), asked = poured ? Math.min(short - got, num(poured.quantity)) : short - got;
+        if (!(part || whole || poured) || !to || !(asked > 1e-6)) continue;
+        if (to.q < asked) to.q = round6(to.q + evenOut(j, asked - to.q, met));
+        const n = Math.min(Math.max(0, to.q), asked), k = part ? j : i;
         if (!(n > 1e-6)) continue;
         to.q = round6(to.q - n); got = round6(got + n);
-        lots[k] = { ...lots[k], splitQuantity: round6(num(lots[k].splitQuantity) + (part ? -n : n)) };
+        if (poured) lots[j] = brought(lots[j], lots[i].id, -n);
+        else lots[k] = { ...lots[k], splitQuantity: round6(num(lots[k].splitQuantity) + (part ? -n : n)) };
         if (to.q < 1e-6 && lots[j].status === 'ordered') lots[j] = { ...lots[j], status: 'usable', usable: true };   // it came with the other, so nothing more is on the way
+      }
+      for (const { id } of partsOf(lots[i])) {
+        const j = short - got > 1e-6 ? lots.findIndex(l => isObj(l) && l.id === id) : -1, part = j < 0 || met.includes(j) || lots[j].unit !== lots[i].unit ? null : want.get(id);
+        if (!part) continue;
+        if (part.q < short - got) part.q = round6(part.q + evenOut(j, short - got - part.q, met));
+        const n = Math.min(Math.max(0, part.q), short - got);
+        if (!(n > 1e-6)) continue;
+        part.q = round6(part.q - n); got = round6(got + n); lots[i] = brought(lots[i], id, n);
       }
       return got;
     };
-    for (let i = 0; i < lots.length; i++) { const to = isObj(lots[i]) ? want.get(lots[i].id) : null; if (to && to.q < -1e-6) to.q = round6(to.q + evenOut(i, -to.q, -1)); }
+    for (let i = 0; i < lots.length; i++) { const to = isObj(lots[i]) ? want.get(lots[i].id) : null; if (to && to.q < -1e-6) to.q = round6(to.q + evenOut(i, -to.q, [])); }
+    // Seed that came back to a lot on one device (a sowing taken back, a recount) while the other poured it into a packet goes on into
+    // that packet, and from there into the one that was poured into. A packet deleted, or counted in another unit, takes none.
+    for (let again = lots.length, moved = true; moved && again > 0; again--) {
+      moved = false;
+      for (const lot of lots) {
+        const from = isObj(lot) && lot.deleted !== true ? want.get(lot.id) : null;
+        if (!from || !(from.q > 1e-6)) continue;
+        const j = lots.findIndex(l => isObj(l) && l.deleted !== true && l.unit === lot.unit && want.has(l.id) && partsOf(l).some(x => x.id === lot.id));
+        if (j < 0) continue;
+        const to = want.get(lots[j].id);
+        lots[j] = brought(lots[j], lot.id, from.q); to.q = round6(to.q + from.q); from.q = 0; moved = true;
+      }
+    }
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i], to = isObj(lot) ? want.get(lot.id) : null;
       if (!to) continue;
@@ -2360,6 +2390,7 @@
     'plantings[]': joinPlanting,
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
+    'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,

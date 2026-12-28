@@ -1,0 +1,135 @@
+'use strict';
+// Old packets of a variety poured into one (js/seedlib.js: pourLots, passOn), without a browser, on the made-up farm: what the packet
+// goes by, where the seed of a sowing taken back goes, and two devices joined (js/merge.js).
+// usage: node seed_pour_test.cjs <app-dir> <plan.json: a backup's>
+const path = require('path'), fs = require('fs'), assert = require('assert');
+const [APP, PLAN] = process.argv.slice(2);
+global.window = global;
+const E = require(path.join(APP, 'js/engine.js')), IO = require(path.join(APP, 'js/planio.js'));
+const L = require(path.join(APP, 'js/library.js')), Lib = global.LRFLibrary || L;
+const SL = require(path.join(APP, 'js/seedlib.js')), M = require(path.join(APP, 'js/merge.js'));
+const same = assert.deepStrictEqual, CORE = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core;
+const details = [];
+let passed = 0, tick = 0;
+const test = (name, run) => { try { run(); passed++; } catch (e) { details.push({ name, error: String(e.message).slice(0, 700) }); } };
+const TODAY = '2027-06-01', device = name => () => ({ today: TODAY, now: `${TODAY}T15:${String(Math.floor(++tick / 60) % 60).padStart(2, '0')}:${String(tick % 60).padStart(2, '0')}.000Z`, uid: () => `${name}-${++tick}`, year: 2027, name: '' });
+const laptop = device('laptop'), phone = device('phone'), before = device('before');
+// a variety sown from seed two times or more by today, with nothing recorded: its sowings are the ones recorded here
+const eng0 = E.create(CORE, Lib), open = new Map();
+for (const p of CORE.plantings) { const s = p.varietyId && !p.workflow && !(p.done && Object.keys(p.done).length) ? SL.sowing(eng0, p) : null; if (s && s.kind === 'sow' && s.stockUnit === 'seeds' && !s.done && s.planned && E.d2s(s.planned) <= TODAY && E.d2s(s.planned) > '2027-01-15') open.set(p.varietyId, [...(open.get(p.varietyId) || []), { id: p.id, date: E.d2s(s.planned) }]); }
+const [VID, SOWINGS] = [...open].sort((a, b) => b[1].length - a[1].length)[0], KEY = 'v:' + VID;
+assert.ok(SOWINGS.length >= 4, 'the farm has a variety sown four times by June');
+const lot = (inv, quantity, year, germination, lotNumber, more = {}) => { const next = SL.addLot(inv, { key: KEY, unit: 'seeds', quantity, year, lotNumber, supplier: 'Seed House', ...more }, before()), id = next.lots[next.lots.length - 1].id; return germination == null ? next : SL.updateLot(next, id, { germination }, 'details', before()); };
+const TWO = lot(lot(SL.emptyInventory(), 20, 2025, 96, '53616'), 64, 2026, 97, '65785'), [A, B] = TWO.lots.map(l => l.id);
+const farm = inv => ({ ...CORE, plantings: CORE.plantings.filter(p => SOWINGS.some(x => x.id === p.id)), seedInventory: inv });   // those sowings alone: a join of the whole farm takes a second
+const poured = (plan, ids, n, who) => ({ ...plan, seedInventory: SL.pourLots(plan.seedInventory, ids, n, who()) });
+const sow = (plan, n, quantity, who) => { const at = plan.plantings.findIndex(p => p.id === SOWINGS[n].id), r = SL.recordSowing(E.create(plan, Lib), plan.seedInventory, plan.plantings[at], { date: SOWINGS[n].date, quantity }, who()); return { ...plan, plantings: plan.plantings.map((p, i) => (i === at ? r.planting : p)), seedInventory: r.inventory || plan.seedInventory }; };
+const unsow = (plan, n, who) => { const at = plan.plantings.findIndex(p => p.id === SOWINGS[n].id), r = SL.takeBackSowing(E.create(plan, Lib), plan.seedInventory, plan.plantings[at], who()); return { ...plan, plantings: plan.plantings.map((p, i) => (i === at ? r.planting : p)), seedInventory: r.inventory || plan.seedInventory }; };
+const shelf = plan => SL.lotsFor(plan.seedInventory, KEY).map(l => l.quantity), total = plan => shelf(plan).reduce((n, q) => n + q, 0), last = plan => plan.seedInventory.lots[plan.seedInventory.lots.length - 1].id;
+
+test('20 seeds of 2025 at 96% and 64 of 2026 at 97%, and 80 are in it: one packet of 80 that goes by 2025 and 96%, and names both lots', () => {
+  const inv = SL.pourLots(TWO, [A, B], '80', laptop()), [packet, ...more] = SL.lotsFor(inv, KEY);
+  same([more.length, packet.quantity, packet.year, SL.percentOf(packet), packet.supplier, SL.pouredIn(inv, packet).map(l => [l.lotNumber, l.year, SL.percentOf(l)])], [0, 80, 2025, 96, 'Seed House', [['53616', 2025, 96], ['65785', 2026, 97]]]);
+  same(SL.stock(inv)[KEY + '|seeds'], { onHand: 80, onOrder: 0, lots: 1 });
+  same(SL.lotsToUse(inv, KEY, 'seeds').map(l => l.id), [packet.id]);
+});
+test('what is not known, or not the same on all, is not made up', () => {
+  const mixed = lot(lot(SL.emptyInventory(), 5, '', null, ''), 5, 2026, 80, '7', { supplier: 'Another House' }), packet = l => SL.lotsFor(l, KEY)[0], ids = mixed.lots.map(l => l.id);
+  same([packet(SL.pourLots(mixed, ids, 10, laptop()))].map(l => [l.year, SL.percentOf(l), l.supplier]), [[2026, 80, '']]);
+  const bare = lot(lot(SL.emptyInventory(), 5, ''), 5, '');
+  same([packet(SL.pourLots(bare, bare.lots.map(l => l.id), 10, laptop()))].map(l => [l.year, SL.percentOf(l)]), [[null, null]]);
+});
+test('one packet, an empty one, one on order, one of another variety or in grams, or nothing in it can’t be poured', () => {
+  const more = [{ status: 'ordered' }, { key: 'v:other' }, { unit: 'g' }].reduce((inv, x) => SL.addLot(inv, { key: KEY, unit: 'seeds', quantity: 5, ...x }, before()), SL.addLot(TWO, { key: KEY, unit: 'seeds', quantity: 0 }, before()));
+  for (const l of more.lots.slice(2)) assert.throws(() => SL.pourLots(more, [A, l.id], 25, laptop()), /poured into one/);
+  assert.throws(() => SL.pourLots(TWO, [A, A], 20, laptop()), /two packets or more/);
+  for (const n of ['', 0, -1, 1.5]) assert.throws(() => SL.pourLots(TWO, [A, B], n, laptop()), /In it now/);
+});
+test('a sowing of 10 recorded before is taken back after: its seed is in the packet, and in the next one if that was poured too', () => {
+  const sown = sow(farm(TWO), 0, 10, laptop), one = poured(sown, [A, B], 74, laptop);
+  same([shelf(unsow(one, 0, laptop)), shelf(one)], [[84], [74]]);
+  const third = { ...one, seedInventory: lot(one.seedInventory, 6, 2024, 90, '1') }, two = poured(third, SL.lotsFor(third.seedInventory, KEY).map(l => l.id), 80, laptop), back = unsow(two, 0, laptop);
+  same([shelf(back), SL.pouredIn(back.seedInventory, SL.lotsFor(back.seedInventory, KEY)[0]).map(l => l.lotNumber).sort()], [[90], ['1', '53616', '65785']]);
+});
+test('the packet was deleted: seed taken back after stands on its own lot again, and is not lost from sight', () => {
+  const one = poured(sow(farm(TWO), 0, 10, laptop), [A, B], 74, laptop), gone = { ...one, seedInventory: SL.deleteLot(one.seedInventory, last(one), laptop()) };
+  same([shelf(gone), shelf(unsow(gone, 0, laptop))], [[], [10]]);
+});
+test('counted in this season’s count before they were poured: the packet is counted; with one of them not counted it is still to count', () => {
+  const eng = E.create(farm(TWO), Lib), seen = inv => { const list = SL.countList(eng, inv, { today: TODAY, year: 2027 }).rows.filter(r => r.stockKey === KEY); return list.map(r => [r.lot && r.lot.quantity, r.counted, r.mark && r.mark.was]); };
+  const a = SL.countLot(TWO, A, { quantity: 18 }, laptop()), both = SL.countLot(a, B, { quantity: 60 }, laptop());
+  same([seen(SL.pourLots(both, [A, B], 78, laptop())), seen(SL.pourLots(a, [A, B], 82, laptop()))], [[[78, true, 84]], [[82, false, null]]]);
+});
+
+// ── two devices, joined both ways round; and the joined plan with each of the two again, as the next save of each does ──
+function joined(start, a, b, holds, again = true) {
+  for (const [mine, theirs] of [[a, b], [b, a]]) {
+    const res = M.merge(start, mine, theirs);
+    assert.ok(res.ok, JSON.stringify(res).slice(0, 300));
+    holds(res.plan, res.report);
+    if (!again) continue;
+    const next = M.merge(theirs, sow(theirs, 3, 1, phone), res.plan);
+    assert.ok(next.ok, 'joined again: ' + JSON.stringify(next).slice(0, 300));
+    same(total(next.plan), total(res.plan) - 1);
+  }
+}
+const START = farm(TWO), quiet = r => r.items.filter(x => x.kind === 'seed-short' || x.kind === 'same-box');
+test('poured here while the phone sows 10: 70 are left of 80, whichever is joined to the other', () => {
+  joined(START, poured(START, [A, B], 80, laptop), sow(START, 0, 10, phone), (plan, report) => same([shelf(plan), quiet(report)], [[70], []]));
+});
+test('the phone sowed more than the first lot held: both lots’ seed comes off the packet', () => {
+  joined(START, poured(START, [A, B], 84, laptop), sow(START, 0, 50, phone), (plan, report) => same([shelf(plan), quiet(report)], [[34], []]));
+});
+test('5 sown from the first lot here before it was poured, and all 20 of it on the phone: 5 more than it held are said to be short, and the packet keeps the other lot whole', () => {
+  joined(START, poured(sow(START, 1, 5, laptop), [A, B], 79, laptop), sow(START, 0, 20, phone), (plan, report) => same([shelf(plan), report.items.filter(x => x.kind === 'seed-short').map(x => [x.id, x.loose])], [[64], [[A, 5]]]));
+});
+test('the phone takes back a sowing of 10 made before, or counts a lot again: the packet has that much more', () => {
+  const start = sow(START, 0, 10, before);
+  joined(start, poured(start, [A, B], 74, laptop), unsow(start, 0, phone), plan => same(shelf(plan), [84]));
+  joined(START, poured(START, [A, B], 84, laptop), { ...START, seedInventory: SL.updateLot(TWO, B, { quantity: 70 }, 'count', phone()) }, plan => same(shelf(plan), [90]));
+});
+test('both devices pour the same two packets: no seed is made', () => {
+  joined(START, poured(START, [A, B], 84, laptop), poured(START, [A, B], 84, phone), plan => same(total(plan), 84));
+  joined(START, sow(poured(START, [A, B], 84, laptop), 0, 30, laptop), poured(START, [A, B], 84, phone), plan => same(total(plan), 54));
+});
+test('poured twice here while the phone sows from the first lots: it comes off the last packet', () => {
+  const three = farm(lot(TWO, 6, 2024, 90, '1')), C = last(three), one = poured(three, [A, B], 84, laptop), two = poured(one, [C, last(one)], 90, laptop);
+  joined(three, two, sow(three, 0, 25, phone), (plan, report) => same([shelf(plan), quiet(report)], [[65], []]));
+  const start = sow(farm(lot(TWO, 6, 2027, 90, '1')), 0, 10, before), first = poured(start, [A, B], 74, laptop), again = poured(first, [last(start), last(first)], 80, laptop);
+  joined(first, unsow(first, 0, phone), again, plan => same(shelf(plan), [90]));
+  joined(start, again, unsow(start, 0, phone), plan => same(shelf(plan), [90]));
+});
+test('Undo of a pour that both know: both lots are as they were, and where the phone had sown from the packet it stays poured', () => {
+  const one = poured(START, [A, B], 84, laptop);
+  joined(one, START, one, plan => same(shelf(plan), [20, 64]));
+  joined(one, START, sow(one, 0, 10, phone), plan => same(total(plan), 74));
+});
+test('the packet or one of its lots is turned to grams on the other device: the plans are not joined, and the reason is said', () => {
+  const grams = SL.moveLot(TWO, B, { unit: 'g', quantity: 2 }, phone());
+  for (const [mine, theirs] of [[poured(START, [A, B], 84, laptop), farm(grams)], [farm(grams), poured(START, [A, B], 84, laptop)]]) { const res = M.merge(START, mine, theirs); same([res.ok, /another unit/.test(res.why)], [false, true]); }
+});
+test('any run of sowings, take-backs, counts and pours on two devices adds up: what was there, and what each did', () => {
+  for (let seed = 1; seed <= 120; seed++) {
+    let r = seed * 2654435761 % 4294967296;
+    const next = n => { r = (r * 1664525 + 1013904223) % 4294967296; return Math.floor(r / 4294967296 * n); };
+    const step = (plan, who, mine) => {
+      const have = SL.lotsFor(plan.seedInventory, KEY).filter(l => l.quantity > 0), at = mine[next(mine.length)], done = p => p.workflow && (p.done || {}).sow, is = done(plan.plantings.find(p => p.id === SOWINGS[at].id));
+      if (next(3) === 0 && have.length > 1) { const pick = have.slice(next(have.length - 1)); return poured(plan, pick.map(l => l.id), pick.reduce((n, l) => n + l.quantity, 0), who); }
+      if (is) return unsow(plan, at, who);
+      return total(plan) > 60 ? sow(plan, at, 1 + next(30), who) : plan;
+    };
+    let start = farm(lot(lot(TWO, 40, 2024, 90, '3'), 50, 2023, 88, '4'));
+    for (let n = next(3); n > 0; n--) start = step(start, before, [0, 1]);
+    let a = start, b = start;
+    for (let n = 1 + next(4); n > 0; n--) a = step(a, laptop, [0]);
+    for (let n = 1 + next(4); n > 0; n--) b = step(b, phone, [1]);
+    joined(start, a, b, (plan, report) => {
+      same([seed, total(plan), quiet(report)], [seed, total(a) + total(b) - total(start), []]);
+      assert.ok(plan.seedInventory.lots.every(l => l.quantity >= 0));
+    });
+  }
+});
+
+const failed = details.map(d => d.name);
+console.log(JSON.stringify({ passed, of: passed + failed.length, failed, details }));
+process.exit(failed.length ? 1 : 0);

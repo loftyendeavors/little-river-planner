@@ -323,15 +323,25 @@
     return { rows: list, settings: { germ: +(plan.settings && plan.settings.germ) || 85, buffer: +(plan.settings && plan.settings.buffer) || 0 }, outside };
   }
   /**
+   * Old packets poured into one (pourLots): the new lot says which lots are in it and with how much (pouredFrom), and each of those
+   * stands at 0. It stays in the plan, since a sowing recorded from it names it, and is no longer a packet of its own: `pouredAway`
+   * says so of a lot, for every list of what is on the shelf. One that holds seed is shown, so that no seed is ever out of sight.
+   */
+  const partsOf = lot => (lot && Array.isArray(lot.pouredFrom) ? lot.pouredFrom.filter(x => x && typeof x === 'object' && x.id) : []);
+  function pouredAway(lots) {
+    const parts = new Set(lots.flatMap(l => partsOf(l).map(x => x.id)));
+    return lot => parts.has(lot.id) && !(Number(lot.quantity) > 0);
+  }
+  /**
    * Seed on hand and on order from the plan's lot records. A lot counts when it has a whole,
    * non-negative quantity, a yes-or-no "usable", and an identifier no other lot shares. "ordered" lots are on order;
    * usable lots are on hand; anything else is left out. Keys match required(): "v:<variety>|seeds".
    */
   function stock(inventory) {
-    const out = {}, lots = inventory && Array.isArray(inventory.lots) ? inventory.lots.filter(l => l && typeof l === 'object') : [], seen = new Map();
+    const out = {}, lots = inventory && Array.isArray(inventory.lots) ? inventory.lots.filter(l => l && typeof l === 'object') : [], seen = new Map(), gone = pouredAway(lots);
     for (const lot of lots) seen.set(lot.id, (seen.get(lot.id) || 0) + 1);
     for (const lot of lots) {
-      if (lot.deleted === true || !lot.key || !lot.id || seen.get(lot.id) !== 1 || typeof lot.usable !== 'boolean' || lot.quantity == null || lot.quantity === '') continue;
+      if (lot.deleted === true || !lot.key || !lot.id || seen.get(lot.id) !== 1 || typeof lot.usable !== 'boolean' || lot.quantity == null || lot.quantity === '' || gone(lot)) continue;
       const q = Number(lot.quantity);
       if (!Number.isFinite(q) || q < 0 || (['seeds', 'plants'].includes(lot.unit) && !Number.isSafeInteger(q)) || !['seeds', 'g', 'plants'].includes(lot.unit)) continue;
       const life = typeof lot.status === 'string' ? lot.status : lot.usable === true ? 'usable' : 'excluded';
@@ -354,10 +364,10 @@
     for (const key of ['legacyImported', 'performanceNotes']) if (!lib[key] || typeof lib[key] !== 'object' || Array.isArray(lib[key])) lib[key] = {};
     return lib;
   }
-  /** The live lots for one variety or crop key ("v:<id>" or "c:<id>"), each with how it counts. */
+  /** The live lots for one variety or crop key ("v:<id>" or "c:<id>"), each with how it counts. One poured into another packet is not one of them. */
   function lotsFor(inventory, key) {
-    const lots = inventory && Array.isArray(inventory.lots) ? inventory.lots : [];
-    return lots.filter(l => l && typeof l === 'object' && l.deleted !== true && l.key === key).map(l => ({ ...l, life: lifeOf(l) }));
+    const lots = inventory && Array.isArray(inventory.lots) ? inventory.lots : [], gone = pouredAway(lots);
+    return lots.filter(l => l && typeof l === 'object' && l.deleted !== true && l.key === key && !gone(l)).map(l => ({ ...l, life: lifeOf(l) }));
   }
   function amountOf(raw, unit, what) {
     if (raw == null || String(raw).trim() === '') throw new Error(`${what}: enter a number. Use 0 for an empty packet.`);
@@ -371,6 +381,15 @@
     if (!Number.isInteger(n) || n < 1900 || n > 2200) throw new Error('Packed-for year: enter a year such as 2026, or leave it empty.');
     return n;
   }
+  /** A germination as a lot keeps it, from the percent on the packet: no day is known for it. Empty takes it off. */
+  function germOf(raw) {
+    const text = raw == null ? '' : String(raw).replace('%', '').trim(), n = Number(text);
+    if (text === '') return { percent: null, date: '' };
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error('Germination: enter a percent from 0 to 100, or leave it empty.');
+    return { percent: n, date: '' };
+  }
+  /** The germination a lot has, in percent; null where none is known. */
+  const percentOf = lot => { const g = lot && lot.germination, n = g && typeof g === 'object' && g.percent != null && g.percent !== '' ? Number(g.percent) : NaN; return Number.isFinite(n) ? n : null; };
   /**
    * The change log keeps, of the lot before and after, only the count and what changed (#223: with two whole copies of a lot in
    * every line the log had grown to some 530,000 characters, most of a browser's room). The count is all any reader takes from
@@ -418,12 +437,13 @@
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
-  /** Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier. `kind` is the change log's word for the change. */
+  /** Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier, germination (a percent). `kind` is the change log's word for the change. */
   function updateLot(inventory, id, patch, kind, ctx, reason) {
     const lib = readable(inventory), before = findLot(lib, id), after = { ...before };
     if ('quantity' in patch) after.quantity = amountOf(patch.quantity, before.unit, 'Quantity');
     if ('year' in patch) after.year = yearOf(patch.year);
     for (const key of ['lotNumber', 'storageNote', 'note', 'supplier']) if (key in patch) after[key] = String(patch[key] || '').trim();
+    if ('germination' in patch) { const said = germOf(patch.germination); if (said.percent !== percentOf(before)) after.germination = said; }
     if ('status' in patch) {
       if (!['usable', 'ordered', 'excluded'].includes(patch.status)) throw new Error('Choose on hand, ordered or set aside.');
       after.status = patch.status; after.usable = patch.status === 'usable';
@@ -482,6 +502,64 @@
   function deleteLot(inventory, id, ctx) {
     const lib = readable(inventory), before = findLot(lib, id), after = { ...before, deleted: true, deletedAt: ctx.now, usable: false, updatedAt: ctx.now };
     lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'delete', before, after, 'Deleted from available stock; previous count and import receipt retained.', ctx);
+    return lib;
+  }
+  /** The lots in a packet as they were bought, for its label and its card: a packet that was itself poured is named by the lots in it. */
+  function pouredIn(inventory, lot, seen = new Set()) {
+    const lots = inventory && Array.isArray(inventory.lots) ? inventory.lots : [], out = [];
+    for (const x of partsOf(lot)) {
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      const part = lots.find(l => l && l.id === x.id);
+      if (part) out.push(...(partsOf(part).length ? pouredIn(inventory, part, seen) : [part]));
+    }
+    return out;
+  }
+  /**
+   * What a packet poured from these lots goes by: the oldest year and the lowest germination known, as an average would need to know how
+   * much of each is in it. The supplier and the place it is kept only where all of them have the same.
+   */
+  function pouredAs(lots) {
+    const years = lots.map(l => Number(l.year)).filter(y => y > 0), germs = lots.filter(l => percentOf(l) != null).sort((a, b) => percentOf(a) - percentOf(b)), all = key => { const said = new Set(lots.map(l => String(l[key] || '').trim())); return said.size === 1 ? [...said][0] : ''; };
+    return { year: years.length ? Math.min(...years) : null, germination: germs.length ? copy(germs[0].germination) : null, supplier: all('supplier'), storageNote: all('storageNote') };
+  }
+  /**
+   * Packets of one variety poured into one. quantity: what is in it now, as the grower says. It is a new lot that names the lots in it; each
+   * of them is left at 0 and is no longer drawn from. Nothing but Undo parts them again.
+   */
+  function pourLots(inventory, ids, quantity, ctx) {
+    const lib = readable(inventory), lots = [...new Set(ids)].map(id => findLot(lib, id)), [first] = lots;
+    if (lots.length < 2) throw new Error('Choose two packets or more to pour into one.');
+    if (lots.some(l => l.key !== first.key || l.unit !== first.unit)) throw new Error('Only packets of one variety, counted alike, can be poured into one.');
+    if (lots.some(l => lifeOf(l) !== 'usable' || l.usable !== true || !(Number(l.quantity) > 0))) throw new Error('Only packets on hand with seed in them can be poured into one.');
+    const { germination, ...as } = pouredAs(lots), marks = countMarks(lib, countId(lib, ctx.year));
+    const lot = { quantity: amountOf(quantity, first.unit, 'In it now'), ...as, ...(germination ? { germination } : {}), lotNumber: '', usable: true, note: '', key: first.key, unit: first.unit, status: 'usable',
+      id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, reviewedForYear: ctx.year, name: ctx.name || first.name || '', pouredFrom: lots.map(l => ({ id: l.id, quantity: Number(l.quantity) })) };
+    if (!(lot.quantity > 0)) throw new Error('In it now: enter what is in the packet, more than 0.');
+    for (const before of lots) {
+      const after = { ...before, quantity: 0, updatedAt: ctx.now };
+      lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'pour', before, after, `Poured into ${lot.id}`, ctx);
+    }
+    lib.lots.push(lot); logged(lib, 'pour', null, lot, 'Poured from ' + lots.map(l => l.id).join(', '), ctx);
+    // a count in hand that has been through all of them has been through this one
+    if (lots.every(l => marks[l.id])) markCounted(lib, lot.id, trim6(lots.reduce((n, l) => n + (marks[l.id].was != null ? Number(marks[l.id].was) || 0 : Number(l.quantity)), 0)), ctx, !lot.year && lots.some(l => marks[l.id].noYear));
+    return lib;
+  }
+  /**
+   * Seed that comes back to a lot poured away belongs in the packet it was poured into: there is no other to put it in. It changes the
+   * inventory it is given. Where that packet is gone or is counted in another unit, the seed stays on the lot, which is shown again.
+   */
+  function passOn(lib, id, ctx) {
+    for (let n = lib.lots.length; n > 0; n--) {
+      const from = lib.lots.find(l => l && l.id === id && l.deleted !== true), q = from ? Number(from.quantity) : 0;
+      const into = q > 0 ? lib.lots.find(l => l && l.deleted !== true && l.unit === from.unit && partsOf(l).some(x => x.id === id)) : null;
+      if (!into) return lib;
+      const left = { ...from, quantity: 0, updatedAt: ctx.now }, sum = (a, b) => (from.unit === 'g' ? trim6(a + b) : a + b);
+      const after = { ...into, quantity: sum(Number(into.quantity) || 0, q), updatedAt: ctx.now, pouredFrom: into.pouredFrom.map(x => (x && x.id === id ? { ...x, quantity: sum(Number(x.quantity) || 0, q) } : x)) };
+      lib.lots[lib.lots.indexOf(from)] = left; logged(lib, 'pour', from, left, `Poured into ${into.id}`, ctx);
+      lib.lots[lib.lots.indexOf(into)] = after; logged(lib, 'pour', into, after, `Poured from ${id}`, ctx);
+      id = into.id;
+    }
     return lib;
   }
   /** A lot filed under the wrong variety or the wrong unit is refiled, and that is logged as a details change. to: { key?, unit?, name?, reason? } */
@@ -1042,7 +1120,7 @@
     if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source, untracked: true, ...from });
     return { batchId, lib, used, left, entries };
   }
-  /** Put the seed of those lines back on the lots it came off. Seed of a lot that is gone since is `lost`. */
+  /** Put the seed of those lines back on the lots it came off, or in the packet a lot was poured into since. Seed of a lot that is gone since is `lost`. */
   function returnSeed(inventory, lines, batchId, ctx) {
     let lib = inventory, returned = 0, lost = 0;
     for (const u of lines) {
@@ -1051,6 +1129,7 @@
       const lot = (lib && Array.isArray(lib.lots) ? lib.lots : []).find(l => l && l.id === u.lotId && l.deleted !== true && l.unit === u.unit);
       if (!lot) { lost = trim6(lost + q); continue; }
       lib = updateLot(lib, lot.id, { quantity: u.unit === 'g' ? trim6((Number(lot.quantity) || 0) + q) : (Number(lot.quantity) || 0) + q }, 'count', ctx, `Sowing ${batchId} taken back: ${q} ${u.unit} returned`) || lib;
+      passOn(lib, lot.id, ctx);
       returned = trim6(returned + q);
     }
     return { lib, returned, lost };
@@ -1390,7 +1469,8 @@
     const id = countId(inventory, year), marks = countMarks(inventory, id), needs = new Map(), rows = [], shelf = stock(inventory);
     for (const r of required(engine, { today, inventory }).rows) if ((r.unit === 'seeds' || r.unit === 'g') && r.toSow > 0) needs.set(r.key, r);
     const needFor = (key, unit) => needs.get(`${key}|${unit}`) || needs.get(`${key}|${unit === 'g' ? 'seeds' : 'g'}`) || null;
-    const seen = new Set(), lots = (inventory && Array.isArray(inventory.lots) ? inventory.lots : []).filter(l => l && l.deleted !== true && l.usable === true && lifeOf(l) === 'usable' && (l.unit === 'seeds' || l.unit === 'g') && /^[vc]:.+/.test(String(l.key || '')));
+    const all = (inventory && Array.isArray(inventory.lots) ? inventory.lots : []).filter(l => l && typeof l === 'object'), gone = pouredAway(all);
+    const seen = new Set(), lots = all.filter(l => l.deleted !== true && !gone(l) && l.usable === true && lifeOf(l) === 'usable' && (l.unit === 'seeds' || l.unit === 'g') && /^[vc]:.+/.test(String(l.key || '')));
     for (const lot of lots) {
       const variety = lot.key.startsWith('v:') ? engine.variety(lot.key.slice(2)) || null : null, crop = engine.crop(variety ? variety.cropId : lot.key.slice(2)) || null, need = needFor(lot.key, lot.unit);
       const material = crop ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : 'seed';
@@ -1488,7 +1568,7 @@
     return out;
   }
 
-  return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
+  return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, pourLots, pouredAs, pouredIn, percentOf, moveLot, unlisted, setOnHand,
     COUNT_LEVELS, countId, packetOf, packetsHold, readLeft, countList, countShort, countLot, countNone, countAdd, countAgain,
     sizeOf, packs, cover, toCover, money, perGram, coverBy, orderSheet, lotsOfLine, orderLines, orderedOn, onTheWay, packetsApart, canGoBack, putBack, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, sownFrom, sownElse, correctSowing, sownAgain, againRefused, sownRows, sowAgain, takeBackAgain, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });

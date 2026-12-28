@@ -186,7 +186,7 @@ script() {
     towers) SCRIPT=$T/mutate_towers.py; ARGS="$APP $F $T $PLAN" ;;   # #1322: a tower's ports and a crate's squares (node)
     seedcount) SCRIPT=$T/mutate_seedcount.py; ARGS="$APP $F $T $PLAN" ;;   # counting the seed (#1261): its rules (node)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
-    seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), the page (page)
+    seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), packets poured into one (pour), the page (page)
     n1) SCRIPT=$T/mutate_n1.py; ARGS="$APP $F $T $PLAN" ;;
     early) SCRIPT=$T/mutate_early.py; ARGS="$APP $F $T $PLAN" ;;
     e2d) SCRIPT=$T/mutate_e2d.py; ARGS="$APP $F $T $PLAN" ;;

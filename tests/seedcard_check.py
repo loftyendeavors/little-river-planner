@@ -276,6 +276,37 @@ def run(pw):
     js(page, "A.undo(); return null;")
     settle(page)
 
+    # ── two old packets poured into one: which, what is in it now, what to write on it; one step, one Undo ──
+    two = js(page, """A.editStock('Two old packets', (lib, ctx) => { let next = lib; for (const [quantity, year, lotNumber, germination] of [[20, 2025, '53616', 96], [64, 2026, '65785', 97]]) { next = SL.addLot(next, { key: 'v:' + arg, unit: 'seeds', quantity, year, lotNumber }, ctx); next = SL.updateLot(next, next.lots[next.lots.length - 1].id, { germination }, 'details', ctx); } return next; });
+      await frame(); return { key: A.contentKey(), undo: S.undo.length, ids: SL.lotsFor(A.inventoryNow(), 'v:' + arg).map(l => l.id) };""", pick["short"])
+    press(page, '[data-hook="seed-lot-cancel"]')   # with nothing on the shelf the place to enter a packet stood open
+    press(page, '[data-hook="seed-pour-open"]')
+    form = js(page, "return { on: hooks('seed-pour-lot').map(b => b.getAttribute('aria-pressed')), n: ($('scPourAmount') || {}).value, label: (hook('seed-pour-label') || {}).textContent };")
+    check("of two packets both are ticked, their seeds are added up, and what to write on the packet is the older year, the lower germination and both lots", form["on"] == ["true", "true"] and form["n"] == "84" and all(x in form["label"] for x in ("2025", "96%", "53616", "65785")) and "2026" not in form["label"], form)
+    press(page, f'[data-hook="seed-pour-lot"][data-lot="{two["ids"][0]}"]')
+    press(page, '[data-hook="seed-pour-go"]')
+    alone = js(page, "return { same: A.contentKey() === arg, said: (hook('seed-pour-say') || {}).textContent };", two["key"])
+    press(page, f'[data-hook="seed-pour-lot"][data-lot="{two["ids"][0]}"]')
+    if page.locator("#scPourAmount").count(): page.fill("#scPourAmount", "some")
+    press(page, '[data-hook="seed-pour-go"]')
+    unread = js(page, "return { same: A.contentKey() === arg, said: (hook('seed-pour-say') || {}).textContent, kept: ($('scPourAmount') || {}).value };", two["key"])
+    check("one packet alone, or an amount that can't be read, is not poured: it says so, and what was typed stays", alone["same"] and alone["said"] and unread["same"] and unread["said"] and unread["kept"] == "some", [alone, unread])
+    if page.locator("#scPourAmount").count():
+        page.fill("#scPourAmount", "80")
+        page.dblclick('[data-hook="seed-pour-go"]')
+        settle(page)
+    one = js(page, """const L = SL.lotsFor(A.inventoryNow(), 'v:' + arg); return { lots: L.map(l => [l.quantity, l.year, SL.percentOf(l)]), rows: hooks('seed-lot').length, hand: figs().onhand, undo: S.undo.length, form: !!hook('seed-pour') };""", pick["short"])
+    check("poured, even by a double press: one packet of what was typed, in one step, and the card counts it", one["lots"] == [[80, 2025, 96]] and one["rows"] == 1 and one["hand"] == "80" and one["undo"] == two["undo"] + 1 and not one["form"], one)
+    press(page, '[data-hook="seed-lot"]')
+    inside = js(page, "return (hook('seed-lot-poured') || {}).textContent || '';")
+    check("opened, the packet names each lot in it with its year and germination", all(x in inside for x in ("53616", "2025, 96%", "65785", "2026, 97%")), inside)
+    page.screenshot(path=str(shots / "poured.png"))
+    js(page, "A.undo(); return null;")
+    settle(page)
+    check("one Undo parts them again", js(page, "return A.contentKey();") == two["key"])
+    js(page, "A.undo(); return null;")
+    settle(page)
+
     # ── a lot changed where it stands: its amount, and a lot in a unit the plan does not count ──
     js(page, "A.editStock('Two lots', (lib, ctx) => SL.addLot(SL.addLot(lib, { key: 'v:' + arg, unit: 'seeds', quantity: 50000, status: 'usable', year: 2026 }, ctx), { key: 'v:' + arg, unit: 'g', quantity: 113.398, status: 'usable', year: 2026 }, ctx)); return null;", pick["short"])
     settle(page)

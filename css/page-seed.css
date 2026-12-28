@@ -133,6 +133,7 @@
 .np-sd-sec > header, .np-sd-sec > div > header { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-16); min-height: 32px; }
 .np-sd-sec h3, .np-sd-farm > h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-sd-sec > header > span { color: var(--np-mut); text-align: right; }
+.np-sd-sec > .np-sd-keys { margin-top: var(--np-space-8); }
 .np-sd-sec > .np-key[data-look="quiet"], .np-sd-farm > .np-key { padding-left: 0; font-weight: 600; color: var(--np-g4); }
 /* a line that opens in place: it is pressed anywhere, and its arrow says which way it stands */
 .np-sd-press { flex: 1; display: flex; align-items: center; gap: var(--np-space-16); width: 100%; min-width: 0; min-height: var(--np-key); padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
@@ -191,6 +192,21 @@
 .np-sd-edit > .np-sd-keys { grid-column: 1 / -1; justify-content: space-between; }
 .np-sd-edit .np-sd-f.wide { grid-column: span 2; }
 .np-sd-edit > small { grid-column: 1 / -1; }
+/* old packets poured into one: which, what is in it now and what to write on it; and, on a packet that was poured, the lots in it */
+.np-sd-pour { display: grid; gap: var(--np-space-12); margin-bottom: var(--np-space-12); }
+.np-sd-pour > header { display: flex; align-items: center; justify-content: space-between; }
+.np-sd-pour-pick { display: grid; gap: var(--np-space-8); }
+.np-sd-pour-pick button { display: flex; align-items: center; gap: var(--np-space-12); min-height: 56px; padding: var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 1.5px var(--np-line); background: var(--np-white); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-sd-pour-pick button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--np-g4); background: var(--np-g1); }
+.np-sd-pour-pick button:focus-visible { outline: 2px solid var(--np-g4); outline-offset: 2px; }
+.np-sd-pour-pick i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--np-corner-8); box-shadow: inset 0 0 0 1.5px var(--np-g3); color: transparent; }
+.np-sd-pour-pick [aria-pressed="true"] i { box-shadow: none; background: var(--np-g4); color: var(--np-white); }
+.np-sd-pour-pick span { display: grid; min-width: 0; }
+.np-sd-pour :is(small, .np-sd-f > span), .np-sd-poured small { color: var(--np-mut); font-size: var(--np-type-15); line-height: 20px; }
+.np-sd-pour-label { display: grid; gap: var(--np-space-4); padding: var(--np-space-16); border: 1px dashed var(--np-g3); border-radius: var(--np-corner-12); }
+.np-sd-pour > .np-sd-say:empty { display: none; }
+.np-sd-poured { display: grid; gap: var(--np-space-8); margin-bottom: var(--np-space-12); padding: var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-sd-poured > div { display: flex; justify-content: space-between; gap: var(--np-space-16); }
 /* a packet being entered: its size and what is left on the left, the amount typed and its year on the right */
 .np-sd-entry { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: var(--np-space-8) var(--np-space-24); }
 .np-sd-entry > .np-seg { grid-column: 1 / -1; justify-self: start; background: var(--np-field); }

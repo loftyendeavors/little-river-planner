@@ -1,8 +1,9 @@
-"""Deliberate faults for Orders on Seed: what an order and a delivery write (js/seedlib.js) and the page that asks for them
+"""Deliberate faults for Seed. Packets poured into one (js/seedlib.js, js/merge.js), and Orders: what an order and a delivery write (js/seedlib.js) and the page that asks for them
 (js/seedorders.js, and the steps js/seeds.js and js/seedpage.js hand it). Each is put into a copy of the app folder, and a line that
 passes with no fault in it must fail.
-usage: python3 -I mutate_seedorders.py <app> <scratch> <tests-dir> <plan.json> [node | page | list] [words…]     env FROM=, TO= to run a part
+usage: python3 -I mutate_seedorders.py <app> <scratch> <tests-dir> <plan.json> [node | pour | page | list] [words…]     env FROM=, TO= to run a part
   node  against seed_orders_test.cjs (under a second each)
+  pour  against seed_pour_test.cjs (4 seconds each)
   page  against seedorders_check.py (about 20 seconds each)
 """
 import json, os, shutil, subprocess, sys
@@ -30,6 +31,27 @@ NODE = [
  ("a packet that came with the lot still waits", JN, "if (to.q < 1e-6 && lots[j].status === 'ordered') lots[j]", "if (false) lots[j]"),
  ("packets lose the lot they came off when that one is taken back", JN, "return !usable(from) || from === lot.splitFrom ? lot : { ...lot, splitFrom: from };", "return lot;"),
 ]
+POUR = [
+ ("the packet goes by the newest year", LB, "year: years.length ? Math.min(...years)", "year: years.length ? Math.max(...years)"),
+ ("the packet goes by the highest germination", LB, "percentOf(a) - percentOf(b)), all", "percentOf(b) - percentOf(a)), all"),
+ ("two suppliers are one", LB, "said.size === 1 ? [...said][0] : ''", "[...said][0]"),
+ ("a packet on order is poured", LB, "lifeOf(l) !== 'usable' || l.usable !== true || !(Number(l.quantity) > 0)", "!(Number(l.quantity) > 0)"),
+ ("seeds and grams are poured together", LB, "l.key !== first.key || l.unit !== first.unit", "l.key !== first.key"),
+ ("the old packets stay on the shelf", LB, "l.key === key && !gone(l)", "l.key === key"),
+ ("the old packets are still to be counted", LB, "l.deleted !== true && !gone(l) &&", "l.deleted !== true &&"),
+ ("the old packets are still counted as lots", LB, "lot.quantity === '' || gone(lot)", "lot.quantity === ''"),
+ ("seed on a lot that was poured is hidden", LB, "parts.has(lot.id) && !(Number(lot.quantity) > 0)", "parts.has(lot.id)"),
+ ("seed taken back stays on the old lot", LB, "      passOn(lib, lot.id, ctx);\n", ""),
+ ("seed taken back stops at the first packet", LB, "      id = into.id;\n", "      return lib;\n"),
+ ("a count in hand asks for the packet again", LB, "if (lots.every(l => marks[l.id]))", "if (false)"),
+ ("a packet with one lot not counted yet is counted", LB, "if (lots.every(l => marks[l.id]))", "if (lots.some(l => marks[l.id]))"),
+ ("a pour is a change to the old lot's count", JN, "e.kind !== 'pour' && ", ""),
+ ("a join does not know what was poured", JN, "for (const x of partsOf(lot)) { add(lot.id, num(x.quantity)); add(x.id, -num(x.quantity)); }", ""),
+ ("seed sown from an old lot elsewhere does not come off the packet", JN, "poured = partsOf(lots[j]).find(x => x.id === lots[i].id)", "poured = null"),
+ ("one lot's shortage takes more than the lot brought", JN, "Math.min(short - got, num(poured.quantity))", "short - got"),
+ ("two packets of the same lots don't even out", JN, "for (const { id } of partsOf(lots[i])) {", "for (const { id } of []) {"),
+ ("seed that came back to an old lot elsewhere stays there", JN, "if (!from || !(from.q > 1e-6)) continue;", "continue;"),
+]
 PAGE = [
  ("an order is dated in UTC", LB, "orderDate: dayOfChange(ctx) }", "orderDate: ctx.now.slice(0, 10) }"),
  ("another size changes nothing", OR, "else ask.sizes.set(l.key, sizes[+to]);", ""),
@@ -50,13 +72,13 @@ PAGE = [
  ("Seed opens on Orders after another page", SD, "else { shutOrders(); root.LRFSeedOrders.leave(); }", "else root.LRFSeedOrders.leave();"),
  ("a variety opened from elsewhere stays behind Orders", SD, "    shutOrders();   // what", "    // what"),
 ]
-if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
-faults = [f for f in (NODE if mode == "node" else PAGE) if not words or any(w in f[0].lower() for w in words)]
+if mode == "list": print(json.dumps({"node": len(NODE), "pour": len(POUR), "page": len(PAGE)})); sys.exit(0)
+faults = [f for f in {"node": NODE, "pour": POUR}.get(mode, PAGE) if not words or any(w in f[0].lower() for w in words)]
 faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
 copy = scratch / f"mutant-seedorders-{mode}{os.environ.get('FROM', '')}"; caught, missed, broken = [], [], []
 def run():
     """The lines that fail, or None when the check gives no result."""
-    cmd = ["node", str(tests / "seed_orders_test.cjs"), str(copy), str(plan)] if mode == "node" else ["python3", "-I", str(tests / "seedorders_check.py"), str(copy), str(copy) + "-shots"]
+    cmd = ["node", str(tests / ("seed_pour_test.cjs" if mode == "pour" else "seed_orders_test.cjs")), str(copy), str(plan)] if mode in ("node", "pour") else ["python3", "-I", str(tests / "seedorders_check.py"), str(copy), str(copy) + "-shots"]
     try: out = subprocess.run(cmd, capture_output=True, text=True, timeout=200).stdout
     except subprocess.TimeoutExpired: return None
     try: return [str(x.get("name") if isinstance(x, dict) else x) for x in json.loads(out[out.rfind('{"passed"'):])["failed"]]

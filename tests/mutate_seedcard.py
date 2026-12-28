@@ -10,6 +10,8 @@ app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"; words = [w.lower() for w in sys.argv[5:]]
 SC, SD, SP, CT = "js/seedcard.js", "js/seeds.js", "js/seedpage.js", "js/seedcount.js"
 PAGE = [
+ ("what is typed for the poured packet is not what is saved", SC, "kit.pourLots(on, n);", "kit.pourLots(on, on.reduce((k, l) => k + l.quantity, 0));"),
+ ("the poured packet does not say what is in it", SC, "at && inIt.length ? h(", "false ? h("),
  ("plantings sown on one day are counted once", SC, "d.need.set(r, (d.need.get(r) || 0) + it.amount);", "d.need.set(r, it.amount);"),
  ("seed on order is not counted against the days", SC, "const order = Math.min(l.order, q(need - hand));", "const order = 0;"),
  ("the answer says what is short and not what to buy", SC, "buy = plug(kit.buySaid(r));", "buy = '';"),
