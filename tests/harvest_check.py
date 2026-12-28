@@ -119,17 +119,22 @@ def run(page):
     js("LRFHarvestPage.setDay('')")
 
     # on paper
-    js("() => { window.print = () => { const sheet = document.getElementById('printSheet'); window.printed = { rows: sheet.querySelectorAll('tbody tr').length, text: sheet.textContent }; }; }"); fresh()
+    SHEET = "() => { const s = document.getElementById('printSheet'); return { rows: [...s.querySelectorAll('[data-hook=pick-row]')].map(r => r.dataset.line).sort(), slips: [...s.querySelectorAll('[data-hook=pick-slip]')].map(x => x.dataset.kitchen), text: s.textContent }; }"
+    js("() => { window.prints = 0; window.print = () => { window.prints += 1; }; }"); fresh()
     if PHONE: hook("pick-more-menu").click()
-    hook("pick-print").click(); paper = js("window.printed")
-    check("the printed sheet has every crop, its beds and the amount to pick", paper["rows"] == len(first) and "To pick" in paper["text"] and "Lettuce" in paper["text"], paper)
+    hook("pick-print").click(); hook("print-go").click(); paper = js(SHEET); js("LRFPrint.close()")
+    check("the printed sheet has every crop of the day once, and no crate slip without an order", js("window.prints") == 1 and paper["rows"] == sorted(first) and not paper["slips"] and "Lettuce" in paper["text"], [paper["rows"][:5], first[:5]])
 
     # orders the beds can't fill: a crop that stands in no bed, and one whose beds have nothing left by the forecast
     js("""day => { const { read } = LRFHarvestDay, ask = (name, unit) => ({ name, unit, total: 10, need: 10, kitchens: [{ name: 'Kitchen', amount: 10 }] });
         Object.assign(LRFOrders, { lastBook: () => ({}), bookIsOld: () => false, deliveryDays: () => [{ day, sent: 0, pending: 0, orders: [{ state: 'reserved', name: 'Kitchen' }] }],
           wanted: () => new Map([['artichoke|head', ask('Artichokes', 'head')], ['lettuce_head|head', ask('Lettuce', 'head')]]) });
         window.dry = false; LRFHarvestDay.read = o => { const got = read(o); if (window.dry) for (const x of got.lines) if (x.garden !== null) { x.ripe = 0; for (const p of x.plantings) p.ripe = 0; } return got; }; }""", DAY)
-    fresh(); asked = keys(); pick_line(next(k for k in asked if k.startswith("artichoke")))
+    fresh(); asked = keys()
+    if PHONE: hook("pick-more-menu").click()
+    hook("pick-print").click(); hook("print-go").click(); paper = js(SHEET); js("LRFPrint.close()")
+    check("with orders the printed sheet has what is ordered, and a slip for each kitchen's crates", paper["rows"] == sorted(asked) and paper["slips"] == ["Kitchen"], paper)
+    pick_line(next(k for k in asked if k.startswith("artichoke")))
     check("a crop ordered that stands in no bed opens, and its harvest can be recorded", hook("pick-form").count() == 1 and "no bed" in page.locator("#pickWrap").inner_text(), [asked, page.locator("#pickWrap").inner_text()[:300]])
     lettuce = next(k for k in asked if k.startswith("lettuce_head")); box = hook("pick-amount"); fresh(); pick_line(lettuce); count = len(entries()); hook("pick-save").dblclick()
     check("a double press records once", sum(h["marketable"] for h in entries()[count:]) == 10, entries()[count:])
