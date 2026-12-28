@@ -250,4 +250,4 @@ These versions stay in this browser. They are not in a downloaded copy or the pl
 
 ## Photos
 
-The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded copy doesn't, so a farm that relies on downloads should keep its photos somewhere too. The planner can load an older `.zip` copy, which has photos in it, but doesn't make one. **Photos**, on the farm's page, adds pictures without replacing the plan, and never writes over a variety photo you already have.
+The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded copy doesn't, so a farm that relies on downloads should keep its photos somewhere too. The planner can load an older `.zip` copy, which has photos in it, but doesn't make one. **Photos**, on the farm's page, lists the varieties you have planted that have no picture, each with **Add**. **Your other photos** shows the rest, where **Change** puts a new picture in place of the old one. **Choose files** takes many at once, or the farm from above: it doesn't replace the plan, and never writes over a variety photo you already have.

@@ -593,11 +593,22 @@ def run(pw):
     pr = js("const r = document.querySelector('#looseList [data-loose=\"photos\"]'); return { row: !!r, kind: r ? r.previousElementSibling && [...document.querySelectorAll('#looseList [data-kind], #looseList [data-loose]')].reverse().find(x => x.dataset.kind && x.compareDocumentPosition(r) & 4)?.dataset.kind : null };")
     press(page, "#looseList [data-loose='photos']", 500)
     ps = js("const d = document.querySelector('dialog[open]'); return { text: d ? d.textContent : '' };")
-    press(page, "dialog[open] .btn.primary", 400)
+    press(page, "#photosCard [data-hook='photos-farm'] button", 400)
     pf = js("return window.__file;")
+    page.keyboard.press("Escape"); wait(200)
     js("A.photoGaps = window.__gaps; delete $('photosFile').click; LRFPanels.drawLoose(); return null;"); wait(300)
-    check("with the card on, pictures missing are a row of Loose ends, when he has a minute: it opens a sheet that says what is missing, and its “Add photos…” opens the file picker",
-          pr["row"] and pr["kind"] == "minute" and "The farm photo" in ps["text"] and pf == 1, [pr, ps, pf])
+    check("with the card on, pictures missing are a row of Loose ends, when he has a minute: it opens Photos, which names the farm photo, and its Add opens the file picker",
+          pr["row"] and pr["kind"] == "minute" and "The farm from above" in ps["text"] and pf == 1, [pr, ps, pf])
+    js("LRFPhotos.open(); return null;"); wait(200)
+    first = page.locator("[data-hook='photos-variety']").first
+    vid, before = first.get_attribute("data-id"), js("return LRFPhotos.missing();")
+    dot = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001049444154789c63506870002206080500180e0381e7f5dbdb0000000049454e44ae426082")
+    with page.expect_file_chooser() as chosen: first.locator("button").click()
+    chosen.value.set_files([{"name": "leaf.png", "mimeType": "image/png", "buffer": dot}])
+    page.wait_for_function("id => !!LRFThumbs.get(id)", arg=vid, timeout=5000); wait(200)
+    kept = {"missing": js("return LRFPhotos.missing();"), "listed": page.locator(f"[data-hook='photos-variety'][data-id='{vid}']").count(), "others": page.locator("[data-hook='photos-others']").count()}
+    page.keyboard.press("Escape"); wait(200)
+    check("a picture added to a variety on Photos is kept for that variety, which leaves the list of those with none", kept == {"missing": before - 1, "listed": 0, "others": 1}, [before, kept])
     js("A.select(null); return null;"); wait(300)
 
     # ══ To place's two lines, in the grower's words ══
