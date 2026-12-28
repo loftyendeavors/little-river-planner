@@ -629,10 +629,12 @@
     return [said, said && late.length ? ', ' : '', late.length ? h('b.np-hot', `${amounts(late)} late`) : ''];
   }
   const daysEl = m => P.week('nuDays', Desk().days().map(x => {
-    const late = !!x.late.length, held = late ? amounts(x.late) : x.open.length ? amounts(x.open) : x.done.length ? 'done' : '', [first, ...rest] = held.split(', ');
-    const words = late ? num([first, ...rest].reduce((n, part) => n + parseInt(part.replace(/,/g, ''), 10), 0)) : first;   // late trays, sheets and pots in one figure
-    return { day: x.day, id: `nuDay-${x.day}`, name: UI.DAYS[d(x.day).getDay()], date: d(x.day).getDate(), words, more: late ? '' : rest.join(', '), late, none: !held, now: x.day === m.now, on: x.day === m.day,
-      said: `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}${late ? ' late' : ''}` : ', nothing'}`, data: { hook: 'nursery-day' }, press: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } };
+    const late = !!x.late.length, rows = late ? x.late : x.open, parts = rows.length ? amounts(rows).split(', ').map(part => [parseInt(part.replace(/,/g, ''), 10), part.replace(/^\S+ /, '')]) : [];
+    const held = late ? [[parts.reduce((n, part) => n + part[0], 0), 'late']] : parts;   // late trays, sheets and pots in one figure
+    const seen = new Map(rows.map(t => [t.line.variety ? t.line.variety.id : 'c:' + t.line.crop.id, t.line]));
+    return { day: x.day, id: `nuDay-${x.day}`, name: weekday(x.day), date: d(x.day).getDate(), held, brief: held.length ? `${num(held[0][0])} ${held[0][1]}` : x.done.length ? `${num(x.done.length)} done` : 'No jobs',
+      busy: rows.length, pics: onPhone() ? null : [...seen.values()].slice(0, 3).map(l => tile(l)), late, none: !rows.length && !x.done.length, now: x.day === m.now, on: x.day === m.day,
+      said: `${weekday(x.day)} ${day(d(x.day))}${rows.length ? `: ${amounts(rows)}${late ? ' late' : ''}` : x.done.length ? ': done' : ', nothing'}`, data: { hook: 'nursery-day' }, press: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } };
   }));
   /** Print, for the day or the week on screen. */
   function printKey({ day: on, week }) {

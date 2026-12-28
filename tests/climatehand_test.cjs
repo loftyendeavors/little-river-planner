@@ -156,13 +156,12 @@ function device(sky, houses, base = UNLIT) {
   d.log = () => ((d.houses || {})[base.id] || {}).log || {};
   /** An end of the cloth's season as the page shows it: [its day, whether that is a mark]. */
   d.day = end => { const c = hand.cloth(base.id); return c && c.days && [c.days[end].day, c.days[end].did]; };
-  /** Each door: how far the page shows it, and since when and by whom; what the page and All houses say; what Close up the house names. */
+  /** Each door: how far the page shows it, and since when and by whom; what the page and the page of every house (js/housesview.js) say; what Close up the house names. */
   d.look = () => {
-    const all = new Box(), m = hand.doors(base.id), c = hand.cloth(base.id);
-    hand.lines(base.id, all, () => {});
+    const m = hand.doors(base.id), c = hand.cloth(base.id);
     return {
       doors: (m ? m.rows : []).map(x => [x.end, x.known ? x.far : null, x.since]),
-      card: [m, c].filter(Boolean).flatMap(x => [x.say, x.why]).join(' ').replace(/\s+/g, ' '), all: all.textContent.replace(/\s+/g, ' '), open: hand.open(base.id)
+      card: [m, c].filter(Boolean).flatMap(x => [x.say, x.why]).join(' ').replace(/\s+/g, ' '), all: [m && m.say, c && (c.late ? c.say : c.isOn && 'Cloth on')].filter(Boolean).join(' ').replace(/\s+/g, ' '), on: !!(c && c.isOn), open: hand.open(base.id)
     };
   };
   d.passes = () => { if (hand.note) hand.note(); };   // what the page does by itself after a drawing
@@ -205,7 +204,7 @@ function history(seed, wrong) {
       for (const x = new Date(m.at); covers && x.getTime() < clock + 864e5; x.setDate(x.getDate() + 1)) for (const h of [usual.o, usual.c]) hours.push(new Date(x).setHours(h, 0, 0, 0));
       if (!hours.some(h => h >= m.at && h <= clock) && (shown !== m.far || !who.startsWith('you'))) say('a press holds until the usual day’s next change', `${end} marked ${m.far}, shows ${shown} (${who})`);
     }
-    if (!Object.keys(marks[i]).length && !usual.set && look.all.trim()) say('nothing marked, nothing said', look.all);
+    if (!Object.keys(marks[i]).length && !usual.set && look.all !== 'The doors are not marked') say('nothing marked, nothing said', look.all);
   });
   const seen = d => JSON.stringify(d.look()).replaceAll('Undo', '').replace(/ +/g, ' ');
   const press = (i, name, end) => {
@@ -310,9 +309,9 @@ t('a house with a net has no door to press and says nothing of one; Glass GH ask
   const sky = { high: 75, low: 28, gust: 45 }, marked = { log: H.pressed(undefined, 'south', 1, at(10), 'p') };
   clock = at(12);
   const net = device(sky, { a: { ...marked, gear: { net: { mesh: '50 mesh', at: 'x' } } } });
-  assert.deepStrictEqual([net.look().doors, net.look().card.includes('The doors stay shut'), net.look().all.trim(), net.look().open], [[], true, '', '']);
+  assert.deepStrictEqual([net.look().doors, net.look().card.includes('The doors stay shut'), net.look().all, net.look().open], [[], true, 'The doors stay shut', '']);
   const glass = device(sky, {}, GLASS);
-  assert.deepStrictEqual([glass.names().includes('size'), glass.look().doors, glass.look().all.trim(), H.endsOf(GLASS), H.endsOf(A)], [true, [], '', ['south'], ['north', 'south']]);
+  assert.deepStrictEqual([glass.names().includes('size'), glass.look().doors, glass.look().all, H.endsOf(GLASS), H.endsOf(A)], [true, [], 'Its door is not measured yet', ['south'], ['north', 'south']]);
 });
 // ── the shade cloth (#1117) ──
 const csv = f => { const [head, ...rows] = fs.readFileSync(path.resolve(__dirname, '../docs/data/houses-climate-2026', f), 'utf8').trim().split(/\r?\n/).map(l => l.split(',')); return rows.map(r => Object.fromEntries(head.map((k, i) => [k, r[i]]))); };
@@ -432,7 +431,7 @@ const clothsOf = d => Object.values(d.log()).filter(c => c.kind === 'cloth');
  * planned, the line shows the day, and the cloth stands as it stood. */
 function pickedWell(d, end, shows, on, took, was) {
   const out = [], now = new Date(clock).toLocaleDateString('en-CA'), said = daySaid(d, end), name = new Date(took + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  if (H.clothRead(d.log(), now).isOn !== on || d.look().all.includes('Cloth on') !== on) out.push(`${end} to ${took}: the cloth was ${on ? 'on' : 'off'}, now it is not`);
+  if (H.clothRead(d.log(), now).isOn !== on || d.look().on !== on) out.push(`${end} to ${took}: the cloth was ${on ? 'on' : 'off'}, now it is not`);
   if (end === 'off' && shows[1] && on) out.push('the cloth is on, and the line shows it as taken off');
   if (!shows[1] && clothsOf(d).length !== was) out.push(`${end} to ${took}: a day planned was written as a mark`);
   if (!said || said[0] !== name || said[1] !== shows[1]) out.push(`${end} to ${took}: the line shows ${said}`);
@@ -466,7 +465,7 @@ function clothHistory(seed, wrong) {
         else if (/puton|tookoff/.test(name)) say('every mark is kept', `${was}, now ${cloths(d).length}`);
         else stood.length = 0;
         if (name === 'cloth.puton' && !isOn(d) || name === 'cloth.tookoff' && isOn(d)) say('a mark shows at once', `${name}, on: ${isOn(d)}`);
-        if (name === 'cloth.puton' && !d.look().all.includes('Cloth on') || name === 'cloth.tookoff' && d.look().all.includes('Cloth on')) say('a mark shows at once', d.look().all);
+        if (name === 'cloth.puton' && !d.look().on || name === 'cloth.tookoff' && d.look().on) say('a mark shows at once', d.look().all);
         clock += pick([0, 5e3]);
       }
       if (rnd() < 0.5) for (const had of stood.reverse()) {
@@ -542,13 +541,13 @@ const clothPage = (...presses) => {
 t('with the cloth on again, a change of the planned off day is a plan: nothing came off', () => {
   clock = 0;
   const d = clothPage(['2027-06-29', 'puton'], ['2027-07-10', 'tookoff'], ['2027-07-20', 'puton'], ['2027-08-05', 'off', '2027-09-05']);
-  assert.ok(d.look().all.includes('Cloth on') && d.look().card.replaceAll('\u00a0', ' ').includes('Take the cloth off about September 5'), d.look().card);
+  assert.ok(d.look().on && d.look().card.replaceAll('\u00a0', ' ').includes('Take the cloth off about September 5'), d.look().card);
   assert.deepStrictEqual(clothsOf(d).map(c => c.end), ['on', 'off', 'on']);
 });
 t('a cloth marked off and on in one day, for a season never marked off, stays on when its day is corrected to an earlier one', () => {
   clock = 0;
   const d = clothPage(['2027-06-29', 'puton'], ['2028-07-05', 'tookoff'], ['2028-07-05', 'puton'], ['2028-07-05', 'on', '2028-06-29'], ['2028-09-01', 'why']);
-  assert.ok(d.look().all.includes('Cloth on') && d.look().card.includes('Take the cloth off now'), d.look().card);
+  assert.ok(d.look().on && d.look().card.includes('Take the cloth off now'), d.look().card);
   const days = ['2028-06-28', '2028-06-29', '2028-07-05'].map(date => F.clothMarks(d.log()).filter(c => c.day <= date).at(-1));
   assert.deepStrictEqual(days.map(c => [c.end, c.day]), [['on', '2027-06-29'], ['on', '2028-06-29'], ['on', '2028-06-29']]);
 });
