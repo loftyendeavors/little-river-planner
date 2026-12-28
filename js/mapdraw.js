@@ -212,6 +212,14 @@
     const bestTone = () => ({ a: C.best, b: C.best, m: C['best-row'], d: C['best-deep'], white: true });
     const openTone = () => ({ ...shades('open'), line: C['open-line'], white: true });
     const restTone = () => ({ ...shades('rest'), bare: true });
+    /**
+     * In use: the bed is full as far as its share of the season goes, and pale after that, so that it is not taken for the shades of money. The pieces
+     * for body(); long: the bed's length, upTo: its box to a length. Within a hair of either end it is one piece: a sliver would look like a fault.
+     */
+    function filled(share, long, thick, upTo) {
+      const to = Math.round(long * Math.min(1, share)), whole = share >= 0.985, tone = whole ? shades('pick') : shades('rest');
+      return !whole && to > thick * 0.1 ? [[upTo(to), shades('pick')], [upTo(long), tone]] : [[upTo(long), tone]];
+    }
     const cropTone = p => (p.pick ? shades('pick') : growing(p.grown));
 
     /** The even margin round a photo in its bed. */
@@ -388,15 +396,15 @@
         follow(g, q, b, w, h);
         return;
       }
-      const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
-      const pieces = segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+      const segs = b.state === 'crop' ? lengths(b) : [], own = b.fill != null ? { ink: C.on } : b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
+      const pieces = b.fill != null ? filled(b.fill, h, w, upTo) : segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
         : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
       if (b.dim) {
         faint(g, pieces, w);
         numbered(g, b, number, q, w, h, C.faint);
         return;
       }
-      body(g, pieces, true);
+      body(g, pieces, b.fill == null);
       if (b.lit || b.on) ring(g, q, w, b);
       g.save();
       along(g, b, q, w, h);
@@ -770,14 +778,14 @@
         const H = q[3], e = margin(g, H), photos = pictured([c.photo]), X = (photos.length ? H : H * 0.3) + z * 0.36, several = c.more == null && crateParts(c).length > 1;
         const room = q[2] - X - (several ? H * 0.74 : z * 0.3), cut = c.crop.slice(0, Math.floor(c.crop.length * room / Math.max(1, width(c.crop, z || 1)) - 1.5));
         const t = z ? c.say.find(s => width(s, z) <= room) || (cut.length > 2 && c.say[0] === c.crop && width(`${cut.trim()}…`, z) <= room ? `${cut.trim()}…` : null) : null, W = t ? width(t, z) : 0, ends = crateEnds(q, c, photos.length ? H * 1.12 : H * 0.3, t ? [X - z * 0.36 + 1, X + W + H * 0.4] : null);
-        const own = c.more == null ? null : more(c.more);
+        const own = c.fill != null ? { ink: C.on } : c.more == null ? null : more(c.more), upTo = l => [q[0], q[1], l, H];
         if (G.front) {
           g.fillStyle = mix(C.ripe, K.card, 0.74);
           box(g, q, H * CORNER);
           g.fill();
           continue;
         }
-        body(g, own ? [[q, own]] : ends.map(p => [[q[0], q[1], p.to >= q[2] ? q[2] : p.to, H], p.tone]), false);
+        body(g, c.fill != null ? filled(c.fill, q[2], H, upTo) : own ? [[q, own]] : ends.map(p => [upTo(Math.min(p.to, q[2])), p.tone]), false);
         if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
         const under = ends.find(p => p.to > X + W * 0.5);
         if (t) text(g, t, q[0] + X, q[1] + H / 2 + z * 0.355, z, 600, own ? own.ink : under && under.what === 'done' ? C.mut : C.on);
@@ -806,7 +814,7 @@
     };
     /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
     const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
-    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
+    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, filled, crateParts, crateEnds, CORNER, on: () => K };
     return { COLORS, kit, crateBoxes, flat: on => {
       FLAT = on;
       K = on || !dressed ? C : dressed;
