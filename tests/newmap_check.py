@@ -15,6 +15,7 @@ And of a garden opened and a bed's card (#1390):
 And of the work done on it by hand (#1391), each step with the pointer and each taken back by one Undo:
  12. a crop from the list: only beds that can take it are lit, and Plant it plants that bed on that day
  13. a planting carried to a free bed, traded with a taken one, copied with Alt, let go over nothing
+     and no bed offered where the season would treat it, or what it trades with, worse than where it stands
  14. a garden moved and turned, the rest where it was; Edit layout and back; opened again from a backup; Start over
  15. what the beds earn adds up to the Forecast's own figure
  16. out of season the day stays through a planting and through a change made on the Timeline; a planting in hand follows its plan
@@ -164,6 +165,19 @@ STAYS = """async () => { const P = LRFMapPage, A = LRFApp, E = LRFEngine, eng = 
     key('.np-drawer', /Move to another/).click(); await rest(); A.undo({ quiet: true }); await rest(); const more = key('.np-doing', /^Another garden/); if (more) more.click(); await rest();
     const bed = P.acts().tool().near().find(b => b !== now().bedId && !P.say().cropsOn(b, P.view().day).length); P.acts().tool().press(bed); await rest(); key('.np-doing', /^Move it/).click(); await rest(); out.move = [first, now().date, bed, now().bedId]; A.undo({ quiet: true }); await rest(); }
   return out; }"""
+# frost-tender beans in a house in February, then set out in the field that day by the grower's choice; and tomatoes in a house in April
+SEASON = """async () => { const P = LRFMapPage, A = LRFApp, E = LRFEngine, eng = () => A.state.engine, w = ms => new Promise(r => setTimeout(r, ms)), key = (q, t) => [...document.querySelectorAll(q + ' .np-key')].find(b => t.test(b.textContent));
+  const rest = async () => { await w(250); await P.whenReady(); for (let i = 0; i < 80 && !P.studio().idle(); i++) await w(50); await w(500); }, ask = () => LRFMapAnswer.of(eng(), P.lay(), P.say()), field = id => eng().envOf(eng().bedOf(id)) === 'field', day = md => E.s2d(A.planYear() + '-' + md), out = {};
+  const put = async (load, id, d) => { const was = new Set(A.state.plan.plantings.map(p => p.id)); await A.place(load, id, d); await rest(); return A.state.plan.plantings.find(p => !was.has(p.id)); }, load = c => ({ cropId: c.id, varietyId: (eng().varietiesOf(c.id)[0] || {}).id });
+  const lit = async p => { P.view().setDay(P.say().dayOf(E.s2d(p.date))); A.select({ type: 'planting', id: p.id }); await rest(); key('.np-drawer', /Move to another/).click(); await rest(); const more = key('.np-doing', /^Another garden/); if (more) more.click(); await rest(); const on = P.acts().tool() ? P.acts().tool().near() : []; if (P.acts().tool()) P.acts().tool().esc(); await rest(); A.select(null); return on; };
+  const beans = eng().crop('bean_bush'), feb = day('02-15'), offered = ask().offered(load(beans), P.say().dayOf(feb)).beds.map(a => a.id), house = offered.find(id => !field(id)), start = A.contentKey();
+  const bean = await put(load(beans), house, feb), on = await lit(bean); out.indoors = [on.length, on.filter(id => !offered.includes(id))];
+  const early = [...ask().all({ plantingId: bean.id, copy: true }, feb).values()].filter(a => field(a.id)); out.copies = early.filter(a => ['whole', 'part'].includes(a.how)).map(a => a.id);
+  A.updatePlanting(bean.id, { bedId: early.find(a => a.res.state === 'ok').id }, 'set out early'); await rest(); out.setOut = (await lit(eng().planting(bean.id))).some(field); while (A.contentKey() !== start) { A.undo({ quiet: true }); await w(100); } await rest();
+  // a crop of the field would trade the tomatoes out of their house before their field day
+  const swaps = eng().plan.plantings.filter(p => P.lay().bed(p.bedId) && field(p.bedId)).flatMap(p => eng().plan.plantings.filter(q => q.cropId === 'tomato' && P.lay().bed(q.bedId) && !field(q.bedId) && q.date < A.planYear() + '-05-01').map(q => [p, q.bedId]))
+    .filter(([p, id]) => (LRFRails.swap(eng(), { plantingId: p.id }, { bedId: id, date: E.s2d(p.date) }) || {}).state === 'swap');
+  out.trades = [swaps.length > 0, swaps.filter(([p, id]) => ask().bed({ plantingId: p.id }, id, E.s2d(p.date)).how === 'trade').length]; return out; }"""
 # the day set on the Timeline, and a change made there, before the Map is seen again
 BACK = """async () => { const P = LRFMapPage, A = LRFApp, E = LRFEngine, w = ms => new Promise(r => setTimeout(r, ms));
   A.select(null); A.setView('timeline'); await w(200); A.setDate(new Date(+A.planYear(), 7, 10)); const p = A.state.plan.plantings.find(p => !p.workflow && (A.preview({ plantingId: p.id }, { bedId: p.bedId, date: E.addDays(E.s2d(p.date), 1) }) || {}).state === 'ok');
@@ -313,6 +327,8 @@ async def main():
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
         g = await page(f'{year}-06-20', plan); link = await g.evaluate(LINK); check('an arrangement in a link: asked first, a snapshot kept, the gardens stand there and nothing else changed, one Undo', len(link) == 8 and all(link.values()), link); await g.context.close()
+        g = await page(f'{year}-02-15', plan); moved = await g.evaluate(SEASON); check('a planting is moved, copied or traded into no bed where the season treats it worse', moved['indoors'][0] > 0 and not moved['indoors'][1] and not moved['copies'] and moved['trades'] == [True, 0], moved)
+        check('beans set out in the field too early, by choice, can still go to another field bed', moved['setOut'] and not g.errors, [moved, g.errors[:2]]); await g.context.close()
         g = await page(f'{year - 1}-12-25', plan); stay = await g.evaluate(STAYS); await g.context.close(); g = await page(f'{year - 1}-12-25', plan); back = await g.evaluate(BACK); await g.context.close()
         check('planted with Shift out of season, the day stays and another is in hand', bool(stay.get('plant')) and len(set(stay['plant'][:3])) == 1 and stay['plant'][3], stay)
         check('a planting in hand goes with the day the plan has now', bool(stay.get('move')) and stay['move'][0] == stay['move'][1] and stay['move'][2] == stay['move'][3], stay)
