@@ -362,6 +362,8 @@ closes with "Done". Only This week is built again (`js/nurseryweek.js`); the oth
   to the next page, a heading with it. Three or more full trays of one variety are drawn once, with a small tray to tick for each.
 - **The field's sheet** (`js/fieldsheet.js`): a line a bed, all of one height, its figures at 16 and nothing on the list under 11. The gardens stand level over it, today's beds black. Page one folds
   between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
+- **The pick sheet** (`js/picksheet.js`): a crop named once at 15, its gardens under it in the order they are walked, a line to write what came in, and each kitchen a soft column. Past four kitchens
+  they are named under the crop. A kitchen's slip has its name at 30.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.
