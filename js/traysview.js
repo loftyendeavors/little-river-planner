@@ -281,10 +281,9 @@
     if (host.hidden) return;
     const week = tab === 'week' ? root.LRFNurseryWeek.head() : null, name = TABS.find(x => x[0] === tab)[1];
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
-    const print = () => { const key = root.LRFParts.key('Print', () => root.LRFCrewSheet.printBench(), { look: 'white' }); key.dataset.hook = 'crew-print-bench'; key.title = 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked'; return key; };
     const help = () => UI.help(lead, () => $('trWrap'), () => [...$('trWrap').querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]));
     const el = root.LRFParts.head(week ? week.title : name, { name: 'Nursery', tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab,
-      keys: week ? week.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), print()] : tab === 'setup' ? go('benches', 'Done') : null] });
+      keys: week ? week.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), root.LRFNurseryWeek.printKey(root.LRFSowView.where())] : tab === 'setup' ? go('benches', 'Done') : null] });
     el.querySelector('h1').id = 'nuTitle';
     el.querySelector('nav').id = 'nuTabs';
     el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });
