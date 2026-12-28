@@ -1,0 +1,37 @@
+/* While Scout asks: the job she means stands at the top of the list, with its pictures. Her bar has the question and the keys. */
+.lead-job { flex: none; display: grid; gap: var(--np-space-12); margin-bottom: var(--np-space-8); padding: var(--np-space-12); border-radius: var(--np-corner-18); background: var(--np-g1); overflow: hidden; }
+.lead-job .sg-pics { gap: var(--np-space-8); }
+.lead-job .sg-pic { gap: 0; }
+.lead-job .sg-pic:only-child { grid-template-columns: minmax(0, 1fr); }
+.lead-job .sg-cap { display: none; }
+.lead-job .sg-frame { height: 128px; border-radius: var(--np-corner-12); }
+.lead-text { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--np-space-12); align-items: baseline; padding: 0 var(--np-space-4) var(--np-space-4); }
+.lead-text b { font: 600 var(--np-type-24, 24px)/28px var(--np-face); letter-spacing: -0.02em; text-wrap: balance; }
+.lead-text span { font: 400 var(--np-type-16)/20px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.lead-text span b { font: 600 var(--np-type-24, 24px)/28px var(--np-face); color: var(--np-ink); }
+.lead-text small { grid-column: 1 / -1; font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.lead-text small i { font-style: normal; font-weight: 600; color: var(--np-hot-ink); }
+.lead-bar { grid-column: 1 / -1; display: flex; gap: 2px; height: 32px; margin-top: var(--np-space-8); border-radius: var(--np-corner-8); overflow: hidden; }
+.lead-bar i { display: flex; align-items: center; min-width: max-content; padding: 0 var(--np-space-8); font: 600 var(--np-type-13)/16px var(--np-face); font-style: normal; background: var(--np-g3); color: #fff; }
+.lead-bar i + i { flex: 1; background: #fff; color: var(--np-ink); }
+.lead-facts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); margin-top: var(--np-space-8); }
+.lead-facts div { padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: #fff; }
+.lead-facts small { display: block; font: 400 var(--np-type-13)/16px var(--np-face); }
+.lead-facts b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-do.is-led { display: none; }
+.np-do-list:has(.is-led:first-child) > .is-led + .np-do:not(.is-led)::before { display: none; }
+/* the list goes quiet by its weight and its pictures; its words stay as easy to read as before, since a job there can still be pressed */
+body.guided.asking .np-do-list > :not(.is-led) .np-do-open > :first-child, body.guided.asking .np-do-list .np-do-mark > i, body.guided.asking .np-do-list .np-ring { opacity: 0.5; }
+body.guided.asking .np-do-list :is(.np-do-name, .np-do-n) b { font-weight: 400; color: var(--np-mut); }
+body.guided.asking #pguide .sg-art:not(.has-facts) { display: none; }
+body.phone.guided.asking .np-today .np-week, body.phone.guided.asking .np-today .np-sums, body.phone.guided.asking .np-today .np-offer { display: none; }
+@media (min-width: 700px) {
+  .lead-job { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: center; gap: var(--np-space-16); }
+  .lead-job[data-one] { grid-template-columns: minmax(0, 170px) minmax(0, 1fr); }
+}
+body.phone .lead-job { background: var(--np-sheet); }
+body.guided.asking #pguide .sg-tag { display: none; }
+.lead-job.is-going { position: fixed; z-index: 5; margin: 0; pointer-events: none; }
+.lead-done { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--np-g4) 88%, transparent); color: #fff; font: 600 48px/1 var(--np-face); }
+.lead-done svg { width: 64px; height: 64px; stroke: currentColor; fill: none; stroke-width: 2.4; }
+.is-later:is(p) { opacity: 1 !important; }
