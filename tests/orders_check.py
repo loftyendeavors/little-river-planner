@@ -241,21 +241,32 @@ with sync_playwright() as p:
 
     # Inventory is the service's own figures
     whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
-    figures = lambda name: page.locator(".fo-iv", has_text=name).locator("[data-part]").all_inner_texts()
+    lots = lambda name: page.locator("[data-go=iv]:visible", has_text=name)
+    def lot(name):
+        """The card of one crop: beside the list, or its own step where one column fits."""
+        if WIDTH <= 1100 and not page.locator(".np-iv-list").is_visible(): (page.locator('.np-orders-top [aria-label="Back"]')).click()
+        (lots(name) if lots(name).count() else page.locator(f'.np-iv-done [aria-label="{name}"]')).first.click()
+        return page.locator(".np-iv-one")
+    shot("8_inventory"); fits("inventory")
+    figures = lambda name: [g.replace("\n", " ").strip() for g in lot(name).locator("[data-part]").all_inner_texts()]
     wrong = []
     for s in view()["stock"]:
         name = next(c[1] for c in CROPS if c[0] == s["row"])
-        got = [g.replace("\n", " ").strip() for g in figures(name)]
-        want = [f"{s[k] / 1000:g} {word}" for k, word in (("out", "sent"), ("held", "promised"), ("other", "other use"), ("free", "free"), ("needed", "to pick")) if s.get(k)]
-        if got != want: wrong.append((name, got, want))
+        want = [f"{s[k] / 1000:g} {word}" for k, word in (("picked", "picked"), ("out", "sent"), ("held", "promised"), ("other", "other use"), ("free", "free"), ("needed", "to pick")) if s.get(k) and s[k] > 0]
+        if figures(name) != want: wrong.append((name, figures(name), want))
     check("Inventory's figures are the service's", not wrong, wrong)
-    shot("8_inventory"); fits("inventory")
-    free = page.locator(".fo-iv", has_text="Cucumbers")
+    free = lot("Cucumbers"); shot("8a_offer"); fits("offering a crop")
+    check("the words say what is free, when it was picked and its price", "0.25 lb of cucumbers free, picked today, $2.25 a lb" in text(".np-iv-one .np-or-words"), text(".np-iv-one"))
+    free.locator("[data-go=iv-who]", has_text="Dune House").click()
+    check("the text is for the kitchen chosen, with its next delivery", "with Friday’s order?" in text(".np-iv-one .np-or-words") and "Dune%20" not in free.locator("[data-iv-sms]").get_attribute("href") and "Text Dune House" in free.inner_text(), free.inner_text())
+    go("iv-words").click(); page.locator("[data-iv-words]").fill("Cukes & more")
+    check("typed words are the ones sent", page.locator("[data-iv-sms]").get_attribute("href") == "sms:?&body=Cukes%20%26%20more")
     free.locator("[data-go=use]").click(); page.locator(".fo-dialog [data-amount]").fill("9"); page.locator(".fo-dialog [type=submit]").click()
     check("other use past what is free is refused in the form", "up to 0.25 lb" in text(".fo-dialog [role=status]"))
     page.locator(".fo-dialog [data-amount]").fill("0.25"); page.locator(".fo-dialog [data-go=reason]", has_text="Donation").click(); shot("9_use")
     page.locator(".fo-dialog [type=submit]").click(); settle()
-    check("other use is taken from what is free", [g.split()[0] for g in figures("Cucumbers")] == ["5.75", "0.25"] and free.locator("[data-go=use]").count() == 0, figures("Cucumbers"))
+    check("other use is taken from what is free, and the crop has nothing more to offer", figures("Cucumbers")[-1] == "0.25 other use" and page.locator(".np-iv-one [data-iv-sms]").count() == 0, figures("Cucumbers"))
+    lot("Lettuce")
 
     # A short harvest is shared among the requests still to review
     page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.was = b.dataset.week; b.dataset.week = '2027-08-02'; }"); go("harvest", '[data-row="lettuce_head"]').click()

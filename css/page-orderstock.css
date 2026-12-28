@@ -20,11 +20,11 @@
 .np-iv-nm > :is(b, small) { display: block; overflow-wrap: anywhere; }
 .np-iv-nm > b { font-size: var(--np-type-16); }
 .np-iv-q { display: flex; align-items: baseline; gap: var(--np-space-4); white-space: nowrap; }
-.np-iv-n { font: 600 var(--np-type-24)/28px var(--np-face); letter-spacing: -0.02em; }
+.np-iv-n { font: 600 var(--np-type-20)/28px var(--np-face); letter-spacing: -0.02em; }
 .np-iv-bar { min-width: 0; }
 .np-iv-bar > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.np-iv-meter { display: flex; gap: 3px; margin-bottom: var(--np-space-4); }
-.np-iv-meter > i { flex: 0 1 0; min-width: 4px; height: 12px; border-radius: var(--np-corner-4); background: var(--np-g2); }
+.np-iv-meter { display: flex; gap: var(--np-space-4); margin-bottom: var(--np-space-4); }
+.np-iv-meter > i { flex: 0 1 0; min-width: 4px; height: 12px; border-radius: var(--np-corner-8); background: var(--np-g2); }
 .np-iv-meter > i[data-free] { background: var(--np-field); }
 .np-orders .np-iv-none { margin: 0; min-height: 76px; }
 .np-orders .np-iv-list > .np-iv-done { border-top: 1px solid var(--np-line); margin-top: var(--np-space-4); padding-top: var(--np-space-8); }
@@ -78,6 +78,6 @@
 .phone .np-iv-done > div { grid-column: 1 / -1; justify-content: flex-start; }
 .phone .np-iv-one { padding: var(--np-space-16); }
 .phone .np-iv-one > header { flex-wrap: wrap; }
-.phone .np-iv-one h2 { font-size: var(--np-type-24); line-height: 28px; }
+.phone .np-iv-one h2 { font-size: var(--np-type-20); line-height: 28px; }
 .phone .np-iv-worth { flex-basis: 100%; text-align: left; }
 .phone .np-iv-to-who { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-8); }
