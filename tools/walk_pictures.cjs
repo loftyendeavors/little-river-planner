@@ -1,5 +1,7 @@
-// Illustrations in the farm walk and on Water. A grower's own photos stay with their plan.
+// Illustrations in the farm walk, on Water and on Towers. A grower's own photos stay with their plan.
 module.exports = [
+  // the empty column of a tower, and the plants that stand in it
+  'pictures/tower.webp', 'pictures/tower-plants.webp',
   'pictures/meter-wh52.webp',
   // A fertilizer bag, full and started: its light, and the part of it that takes its kind's color.
   ...['full', 'open'].flatMap(name => ['pictures/bag-' + name + '.webp', 'pictures/bag-' + name + '-color.webp']),
