@@ -98,9 +98,14 @@
   }
 
   // ── the days ──
-  function go(day) {
+  /** Another day comes on screen. A change that waited belongs to the day it was made on, so the grower hears that it went. */
+  function turnTo(day) {
+    if (ui.lots && ui.day && day !== ui.day) toast(`The change that waited on ${dayOf(ui.day)} is gone`);
+    if (day !== ui.day) ui.lots = null;
     ui.day = day;
-    ui.lots = null;
+  }
+  function go(day) {
+    turnTo(day);
     ui.at = '';
     ui.screen = 'list';
     draw();
@@ -365,12 +370,12 @@
     });
   }
   function open({ day = '', bed = '' } = {}) {
-    if (day !== ui.day) ui.lots = null;
-    Object.assign(ui, { day, from: bed, screen: 'list', at: '' });
+    turnTo(day);
+    Object.assign(ui, { from: bed, screen: 'list', at: '' });
     root.LRFSowView.openPage('towers');
     if (here()) draw();
   }
-  root.LRFTowersPage = { init, open, draw, now: () => m, place, plural, change, setLot, setWay, addLot, removeLot, ways, goPorts: key => {
+  root.LRFTowersPage = { init, open, draw, now: () => m, waits: () => !!ui.lots, place, plural, change, setLot, setWay, addLot, removeLot, ways, goPorts: key => {
     ui.lot = key;
     goTo('ports');
   } };
