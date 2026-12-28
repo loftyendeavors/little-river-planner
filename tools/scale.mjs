@@ -55,13 +55,8 @@ const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s']
 // of its keyframes, moves only in a part of a picture (LOOP_IN), never on a control, a figure or a chart, and stops when the computer
 // asks for reduced motion. Its speed is the thing's own.
 const LOOPS = [
-  'fs-drift',                             // clouds cross the sky, faster in a wind
-  'fs-fall', 'fs-sway',                   // rain and snow
-  'fs-twinkle',                           // stars, and frost on the grass
-  'fs-mist',                              // the air of a damp house
-  'fs-spin',                              // a fan that the controller has on, or one drawn on Setup
+  'fs-spin',                              // a fan in Setup's drawing of the house
   'fs-whirl',                             // a ceiling fan's blades, seen end on, in Setup's drawing of the house
-  'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
   'lkp',                                  // only the ring behind a likely leak on the Water map
   'sg-voice',                             // only the glow around Scout while she speaks
 ];

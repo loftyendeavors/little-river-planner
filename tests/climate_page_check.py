@@ -325,7 +325,7 @@ with sync_playwright() as pw:
 
     def settled(page):
         """The houses are drawn before their settings are in, and until then nothing on them can be pressed: on a slow computer that is seen."""
-        until(page, "() => { const p = document.querySelector('#clPilot'); return !!p && !p.hidden; }")
+        until(page, "() => !LRFClimateView.reading()")
 
     def open_starts(page, name="House A"):
         """What comes on when, once its numbers can be pressed where they are ever to be."""
@@ -350,13 +350,20 @@ with sync_playwright() as pw:
     NIGHTS = STARTS.replace("data-starts", "data-night").replace("dataset.starts", "dataset.night")
 
     def open_house(page, name="House A"):
-        page.evaluate("n => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes(n)).click()", name)
+        page.evaluate("n => [...document.querySelectorAll('.np-ov [data-at^=\"name.\"]')].find(b => b.textContent.includes(n)).click()", name)
         until(page, "() => !!document.querySelector('.np-hs [data-at=controls], .np-hs [data-at=heat]')")
 
     def press(page, at, times=1):
         """Presses a key of the house's page by its name. A key that is shut takes no press, as under a finger."""
         for _ in range(times):
             page.evaluate("at => document.querySelector(`.np-hs [data-at=\"${at}\"]`)?.click()", at)
+
+    def read_again(page, name="House A"):
+        """Has the houses read again while one is open: the key is on the page of every house."""
+        press(page, "place.all")
+        until(page, "() => !!document.querySelector('[data-hook=climate-read]')")
+        page.evaluate("() => document.querySelector('[data-hook=climate-read]').click()")
+        open_house(page, name)
 
     def until(page, holds):
         for _ in range(100):
@@ -389,12 +396,16 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-view-btn=\"climate\"]').click()")
     read = wait(page, "51°")
     text = page.evaluate(TEXT)
-    check("each house is shown with what was read: its temperature and its set point", read and all(w in text for w in ("Production House A", "Production House B", "Glass GH", "48°", "51°", "57°", "Set point 45°F", "Updated 5 min ago")), text[:900])
-    check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "Never over 85% humidity" in text and "$12" in text, text[:1500])
+    check("each house is shown with what was read and when", read and all(w in text for w in ("House A", "House B", "Glass GH", "48°", "51°", "57°", "80% humidity", "Every house is at or above its set point", "All read at 9:25 am")), text[:900])
+    page.evaluate("() => document.querySelector('.np-ov [data-at=\"line.air\"]').click()")
+    text = page.evaluate("() => document.querySelector('[data-hook=houses-air]').innerText")
+    check("the last day of every house on one page: its dew point, the hours it was damp and its gas", all(w in text for w in ("Dew point", "42°", "0 of 24 h", "$6")), text[:1500])
+    page.keyboard.press("Escape")
     row = bar(page)
     check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
-    check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Vents and heat"), None)
+    open_house(page)
+    check("a house opens", wait(page, "Vents and heat"), None)
     wait(page, "Low last night")   # the night and the gas each come with an answer of their own
     text = page.evaluate(TEXT)
     press(page, "chart.gas")
@@ -436,7 +447,7 @@ with sync_playwright() as pw:
     check("Back to suggested puts it back", page.evaluate(TOTALS) == first, page.evaluate(TOTALS))
     ASKED = "() => [document.querySelectorAll('#clSeason section[aria-label=Checks]').length, /check at the houses/i.test(document.querySelector('#clSeason').textContent), document.querySelector('[data-hook=season-add]')?.textContent]"
     check("the season asks nothing about the houses, and the button counts the settings only", page.evaluate(ASKED) == [0, False, "Add 2 to To do"], page.evaluate(ASKED))
-    page.evaluate(PRESS, "House B")
+    page.evaluate("() => document.querySelector('#clTop [data-at=\"place.b\"]').click()")
     page.clock.run_for(400)
     check("a house's tab keeps the season to that house, and opens no house", page.evaluate("() => [document.querySelectorAll('.cs-rw[data-id=day-a]').length, document.querySelectorAll('.np-hs:not([hidden])').length]") == [0, 0] and page.evaluate(TOTALS)["damp"][1] == "84", page.evaluate(TOTALS))
     check("nor for one house", page.evaluate(ASKED)[:2] == [0, False], page.evaluate(ASKED))
@@ -465,7 +476,7 @@ with sync_playwright() as pw:
     check("Undo takes them off, on the page too, and Add comes back", page.evaluate(TASKS) == [] and page.evaluate("() => [document.querySelectorAll('.cs-did').length, !!document.querySelector('[data-hook=season-add]')]") == [0, True], page.evaluate(TASKS))
     page.evaluate("() => document.querySelector('[data-hook=climate-page-now]').click()")
     page.clock.run_for(400)
-    check("Now brings the houses back", page.evaluate("() => [document.querySelector('#clAll').hidden, document.querySelector('#clSeason').hidden]") == [False, True], None)
+    check("Now brings the houses back", page.evaluate("() => [document.querySelector('[data-hook=houses-page]').hidden, document.querySelector('#clSeason').hidden]") == [False, True], None)
     for status, words in ((404, "No record of the 2026 season"), (502, "Last season could not be read")):
         service["season"] = status
         context2, page2 = opened(width=390, height=844)
@@ -522,13 +533,13 @@ with sync_playwright() as pw:
     page.clock.run_for(4 * 60000)
     early = count("/houses/now")
     page.clock.run_for(70000)
-    wait(page, "Updated")
+    wait(page, "All read at")
     check("the houses are asked for again after five minutes, not before", now == 1 and early == 1 and count("/houses/now") == 2, [now, early, count("/houses/now")])
     page.evaluate("() => LRFApp.setView('map')")
     was = len(service["calls"])
     page.clock.run_for(20 * 60000)
     check("nothing is asked while another view is shown", len(service["calls"]) == was, service["calls"][was:])
-    show(page, "Updated")
+    show(page, "All read at")
     page.clock.run_for(2000)
     page.wait_for_timeout(500)   # what was asked before the window is hidden has reached the service, and is not counted after it
     page.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }")
@@ -566,10 +577,11 @@ with sync_playwright() as pw:
         check(f"said in words: {name}", said and (signed or not service["calls"]), page.evaluate(TEXT)[:600])
         if change.get("leave"):
             page.evaluate("() => document.querySelector('[data-hook=climate-headline-away]').click()")
-            gone = page.evaluate("() => [document.querySelector('#clBrief').hidden, document.querySelector('#clFigs').innerText]")
+            gone = page.evaluate("() => [!document.querySelector('[data-hook=climate-headline]'), document.querySelector('[data-hook=climate-headline-back]').closest('section').innerText]")
             page.evaluate("() => document.querySelector('[data-hook=climate-headline-back]').click()")
-            check("a headline put away leaves a line of what is wrong, and can be had back", gone[0] and "No reading from House B" in gone[1] and page.evaluate("() => !document.querySelector('#clBrief').hidden"), gone)
-            check("the trouble the headline tells of is not told again beside it", "Needs you" not in page.evaluate(TEXT), page.evaluate(TEXT)[:600])
+            check("a headline put away leaves a line of what is wrong, and can be had back", gone[0] and "No reading from House B" in gone[1] and page.evaluate("() => !!document.querySelector('[data-hook=climate-headline]')"), gone)
+            told = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-need]')].map(e => e.innerText)")
+            check("the trouble the headline tells of is not told again beside it", not any("No reading" in t for t in told), told)
         if name.startswith("the greenhouse service"):
             check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and count("/houses/now") == 0, None)
         context.close()
@@ -603,7 +615,7 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    check("the old main-page controls panel is gone and the main page keeps Autopilot without manual controls", page.evaluate("() => !document.querySelector('#clDeck, .cl-deck, #clAll .cl-turn, #clAll .cl-rock, #clAll .cl-shut, .cl-once') && !!document.querySelector('#clPilot') && !document.querySelector('#clPilot').hidden"), None)
+    check("the page of every house has no switch and no set point to step: those are on each house's own", page.evaluate("() => !document.querySelector('.np-ov :is(.cl-turn, .cl-rock, .cl-shut, .cl-stepper, .np-step), .cl-once')"), None)
     open_house_controls(page, "House A")
     page.screenshot(path=str(shots / "controls-1280.png"))
     check("manual controls live on each house's page with no temporary set point or unsendable levers", page.evaluate("() => { const h = document.querySelector('.np-hs'); return !!h.querySelector('[data-hook=climate-dial]') && !!h.querySelector('.cl-unit[data-id=h1]') && !!h.querySelector('[data-hook=climate-shut]') && !document.querySelector('.cl-once, .cl-lever, .cl-run'); }") and "temporary" not in page.evaluate(TEXT).lower() and "only until" not in page.evaluate(TEXT).lower(), None)
@@ -631,16 +643,16 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    page.evaluate("() => document.querySelector('[data-at=pilot-house-a]').click()")
-    until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-suggestion]')")
-    page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-suggestion]').click()")
-    until(page, "() => !!document.querySelector('#clAsk .cl-set-go .main')")
-    first_label = page.evaluate("() => document.querySelector('#clAsk .cl-set-go .main').textContent.trim()")
-    page.evaluate("() => document.querySelector('#clAsk .cl-set-go .main').click()")
+    open_house_controls(page)
+    until(page, "() => !!document.querySelector('.np-hs .cl-pilot [data-hook=climate-suggestion]')")
+    page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-hook=climate-suggestion]').click()")
+    until(page, "() => !!document.querySelector('.np-hs .cl-set-go .main')")
+    first_label = page.evaluate("() => document.querySelector('.np-hs .cl-set-go .main').textContent.trim()")
+    page.evaluate("() => document.querySelector('.np-hs .cl-set-go .main').click()")
     asked_words = wait(page, "as the service words it")
     after_first = list(service["sent"])
     # try clicking Send immediately before READ_IT (1500 ms) elapses
-    early_disabled = page.evaluate("() => { const b = document.querySelector('#clAsk [data-hook=climate-send]'); const d = !!b && b.disabled; if (b) b.click(); return d; }")
+    early_disabled = page.evaluate("() => { const b = document.querySelector('.np-hs [data-hook=climate-send]'); const d = !!b && b.disabled; if (b) b.click(); return d; }")
     page.wait_for_timeout(150)
     after_early = list(service["sent"])
     page.clock.run_for(2000)
@@ -825,16 +837,17 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "57°")
-    page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
-    until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
-    page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
-    until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+    open_house_controls(page, "Glass GH")
+    page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-at=steer]').click()")
+    until(page, "() => !!document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]')")
+    page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]').click()")
+    until(page, "() => !!document.querySelector('.np-hs .cl-pilot .cl-limits')")
     for _ in range(10):
         page.evaluate(PRESS, "Nights, no lower than: one degree less")
         page.evaluate(PRESS, "Days, no lower than: one degree less")
     limits_h2 = page.evaluate("""() => {
       const read = key => {
-        const b = document.querySelector(`#clPilot .cl-limits [data-at="${key}-1"]`);
+        const b = document.querySelector(`.np-hs .cl-pilot .cl-limits [data-at="${key}-1"]`);
         return { text: b && b.nextElementSibling ? b.nextElementSibling.textContent : null, minusDisabled: !!b && b.disabled };
       };
       return { night: read('night0'), day: read('day0') };
@@ -847,13 +860,14 @@ with sync_playwright() as pw:
     service["modes"] = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 18}, "steer": steer0}
     context, page = opened()
     show(page, "57°")
-    page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
-    until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
-    page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
-    until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+    open_house_controls(page, "Glass GH")
+    page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-at=steer]').click()")
+    until(page, "() => !!document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]')")
+    page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]').click()")
+    until(page, "() => !!document.querySelector('.np-hs .cl-pilot .cl-limits')")
     limits_lifted = page.evaluate("""() => {
       const read = key => {
-        const b = document.querySelector(`#clPilot .cl-limits [data-at="${key}-1"]`);
+        const b = document.querySelector(`.np-hs .cl-pilot .cl-limits [data-at="${key}-1"]`);
         return { text: b && b.nextElementSibling ? b.nextElementSibling.textContent : null, minusDisabled: !!b && b.disabled };
       };
       return { night: read('night0'), day: read('day0') };
@@ -872,15 +886,16 @@ with sync_playwright() as pw:
         service["sent"].clear()
         context, page = opened()
         show(page, "57°")
-        page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
-        until(page, "() => !!document.querySelector('#clPilot [data-hook=climate-limits]')")
-        page.evaluate("() => document.querySelector('#clPilot [data-hook=climate-limits]').click()")
-        until(page, "() => !!document.querySelector('#clPilot .cl-limits')")
+        open_house_controls(page, "Glass GH")
+        page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-at=steer]').click()")
+        until(page, "() => !!document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]')")
+        page.evaluate("() => document.querySelector('.np-hs .cl-pilot [data-hook=climate-limits]').click()")
+        until(page, "() => !!document.querySelector('.np-hs .cl-pilot .cl-limits')")
         limits_unread[label] = page.evaluate("""() => {
-          const btns = [...document.querySelectorAll('#clPilot .cl-limits button')];
+          const btns = [...document.querySelectorAll('.np-hs .cl-pilot .cl-limits button')];
           btns.forEach(b => b.click());
           const text = document.querySelector('#climateView').innerText;
-          return { count: btns.length, allDisabled: btns.length > 0 && btns.every(b => b.disabled), hasNaN: text.includes('NaN'), hasMsg: text.includes('offset not read'), draftVisible: !document.querySelector('#clAsk').hidden };
+          return { count: btns.length, allDisabled: btns.length > 0 && btns.every(b => b.disabled), hasNaN: text.includes('NaN'), hasMsg: text.includes('offset not read'), draftVisible: !!document.querySelector('.np-hs .cl-set-go') };
         }""")
         limits_unread[label]["sent"] = list(service["sent"])
         context.close()
@@ -903,9 +918,9 @@ with sync_playwright() as pw:
         service.update({"prog_by_house": {"glass": prog}, "modes": modes})
         context, page = opened()
         show(page, "57°")
-        page.evaluate("() => document.querySelector('[data-at=pilot-house-glass]').click()")
-        until(page, "() => !!document.querySelector('#clPilot .cl-log')")
-        take_back_cases[label] = page.evaluate("() => [...document.querySelectorAll('#clPilot .cl-log button')].filter(b => b.textContent.trim() === 'Take it back').length")
+        open_house_controls(page, "Glass GH")
+        until(page, "() => !!document.querySelector('.np-hs .cl-pilot .cl-log')")
+        take_back_cases[label] = page.evaluate("() => [...document.querySelectorAll('.np-hs .cl-pilot .cl-log button')].filter(b => b.textContent.trim() === 'Take it back').length")
         context.close()
     check("glass house Autopilot Take it back hides below 50 F after h2 offset and on unreadable heater offsets",
           take_back_cases == {"allowed": 1, "below_h2": 0, "h1_none_same": 0, "h2_none_same": 0, "h1_neg": 0},
@@ -1056,7 +1071,7 @@ with sync_playwright() as pw:
     service["sent"].clear()
     until(page, "() => [...document.querySelectorAll('.np-hs-set .np-step button')].some(b => !b.disabled)")
     service["prog1"] = {"nitsp": 47, "difsp": 47}
-    page.evaluate("() => document.querySelector('#clRead').click()")
+    read_again(page)
     live = until(page, "() => [...document.querySelectorAll('.np-hs-set output')].map(o => o.textContent).join() === '45°,47°'")
     check("after a change the set points are the controller's own, not the older reading's", live and "Your change" not in page.evaluate(TEXT), page.evaluate("() => [...document.querySelectorAll('.np-hs-set output')].map(o => o.textContent).join()"))
     asked_ms = page.evaluate("() => Date.now()")
@@ -1065,7 +1080,7 @@ with sync_playwright() as pw:
     service["settings_fail"] = True
     page.clock.run_for(180000)
     calls_before = len(service["calls"])
-    page.evaluate("() => document.querySelector('#clRead').click()")
+    read_again(page)
     for _ in range(60):
         if sum(path == "/houses/settings" for _, path in service["calls"][calls_before:]) >= 3:
             break
@@ -1075,7 +1090,7 @@ with sync_playwright() as pw:
     newer = page.evaluate("() => [...document.querySelectorAll('.np-hs-set output')].map(o => o.textContent).join()")
     check("a newer reading's set points are not overwritten by older settings when reading settings fails", newer == "45°,50°", newer)
     service.update({"now_at": None, "prog": {}, "settings_fail": False, "prog1": {}})
-    page.evaluate("() => document.querySelector('#clRead').click()")
+    read_again(page)
     until(page, "() => [...document.querySelectorAll('.np-hs-set output')].map(o => o.textContent).join() === '45°,45°'")
     until(page, "() => [...document.querySelectorAll('.np-hs-set .np-step button')].some(b => !b.disabled)")
     press(page, "sp-nite-1")
@@ -1155,7 +1170,7 @@ with sync_playwright() as pw:
     # one number of several that moved together is let go on the controls: all of them go, or the heat would start colder than it did
     context, page = opened(width=390, height=844)
     show(page, "51°")
-    page.evaluate("n => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes(n)).click()", "House A")
+    open_house(page)
     press(page, "heat")
     press(page, "controls")
     until(page, "() => !!document.querySelector('.np-st [role=spinbutton]')")
@@ -1307,7 +1322,7 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    all_houses = "() => document.querySelector('#clCards .cl-card[data-id=a]').innerText"
+    all_houses = "() => document.querySelector('.np-ov [data-place=a] [data-cell=doors]').innerText"
     unmarked = page.evaluate(all_houses)
     open_house(page)
     hand = "() => document.querySelector('.np-hs [data-hook=climate-hand]').innerText"
@@ -1330,8 +1345,8 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
     page.clock.run_for(1500)
     said_all = page.evaluate(all_houses)
-    check("the picture and the keyboard move a door, which keeps the keyboard's place, All houses says how a marked house's doors are and nothing of an unmarked one, and nothing was sent",
-          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and kept_place == "north.0.5" and "Door" not in unmarked and "north half open, south open" in said_all and not service["sent"] and not errors,
+    check("the picture and the keyboard move a door, which keeps the keyboard's place, the page of every house says how a marked house's doors are and that an unmarked one's are not marked, and nothing was sent",
+          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and kept_place == "north.0.5" and "not marked" in unmarked and "north half open, south open" in said_all.lower() and not service["sent"] and not errors,
           [pressed, unmarked, said_all, service["sent"], errors[:2]])
     context.close()
 
@@ -1347,7 +1362,7 @@ with sync_playwright() as pw:
     said_all = page.evaluate(all_houses)
     check("a door left half open with a night under 40 °F ahead: Shut the north door, on the house's Controls and on All houses",
           "Shut the north door" in on_house and "28\u00a0°F forecast tonight" in on_house and "Shut the north door" in said_all and not service["sent"], [on_house, said_all])
-    page.evaluate(PRESS, "Shut the north door")
+    page.evaluate("() => document.querySelector('.np-ov [data-place=a] [data-cell=doors]').click()")
     page.clock.run_for(500)
     check("pressing that line opens the house where its doors are marked", page.evaluate("() => { const b = document.querySelector('.np-hs [data-at=\"north.0\"]'); return !!b && b.offsetParent !== null; }"), page.evaluate(TEXT)[:400])
     context.close()
@@ -1400,15 +1415,22 @@ with sync_playwright() as pw:
         context, page = opened(width, height, now=datetime.fromisoformat(day + "T09:30:00-04:00"))
         page.evaluate("() => LRFApp.commit('Cloth', [{ kind: 'own', key: 'houses', before: LRFApp.state.plan.lrfNext?.houses || {}, after: { a: { log: { x: { at: '2027-06-29T12:00:00.000Z', kind: 'cloth', end: 'on', day: '2027-06-29', by: 'hand' } } } } }], { unchecked: true })")
         show(page, "51°")
-        wait(page, "Cloth on")
-        page.clock.run_for(2000)
-        said_all = page.evaluate(all_houses).replace("\u00a0", " ")
+        if width < 600:   # a phone's lines keep to what needs doing; its doors and cloth are a press away
+            page.evaluate("() => document.querySelector('.np-ov [data-at=\"line.doors\"]').click()")
+        shown = "() => document.querySelector('[data-hook=houses-doors] .np-ov-day, .np-ov [data-place=a] [data-cell=doors]').innerText"
+        for _ in range(60):
+            if "loth" in page.evaluate(shown):
+                break
+            page.clock.run_for(100)
+            page.wait_for_timeout(20)
+        said_all = page.evaluate(shown).replace("\u00a0", " ")
+        page.evaluate("() => document.querySelector('[data-hook=houses-doors]')?.close()")
         open_house(page)
         door("cloth.why")
         wait(page, "Aug 17")
         on_house = page.evaluate(row)
         check(f"on {day} with the cloth on: {say}" + (", 11 days late, on the house's page and on All houses" if "now" in say else ""),
-              say in on_house and "Cloth on" in said_all and (("11 days past August 17" in on_house and say in said_all) if "now" in say else "Take the cloth" not in said_all) and not errors,
+              say in on_house and (("11 days past August 17" in on_house and say in said_all) if "now" in say else "Cloth on" in said_all and "Take the cloth" not in said_all) and not errors,
               [on_house, said_all, errors[:2]])
         context.close()
 
@@ -1452,7 +1474,7 @@ with sync_playwright() as pw:
     service["hold_at"] = "/houses/settings"
     context, page = opened()
     show(page, "51°")
-    page.evaluate("() => document.querySelector('#clCards .cl-card[data-id=a] .cl-name').click()")
+    page.evaluate("() => document.querySelector('.np-ov [data-at=\"name.a\"]').click()")
     wait(page, "Vents and heat")
     press(page, "sp-nite1")
     early = page.evaluate("() => [[...document.querySelectorAll('.np-hs-set .np-step button')].every(b => b.disabled), document.querySelector('.np-hs-set').innerText.includes('46°')]")
@@ -1548,7 +1570,7 @@ with sync_playwright() as pw:
         if service["held"]:
             break
     asked = len(service["calls"])
-    page.evaluate("() => document.querySelector('#clRead').click()")   # the houses are read while the change is on its way, and answer as they were
+    read_again(page)   # the houses are read while the change is on its way, and answer as they were
     for _ in range(80):
         page.wait_for_timeout(50)
         if sum(path == "/houses/settings" for _, path in service["calls"][asked:]) >= 3:
@@ -1564,12 +1586,12 @@ with sync_playwright() as pw:
     sent = len(service["sent"])
     page.clock.run_for(1000)
     page.wait_for_timeout(300)
-    early = page.evaluate("() => { const b = [...document.querySelectorAll('.cl-foot button')].find(b => b.textContent === 'Put it back'); return !!b && b.disabled; }")
+    early = page.evaluate("() => { const b = [...document.querySelectorAll('.np-hs button')].find(b => b.textContent === 'Put it back'); return !!b && b.disabled; }")
     service["hold_at"] = ""
     for route in service["held"]:
         reply(route, "/houses/settings", route.request.url.partition("?")[2])
     service["held"].clear()
-    until(page, "() => [...document.querySelectorAll('.cl-foot button')].some(b => b.textContent === 'Put it back' && !b.disabled)")
+    until(page, "() => [...document.querySelectorAll('.np-hs button')].some(b => b.textContent === 'Put it back' && !b.disabled)")
     put = page.evaluate(PRESS, "Put it back")
     said = wait(page, "has to stay in Auto")
     check("undoing cannot switch off the one heat that is known to work a heater: it is refused here, and nothing is asked or sent", put and sent == 2 and said and len(service["sent"]) == sent, [put, said, service["sent"]])
@@ -1684,7 +1706,7 @@ with sync_playwright() as pw:
         ways.append(back["seen"])
         page.mouse.click(back["x"], back["y"])
         page.clock.run_for(500)
-    check("on a phone the arrow at the top goes back a page at a time, and nothing covers it", ways == [True] * 4 and page.evaluate("() => document.querySelector('.np-hs').hidden && !!document.querySelector('#clCards').getClientRects().length"), ways)
+    check("on a phone the arrow at the top goes back a page at a time, and nothing covers it", ways == [True] * 4 and page.evaluate("() => document.querySelector('.np-hs').hidden && !!document.querySelector('.np-ov [data-hook=climate-card]').getClientRects().length"), ways)
     context.close()
     service["changes"] = False
     service["sent"].clear()
@@ -1771,7 +1793,6 @@ with sync_playwright() as pw:
     hot1280 = pg.evaluate(WEEK_INFO)
     pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-hot-1280.png"))
     season_calls_1 = count("/houses/season")
-    pg.evaluate("() => document.querySelector('#clRead').click()")
     pg.clock.run_for(6 * 60000)
     pg.wait_for_timeout(150)
     season_calls_2 = count("/houses/season")

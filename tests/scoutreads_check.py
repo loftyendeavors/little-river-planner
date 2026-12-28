@@ -88,16 +88,20 @@ with sync_playwright() as pw:
 
     # ── each figure is the one on its page ──
     night, now = house["night"], house["now"]
-    drawn = "Tomorrow" in page.evaluate("() => { LRFApp.setView('climate'); return document.querySelector('#climateView').innerText; }")
+    drawn = "All read at" in page.evaluate("() => { LRFApp.setView('climate'); return document.querySelector('#climateView').innerText; }")
     check("Climate is drawn at once when it is opened after a question", drawn)
     if not drawn:
         page.evaluate("() => { LRFApp.setView('map'); LRFApp.setView('climate'); }")
-    page.wait_for_function("/Tomorrow/.test(document.querySelector('#climateView').innerText)")
+    page.wait_for_function("/All read at/.test(document.querySelector('#climateView').innerText)")
     seen = text("#climateView")
     days = weather["days"]
-    check("today's and tomorrow's high and low are the forecast's on Climate", f"Today High {days[0]['highF']}° · Low {days[0]['lowF']}°" in seen and f"Tomorrow High {days[1]['highF']}° · Low {days[1]['lowF']}°" in seen, [days[:2], seen[-900:]])
-    check("the chance of rain is the one on its tile, on its day alone", days[1]["rainChancePct"] == service.FACTS["rain"] and f"Rain {days[1]['rainChancePct']}%" in seen and max(d["rainChancePct"] for d in days if d != days[1]) < 50, days)
-    check("tonight's low and the air outside are Climate's", f"Low tonight {weather['tonightLowF']}°F" in seen and f"Outside {weather['outsideNowF']}°F" in seen, [weather, seen[:300]])
+    page.locator('[data-hook="climate-weather"]').click()
+    page.wait_for_selector("dialog[open]")
+    sheet = text("dialog[open]")
+    page.keyboard.press("Escape")
+    check("today's high, and tomorrow's high and low, are the forecast's on Climate", f"Outside today {days[0]['highF']}° the high" in seen and f"{days[1]['highF']}° {days[1]['lowF']}° outside" in sheet, [days[:2], seen[-400:], sheet])
+    check("the chance of rain is the forecast's own, on its day alone", days[1]["rainChancePct"] == service.FACTS["rain"] and f"Monday, {days[1]['rainChancePct']}% chance" in sheet and max(d["rainChancePct"] for d in days if d != days[1]) < 50, days)
+    check("tonight's low and the air outside are Climate's", f"Tonight {weather['tonightLowF']}°" in seen and f"At 11 am {weather['outsideNowF']}°" in seen, [weather, seen[-400:]])
     check("a day is sent whole or not at all, with its weekday", [d["day"] for d in days] == ["Sunday, Jun 27, 2027", "Monday, Jun 28, 2027", "Tuesday, Jun 29, 2027", "Wednesday, Jun 30, 2027", "Thursday, Jul 1, 2027", "Friday, Jul 2, 2027", "Saturday, Jul 3, 2027"], days)
     page.evaluate("LRFClimateView.openAt('a')")
     page.wait_for_function("/Low last night/.test(document.querySelector('#climateView').innerText)")
@@ -161,7 +165,7 @@ with sync_playwright() as pw:
     service.STATE.update(age=5, weather=True, configured=True, changes=True, hour=8)
     later = farm(8)
     later.evaluate("LRFApp.setView('climate')")
-    later.wait_for_function("/Tomorrow/.test(document.querySelector('#climateView').innerText)")
+    later.wait_for_function("/All read at/.test(document.querySelector('#climateView').innerText)")
     later.evaluate("LRFClimateView.openAt('a')")
     day = later.locator('[data-stage="day"]').first
     day.locator("button:not([disabled])").last.wait_for()

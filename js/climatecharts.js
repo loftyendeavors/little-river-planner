@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Climate page's dials and charts, and what they say of a reading.
- * Each draws one house's figures from js/climatekit.js into a box. A colour here is a mark's; the page's own are in js/climatecss.js.
+ * Each draws one house's figures from js/climatekit.js into a box. A color here is a mark's; the page's own are in css/app.css.
  */
 (function (root) {
   'use strict';
@@ -12,7 +12,6 @@
     HOUR,
     TL,
     WXK,
-    ago,
     clamp,
     clockOf,
     clr,
@@ -31,7 +30,6 @@
     nights,
     num,
     programmeAt,
-    readingAgeMin,
     setAt,
     setText,
     sv,
@@ -49,63 +47,10 @@
     COLD = 'var(--frost)',
     COLDD = 'color-mix(in srgb, var(--frost) 70%, var(--ink))',   // the same blue for words
     HEATC = 'var(--warn)',
-    GOODV = 'var(--good)',
-    WARNT = 'var(--warn)',
-    FLAGC = 'var(--bad)';
+    GOODV = 'var(--good)';
   /* ---------- how a reading is said ---------- */
   const DAMP = 85; // % humidity from which the air is called damp: the Houses page's own line, with no crop in the house to set another
   const oldRead = h => H.isOld(h, Date.now());
-  const readAgo = h => (h.now ? 'read ' + ago(readingAgeMin(h)) : 'no reading');
-  const ReadAgo = h => (h.now ? 'Read ' + ago(readingAgeMin(h)) : 'No reading');
-  /** Where the air stands against what the house is set to. The set point is where the heat holds it: over it is no fault. */
-  function verdict(h, t, ms) {
-    const set = setAt(h, ms);
-    if (t == null) return { w: 'No reading', k: 'na' };
-    if (nearNow(ms) && h.now && h.now.alarm) return { w: 'Alarm: ' + h.now.alarm, k: 'bad' };
-    if (set == null) return { w: '', k: '' };
-    const off = Math.round(t - set);
-    if (t < set - H.UNDER) return { w: -off + '° below set point', k: 'cold' };
-    return off > H.UNDER ? { w: off + '° above set point', k: 'in' } : { w: 'At set point', k: 'in' };
-  }
-  function tempRing(g, h, t, ms, quiet) {
-    const set = setAt(h, ms),
-      vals = [t, set].filter(x => x != null),
-      lo = Math.min(20, Math.floor(((minOf(vals) == null ? 40 : minOf(vals)) - 10) / 10) * 10),
-      hi = Math.max(90, Math.ceil(((maxOf(vals) == null ? 60 : maxOf(vals)) + 10) / 10) * 10),
-      vd = verdict(h, t, ms);
-    const when = nearNow(ms) && oldRead(h) ? ', ' + readAgo(h) : '';
-    g.set({
-      v: quiet ? null : t,
-      lo,
-      hi,
-      zone: set == null ? null : [set, hi],
-      zc: GOODV,
-      kc: KNOB[vd.k],
-      big: t == null || quiet ? '–' : Math.round(t) + '°',
-      label: h.name + (t == null ? ', no reading' : ' ' + Math.round(t) + ' degrees' + when + (set == null ? '' : ', set to ' + set))
-    });
-    return vd;
-  }
-  /** What the equipment is doing: as last read, as read during a past hour, or (the heat only) as estimated for an hour ahead. */
-  function eqNow(h, ms) {
-    const near = nearNow(ms),
-      n = h.now,
-      past = !near && ms < Date.now(),
-      stale = near && oldRead(h),
-      v = valuesAt(h, ms) || {};
-    return {
-      heat: !!v.heat,
-      vent: v.vent == null ? null : Math.round(v.vent),
-      fans: v.cool == null ? null : v.cool,
-      past,
-      est: !near && !past,
-      stale,
-      unk: !n,
-      asOf: stale && n ? 'as of ' + hourText(new Date(n.at)) : past ? 'that hour' : '',
-      alarm: near && n ? n.alarm : null,
-      alarmUnk: near && !!n && !n.alarmKnown
-    };
-  }
   /** The set point through a stretch of time: [ms, °F], a point wherever an hour has one. */
   const setLine = (h, a, b) => (TL[h.id] ? TL[h.id].pts.filter(p => p.src !== 'f' && p.setF != null && p.ms >= a && p.ms <= b).map(p => [p.ms, p.setF]) : []);
   /* a set point holds until it is changed: drawn as steps, not as a slope between two hours */
@@ -116,7 +61,6 @@
     vent: 'M4 8l16-2M4 13l16-2M4 18l16-2',
     fan: 'M12 10c-1-4 1-7 4-6 1 2-1 5-4 6zM14 12c4-1 7 1 6 4-2 1-5-1-6-4zM12 14c1 4-1 7-4 6-1-2 1-5 4-6zM10 12c-4 1-7-1-6-4 2-1 5 1 6 4z',
     spark: 'M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8zM19 16v4M17 18h4',
-    louver: 'M5 4h14v16H5zM5 8h14M5 12h14M5 16h14',
     shutter: 'M4 4h16v16H4zM12 11c-1-3 1-5 3-4 1 2-1 4-3 4zM13 12c3-1 5 1 4 3-2 1-4-1-4-3zM12 13c1 3-1 5-3 4-1-2 1-4 3-4zM11 12c-3 1-5-1-4-3 2-1 4 1 4 3z',
     none: 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM6.5 6.5l11 11',
     ask: 'M9 9a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 2.2M12 17.5v.1',
@@ -125,16 +69,10 @@
     dial: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4z',
     shade: 'M4 5h16M5 5v7c2 2 5 2 7 0 2 2 5 2 7 0V5M12 5v7',
     bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 20a2 2 0 0 0 4 0',
-    sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4',
-    dawn: 'M4 18h16M7 18a5 5 0 0 1 10 0M12 4v5M9.5 6.5L12 4l2.5 2.5M4.5 11.5l1.5 1M19.5 11.5l-1.5 1',
     closeup: 'M10 12.5l5.5-4.5 5.5 4.5M11.5 12v8h8v-8M2 10h5a2 2 0 1 0-2-2M2 14h6M2 18h4.5',
     done: 'M5 12.5l4.5 4.5L19 7.5',
-    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
     drop: 'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z',
-    wind: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7',
-    cloud: 'M7 18a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 0 8.5z',
-    rain: 'M7 15a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 6.5a4.25 4.25 0 0 1 0 8.5zM8 18v3M12 18v3M16 18v3',
-    fwd: 'M9 5l7 7-7 7'
+    rain: 'M7 15a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 6.5a4.25 4.25 0 0 1 0 8.5zM8 18v3M12 18v3M16 18v3'
   };
   function ico(name, size) {
     const s = sv('svg', { viewBox: '0 0 24 24', width: size || 20, height: size || 20, 'aria-hidden': 'true', class: 'cl-ico' });
@@ -151,65 +89,6 @@
     t.setAttribute('class', 'cl-halo');
     return t;
   };
-  const nearNow = ms => Math.abs(ms - Date.now()) < 6 * 60000;
-  /* ---------- the ring: one shape for every reading. A track, the target as a zone, a knob where the reading is ---------- */
-  function ring(size) {
-    const cx = 85,
-      cy = 78,
-      r = 58,
-      A0 = 135,
-      A1 = 405,
-      s = sv('svg', { viewBox: '0 0 170 140', width: size, height: Math.round((size * 140) / 170), role: 'img', class: 'cl-ring' });
-    const pol = (a, rr) => [cx + rr * Math.cos((a * Math.PI) / 180), cy + rr * Math.sin((a * Math.PI) / 180)];
-    const arc = (a0, a1) => {
-      const p0 = pol(a0, r),
-        p1 = pol(a1, r);
-      return 'M' + P1(p0[0]) + ' ' + P1(p0[1]) + ' A' + r + ' ' + r + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + P1(p1[0]) + ' ' + P1(p1[1]);
-    };
-    sv('path', { d: arc(A0, A1), class: 'cl-ring-t' }, s);
-    const zone = sv('path', { class: 'cl-ring-z', d: '' }, s),
-      zl = [0, 1].map(() => sv('text', { class: 'cl-ring-l', 'text-anchor': 'middle' }, s));
-    const kg = sv('g', { class: 'cl-ring-g' }, s),
-      knob = sv('circle', { cx: cx + r, cy: cy, r: 9.5, class: 'cl-ring-k' }, kg),
-      big = sv('text', { x: cx, y: cy + 10, class: 'cl-ring-n', 'text-anchor': 'middle' }, s);
-    return {
-      el: s,
-      set(o) {
-        const lo = o.lo,
-          hi = o.hi,
-          ang = x => A0 + ((clamp(x, lo, hi) - lo) / (hi - lo)) * (A1 - A0),
-          has = o.v != null && isFinite(o.v);
-        if (o.zone && o.zone[1] > o.zone[0]) {
-          const a = ang(o.zone[0]),
-            b = ang(o.zone[1]);
-          zone.setAttribute('d', b - a > 0.5 ? arc(a, b) : '');
-          zone.style.stroke = o.zc || '';
-          o.zone.forEach((z, i) => {
-            const t = zl[i];
-            if (z > lo && z < hi) {
-              const p = pol(ang(z), r + 15);
-              t.setAttribute('x', P1(p[0]));
-              t.setAttribute('y', P1(p[1] + 4));
-              setText(t, String(Math.round(z)));
-            } else setText(t, '');
-          });
-        } else {
-          zone.setAttribute('d', '');
-          zl.forEach(t => setText(t, ''));
-        }
-        kg.style.display = has ? '' : 'none';
-        if (has) {
-          kg.style.transform = 'rotate(' + P1(ang(o.v)) + 'deg)';
-          knob.style.fill = o.kc || '';
-        }
-        setText(big, o.big);
-        big.classList.toggle('long', o.big.length >= 5);
-        big.classList.toggle('na', !has);
-        s.setAttribute('aria-label', o.label || o.big);
-      }
-    };
-  }
-  const KNOB = { in: INK, cold: COLDD, warm: WARNT, bad: FLAGC, na: MUTED, '': INK };
   /* the page's outside figure, with what it is: a forecast row, a reading with its time, or a reading under 20 minutes old (tag "") */
   function outNow() {
     const o = WX.out;
@@ -224,28 +103,6 @@
       live: !fc && age != null && age <= 180,
       tag: fc ? 'forecast' : !at ? 'time not known' : age > 20 ? 'at ' + hourText(new Date(at)) : ''
     };
-  }
-  /** What a house's equipment does at an hour, on its card: a word for each part. What runs is in ink, the rest in grey. */
-  function chipRow(host, h, ms) {
-    const e = eqNow(h, ms),
-      key = [e.heat, e.vent, e.fans, e.alarm, e.est, e.asOf, e.unk].join('|');
-    if (host._k === key) return;
-    host._k = key;
-    clr(host);
-    host.classList.toggle('est', e.est || e.stale);
-    const c = (ic, word, on, bad) => {
-      const s = host.appendChild(el('span', 'cl-eq' + (on ? ' on' : '')));
-      s.append(bad ? el('i', 'cl-dot alert') : ic ? ico(ic, 18) : '', word);
-    };
-    if (e.unk) {
-      c('', 'Equipment not known, no reading');
-      return;
-    }
-    if (e.alarm && !e.stale) c('bell', 'Alarm: ' + String(e.alarm), true, true);
-    c('flame', e.heat ? 'Heat on' : 'Heat off', e.heat);
-    if (e.vent !== null) c('vent', e.vent > 0 ? 'Vents ' + e.vent + '%' : 'Vents closed', e.vent > 0);
-    if (!e.est) c('fan', e.fans === null ? 'Fans not known' : e.fans ? 'Fans on' : 'Fans off', e.fans === true);
-    if (e.asOf || e.est) c('', e.asOf || 'estimated');
   }
   /* ---------- what the last 24 hours hold, from the page's own timeline ---------- */
   function last24(h) {
@@ -721,41 +578,6 @@
     for (const [t, word] of hourTicks(d.a, d.now, 6)) if (P.X(t) > 14 && P.X(t) < xr - 24) T(s, P.X(t), foot + 15, word, 11, MUTED, 500, 'middle');
     s.setAttribute('aria-label', `Inside over the last 24 hours: between ${deg(lo[1])} and ${deg(hi[1])}, now ${deg(l[1])}.`);
   }
-  /**
-   * Tonight, the houses side by side over the cold outside: a bar stands on the lowest it gets out there and reaches the lowest it gets in the
-   * house, so its length is what the house keeps over the cold. Warm: a heater has to hold it there. Grey: it stays there by itself.
-   * out: { v, at }. rows: [{ name, v, held, by, from, press }]; one without a figure says why.
-   */
-  function drawNight(box, out, rows) {
-    clr(box);
-    const known = rows.map(r => r.v).filter(isNum),
-      foot = Math.min(32, out.v, ...known),
-      span = (Math.max(46, out.v, ...known) - foot) / 0.6,   // the room over the tallest bar is its figure's, and under the lowest line its name's
-      lo = foot - span * 0.17,
-      hi = lo + span,
-      pct = v => (((v - lo) / (hi - lo)) * 100).toFixed(1) + '%',
-      under = out.v < 32;
-    box.style.setProperty('--n', rows.length);
-    const back = box.appendChild(el('div', 'cl-lows-b' + (under ? ' under' : '')));
-    back.style.setProperty('--cold-h', pct(32));
-    back.style.setProperty('--out-h', pct(out.v));
-    back.append(el('i', 'frost'), el('i', 'out'), el('span', 'frost', 'Frost 32°'), el('span', 'out', `Outside ${Math.round(out.v)}°`));
-    for (const r of rows) {
-      const c = box.appendChild(el('button', 'cl-low-c' + (r.held ? ' held' : '') + (isNum(r.v) && r.v <= 34 ? ' cold' : ''))),
-        plot = c.appendChild(el('span', 'cl-low-p'));
-      c.type = 'button';
-      c.style.gridColumn = rows.indexOf(r) + 2;
-      c.setAttribute('aria-label', `${r.name}: ${isNum(r.v) ? `lowest about ${Math.round(r.v)} degrees, ${Math.round(r.v - out.v)} over outside. ` : ''}${r.by}${r.from ? ' ' + r.from : ''}`);
-      c.addEventListener('click', r.press);
-      if (isNum(r.v)) {
-        const bar = plot.appendChild(el('i'));
-        bar.style.bottom = pct(Math.min(out.v, r.v));
-        bar.style.height = (((Math.abs(r.v - out.v)) / (hi - lo)) * 100).toFixed(1) + '%';
-        plot.appendChild(el('b', null, Math.round(r.v) + '°')).style.bottom = pct(Math.max(out.v, r.v));
-      } else plot.appendChild(el('b', 'none', '–')).style.bottom = pct(out.v);
-      c.appendChild(el('span', 'cl-low-f')).append(el('b', null, r.name), el('span', null, r.by), el('span', null, r.from));
-    }
-  }
 
   /* ---------- stacked panels on one time axis: one question a panel, names on the lines ---------- */
   function wxRange(vals, span) {
@@ -1136,23 +958,10 @@
 
   root.LRFClimateCharts = {
     DAMP,
-    COLD,
-    COLDD,
-    INK,
-    MUTED,
     ico,
-    ring,
-    verdict,
-    tempRing,
     outNow,
     oldRead,
-    readAgo,
-    ReadAgo,
-    nearNow,
-    eqNow,
-    chipRow,
     drawDay,
-    drawNight,
     drawRh,
     drawWeek,
     drawGas,
