@@ -396,9 +396,9 @@ try:
         # ── a recipe Scout suggests ──
         page.evaluate(STUB_FEED_GUIDE)
         ask = feed('tk-scout').inner_text()
-        check('A suggested product is asked beside the fill, in pounds for the gallons set, and is not yet weighed', '0.25 lb' in ask and 'Tank 2' in ask and 'Potassium nitrate' not in weighs('b'), ask)
+        check('A suggested product is asked beside the fill, in pounds for all the tank then holds, and is not yet weighed', '0.31 lb' in ask and 'Tank 2' in ask and 'Potassium nitrate' not in weighs('b'), ask)
         on(tank('b'), 'tk-gallons').fill('2')
-        check('Its pounds follow the gallons', '0.13 lb' in feed('tk-scout').inner_text(), feed('tk-scout').inner_text())
+        check('Its pounds follow the gallons', '0.19 lb' in feed('tk-scout').inner_text(), feed('tk-scout').inner_text())
         on(tank('b'), 'tk-gallons').fill('4')
         audit('With a question standing, nothing on the page overlaps, is cut off or runs past its edge', 1440)
         on(tank('a'), 'tk-filled').click()
@@ -410,14 +410,14 @@ try:
         feed('tk-scout-yes').click()
         added = weighs('b')
         on(tank('a'), 'tk-undo').click()
-        check('Said yes to, it is weighed with the rest of its tank, and stays when the other tank is taken back', added.get('Potassium nitrate') == 0.25 and weighs('b') == added, [added, weighs('b')])
+        check('Said yes to, it is weighed with the rest of its tank, and stays when the other tank is taken back', added.get('Potassium nitrate') == 0.31 and weighs('b') == added, [added, weighs('b')])
         feed('tk-scout-undo').click()
-        check('The yes itself can still be taken back after another change', 'Potassium nitrate' not in weighs('b'), weighs('b'))
+        check('After another change what was said yes to can still be left out', 'Potassium nitrate' not in weighs('b'), weighs('b'))
         page.evaluate("LRFApp.undo()")
         on(tank('b'), 'tk-filled').click()
         check('The fill it was for ends it', feed('tk-scout').count() == 0)
         on(tank('b'), 'tk-undo').click()
-        check('Taking that fill back brings it back', weighs('b').get('Potassium nitrate') == 0.25, weighs('b'))
+        check('Taking that fill back brings it back', weighs('b').get('Potassium nitrate') == 0.31, weighs('b'))
 
         # ── the recipes page behind it ──
         feed('tk-recipes').click()
@@ -601,6 +601,9 @@ try:
         page.click('#phoneBar [data-place="today"]')
         check('Today has the tank that is nearly due',
               page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
+        page.evaluate(f"LRFApp.saveWaterFeed(['d2', 'd3', 'd4'].filter(id => LRFDosatrons.one({BOOK}, id)).reduce(LRFDosatrons.remove, {BOOK}), 'One left'); LRFWaterView.openDosatrons('feed', 'd1')")
+        audit('With one Dosatron the tank fits a phone', 390)
+        check('With one Dosatron on a phone, recipes and stock open from its tank', feed('tk-tank').is_visible() and feed('tk-all').count() == 0 and feed('tk-recipes').is_visible())
         check('Nothing raised an error', not errors, errors)
         browser.close()
 except Exception as ex:   # a press that finds nothing stops the walk: what was read before it is still said

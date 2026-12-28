@@ -45,10 +45,12 @@
   const room = t => (F.holdsOldMix(t) || t.pct == null ? size(t) : Math.max(Math.min(1, size(t)), tenth(size(t) * (1 - t.pct / 100))));
   const keyOf = (m, t) => `${m.d.id}|${t.slot}`;
   const gallons = (m, t) => (F.holdsOldMix(t) ? size(t) : at.gallons[keyOf(m, t)] ?? room(t));
-  /** What goes in with that much water: its own mix, and what the grower has said yes to for this fill. */
+  /** What the tank holds once that much water is in it. */
+  const holds = (t, water) => (F.holdsOldMix(t) || t.pct == null ? size(t) : Math.min(size(t), size(t) - room(t) + water));
+  /** What goes in with that much water: its own mix, and what the grower has said yes to, which what is left in the tank was mixed without. */
   function weights(m, t, water) {
     const mix = Object.values(D.weigh(book(), m.d, t.slot, Math.round((size(t) - water) * 100) / 100)).map(x => ({ name: x.name, lb: x.lb }));
-    return [...mix, ...added(m, m.acceptedSuggestion, t).map(x => ({ name: x.product, lb: x.lbPerGal * water, extra: true }))];
+    return [...mix, ...added(m, m.acceptedSuggestion, t).map(x => ({ name: x.product, lb: x.lbPerGal * holds(t, water), extra: true }))];
   }
   const added = (m, suggestion, t) => (suggestion?.recipe || []).filter(x => x.lbPerGal > 0 && F.suggestedSlot(x, m.pair) === t.slot);
   /** What its last fill put in: the water, and the pounds off the shelf. */
@@ -111,7 +113,8 @@
   /** Under the name of the one that leads: why it leads or when it is due, then what it feeds. */
   function about(m) {
     const lacks = missing(m), n = dueIn(m), grows = crops(m, 3) || m.feeds.text, w = when(m);
-    const due = lacks ? h('b', { 'data-tone': 'hot' }, lacks) : !todo(m).length || (n != null && n <= SOON) ? null : w.days ? `Runs out in about ${w.days}, on ${w.on}.` : w.why === 'Not filled yet' || !m.hasStrength ? null
+    const due = lacks ? h('b', { 'data-tone': 'hot' }, lacks) : !todo(m).length || (n != null && n <= SOON) ? null : w.days ? `Runs out in about ${w.days}, on ${w.on}.` : !m.hasStrength ? null
+      : w.why === 'Not filled yet' ? 'Not marked filled yet. Mark it when you fill it, and its days are counted from there.'
       : `${w.why}. How long a fill lasts is learned once its tank is marked empty.`;
     return [due, due ? ' ' : null, grows];
   }
@@ -247,19 +250,19 @@
     if (!sug) {
       const fresh = ['approved', 'declined'].find(fate => F.undoes(F.answerLabel(m, fate))), said = m.acceptedSuggestion ? 'approved' : fresh === 'declined' ? fresh : '';
       if (!said) return null;
-      return box(said === 'approved' ? 'Added to what you weigh' : 'Left out of this fill', '', line('Undo', () => {
+      return box(said === 'approved' ? 'Added to what you weigh' : 'Left out of this fill', '', line(fresh ? 'Undo' : 'Leave it out', () => {
         if (fresh) App.undo();
         else F.answer(m, 'declined');
         v.ctx.redraw();
       }, { shut: v.shut, hook: 'tk-scout-undo' }));
     }
     const slots = [...new Set(sug.recipe.map(x => F.suggestedSlot(x, m.pair)))], words = h('span');
-    const water = Object.fromEntries(m.tankStates.map(t => [t.slot, filledToday(t) ? size(t) : gallons(m, t)]));
+    const full = Object.fromEntries(m.tankStates.map(t => [t.slot, filledToday(t) ? size(t) : holds(t, gallons(m, t))]));
     const say = () => {
-      words.textContent = `Add ${list(sug.recipe.map(x => `${inLine(x.product)}, ${pounds(x.lbPerGal * water[F.suggestedSlot(x, m.pair)])} lb`))}?`;
+      words.textContent = `Add ${list(sug.recipe.map(x => `${inLine(x.product)}, ${pounds(x.lbPerGal * full[F.suggestedSlot(x, m.pair)])} lb`))}?`;
     };
     v.asked = (t, now) => {
-      water[t.slot] = now;
+      full[t.slot] = holds(t, now);
       say();
     };
     say();
@@ -292,7 +295,9 @@
     return h('li', { dataset: { hook: 'tk-row', dosatron: m.d.id } }, h('button.np-w-out', { type: 'button', onclick: () => pick(v, m.d.id) }, pails(m), name,
       h('span.np-w-when', w.days ? [h('b', { 'data-tone': m.emptySlots.length ? 'hot' : null }, w.days), w.on ? h('small', w.on) : null] : h('small', w.why)), P.icon('right')));
   }
-  const rows = (v, L, lead) => h('ul.np-w-out-rows', { 'aria-label': 'Runs out next' }, L.map((m, i) => row(v, m, i === 0 ? lead : '')));
+  /** Over the other ones: what puts them in their order, once any tank has been marked. */
+  const others = L => (L.some(m => m.daysToFill != null) ? 'Runs out next' : 'The others');
+  const rows = (v, L, lead) => h('ul.np-w-out-rows', { 'aria-label': others(L) }, L.map((m, i) => row(v, m, i === 0 ? lead : '')));
 
   /** The Dosatrons that run out within a few days of each other, filled on one trip: what to bring for them on that day. */
   function trip(v) {
@@ -340,7 +345,7 @@
         h('p', h('b', title(v.done)), h('small', [nextFill(v.done) ? `Next fill about ${nextFill(v.done)}.` : '', `${offShelf(v.done)} taken off the shelf.`].filter(Boolean).join(' '))), undoKey(v, v.done, latest(v.done), { big: true })) : null,
       h('div.np-w-feed', { 'data-alone': !v.rest.length && !scout, 'data-two': !!v.next },
         card(m, todo(m)[0]), v.next ? card(v.next) : null,
-        h('div.np-w-feed-side', scout, v.rest.length ? h('section.np-card.np-w-outs', { 'aria-label': 'Runs out next' }, h('header', h('h3', 'Runs out next')), rows(v, v.rest), trips) : null))];
+        h('div.np-w-feed-side', scout, v.rest.length ? h('section.np-card.np-w-outs', { 'aria-label': others(v.rest) }, h('header', h('h3', others(v.rest))), rows(v, v.rest), trips) : null))];
   }
 
   // ── a phone's: the tank in hand fills the screen ──
@@ -363,19 +368,19 @@
   }
   function phoneAll(v) {
     const m = v.lead, lead = !m.hasStrength || !todo(m).length ? '' : doing(m).replace(' tanks', ''), trips = trip(v);
-    return [P.phoneHead(v.models.length > 1 ? `All ${num(v.models.length)} Dosatrons` : m.d.name, { note: 'the first to run out on top', back: back(v) }),
+    return [P.phoneHead(v.models.length > 1 ? `All ${num(v.models.length)} Dosatrons` : m.d.name, { note: others(v.models) === 'The others' ? 'None marked filled yet' : 'the first to run out on top', back: back(v) }),
       h('section.np-card.np-w-outs', { 'aria-label': 'Every Dosatron' }, rows(v, [m, ...v.rest], lead), trips), recipesKey(v, 'white')];
   }
   function phoneDone(v, m) {
-    const others = v.models.filter(x => x !== m);
+    const rest = v.models.filter(x => x !== m);
     return [P.phoneHead(m.d.name, { note: doing(m), back: back(v), keys: allKey(v, m) }),
       h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', m.tankStates.map(t => drawn(m, t, 200, { full: true }))), h('div', h('p', h('b', m.pair ? 'Both are full' : 'It is full'), nextFill(m) ? h('small', `Next about ${nextFill(m)}`) : null), undoKey(v, m, latest(m), { big: true }))),
       h('section.np-card.np-w-off-shelf', h('p', 'Taken off the shelf'), h('b', offShelf(m))),
-      others.length ? [h('h3.np-w-said', 'Runs out next'), h('section.np-card.np-w-outs', rows(v, others))] : null];
+      rest.length ? [h('h3.np-w-said', others(rest)), h('section.np-card.np-w-outs', rows(v, rest))] : recipesKey(v, 'white')];
   }
   function phoneFill(v) {
     const m = v.lead, head = P.phoneHead(m.d.name, { note: m.hasStrength ? doing(m) : 'Strength not set', back: back(v), keys: allKey(v, m) });
-    if (!m.hasStrength) return [head, h('section.np-card', unset(v, m))];
+    if (!m.hasStrength) return [head, h('section.np-card', unset(v, m)), v.models.length > 1 ? null : recipesKey(v, 'white')];
     const t = m.tankStates.find(x => x.slot === at.slot) || todo(m)[0] || m.tankStates[0], done = filledToday(t), last = done ? lastFill(t) : null, scout = m.pendingSuggestion && !added(m, m.pendingSuggestion, t).length ? null : asked(v, m), mix = done ? null : mixing(v, m, t), lacks = missing(m);
     const tabs = m.pair ? P.segment(m.d.name, m.tankStates.map(x => [x.slot, [filledToday(x) ? tick() : null, `Tank ${x.index}`]]), t.slot, slot => {
       at.id = m.d.id;
@@ -388,7 +393,7 @@
         h('div', mix?.old, done ? h('div.np-w-lbs', last.items.map(x => h('p', h('b', x.name), h('strong', pounds(x.lb), h('small', 'lb'))))) : mix.rows)),
       scout,
       done ? h('section.np-card.np-w-is-full', tick(), h('b', `Filled at ${clock(t.at)}`), undoKey(v, m, t)) : h('section.np-card.np-w-hand-gal', mix.box, mix.says, h('div.np-w-gal-keys', mix.full, mix.use)),
-      done ? null : h('div.np-w-dry', dryKey(v, m, t)),
+      h('div.np-w-dry', done ? null : dryKey(v, m, t), v.models.length > 1 ? null : recipesKey(v, 'quiet')),
       done ? null : h('div.np-w-foot', mix.key('go'))];
   }
   function phonePage(v) {
