@@ -952,6 +952,9 @@ def run_actions(page):
     pr_sow = page.evaluate("""(() => { const b = document.getElementById('printCard');
       return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: !!b && b.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
+    pr_pick_go = enter_on(page, "action", "action:print-pick", 300)
+    pr_pick = page.evaluate("[LRFApp.state.view, document.querySelector('#printCard [data-sheet][aria-pressed=true]').dataset.sheet, window.__fdPrintCount]")
+    find(page, "print")
     pr_share_go = enter_on(page, "action", "action:list-to-send", 250)
     pr_share = page.evaluate("""(() => { const d = document.querySelector('#hvShare[open]');
       return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
@@ -965,6 +968,7 @@ def run_actions(page):
           {"action:print-crew", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
           and pr_week_go and pr_week == {"view": "sow", "visible": True, "focus": True, "prints": 0}
           and pr_sow_go and pr_sow == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0}
+          and pr_pick_go and pr_pick == ["pick", "pick", 0]
           and pr_share_go and pr_share == {"view": "harvest", "open": True, "focus": True, "prints": 0}
           and pr_order_go and pr_order == {"view": "seeds", "open": True, "focus": True, "prints": 0},
           {"pr_ids": pr_ids, "pr_week": pr_week, "pr_sow": pr_sow, "pr_share": pr_share, "pr_order": pr_order})

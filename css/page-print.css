@@ -83,3 +83,26 @@
 .np-pr-name span { font-size: 11pt; line-height: 14pt; }
 .np-pr-name > .np-pr-tone { width: 11pt; height: 11pt; margin-top: 3pt; }
 .np-pr-name > :last-child { width: 15pt; height: 15pt; margin-top: 1pt; }
+
+/* The picking sheet (js/picksheet.js): a crop named once, its gardens under it, each kitchen a soft column */
+.np-pr-pick { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) var(--np-pr-ends); column-gap: 7pt; align-items: center; min-height: 27pt; }
+.np-pr-pick[data-first] { min-height: 33pt; border-top: 0.6pt solid #8c8c8c; }
+.np-pr-pick > :first-child > b { display: block; font-size: 15pt; line-height: 17pt; letter-spacing: -0.03em; }
+.np-pr-pick small { display: block; }
+.np-pr-much { text-align: right; white-space: nowrap; }
+.np-pr-much > b { font-size: 15pt; letter-spacing: -0.02em; }
+.np-pr-came { align-self: end; height: 20pt; margin-bottom: 5pt; border-bottom: 0.6pt solid #000; text-align: center; }
+.np-pr-cols > :last-child:not(.np-pr-for) { text-align: right; }
+.np-pr-pick > .np-sheet-box { justify-self: end; width: 15pt; height: 15pt; }
+.np-pr-for { align-self: stretch; display: flex; align-items: center; justify-content: space-between; padding: 0 5pt; background: #ededed; }
+.np-pr-for b { font-size: 13pt; }
+.np-pr-pick.np-pr-cols { align-items: end; min-height: 32pt; padding-top: 9pt; }
+.np-pr-cols > .np-pr-for { align-items: flex-end; padding: 3pt 5pt; font-size: 10pt; line-height: 12pt; font-weight: 640; overflow-wrap: anywhere; }
+.np-pr-slip { display: flex; flex-direction: column; min-height: 204pt; padding: 15pt 0 12pt; }
+.np-pr-slip + .np-pr-slip { border-top: 0.6pt solid #8c8c8c; }
+.np-pr-slip > div:first-child { display: flex; align-items: baseline; gap: 16pt; }
+.np-pr-slip > div:first-child b { flex: none; max-width: 70%; font-size: 30pt; line-height: 33pt; letter-spacing: -0.04em; }
+.np-pr-slip > div:first-child span { flex: 1; font-weight: 680; font-size: 13pt; text-align: right; }
+.np-pr-crate { columns: 2; column-gap: 30pt; padding: 10pt 0 12pt; }
+.np-pr-crate > p { display: grid; grid-template-columns: 30pt 49pt minmax(0, 1fr) 12pt; column-gap: 4pt; min-height: 19.5pt; align-items: center; break-inside: avoid; }
+.np-pr-crate > p > b { font-size: 14pt; letter-spacing: -0.02em; text-align: right; }
