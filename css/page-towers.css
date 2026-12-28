@@ -44,7 +44,7 @@
 .np-tw-wool { flex: none; display: flex; align-items: center; gap: var(--np-space-12); white-space: nowrap; }
 .np-tw-wool > div > * { display: flex; align-items: center; gap: var(--np-space-8); }
 .np-tw-wool b { font: 600 var(--np-type-16)/20px var(--np-face); }
-.np-tw-wool i { width: 16px; height: 16px; border-radius: var(--np-space-4); box-shadow: inset 0 0 0 1px var(--np-g2); }
+.np-tw-wool i { width: 16px; height: 16px; box-shadow: inset 0 0 0 1px var(--np-g2); }
 .np-tw-sheet { flex: none; display: block; }
 .np-tw-sheet rect[data-open="true"] { stroke: var(--np-edge); }
 .np-tw-sown { flex: none; }
