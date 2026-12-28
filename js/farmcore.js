@@ -4553,8 +4553,8 @@
 
   /* ---------- Crop water use per day (FAO-56) ----------
      ETc = Kc × ETo (FAO Irrigation and Drainage Paper 56). Kc by stage from Table 12 (footnote 2 for a plant trained up a
-     string, trainedUp), stage lengths as shares of the season from Table 11, with the season running from the day the crop went into the ground to its day out (removalOf), so the late-season
-     Kc follows the planned end. Outdoors, etoOutdoor chooses the full FAO-56 Penman-Monteith equation (ch. 4, eq. 6) when
+     string, trainedUp), stage lengths in days from Table 11, counted from the day the crop went into the ground. What it stands beyond them
+     is mid-season, so the late-season Kc follows the planned day out (removalOf). Outdoors, etoOutdoor chooses the full FAO-56 Penman-Monteith equation (ch. 4, eq. 6) when
      temperature, humidity, wind, wind height, light, latitude, elevation and date are all present, else falls back to Hargreaves
      (eq. 52) and names what was missing. Impossible readings are refused, never clamped in silence, and covered beds (houses and
      tunnels) are refused as "not for a covered bed". etoPenmanMonteith also supports FAO-56 ch. 3 missing-data estimation

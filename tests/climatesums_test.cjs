@@ -194,7 +194,7 @@ t('the week’s climate targets are worked out at the light under the cloth', ()
   assert.notDeepStrictEqual(row(covered, 0.9), row(bare, 0.9));
 });
 /* The whole of 2027, Houses A and B: an empty record and doors marked shut are both "nothing marked", and every figure is the one a plan with no record gives.
- * The pinned day is the made-up farm's with no cloth (July 12: A 0.152 in, B 0.151 in, vines trained up and full grown), so a change that shades every house shows. */
+ * The pinned day is the made-up farm's with no cloth (July 12: A 0.152 in, B 0.151 in, vines trained up, one bed of A not yet full grown), so a change that shades every house shows. */
 t('over a whole season, nothing marked: no figure differs', () => {
   const houses = [['a', 'g-house-a'], ['b', 'g-house-b']];
   const zoneOf = g => ({ id: 'z' + g, gardenId: g, name: g, beds: bare.plan.beds.filter(b => b.gardenId === g).map(b => b.id), inPerHour: 0.4 });
