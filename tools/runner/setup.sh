@@ -21,7 +21,7 @@ RUN curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chro
 # node 22, for the steps that run it without setting it up
 RUN set -e; v=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep -o 'node-v22[0-9.]*-linux-x64.tar.xz' | head -1); \
     curl -fsSL "https://nodejs.org/dist/latest-v22.x/$v" | tar -xJ -C /usr/local --strip-components=1
-# no sudo for the runner: a job cannot change the system, or the clean-up hook, that the next job gets
+# no sudo for the runner: a job cannot change system files, the clean-up hook among them (the runner's own folder it can)
 RUN useradd -m -s /bin/bash runner \
     && mkdir -p /opt/hostedtoolcache && chown runner /opt/hostedtoolcache
 # GitHub's runner, the newest release (it keeps itself up to date after that)
