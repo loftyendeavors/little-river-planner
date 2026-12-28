@@ -12,12 +12,14 @@
  *   view.farm(lay, say, ask)          another plan or another arrangement
  *   view.setDay(day), view.setAsk(ask), view.play(from, to), view.stop()
  *   view.fly(to), view.zoomBy(step, x, y), view.home()        to: { s: pixels to one of the Map's units, x, y: what stands in the middle }
+ *                                     zoomBy from the wheel over a garden: it slides to the middle as it grows, and stops where it fits whole;
+ *                                     the next turn of the wheel goes closer
  *   view.place(id)                    a bed's box on the screen, on the whole pixels it is drawn on
  *   view.near()                       is the camera closer than the whole farm?
  *   view.setFront(day => front)       some beds come forward, the others step back (js/mapsay.js, inFront); null: none
  *   view.placesOf(garden)             where each of a garden's beds lies on the screen, its card under 'card'
  *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
- *   view.away(on)                     the farm goes from sight while a garden stands open
+ *   view.away(on, wait)               the farm goes from sight while a garden stands open; wait: seconds before it comes back
  *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
  *   view.roll(x, y)                   the ground moves on under a garden in hand, by so many pixels
  *   view.setArena(box)                more ground round the farm, to arrange it on; view.lift(id), view.settle(id): a garden comes off the page, and stands again
@@ -32,6 +34,8 @@
   const { Spring, LEN, still, later, drop, clock, clamp, round3, round5 } = root.LRFSpring;
   const h = root.LRFUI.h, Draw = root.LRFMapDraw;
   const EASE = 'cubic-bezier(.45,.05,.15,1)';
+  const ROOM = [28, 38, 28, 14];   // left of what is fitted, over it (a name's room), right of it, and under it above the foot's strip
+  const GESTURE = 300;   // turns of the wheel closer together than this, in milliseconds, are one
 
   // ── canvases that stay ──
   const quiet = el => {
@@ -363,7 +367,7 @@
     }
     /** The whole farm, as large as the page allows above the strip at its foot, with even room on every side and a name's room on top. */
     home() {
-      const B = this.arena || this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
+      const B = this.arena || this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = ROOM, w = this.w - left - right, tall = this.h - this.foot - top - foot;
       const s = Math.max(0.05, Math.min(2.4, w / (B[2] - B[0]), tall / (B[3] - B[1])));
       return { s, x: (B[0] + B[2]) / 2, y: (B[1] + B[3]) / 2 - (top - foot - this.foot) / 2 / s };
     }
@@ -401,8 +405,8 @@
       const [first] = things.map(t => [far(box(t)), t]).sort((a, b) => a[0] - b[0]);
       return first && first[0] * this.s <= most ? first[1] : null;
     }
-    away(on) {
-      this.sight.go({ o: on ? 0 : 1 }, { d: 0.38 });
+    away(on, wait = 0) {
+      this.sight.go({ o: on ? 0 : 1 }, { d: 0.38, wait });
     }
     near() {
       return !this.asleep && !!this.goal && this.goal.s > this.home().s * 1.06;
@@ -415,8 +419,10 @@
     }
     /** The nearest place the middle of the view may stand: the farm never leaves the page. */
     held(x, y, s) {
-      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
-      const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m + tall, B[3] + m + this.foot / s - tall);
+      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, P = this.stood;
+      // a garden the wheel has brought to the middle may stay there, also at the farm's edge
+      const within = (v, a, b, p) => (p != null ? clamp(v, Math.min(a, b, p), Math.max(a, b, p)) : a > b ? null : clamp(v, a, b));
+      const X = within(x, B[0] - m + w, B[2] + m - w, P && P[0]), Y = within(y, B[1] - m + tall, B[3] + m + this.foot / s - tall, P && P[1]);
       return [X ?? (B[0] + B[2]) / 2, Y ?? (B[1] + B[3]) / 2 - ((B[1] + B[3]) / 2 - H.y) * H.s / s];
     }
 
@@ -424,6 +430,7 @@
     // starts from here, and the speed there was dies away on top of it ──
     fly(to) {
       if (this.asleep) return;
+      this.slide = this.stood = null;
       const cam = this.cam, [x, y] = this.held(to.x, to.y, to.s);
       this.goal = { s: to.s, x, y };
       this.refresh();
@@ -457,7 +464,27 @@
       this.mode = 'fly';
       this.go();
     }
-    zoomBy(step, px, py) {
+    /** The garden the wheel is bringing closer: the one under the hand as this turn of it began, until it fits whole. Null: none. */
+    toward(step, px, py) {
+      const now = clock(), was = this.reached;
+      this.reached = null;
+      if (step <= 0 || !this.lay.gardens.length) return null;
+      let to = was && now - was.t < GESTURE && Math.hypot(px - was.px, py - was.py) < 40 ? was : null;
+      if (!to) {
+        const [x, y] = this.at(px, py), name = 26 / this.s, g = this.lay.gardens.find(({ sheet: q }) => x >= q[0] && x <= q[0] + q[2] && y >= q[1] - name && y <= q[1] + q[3]);
+        if (!g) return null;
+        const [left, top, right, foot] = ROOM, q = g.sheet, z = Math.log(Math.min(this.most, (this.w - left - right) / q[2], (this.h - this.foot - top - foot) / q[3]));
+        if (z < this.cam.z + 0.02) return null;
+        to = { z, mid: [q[0] + q[2] / 2, q[1] + q[3] / 2] };
+      }
+      return this.reached = Object.assign(to, { t: now, px, py });
+    }
+    /** Where the camera stands at zoom z, on the way that takes a garden from where it is on the page to the middle of it. */
+    slid(z) {
+      const { mid, from, to, z0, z1 } = this.slide, k = z1 - z0 > 1e-4 ? clamp((z - z0) / (z1 - z0)) : 1, s = Math.exp(z);
+      return [mid[0] - (from[0] + (to[0] - from[0]) * k - this.w / 2) / s, mid[1] - (from[1] + (to[1] - from[1]) * k - this.h / 2) / s];
+    }
+    zoomBy(step, px, py, wheel) {
       if (this.asleep) return;
       this.tell.hand();
       if (this.mode !== 'free') {
@@ -470,9 +497,23 @@
         this.under = this.at(px, py);
         this.off = [0, 0];
       }
-      this.zoomTo = clamp(this.zoomTo + step, Math.log(this.least()), Math.log(this.most));
+      const near = wheel ? this.toward(step, px, py) : null;
+      this.zoomTo = clamp(this.zoomTo + step, Math.log(this.least()), near ? Math.max(near.z, this.zoomTo) : Math.log(this.most));
       this.hand = [px, py];
-      const s = Math.exp(this.zoomTo), [x, y] = this.held(this.under[0] - (px - this.w / 2) / s, this.under[1] - (py - this.h / 2) / s, s);
+      const s = Math.exp(this.zoomTo);
+      if (step < 0) this.stood = null;
+      let x, y;
+      if (near) {
+        const at = this.screen([...near.mid, 0, 0]), [, top, , foot] = ROOM;
+        this.stood = near.mid;
+        this.slide = { mid: near.mid, from: [at[0], at[1]], to: [this.w / 2, (this.h - this.foot + top - foot) / 2], z0: this.cam.z, z1: near.z };
+        [x, y] = this.slid(this.zoomTo);
+        this.under = null;   // the ground moves under the hand: the next turn takes it up anew
+        this.glide = [0, 0];
+      } else {
+        this.slide = null;
+        [x, y] = this.held(this.under[0] - (px - this.w / 2) / s, this.under[1] - (py - this.h / 2) / s, s);
+      }
       this.goal = { s, x, y };
       this.tell.far();
       if (still()) {
@@ -510,6 +551,17 @@
       const c = this.cam, v = this.speed, W = 13, y = c.z - this.zoomTo, e = Math.exp(-W * dt), q = v.z + W * y, g = (!this.holding && this.under) || this.at(...this.hand);
       c.z = this.zoomTo + (y + q * dt) * e;
       const speed = (v.z - W * q * dt) * e, s = this.s;
+      if (this.slide && !this.holding) {
+        const there = Math.abs(c.z - this.zoomTo) < 0.0006 && Math.abs(speed) < 0.006;
+        if (there) {
+          this.mode = '';
+          c.z = this.zoomTo;
+        }
+        [c.x, c.y] = this.slid(c.z);
+        if (there) this.slide = null;
+        v.z = speed;
+        return;
+      }
       c.x = g[0] - (this.hand[0] - this.w / 2) / s;
       c.y = g[1] - (this.hand[1] - this.h / 2) / s;
       if (!this.holding) {
@@ -544,6 +596,7 @@
     /** It stops where it is. */
     halt() {
       this.mode = '';
+      this.slide = null;
       this.holding = false;
       this.landed();
     }
@@ -598,7 +651,7 @@
         if (held) return;
         const d = p.deltaMode === 1 ? p.deltaY * 16 : p.deltaY;
         this.tell.point(null);
-        this.zoomBy(-clamp(d, -140, 140) * (p.ctrlKey ? 0.011 : 0.0032), ...at(p));
+        this.zoomBy(-clamp(d, -140, 140) * (p.ctrlKey ? 0.011 : 0.0032), ...at(p), true);
       }, { passive: false });
       let moved = 0, t = 0, speed = [0, 0], began = null, held = null;   // held: what the hand took off the farm instead of moving it (js/mapmove.js, js/maparrange.js)
       const enough = p => moved >= (p.pointerType === 'touch' ? 12 : 5);
@@ -643,7 +696,7 @@
         }
         this.tell.point(null);
         if (this.mode !== 'free' || !this.holding) {
-          Object.assign(this, { mode: 'free', zoomTo: c.z, speed: { z: 0, x: 0, y: 0 }, holding: true, under: null, glide: [0, 0], hand: b });
+          Object.assign(this, { mode: 'free', zoomTo: c.z, speed: { z: 0, x: 0, y: 0 }, holding: true, under: null, slide: null, glide: [0, 0], hand: b });
           this.tell.hand();
           el.dataset.held = '';
         }

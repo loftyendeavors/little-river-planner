@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/page-farm.css">
 <link rel="stylesheet" href="css/page-ends.css">
 <link rel="stylesheet" href="css/page-find.css">
+<link rel="stylesheet" href="css/page-print.css">
 <link rel="stylesheet" href="css/page-map.css">
 <link rel="stylesheet" href="css/page-mapfarm.css">
 <link rel="stylesheet" href="css/page-layout.css">
@@ -26,6 +27,7 @@
 <link rel="stylesheet" href="css/page-today.css">
 <link rel="stylesheet" href="css/page-timeline.css">
 <link rel="stylesheet" href="css/page-water.css">
+<link rel="stylesheet" href="css/page-clocks.css">
 <link rel="stylesheet" href="css/page-house.css">
 <link rel="stylesheet" href="css/page-crops.css">
 <link rel="stylesheet" href="css/page-seed.css">
@@ -232,7 +234,7 @@
     <div class="view view-sow" id="sowView"><div id="swWrap"></div></div>
     <div class="view view-trays" id="traysView"><div class="np np-nursery-head" id="nuHead"></div><div class="as-wrap tr-wrap" id="trWrap"></div></div>
 
-    <div class="view view-water" id="waterView"><div class="np np-water" id="waterWeek" hidden></div><div class="as-wrap" id="wfWrap"></div></div>
+    <div class="view view-water" id="waterView"><div class="np np-water" id="waterWeek" hidden></div><div class="np np-clocks" id="waterClocks" data-hook="ck-list" hidden></div><div class="as-wrap" id="wfWrap"></div></div>
     <div class="view view-climate" id="climateView"></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
@@ -403,7 +405,10 @@
 <script src="js/traymap.js"></script>
 <script src="js/traymapview.js"></script>
 <script src="js/nurseryweek.js"></script>
+<script src="js/paper.js"></script>
 <script src="js/nurserysheet.js"></script>
+<script src="js/fieldsheet.js"></script>
+<script src="js/printcard.js"></script>
 <script src="js/cheflinks.js"></script>
 <script src="js/chefsetup.js"></script>
 <script src="js/chefinbox.js"></script>
@@ -453,7 +458,9 @@
 <script src="js/watercharts.js"></script>
 <script src="js/waterseason.js"></script>
 <script src="js/feedview.js"></script>
+<script src="js/tanksview.js"></script>
 <script src="js/clockview.js"></script>
+<script src="js/clockspage.js"></script>
 <script src="js/clocksview.js"></script>
 <script src="js/meterview.js"></script>
 <script src="js/dosatronview.js"></script>
@@ -495,7 +502,6 @@
 <script src="js/walkweek.js"></script>
 <script src="js/walklower.js"></script>
 <script src="js/find.js"></script>
-<script src="js/crewsheet.js"></script>
 <script src="js/invite.js"></script>
 <script src="js/maplink.js"></script>
 <script src="js/riveractions.js"></script>

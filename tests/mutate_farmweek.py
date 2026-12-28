@@ -19,13 +19,16 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("a day's use stretches how a crop grows up with its season", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date) * 135 / Math.max(daysBetween(planted, out || date), 1), planted, null, null, trained)", "how grown a crop is"),
+        ("the walk's account takes House A for half grown in July", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date) / 2, planted, out, null, trained)", "the walk's account of the soil takes House A"),
+        ("a crop that stays past the table falls off early", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date), planted, null, null, trained)", "FAO-56 Kc follows the crop"),
         ("no vine is ever trained up", "farmcore.js", "!finite(KC[crop]?.trellisedMid) || ", "true || ", "tall plants on strings"),
         ("a vine outside counts as trained up", "farmcore.js", " || !COVERED.includes(eng.envOf(bed))) {\n      return false;", ") {\n      return false;", "tall plants on strings"),
         ("a vine marked not trellised still counts as tall", "farmcore.js", "(marked(eng.planting(plantingId)) || marked(bed)) !== 'none'", "true", "tall plants on strings"),
         ("the week's minutes take a tall vine for one on the ground", "farmcore.js", "bedCropStage(key, o.ageDays, planted, o.out, bedAwc, o.trained)", "bedCropStage(key, o.ageDays, planted, o.out, bedAwc)", "tall plants on strings"),
         ("a day's use takes a tall vine for one on the ground", "farmcore.js", "addDays(date, -o.ageDays), o.out, date, o.trained)", "addDays(date, -o.ageDays), o.out, date)", "tall plants on strings"),
         ("the days gone take a tall vine for one on the ground", "farmcore.js", "driving.occ.out, bedAwc, driving.occ.trained)", "driving.occ.out, bedAwc)", "tall plants on strings"),
-        ("the walk's account takes a tall vine for one on the ground", "farmweek.js", "o.out, date, o.trained)", "o.out, date)", "the walk's account of the soil takes"),
+        ("the walk's account takes a tall vine for one on the ground", "farmweek.js", "o.out, date, o.trained)", "o.out, date)", "the walk's account of the soil takes a full grown pepper"),
         ('season saves more day heat than was burned', "farmcore.js", 'hours -= Math.min(d.h1d * share, d.h1at?.[moves.day] ?? 0);', 'hours -= d.h1d * share;', 'season day heat: 68'),
         ('season charges a higher day set point', "farmcore.js", '&& !weak && moves.day < d.spd)', '&& !weak)', 'season day heat: a day'),
         ('season dries an open house', "farmcore.js", '(1 - SEASON.clears[how] * (1 - open))', '(1 - SEASON.clears[how])', 'season drying'),
