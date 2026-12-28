@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Print (#1381): the one window every Print key opens, on the sheet of the page it is pressed on. The controls stand at the left and the
  * real pages at the right, as they come out of the printer; the green key says how many there are. A sheet says of itself what forms it
- * has, which days it has something for, and draws its own pages (js/fieldsheet.js, js/nurserysheet.js).
+ * has, which days it has something for, and draws its own pages (js/fieldsheet.js, js/nurserysheet.js, js/picksheet.js).
  */
 (function (root) {
   'use strict';
@@ -11,7 +11,7 @@
   let box = null, from = null, now = null, sized = null;
   const phone = () => document.body.classList.contains('phone');
   /** Those whose page is on: a part switched off in Features has no sheet (#355). */
-  const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
+  const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet, root.LRFPickSheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
 
   function kept(sheet) {
     try {
@@ -25,8 +25,11 @@
       root.localStorage.setItem(KEPT + sheet.id, form);
     } catch (_) { /* a browser that keeps nothing still prints */ }
   }
-  const inTime = iso => (now.day ? iso === now.day : T.monday(iso) === now.week);
-  const daysOf = (form = now.form) => now.sheet.days(form).filter(inTime);
+  /** The days on screen that the form has something for. */
+  function daysOf(form = now.form) {
+    const [from, to] = now.day ? [now.day, now.day] : [now.week, T.add(now.week, 6)];
+    return now.sheet.days(form, from, to).filter(iso => iso >= from && iso <= to);
+  }
 
   // ── the words ──
   const sameMonth = (a, b) => a.slice(0, 7) === b.slice(0, 7);
@@ -58,6 +61,17 @@
     now.sheet = sheet;
     now.form = firstForm();
     draw();
+    freshen();
+  }
+  /** A sheet that waits for word from outside the plan, as picking does for the kitchens' orders, is drawn again when it comes. */
+  async function freshen(asked) {
+    const { sheet } = now, was = now.form;
+    if (!sheet.fresh) return;
+    const wrong = await sheet.fresh();
+    if (!now || now.sheet !== sheet) return;
+    if (!asked && now.form === was) now.form = firstForm();
+    draw(true);
+    if (wrong) UI.toast(`The orders could not be read, so these pages may lack some. ${wrong}`);
   }
   function choose(form) {
     now.form = form;
@@ -71,8 +85,10 @@
   }
   /** The next day the form has something for; past the last of them, that last one. None where the plan has none. */
   function nextDay() {
+    const after = now.day || T.add(now.week, 6);
+    if (now.sheet.next) return now.sheet.next(now.form, after);
     const days = now.sheet.days(now.form);
-    return days.find(iso => iso > (now.day || T.add(now.week, 6))) || days[days.length - 1];
+    return days.find(iso => iso > after) || days[days.length - 1];
   }
   function controls(pages) {
     const { sheet } = now, all = sheets(), unit = now.day ? 'day' : 'week', next = pages ? null : nextDay();
@@ -151,6 +167,7 @@
     draw();
     const main = box.querySelector('.np-pr-go .np-key') || box.querySelector('.np-pr-side button');
     main.focus({ preventScroll: true });
+    freshen(form);
     sized = new ResizeObserver(fit);
     sized.observe(box.querySelector('.np-pr-pages'));
     document.addEventListener('pointerdown', outside, true);
