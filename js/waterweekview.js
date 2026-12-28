@@ -103,10 +103,10 @@
     v.ctx.save(A.approveWeek(book(), v.day, { zones: mine, days, houses, at: now() }), `Approved the week: ${count(Object.keys(mine).length, 'zone')}`);
   }
   const undoWeek = v => v.ctx.save(A.undoApproval(book(), v.day, { at: now() }), 'Took back the week’s approval');
-  /** One answer to the extra run of some zones: approved, declined (left as it is until its reason changes) or open (taken back). */
-  function answer(v, item, zones, fate) {
+  /** One answer to the extra run of some zones: approved, declined (left as it is until its reason changes) or open (taken back). on: the day it runs, where the grower waters before the day asked for. */
+  function answer(v, item, zones, fate, on = item.on) {
     const stamp = now(), who = zones.length === 1 ? nameOf(zones[0]) : count(zones.length, 'zone');
-    const next = zones.reduce((b, z) => A.answerOneOff(b, z.gardenId, v.day, { zoneId: z.id, reason: item.reason, on: item.on, fate, minutes: z.ask.minutes, at: stamp }), book());
+    const next = zones.reduce((b, z) => A.answerOneOff(b, z.gardenId, v.day, { zoneId: z.id, reason: item.reason, on, fate, minutes: z.ask.minutes, at: stamp }), book());
     // the zones left out ask by themselves once no other is waiting
     const rest = item.zones.filter(x => !x.answer && !x.blockedBy && !zones.some(z => z.id === x.zoneId)).map(x => outKey(item, { id: x.zoneId }));
     if (rest.every(x => at.leftOut.has(x))) rest.forEach(x => at.leftOut.delete(x));
@@ -491,11 +491,61 @@
         v.ctx.open('This week');
       } };
   }
+  const farmDay = at => E.farmDayOf(Date.parse(at), E.farmTimeZone(App.state.plan));
+  /** Whether a yes was given on the day it is for. An extra run is asked for the day before, so such a yes is a Start on Clocks. */
+  const onItsDay = a => farmDay(a.at) === a.on;
+  /**
+   * What the Clocks page takes from the week: { extra, zones }. extra: when the first extra run that waits is for ("today", "on Saturday"),
+   * or ''. zones: by id, dry (the day its soil went too dry, or ''), under (points under its dry line, the driest lowest), answered (its extra
+   * run has had its answer), and ask, the extra run that waits, where one start gives all of it: { minutes, take }. An extra run is asked for
+   * the day before. take is the yes of a grower who waters now: it stands for today, so that tomorrow does not run it again. A zone has one
+   * extra run a day, so where This week gave today's already, Clocks leaves that yes in place and the new ask stays on This week.
+   */
+  function forClocks(ctx) {
+    const v = look(ctx), hasToday = new Set(A.oneOffsOf(book(), v.day).filter(a => a.fate === 'approved' && a.on === v.day && !onItsDay(a)).map(a => a.zoneId)), free = (item, z) => !z.ask.answer && !z.ask.blockedBy && !isOut(item, z), waits = v.asks.find(x => x.kind === 'extra' && x.zones.some(z => free(x.item, z)));
+    return { extra: waits ? (waits.item.on === v.day ? 'today' : `on ${weekday(waits.item.on)}`) : '', zones: new Map(v.zones.filter(z => z.row.now).map(z => {
+      const { here, today } = daysOf(v, z), dry = z.row.now.state === 'Too dry';
+      let from = today;
+      while (dry && from > 0 && here[from - 1].state === 'Too dry') from--;
+      return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) && !hasToday.has(z.id) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
+    })) };
+  }
+  const UNSEEN_AFTER = 120;   // seconds
+  const LATE_START = 10 * 60000;   // a clock that begins a run from the planner late does so within minutes
+  const CLOCKS_APART = 5 * 60000;   // this device’s time and the service’s may differ by as much
+  /**
+   * The yeses that a Start on Clocks gave this week, put right by what the clocks' service saw, each time it is read: a zone's extra run stands for
+   * the minutes its runs from the planner gave it that day, and for none where its clock never began, so that no water is counted that the soil did
+   * not get and the zone is asked for again. A yes given on This week is left alone, and so is one whose run is still going, may still begin,
+   * or is not in the service's list.
+   */
+  function settle(status, runs) {
+    if (!status?.configured || !Array.isArray(status.controllers) || App.windowState()) return;
+    if (document.querySelector('dialog[open]')) return;   // a save closes the farm walk and what is typed in a window: the next read, a minute on, will do
+    const { day } = reading(status), zones = Object.values(book().zones || {}), said = [];
+    const next = A.oneOffsOf(book(), day).filter(a => a.fate === 'approved' && onItsDay(a)).reduce((b, yes) => {
+      const isIts = (clock, relay) => H.zoneOf(zones, clock, relay)?.id === yes.zoneId;
+      const going = status.controllers.some(c => (c.zones || []).some(z => isIts(c.name, z.relay) && (z.running || (status.open || []).some(o => o.c === c.id && o.zone === z.id))));
+      const its = runs.filter(r => r.start && farmDay(r.start) === yes.on && isIts(r.cn, r.relay)), sent = its.filter(r => r.by === 'planner');
+      if (going || !sent.some(r => Date.parse(r.start) > Date.parse(yes.at) - CLOCKS_APART)) return b;
+      // a run its clock began late is listed twice: the planner's, never seen, and soon after it one started at the clock, which holds the water it gave
+      const isLate = (x, r) => x.by === 'controller' && (wait => wait >= 0 && wait <= LATE_START)(Date.parse(x.start) - Date.parse(r.start));
+      const unseen = sent.filter(r => r.confirmed === false), begunLate = x => unseen.some(r => isLate(x, r));
+      // the service gives a run two minutes to be seen: one it closed sooner was cancelled, any other may still begin
+      if (unseen.some(r => r.seconds >= UNSEEN_AFTER && status.now * 1000 - Date.parse(r.start) <= LATE_START && !its.some(x => isLate(x, r)))) return b;
+      const gave = Math.round(its.filter(r => (r.by === 'planner' ? r.confirmed !== false : begunLate(r))).reduce((sum, r) => sum + r.seconds, 0) / 60);
+      if (gave === Math.round(yes.minutes)) return b;
+      const { gardenId, name } = b.zones[yes.zoneId];
+      said.push(`${name} got ${gave} min of extra water ${yes.on === day ? 'today' : `on ${weekday(yes.on)}`}`);
+      return A.answerOneOff(b, gardenId, yes.on, { ...yes, fate: gave ? 'approved' : 'open', minutes: gave || yes.minutes, at: now() });
+    }, book());
+    if (said.length && App.saveWaterFeed(next, said.join('. '))) UI.toast(said.join('. '));
+  }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
   /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
   const week = status => {
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, shortName, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forClocks, settle, shortName, leave: shutSheet };
 })(window);

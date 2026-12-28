@@ -92,6 +92,8 @@
   const clampDay = d => d < yearStart() ? yearStart() : d > yearEnd() ? yearEnd() : d;
   const laneRoom = () => Math.max(120, $('tlScroll').clientWidth - labelW);
   const opensAt = () => idx(new Date(App.planYear(), OPENS_AT, 1));
+  /** Whether what starts on this day of the year can be slid under the names while the year from April 1 fits the page. A day over, as a name stands a little way in. */
+  const beganEarly = a => a <= opensAt() + 1;
   /** The smallest scale: the whole year across the room there is. The plan is locked to its year, so there is nothing further out to see. */
   const leastPpd = () => laneRoom() / yearDays();
   /** The scale at rest, Months: April 1 to the year's end across the page; with a card beside the chart, to November 10, so the bars keep nearly their size; on a phone, to the end of October. */
@@ -312,6 +314,7 @@
     el.className = x.cls ? 'np-tl-bar ' + x.cls.slice(1).replace(/\./g, ' ') : 'np-tl-bar';
     el.style.cssText = `--a:${a};--n:${n};--lane:${x.lane};${hueOf(x.color)}`;
     if (x.dataset) Object.assign(el.dataset, x.dataset);
+    if (beganEarly(a)) el.dataset.early = '';
     if (x.title) el.title = x.title;
     // Nursery time happens off the bed, so it is a line that leads in rather than part of the bar (Sowing days)
     if (x.sow && x.sow < x.field) {
@@ -555,7 +558,7 @@
     const a = idx(clampDay(s.from)), n = idx(clampDay(s.to)) - a + 1, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
     const tries = fit ? [] : s.starts && s.ends ? ['Open all season', 'All season'] : s.starts ? [`Open to ${day(s.to)}`, `To ${day(s.to)}`] : s.ends ? [`Open from ${day(s.from)}`, `From ${day(s.from)}`, ...(slim() ? [day(s.from)] : [])] : [`Open ${day(s.from)} to ${day(s.to)}`, `From ${day(s.from)}`];
     const text = document.createTextNode('');
-    const el = h('div.np-tl-open' + (picked ? '.sel' : '') + (fit ? '.fit' : ''), { style: at(a, n), dataset: fit ? { opening: o.id, room: o.id, hook: 'room-opening' } : { opening: o.id, hook: 'tl-opening' },
+    const el = h('div.np-tl-open' + (picked ? '.sel' : '') + (fit ? '.fit' : ''), { style: at(a, n), dataset: fit ? { opening: o.id, room: o.id, hook: 'room-opening' } : { opening: o.id, hook: 'tl-opening', ...(beganEarly(a) ? { early: '' } : {}) },
       title: fit ? '' : `Open ${span(o.from, o.to)}: ${num(o.days)} days ${next}. Press to see what fits.`, 'aria-label': `${num(o.days)} days open, ${span(o.from, o.to)}` }, h('span.np-tl-ow', P.icon('plus'), h('span', text)));
     // never cut off: the words in full where the clear part is wide enough, "From Aug 4" where it is not, the plus alone where even that will not fit
     return { el, fit: () => {
@@ -765,6 +768,7 @@
       drawHeadRow();
     }
     drawRules(tier);
+    inner.toggleAttribute('data-fits', !slim() && yearDays() - laneRoom() / ppd <= opensAt() + 0.5);   // the chart can't be slid past April 1, so only what began before then has to hold its name in sight
     const out = $('tlZoomOut'), more = $('tlZoomIn');
     if (out) { out.disabled = ppd <= leastPpd() + 1e-6; more.disabled = ppd >= mostPpd() - 1e-6; }
   }

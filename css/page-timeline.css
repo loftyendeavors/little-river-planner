@@ -178,6 +178,8 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-ow { position: relative; z-index: 2; display: flex; align-items: center; height: 100%; }
 .np-tl-ow .np-icon { position: sticky; left: calc(var(--ll) + 6px); width: 18px; height: 18px; margin: 0 4px; }
 .np-tl-ow > span { position: sticky; left: calc(var(--ll) + 34px); padding: 0 var(--np-space-4); }
+/* Each name that can stick is painted apart from the chart, some 650 of them. Where the year from April 1 fits the page, only what began before it can be slid under the names. */
+.np-tl-inner[data-fits] :is(.np-tl-bar:not([data-early], .np-tl-move) > .np-tl-name, .np-tl-open:not([data-early]) .np-tl-ow > *) { position: relative; left: auto; }
 .np-tl-open:is(.slim, .fit) .np-tl-ow { display: none; }
 /* a crop carried from the library: the ground it fits is lit, the crop drawn in it, the rest at half strength */
 .np-tl-body.room .np-tl-bar:not(.np-tl-room) { opacity: 0.4; }

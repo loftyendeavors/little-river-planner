@@ -175,6 +175,7 @@
     'crops[].mk': 'number',
     'crops[].n': 'number',
     'crops[].name': 'text',
+    'crops[].netPer': 'number',                 // plants to a square of the net over its crates: 0.5, 1, 2 (js/net.js)
     'crops[].note': 'text',
     'crops[].p': 'number',
     'crops[].carrierSize': 'number',             // explicit pot carrier size used on benches and in Supplies
@@ -570,6 +571,8 @@
     'lrfNext.waterFeed.walks.*.problems.*.places[]': 'object',
     'lrfNext.waterFeed.walks.*.problems.*.places[].bedId': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.places[].spot': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].from': 'number',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].to': 'number',
     'lrfNext.waterFeed.walks.*.problems.*.spots': 'list',
     'lrfNext.waterFeed.walks.*.problems.*.spots[]': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.level': 'text',
@@ -1235,6 +1238,14 @@
     'plantings[].lrfTrellis.v': 'number',
     'plantings[].note': 'text',
     'plantings[].out': 'text',
+    'plantings[].net': 'object whole place',            // its squares of the net over its crates (js/net.js)
+    'plantings[].net.lines': 'list',
+    'plantings[].net.lines[]': 'number',
+    'plantings[].net.mix': 'text',
+    'plantings[].net.per': 'number',
+    'plantings[].net.turn': 'list',
+    'plantings[].net.turn[]': 'number',
+    'plantings[].net.v': 'number',
     'plantings[].perC': 'number',
     'plantings[].plantedIn': 'number',              // the year a stand was planted (E2c part 2): one value, by shape, as `gives`
     'plantings[].price': 'number recording',
@@ -1244,6 +1255,13 @@
     'plantings[].run.id': 'text',
     'plantings[].run.n': 'number',
     'plantings[].rowsPerBed': 'number|text',
+    'plantings[].ports': 'object whole place',          // the ports of its tower it stands in (js/towers.js)
+    'plantings[].ports.at': 'list',
+    'plantings[].ports.at[]': 'number',
+    'plantings[].ports.from': 'number',
+    'plantings[].ports.scheme': 'text',
+    'plantings[].ports.to': 'number',
+    'plantings[].ports.v': 'number',
     'plantings[].seat': 'number place',
     'plantings[].shelter': 'null|object',
     'plantings[].shelter.gardenId': 'text',
@@ -1280,6 +1298,7 @@
     'plantings[].workflow.history[]': 'object',
     'plantings[].workflow.history[].action': 'text',
     'plantings[].workflow.history[].at': 'text',
+    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right: they stand for the one before. A line is kept as it is.
     'plantings[].workflow.history[].date': 'text',
     'plantings[].workflow.history[].follow': 'object',
     'plantings[].workflow.history[].follow.days': 'number',
@@ -1310,6 +1329,7 @@
     'plantings[].workflow.seedUse[]': 'object',
     'plantings[].workflow.seedUse[].batchId': 'text',
     'plantings[].workflow.seedUse[].date': 'text',
+    'plantings[].workflow.seedUse[].key': 'text',         // the variety the seed was counted from (v:…), for seed of no lot. Absent on older lines. A line is kept as it is.
     'plantings[].workflow.seedUse[].lotId': 'null|text',
     'plantings[].workflow.seedUse[].quantity': 'number',
     'plantings[].workflow.seedUse[].source': 'text',

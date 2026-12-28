@@ -129,6 +129,42 @@ try:
         page.evaluate("LRFApp.setFeature('water', true)")
         rows = season_list()
         check('switched on again, the week is listed as before', rows.count() == 1, rows.count())
+        # a stretch marked by hand on the walk's beds is the one drawn when the planner is closed and opened again
+        walker = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='UTC')
+        walker.on('pageerror', lambda err: errors.append(str(err)))
+        walker.clock.set_fixed_time(setup['day'] + 'T14:00:00Z')
+        ground = walker.locator('dialog.np-walk .np-bed-ground')
+
+        def press(words=None):
+            walker.wait_for_timeout(450)   # the walk lets no second press through sooner, so a double touch skips no page
+            keys = walker.locator('dialog.np-walk button:visible:enabled')
+            (keys.filter(has_text=words) if words else keys).last.click()
+
+        def to_the_beds():
+            walker.goto(f'http://127.0.0.1:{server.server_port}/')
+            walker.wait_for_function('window.LRFApp?.state.ready')
+            walker.evaluate('gid => LRFWalkView.open(gid)', setup['gid'])
+            press('Anything new')
+            press('Dry spot')
+            ground.first.wait_for()
+            walker.wait_for_timeout(450)
+        marked = lambda: ground.first.evaluate("el => [...el.querySelectorAll('u')].map(u => u.style.top + ' ' + u.style.height)")
+        kept_places = lambda: walker.evaluate("([gid, day]) => Object.values(LRFApp.state.plan.lrfNext?.waterFeed?.walks?.[gid + '|' + day]?.problems || {}).filter(x => x.code === 'drySpot').flatMap(x => x.places.map(({ spot, from, to }) => [spot, from, to]))", [setup['gid'], setup['day']])
+        to_the_beds()
+        box = ground.first.bounding_box()
+        middle = box['x'] + box['width'] / 2
+        walker.mouse.move(middle, box['y'] + 0.1 * box['height'])
+        walker.mouse.down()
+        walker.mouse.move(middle, box['y'] + 0.35 * box['height'], steps=3)
+        walker.mouse.up()
+        drawn = marked()
+        press()
+        walker.wait_for_function("([gid, day]) => Object.values(LRFApp.state.plan.lrfNext?.waterFeed?.walks?.[gid + '|' + day]?.problems || {}).length", arg=[setup['gid'], setup['day']])
+        first = kept_places()
+        to_the_beds()
+        check('a stretch marked on a bed is saved as marked, and drawn on the same plants after the planner is opened again',
+              [[x[0], round(x[1] or 0, 2), round(x[2] or 0, 2)] for x in first] == [['back', 0.1, 0.35]] and len(drawn) == 1 and marked() == drawn,
+              [first, drawn, marked()])
         check('no page error', not errors, errors)
         browser.close()
 except Exception as exc:

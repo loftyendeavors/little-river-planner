@@ -116,6 +116,8 @@ with sync_playwright() as p:
         check(at + "Scout opens from More", card)
 
         # the whole planner and back; and a farm without houses, water and orders
+        # the change made above is saved in its own time, and what that save says would take the place of the words put in here
+        page.wait_for_function("!['pending', 'saving'].includes(document.getElementById('saveState').dataset.state)")
         full_planner(page); page.evaluate(SAY, ["Save failed · click to retry", "error"]); page.wait_for_timeout(150)
         whole = page.evaluate("({ bar: document.getElementById('phoneBar').getClientRects().length, words: !!document.querySelector('.np-acts > #saveState:not([hidden])') })")
         page.click("#phoneBack"); home = frame()

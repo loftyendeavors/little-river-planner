@@ -1491,6 +1491,15 @@ tryCase('a planting marked failed on the cloud does not take a pushed date from 
     && movedNot.length === 1,
   { joined, mDate: planting(m, cand.id).date, p0Date: p0.date, said, movedNot, why: r.why }];
 });
+tryCase('a planting marked failed on the cloud, moved to another bed here with work recorded after that day: the work goes and the bed stands', () => {
+  const cand = sowable.find(x => { const p = planting(FARM, x.id); return p.bedId && !p.established && !(p.done && p.done.sow); });
+  if (!cand) return [false, 'no planting still to be sown'];
+  const p0 = planting(FARM, cand.id), day = n => E.d2s(E.addDays(E.s2d(cand.planned), n)), home = FARM.beds.find(b => b.id === p0.bedId), bedId = FARM.beds.find(b => b.id !== home.id && b.gardenId === home.gardenId).id;
+  const worked = record(FARM, cand.id, 'sow', day(8), mine()), m = putPlanting(worked, { ...planting(worked, cand.id), bedId });
+  const r = M.merge(FARM, m, putPlanting(FARM, W.fail(p0, day(2), ctxOf(theirs()).now)), { order: SL.DONE_ORDER });
+  const joined = r.ok && planting(r.plan, cand.id);
+  return [ok(r) && joined && joined.failed && joined.failed.on === day(2) && !(joined.done && joined.done.sow) && joined.bedId === bedId, { joined, p0, bedId, report: r.report, why: r.why }];
+});
 tryCase('a planting marked failed on the cloud keeps a standing earlier job\'s pushed date when a later job is dropped, and reports a hand day move when no job stands', () => {
   const cand = sowable.find(x => {
     try {

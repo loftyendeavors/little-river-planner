@@ -60,6 +60,7 @@ tick
 today
 yearedge
 bought
+towers
 seedcard
 seedorders
 n1
@@ -119,6 +120,7 @@ pull-out
 map-place
 drills
 scoutneeds
+scoutmove
 practice
 "
 # the script of a set and what it is given; F is the folder its copies are made in
@@ -180,6 +182,7 @@ script() {
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
     yearedge) SCRIPT=$T/mutate_yearedge.py; ARGS="$APP $F $T $PLAN" ;;
     bought) SCRIPT=$T/mutate_bought.py; ARGS="$APP $F $T $PLAN" ;;
+    towers) SCRIPT=$T/mutate_towers.py; ARGS="$APP $F $T $PLAN" ;;   # #1322: a tower's ports and a crate's squares (node)
     seedcount) SCRIPT=$T/mutate_seedcount.py; ARGS="$APP $F $T $PLAN" ;;   # counting the seed (#1261): its rules (node)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
     seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), the page (page)
@@ -230,6 +233,7 @@ script() {
     map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
     scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
+    scoutmove) SCRIPT=$T/mutate_scoutmove.py; ARGS="$APP $F $T $PLAN" ;;   # #1159: a planting moved in words: what they settle, what is shown, what stays put (node), the press, Undo and the bed named (page)
     practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;
   esac
