@@ -2370,7 +2370,8 @@
     // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
     'lrfNext.houses.*.log': joinMissing,
     'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
-    // #482: each side holds every record up to its number, so the two joined hold every one up to the higher
+    // #482: each side holds every record up to its number, so the two joined hold every one up to the higher (what one of them had taken
+    // back since is let go before they are joined: js/crewtake.js, heard)
     'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? m : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
@@ -2445,6 +2446,7 @@
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
+  const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2496,6 +2498,8 @@
       }
       mine = unsaid(start, mine);
       theirs = unsaid(start, theirs);
+      const Crew = crewTake();
+      if (Crew) [mine, theirs] = [Crew.heard(start, mine, theirs), Crew.heard(start, theirs, mine)];
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
       const sTz = start.settings && start.settings.timeZone;
       const mTz = mine.settings && mine.settings.timeZone;

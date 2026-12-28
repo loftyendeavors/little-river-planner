@@ -658,6 +658,8 @@
     'lrfNext.waterFeed.tasks.*.created': 'text',
     'lrfNext.waterFeed.tasks.*.who': 'text',          // #482: who of the crew added it, and the record it came by (body.who is who is to do it)
     'lrfNext.waterFeed.tasks.*.rec': 'text',
+    'lrfNext.waterFeed.tasks.*.seq': 'number',        // that record's number, and when its words were sent
+    'lrfNext.waterFeed.tasks.*.at': 'text',
     'lrfNext.waterFeed.tasks.*.from': 'object',
     'lrfNext.waterFeed.tasks.*.from.walk': 'text',
     'lrfNext.waterFeed.tasks.*.from.key': 'text',
@@ -1002,6 +1004,7 @@
     'lrfNext.crew.open.*.who': 'text',
     'lrfNext.crew.open.*.at': 'text',
     'lrfNext.crew.open.*.day': 'text',
+    'lrfNext.crew.open.*.seq': 'number',     // the record's own number, which two devices are joined by
     'lrfNext.crew.open.*.why': 'text',
     'lrfNext.crew.open.*.more': 'text',
     'lrfNext.crew.open.*.task': 'text',      // a To do of a house or a field, by its id
@@ -1056,6 +1059,7 @@
     'lrfNext.harvestEntries[].part[].to': 'number',
     'lrfNext.harvestEntries[].who': 'text',         // #482: who of the crew picked it, and the record it came by
     'lrfNext.harvestEntries[].rec': 'text',
+    'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',
     'lrfNext.buyerDemand[].id': 'text',

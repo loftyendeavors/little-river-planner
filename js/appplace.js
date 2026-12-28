@@ -206,11 +206,7 @@
     // what a harvest is judged by, for the grower's own press and for a helper's alike (js/recording.js)
     const Recording = root.LRFRecording, say = { crop: p => cropLabel(p), bed: b => bedLabel(b), day };
     const harvestProducts = p => Recording.products(state.engine, p);
-    function movesHarvestedPlanting(ops) {
-      const ids = new Set(harvestEntries().map(x => x.plantingId));
-      return ids.size > 0 && ops.some(op => !op.kind && op.before && ids.has(op.before.id) &&
-        (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId));
-    }
+    const movesHarvestedPlanting = ops => Recording.movesPicked(harvestEntries(), ops).length > 0;
     /** Why a planting cannot have been picked on a day, in words; '' when it can. The form says it and the write holds to it. */
     const pickRefusal = (plantingId, date) => Recording.pickRefusal(state.engine, state.engine.planting(plantingId), date, say);
     /** The rows of a planting a harvest can be recorded from, and how many feet each runs: { rows, feet }, or null where it stands in no rows (a tower, a bench, containers). */

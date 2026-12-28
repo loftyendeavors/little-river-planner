@@ -12,6 +12,7 @@
  *   LRFCrewTake.open(plan, engine)    what still waits for the owner, oldest first: [{ id, ...as kept }]
  *   LRFCrewTake.answered(plan, id)    the plan's `crew` with that one answered
  *   LRFCrewTake.who(planting, kind)   { who, at } of a job a helper recorded, null for the owner's own
+ *   LRFCrewTake.heard(start, side, other)   for js/merge.js: `side` without what the other device had heard was taken back
  *
  * Every record is worked as the owner's own press on that day would be (js/recording.js), one after the other, and says who made it. Two of
  * the owner's devices can take the same records in at the same time: whatever is written here comes from the record alone (its time, its id),
@@ -105,9 +106,11 @@
     }
   }
   const signed = (r, x) => ({ ...x, who: words(r.name, 40), rec: r.id });
+  /** Signed, with the record's number too, by which `heard` tells what a device has not come to from what was taken back there. */
+  const numbered = (r, x) => ({ ...signed(r, x), seq: r.seq });
   /** Kept for the owner to answer. */
   function keep({ r, day }, plan, x) {
-    const entry = { ...x, who: words(r.name, 40), at: r.at, day };
+    const entry = { ...x, who: words(r.name, 40), at: r.at, day, seq: r.seq };
     return own(plan, 'crew', { ...crewOf(plan), open: { ...openOf(plan), [r.id]: entry } });
   }
   /** What a record was of, in the few words the owner is told it by. */
@@ -149,6 +152,21 @@
     return !!s && s.kind === i.kind;
   };
 
+  /**
+   * Jobs worked as one step (js/recording.js). A planting that has been picked is not moved, as it is not at the grower's own press: it is
+   * left as it was and counted among those that failed, and the rest are worked without it, so that no seed is drawn for it.
+   */
+  function stepOf(at, items, work, today, stays) {
+    const { plan, o } = at;
+    const eng = at.eng();
+    const run = list => Recording.jobs(eng, stockOf(at), list, work, { ctx: contextOf(at, today), label: o.say.crop, stays });
+    const step = run(items);
+    const fixed = new Set(Recording.movesPicked((plan.lrfNext || {}).harvestEntries, step.ops));
+    if (!fixed.size) return step;
+    const rest = run(items.filter(i => !fixed.has(i.id)));
+    const left = items.filter(i => fixed.has(i.id)).map(i => ({ ...i, label: o.say.crop(eng.planting(i.id)), why: 'It has a recorded harvest, so its planting date can’t move.' }));
+    return { ...rest, failed: [...rest.failed, ...left] };
+  }
   function done(at) {
     const { data, day, o } = at;
     if (taskOf(data)) return ticked(at, taskOf(data), day);
@@ -160,7 +178,7 @@
     const items = named.filter(i => eng.planting(i.id) && !(Week.step(eng, eng.planting(i.id), i.kind) || {}).done);
     if (!stockOf(at) && items.some(i => drawsSeed(eng, i))) return { wait: 'seed' };
     const input = { date: day, follow: true };
-    const step = Recording.jobs(eng, stockOf(at), items, Recording.jobWork(eng, input), { ctx: contextOf(at, o.today), label: o.say.crop, stays: Recording.jobStays(eng, input) });
+    const step = stepOf(at, items, Recording.jobWork(eng, input), o.today, Recording.jobStays(eng, input));
     const left = [...step.failed.map(f => ({ id: f.id, kind: f.kind })), ...gone];
     const plan = withWork(at, at.plan, step);
     if (!left.length) return { plan };
@@ -197,7 +215,7 @@
       const input = { id: `pick-${r.id}-${i + 1}`, plantingId: x.plantingId, date: day, thing: x.thing || '', unit: x.unit, marketable: x.marketable, culls: x.culls || 0, ...(x.part ? { part: x.part } : {}) };
       const made = Recording.pick(eng, input, { today: o.today, say: o.say });
       if (made.record) {
-        got.push(signed(r, made.record));
+        got.push(numbered(r, made.record));
         return;
       }
       const p = eng.planting(x.plantingId);
@@ -214,8 +232,10 @@
     const garden = plan.gardens.find(g => g.id === (bed ? bed.gardenId : data.gardenId));
     const id = `crew-${r.id}`;
     const book = Walk().task(bookOf(plan), { id, text, date: day, at: r.at, ...(garden ? { gardenId: garden.id } : {}), ...(bed ? { bedId: bed.id } : {}) });
-    return { plan: withTask(own(plan, 'waterFeed', book), id, t => signed(r, t)) };
+    return { plan: withTask(own(plan, 'waterFeed', book), id, t => ({ ...numbered(r, t), at: t.body.at })) };
   }
+  /** An added job as its helper left it: not done, and in the words it was sent in (`at`, the moment those were written). */
+  const asSent = t => !(isObj(t.tick) && t.tick.on) && isObj(t.body) && t.body.at === t.at;
   function cant(at) {
     const { data, plan, r } = at;
     const eng = at.eng();
@@ -236,7 +256,7 @@
     if (picks.some(x => x.rec === r.of)) plan = own(plan, 'harvestEntries', picks.filter(x => x.rec !== r.of));
     for (const [id, t] of Object.entries(bookOf(plan).tasks || {})) {
       if (!isObj(t)) continue;
-      if (t.rec === r.of) plan = own(plan, 'waterFeed', Walk().removeTask(bookOf(plan), id));
+      if (t.rec === r.of && asSent(t)) plan = own(plan, 'waterFeed', Walk().removeTask(bookOf(plan), id));
       else if (isObj(t.tick) && t.tick.rec === r.of && t.tick.on) plan = ticked({ plan, r }, id, null).plan;
     }
     const ORDER = Week.ORDER;
@@ -247,7 +267,7 @@
     if (!mine.length) return { plan };
     const eng = at.eng();
     if (!stockOf(at) && mine.some(i => drawsSeed(eng, i))) return { wait: 'seed' };
-    const step = Recording.jobs(eng, stockOf(at), mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), { ctx: contextOf(at, day), label: at.o.say.crop, stays: null });
+    const step = stepOf({ ...at, plan }, mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), day, null);
     plan = withWork(at, plan, step);
     return { plan: step.failed.length ? keep(at, plan, { ...what(at), items: step.failed.map(f => ({ id: f.id, kind: f.kind })), name: step.failed[0].label, why: step.failed[0].why }) : plan };
   }
@@ -275,10 +295,52 @@
     delete left[id];
     return { ...crewOf(plan), open: left };
   }
+
+  // ── two of the owner's devices ──
+  /**
+   * `side` as it is joined with the other device's plan: without what a helper recorded that the other had taken in too (its number has come
+   * as far) and no longer holds. Its helper took it back, or the grower took it out, and `side` has not heard. What the plan both began from
+   * (`start`) already held is joined as any other record is, and so is a job of a planting, whose history tells the rest.
+   */
+  function heard(start, side, other) {
+    const of = [p => p.lrfNext, p => (isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : undefined)];
+    const [next, kept] = of.map(at => heardIn(at(start), at(side), at(other)));
+    let out = side;
+    if (next !== side.lrfNext) out = { ...out, lrfNext: next };
+    if (kept !== of[1](side)) out = { ...out, lrfNextKeep: { ...side.lrfNextKeep, keep: kept } };
+    return out;
+  }
+  function heardIn(start, side, other) {
+    const far = upTo({ lrfNext: other });
+    if (!far || !isObj(side)) return side;
+    const idsOf = book => new Set((Array.isArray((book || {}).harvestEntries) ? book.harvestEntries : []).map(x => x.id));
+    const tasksOf = book => (isObj((book || {}).waterFeed) && isObj(book.waterFeed.tasks) ? book.waterFeed.tasks : {});
+    const waitOf = book => openOf({ lrfNext: book });
+    const gone = (x, elsewhere) => isObj(x) && Number.isInteger(x.seq) && x.seq <= far && !elsewhere;
+    let out = side;
+    const picks = side.harvestEntries;
+    if (Array.isArray(picks)) {
+      const known = [idsOf(start), idsOf(other)];
+      const left = picks.filter(x => !gone(x, isObj(x) && known.some(ids => ids.has(x.id))));
+      if (left.length < picks.length) out = { ...out, harvestEntries: left };
+    }
+    /** One of a book's lists by id, without those gone; null where none is. */
+    const without = (listIn, as = () => true) => {
+      const all = Object.entries(listIn(side));
+      const known = [listIn(start), listIn(other)];
+      const left = all.filter(([id, x]) => !(gone(x, known.some(list => Object.hasOwn(list, id))) && as(x)));
+      return left.length < all.length ? Object.fromEntries(left) : null;
+    };
+    const tasks = without(tasksOf, asSent);
+    if (tasks) out = { ...out, waterFeed: { ...side.waterFeed, tasks } };
+    const waiting = without(waitOf);
+    if (waiting) out = { ...out, crew: { ...side.crew, open: waiting } };
+    return out;
+  }
   function who(p, kind) {
     const x = lastOf(p, kind);
     return x && x.action === 'complete' && x.who ? { who: x.who, at: x.at } : null;
   }
 
-  return { take, upTo, open, answered, who };
+  return { take, upTo, open, answered, who, heard };
 });

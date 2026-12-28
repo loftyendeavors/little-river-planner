@@ -94,6 +94,16 @@
     return due > input.date && st.planned > was.planned ? due : null;
   });
 
+  /**
+   * The plantings a change would move or take out although a harvest is on record for them, by their ids: what was picked would then be
+   * picked before it was planted, or in another bed.
+   */
+  function movesPicked(entries, ops) {
+    const picked = new Set((entries || []).map(x => x.plantingId));
+    return ops.filter(op => !op.kind && op.before && picked.has(op.before.id)
+      && (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId)).map(op => op.before.id);
+  }
+
   function products(eng, p) {
     const r = p && eng.calc(p);
     const y = r && eng.yieldOf(p, r);
@@ -138,5 +148,5 @@
       space: say.bed(eng.bedOf(p.bedId)), marketable: input.marketable, culls: input.culls, use: F.useOf(eng, p).use, ...(part ? { part } : {}) } };
   }
 
-  return { jobs, jobWork, jobStays, products, rows, pickRefusal, pick };
+  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick };
 });

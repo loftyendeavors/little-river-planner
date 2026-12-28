@@ -129,7 +129,7 @@ const picked = FARM.plantings.map(p => ({ p, x: R.products(eng, p)[0], r: eng.ca
 const pick = (more, x = {}) => rec('pick', { day: TODAY, data: { name: 'Pick', picks: [{ plantingId: picked.p.id, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1, ...x }] }, ...more });
 check('a pick is on the harvest record with the name of whoever picked', () => {
   const r = pick(), got = take(FARM, [r]).plan.lrfNext.harvestEntries, own = R.pick(eng, { id: got[0].id, plantingId: picked.p.id, date: TODAY, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1 }, { today: TODAY, say }).record;
-  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id }), got, own];
+  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id, seq: r.seq }), got, own];
 });
 check('a pick sent again under a new number is counted once', () => {
   const r = pick(), once = take(FARM, [r]).plan, again = take(once, [{ ...r, seq: r.seq + 100 }]).plan;
@@ -177,6 +177,28 @@ check('taking back does not touch a job the owner has since recorded again', () 
   const own = pressed(mid, cleared.planting, 'sow', TODAY, at(TODAY, 5)), mine = { ...mid, plantings: mid.plantings.map(p => (p.id === LEAF.id ? own.planting : p)), seedInventory: own.inventory }, got = take(mine, [rec('undo', { of: r.id })]).plan;
   return [same(planting(got, LEAF.id), own.planting) && drawn(got) === drawn(mine), planting(got, LEAF.id).done];
 });
+check('an added job the grower has since done, or put in other words, stays when the helper takes back adding it', () => {
+  const add = rec('job', { data: { text: 'Mend the door' } }), id = `crew-${add.id}`, undo = rec('undo', { of: add.id }), plan = take(FARM, [add]).plan, book = plan.lrfNext.waterFeed;
+  const kept = change => take({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: change } }, [undo]).plan.lrfNext.waterFeed.tasks[id];
+  const ticked = kept(K.tick(book, id, TODAY, at(TODAY, 7))), reworded = kept(K.task(book, { id, text: 'Hang a new door', at: at(TODAY, 7) })), unticked = kept(K.tick(K.tick(book, id, TODAY, at(TODAY, 7)), id, null, at(TODAY, 8)));
+  return [ticked && ticked.tick.on === TODAY && reworded && reworded.body.text === 'Hang a new door' && !unticked && !kept(book), ticked, reworded, unticked];
+});
+
+// ── a planting already picked ──
+const withPick = plan => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), harvestEntries: [{ id: 'own-pick', plantingId: LEAF.id, cropId: LEAF.cropId, date: TODAY, name: 'Leaf', unit: 'lb', thing: '', space: '', marketable: 3, culls: 0 }] } });
+check('a late job never moves a planting that has a recorded harvest: that one waits with the reason, and the rest of the job is done', () => {
+  const twin = sowings.find(x => x.p.id !== LEAF.id && x.s.key === SOWN.key).p, late = E.d2s(E.addDays(SOWN.planned, 4)), farm = withPick(FARM), items = [LEAF, twin].map(p => ({ id: p.id, kind: 'sow' }));
+  const got = take(farm, [rec('done', { job: 'sow|two', day: late, data: { name: 'Sow two', items } })]).plan, alone = take(farm, [job(twin, 'sow', { day: late })]).plan, open = T.open(got, make(got));
+  return [same(planting(got, LEAF.id), LEAF) && planting(got, twin.id).done.sow === late && drawn(got) === drawn(alone) && open.length === 1 && same(open[0].items, [items[0]]) && /recorded harvest/.test(open[0].why), planting(got, LEAF.id).date, LEAF.date, open];
+});
+check('a job that moves nothing is recorded on a planting already picked', () => {
+  const got = take(withPick(FARM), [job(LEAF, 'sow', { day: E.d2s(SOWN.planned) })]).plan;
+  return [planting(got, LEAF.id).done.sow === E.d2s(SOWN.planned) && planting(got, LEAF.id).date === LEAF.date && !Object.keys(crewOf(got).open).length, crewOf(got)];
+});
+check('nor does taking back a late job: it stays recorded, and waits with the reason', () => {
+  const r = job(LEAF, 'sow', { day: E.d2s(E.addDays(SOWN.planned, 4)) }), plan = withPick(take(FARM, [r]).plan), got = take(plan, [rec('undo', { of: r.id })]).plan, open = T.open(got, make(got));
+  return [planting(plan, LEAF.id).date !== LEAF.date && same(planting(got, LEAF.id), planting(plan, LEAF.id)) && drawn(got) === drawn(plan) && open.length === 1 && open[0].what === 'undo' && /recorded harvest/.test(open[0].why), open];
+});
 
 // ── two of the owner's devices ──
 const ALL = [job(LEAF, 'sow'), job(sowings[1].p, 'sow', { day: E.d2s(sowings[1].s.planned) < TODAY ? E.d2s(sowings[1].s.planned) : TODAY }), pick(), rec('job', { data: { text: 'Mend the door' } }), cant({ job: `sow|${sowings[2].p.id}`, data: { name: 'Sow', items: [{ id: sowings[2].p.id, kind: 'sow' }], why: 'No time today' } })];
@@ -197,6 +219,38 @@ check('one answered on the phone and still waiting on the laptop is answered, an
   const plan = take(FARM, ALL).plan, id = ALL.at(-1).id, done = { ...plan, lrfNext: { ...plan.lrfNext, crew: T.answered(plan, id) } }, { crew, ...older } = plan.lrfNext;
   const edited = p => ({ ...p, plantings: p.plantings.map((q, i) => (i ? q : { ...q, note: 'changed' })) }), a = M.merge(plan, done, edited(plan), order), b = M.merge(plan, edited(plan), { ...done, lrfNext: older }, order);
   return [a.ok && !Object.keys(crewOf(a.plan).open).length && b.ok && same(crewOf(b.plan), crew), a.why, b.why, a.plan && crewOf(a.plan), b.plan && b.plan.lrfNext.crew];
+});
+/** A farm with a To do of the grower's own; what a helper did on it, one of each kind; and the two devices, each with something of its own to send. */
+const TODO = 'own-todo', BASE = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), waterFeed: K.task((FARM.lrfNext || {}).waterFeed, { id: TODO, text: 'Clean the filter', date: due, at: at(due) }) } };
+const EACH = [pick(), rec('job', { data: { text: 'Mend the door' } }), rec('done', { job: `task:${TODO}`, data: { task: TODO } }), cant(), rec('done', { job: 'sow|x', data: { name: 'Sow Meadow Tide', items: [{ id: 'nothing-here', kind: 'sow' }] } })];
+const touched = (plan, i) => ({ ...plan, plantings: plan.plantings.map((p, n) => (n === i ? { ...p, note: 'changed' } : p)) });
+/** The two joined, whichever of them is this device's: as the planner holds a plan, and as it is saved, where all this stands in the part kept for older planners. */
+const saved = ({ lrfNext, ...plan }) => ({ ...plan, lrfNextKeep: { v: 1, keep: lrfNext } }), opened = ({ lrfNextKeep, ...plan }) => ({ ...plan, lrfNext: lrfNextKeep.keep });
+const bothWays = (start, one, two) => {
+  const a = touched(one, 0), b = touched(two, 1);
+  return [M.merge(start, a, b, order), M.merge(start, b, a, order), ...[[a, b], [b, a]].map(pair => M.merge(saved(start), ...pair.map(saved), order)).map(r => (r.ok ? { ...r, plan: opened(r.plan) } : r))];
+};
+const held = plan => { const n = plan.lrfNext, tasks = n.waterFeed.tasks; return [(n.harvestEntries || []).length, Object.keys(tasks).length - 1, ((tasks[TODO] || {}).tick || {}).on ? 1 : 0, Object.keys(crewOf(plan).open).length]; };
+check('what a helper took back stays taken back when a device that had not heard of it joins one that had', () => {
+  const lagging = take(BASE, EACH).plan, ahead = take(lagging, EACH.map(r => rec('undo', { of: r.id }))).plan, both = bothWays(BASE, lagging, ahead);
+  return [same(held(lagging), [1, 1, 1, 2]) && both.every(r => r.ok && !r.report.items.length && same(held(r.plan), [0, 0, 0, 0]) && crewOf(r.plan).upTo === crewOf(ahead).upTo), held(lagging), held(ahead), both.map(r => [r.ok, r.why, r.report.items, r.plan && held(r.plan)])];
+});
+check('and so does what the grower took out on the device that had heard as much', () => {
+  const lagging = take(BASE, EACH).plan, n = lagging.lrfNext, tasks = { [TODO]: K.tick(n.waterFeed, TODO, null, at(TODAY, 9)).tasks[TODO] };
+  const cleared = { ...lagging, lrfNext: { ...n, harvestEntries: [], waterFeed: { ...n.waterFeed, tasks }, crew: { ...n.crew, open: {} } } }, { harvestEntries, ...none } = cleared.lrfNext, both = [cleared, { ...cleared, lrfNext: none }].flatMap(ahead => bothWays(BASE, lagging, ahead));
+  return [both.every(r => r.ok && !r.report.items.length && same(held(r.plan), [0, 0, 0, 0])), both.map(r => [r.ok, r.why, r.report.items, r.plan && held(r.plan)])];
+});
+check('what one device has not come to yet is no removal: it is kept', () => {
+  const ahead = take(BASE, EACH).plan, both = [BASE, take(BASE, EACH.slice(0, 1)).plan].flatMap(behind => bothWays(BASE, behind, ahead));
+  return [both.every(r => r.ok && same(held(r.plan), held(ahead)) && crewOf(r.plan).upTo === crewOf(ahead).upTo), both.map(r => [r.ok, r.why, r.report.items, r.plan && held(r.plan)])];
+});
+check('a pick both began from, corrected on one device and taken out on the other, stays as any other record would', () => {
+  const start = take(BASE, EACH).plan, n = start.lrfNext, lagging = { ...start, lrfNext: { ...n, harvestEntries: n.harvestEntries.map(x => ({ ...x, marketable: 9 })) } }, both = bothWays(start, lagging, { ...start, lrfNext: { ...n, harvestEntries: [] } });
+  return [both.every(r => r.ok && r.plan.lrfNext.harvestEntries.length === 1 && r.report.items.some(x => x.kind === 'kept')), both.map(r => [r.ok, r.why, r.report.items, r.plan && r.plan.lrfNext.harvestEntries])];
+});
+check('an added job the grower has done on the device that lags stays done, though its helper took it back', () => {
+  const add = EACH[1], id = `crew-${add.id}`, first = take(BASE, EACH).plan, lagging = { ...first, lrfNext: { ...first.lrfNext, waterFeed: K.tick(first.lrfNext.waterFeed, id, TODAY, at(TODAY, 7)) } }, ahead = take(first, [rec('undo', { of: add.id })]).plan, both = bothWays(BASE, lagging, ahead);
+  return [!ahead.lrfNext.waterFeed.tasks[id] && both.every(r => r.ok && (r.plan.lrfNext.waterFeed.tasks[id] || { tick: {} }).tick.on === TODAY), both.map(r => [r.ok, r.why, r.plan && r.plan.lrfNext.waterFeed.tasks[id]])];
 });
 check('everything written has its place in the plan’s shape', () => {
   const plan = take(FARM, [...ALL, rec('done', { job: 'sow|x', data: { items: [{ id: 'nothing-here', kind: 'sow' }] } }), pick({}, { plantingId: 'nothing-here' }), cant({ data: { task: 'x', name: 'To do' } })]).plan, was = SH.check(FARM, '', { attic: IO.CORE_KEYS }), now = SH.check(plan, '', { attic: IO.CORE_KEYS });
