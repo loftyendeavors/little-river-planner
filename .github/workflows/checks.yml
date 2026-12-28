@@ -14,8 +14,8 @@
 # How to run the same thing on your own computer: tests/README.md.
 # On the farm's own server (the repository variable LRF_RUNNER names its runner label; tools/runner/README.md) the machines are few
 # and shared, so two things change: main is checked on a timer (and by hand) instead of after every merge, and a push to a ready
-# pull request gets the fast tier; marking it ready again (to draft and back) starts the full run. With LRF_RUNNER unset neither
-# applies and every job runs on GitHub's machines.
+# pull request gets the fast tier unless its head commit's message says [full checks] (or the run is started by hand on the
+# branch). With LRF_RUNNER unset neither applies and every job runs on GitHub's machines.
 name: Checks
 on:
   push:
@@ -53,6 +53,7 @@ jobs:
     runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
       actions: read
     outputs:
@@ -72,6 +73,7 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           ACTION: ${{ github.event.action }}
           RUNNER: ${{ vars.LRF_RUNNER }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           note=""
           base=""
@@ -80,9 +82,9 @@ jobs:
               if [ "$DRAFT" = true ]; then
                 mode=fast
                 note="a draft pull request: the full checks wait until it is marked ready"
-              elif [ -n "$RUNNER" ] && [ "$ACTION" = synchronize ]; then
+              elif [ -n "$RUNNER" ] && [ "$ACTION" = synchronize ] && ! gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message | grep -qF '[full checks]'; then
                 mode=fast
-                note="a push to a ready pull request: for the full checks, turn it to draft and mark it ready again"
+                note="a push to a ready pull request: for the full checks, say [full checks] in the head commit's message or run Checks by hand on the branch"
               else mode=full
               fi ;;
             workflow_dispatch) mode=full ;;
@@ -152,6 +154,10 @@ jobs:
           # a timed or hand-started run of main compares with the last main that passed (a push compares with the one before it)
           if [ -n "$RUNNER" ] && [ "$REF" = refs/heads/main ] && [ "$EVENT" != push ]; then
             base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)
+          fi
+          # the timer on a main that has passed already checks nothing again: one flaky repeat would take that build off the site
+          if [ "$EVENT" = schedule ] && [ "$base" = "$GITHUB_SHA" ]; then
+            mode=none; parts='[]'; note="main has passed already at this commit"
           fi
           echo "$EVENT on $REF: $mode ($parts)"
           { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; echo "base=$base"; } >> "$GITHUB_OUTPUT"
@@ -341,11 +347,13 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           MODE: ${{ needs.plan.outputs.mode }}
           NOTE: ${{ needs.plan.outputs.note }}
+          REF: ${{ github.ref }}
           SCOPE: ${{ needs.scope.result }}
           ANSWER: ${{ needs.scope.outputs.scope }}
           PART: ${{ needs.part.result }}
           LINT: ${{ needs.lint.result }}
         run: |
+          if [ "$PLAN" = success ] && [ "$MODE" = none ] && [ "$REF" = refs/heads/main ]; then echo "$NOTE"; exit 0; fi
           if [ "$PLAN" = success ] && [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
           if [ "$PLAN" = success ] && [ "$SCOPE" = success ] && [ "$ANSWER" = notes ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "scope: notes — only notes about the planner changed: parts and lint were skipped"; exit 0; fi
           if [ "$ANSWER" = no_browser ]; then

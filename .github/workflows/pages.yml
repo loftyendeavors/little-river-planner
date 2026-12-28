@@ -23,15 +23,16 @@ on:
     branches: [main]
   workflow_dispatch:   # by hand: the same choice, made now
 permissions: {}
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
   deploy:
     name: Put the site up
+    # on the job, so that a run that stands aside at its "if" never takes a waiting one's place
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     # a run of Checks on main, pushed, timed or started by hand (a pull request's run is never main's, and puts nothing up)
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion != 'skipped' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')) }}
-    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -65,7 +66,7 @@ jobs:
           # merges wait to be tested (#576); when that newer run ends, its completion starts this job again. The walk reads 100
           # commits and 100 runs (one page each), covering a busy day of 30+ merges with headroom for manual dispatches; if none
           # of those 100 commits has a passed run in those 100 runs, the job stands aside until a newer run passes.
-          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=100" --jq '.workflow_runs[] | "\(.head_sha) \(.status) \(.conclusion // "")"')
+          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=100" --jq '.workflow_runs[] | select(.conclusion != "skipped") | "\(.head_sha) \(.status) \(.conclusion // "")"')
           # each call is assigned on its own line, so that set -e stops the job (red) when one fails, and its value is tested
           commits=$(gh api "repos/$R/commits?sha=main&per_page=100" --jq '.[].sha')
           [ -n "$commits" ] || { echo "Main's commits could not be read: stopping."; exit 1; }

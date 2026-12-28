@@ -20,7 +20,7 @@ jobs:
       !github.event.issue.pull_request &&
       startsWith(github.event.comment.body, '@claude build') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
