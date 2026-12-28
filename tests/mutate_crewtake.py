@@ -1,0 +1,63 @@
+"""Deliberate faults for taking in what the crew recorded (js/crewtake.js, #482). Each is put into a copy of the app folder, and the line of
+crewtake_test.cjs named beside it must fail.
+usage: python3 -I mutate_crewtake.py <app> <scratch> <tests-dir> <plan.json> [node | list] [words…]
+"""
+import json, shutil, subprocess, sys
+from pathlib import Path
+app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
+mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
+T, M, A = "js/crewtake.js", "js/merge.js", "js/recording.js"
+FAULTS = [
+ ("a late sowing moves nothing", T, "const input = { date: day, follow: true };", "const input = { date: day, follow: false };", "does what the owner’s own press does"),
+ ("a sowing draws no seed", T, "if (inventory) next.seedInventory = inventory;", "", "does what the owner’s own press does"),
+ ("the seed one sowing drew is there again for the next", A, "          inventory = result.inventory;\n", "", "two sowings of one variety"),
+ ("every line of a planting's history is given the helper's name", T, "(i < had ? x : signed(at.r, x))", "signed(at.r, x)", "names the helper for theirs alone"),
+ ("no name is kept", T, "({ ...x, who: words(r.name, 40), rec: r.id })", "({ ...x, rec: r.id })", "says who and when"),
+ ("a job the owner recorded first is worked again", T, " && !(Week.step(eng, eng.planting(i.id), i.kind) || {}).done);", ");", "of two plantings in one job"),
+ ("a day still to come is taken as sent", T, "(r.day > today ? today : r.day)", "r.day", "a day still to come"),
+ ("the plan before the first job is not handed back", T, "if (!before && !recorded(now) && recorded(got.plan)) before = now;", "", "the plan before the year’s first job"),
+ ("a record sent again under a new number is worked twice", T, "if (!known.has(r.id)) {", "if (true) {", "is counted once"),
+ ("records are taken by their number alone", T, "for (const x of next.harvestEntries || []) if (x.rec) known.add(x.rec);", "return new Set();", "is counted once"),
+ ("a sowing goes ahead with the seed unread", T, "if (!stockOf(at) && items.some(i => drawsSeed(eng, i))) return { wait: 'seed' };", "", "a sowing waits while"),
+ ("what comes after one that waits is taken past it", T, "          stopped = got.wait;\n          break;", "          stopped = got.wait;\n          continue;", "a sowing waits while"),
+ ("a kind not known is passed over", T, "        stopped = 'newer';\n        break;", "        last = r.seq;\n        continue;", "a kind this planner does not know"),
+ ("a list begun again is not read", T, "let last = o.seq < upTo(plan) ? 0 : upTo(plan);", "let last = upTo(plan);", "a list that begins again"),
+ ("one that can't be read stops all after it", T, "      return { plan: keep(at, at.plan, { ...what(at), why: (error && error.message) || 'It could not be read.' }) };", "      throw error;", "waits for the owner and holds nothing back"),
+ ("a job whose planting is gone is dropped", T, "const left = [...step.failed.map(f => ({ id: f.id, kind: f.kind })), ...gone];", "const left = step.failed.map(f => ({ id: f.id, kind: f.kind }));", "waits for the owner and holds nothing back"),
+ ("one that is settled stays on the list", T, "Object.entries(openOf(now)).filter(([, x]) => waits(eng(), now, x))", "Object.entries(openOf(now))", "is gone once the job is recorded"),
+ ("a pick is not signed", T, "got.push(signed(r, made.record));", "got.push(made.record);", "a pick is on the harvest record"),
+ ("a pick that can't stand is lost", T, "return { plan: left.length ? keep(at, next, { ...what(at), picks: left, why }) : next };", "return { plan: next };", "of a picking from two beds"),
+ ("the owner's To do is given the name of whoever ticked it", T, "t => ({ ...t, tick: signed(r, t.tick) })", "t => signed(r, { ...t, tick: signed(r, t.tick) })", "an added job stands on the list"),
+ ("“Can't do it” waits after the job was put off", T, " && E.d2s(st.planned) === i.due", "", "changes no planting, and waits"),
+ ("“Can't do it” is never answered by the job", T, "st && !st.done && !st.skipped &&", "st &&", "changes no planting, and waits"),
+ ("an answered one stays on the list", T, "    delete left[id];\n", "", "an answered one stays"),
+ ("the seed of a sowing taken back is not put back", T, "if (inventory) next.seedInventory = inventory;", "if (inventory && at.r.kind !== 'undo') next.seedInventory = inventory;", "a helper takes back their own sowing"),
+ ("a pick taken back stays", T, "picks.filter(x => x.rec !== r.of)", "picks", "are taken back too"),
+ ("a job the owner recorded again is taken back", T, " && x.action === 'complete' && x.rec === r.of;", " && x.action === 'complete';", "taking back does not touch a job"),
+ ("what is written says when it was taken in", T, "return { now: r.at, uid:", "return { now: new Date().toISOString() + Math.random(), uid:", "the same plan, letter for letter"),
+ ("two devices give a drawing of seed two ids", T, "`${r.id}-${++n}`", "`${r.id}-${++n}-${Math.random()}`", "letter for letter"),
+ ("the lower of two numbers stands after a join", M, "'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? m : t),", "'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? t : m),", "the two are joined with every record once"),
+ ("a planner that does not know the crew's records loses them", M, "['houses', 'gapsHidden', 'crew']", "['houses', 'gapsHidden']", "one answered on the phone"),
+]
+if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
+faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]
+copy = scratch / "mutant-crewtake"
+if copy.exists(): shutil.rmtree(copy)
+shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
+originals = {f: (copy / f).read_text(encoding="utf-8") for f in (T, M, A)}
+def run():
+    out = subprocess.run(["node", str(tests / "crewtake_test.cjs"), str(copy), str(plan), str(tests / "farm/data/inventory.json")], capture_output=True, text=True, timeout=120)
+    try: return json.loads(out.stdout.strip().splitlines()[-1])
+    except Exception: return None
+base = run()
+if not base or base["failed"]: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
+caught, missed, broken = [], [], []
+for name, file, was, new, line in faults:
+    text = originals[file]
+    if text.count(was) != 1: broken.append(name); print("BROKEN", name, "count=", text.count(was), flush=True); continue
+    (copy / file).write_text(text.replace(was, new), encoding="utf-8")
+    said = run(); found = bool(said) and any(line in f for f in said["failed"])
+    (caught if found else missed).append(name); print("caught" if found else "MISSED", name, "" if found else json.dumps(said), flush=True)
+    (copy / file).write_text(text, encoding="utf-8")
+print(json.dumps({"set": "crewtake", "mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}, ensure_ascii=False))
+sys.exit(1 if missed or broken else 0)

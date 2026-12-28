@@ -1012,6 +1012,117 @@ if (Before) { // once a device joins, a page of the build before is told to relo
   check('a page of this build left on "Ask me" still sends: it says the planner\'s number once the cloud\'s plan carries one', i.status === 'in-step' && ids(JSON.parse(await wj.text('plan'))).includes('phone-1') && metaOf(wj).m === Sync.KNOWS, [i.status, i.error, metaOf(wj)]);
 }
 
+// ── what the crew recorded on their own phones: put in the plan by a device that is in step, and sent (js/crewtake.js does the putting in) ──
+/** A device that takes the crew's records: each is one planting here, known by its id, and the plan keeps the number it has come to. */
+function crewing(b) {
+  b.taken = 0;
+  b.host.idle = () => !b.busy;
+  b.host.crew = {
+    upTo: () => b.plan.lrfNext?.crew?.upTo || 0,
+    take: (records, seq) => {
+      b.taken++;
+      const fresh = records.filter(r => !ids(b.plan).includes('crew-' + r.id)).map(r => ({ id: 'crew-' + r.id, who: r.name }));
+      const upTo = b.stopsAt || seq;
+      if (!fresh.length && upTo === b.host.crew.upTo()) return false;
+      b.plan = { ...b.plan, plantings: [...b.plan.plantings, ...fresh], lrfNext: { ...b.plan.lrfNext, crew: { upTo, open: {} } } };
+      return true;
+    }
+  };
+  b.make();
+  return b;
+}
+/** Two of the owner's devices in step, and a helper let in with a phone that can send. */
+async function withCrew(tag, joins) {
+  const { wj, ja, jb } = await pair(tag, joins, joins);
+  for (const b of [ja, jb]) { crewing(b); await b.sync.start(); await b.tick(); }
+  const asked = async (key, path, body) => (await wj.fetch(URL_ + path, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const { id, key } = await asked(noteOf(ja).token, '/crew', { name: 'Maya', kind: 'jobs' });
+  let n = 0;
+  const sends = () => asked(`c1.${id}.${key}`, '/crew/my/records', { records: [{ id: `${tag}-record-${String(++n).padStart(4, '0')}`, kind: 'pick', day: '2027-04-12', at: new Date().toISOString(), data: {} }] });
+  const inCloud = async () => ids(JSON.parse(await wj.text('plan'))).filter(x => x.startsWith('crew-'));
+  return { wj, ja, jb, sends, inCloud };
+}
+for (const joins of [false, true]) {
+  const which = joins ? 'devices that join' : 'devices that ask';
+  const { wj, ja, jb, sends, inCloud } = await withCrew(joins ? 'crewj' : 'crewa', joins);
+  await ja.sync.run('poll'); await jb.sync.run('poll');
+  const quietPuts = putsOf(wj);
+  await ja.sync.run('poll');
+  check(`${which}: while the crew has sent nothing, nothing is asked for and nothing is sent`, putsOf(wj) === quietPuts && ja.taken === 0 && !wj.calls.some(c => c.includes('/crew/log')), [putsOf(wj) - quietPuts, ja.taken]);
+  await sends();
+  let i = await ja.sync.run('poll');
+  check(`${which}: what a helper sent is in the plan here at the next look, and in the cloud`, i.status === 'in-step' && (await inCloud()).length === 1 && ids(ja.plan).filter(x => x.startsWith('crew-')).length === 1 && ja.host.crew.upTo() === 1, [i.status, await inCloud()]);
+  i = await jb.sync.run('poll'); await jb.tick();
+  check(`${which}: the other device has it with the plan, and puts nothing in twice`, i.status === 'in-step' && jb.taken === 0 && same(jb.plan, ja.plan) && (await inCloud()).length === 1, [i.status, jb.taken]);
+  // both at the same moment: one of the two is told the cloud has moved on
+  await sends(); await sends();
+  await Promise.all([ja.sync.run('poll'), jb.sync.run('poll')]);
+  const refused = [ja, jb].filter(b => b.sync.info().status !== 'in-step').length;
+  await ja.tick(); await jb.tick();
+  check(`${which}: two that take the same records at once end in step with the same plan, each record there once, and nobody is asked which plan to keep`, refused === 1 && ja.taken + jb.taken === 3 && [ja, jb].every(b => b.sync.info().status === 'in-step') && same(ja.plan, jb.plan) && (await inCloud()).length === 3, [refused, ja.taken, jb.taken, ja.sync.info().status, jb.sync.info().status, await inCloud()]);
+  // the grower at work: a window open here, then a change of their own
+  await sends(); ja.busy = true;
+  await ja.sync.run('poll');
+  await ja.tick();
+  check(`${which}: while the page is in use nothing is put in the plan under the grower's hand`, ja.host.crew.upTo() === 3 && ja.timers.some(t => t.ms === Sync.timing.idle), ja.host.crew.upTo());
+  ja.busy = false; plus(ja, 'the-growers-own'); ja.sync.touch();
+  i = await ja.tick();
+  check(`${which}: the grower's own change goes first, and the crew's after it`, i.status === 'in-step' && ids(ja.plan).includes('the-growers-own') && (await inCloud()).length === 4, [i.status, await inCloud()]);
+  await jb.sync.run('poll'); await jb.tick();
+  check(`${which}: and the other device has both`, same(ja.plan, jb.plan), jb.sync.info().status);
+}
+{ // records taken in here, and the page closed or the connection lost before they were sent
+  const { wj, ja, jb, sends, inCloud } = await withCrew('crewl', false), real = wj.fetch;
+  const noSend = async (url, init = {}) => { if (init.method === 'PUT' && String(url).endsWith('/plan')) throw new TypeError('Failed to fetch'); return real(url, init); };
+  await sends(); wj.fetch = noSend;
+  let i = await ja.sync.run('poll');
+  check('a plan with the crew\'s records in it that could not be sent waits, as any change does', i.status === 'waiting' && ja.host.crew.upTo() === 1 && !(await inCloud()).length, i.status);
+  wj.fetch = real; await jb.change('made-on-the-other-device');
+  check('meanwhile the other device sends the same records and a change of its own', (await inCloud()).length === 1 && ids(JSON.parse(await wj.text('plan'))).includes('made-on-the-other-device'), await inCloud());
+  ja.timers = []; ja.make(); await ja.sync.start(); i = await ja.tick();
+  check('opened again, the first opens the cloud\'s plan and asks nothing: only the crew\'s records were changed on it', i.status === 'in-step' && same(ja.plan, jb.plan) && ja.opened.length === 1, [i.status, ja.opened.length]);
+  await sends(); wj.fetch = noSend; await ja.sync.run('poll'); wj.fetch = real; plus(ja, 'and-one-of-my-own');
+  await jb.change('another-there');
+  i = await ja.sync.run('poll');
+  check('with a change of the grower\'s on it as well, the question is asked as it always was', i.status === 'conflict' && !ids(JSON.parse(await wj.text('plan'))).includes('and-one-of-my-own'), i.status);
+}
+{ // the grower comes back to the page while the crew's list is being read
+  const { wj, ja, jb, sends, inCloud } = await withCrew('crewr', false), real = wj.fetch;
+  const meanwhile = act => { wj.fetch = async (url, init) => { const got = await real(url, init); if (String(url).includes('/crew/log')) act(); return got; }; };
+  await sends(); meanwhile(() => { ja.busy = true; });
+  await ja.sync.run('poll');
+  check('a page taken into use while the crew\'s list is read is left alone', ja.taken === 0 && !(await inCloud()).length, ja.taken);
+  ja.busy = false; meanwhile(() => { if (!ids(ja.plan).includes('changed-meanwhile')) plus(ja, 'changed-meanwhile'); });
+  await ja.sync.run('poll');
+  check('a plan the grower changes while it is read is sent as their own change first, never as the crew\'s', ja.taken === 0 && !noteOf(ja).crewKey, [ja.taken, noteOf(ja).crewKey]);
+  wj.fetch = real; ja.sync.touch(); const i = await ja.tick(); await jb.sync.run('poll');
+  check('and then both are in the plan, here and there', i.status === 'in-step' && ids(ja.plan).includes('changed-meanwhile') && (await inCloud()).length === 1 && same(ja.plan, jb.plan), [i.status, await inCloud()]);
+}
+{ // what can't be taken yet, a service whose list was begun again, and one that can't be read
+  const { wj, ja, sends } = await withCrew('crews', false), real = wj.fetch;
+  await sends(); await sends(); ja.stopsAt = 1;
+  await ja.sync.run('poll');
+  const puts = putsOf(wj), taken = ja.taken;
+  await ja.sync.run('poll'); await ja.sync.run('poll');
+  check('a record that can\'t be taken yet is asked for at every look, and the plan is not sent again for it', ja.taken === taken + 2 && putsOf(wj) === puts, [ja.taken - taken, putsOf(wj) - puts]);
+  delete ja.stopsAt;
+  wj.fetch = async (url, init) => (String(url).includes('/crew/log') ? new Response('{"error":"The record could not be read."}', { status: 500, headers: { 'content-type': 'application/json' } }) : real(url, init));
+  let i = await ja.sync.run('poll');
+  check('a list that can\'t be read stops no sync: it is noted, and asked for again', i.status === 'in-step' && i.crewNote === 'The record could not be read.', [i.status, i.crewNote]);
+  wj.fetch = real; i = await ja.sync.run('poll');
+  check('and read at the next look', i.crewNote === '' && ja.host.crew.upTo() === 2, [i.crewNote, ja.host.crew.upTo()]);
+  ja.plan = { ...ja.plan, lrfNext: { crew: { upTo: 90, open: {} } } }; ja.sync.touch(); wj.calls.length = 0; await ja.tick();
+  check('a list that has not come as far as the plan has is read from its start', wj.calls.includes('GET /crew/log?since=0') && ja.host.crew.upTo() === 2, wj.calls.filter(c => c.includes('crew')));
+}
+{ // a device whose page takes no records (the build before this one) is not troubled by them
+  const { ja, jb, sends } = await withCrew('crewo', false);
+  delete jb.host.crew; jb.make(); await jb.sync.start(); await sends();
+  let i = await jb.sync.run('poll');
+  check('a page that takes no records looks as it did', i.status === 'in-step' && jb.taken === 0, i.status);
+  await ja.sync.run('poll'); i = await jb.sync.run('poll');
+  check('and opens the plan that has them', i.status === 'in-step' && same(ja.plan, jb.plan), i.status);
+}
+
 // ── a friend's farm on the same service, at an address with a path (/f/<name>) ──
 {
   const wf = world();

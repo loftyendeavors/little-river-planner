@@ -208,11 +208,11 @@ NODE = [
 ]
 PAGE = [
  # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)
- ("#779: the due day is read from before the sowing moved it", "js/appwork.js", "st = Week.step(state.engine, pushed, item.kind);", "st = Week.step(state.engine, state.engine.planting(item.id), item.kind);"),
+ ("#779: the due day is read from before the sowing moved it", "js/recording.js", "const st = Week.step(eng, pushed, item.kind);", "const st = Week.step(eng, eng.planting(item.id), item.kind);"),
  ("#779: what is said first differs from what is saved", "js/appwork.js", "jobStays(input));\n      const moved", "null);\n      const moved"),
  ("#779: the answer counts the jobs left open", "js/sowview.js", "const count = succeeded.length || done.done.length;", "const count = taskItems.length;"),
  ("#779: the box does not reach the record", "js/sowview.js", "finishAll(p.keys, k, p.together)", "finishAll(p.keys, k)"),
- ("#779: the jobs are worked in the order the list gave them", "js/appwork.js", "(stays ? inJobOrder(items || []) : items || [])", "(items || [])"),
+ ("#779: the jobs are worked in the order the list gave them", "js/recording.js", "of stays ? inJobOrder(items || []) : items || []", "of items || []"),
  ("#783: a hardening row says the tray count without the shared trays", "js/sowview.js", "[load ? load.text : trays ?", "[trays ?"),
  ("#783: a tray two varieties share is counted twice in the sheet's trays in all", "js/sowview.js", "ids[load.word].add(id);", "ids[load.word].add(id + load.text);"),
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),
