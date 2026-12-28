@@ -363,7 +363,7 @@
       // The same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen.
       // For the planting's place and day the stories are read without a packet put right: two that differ in that alone are the same.
       const day = job => job && job.date, settled = same(day(jm), day(jt)) && same(told(km), told(kt));
-      side.set(kind, who); jobs.set(kind, { jm, jt, settled, last: jt ? lastOf(kt) : null });
+      side.set(kind, who); jobs.set(kind, { jm, jt, settled, theirsSame, last: jt ? lastOf(kt) : null });
     }
     // a failed mark and work recorded after its day, one on each side, are an order the planner refuses too (it takes no work
     // after a planting failed, nor a failure day before its last work): the cloud's stands and this device's is dropped, reported.
@@ -399,12 +399,13 @@
     const done = {};
     let mineStands = false, theirsRecorded = false;
     for (const kind of kinds) {
-      const { jm, jt, settled } = jobs.get(kind), who = side.get(kind), job = who === 'm' ? jm : jt;
+      const { jm, jt, settled, theirsSame } = jobs.get(kind), who = side.get(kind), job = who === 'm' ? jm : jt;
       if (job) done[kind] = job.date;
       // where the two stories differ, the side whose story stands has the planting's place and day: a job recorded there may have
-      // pushed the day, one taken back there may have put it back, and a story that goes takes the day it left with it
+      // pushed the day, one taken back there may have put it back, and a story that goes takes the day it left with it. A cloud that
+      // did nothing to the job, and stands because this device's work came after its failed mark, has said nothing of either.
       if (!settled && who === 'm') mineStands = true;
-      if (!settled && who === 't') theirsRecorded = true;
+      if (!settled && who === 't' && !theirsSame) theirsRecorded = true;
     }
     // which side's record of each sowing stands: the seed lines below follow it, and so do the lots (settleStock)
     const sowing = new Map();
