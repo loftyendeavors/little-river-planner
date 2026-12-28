@@ -353,7 +353,7 @@ try:
             view(name)
             seen += words(name)
         for crop in farm['crops']:
-            page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.open({{ cropId: '{crop}' }})")
+            page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.page({{ cropId: '{crop}' }})")
             seen += words('successions ' + crop)
         for variety in farm['varieties']:
             page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openVariety(LRFApp.state.engine.variety('{variety}'))")
