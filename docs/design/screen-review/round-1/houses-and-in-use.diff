@@ -1,0 +1,166 @@
+--- js/mapdraw.js
++++ js/mapdraw.js
+@@ -391,12 +391,19 @@
+       const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
+       const pieces = segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+         : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
++      if (b.fill != null) {
++        const pale = { ...shades('rest'), line: null }, deep = shades('pick'), to = Math.round(h * Math.min(1, b.fill));
++        pieces.length = 0;
++        if (to > w * 0.1 && b.fill < 0.985) pieces.push([upTo(to), deep]);
++        pieces.push([upTo(h), b.fill >= 0.985 ? deep : pale]);
++        own.ink = C.on;
++      }
+       if (b.dim) {
+         faint(g, pieces, w);
+         numbered(g, b, number, q, w, h, C.faint);
+         return;
+       }
+-      body(g, pieces, true);
++      body(g, pieces, b.fill == null);
+       if (b.lit || b.on) ring(g, q, w, b);
+       g.save();
+       along(g, b, q, w, h);
+@@ -777,7 +784,9 @@
+           g.fill();
+           continue;
+         }
+-        body(g, own ? [[q, own]] : ends.map(p => [[q[0], q[1], p.to >= q[2] ? q[2] : p.to, H], p.tone]), false);
++        const deep = c.fill == null ? null : shades('pick'), pale = deep && { ...shades('rest') };
++        if (deep) own.ink = C.on;
++        body(g, deep ? [[[q[0], q[1], Math.round(q[2] * Math.min(1, c.fill)), H], deep], [q, pale]].slice(c.fill > 0.985 ? 0 : 0) : own ? [[q, own]] : ends.map(p => [[q[0], q[1], p.to >= q[2] ? q[2] : p.to, H], p.tone]), false);
+         if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
+         const under = ends.find(p => p.to > X + W * 0.5);
+         if (t) text(g, t, q[0] + X, q[1] + H / 2 + z * 0.355, z, 600, own ? own.ink : under && under.what === 'done' ? C.mut : C.on);
+@@ -787,8 +796,57 @@
+     const KINDS = { beds, towers, crates };
+     function garden(g, spec, o) {
+       const G = set(spec, o);
+-      sheet(g, G);
++      const was = dressed, how = !FLAT && typeof spec.house === 'string' && spec.house;
++      if (how === 'clear') K = dressed = CLEAR[was === GROUNDS['glass-dark'] || was === GROUNDS['soil-dark'] ? 'dark' : 'light'];
++      if (how) roofed(g, G, how); else sheet(g, G);
+       KINDS[spec.kind](g, G);
++      if (how) hoops(g, G, how, true);
++      K = dressed = was;
++    }
++    const PALE = { ink: '#13241c', mut: '#38543f', go: '#1f6b41', ring: '#1f6b41', card: '#c4d9cd', land: '#a9ccb8' };
++    const CLEAR = {
++      light: { ...PALE, under: ['12,50,32', 0.22], bloom: [['255,255,255', 0.9, 5], ['240,255,248', 0.8, 26]], ground: [[0, '206,229,224', 0.95], [0.5, '172,204,198', 0.94], [1, '139,177,170', 0.94]], inner: ['255,255,255', 0.55], rim: [[0, '255,255,255', 1], [0.5, '255,255,255', 1], [1, '240,250,245', 1]] },
++      dark: { ...PALE, under: ['2,20,12', 0.4], bloom: [['214,250,230', 0.5, 6], ['130,224,170', 0.4, 28]], ground: [[0, '192,219,212', 0.93], [0.5, '156,190,183', 0.92], [1, '124,163,154', 0.92]], inner: ['255,255,255', 0.45], rim: [[0, '255,255,255', 1], [0.5, '246,255,250', 1], [1, '226,244,235', 1]] }
++    };
++    const ridgeUp = G => G.up !== undefined ? G.up : !G.beds.length ? G.sheet[3] >= G.sheet[2] : !G.beds[0].level;
++    /** Where a house's frame stands: a little past its floor. */
++    const frame = G => { const [x, y, w, h] = G.sheet, e = 2 + 1.8 * G.k; return [x - e, y - e * 0.8, w + 2 * e, h + 1.8 * e]; };
++    /** A house: a floor under a pitched roof, one slope in the light and one in the shade, in a white frame with a wall below it. */
++    function roofed(g, G, how) {
++      const k = G.k, q = frame(G), r = Math.min(4 + 2.5 * k, G.corner), up = ridgeUp(G), clear = how === 'clear', wall = 2 + 3.4 * k, tall = [q[0], q[1], q[2], q[3] + wall], path = outline(g, tall, r);
++      g.save();
++      g.beginPath(); g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400); g.roundRect(tall[0], tall[1], tall[2], tall[3], r); g.clip('evenodd');
++      shadow(g, path, 'rgba(12,46,30,.3)', 16 + 10 * k, 7 + 9 * k);
++      shadow(g, path, 'rgba(12,46,30,.3)', 3 + 3 * k, 1 + 2 * k);
++      g.restore();
++      const face = g.createLinearGradient(0, q[1] + q[3] - r, 0, tall[1] + tall[3]);
++      face.addColorStop(0, '#ffffff'); face.addColorStop(0.55, '#d3e4db'); face.addColorStop(1, '#9dbcac');
++      g.fillStyle = face; box(g, tall, r); g.fill();
++      sheet(g, { ...G, sheet: q, corner: r, near: [...(G.near || []), tall] });
++      const l = up ? g.createLinearGradient(q[0], 0, q[0] + q[2], 0) : g.createLinearGradient(0, q[1], 0, q[1] + q[3]), hi = G.lift ? 0.34 : clear ? 0.5 : 0.26, lo = G.lift ? 0.07 : 0.17;
++      l.addColorStop(0, `rgba(255,255,255,${hi * 0.2})`); l.addColorStop(0.498, `rgba(255,255,255,${hi})`); l.addColorStop(0.502, `rgba(14,70,54,${lo})`); l.addColorStop(1, 'rgba(14,70,54,0)');
++      g.fillStyle = l; box(g, q, r); g.fill();
++      if (G.lift) { g.fillStyle = 'rgba(236,247,242,.42)'; box(g, q, r); g.fill(); }
++      g.save();
++      box(g, q, r); g.clip();
++      const d = Math.min(q[2], q[3]), glint = g.createLinearGradient(q[0], q[1], q[0] + d, q[1] + d);
++      for (const [at, a] of [[0, 0], [0.24, 0], [0.25, 0.34], [0.4, 0.2], [0.41, 0], [0.46, 0], [0.47, 0.22], [0.52, 0.16], [0.53, 0], [1, 0]]) glint.addColorStop(at, `rgba(255,255,255,${a})`);
++      g.fillStyle = glint; g.fillRect(...q);
++      g.restore();
++      hoops(g, G, how, false);
++      g.strokeStyle = '#fff'; g.lineWidth = 1.7 + 1.1 * k; box(g, [q[0] + 0.8, q[1] + 0.8, q[2] - 1.6, q[3] - 1.6], r - 0.6); g.stroke();
++    }
++    /** Its hoops and the ridge along its middle; over the beds, the faintest sign of the hoops. */
++    function hoops(g, G, how, over) {
++      const k = G.k, q = frame(G), up = ridgeUp(G), L = up ? q[3] : q[2], a0 = up ? q[1] : q[0], n = Math.max(4, Math.round(L / (13 + 9 * k))), b0 = up ? q[0] : q[1], B = up ? q[2] : q[3];
++      const line = (a, b, c, d) => { g.beginPath(); up ? (g.moveTo(b, a), g.lineTo(d, c)) : (g.moveTo(a, b), g.lineTo(c, d)); g.stroke(); };
++      g.save();
++      g.strokeStyle = over ? 'rgba(255,255,255,.14)' : how === 'clear' ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.45)';
++      g.lineWidth = over ? 1 : 1 + 0.4 * k;
++      const foot = G.lift ? 13 : B / 2;   // an opened house keeps its hoops' feet alone, so that nothing runs behind the words
++      for (let i = 1; i < n; i++) { const a = Math.round(a0 + L * i / n) + 0.5; line(a, b0, a, b0 + foot); line(a, b0 + B - foot, a, b0 + B); }
++      if (!over) { g.lineWidth = 1.5 + k; g.strokeStyle = '#fff'; if (G.lift) { g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.75)'; } line(a0, b0 + B / 2, a0 + L, b0 + B / 2); }
++      g.restore();
+     }
+     function one(g, G, id, q) {
+       const b = G.beds.find(x => x.id === id);
+@@ -806,7 +864,15 @@
+     };
+     /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
+     const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
+-    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
++    /** What is drawn in a house stands on its clear floor: draw() is called with that floor's own word colors on. */
++    function housed(g, G, draw) {
++      const was = dressed;
++      K = dressed = CLEAR[was === GROUNDS['glass-dark'] || was === GROUNDS['soil-dark'] ? 'dark' : 'light'];
++      if (G) roofed(g, { beds: [], ...G }, 'clear');
++      draw();
++      K = dressed = was;
++    }
++    const kit = { housed, mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
+     return { COLORS, kit, crateBoxes, flat: on => {
+       FLAT = on;
+       K = on || !dressed ? C : dressed;
+--- js/mapopen.js
++++ js/mapopen.js
+@@ -238,6 +238,7 @@
+     const KINDS = { beds, towers, crates };
+     /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
+     function opened(g, spec, L, o) {
++      if (typeof spec.house === 'string') return draw.kit.housed(g, !o.noCard && { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, up: true, lift: true }, () => KINDS[spec.kind](g, spec, L, o));
+       if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
+       KINDS[spec.kind](g, spec, L, o);
+     }
+--- js/mapsay.js
++++ js/mapsay.js
+@@ -143,7 +143,7 @@
+     const percent = share => `${Math.round(share * 100)}%`;
+     function figured(b, ask) {
+       const x = figures().of(b.id), soil = eng.isSoilBed(b.bed);
+-      if (ask === 'use') return { word: [percent(x.share)], more: x.share };
++      if (ask === 'use') return { word: [percent(x.share)], more: x.share, fill: x.share };
+       const per = Math.round(x.per);
+       return { word: per > 0 ? [`$${per}${soil ? '/ft' : '/pot'}`, `$${per}`] : ['$0'], more: Math.sqrt(Math.min(1, Math.max(0, x.per) / figures().top.ground)) };
+     }
+@@ -235,7 +235,7 @@
+       if (ask === 'money') return { ...out, say: [UI.dollars(figures() && c.revenue)], more: Math.sqrt(c.revenue / c.n / figures().top.crates) };
+       if (ask === 'use') {
+         const { from, to } = season, share = c.plantings.reduce((n, x) => n + x.n * Math.max(0, Math.min(to, x.through + 1) - Math.max(from, x.from)), 0) / c.n / Math.max(1, to - from);
+-        return { ...out, say: [percent(share)], more: share };
++        return { ...out, say: [percent(share)], more: share, fill: share };
+       }
+       if (ask === 'next' && coming != null) return { ...out, say: [`Next ${date(coming)}`, date(coming)] };
+       if (ask !== 'date') return out;
+@@ -255,7 +255,7 @@
+     // ── a garden ──
+     const same = b => [b.lit ? '+' : '', b.show ? 's' : '', b.tier || '', b.on ? 'on' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
+     function garden(g, day, question, front) {
+-      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
++      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (window.HOUSE || 'clear'), thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
+       if (g.kind === 'crates') {
+         spec.lines = crateLines().map(l => l.map(c => crateSays(c, day, ask)));
+         return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };
+@@ -329,6 +329,7 @@
+         if (!w) continue;
+         const d = said(w.on), x = planting(w.p, w.r);
+         jobs[w.what] += 1;
++        if (root.ONLY && w.what !== root.ONLY) continue;
+         out.show.add(b.id);
+         out.words.set(b.id, w.what === 'first' ? [`Pick ${d}`, d] : w.what === 'last' ? [`Last pick ${d}`, `Last ${d}`] : [`${x.crop}, ${d}`, `Plant ${d}`, x.crop]);
+         if (w.what === 'in') out.coming.set(b.id, [photoOf(x)]);
+@@ -428,7 +429,7 @@
+       return { ...out, sub: count(c.n, 'crate'), lines, hot: !!picked && ask !== 'money' && ask !== 'use' };
+     }
+     function opened(g, day, question, front) {
+-      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, front: !!front, beds: [] };
++      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (window.HOUSE || 'clear'), front: !!front, beds: [] };
+       if (g.kind === 'crates') spec.rows = crateCrops().map(c => openedCrates(c, day, ask));
+       else {
+         const rest = restOf(g, day);

@@ -1,5 +1,5 @@
 const { run } = require('./lib.cjs');
-const J = [['2027-06-21', [['8', 'late', 'hot']]], ['2027-06-22', [['2', 'late', 'hot']]], ['2027-06-23', [['', 'No jobs', 'q']]], ['2027-06-24', [['1', 'late', 'hot']]], ['2027-06-25', [['5', 'to sow'], ['9', 'to plant out']], 1], ['2027-06-26', [['1', 'to harden off'], ['1', 'to sow']]], ['2027-06-27', [['7', 'to sow'], ['3', 'more jobs']]]].map(([d, lines, now]) => ({ d, lines, now, quiet: lines[0][2] === 'q' }));
+const J = [['2027-06-21', [['8', 'late', 'hot']]], ['2027-06-22', [['2', 'late', 'hot']]], ['2027-06-23', [['', 'No jobs', 'q']]], ['2027-06-24', [['1', 'late', 'hot']]], ['2027-06-25', [['5', 'to sow'], ['9', 'to plant out']], 1], ['2027-06-26', [['1', 'to harden off'], ['1', 'to sow']]], ['2027-06-27', [['7', 'to sow'], ['3', 'more jobs']]]].map(([d, lines, now]) => ({ d, lines, now, n: lines.reduce((a, l) => a + (+l[0] || 0), 0) }));
 const D = [28, 29, 30, 31, 1, 2, 3].map((n, i) => ({ d: (n > 20 ? '2026-12-' : '2027-01-0') + n, now: !i, quiet: 1, lines: [['', 'No jobs', 'q']] }));
 const lay = ['d20.css', 'd20.js', 'common.js'];
 (async () => {

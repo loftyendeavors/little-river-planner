@@ -1,12 +1,15 @@
-window.draw15 = () => {
-  const f = document.querySelector('[data-hook="map-doing"]'), t = f.querySelector('p b').textContent, n = f.querySelector('p small').textContent, keys = [...f.querySelectorAll('.np-key')];
-  const get = w => (n.match(new RegExp('(\\d+) ' + w)) || [0, 0])[1], C = LRFMapDraw.fill, T = LRFMapDraw.tones;
-  const bed = tone => C(tone);
-  const back = document.querySelector('.np-map-day')?.parentElement.querySelectorAll('.np-key[data-bare]');
+window.draw15 = (on) => {
+  const App = LRFApp, eng = App.state.engine, Say = LRFMapSay, only = window.ONLY; window.ONLY = '';
+  const lay = LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng))), say = Say.of(eng, lay), day = Math.round((new Date('2027-06-25T12:00') - new Date('2027-01-01T12:00')) / 864e5), w = say.inFront('week', day); window.ONLY = only;
+  const f = document.querySelector('[data-hook="map-doing"]'), back = document.querySelector('.np-map-day').parentElement.querySelectorAll('.np-key[data-bare]'), T = LRFMapDraw.tones, C = LRFMapDraw.fill;
   f.classList.add('d15'); f.innerHTML = '';
-  const wk = document.createElement('div'); wk.className = 'wk';
-  const a = back[0].cloneNode(true), z = back[1].cloneNode(true), b = document.createElement('b'); b.textContent = t; wk.append(a, b, z); f.append(wk);
-  for (const [k, w, tone, line] of [['to start picking', 'start picking', T.crop({ grown: 1 })], ['in their last week', 'in their last week', T.crop({ pick: true })], ['to plant', 'to plant', T.open(), 1]]) {
-    const d = document.createElement('span'); d.className = 'fg'; const i = document.createElement('i'); i.style.background = bed(tone); if (line) i.style.outline = '1.5px solid #8fc0a0', i.style.outlineOffset = '-1.5px'; i.textContent = get(k); d.append(i, w); f.append(d); }
-  const ks = document.createElement('div'); ks.className = 'np-keys'; ks.append(keys[keys.length - 1]); f.append(ks);
+  const el = (tag, cls, html = '') => { const d = document.createElement(tag); d.className = cls; d.innerHTML = html; f.append(d); return d; };
+  const wk = el('div', 'bx wk'), p = document.createElement('p'); p.innerHTML = `<b>${w.title}</b><small>This week</small>`; wk.append(back[0].cloneNode(true), p, back[1].cloneNode(true));
+  const src = r => LRFThumbs.get(r.photo.varietyId) || LRFThumbs.get(LRFThumbs.varietyOf(r.photo.cropId));
+  for (const [key, quiet, said, tone] of [['first', 'Pick ', 'beds start picking', T.crop({ grown: 1 })], ['last', 'Last pick ', 'beds have their last pick', T.crop({ pick: true })], ['in', 'Plant ', 'beds to plant', T.open()]]) {
+    const rows = w.rows.filter(r => r.quiet === quiet), a = rows[0].word, z = rows[rows.length - 1].word, pics = [...new Set(rows.map(src).filter(Boolean))];
+    const b = el('button', 'bx jb', `<i style="background:${C(tone)}${key === 'in' ? ';outline:1.5px solid #8fc0a0;outline-offset:-1.5px' : ''}"></i><strong>${rows.length}</strong><span><b>${said}</b><small>${a === z ? a : `${a} to ${z}`}</small></span><span class="ph" style="flex:none">${pics.slice(0, 4).map(s => `<img src="${s}">`).join('')}</span>`);
+    if (on === key) b.dataset.on = '';
+  }
+  el('button', 'bx cl', '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg>');
 };
