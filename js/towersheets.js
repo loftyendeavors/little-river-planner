@@ -38,6 +38,17 @@
     body.replaceChildren(...parts.flat().filter(Boolean));
     if (i >= 0) [...body.querySelectorAll('button, input')][i]?.focus({ preventScroll: true });
   }
+  /** The key that is held on a page about to be drawn anew. Gives what finds it again: the same tower or variety, else the key that says the same, else the one in its place. */
+  function held(host) {
+    const all = () => [...host.querySelectorAll('button, input')], idOf = el => el.dataset.tower || el.dataset.lot || el.dataset.set || '', wordsOf = el => el.getAttribute('aria-label') || el.textContent;
+    const el = document.activeElement, i = host.contains(el) ? all().indexOf(el) : -1;
+    if (i < 0) return () => {};
+    const id = idOf(el), words = wordsOf(el);
+    return () => {
+      const now = all();
+      ((id && now.find(b => idOf(b) === id)) || now.find(b => wordsOf(b) === words) || now[i])?.focus({ preventScroll: true });
+    };
+  }
   const row = (name, ...what) => h('div.np-tw-row1', h('span', name), h('div', what));
   const days = n => page().plural(n, 'day');
 
@@ -125,7 +136,7 @@
         want = n === total && kindFor === 'one' ? null : n;
         again();
       };
-      const planted = App.state.engine.plan.plantings.filter(p => all.some(x => x.id === p.bedId)), at = Towers.kindOf(want || total), fallsOff = p => !!p.ports && (!Towers.portsIn(p.ports, at.total) || (p.ports.at || []).some(n => n >= at.total) || p.ports.to > at.sections), losing = planted.filter(p => fallsOff(p) && !(p.done && p.done.field));
+      const planted = App.state.engine.plan.plantings.filter(p => all.some(x => x.id === p.bedId)), at = Towers.kindOf(want || total), fallsOff = p => !!p.ports && (!Towers.portsIn(p.ports, at.total) || (p.ports.at || []).some(n => n >= at.total) || p.ports.to > at.sections), losing = planted.filter(p => fallsOff(p) && !(p.done && p.done.field && Towers.portsIn(p.ports, at.total)));   // a planted one with no port left would count as the whole tower
       const pick = list => h('div.np-tw-kinds', { role: 'group' }, list.map(n => h('button', { type: 'button', 'aria-pressed': String(n === chosen), dataset: { hook: 'tower-kind', ports: n }, onclick: () => press(n) }, h('b', String(Towers.kindOf(n).sections)), h('small', `${n} ports`))));
       return [
         t ? h('div.np-tw-holds', t.parts.map(x => h('button.np-tw-pick', { type: 'button', onclick: () => lot(x.key) }, root.LRFTowerPic.leaf(m.face.get(x.key).leaf, 40), h('span', h('b', m.face.get(x.key).name), h('small', page().plural(x.plants, 'plant'))), P.icon('right')))) : null,
@@ -161,5 +172,5 @@
       done([...on].sort((a, b) => a - b));
     }, { look: 'go', shut: !on.size, hook: 'tower-ports-use' }))], 'tower-ports-window');
   }
-  root.LRFTowerSheets = { lot, add, tower, own, again };
+  root.LRFTowerSheets = { lot, add, tower, own, again, held };
 })(window);

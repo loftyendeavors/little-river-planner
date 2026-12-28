@@ -348,7 +348,7 @@
   // ── drawing ──
   function draw() {
     if (!here()) return;
-    const host = $('towersWrap'), held = document.activeElement, nth = host.contains(held) && held.dataset.hook ? [...host.querySelectorAll(`[data-hook="${held.dataset.hook}"]`)].indexOf(held) : 0, hook = host.contains(held) && (held.dataset.lot ? `[data-lot="${root.CSS.escape(held.dataset.lot)}"]` : held.dataset.tower ? `[data-tower="${root.CSS.escape(held.dataset.tower)}"]` : held.dataset.hook ? `[data-hook="${held.dataset.hook}"]` : ''), list = host.querySelector('.np-tw-list, .np-tw-stand'), top = list ? list.scrollTop : 0, was = host.dataset.screen;
+    const host = $('towersWrap'), back = root.LRFTowerSheets.held(host), list = host.querySelector('.np-tw-list, .np-tw-stand'), top = list ? list.scrollTop : 0, was = host.dataset.screen;
     read();
     const { els, fill } = phone() ? small() : wide();
     host.dataset.screen = phone() ? ui.screen : '';
@@ -356,7 +356,7 @@
     if (fill) fill();
     const now = host.querySelector('.np-tw-list, .np-tw-stand');
     if (now && was === host.dataset.screen) now.scrollTop = top;
-    if (hook) (hook.startsWith('[data-hook') ? host.querySelectorAll(hook)[nth] : host.querySelector(hook))?.focus({ preventScroll: true });
+    back();
     root.LRFTowerSheets.again();
   }
   function init() {
