@@ -41,9 +41,10 @@
   }
 
   // ── what is read ──
-  let kept = null;
+  let kept = null, told = null;   // told: the clocks as they last answered, for a page that does not ask them itself
   /** The week, and what waits in it. It takes a moment on a phone, so it is read again only when the plan, the day, the weather or the clocks change. */
-  function reading(status) {
+  function reading(status = told) {
+    told = status;
     const eng = App.state.engine, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
     const opts = FW.weekOpts(eng, day);
     if (status?.configured && Array.isArray(status.controllers)) opts.clocks = { controllers: status.controllers.map(c => ({ name: c.name })) };
@@ -496,5 +497,5 @@
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, shortName, leave: shutSheet };
 })(window);

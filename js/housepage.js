@@ -6,8 +6,8 @@
  *
  * On a phone it is three pages, Air, Water and Crops, with the heat and the last days a press further in.
  *
- * start(view) gives back { open(id, part), close(), draw(), at() }. part 'starts' opens What comes on when (js/housestarts.js), 'controls' the page behind it
- * with every other setting (js/climateboard.js). view: host, SET, BOARD, HAND, WEEK, houses(),
+ * start(view) gives back { open(id, part), close(), draw(), at(), of }. part 'starts' opens What comes on when (js/housestarts.js), 'controls' the page
+ * behind it with every other setting (js/climateboard.js). of: what the page of every house (js/housesview.js) says of one in the same words. view: host, SET, BOARD, HAND, WEEK, houses(),
  * houseOf(id), stands(h) (where its heat and its vents start), needs(h) and settle(item, how), weather(), tonight(h) and gas(h) (in words),
  * read() (ask the houses again), season(id), setup(id, thing), opened(id), closed(id).
  */
@@ -49,6 +49,19 @@
       return { id, name: nameOf(id), figure: old ? '' : deg(x.now.tempF), note: st.level === 'ok' ? '' : st.word, bad: st.level !== 'ok' };
     }
 
+    const PAGES = [['now', 'Now'], ['season', 'Season'], ['setup', 'Set up']];
+    /**
+     * The line at the top of every page of Houses, in one place on all of them: which house, and what to show of it. which: a house, or 'all'; part: 'now',
+     * 'season' or 'setup'; pick(id) and turnTo(part) are what a press does.
+     */
+    function bar(which, part, pick, turnTo) {
+      const rows = [{ id: 'all', name: 'All houses' }, ...order().map(placeRow)], names = P.places(rows, which, pick), pages = P.segment('What to show', PAGES, part, turnTo);
+      [...names.children].forEach((b, i) => named(b, 'place.' + rows[i].id));
+      [...pages.children].forEach((b, i) => Object.assign(named(b, 'page.' + PAGES[i][0]).dataset, { hook: 'climate-page-' + PAGES[i][0] }));
+      return h('div.np-hs-bar', names, pages);
+    }
+    const barHere = () => bar(at.id, 'now', go, part => (part === 'season' ? view.season(at.id) : part === 'setup' ? view.setup(at.id) : at.board && turn('')));
+
     // ── the air, and what it is set to ──
     /** When a house was last read: "2:15 pm", with the day where it was not today. */
     function readAt(x) {
@@ -85,16 +98,24 @@
         return {};
       }
     };
-    /** What the rules would move, with one yes. Left, it stays away until tomorrow or until they would move something else. */
-    function move(x) {
+    /** What the rules would move in a house and has not been left: { list, still, press, leave }, or null. Left, it stays away until tomorrow or until they would move something else. */
+    function asks(x) {
       const { list, still, press } = BOARD.moves(x), key = JSON.stringify([H.dateKey(Date.now()), list.map(m => [m.id, m.key, m.to])]);
       if (!list.length || waits()[x.id] === key) return null;
-      const leave = () => {
+      return { list, still, press, leave() {
         try {
           localStorage.setItem(WAITS, JSON.stringify({ ...waits(), [x.id]: key }));
         } catch {
           /* a browser that keeps nothing asks again at the next drawing */
         }
+      } };
+    }
+    /** What the rules would move, with one yes. */
+    function move(x) {
+      const asked = asks(x);
+      if (!asked) return null;
+      const { list, still, press } = asked, leave = () => {
+        asked.leave();
         draw();
       };
       const shown = list.filter(m => m.to !== undefined);
@@ -226,15 +247,17 @@
     }
 
     // ── its water and its crops ──
+    /** A root zone on its scale from dry to wet, with the ideal part between. */
+    const bandOf = (words, level, refill) => h('i.np-hs-band', { role: 'img', 'aria-label': `${words}, ${Math.round(level)}% of what it holds`, style: { '--low': `${refill + root.LRFCore.IDEAL_ABOVE_REFILL}%`, '--high': `${WET}%` } }, h('i', { style: { left: `${Math.max(2, Math.min(98, level))}%` } }));
     const daySaid = iso => (iso === H.dateKey(Date.now()) ? 'today' : day(E.s2d(iso)));
     function waterCard(id) {
       const g = garden(id);
       if (!g) return null;
       const { zones } = root.LRFWaterSeason.collectHouseSeason(App.state.engine, { ...root.LRFHousesData.find(r => r.id === id), gardenId: g.id }, { today: H.dateKey(Date.now()) }), read = zones.filter(z => z.evenings.length);
       return h('section.np-card.np-hs-water', { 'aria-label': 'Water', dataset: { hook: 'house-water' } }, h('header', h('h3', 'Water'), h('span', 'root zone')), zones.map(z => {
-        const last = z.evenings.at(-1), band = last ? root.LRFCore.rootZoneState(last.level, z.refill) : '', low = z.refill + root.LRFCore.IDEAL_ABOVE_REFILL;
+        const last = z.evenings.at(-1), band = last ? root.LRFCore.rootZoneState(last.level, z.refill) : '';
         return h('div.np-hs-zone', h('p', h('b', z.zoneName), h('small', z.zoneSub), h('strong', { 'data-look': band === 'Ideal' ? 'go' : band ? 'hot' : null }, band || 'Not known')),
-          last ? h('i.np-hs-band', { role: 'img', 'aria-label': `${band}, ${Math.round(last.level)}% of what it holds`, style: { '--low': `${low}%`, '--high': `${WET}%` } }, h('i', { style: { left: `${Math.max(2, Math.min(98, last.level))}%` } })) : null,
+          last ? bandOf(band, last.level, z.refill) : null,
           h('small', last ? `${{ meter: 'By its meters', walk: 'Felt on the walk', balance: 'By the daily balance' }[last.source] || 'Read'} ${daySaid(last.date)}` : 'No meter, and not felt on a walk yet'));
       }), h('div.np-hs-keys', named(P.key('Open Water', () => (phone() ? root.LRFSowView.openWater() : App.setView('water'))), 'water'), read.length && phone() && (view.houseOf(id) || {}).now ? named(P.key('Each evening', () => sub('past', 'root')), 'evenings') : null));
     }
@@ -364,10 +387,9 @@
     const top = (title, back, words, ...keys) => (phone() ? P.phoneHead(title, { note: nameOf(at.id), back, keys }) : h('header.np-hs-top', named(P.key(words, back, { icon: 'left', look: 'white', label: `Back to ${words}` }), 'close'), h('h2', title), keys));
     /** What comes on when, and behind it the switches, the vents' steps and what is set once a season. */
     function drawBoard(x) {
-      const row = () => (phone() ? null : P.places([{ id: 'all', name: 'All houses' }, ...order().map(placeRow)], at.id, go));
       page.toggleAttribute('data-phone', phone());
       if (at.board === 'starts') {
-        const parts = [row(), top('What comes on when', () => turn(''), nameOf(x.id), phone() ? null : named(P.key('Controls', () => turn('controls'), { look: 'white' }), 'controls'))].filter(Boolean);
+        const parts = [phone() ? null : barHere(), top('What comes on when', () => turn(''), nameOf(x.id), phone() ? null : named(P.key('Controls', () => turn('controls'), { look: 'white' }), 'controls'))].filter(Boolean);
         if (startsHost.isConnected && page.children.length === parts.length + 1) parts.forEach((el, i) => page.children[i].replaceWith(el));
         else page.replaceChildren(...parts, startsHost);
         STARTS.draw(startsHost, x, page.clientHeight - (startsHost.offsetTop - page.offsetTop) - 12);
@@ -375,7 +397,7 @@
       }
       if (!boardHost.isConnected || !boardHost.firstChild) {
         boardHost.replaceChildren(h('div.cl-scroll'));
-        page.replaceChildren(top('Controls', () => turn('starts'), 'What comes on when'), boardHost);
+        page.replaceChildren(...(phone() ? [] : [barHere()]), top('Controls', () => turn('starts'), 'What comes on when'), boardHost);
         BOARD.mount(boardHost.firstChild);
       }
       BOARD.board(x);
@@ -403,7 +425,7 @@
       charts.length = 0;
       page.dataset.house = at.id;
       page.toggleAttribute('data-phone', phone());
-      page.replaceChildren(...[phone() ? phonePage(at.id, x) : [P.places([{ id: 'all', name: 'All houses' }, ...order().map(placeRow)], at.id, go), x ? needsCard(x) : null, laptop(at.id, x)], sendBar(x)].flat(3).filter(Boolean));
+      page.replaceChildren(...[phone() ? phonePage(at.id, x) : [barHere(), x ? needsCard(x) : null, laptop(at.id, x)], sendBar(x)].flat(3).filter(Boolean));
       for (const [box, paint] of charts) paint(box);
       page.scrollTop = stood;
       const again = kept && page.querySelector(`[data-at="${CSS.escape(kept)}"]`);
@@ -455,7 +477,7 @@
       width = innerWidth;
       draw();
     });
-    return { open, close, back, draw, at: () => at.id };
+    return { open, close, back, draw, bar, at: () => at.id, of: { garden, bare, crops, readAt, asks, bandOf } };
   }
   root.LRFHousePage = { start };
 })(window);

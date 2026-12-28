@@ -1,0 +1,130 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Every house and the fields side by side (js/housesview.js): what it has that no other page does. Letters, colors, corners and keys are the shared parts'
+   (css/parts.css); a band, a bar to send and the phone's lines are a house's own page's (css/page-house.css). */
+.np-ov { height: 100%; padding: var(--np-space-12); overflow: hidden auto; }
+.np-ov:focus { outline: 0; }
+.np-ov[hidden], .np-ov [hidden] { display: none !important; }
+.np-ov > * + * { margin-top: var(--np-space-12); }
+.np-ov :is(h2, h3, p) { margin: 0; }
+.np-ov small, .np-ov-sheet .np-ov-days small { font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
+.np-ov [data-look="hot"], .np-ov-sheet [data-look="hot"] { color: var(--np-hot-ink); }
+.np-ov b[data-look="amb"], .np-ov i[data-look="amb"] { color: var(--np-amb-ink); }
+.np-ov b[data-look="go"], .np-ov i[data-look="go"] { color: var(--np-g4); }
+.np-ov b[data-look="blu"], .np-ov i[data-look="blu"] { color: var(--np-blu-ink); }
+.np-ov b[data-look="mut"] { color: var(--np-mut); font-weight: 400; }
+.np-ov-corner { grid-area: 1 / 1; display: flex; align-items: center; }
+.np-ov-read { min-height: var(--np-key); padding: 0 var(--np-space-8) 0 var(--np-space-16); border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); text-align: left; text-wrap: balance; cursor: pointer; }
+.np-ov-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-12) var(--np-space-16); max-width: 760px; }
+.np-ov-note > p { flex: 1 1 280px; font-size: var(--np-type-16); }
+
+/* what matters now at the left, the columns beside it; in a narrower window it lies over them */
+.np-ov-page { display: grid; grid-template-columns: 396px minmax(0, 1fr); gap: var(--np-space-12); align-items: start; }
+.np-ov-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); align-items: start; }
+.np-ov-page[data-stacked] { grid-template-columns: minmax(0, 1fr); }
+.np-ov-page[data-stacked] > .np-ov-side { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: stretch; }
+.np-ov .np-card { grid-column: auto; padding: var(--np-space-16); }
+.np-ov-lead { --np-on: rgb(255 255 255 / 0.84); display: grid; align-content: start; gap: var(--np-space-8); padding: var(--np-space-24); border-radius: var(--np-corner-18); background: var(--np-g4); color: #fff; }
+.np-ov-lead[data-look="alert"] { background: var(--np-hot); color: #fff; }
+.np-ov-lead[data-look="ok"] { --np-on: var(--np-mut); background: var(--np-sheet); color: var(--np-ink); }
+.np-ov-lead h2 { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.025em; text-wrap: balance; }
+.np-ov-lead[data-long] h2 { font-size: var(--np-type-20); line-height: 24px; letter-spacing: -0.015em; }
+.np-ov-lead > p { color: var(--np-on); text-wrap: pretty; }
+.np-ov-keys { display: flex; flex-wrap: wrap; gap: var(--np-space-8); margin-top: var(--np-space-8); }
+.np-ov-lead .np-key[data-look="quiet"] { color: inherit; }
+.np-ov-lead:not([data-look="ok"]) .np-key[data-look="quiet"] { background: rgb(255 255 255 / 0.14); }
+.np-ov-lead[data-look="ok"] .np-key { background: var(--np-field); }
+.np-ov-away { display: flex; align-items: center; gap: var(--np-space-12); padding-block: var(--np-space-8) !important; }
+.np-ov-away > p { flex: 1; color: var(--np-mut); }
+
+/* a line that waits: its words, and its answer at the right */
+.np-ov-row { display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) 0; }
+.np-ov-waits > .np-key:last-child { width: 100%; margin-top: var(--np-space-8); }
+.np-ov-row + .np-ov-row { border-top: 1px solid var(--np-line); }
+.np-ov-row > :is(p, button:not(.np-key, .np-ov-ring)) { flex: 1; min-width: 0; min-height: var(--np-key); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.np-ov-row > button:not(.np-key, .np-ov-ring) { cursor: pointer; }
+.np-ov-row > p { display: grid; align-content: center; }
+.np-ov-row :is(b, small) { display: block; }
+.np-ov-row[data-look="hot"] b { color: var(--np-hot-ink); }
+.np-ov-row .np-key { padding: 0 var(--np-space-12); }
+.np-ov-row strong { font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-ov-ring { display: grid; place-items: center; flex: none; width: var(--np-key); height: var(--np-key); margin-left: -8px; padding: 0; border: 0; background: none; cursor: pointer; }
+.np-ov-ring::before { content: ""; grid-area: 1 / 1; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--np-edge); border-radius: var(--np-corner-round); background: var(--np-white); }
+.np-ov-ring > .np-icon { grid-area: 1 / 1; z-index: 1; color: #fff; }
+.np-ov-ring[aria-pressed="true"]::before { border-color: var(--np-g4); background: var(--np-g4); }
+.np-ov-row[data-done] b { color: var(--np-mut); font-weight: 400; }
+.np-ov-waits > h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ov-waits > * + h3 { margin-top: var(--np-space-12); }
+
+/* the columns: each thing at one height in all of them, its name at the left */
+.np-ov-cols { display: grid; grid-template: auto repeat(var(--lines), auto) / 104px repeat(var(--cols), minmax(0, 1fr)); gap: 0 var(--np-space-12); align-items: stretch; }
+.np-ov-line { grid-column: 1; align-self: center; display: flex; align-items: center; justify-content: space-between; height: var(--np-key); padding: 0 var(--np-space-8) 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-white); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); cursor: pointer; }
+.np-ov-line .np-icon, .np-ov-name .np-icon { width: 16px; height: 16px; color: var(--np-mut); }
+.np-ov-col { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; min-width: 0; overflow: hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-ov-name { display: flex; align-items: center; gap: var(--np-space-8); min-width: 0; min-height: 64px; padding: var(--np-space-12) var(--np-space-16); border: 0; background: none; color: var(--np-ink); font: inherit; text-align: left; }
+button.np-ov-name { cursor: pointer; }
+.np-ov-name > span { flex: 1; min-width: 0; }
+.np-ov-name b { display: flex; align-items: center; gap: var(--np-space-4); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ov-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-ov-cell { display: flex; flex-direction: column; gap: var(--np-space-4); min-width: 0; min-height: 64px; padding: var(--np-space-12) var(--np-space-16); border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+button.np-ov-cell { cursor: pointer; }
+button.np-ov-cell:focus-visible, button.np-ov-name:focus-visible { outline-offset: -3px; }
+.np-ov-cell b { font-weight: 600; }
+.np-ov-cell .np-hs-band { flex: none; width: 100%; margin: var(--np-space-8) 0; }
+.np-ov-cell[data-cell="doors"] { flex-direction: row; gap: var(--np-space-12); }
+.np-ov-cell[data-cell="doors"] > span { flex: 1; min-width: 0; }
+.np-ov-cell[data-cell="doors"] :is(b, small) { display: block; }
+.np-ov-more { display: flex; justify-content: space-between; gap: var(--np-space-8); }
+.np-ov-more > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-ov-more > :last-child { flex: none; font-style: normal; }
+/* the air */
+.np-ov-cell[data-cell="air"] { align-items: center; text-align: center; }
+.np-ov-cell .np-dial { flex: none; max-width: 264px; }
+.np-ov-cell .np-dial svg { min-height: 0; }
+.np-ov-cell .np-dial-now b { font-size: var(--np-type-48); line-height: 48px; letter-spacing: -0.03em; }
+.np-ov-cell[data-cell="air"] > .np-house-pic { width: 144px; height: 120px; margin: var(--np-space-24) 0; }
+.np-ov-cell[data-look="old"] { box-shadow: inset 0 0 0 2px var(--np-hot); }
+.np-ov-cell[data-look="old"] .np-dial path { stroke: var(--np-field); }
+.np-ov-cell[data-look="alert"] { background: var(--np-hot); --np-ink: #fff; --np-mut: rgb(255 255 255 / 0.84); color: #fff; }
+.np-ov-cell[data-look="alert"] .np-dial path { stroke: rgb(255 255 255 / 0.44); }
+.np-ov-spark { align-self: stretch; margin-top: var(--np-space-8); }
+.np-ov-out { align-items: flex-start !important; text-align: left !important; }
+.np-ov-out > strong { font: 600 var(--np-type-64)/64px var(--np-face); letter-spacing: -0.04em; }
+.np-ov-out > div { display: flex; flex-wrap: wrap; gap: var(--np-space-8) var(--np-space-16); margin: var(--np-space-8) 0; }
+.np-ov-out > div :is(small, b) { display: block; }
+.np-ov-out > div b { font: 600 var(--np-type-20)/24px var(--np-face); }
+/* the driest zone outside, a bar a day over the line it is too dry under */
+.np-ov-week { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-4); max-width: 320px; }
+.np-ov-week::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(20px + 48px * var(--dry)); height: 2px; background: var(--np-ink); }
+.np-ov-week > span { display: grid; grid-template-rows: 48px 20px; }
+.np-ov-week i { align-self: end; border-radius: var(--np-corner-8); background: var(--np-g3); }
+.np-ov-week [data-dry] i { background: var(--np-hot); }
+.np-ov-week [data-ahead] i { opacity: 0.6; }
+.np-ov-week small { align-self: end; text-align: center; }
+.np-ov-week [data-now] small { color: var(--np-ink); font-weight: 600; }
+
+/* every house's day on one scale, and every door, in a window over the page */
+.np-dialog.np-ov-sheet { width: min(760px, calc(100vw - 32px)); }
+.np-ov-days { display: grid; gap: var(--np-space-16); }
+.np-ov-day { padding-top: var(--np-space-16); border-top: 1px solid var(--np-line); }
+.np-ov-day > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--np-space-16); }
+.np-ov-day > .np-hs-row:first-of-type { margin-top: var(--np-space-8); }
+.np-ov-day h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ov-day .np-facts { justify-content: flex-start; gap: var(--np-space-8) var(--np-space-24); padding: var(--np-space-8) 0; }
+.np-ov-day .np-facts b { color: var(--np-ink); }
+.np-ov-day .np-hs-row p { color: var(--np-ink); }
+.np-ov-day .np-scale { flex: 0 1 280px; height: var(--np-key); }
+
+/* ── a phone ── a line a house, over the keys at the thumb */
+.np-ov[data-phone] .np-ov-read { height: auto; min-height: 0; padding: 0; color: inherit; font: inherit; }
+.np-ov-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-12); }
+.np-ov-strip > button { display: grid; grid-template-rows: 32px 56px; justify-items: center; align-items: center; gap: var(--np-space-4); min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; cursor: pointer; }
+.np-ov-strip strong { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.025em; }
+.np-ov-strip .np-house-pic { width: 72px; height: 56px; }
+.np-ov .np-hs-go[data-look="alert"] { background: var(--np-hot); color: #fff; }
+.np-ov .np-hs-go[data-look="alert"] :is(small, .np-icon) { color: inherit; }
+.np-ov-count { min-width: 20px; padding: 0 var(--np-space-4); box-sizing: border-box; border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
+.np-ov[data-phone] .np-hs-thumb { grid-template-columns: auto; }
+.np-ov[data-phone] .np-hs-thumb .np-key { padding: 0 var(--np-space-12); }
+.np-ov[data-phone] .np-card > .np-ov-cell { min-height: 0; padding: 0; border: 0; }
+.np-ov[data-phone] .np-ov-row { flex-wrap: wrap; }
+.np-ov[data-phone] .np-ov-row > :is(p, button:not(.np-key, .np-ov-ring)) { flex: 1 1 160px; }
