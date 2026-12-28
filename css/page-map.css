@@ -380,14 +380,15 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-past .np-area { fill-opacity: 0.26; }
 .np-past .np-edge { stroke-width: 2.5; }
 /* the choices */
-.np-behind-choices { position: absolute; inset: auto auto calc(var(--np-space-24) + 80px) 50%; z-index: 8; width: min(1160px, 130vh, calc(100% - 48px)); margin: 0; padding: var(--np-space-24); border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.24); translate: -50% 0; }
+.np-behind-choices { position: absolute; inset: auto auto calc(var(--np-space-24) + 80px) 50%; z-index: 8; width: min(1160px, 130vh, calc(100% - 48px)); max-height: calc(100dvh - 196px); margin: 0; padding: var(--np-space-24); border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.24); overflow: auto; translate: -50% 0; }
 .np-behind-choices > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--np-space-16); }
 .np-behind-choices h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
 .np-behind-choices h3 { margin: var(--np-space-24) 0 var(--np-space-12); font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-behind-choices > p { margin: var(--np-space-16) 0 0; color: var(--np-mut); }
 .np-behind-choices > p:empty { display: none; }
 .np-behind-choices > .np-behind-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); }
-.np-behind-looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--np-space-16); }
+.np-behind-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--np-space-16); }
+.phone .np-behind-looks { grid-template-columns: 1fr 1fr; padding: var(--np-space-8) var(--np-space-4) 0; }
 .np-behind-looks button { padding: 0; border: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-behind-looks b { font-weight: 600; }
 .np-behind-looks button:focus-visible { outline: none; }
@@ -425,6 +426,27 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-behind-strength input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(27, 58, 42, 0.12), 0 2px 6px rgba(27, 58, 42, 0.28); }
 .np-behind-strength input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(27, 58, 42, 0.12), 0 2px 6px rgba(27, 58, 42, 0.28); }
 .np-behind-choices [hidden] { display: none; }
+/* the card at the key beside the zoom: the strength slides along the picture itself, and the other looks lie under it */
+.np-map-strip .np-key[aria-expanded="true"][aria-label="Background"] { background: var(--np-g4); color: #fff; }
+.np-near { position: absolute; inset: auto var(--np-space-24) calc(var(--np-space-24) + 68px) auto; z-index: 8; width: min(452px, calc(100% - 48px)); margin: 0; padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.24); }
+.np-near [hidden] { display: none; }
+.np-near > header { display: flex; align-items: center; gap: var(--np-space-8); margin: -4px 0 var(--np-space-8) var(--np-space-4); }
+.np-near h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
+.np-near > header > span { color: var(--np-g4); font: 600 var(--np-type-16)/24px var(--np-face); }
+.np-near > header .np-key { margin-left: auto; padding: 0 var(--np-space-8); color: var(--np-g4); font-weight: 600; }
+.np-near-strength > div { position: relative; height: 76px; border-radius: var(--np-corner-12); overflow: hidden; background: var(--np-tray); }
+.np-near-strength > div:focus-within:has(:focus-visible) { outline: 3px solid var(--np-g4); outline-offset: 3px; }
+.np-near-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.np-near-strip canvas:last-child { -webkit-mask-image: linear-gradient(90deg, transparent 3%, #000 97%); mask-image: linear-gradient(90deg, transparent 3%, #000 97%); }
+.np-near-strength input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; background: none; outline: none; cursor: ew-resize; }
+.np-near-strength input::-webkit-slider-thumb { appearance: none; width: 14px; height: 62px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(6, 32, 18, 0.2), 0 4px 12px rgba(0, 20, 10, 0.5); }
+.np-near-strength input::-moz-range-thumb { width: 14px; height: 62px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(6, 32, 18, 0.2), 0 4px 12px rgba(0, 20, 10, 0.5); }
+.np-near-strength output { position: absolute; top: 24px; left: calc(var(--np-at) - 72px); width: 52px; border-radius: var(--np-corner-round); background: rgba(6, 36, 22, 0.72); color: #fff; font: 600 var(--np-type-15)/28px var(--np-face); text-align: center; pointer-events: none; }
+.np-near-strength output[data-after] { left: calc(var(--np-at) + 20px); }
+.np-near-strength p { display: flex; justify-content: space-between; margin: var(--np-space-4) var(--np-space-4) var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-near-looks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-near-looks button { position: relative; height: 45px; padding: 0; border: 0; border-radius: var(--np-corner-12); overflow: hidden; background: #e4ebe7; box-shadow: inset 0 0 0 1px rgba(27, 58, 42, 0.12); }
+.np-near-looks :is([aria-pressed="true"], :focus-visible) { outline: 3px solid var(--np-g4); outline-offset: 2px; }
 /* ── on a phone ── the farm and a garden are css/page-mapfarm.css; here are the head over them, and what comes up from the foot */
 .np-map :is(.np-phone-only, .np-scrim), body:not(.phone) .np-map :is(.np-map-daykey, .np-crest, .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key, .np-fm) { display: none; }
 .phone > .np-map { position: relative; display: block; padding: 0; }

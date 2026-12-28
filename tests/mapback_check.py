@@ -1,9 +1,10 @@
-"""What lies behind the Map (js/mapback.js, js/mapland.js, js/mapterrace.js), on the made-up farm in a real browser.
+"""What lies behind the Map (js/mapback.js, js/mapland.js, js/mapterrace.js, js/mapscene.js), on the made-up farm in a real browser.
 
-A farm without heights stands on fields and is offered no greens; with a place it stands on its own land; every choice changes the
+A farm without heights stands on fields and is offered the drawn pictures and no greens; with a place it stands on its own land; every choice changes the
 Map at once and is there after a reload, the grower's photo too; the strength moves the lines alone and paints nothing again; the
-smallest words on both greens and on the terraces keep a contrast of 4 to 1, those round an opened garden and on a garden's own ground too; and the land is seen
-behind the Map only. A phone's Map has the faint land of its other pages behind it, and offers no choice.
+smallest words on both greens, on the terraces and on the drawn pictures at their fullest keep a contrast of 4 to 1, those round an opened garden and on a
+garden's own ground too; the card beside the zoom sets the strength and swaps the picture; and the land is seen behind the Map only, while a drawn picture lies pale
+behind the other pages. A phone's Map has the faint land of its other pages behind it, and its farm page offers the drawn pictures.
 usage: python3 -I mapback_check.py <app-dir> <shots-dir>
 """
 import functools
@@ -88,7 +89,7 @@ try:
             page.evaluate('LRFMapPage.behind()')
             page.wait_for_selector('[data-hook="behind-map"][open]')
             offered = page.evaluate("[...document.querySelectorAll('.np-behind-looks [data-look]')].filter(b => b.checkVisibility()).map(b => b.dataset.look)")
-            check(f'without heights: fields, and no greens to choose, {size}', look() == 'fields' and offered == ['photo', 'fields', 'plain'], [look(), offered])
+            check(f'without heights: fields, and no greens to choose, {size}', look() == 'fields' and offered == ['pads', 'valley', 'swell', 'photo', 'fields', 'plain'], [look(), offered])
             page.evaluate("LRFApp.setPlace({ lat: 40, lon: -100, name: 'Example' })")
             opened()
             check(f'with a place: the land in Rich green, two pictures, {size}', look() == 'rich' and page.locator('.np-behind canvas').count() == 2, look())
@@ -114,9 +115,9 @@ try:
             opened()
             check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and kept['gardens'] == 'soil' and page.evaluate("LRFMapPage.studio().ground") == 'soil-light' and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
 
-            # both greens and the terraces as they start, under the smallest words on them
-            for green in ('rich', 'deep', 'terraces'):
-                page.evaluate("look => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look }))", green)
+            # both greens and the terraces as they start, and the drawn pictures at their fullest, under the smallest words on them
+            for green in ('rich', 'deep', 'terraces', 'pads', 'valley', 'swell'):
+                page.evaluate("([look, strength]) => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look, strength }))", [green, 1 if green in ('pads', 'valley', 'swell') else 0.6])
                 opened()
                 page.wait_for_timeout(100)
                 words = page.evaluate(WORDS)
@@ -165,9 +166,23 @@ try:
             alone = context.new_page()
             alone.on('pageerror', lambda e: errors.append(str(e)))
             alone.add_init_script(f'({START})(); window.Worker = class {{ constructor() {{ throw new Error("no thread"); }} }}; delete window.OffscreenCanvas;')
-            opened(alone)
-            check(f'painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-behind canvas').length") == 2)
+            for name in ('terraces', 'swell'):
+                page.evaluate("look => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look }))", name)
+                opened(alone)
+                check(f'{name} painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-behind canvas').length") == 2)
             alone.close()
+
+            # the card beside the zoom
+            opened()
+            near = page.locator('.np-map-strip [aria-label="Background"]')
+            near.click()
+            slid = page.evaluate("""() => { const now = document.querySelector('.np-behind > div'), s = document.querySelector('[data-hook="near-strength"]'); s.value = 20; s.dispatchEvent(new Event('input')); return [document.querySelector('.np-behind > div') === now, now.lastElementChild.style.opacity]; }""")
+            drawn(lambda: page.locator('.np-near [data-look="valley"]').click())
+            kept = page.evaluate(KEPT)
+            page.keyboard.press('Escape')
+            check(f'the card beside the zoom sets the strength and swaps the picture, and Escape goes back to its key, {size}', slid == [True, '0.2'] and [kept['look'], kept['strength']] == ['valley', 0.2] and not page.locator('.np-near').is_visible() and near.evaluate('b => b === document.activeElement'), [slid, kept])
+            page.evaluate("LRFApp.setView('sow')")
+            page.wait_for_selector('.np-quiet[data-scene="valley"]')
 
             page.evaluate("localStorage.removeItem('lrf-next:behind-map')")
             opened()
@@ -193,7 +208,7 @@ try:
             context.close()
         context = browser.new_context(viewport={'width': 390, 'height': 780}, service_workers='block', reduced_motion='reduce', has_touch=True, is_mobile=True)
         page = context.new_page()
-        page.add_init_script(f"({START})(); localStorage.setItem('lrf-next:behind-map', JSON.stringify({{ look: 'deep' }}))")
+        page.add_init_script(f"({START})(); if (!localStorage.getItem('lrf-next:behind-map')) localStorage.setItem('lrf-next:behind-map', JSON.stringify({{ look: 'deep' }}))")
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp && LRFApp.state.ready')
         page.evaluate("LRFApp.setPlace({ lat: 40, lon: -100, name: 'Example' }); LRFApp.setView('map')")
@@ -202,7 +217,12 @@ try:
         faint = page.evaluate("[document.querySelector('.np-quiet').checkVisibility(), document.querySelector('.np-map').dataset.land || '']")
         page.evaluate("LRFSowView.openPage('farm')")
         page.wait_for_selector('#farmName')
-        check('a phone’s Map has the faint land behind it, and its farm page offers no other', faint == [True, ''] and not page.locator('#farmBehind').is_visible(), faint)
+        page.locator('#farmBehind').click()
+        page.locator('[data-hook="background"] [data-look="swell"]').click()
+        page.wait_for_selector('.np-quiet[data-scene="swell"]', state='attached')
+        page.reload()
+        page.wait_for_selector('.np-quiet[data-scene="swell"]', state='attached')
+        check('a phone’s Map has the faint land behind it, and its farm page changes it for a drawn picture that stays', faint == [True, ''] and page.evaluate(KEPT)['look'] == 'swell', faint)
         context.close()
         browser.close()
 except Exception as e:  # a step that never came is a failed check, said with its reason
