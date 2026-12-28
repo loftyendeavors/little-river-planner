@@ -5054,6 +5054,12 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
   padding: var(--space-4) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--type-13);
 }
 .sc-kv b { text-align: right; font-weight: 600; color: var(--ink); }
+/* a planting on another day: its two seasons, one under the other, and each day before and after */
+.sc-two { display: grid; gap: var(--space-4); }
+.sc-chg { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-4) var(--space-12); align-items: baseline; font-size: var(--type-15); }
+.sc-chg s { color: var(--muted); text-decoration: none; }
+.sc-chg b { font-weight: 600; }
+.sc-press { display: grid; gap: var(--space-12); min-width: 0; }
 .sc-stack { display: grid; gap: var(--space-8); min-width: 0; }
 .sc-stack > .btn { width: 100%; text-align: left; justify-content: flex-start; padding: var(--space-8) var(--space-12); display: grid; gap: 2px; }
 .sc-stack > .btn.river-confirm { text-align: center; justify-content: center; }
