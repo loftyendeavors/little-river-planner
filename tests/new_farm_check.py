@@ -34,6 +34,10 @@ async def tried(browser, where, size, rows, hand):
         except PlaywrightTimeoutError: return await E(what) == to
     async def whole(): await E('LRFMapPage.acts().whole()'); await g.wait_for_function("!LRFMapPage.acts().garden.now"); await still()
     async def plants():                                       # the crops that can go in stand open: the first of them, and Undo
+        if await E("LRFMapPage.acts().mode() === 'succession'"):   # what fits the bed comes first; any other crop is behind it
+            await g.locator('[data-hook="su-all"]:visible, [data-hook="su-another"]:visible').first.click()
+            if await E("LRFMapPage.acts().mode() === 'succession'"): await g.locator('[data-hook="su-another"]:visible').click()
+            await still()
         crop = g.locator('.np-map-row[data-crop]:visible').first; several = await crop.get_attribute('aria-expanded') is not None; await crop.click(); await still()
         if several: await g.locator('.np-map-row[data-kind]:visible').first.click(); await still()
         stands = "LRFApp.state.engine.plantingsIn('big-field-89').length"; await g.locator('.np-doing .np-key[data-look=go]').click(); there = await comes(stands, 1); await still(); await g.locator('#toast button', has_text='Undo').click()

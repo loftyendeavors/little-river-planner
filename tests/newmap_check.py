@@ -75,7 +75,7 @@ LEFT = """() => { const o = LRFMapPage.acts().garden, seen = e => +getComputedSt
 PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = []; P.view().setDay(day);
   for (const g of P.lay().gardens) { A.whole(); A.garden.open(g, { plain: true }); await new Promise(r => setTimeout(r, 20));
     for (const b of [...A.garden.now.beds.querySelectorAll('button')]) { const id = b.dataset.bed, stands = g.kind === 'crates' || P.say().cropsOn(id, day).length; b.click(); const f = A.face(), asks = !stands && P.say().isOpen(id, day);
-      if ((asks ? A.mode() !== 'crops' : !f || f.bed !== id || (f.kind === 'details') === !!stands) || !document.querySelector('.np-drawer').textContent.trim()) bad.push([g.name, id, f && f.kind]); if (asks) A.esc(); else LRFApp.select(null); } }
+      if ((asks ? !['crops', 'succession'].includes(A.mode()) : !f || f.bed !== id || (f.kind === 'details') === !!stands) || !(document.querySelector('.np-drawer').textContent + (document.querySelector('.np-su-panel') || {textContent: ''}).textContent).trim()) bad.push([g.name, id, f && f.kind]); if (asks) A.esc(); else LRFApp.select(null); } }
   A.whole(); return bad.slice(0, 5); }"""
 async def opened(g):
     """A garden opened, and a bed's card: g is a page on the fullest day."""

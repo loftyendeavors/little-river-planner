@@ -315,14 +315,16 @@
    */
   function open(focus) {
     if (!App.state.ready || !begin(focus)) return;
-    if (D.kind === 'bed' && D.cropId && root.LRFMapPage && focus && (focus.cropId || focus.sourceId || focus.bedId)) onMap(acts => acts.succession(focus)).then(ok => ok || show());
+    if (D.kind === 'bed' && D.cropId && root.LRFMapPage && focus && (focus.cropId || focus.sourceId || focus.bedId)) onMap(acts => acts.succession(focus)).then(ok => ok || !onScreen() || show());
     else show();
   }
+  /** Whether the Map is still the page in sight: a grower who has gone on to another page meanwhile is not brought back. */
+  const onScreen = () => $('mapPage').getClientRects().length > 0;
   /** The Map opened, and something done on it once every garden stands. On a phone it is one of the phone's own pages. */
   async function onMap(act) {
     if (document.body.classList.contains('phone')) root.LRFSowView.openPage('map');
     else App.setView('map');
-    return await root.LRFMapPage.whenReady() && act(root.LRFMapPage.acts());
+    return await root.LRFMapPage.whenReady() && onScreen() && act(root.LRFMapPage.acts());
   }
   /** A new draft from what was pressed. False, and said, for a crop that no succession can be planned of. */
   function begin(focus) {

@@ -311,7 +311,7 @@ with sync_playwright() as pw:
         cid = js(f"const can = {json.dumps(dots['want'])}; return [...document.querySelectorAll('#hvTable tr.np-fc-row:not([data-none])')].map(r => r.dataset.crop).find(id => can.includes(id)) || null;")
         page.locator(f'#hvTable [data-hook="fc-more"][data-crop={json.dumps(cid)}]').first.click(); wait(250)
         page.locator('[data-hook="fc-plan"]').click(); wait(800)
-        tool = js("const D = LRFSuccessions.state.D; return { view: S.view, by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
+        tool = js("const D = LRFSuccessions.state.D; return { view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view), by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
         check("Plan more opens the Successions page on that crop, to an amount a week by picking dates, and adds nothing", tool["view"] == "succession" and tool["by"] == "amount" and tool["crop"] == cid and tool["dates"] == "picking" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, tool)
     go(page, 'harvest'); wait(500)
     rec_ooy = js("""const prevDate = S.date, prevEntries = (S.plan.lrfNext && S.plan.lrfNext.harvestEntries) ? [...S.plan.lrfNext.harvestEntries] : null;

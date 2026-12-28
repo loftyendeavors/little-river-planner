@@ -110,9 +110,10 @@
     // ── Repeats ──
     const repeats = (eng, crop) => (D.by === 'amount' ? `${root.LRFForecast.amount(+D.want || 0, unitOf(eng, crop), root.LRFForecast.groupOf(crop, unitOf(eng, crop), (eng.plan.lrfNext || {}).groups))} a week` : D.by === 'beds' ? `Every ${plural(+D.every || 0, 'day')}` : plural(+D.beds || 0, 'bed'));
     const typed = (id, name, field, least) => ({ id, set: v => (v != null && v >= least ? set({ [field]: String(v), ...(field === 'beds' ? { bedsHand: true } : {}) }) : changed()) });
+    const unitNow = (eng = App.seenEngine()) => unitOf(eng, eng.crop(D.cropId));
     const stepper = (name, field, unit, by, id, least = 1, most) => {
       const n = +D[field] || 0;
-      return Parts.stepper(name, D[field] === '' ? null : num(field === 'want' ? root.LRFForecast.sendShown(n, unitOf(eng, crop)) : n, 2).replace(/,/g, ''), unit, way => set({ [field]: String(Math.max(least, Math.round((n + way * by) * 100) / 100)), ...(field === 'beds' ? { bedsHand: true } : {}) }), { least, most, typed: typed(id, name, field, least) });
+      return Parts.stepper(name, D[field] === '' ? null : num(field === 'want' ? root.LRFForecast.sendShown(n, unitNow()) : n, 2).replace(/,/g, ''), unit, way => set({ [field]: String(Math.max(least, Math.round((n + way * by) * 100) / 100)), ...(field === 'beds' ? { bedsHand: true } : {}) }), { least, most, typed: typed(id, name, field, least) });
     };
     function repeatsBody(eng, crop) {
       if (D.by === 'beds') return line('Days apart', stepper('Days apart', 'every', '', 1, 'suMapEvery', 1, 366));
@@ -162,7 +163,10 @@
     const where = () => (D.then.length ? `${gardenName(D.gardenId)} and ${num(D.then.length)} more` : gardenName(D.gardenId) || 'Choose a garden');
     /** The garden's beds as the draft finds them: its own, the open ones, those left out. A bed is open when one of the plantings could stand in it on its day. */
     function bedsOf(eng, crop, id, result) {
-      const mine = new Set((result.sowings || []).map(x => x.bed.id)), days = [...(result.sowings || []).map(x => [x.plant, x.through]), ...(result.unplaced || []).filter(u => result.hold).map(u => { const plant = D.datesFor === 'planting' ? u.target : E.addDays(u.target, -result.hold.grow); return [plant, E.addDays(plant, result.hold.days - 1)]; })];
+      const mine = new Set((result.sowings || []).map(x => x.bed.id)), days = [...(result.sowings || []).map(x => [x.plant, x.through]), ...(result.unplaced || []).filter(u => result.hold).map(u => {
+        const plant = D.datesFor === 'planting' ? u.target : E.addDays(u.target, -result.hold.grow);
+        return [plant, E.addDays(plant, result.hold.days - 1)];
+      })];
       return S.spaces(eng, crop, [id]).filter(b => eng.spaceKind(b) === 'bed').map(bed => ({ bed, state: D.out.includes(bed.id) ? 'out' : mine.has(bed.id) ? 'own' : days.some(([a, z]) => !eng.holders(bed, a, z === Infinity ? E.addDays(a, 365) : z, null).length) ? 'open' : '' })).filter(x => x.state);
     }
     function turnBed(bed, state) {
