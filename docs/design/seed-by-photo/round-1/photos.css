@@ -1,0 +1,19 @@
+.np-sp-photo { display: block; width: 100%; height: auto; border-radius: var(--np-corner-12); }
+.np-sp-how { padding-block: var(--np-space-16); }
+.np-sp-how ol { margin: var(--np-space-16) 0 0; padding: 0; list-style: none; counter-reset: n; display: grid; gap: var(--np-space-12); }
+.np-sp-how li { counter-increment: n; display: grid; grid-template-columns: 28px 1fr; gap: var(--np-space-12); font: 400 var(--np-type-16)/22px var(--np-face); }
+.np-sp-how li::before { content: counter(n); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--np-ink); color: #fff; font-weight: 600; }
+.np-sp-strip { display: flex; gap: var(--np-space-8); margin-top: var(--np-space-8); overflow-x: auto; scrollbar-width: none; }
+.np-sp-strip button { flex: none; min-height: 52px; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: var(--np-sheet); color: var(--np-ink); text-align: left; font: 400 var(--np-type-15)/18px var(--np-face); }
+.np-sp-strip button b, .np-sp-strip button small { display: block; }
+.np-sp-strip button[aria-pressed="true"] { background: var(--np-ink); color: #fff; }
+.np-count .np-sp-strip button[aria-pressed="true"] small { color: #fff; }
+.np-sp-row { width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.np-sp-left { margin-left: auto; display: flex; align-items: center; gap: var(--np-space-8); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.np-count[data-photos] .np-sp-ask { display: flex; gap: var(--np-space-12); align-items: flex-start; }
+.np-sp-cut { flex: none; width: 104px; } .np-sp-cut svg { display: block; width: 100%; border-radius: var(--np-corner-8); box-shadow: 0 0 0 3px #e0a100; }
+.np-sp-names { flex: 1; display: grid; gap: var(--np-space-8); } .np-sp-names .np-key { width: 100%; }
+.np-count[data-photos][data-wide="true"][data-page="found"] > * { max-width: 1240px; }
+.np-sp-wide { flex: 1 1 0 !important; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: var(--np-space-24); }
+.np-sp-wide .np-sp-side { min-height: 0; } .np-sp-wide .np-sp-photo { width: auto; max-width: 100%; max-height: calc(100vh - 290px); margin: 0 auto; }
+.np-sp-right { min-height: 0; display: flex; flex-direction: column; gap: var(--np-space-16); } .np-sp-wide .np-sp-strip { flex-wrap: wrap; justify-content: center; }
