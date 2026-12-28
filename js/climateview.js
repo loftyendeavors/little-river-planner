@@ -1320,5 +1320,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading };
 })(window);
