@@ -762,6 +762,29 @@ test('an order carries its time, and a day that closes keeps the basket and asks
   assert.notEqual(sent[1].id,sent[0].id);
 });
 
+test('a farm that stops delivering while a basket is on review says so, and the basket is there when a day opens again',async()=>{
+  const item = {row:'beets',name:'Beets',unit:'bunch',min:1000,cents:300,remaining:9000,varieties:[]};
+  const day = '2027-08-12', open = {restaurant:'Guest Kitchen',dates:[day],orders:[],weeks:[{week:'2027-08-09',items:[item]}]};
+  let menu = open;
+  const {host,action,basket,click} = ordersPage();
+  await ordering.mountOrders(host,async input=>{
+    if (input.action==='menu') return menu;
+    menu = {...open,dates:[],weeks:[],times:[],cutoffs:{}};
+    throw Object.assign(Error('The farm does not deliver that day.'),{rejected:true});
+  },()=>'');
+  click(0,'more');
+  action('review');
+  await action('submit');
+  assert.match(host.innerHTML,/Thursday, August 12 has closed\. Your basket is kept\./);
+  assert.match(host.innerHTML,/No delivery day is open now/);
+  assert.doesNotMatch(host.innerHTML,/Invalid Date/);
+  menu = open;
+  await action('orders');
+  await action('reload');
+  action('shop');
+  assert.match(basket(),/Beets/);
+});
+
 test('My orders’ own refresh brings the basket to the new price, what is left and an open day',async t=>{
   const item = (cents,remaining,varieties=[])=>({row:'lettuce',name:'Lettuce',unit:'head',min:2000,cents,remaining,varieties});
   const day = '2027-08-12', next = '2027-08-19';

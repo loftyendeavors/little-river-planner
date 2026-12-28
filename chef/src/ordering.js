@@ -457,6 +457,8 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask,{p
         error = 'Ordering for '+dateLabel(was)+' has closed. Your basket is kept.'
         choosing = true
       }
+      // With no delivery day left there is nothing to review: the order page says so.
+      if (!day && phase === 'review') phase = 'shop'
     } else goTo(day)
     if (!cart.length || !day || fitsWeek(mon(day))) return
     const {add,said} = fill(cart)
