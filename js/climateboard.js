@@ -1,15 +1,14 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A house's controls on the Climate page (#505, #696):
- *   the Climate main page: Autopilot and the crop's steering levers for one house at a time;
  *   the Controls page of an open house: the set point dial, switches for each thing the controller works, close-up-for-wind, and under them
  *   what is set once a season. The temperature each starts at has a page of its own (js/housestarts.js);
- *   and for the house's own page (js/housepage.js), the same switches, moves and close-up as rows(), moves() and closing().
+ *   and for the house's own page (js/housepage.js) and the page of every house (js/housesview.js), the same switches, moves, close-up and
+ *   Autopilot as rows(), moves() and closing().
  * Both change the same draft (js/climateset.js). The rules are in js/housecontrols.js.
  *
  * A switch has two sides, Auto and Off, because the controller keeps only those. Timed runs and Autopilot mode switching stay hidden
  * until the greenhouse service says it can send them.
- * start(view): set (js/climateset.js), pilot and ask (elements: main-page Autopilot, and the place of what is changed on it), houseOf,
- * houses, focus (show a house in Autopilot), opened (the open house), open(id, page), hidden(id) and hide(id, thing, yes) (switches put
+ * start(view): set (js/climateset.js), houseOf, houses, opened (the open house), open(id, page), hidden(id) and hide(id, thing, yes) (switches put
  * away), keep and kept (an output left off, and the day to be reminded), wind() (the gusts ahead), gear(h), reload.
  */
 (function (root) {
@@ -78,7 +77,7 @@
   function start(view) {
     const SET = view.set, AT = {};            // by house: { name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: where each key stood and since when, took: suggestions taken }
     const of = id => (AT[id] = AT[id] || { man: 25, rest: new Set(), was: {}, took: new Set() });
-    const D = { id: null }, B = { box: null };
+    const B = { box: null, ran: false };
     const namesOf = h => h.drives;
     const now = h => SET.settings(h).set, parts = h => HC.things(now(h), namesOf(h));
     const runOf = (h, t) => t.keys.map(k => (SET.settings(h).runs || {})[k]).find(r => r && r.until > Date.now()) || null;
@@ -474,7 +473,7 @@
       return { seg, lim };
     }
     /** Autopilot on one line: its lever (when sendable), what would change, two-press approval for suggestions, and the reasons under it when asked for. */
-    function pilot(h, fold) {
+    function pilot(h) {
       const p = pilotOf(h), d = el('section', 'cl-pilot ' + p.mode), head = d.appendChild(el('header')), list = ideas(h), rest = list.filter(s => !taken(h, s)), canPilot = SET.sendable(h, 'pilot'), { seg, lim } = lever(h), c = h.crop, mine = of(h.id);
       if (canPilot) {
         head.append(ico('spark', 24), el('b', 'cl-unit-n', 'Autopilot'), seg);
@@ -508,13 +507,13 @@
       }, steers = lim && SET.sendable(h, 'steer');
       d.classList.toggle('brief', !list.length && !log.length);
       opens('Why', 'why');
-      if (fold && steers) opens('Steer', 'steer');
+      if (steers) opens('Steer', 'steer');
       if (rest.length) {
         const all = go.appendChild(button(rest.length > 1 ? `Use all ${rest.length}` : 'Use it', 'main', moves(h).press));
         all.dataset.hook = 'climate-use-all';
         all.disabled = SET.still(h);
       }
-      if (steers && (!fold || mine.steer)) d.appendChild(steering(h, lim));
+      if (steers && mine.steer) d.appendChild(steering(h, lim));
       if (!mine.why) return d;
       const full = d.appendChild(el('div', 'cl-why'));
       for (const s of list) {
@@ -641,7 +640,6 @@
       return r;
     }
 
-    // ── Climate main page: Autopilot and the crop's steering levers only (manual controls live on each house's page) ──
     /** Said where a house's settings are shown and cannot be changed yet, with the way to where they can. */
     function looking(h) {
       const p = el('p', 'cl-look'), a = el('a', 'btn small', 'Open HeadGrower');
@@ -655,46 +653,6 @@
       const says = SET.act(h, box);
       if (says && (SET.state(h.id).wait || SET.changed(h).length)) remind(h, box);
       return says;
-    }
-    /** What is changed on the Climate main page (Autopilot suggestions or steering) and not sent, where the bar of hours stands. */
-    function ask(h, live) {
-      const foot = view.ask, says = live && send(h, foot);
-      if (says) foot.prepend(el('b', 'cl-ask-h', viewName(h)));
-      foot.classList.toggle('arrive', !!says && foot.hidden);
-      foot.hidden = !says;
-    }
-    function autopilot(h) {
-      const box = view.pilot;
-      const full = !!SET.settings(h);
-      const live = SET.ready(h);
-      const held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.at : '';
-      D.id = h.id;
-      clr(box);
-      const show = full && SET.offered();
-      box.hidden = !show;
-      if (show) {
-        const hs = view.houses();
-        if (hs.length > 1) {
-          const head = box.appendChild(el('header', 'cl-autopilot-h'));
-          const seg = head.appendChild(el('div', 'seg cl-autopilot-w'));
-          seg.setAttribute('role', 'group');
-          seg.setAttribute('aria-label', 'Which house Autopilot shows');
-          for (const q of hs) {
-            const b = seg.appendChild(el('button', null, viewName(q)));
-            b.type = 'button';
-            b.dataset.at = 'pilot-house-' + q.id;
-            b.setAttribute('aria-pressed', String(q.id === h.id));
-            b.addEventListener('click', () => view.focus(q.id));
-          }
-        }
-        box.appendChild(pilot(h));
-        if (!live && SET.gate(h)) {
-          box.appendChild(el('p', 'cl-cap', SET.gate(h)));
-        }
-      }
-      ask(h, full && !view.opened());
-      const again = held && box.querySelector(`[data-at="${held}"]`);
-      if (again) again.focus({ preventScroll: true });
     }
 
     // ── the Controls page of an open house ──
@@ -992,7 +950,7 @@
       }
       const { lost } = parts(h);
       const look = SET.look(h);
-      list.appendChild(look ? looking(h) : pilot(h, true));
+      list.appendChild(look ? looking(h) : pilot(h));
       const left = list.appendChild(el('div', 'cl-ctl-main'));
       left.appendChild(dial(h, !look && SET.stages(h).length === 3));
       const units = left.appendChild(el('div', 'cl-units' + (look ? ' look' : '')));
@@ -1025,19 +983,17 @@
     }
     SET.onDraw(h => {
       if (B.box && B.box.isConnected && view.opened() === h.id) board(h);
-      if (view.opened()) view.ask.hidden = true;
-      if (D.id === h.id && !view.opened()) autopilot(h);
     });
     /* while something runs by hand its minutes are counted down; nothing ticks otherwise */
     setInterval(() => {
-      const id = view.opened() || D.id, h = view.pilot.isConnected && id && view.houseOf(id);
+      const h = view.opened() && view.houseOf(view.opened());
       if (!h || document.hidden || !SET.settings(h)) return;
       const on = parts(h).things.map(t => runOf(h, t)).filter(Boolean);
       for (const r of on) for (const s of document.querySelectorAll('.cl-run.on small')) if (on.length === 1) setText(s, left(r) + ' left');
-      if (D.ran && !on.length) view.reload();   // it has ended: what the controller did next is read, not supposed
-      D.ran = on.length > 0;
+      if (B.ran && !on.length) view.reload();   // it has ended: what the controller did next is read, not supposed
+      B.ran = on.length > 0;
     }, 1000);
-    return { autopilot, board, mount, words, alsoShut, caution, closing, moves, pilotSays, rows, send, starts, piloted: h => pilotOf(h).mode === 'auto', things: h => (SET.settings(h) ? parts(h).things : []), standing, sealed: h => !parts(h).things.some(t => t.kind !== 'heat' && !HC.isOff(t, now(h))) };
+    return { board, mount, words, alsoShut, caution, closing, moves, pilotSays, rows, send, starts, piloted: h => pilotOf(h).mode === 'auto', things: h => (SET.settings(h) ? parts(h).things : []), standing, sealed: h => !parts(h).things.some(t => t.kind !== 'heat' && !HC.isOff(t, now(h))) };
   }
   root.LRFClimateBoard = { start };
 })(window);

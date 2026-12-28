@@ -1,0 +1,19 @@
+.d18{position:fixed;z-index:40;right:24px;bottom:90px;width:452px;box-sizing:border-box;padding:16px;border-radius:24px;background:linear-gradient(#fdfefb,#f3f8f2);color:#13241c;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(27,58,42,.05),0 2px 6px rgba(27,58,42,.14),0 14px 44px rgba(6,32,18,.36);font:400 15px/20px "Instrument Sans"}
+.d18 header{display:flex;align-items:baseline;gap:10px;padding:0 4px 12px}
+.d18 header b{font:600 20px/24px "Instrument Sans";letter-spacing:-.02em}
+.d18 header span{color:#1f6b41;font-size:16px;font-weight:600}
+.d18 header a{margin-left:auto;font-weight:600;color:#1f6b41;font-size:15px}
+.d18 .t{position:relative;height:76px;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(6,32,18,.25),0 6px 16px rgba(27,58,42,.2)}
+.d18 .t canvas{position:absolute;inset:0;width:100%;height:100%}
+.d18 .t canvas+canvas{-webkit-mask:linear-gradient(90deg,transparent 3%,#000 97%);mask:linear-gradient(90deg,transparent 3%,#000 97%)}
+.d18 .t i{position:absolute;top:7px;bottom:7px;width:14px;margin-left:-7px;border-radius:99px;background:linear-gradient(#fff,#e6f2ea);box-shadow:0 0 0 1px rgba(6,32,18,.2),0 4px 12px rgba(0,20,10,.5)}
+.d18 .t em{position:absolute;top:50%;margin:-14px 0 0 16px;padding:0 10px;font:600 15px/28px "Instrument Sans";color:#fff;border-radius:99px;background:rgba(6,36,22,.62)}
+.d18 .t em.l{margin-left:0;translate:calc(-100% - 16px)}
+.d18 .ends{display:flex;justify-content:space-between;padding:6px 4px 14px;color:#3f5a4c}
+.d18 .row{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.d18 .row u{position:relative;height:45px;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(18,50,32,.25);text-decoration:none}
+.d18 .row u canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.d18 .row u.on{overflow:visible;box-shadow:0 0 0 2px #fbfdf9,0 0 0 5px #1f6b41}
+.d18 .row u.on canvas{border-radius:12px}
+.d18key[aria-expanded="true"]{color:#fff!important;background:linear-gradient(165deg,#2a8051,#185535)!important}
+.d18 .row{margin:0!important;padding:0 2px!important}.d18 .ends{padding-bottom:12px}

@@ -322,7 +322,7 @@ def run(pw):
           bool(to_space) and a == b and f'"bedId":"{to_space}"' in (b or "") and aback and bback and bsaid["undo"] and not bsaid["toast"], [to_space, (a or "")[:160], (b or "")[:160], aback, bback, bsaid])
 
     # a succession of it: the card's row and the panel's button open the Successions page on the same run (0.84: where "Repeat as a series" added plantings)
-    opened = lambda: js("const D = LRFSuccessions.state.D; return JSON.stringify({ view: S.view, crop: D.cropId, variety: D.varietyId, garden: D.gardenId, by: D.by, dates: D.datesFor, from: D.from, to: D.to, every: D.every, n: S.plan.plantings.length });")
+    opened = lambda: js("const D = LRFSuccessions.state.D; return JSON.stringify({ view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view), crop: D.cropId, variety: D.varietyId, garden: D.gardenId, by: D.by, dates: D.datesFor, from: D.from, to: D.to, every: D.every, n: S.plan.plantings.length });")
     js("LRFCard.turn(false); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(500)
     press(page, "[data-hook='panel-succession']", 1500); a = opened()
     js("LRFCard.turn(true); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(500)

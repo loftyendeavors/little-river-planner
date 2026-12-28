@@ -6,7 +6,7 @@ from pathlib import Path
 app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"
 words = [w.lower() for w in sys.argv[5:]]
-PA, SV = "js/putaway.js", "js/appsave.js"
+PA, SV, PF = "js/putaway.js", "js/appsave.js", "js/practicefarm.js"
 STORE = "    put(root, 'localStorage', memory(all.filter(([k]) => k !== SYNC)));\n"
 PAGE = [
     # the real storage, with both of its guards off: the one that swaps it and the one that makes it refuse
@@ -17,10 +17,16 @@ PAGE = [
     ("the page's own guard lets every call through", [(PA, "return may(url, method) ?", "return true ?")]),
     ("the browser is not told the rule", [(PA, "    doc.head.prepend(rule);\n", "")]),
     ("the copy syncs", [(PA, "all.filter(([k]) => k !== SYNC)", "all"), (SV, "if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;", "if (!Sync || sync) return;")]),
-    ("work before the day is left late", [(PA, "        catchUp();\n", "")]),
+    ("work before the day is left late", [(PA, "if (day > real) catchUp();", "")]),
     ("four months of sowings empty the shelf", [(PA, "if (shelf && drawn !== shelf)", "if (false)")]),
     ("a change still waiting is not in the copy", [(PA, "A.pending() && !(await A.kept())", "false"), ("js/store.js", "root.addEventListener('pagehide', hidden);", ""),
                                                   ("js/store.js", "if (root.document.visibilityState === 'hidden') hidden();", "")]),
+    ("the July week asks the real clocks", [(PF, "root.LRFService = api.service(", "void api.service("), (PA, "return may(url, method) ?", "return true ?"), (PA, "    doc.head.prepend(rule);\n", ""),
+                                            (PA, "all.filter(([k]) => k !== SYNC)", "all"),
+                                            (SV, "if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;", "if (!Sync || sync) return;")]),
+    ("made-up figures in a practice day that is not the July week", [(PA, "if (filled) await fillIn();", "await fillIn();")]),
+    ("a link in the July week opens the real clocks' own page", [(PA, "a.origin !== root.location.origin", "false")]),
+    ("the July week does not say that its figures are made up", [(PA, " The water figures are made up.", "")]),
 ]
 faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]
 if mode == "list":

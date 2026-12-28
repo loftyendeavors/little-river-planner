@@ -1626,7 +1626,9 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'Finish syncing and refresh orders.'});
     }
     const group = !token && input.action === 'reserve-group';
-    const selections = group ? input.orders : token || ['approve','reserve','reopen'].includes(input.action) ? [input] : [];
+    const selections = group ? input.orders : token || ['approve','reserve','reopen','offers','change'].includes(input.action) ? [input] : [];
+    // A change that adds no crop goes on without the link. The order service refuses the one that needs it: a raised amount.
+    const optional = !token && input.action === 'change' && !input.add?.length;
     if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
       return reply(400,{error:'Review between 2 and 90 orders together.'});
     }
@@ -1641,13 +1643,15 @@ async function orderBridge(request, env, bucket, origin, token) {
         if (!choice?.buyer || typeof choice.year !== 'string') return reply(400,{error:'Choose a current restaurant.'});
         const choices = entries.filter(e => e.customMetadata?.account === choice.buyer &&
           e.customMetadata?.year === choice.year && !e.customMetadata?.paused && !e.customMetadata?.withdrawn);
+        if (choices.length !== 1 && optional) break;
         if (choices.length !== 1) return reply(412,{error:'Check this restaurant link in Forecast.'});
         key = choices[0].key;
       }
       if (!published.has(key)) {
         const obj = await bucket.get(key);
+        const meta = obj?.customMetadata;
+        if (optional && (!obj || meta?.withdrawn || meta?.paused || meta?.base !== plan.etag)) break;
         if (!obj) return chefUnknown(origin);
-        const meta = obj.customMetadata;
         if (meta?.withdrawn || meta?.paused) return chefGone(origin);
         if (meta?.base !== plan.etag) return reply(412,{error:'The harvest changed. Refresh the link in a moment.'});
         const sheet = chefFood(await obj.json());

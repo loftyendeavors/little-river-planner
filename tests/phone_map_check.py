@@ -29,7 +29,7 @@ PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = [], w = ms
     const all = () => [...document.querySelectorAll('.np-fm:not([hidden]) [data-bed]')], spots = g.kind === 'crates' ? all().map(b => b.dataset.bed) : g.beds.map(b => b.id);
     if (ground.scrollWidth > innerWidth || all().some(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || Math.max(r.width, r.height) < 34 || Math.min(r.width, r.height) < 17; })) bad.push([g.name, 'past the side, or too small to press']);
     for (const id of spots) { const open = g.kind !== 'crates' && !P.say().cropsOn(id, day).length && P.say().isOpen(id, day), b = all().find(b => b.dataset.bed === id); if (!b) { bad.push([g.name, id, 'not in its garden']); continue; } b.click();
-      const f = A.face(); if (open ? A.mode() !== 'crops' : !f || f.bed !== id) bad.push([g.name, id, f && f.kind, A.mode()]); if (open) A.esc(); else LRFApp.select(null); }
+      const f = A.face(); if (open ? !['crops', 'succession'].includes(A.mode()) : !f || f.bed !== id) bad.push([g.name, id, f && f.kind, A.mode()]); if (open) A.esc(); else LRFApp.select(null); }
     A.whole(); await w(60); }
   return bad.slice(0, 5); }"""
 # gardens whose names begin alike: with less room each still says what tells it from the others
@@ -65,6 +65,9 @@ with sync_playwright() as p:
         bed = page.evaluate("() => { const P = LRFMapPage, d = 200; P.view().setDay(d); const g = P.lay().gardens.find(g => g.kind === 'beds' && g.beds.some(b => P.say().isOpen(b.id, d))), b = g.beds.find(b => P.say().isOpen(b.id, d)); P.acts().goGarden(g.ids[0]); return b.id; }")
         bed_of(bed)
         before = page.evaluate(PLACES, bed)
+        if page.evaluate("LRFMapPage.acts().mode() === 'succession'"):   # what fits the bed comes first; any other crop is behind it
+            page.locator('[data-hook="su-all"]:visible, [data-hook="su-another"]:visible').first.click()
+            if page.evaluate("LRFMapPage.acts().mode() === 'succession'"): page.locator('[data-hook="su-another"]:visible').click()
         crop = page.locator(".np-drawer:not([inert]) .np-map-row[data-crop]").first
         several = crop.get_attribute("aria-expanded") is not None
         crop.click()
