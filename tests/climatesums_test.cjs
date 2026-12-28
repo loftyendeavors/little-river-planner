@@ -194,7 +194,7 @@ t('the week’s climate targets are worked out at the light under the cloth', ()
   assert.notDeepStrictEqual(row(covered, 0.9), row(bare, 0.9));
 });
 /* The whole of 2027, Houses A and B: an empty record and doors marked shut are both "nothing marked", and every figure is the one a plan with no record gives.
- * The two pinned days are what the build before #1118 gave on the made-up farm (July 12: A 0.104 in, B 0.111 in), so a change that shades every house shows. */
+ * The pinned day is the made-up farm's with no cloth (July 12: A 0.107 in, B 0.118 in, vines trained up), so a change that shades every house shows. */
 t('over a whole season, nothing marked: no figure differs', () => {
   const houses = [['a', 'g-house-a'], ['b', 'g-house-b']];
   const zoneOf = g => ({ id: 'z' + g, gardenId: g, name: g, beds: bare.plan.beds.filter(b => b.gardenId === g).map(b => b.id), inPerHour: 0.4 });
@@ -212,7 +212,7 @@ t('over a whole season, nothing marked: no figure differs', () => {
     const date = E.d2s(d), want = JSON.stringify(figures(base, date));
     for (const eng of others) assert.ok(JSON.stringify(figures(eng, date)) === want, 'differs on ' + date);
   }
-  assert.deepStrictEqual(figures(base, '2027-07-12').map(r => r[0].etcIn), [0.104, 0.111]);
+  assert.deepStrictEqual(figures(base, '2027-07-12').map(r => r[0].etcIn), [0.107, 0.118]);
 });
 t('a cloth changes what the figures say and never the week’s move', () => {
   const move = eng => F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun: 0.9, highF: 80 } }).move;
