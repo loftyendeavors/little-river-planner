@@ -1,6 +1,6 @@
 # Backgrounds, quieter, and crop drawings, round 2
 
-Issue #1574. Not approved: nothing is built before a "keep it". On round 1 the answer was to keep the lily pads, the valley and the swell as looks, make them "even quieter and more universal", leave the woods out, and draw more useful art in this style.
+Issue #1574. Approved on December 28, 2026: all three backgrounds, the pale one behind the other pages following the one picked for the Map, and the drawings for empty pages and for crops with no photo. On round 1 the answer was to keep the lily pads, the valley and the swell as looks, make them "even quieter and more universal", leave the woods out, and draw more useful art in this style.
 
 ## The three backgrounds
 

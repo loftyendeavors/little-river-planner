@@ -77,7 +77,7 @@ is one press away.
 - **Three sizes of letters to a card:** 30 for the answer, 20 for a name or a figure, 15 for all the rest, and 13 in a chart. The other steps belong to the page: its lists, its bar and
   the one figure it may lead with.
 - **Everything starts on one left edge,** and gray words stand under the figure they explain.
-- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf.
+- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf. A crop with no photo shows a drawing of the crop in its place, and its first letter where it isn't drawn. A page with nothing to show has one drawing over its line of words.
 
 **The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses the row of houses stands over it. Then cards on a grid of
 12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
