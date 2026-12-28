@@ -269,7 +269,8 @@ def july(p, width):
     sent = []
 
     def service(route):
-        sent.append((route.request.method, route.request.url))
+        if "practice=" in page.url:                    # the grower's own page may ask the service, on the way in
+            sent.append((route.request.method, route.request.url))
         route.fulfill(status=503, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body="{}")
     ctx.route(SERVICE + "/**", service)
     page = ctx.new_page()
@@ -296,7 +297,10 @@ def july(p, width):
     check(name("a practice day that is not the July week has no made-up figure in it, and no clock that answers"),
           ev("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports || {}).length") == 0 and plain == "refused" and "made up" not in page.locator("#copyBand p").inner_text(), [plain, len(own)])
 
-    page.goto(HOME + "/index.html?practice=july")
+    hook("copy-leave").click()
+    page.wait_for_function("window.LRFApp?.state.ready && !LRFPutAway.on")
+    farm_page(page)
+    hook("july-open").click()
     page.wait_for_function("document.body.dataset.copy === 'ready'")
     day = ev("LRFApp.today()")
     check(name("the July week opens on a Monday in July, says its figures are made up, with nothing late and nothing to undo"),
@@ -308,7 +312,7 @@ def july(p, width):
     if shots:
         page.screenshot(path=str(shots / f"july-week-{width}.png"))
     tab("Feed")
-    page.wait_for_timeout(300)
+    page.locator("#waterView").get_by_text("Field 2", exact=True).first.wait_for()
     unmarked = page.locator("#waterView").get_by_text("not marked").count()
     if shots:
         page.screenshot(path=str(shots / f"july-feed-{width}.png"))
@@ -323,7 +327,10 @@ def july(p, width):
                  "{ action: 'suspendall', controller: c[1].id, until: Math.floor(Date.now() / 1000) + 86400 }"):
         ev("LRFService.ask('/hw/status').then(({ controllers: c }) => LRFService.ask('/hw/command', { body: " + body + " }))")
         reads.append(ev(OPEN))
-    check(name("a clock stopped, one zone watered now and another clock suspended are read back as pressed"), reads[:3] == ["1,1,1", "0,1,1", "1,1,1"] and "s" in reads[3].split(",")[1], reads)
+    check(name("a clock stopped, one zone watered now and another clock suspended are read back as pressed"), reads[1] == "0" + reads[0][1:] and reads[2] == "1" + reads[0][1:] and "s" in reads[3].split(",")[1], reads)
+    away = ev("""() => { const a = Object.assign(document.createElement('a'), { href: 'https://app.hydrawise.com/', target: '_blank', textContent: 'Open Hydrawise' }); document.body.append(a);
+      let stopped = 0; for (const kind of ['click', 'auxclick']) stopped += !a.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); a.click(); a.remove(); return stopped; }""")
+    check(name("a link to the real clocks' own page opens nothing"), away == 2 and len(ctx.pages) == 1, [away, len(ctx.pages)])
     ev("LRFApp.saveNow()")
     page.wait_for_timeout(1200)                        # longer than a save waits
     page.goto(HOME + "/manifest.webmanifest")

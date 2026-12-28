@@ -9,7 +9,7 @@
  *             a valve can be started, stopped and suspended and the page shows it done. Only what is asked here is answered; it holds
  *             no address and makes no request.
  *
- * The clocks run by one timetable (programme), so the runs in the records, the runs still to be added and the valve that is open now
+ * The clocks run by one timetable (programme), fixed once a day has come, so the runs in the records, the runs still to be added and the valve that is open now
  * are the same waterings.
  */
 (function (root, factory) {
@@ -27,7 +27,7 @@
   const use = key => load(MODULES[key]);
   const DAY = 86400000, HOUR = 3600000, MIN = 60000, WEEKS = 4;
   const FIRST = 4, APART = 75;   // the hour the first clock begins, before the sun is on the ground, and the minutes until the next one does: so one is watering when the copy opens
-  const MINUTES = 30, BAG_MINUTES = 6, BAG_HOURS = [6, 10, 14];
+  const MINUTES = 30, BAG_MINUTES = 6, BAG_RUNS = 3, SPREAD = 12;   // a zone with no minutes yet, and the hours over which several runs a day are spread
   const METERS = 6, METER = 'practice:meter:', HEARD = 14, DRY = 2;   // how many soil meters, for how many days they have been heard, and which of them stands in the bed that dries
   const pad = n => String(n).padStart(2, '0');
   const at = (day, hour, minute = 0) => new Date(`${day}T${pad(hour)}:${pad(minute)}:00`).getTime();
@@ -80,31 +80,57 @@
     }
     return [...clocks.values()].map(c => ({ ...c, stations: [...c.stations].sort((a, b) => a[0] - b[0]).map(([relay, zone]) => ({ id: c.id * 100 + relay, relay, zone })) }));
   }
-  /** What a clock does on a day: one valve after another from its first hour, and bags three short runs a day. minutesOf(zone, day): the minutes a day it was given. */
-  function programme(plan, clock, day, minutesOf) {
-    const out = [], ends = { 0: at(day, FIRST) + clock.first * 60000 };
-    const open = (s, from, minutes) => out.push({ c: clock.id, cn: clock.name, zone: s.id, relay: s.relay, zn: s.zone.name, plan: s.zone, start: from, seconds: Math.round(minutes * 60) });
-    for (const s of clock.stations) {
-      const bags = inBags(plan, s.zone), day0 = minutesOf(s.zone, day), each = bags ? day0 / BAG_HOURS.length : day0;
-      if (!(each > 0)) continue;
-      for (const hour of bags ? BAG_HOURS : [0]) {
-        const from = ends[hour] ?? at(day, hour);
-        open(s, from, each);
-        ends[hour] = from + each * 60000;
+  /**
+   * What a clock does on a day: one valve after another from its first hour, then round again for the zones with more runs a day.
+   * runsOf(zone, day): the minutes of a run and the runs a day it was given.
+   */
+  function programme(clock, day, runsOf) {
+    const out = [], list = clock.stations.map(s => ({ s, ...runsOf(s.zone, day) })).filter(x => x.minutes > 0 && x.runs > 0), rounds = Math.max(0, ...list.map(x => x.runs));
+    let free = 0;
+    for (let round = 0; round < rounds; round++) {
+      free = Math.max(free, at(day, FIRST + Math.floor(round * SPREAD / rounds)) + clock.first * MIN);
+      for (const { s, minutes, runs } of list.filter(x => round < x.runs)) {
+        out.push({ c: clock.id, cn: clock.name, zone: s.id, relay: s.relay, zn: s.zone.name, plan: s.zone, start: free, seconds: Math.round(minutes * 60), runs });
+        free += minutes * MIN;
       }
     }
-    return out.sort((a, b) => a.start - b.start);
+    return out;
   }
   const runId = r => `${r.c}:${r.relay}:${Math.round(r.start / 1000)}`;
   const asRun = r => ({ id: runId(r), c: r.c, cn: r.cn, relay: r.relay, zn: r.zn, start: iso(r.start), seconds: r.seconds, planned: r.planned ?? r.seconds, by: r.by || 'schedule', confirmed: true });
-  /** The minutes a day a zone has been given: the week approved for that day, else what its last run was, else a usual morning. */
-  function given(plan) {
-    const book = bookOf(plan), last = new Map();
-    for (const r of rows(book, 'reports')) if (r.kind === 'run' && r.elapsed > 0) last.set(r.zoneId, r.elapsed);
+  const madeUp = r => r.id.endsWith(':practice');
+  const nameOf = r => `hw:${runId(r)}:practice`;
+  const onDay = (zoneId, day) => zoneId + '|' + day;
+  /** The waterings the grower has on the record, by zone and day: a day that has one of a zone gets no made-up watering of it. */
+  function ownRuns(book) {
+    const own = new Map();
+    for (const r of rows(book, 'reports')) {
+      if (r.kind !== 'run' || madeUp(r) || !(r.elapsed > 0) || !Number.isFinite(Date.parse(r.at))) continue;
+      const key = onDay(r.zoneId, dayOf(Date.parse(r.at)));
+      own.set(key, [...(own.get(key) || []), { zoneId: r.zoneId, end: Date.parse(r.at) + r.elapsed * MIN }]);
+    }
+    return own;
+  }
+  /** What each zone ran on the last day it is on the record: the minutes of a run and how many. */
+  function habitsOf(book) {
+    const habits = new Map();
+    for (const r of rows(book, 'reports').filter(x => x.kind === 'run' && x.elapsed > 0)) {
+      const day = dayOf(Date.parse(r.at)), had = habits.get(r.zoneId);
+      if (had && had.day > day) continue;
+      habits.set(r.zoneId, had?.day === day ? { ...had, runs: had.runs + 1 } : { day, minutes: r.elapsed, runs: 1 });
+    }
+    return habits;
+  }
+  /** What a zone's clock has been given for a day: the week approved for it, else what it ran last, else a usual morning. */
+  function given(plan, habits = habitsOf(bookOf(plan))) {
+    const book = bookOf(plan);
     return (zone, day) => {
       const week = use('A').approvalOf(book, day)?.zones[zone.id];
-      if (week?.minutesADay != null) return week.skipDays?.includes(day) ? 0 : week.minutesADay;
-      return inBags(plan, zone) ? (last.get(zone.id) || BAG_MINUTES) * BAG_HOURS.length : last.get(zone.id) || MINUTES;
+      if (week?.minutesADay != null) {
+        const runs = week.skipDays?.includes(day) ? 0 : week.runsADay || 1;
+        return { runs, minutes: week.minutesARun ?? week.minutesADay / (runs || 1) };
+      }
+      return habits.get(zone.id) || (inBags(plan, zone) ? { minutes: BAG_MINUTES, runs: BAG_RUNS } : { minutes: MINUTES, runs: 1 });
     };
   }
 
@@ -149,7 +175,8 @@
    * are known. They stand from nearly full to nearly out, and the first has just run out, one tank only where it is a pair. opened: when the record begins.
    */
   function tanks(eng, book, day, opened) {
-    const D = use('D'), known = new Set(rows(book, 'reports').filter(r => r.kind === 'refill' || r.kind === 'empty').map(r => r.tankId)), drawn = new Map();
+    const D = use('D'), marked = new Map(), drawn = new Map();
+    for (const r of rows(book, 'reports')) if (r.kind === 'refill' || r.kind === 'empty') marked.set(r.tankId, Math.max(marked.get(r.tankId) || 0, Date.parse(r.at)));
     for (const r of rows(book, 'reports').filter(x => x.kind === 'run' && x.elapsed > 0 && Date.parse(x.at) >= opened)) {
       const zone = book.zones[r.zoneId], d = zone && D.sourceOfAll(book, (zone.beds || []).map(id => eng.bedOf(id)).filter(Boolean))?.dosatron, gpm = r.flow?.gpm ?? r.rate;
       if (!d || !(gpm > 0)) continue;
@@ -158,7 +185,7 @@
     }
     let next = book, n = 0;
     D.all(book).forEach((d, i) => {
-      const slots = [...D.tanksOf(d), ...(D.phTankOf(d) ? [D.phTankOf(d)] : [])].filter(t => !known.has(t.id)).map(t => t.slot), feed = slots.filter(s => s !== 'ph');
+      const slots = [...D.tanksOf(d), ...(D.phTankOf(d) ? [D.phTankOf(d)] : [])].filter(t => !(marked.get(t.id) >= opened) && !(marked.has(t.id) && D.oldMix(book, d, t.slot))).map(t => t.slot), feed = slots.filter(s => s !== 'ph');
       if (!feed.length || feed.some(s => !D.mixOf(book, d, s))) return;   // nobody has said what goes in it, and that is not made up
       const takes = (drawn.get(d.id) || []).filter(x => x.end < at(day, 0)).sort((x, y) => x.end - y.end), holds = Math.max(...D.tanksOf(d).map(t => t.gallons));
       const daily = takes.reduce((sum, x) => sum + x.gallons, 0) / ((at(day, 0) - opened) / DAY), lasts = daily > 0 ? Math.min(LONGEST, holds / daily) * DAY : 0;
@@ -166,14 +193,16 @@
       let need = holds * LEFT[i % LEFT.length];
       for (let k = takes.length - 1; k > 0; k--) {
         need -= takes[k].gallons;
-        if (need > 0) continue;
-        fills.push({ ms: takes[k - 1].end + 5 * MIN, out: true });
+        const ms = takes[k - 1].end + 5 * MIN;
+        if (need > 0 || (fills.length && fills.at(-1).ms - ms < 5 * MIN)) continue;   // two zones can end together, and a tank is not filled twice at once
+        fills.push({ ms, out: true });
         need = holds;
       }
       const before = opened - (lasts ? Math.min(lasts, Math.max(0, need) / daily * DAY) : 0);
       fills.push({ ms: before, out: false }, ...(lasts ? [{ ms: before - lasts, out: true }] : []));
-      fills.reverse().forEach(({ ms, out }, k) => {
-        const stamp = iso(ms), again = fills[k + 1]?.ms;
+      const since = Math.max(0, ...D.tanksOf(d).map(t => marked.get(t.id) || 0)), after = fills.reverse().filter(f => f.ms > since);   // the grower's own marks of an earlier season stand before these
+      (after.length ? after : [{ ms: opened, out: false }]).forEach(({ ms, out }, k, all) => {
+        const stamp = iso(ms), again = all[k + 1]?.ms;
         next = D.refill(next, d.id, { slots, at: stamp, entered: stamp, id: () => `practice:fill:${n++}`, plan: eng.plan });
         if (again && !out) return;
         if (!again && LEFT[i % LEFT.length] < 1) return;
@@ -183,15 +212,23 @@
     });
     return next;
   }
-  /** What was on the fertilizer shelf before those fills, so that what is left of it can be counted: what they took, and some bags over. */
+  /**
+   * The fertilizer shelf the made-up fills are taken from. A product nobody has counted gets a count from before the fills: what they took, and
+   * some over. One the grower has counted keeps that count, and what the fills after it took is delivered again: the shelf ends as it was counted.
+   */
   function shelf(book, day) {
-    const S = use('S'), W = use('W'), stamp = iso(at(plus(day, -(WEEKS + 1) * 7), 9)), taken = {};
-    const counted = new Set(rows(book, 'reports').filter(r => r.kind === 'count' || r.kind === 'delivery').map(r => r.productId));
-    for (const g of W.groups(book, 'refill')) for (const [id, x] of Object.entries(g.chosen.items || {})) taken[id] = (taken[id] || 0) + (x.lb || 0);
-    return Object.entries(taken).filter(([id, lb]) => lb > 0 && book.products?.[id] && !counted.has(id)).reduce((next, [id, lb], i) => {
-      const loose = Math.ceil(lb) + [40, 8, 75][i % 3];
-      return W.put(next, 'reports', S.stockRow(next, book.products[id], 'count', { bags: '', loose, reference: '' }, { id: 'practice:count:' + id, at: stamp, now: stamp }));
-    }, book);
+    const S = use('S'), W = use('W'), stamp = iso(at(plus(day, -(WEEKS + 1) * 7), 9)), counted = new Map(), taken = {}, since = {};
+    for (const r of rows(book, 'reports')) if (r.kind === 'count') counted.set(r.productId, Math.max(counted.get(r.productId) || 0, Date.parse(r.at)));
+    for (const { chosen } of W.groups(book, 'refill')) for (const [id, x] of Object.entries(chosen.items || {})) {
+      taken[id] = (taken[id] || 0) + (x.lb || 0);
+      if (counted.has(id) && chosen.id.startsWith('practice:') && Date.parse(chosen.at) > counted.get(id)) since[id] = [...(since[id] || []), chosen];
+    }
+    const put = (next, id, kind, loose, stamped) => W.put(next, 'reports', S.stockRow(next, book.products[id], kind, { bags: '', loose, reference: '' }, { id: `practice:${kind}:${id}`, at: stamped, now: stamped }));
+    const next = Object.keys(taken).filter(id => taken[id] > 0 && book.products?.[id] && !counted.has(id)).reduce((b, id, i) => put(b, id, 'count', Math.ceil(taken[id]) + [40, 8, 75][i % 3], stamp), book);
+    return Object.keys(since).filter(id => book.products?.[id]).reduce((b, id) => {
+      const first = Math.min(...since[id].map(f => Date.parse(f.at)));
+      return put(b, id, 'delivery', since[id].reduce((sum, f) => sum + (f.items[id].lb || 0), 0), iso((counted.get(id) + first) / 2));
+    }, next);
   }
   /** Soil meters, one in a garden for as many as there are, each with both its marks. A plan with a meter in it gets none. */
   function meters(eng, book, day, now) {
@@ -218,7 +255,7 @@
   function readings(book, ran, from, to, now) {
     const soil = {};
     for (const p of use('M').standing(book).filter(x => x.id.startsWith(METER))) {
-      const n = Number(p.id.slice(METER.length)), ends = ran.get(p.zoneId) || [];
+      const n = Number(p.id.slice(METER.length)), ends = [...(ran.get(p.zoneId) || [])].sort((a, b) => a - b);
       for (let ms = Math.max(from, Date.parse(p.startAt)) + HOUR; ms < to; ms += 3 * HOUR) {
         const last = ends.findLast(end => end <= ms), dried = last === undefined ? 1 : Math.min(1, (ms - last) / (13 * HOUR));
         const further = n === DRY ? Math.max(0, 6 - (now - ms) / DAY) * 2.5 : 0;
@@ -254,19 +291,21 @@
   }
   /** Four weeks of waterings and what the meters read of them, each week approved on its Monday as the planner sizes it. The week that opens is left to approve, and today's runs are left on the clock to add. */
   function weeks(eng, book, day, now) {
-    const H = use('H'), A = use('A'), N = use('N'), watered = new Set(rows(book, 'reports').filter(r => r.kind === 'run').map(r => r.zoneId));
+    const H = use('H'), A = use('A'), N = use('N'), own = ownRuns(book);
     const monday = mondayOf(day), prep = runner(eng, book), clocks = clocksOf(book), ran = new Map();
+    const wet = (zoneId, end) => ran.set(zoneId, [...(ran.get(zoneId) || []), end]);
+    for (const run of [...own.values()].flat()) wet(run.zoneId, run.end);
     let next = book;
     for (let week = plus(monday, -WEEKS * 7); week <= monday; week = plus(week, 7)) {
       if (week < monday && !A.approvalOf(next, week)) {
         const dawn = at(week, FIRST - 1), sized = N.weekWater(engine(eng, next), week, { forecast: N.weekForecast(weather(dawn), week, { now: dawn }), clocks: { controllers: clocks } });
         if (sized.zoneIds.length) next = A.approveWeek(next, week, { ...sized.approval, by: 'Practice', at: iso(dawn) });
       }
-      const plan = engine(eng, next).plan, minutes = given(plan), reports = { ...next.reports };
+      const plan = engine(eng, next).plan, runsOf = given(plan), reports = { ...next.reports };
       for (let on = week; on < plus(week, 7) && on < day; on = plus(on, 1)) {
-        for (const r of clocks.flatMap(c => programme(plan, c, on, minutes))) {
-          ran.set(r.plan.id, [...(ran.get(r.plan.id) || []), r.start + r.seconds * 1000]);
-          if (watered.has(r.plan.id)) continue;
+        for (const r of clocks.flatMap(c => programme(c, on, runsOf))) {
+          if (own.has(onDay(r.plan.id, on))) continue;
+          wet(r.plan.id, r.start + r.seconds * 1000);
           const { zone, flow } = prep(r.plan, iso(r.start)), report = H.report(zone, asRun(r), flow, 'practice');
           reports[report.id] = report;
         }
@@ -305,9 +344,30 @@
     const seconds = () => Math.floor(clock() / 1000);
     const whole = c => String(c), one = (c, station) => `${c}:${station}`;
     const holdOf = (key, ms) => holds.findLast(h => h.key === key && h.from <= ms && ms < h.until);
+    /**
+     * What the clocks ran before the copy opened and what they run today, worked out once: a week approved or a run added since changes the days
+     * to come, never a watering that has been read. What the record holds of the grower's own is not run again beside it.
+     */
+    let opened = null;
+    function settle(plan) {
+      const book = bookOf(plan), today = dayOf(clock()), own = ownRuns(book), kept = new Set(rows(book, 'reports').map(r => r.id)), runsOf = given(plan);
+      opened = { habits: habitsOf(book), days: new Map() };
+      for (const c of clocksOf(book)) for (let n = 0; n <= 7; n++) {
+        const day = plus(today, -n);
+        opened.days.set(onDay(c.id, day), programme(c, day, runsOf).filter(r => (n ? kept.has(nameOf(r)) : !own.has(onDay(r.plan.id, day)))));
+      }
+    }
+    function timetable(plan, c, day) {
+      if (!opened) settle(plan);
+      const key = onDay(c.id, day);
+      if (opened.days.has(key)) return opened.days.get(key);
+      const list = programme(c, day, given(plan, opened.habits));
+      if (day <= dayOf(clock())) opened.days.set(key, list);
+      return list;
+    }
     /** Every watering of a clock on a day as it went, those opened by a press among them. */
     function waterings(plan, c, day) {
-      const timed = programme(plan, c, day, given(plan)).filter(r => !holdOf(whole(c.id), r.start) && !holdOf(one(c.id, r.zone), r.start));
+      const timed = timetable(plan, c, day).filter(r => !holdOf(whole(c.id), r.start) && !holdOf(one(c.id, r.zone), r.start));
       return [...timed, ...by.filter(r => r.c === c.id && dayOf(r.start) === day)].map(r => {
         const cut = stopped.get(runId(r));
         return cut === undefined ? r : { ...r, planned: r.seconds, seconds: Math.max(0, Math.floor((cut - r.start) / 1000)) };

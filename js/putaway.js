@@ -17,7 +17,7 @@
  * in it, and clocks that answer out of memory (js/practicefarm.js). They are put in after the storage and the network are shut, so
  * no made-up figure can reach the grower's plan and no press can reach a clock.
  *
- * open({ day }) and leave() are the whole of it for whoever wants a copy. With no day it is today and nothing is recorded first.
+ * open({ day }) and leave() are the whole of it for whoever wants a copy. With no day it is today and nothing is recorded first; 'july' is the filled week.
  */
 (root => {
   'use strict';
@@ -47,7 +47,7 @@
       root.LRFUI.toast('Your last change isn’t saved yet, so practice was not opened.');
       return false;
     }
-    root.location.assign(address(isDay(day) ? day : ''));
+    root.location.assign(address(isDay(day) || day === JULY ? day : ''));
     return true;
   }
   const leave = () => root.location.replace(address(null));
@@ -57,20 +57,25 @@
     const may = root.LRFApp.planYear() + '-05-03';
     return may > real ? may : '';
   }
+  /** The Monday the filled week opens on: the second in July of the plan's year, or today between that Monday and September, while the week can still be a real one. */
+  function julyDay() {
+    let year = 0;
+    try {
+      year = Number(JSON.parse(root.localStorage.getItem(PLAN)).settings.year);
+    } catch { /* no plan that can be read: the page stops before it opens one */ }
+    const monday = new RealDate(`${year || real.slice(0, 4)}-07-08T12:00`);
+    monday.setDate(monday.getDate() + (8 - monday.getDay()) % 7);
+    const first = iso(monday);
+    return real > first && real < first.slice(0, 5) + '09-01' ? real : first;
+  }
   const dayName = day => new RealDate(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
   if (!on) {
-    root.LRFPutAway = { on: false, filled: false, day: '', open, leave, canOpen, practiceDay, ready: () => null, voice: () => null };
+    root.LRFPutAway = { on: false, filled: false, day: '', open, leave, canOpen, practiceDay, julyDay, ready: () => null, voice: () => null };
     return;
   }
 
   // ── from here on: a copy ──
-  /** The Monday the filled week opens on: the second in July while it is to come, next year's once the season is over, and between the two today. */
-  function julyDay() {
-    const year = Number(real.slice(0, 4)), monday = new RealDate(`${real.slice(5) > '09' ? year + 1 : year}-07-08T12:00`);
-    monday.setDate(monday.getDate() + (8 - monday.getDay()) % 7);
-    return iso(monday) > real ? iso(monday) : real;
-  }
   const asked = here.searchParams.get(KEY), filled = asked === JULY, day = filled ? julyDay() : isDay(asked) ? asked : real;
   const put = (thing, name, value) => {
     Object.defineProperty(thing, name, { value, configurable: false, enumerable: true, writable: false });
@@ -147,10 +152,19 @@
     for (const name of ['showDirectoryPicker', 'showSaveFilePicker', 'showOpenFilePicker']) put(root, name, undefined);
     if (root.ServiceWorkerContainer) put(root.ServiceWorkerContainer.prototype, 'register', () => Promise.reject(Error('practice')));
     put(root, 'open', () => no('Practice: no other page is opened'));
-    const press = root.HTMLElement.prototype.click, isFile = a => a.hasAttribute('download');
+    const press = root.HTMLElement.prototype.click, isFile = a => a.hasAttribute('download'), isAway = a => /^https?:$/.test(a.protocol) && a.origin !== root.location.origin;
     put(root.HTMLAnchorElement.prototype, 'click', function () {
+      if (isAway(this)) return no('Practice: no other page is opened');
       return isFile(this) ? no('Practice: no file is made') : press.call(this);
     });
+    // the real clocks have a page of their own, where a press opens a real valve
+    for (const kind of ['click', 'auxclick']) doc.addEventListener(kind, e => {
+      const a = e.target.closest?.('a[href]');
+      if (!a || !isAway(a)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      no('Practice: no other page is opened');
+    }, true);
     doc.addEventListener('click', e => {
       const a = e.target.closest?.('a[download]');
       if (!a) return;
@@ -216,10 +230,11 @@
   }
 
   /** The made-up month behind the day: lines of tape first, since the gallons of every watering are worked out from them. */
-  function fillIn() {
+  async function fillIn() {
     const A = root.LRFApp, F = root.LRFPracticeFarm, now = root.Date.now(), lines = F.lines(A.state.engine, now);
     if (lines.length) A.commit('Lines of tape', lines, { quiet: true, unchecked: true });
     A.saveWaterFeed(F.fill(A.state.engine, now), 'A week in July');
+    await root.LRFService.ask('/hw/status');           // the days that have come are fixed as filled, before an approval can change what a clock does
   }
 
   const say = what => {                                // the band of Scout's tour, over every page
@@ -242,7 +257,7 @@
       await new Promise(done => root.setTimeout(done, 50));   // so that the words are on the screen while the work is done
       try {
         if (day > real) catchUp();
-        if (filled) fillIn();
+        if (filled) await fillIn();
       } finally {
         work.inert = false;
       }
@@ -274,5 +289,5 @@
   }
   doc.body.classList.add('practice');
   doc.title = 'Practice · ' + doc.title;
-  root.LRFPutAway = Object.freeze({ on: true, filled, day, open, leave, canOpen, practiceDay, ready, photo, voice: () => service });
+  root.LRFPutAway = Object.freeze({ on: true, filled, day, open, leave, canOpen, practiceDay, julyDay, ready, photo, voice: () => service });
 })(window);
