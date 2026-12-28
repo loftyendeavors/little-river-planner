@@ -848,27 +848,23 @@ def run_header(context):
         found[view] = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
         page.evaluate("LRFSowView.toPhone()"); page.wait_for_timeout(200)
     check("on a phone Find opens the Timeline and the Forecast on the phone's own pages", all(x == {"phone": True, "view": v} for v, x in found.items()), found)
-    # the Nursery's sheets: This week has no Print on a phone, so a press on one prints it, and the next press is not lost
+    # the Nursery's sheet: This week has no Print on a phone, so Find opens the Print window over it, and the next press on the page is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
-    printed = {}
-    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print nursery sheet"), ("action:print-nursery-page", "Nursery sheet on one page")):
-        page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
-        page.evaluate("window.__fdPrintCount = 0; const s = document.getElementById('printSheet'); if (s) s.replaceChildren(); window.__fdErrors = []; window.addEventListener('error', e => window.__fdErrors.push(e.message));")
-        more(page, "more-find")
-        page.wait_for_timeout(150)
-        page.keyboard.type(words)
-        page.wait_for_timeout(200)
-        page.click(f'[data-hook="find-row"][data-id="{ident}"]')
-        page.wait_for_timeout(400)
-        says = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, count: window.__fdPrintCount, words: ((document.getElementById('printSheet') || {}).textContent || '').length, errors: window.__fdErrors.slice() })")
-        page.click("#nuReady")
-        page.wait_for_timeout(200)
-        says["next"] = page.evaluate("!!document.querySelector('[data-hook=\"nursery-panel\"][data-what=\"ready\"]')")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(150)
-        printed[ident] = says
-    check("on a phone Find prints the Nursery's week list and both forms of its sheet, and the next press on the page is heard",
-          all(x["phone"] and x["view"] == "trays" and x["count"] == 1 and x["words"] > 50 and not x["errors"] and x["next"] for x in printed.values()), printed)
+    page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
+    more(page, "more-find")
+    page.wait_for_timeout(150)
+    page.keyboard.type("Print nursery sheet")
+    page.wait_for_timeout(200)
+    page.click('[data-hook="find-row"][data-id="action:print-sowing-report"]')
+    page.wait_for_selector("#printCard .np-sheet")
+    opened = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, prints: window.__fdPrintCount })")
+    page.click('[data-hook="print-go"]')
+    paper = page.evaluate("[window.__fdPrintCount, document.getElementById('printSheet').textContent.length > 50]")
+    page.keyboard.press("Escape")
+    page.click("#nuReady")
+    page.wait_for_timeout(200)
+    check("on a phone Find opens the Print window on the Nursery's sheet, its key prints, and the next press on the page is heard",
+          opened == {"phone": True, "view": "trays", "prints": 0} and paper == [1, True] and page.evaluate("!!document.querySelector('[data-hook=\"nursery-panel\"][data-what=\"ready\"]')"), [opened, paper])
     page.close()
 
 
@@ -936,11 +932,11 @@ def run_actions(page):
       window.__fdPrintCount = 0;
       return { view: LRFApp.state.view, sheet: !!sheet, prints }; })()""")
     find(page, "crew sheet")
-    cs_nursery_go = enter_on(page, "action", "action:print-week-list", 300)
-    cs_nursery = page.evaluate("""(() => { const b = document.querySelector('[data-hook="crew-print-bench"]');
-      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
-    check("crew sheet lists field and nursery print choices: the field sheet prints once, the nursery opens at its print button (#756, #1390)",
-          bool(cs_rows) and cs_rows[0]["id"] == "action:print-crew" and "action:print-week-list" in cs_ids
+    cs_nursery_go = enter_on(page, "action", "action:print-sowing-report", 300)
+    cs_nursery = page.evaluate("""(() => { const b = document.getElementById('printCard');
+      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: !!b && b.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    check("crew sheet lists field and nursery print choices: the field sheet prints once, the nursery's opens the Print window (#756, #1390)",
+          bool(cs_rows) and cs_rows[0]["id"] == "action:print-crew" and "action:print-sowing-report" in cs_ids
           and cs_field_go and cs_field == {"view": "map", "sheet": True, "prints": 1}
           and cs_nursery_go and cs_nursery == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0},
           {"cs_ids": cs_ids, "cs_field": cs_field, "cs_nursery": cs_nursery})
@@ -954,8 +950,8 @@ def run_actions(page):
       return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
-    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#nuHead .np-pop button:not(:disabled)');
-      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === (b && !b.disabled ? b : any), prints: window.__fdPrintCount }; })()""")
+    pr_sow = page.evaluate("""(() => { const b = document.getElementById('printCard');
+      return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: !!b && b.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_share_go = enter_on(page, "action", "action:list-to-send", 250)
     pr_share = page.evaluate("""(() => { const d = document.querySelector('#hvShare[open]');
@@ -967,7 +963,7 @@ def run_actions(page):
       return { view: LRFApp.state.view, open: !d.hidden && !!d.querySelector('[data-line]'), focus: at.dataset.key === 'orders-back', prints: window.__fdPrintCount }; })()""")
     page.evaluate("document.querySelector('[data-hook=\"orders-back\"]').click()"); page.wait_for_timeout(150)
     check("print lists available print choices and opens each destination without calling window.print (#756)",
-          {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
+          {"action:print-crew", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
           and pr_week_go and pr_week == {"view": "sow", "visible": True, "focus": True, "prints": 0}
           and pr_sow_go and pr_sow == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0}
           and pr_share_go and pr_share == {"view": "harvest", "open": True, "focus": True, "prints": 0}

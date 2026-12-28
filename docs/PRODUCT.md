@@ -41,6 +41,17 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
+## The crew's own phones
+
+A helper works from their own phone, on the planner's own pages with less on them (#482; drawn in `docs/design/crew/round-1/`, kept December 28, 2026).
+
+- **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
+- **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
+- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
+- **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked.
+- **Anyone can add a job,** and records what they pick.
+- **Every record says who and when.** Only that person or the owner takes it back.
+
 ## Recording a harvest
 
 **The pounds are what counts.** Yield, Forecast, the restaurants' weeks and Inventory read the amounts recorded, and nothing else on a harvest moves them. A harvest can also say which rows it was picked from and how many feet along them; that only tells the next picker where the last one stopped.
@@ -216,6 +227,22 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **A garden's settings open from its name** (Dec 24, 2026, 8:31 pm: "being able to set parameter of garden itself easily in the garden view page on map"; the drawing kept Dec 26, 9:06 am; #1415). Name, kind, days open and days of frost held off are set there (the kind on Crop data too); under them stand its beds, its clocks and the way to its soil test and floor. Nothing is written before **Save**: the card first says how many plantings pick on other days and by how much, the last pick before and after, which are no longer picked at all, how many are sown already and keep their day, which no longer fit the days it is open (each with its reason; they stay where they are), and projected revenue. Save is one step with one Undo. Set on two devices at once, the days open are taken whole from one of them, and so is the kind with its frost; the other is reported. A kind brings its own days of frost: an open field 0, an unheated tunnel 21, a heated greenhouse none, frost being kept out. The last-pick days follow the days of frost, and no sowing day is moved. **Left out** (Claude's choice, Dec 27): the garden's compost and its notes, which no page reads.
 - **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
 
+## Seed packets and lots
+
+- **Pour into one** (approved Dec 28, 2026; drawn, not built): offered on a variety's card when it has two packets or more on hand. The grower ticks the packets and says how many seeds are in the one packet now. It goes by the older year and the lower germination, never an average, and still names each lot that was poured in. A sowing recorded before keeps the lot it names. Only Undo parts them again.
+- **A count from a photo is an estimate.** It reads "about 80", is saved as an estimate, and gives way to a weight where the seed is too small or too crowded to count.
+- **Nothing read from a photo changes the seed list until the grower accepts it.**
+
+## Towers and crates
+
+- **A tower is its sections and ports.** The owner's hold 44: 11 sections of 4. The count of ports is what a plan keeps, so a tower saved as "42 Site" reads as it always did.
+- **A planting may name its ports:** every port, two a section, two a section with the lowest left empty, or ports picked one by one. Its plants, plugs, seed and yield follow from them. One that names none holds the whole tower, as every planting did before.
+- **Several varieties on one tower are several plantings,** each with its own ports, so each is counted, sown and harvested by its own name. Over several towers a variety fills whole towers first, and only what is left over shares one.
+- **A crate's plants are counted by the squares of the net over the row** (6 inch squares, a plant in the middle of each), not crate by crate. How many plants stand in a square is said once for each flower. Crates of 16 by 24 inches that touch hold 12, 8 and 12 by turns; 2 inches apart, 12 each.
+- **Several flowers in the same crates** each have their own squares, and the crates are counted once.
+- **The tower maker's figures are suggestions,** shown with their source beside the grower's own and never in their place. No nutrient or pH readings here.
+- **Rockwool:** where a sowing within three days would fill a part-used sheet, the planner says so.
+
 ## Water and feed
 
 - **The Water page** (Dec 18, replacing Dec 16's three tabs): tabs **This week · Tanks · Clocks · Feed**. Round 10 draws Tanks and Feed as one tab, **This week · Feed · Clocks** (his question, Dec 18, 5:15 pm: "could the tanks and feed page be combined?"): one card per Dosatron (the D14 over its tanks, days left, one line), and pressed, the fill, what's in the water and the recipe record as three parts of one panel; it stands once he keeps that board. This week is the front page: the farm map, every zone's week and its one approval; there is no separate page for the week's water. Greenhouse crops and bags are worked out the same way and their crop and move live on each house's page. Its look: project docs `claude/water-and-steering-round-5-2026-12-18.md` and the rounds before it.
@@ -323,6 +350,7 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 ## How the work runs
 
 - **Claude designs, builds, reviews and merges, in the cloud; Antigravity may test.** The owner approves new screens, layouts and looks before they are built. `AGENTS.md` holds the working rules (§§3–4).
+- **Models follow the risk** (Dec 28, 2026). Opus designs, and builds and reads whatever changes the saved plan, crop figures, watering or greenhouse controls, at high effort. Opus at medium effort builds pages from kept drawings. Sonnet at high effort does small fixes and the work around the building. `AGENTS.md` §1 has the list.
 - **Parallel lines of work, each on its own area** (AGENTS.md §3 "Batch by area"), all starting from this page. Two lines never change the same screen at once.
 - **Settled foundations:** five areas are built on, not redesigned — **Water and feed** ("Water and feed" above, kept drawings and `STYLE.md` in `docs/design/water-and-steering/`, build order in `docs/ROADMAP.md` §2), **the crop health walk** ("The farm walk" above, `PhoneWalk.dc.html` and `R23.dc.html` in `docs/design/water-and-steering/`), **Climate and houses** ("Houses: climate in the same app" above, `docs/design/proposals/826/` and `#824`), **historical data analysis** (`docs/data/houses-climate-2026/` and `#826`), and **Chef link and orders** ("Restaurants and chefs" above, `chef/` on `chef-link/stage-1`, and `docs/design/chef-orders/`). A new screen, flow or rule in them goes to its issue with a drawing and a recommendation, and to the owner. A decided rule is never changed silently.
 - **Independent review** follows `AGENTS.md` §§1 and 4: no change is read by whoever built it, and Opus reads every T3 change on the exact commit.

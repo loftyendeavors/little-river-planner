@@ -1,0 +1,13 @@
+.np-sd-pour-keys{display:flex;gap:8px;flex-wrap:wrap}
+.np-sd-pour{display:grid;gap:12px}
+.np-sd-pour>header{display:flex;align-items:center;justify-content:space-between}
+.np-sd-pour-pick{display:grid;gap:8px}
+.np-sd-pour-pick button{display:flex;gap:12px;align-items:center;text-align:left;min-height:56px;padding:8px 12px;border:1px solid var(--line,#d9e2dc);border-radius:12px;background:#fff;font:inherit;color:inherit}
+.np-sd-pour-pick i{width:26px;height:26px;border-radius:8px;border:1.5px solid #9db3a6;display:grid;place-items:center;color:transparent}
+.np-sd-pour-pick [aria-pressed=true]{background:#eaf3ed;border-color:#1f6b3f}
+.np-sd-pour-pick [aria-pressed=true] i{background:#1f6b3f;border-color:#1f6b3f;color:#fff}
+.np-sd-pour-pick span{display:grid}
+.np-sd-pour small,.np-sd-pour-in small,.np-sd-pour-in p{color:#5b6b62;font-size:14px;margin:0}
+.np-sd-pour-label{display:grid;gap:2px;justify-items:start;padding:14px 16px;border-radius:12px;background:#f4f6f3;border:1px dashed #b9c7be}
+.np-sd-pour-in{display:grid;gap:6px;padding:12px 14px;border-radius:12px;background:#f4f6f3;margin:4px 0 10px}
+.np-sd-pour-in div{display:flex;justify-content:space-between}
