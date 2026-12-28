@@ -110,11 +110,11 @@
 .np-work > .np-off { flex: none; padding-top: var(--np-space-8); }
 .np-job-card.np-off { display: flex; }
 .np-off-strip { display: grid; gap: var(--np-space-4); }
-.np-off-strip > div:first-child { position: relative; height: 16px; }
+.np-off-strip > div:first-child { position: relative; height: 16px; margin-left: var(--np-off-names, 0); }
 .np-off-strip > div:first-child small { position: absolute; font: 400 var(--np-type-13)/16px var(--np-face); }
 .np-off-strip > div + div > div { position: relative; height: 32px; }
 .np-off-strip > div[data-name] { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; }
-.np-off-strip:has([data-name]) > div:first-child { margin-left: 40px; }
+.np-off-strip:has([data-name]) { --np-off-names: 40px; }
 .np-off-strip i { font-style: normal; }
 .np-off-strip div > i { position: absolute; top: 0; bottom: 0; overflow: hidden; }
 .np-off-strip div > i > i { display: grid; place-items: center; width: 24px; height: 24px; margin: var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; font: 600 var(--np-type-13)/16px var(--np-face); }
@@ -243,11 +243,10 @@
 .np-head .np-need[hidden] { display: none; }
 .np-head .np-need { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--np-space-4); padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); }
 .np-rest { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--np-space-12); }
-.np-rest > div { flex: 1; min-height: 0; display: flex; gap: var(--np-space-12); }
+.np-rest > div { flex: 1 var(--np-rest-row, 1 0%); min-height: 0; display: flex; gap: var(--np-space-12); }
 .np-rest > div > * { flex: 1 1 0; min-width: 0; overflow: auto; }
 .np-rest > div > [data-wide] { flex-grow: 2; }
-.np-rest:has(> :nth-child(3)) { overflow: auto; }   /* a third row is a scroll away */
-.np-rest:has(> :nth-child(3)) > div { flex: 1 0 320px; }
+.np-rest:has(> :nth-child(3)) { --np-rest-row: 0 320px; overflow: auto; }   /* a third row is a scroll away */
 .np-rest-card { display: flex; flex-direction: column; overflow: auto; }
 .np-rest-card > div { flex: 1; min-height: 0; }
 .np-rest-card h3 { white-space: normal; }

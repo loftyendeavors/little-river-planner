@@ -239,7 +239,7 @@
 .np-garden-set > .np-card-keys > [data-look="go"] { flex-grow: 1.5; }
 /* the bed from above on its card, and Adjust (js/mapdrip.js): its rows, its drip lines, its plants over them */
 .np-drawer-card:has(.np-bed-above) { padding-top: var(--np-space-24); overflow: hidden auto; scrollbar-width: none; }
-.np-drawer-card:has(.np-bed-above) > *, .np-adjust > * { flex: none; }
+.np-drawer-card:has(.np-bed-above) > :is(.np-led, .np-bed-above, .np-bed-lines, .np-drip-say, .np-facts, .np-card-keys, .np-key, .np-adjust), .np-adjust > * { flex: none; }
 /* on a short screen the card holds its keys in sight: a smaller picture (js/mapdrip.js) and less room round it */
 @media (max-height: 779px) { .np-drawer-card:has(.np-bed-above) { padding-block: var(--np-space-16); } }
 .np-adjust { display: flex; flex-direction: column; }

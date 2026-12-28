@@ -591,9 +591,13 @@
     looseCache = { eng, inv, today, rev: ui.rev, rows };
     return rows;
   }
+  /** What the page's figures stand on: the plan, the stock, and the day, which moves what is still to sow and what is short soon. */
+  const standsOn = () => [App.state.engine, App.state.plan.seedInventory || App.state.inventoryBase, App.today()];
+  let drawnOn = [];
   function render() {
     if (!App.state.ready || App.state.view !== 'seeds') { ui.dirty = true; return; }
     ui.dirty = false;
+    drawnOn = standsOn();
     App.loadInventory().then(found => { if (found) redraw(); }).catch(() => {});
     root.LRFSeedPage.draw(model());
   }
@@ -935,8 +939,14 @@
       else ui.dirty = true;
     });
     App.on('view', () => {
-      if (App.state.view === 'seeds') schedule();
-      else { shutOrders(); root.LRFSeedOrders.leave(); }   // the tabs on a phone keep what was chosen for the order until Seed is left
+      if (App.state.view === 'seeds') {
+        // the list, its place and its card stand as they were left: with nothing changed since, they are not worked out again
+        if (ui.dirty || !App.state.ready || standsOn().some((x, i) => x !== drawnOn[i])) schedule();
+      } else {
+        if (ui.orders || P.onPhone()) ui.dirty = true;   // the orders are put away, and are not to be there on the way back
+        shutOrders();
+        root.LRFSeedOrders.leave();   // the tabs on a phone keep what was chosen for the order until Seed is left
+      }
     });
     // a phone and the full planner each have a drawing of their own of this page: the one that comes up shows the plan as it is now
     App.on('phone', () => { if (App.state.view === 'seeds') schedule(); });
