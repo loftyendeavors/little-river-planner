@@ -14,7 +14,7 @@ Written Dec 18, 2026, from the owner's spoken walkthrough of that day.
 
 One app that runs a market farm's season: what to grow where and when, what to sow and pot up this week, what to pick and record, what the restaurants can expect, and how each greenhouse and each irrigation zone is steered. Its first user is the owner, at Little River Farm; next come a few trusted test growers.
 
-The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Planning requests still guide demand and successions.
+The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Until an approved order is packed, the grower can change its amounts, crops, day and time, sees the words to tell the kitchen before they go, and has one Undo. Planning requests still guide demand and successions.
 
 ## The jobs that must be exactly right
 
