@@ -2746,6 +2746,17 @@ if (eng.planting('p0001') && eng.planting('p0092')) {
   // planted out 4 days late, pulled out 2 late, and then the planting put on its right day: the bed's days are counted from there
   const inBed = pulled && rec(rec(at(plan, pulled.p.id), 'field', 4), 'out', 2), rightDay = inBed && rec(undo(inBed, 'field'), 'field', 1);
   check('#1350: planting out recorded again 3 days earlier makes the pulling out 3 days later than it was', !!inBed && lateOf(inBed, 'out') === 2 && lateOf(rightDay, 'out') === 5, inBed && [lateOf(inBed, 'out'), lateOf(rightDay, 'out')]);
+  // sown in a bed whose last day is set by hand: the sowing put on another day afterwards leaves that day, and the lateness, where they were
+  const beds = P.filter(p => !p.done).map(p => at(plan, p.id)).find(x => { const st = W.steps(x.e, x.p); return st.some(y => y.kind === 'out') && st.some(y => y.kind === 'field' && y.seed); });
+  const ends = beds && put(beds, { ...beds.p, harvestEnd: plus(iso(W.step(beds.e, beds.p, 'out').planned), -7) }), cut = ends && rec(rec(ends, 'field', 0), 'out', 2);
+  check('#1350: with its last day set by hand, pulled out 2 days late stays 2 when the sowing in the bed is put 3 days later', !!cut && lateOf(cut, 'out') === 2 && lateOf(rec(undo(cut, 'field'), 'field', 3), 'out') === 2, cut && [lateOf(cut, 'out'), lateOf(rec(undo(cut, 'field'), 'field', 3), 'out')]);
+  // two devices: one takes the late sowing back while the other records the hardening. Whichever plan is joined to the other, it reads the same
+  const both = (base, x, y, kind) => [[x.pl, y.pl], [y.pl, x.pl]].map(([mine, theirs]) => Merge.merge(base.pl, mine, theirs)).map(r => r.plan && lateOf(at(r.plan, 'p0001'), kind));
+  const gone = both(sown, undo(sown, 'sow'), after[1], 'harden'), clock = n => ({ ...ctx(), now: `2027-12-31T1${n}:00:00.000Z` });
+  const cleared = put(sown, W.takeBack(sown.e, inv0, sown.p, 'sow', clock(3)).planting), sownAgain = put(cleared, W.record(cleared.e, inv0, cleared.p, 'sow', { date: sown.p.done.sow }, clock(4)).planting), same = both(sown, sownAgain, after[1], 'harden');
+  check('#1350: hardened on one device while the late sowing is taken back on the other: 3 days late, both ways round; taken back and recorded as it was, none', gone.join() === '3,3' && same.join() === '0,0', [gone, same]);
+  // on one device a sowing recorded again pushes nothing once the hardening is recorded, so its days are off
+  check('#1350: the late sowing taken back and recorded again after the hardening no longer pushes it: 3 days late', lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden') === 3, lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden'));
   // potting up put off, and recorded after a late hardening with no sowing recorded (#782)
   const unsown = rec(rec(pot, 'harden', 2), 'potup', 0);
   check('#1350: potted up on its day after a hardening 2 days late, no sowing recorded: 2 days late once the hardening is taken back', lateOf(unsown, 'potup') === 0 && lateOf(undo(unsown, 'harden'), 'potup') === 2, [lateOf(unsown, 'potup'), lateOf(undo(unsown, 'harden'), 'potup')]);

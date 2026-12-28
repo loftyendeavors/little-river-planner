@@ -341,8 +341,10 @@
   }
   /** The work whose record can move a job's own day: a late sowing or hardening pushes it, the day in the bed is counted from, and a crop's days go by the age it went out at. */
   const HELD_BY = { potup: ['sow', 'harden', 'field'], harden: ['sow', 'field'], field: ['sow', 'harden'], move: ['sow', 'harden', 'field'], out: ['sow', 'harden', 'field'] };
-  /** The one of them a job's own day is counted from once it is recorded. */
+  /** The one of them a job's own day may be counted from once it is recorded. */
   const FROM = { potup: 'sow', harden: 'field', move: 'field', out: 'field' };
+  /** How a recorded job stands: its day, and the days it pushed its planting. */
+  const standing = (p, kind) => { const f = objectOr(lastRecord(p, kind), {}).follow; return { date: done(p, kind), push: validFollow(f) ? f.days : 0 }; };
   /** The planting as it stands once that recorded job is taken back, with nothing said of its seed. */
   function without(p, kind) {
     const back = pushed(p, kind), dates = { ...p.done }, flow = objectOr(p.workflow, {}), dk = doneKind(kind);
@@ -351,32 +353,34 @@
       workflow: { ...flow, history: [...(Array.isArray(flow.history) ? flow.history : []), { action: 'clear-work', kind: dk }] } };
   }
   /**
-   * What a recording keeps of the plan it was made in: the plan's own day for the job, and in `pushedBy` how many days earlier that day
-   * would be with one or more of the jobs recorded by then taken back (negative: later). What changes nothing is left out.
+   * What a recording keeps of the plan it was made in: the plan's own day for the job, and where work recorded before it has a say in that
+   * day, `before`: how that work stood (`jobs`), how many days earlier the day would be with one or more of it taken back (`gives`; negative
+   * is later, and what changes nothing is left out), and the job the day is counted from (`from`), where it is counted from one.
    */
   function planKept(engine, p, kind, own) {
-    const held = (HELD_BY[kind] || []).filter(k => done(p, k)), by = [];
+    const held = (HELD_BY[kind] || []).filter(k => done(p, k)), gives = [], less = q => { const st = step(engine, q, kind); return st ? dayDiff(own, st.own) : 0; };
     for (let set = 1; set < 1 << held.length; set++) {
-      const jobs = held.filter((k, i) => set & (1 << i)), st = step(engine, jobs.reduce((q, k) => without(q, k), p), kind), days = st ? dayDiff(own, st.own) : 0;
-      if (days) by.push({ jobs, days });
+      const jobs = held.filter((k, i) => set & (1 << i)), days = less(jobs.reduce((q, k) => without(q, k), p));
+      if (days) gives.push({ jobs, days });
     }
-    return { planned: d2s(own), ...(by.length ? { pushedBy: by } : {}) };
+    const first = held.find(k => k === FROM[kind]), from = first && less({ ...p, done: { ...p.done, [first]: d2s(addDays(s2d(done(p, first)), 1)) } }) ? first : null;
+    return { planned: d2s(own), ...(gives.length || from ? { before: { jobs: Object.fromEntries(held.map(k => [k, standing(p, k)])), ...(gives.length ? { gives } : {}), ...(from ? { from } : {}) } } : {}) };
   }
   /**
    * The day a recorded job was planned for when it was recorded (a Date), or null for a record that does not hold it. How late it
    * was is counted from this day, so nothing moved afterwards changes it. Only a mistake in the work before it does: once that is
-   * taken back, the days it had put on this day come off again (#776).
+   * taken back, the days it had put on this day come off again (#776). It is told by how that work stands now, not by the order of
+   * the history, which two devices' records joined do not keep.
    */
   function plannedWhenDone(p, kind) {
     const line = lastRecord(p, kind);
     if (!line || !isDay(line.planned)) return null;
-    const history = p.workflow.history, since = history.slice(history.indexOf(line) + 1).filter(x => x && !x.corrected);
-    // recorded before this job and taken back after it: the first line of its kind since then is the taking back
-    const back = (HELD_BY[kind] || []).filter(k => objectOr(since.find(x => x.kind === k), {}).action === 'clear-work');
-    const by = (Array.isArray(line.pushedBy) ? line.pushedBy : []).find(x => x && Array.isArray(x.jobs) && x.jobs.join() === back.join()), from = FROM[kind];
-    let off = by && Number.isInteger(by.days) ? by.days : 0;
-    const again = back.includes(from) && done(p, from) ? plannedWhenDone(p, from) : null;   // recorded again, on another day
-    if (again) off -= dayDiff(s2d(done(p, from)), again);
+    const before = objectOr(line.before, {}), jobs = objectOr(before.jobs, {});
+    const back = (HELD_BY[kind] || []).filter(k => { const was = objectOr(jobs[k], null), now = standing(p, k); return was && (was.date !== now.date || was.push !== now.push); });
+    const given = (Array.isArray(before.gives) ? before.gives : []).find(x => x && Array.isArray(x.jobs) && x.jobs.join() === back.join());
+    let off = given && Number.isInteger(given.days) ? given.days : 0;
+    const again = FROM[kind] === before.from && back.includes(before.from) && done(p, before.from) ? plannedWhenDone(p, before.from) : null;   // recorded again, on another day
+    if (again) off -= dayDiff(s2d(done(p, before.from)), again);
     return addDays(s2d(line.planned), -off);
   }
   function validFollow(f) {
