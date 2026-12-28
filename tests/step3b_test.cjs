@@ -759,6 +759,12 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
     const l = [M.merge(since, moveTo(sent, here), moveTo(sent, { note: 't' })), M.merge(base3, moveTo(both, here), both)];
     check('#778: a late sowing’s packet put right and sent, its answer lost, then the day moved here: the day set here stands',
       own(pushed).date === plusDays(x.p.date, 3) && l.every(r => kept(r, here)), l.map(r => [r.ok, r.why, r.ok && own(r.plan).date, r.report]));
+    const there20 = { bedId: otherBed, ...here }, apart = moveTo(pushed, there20), o = [[both, apart], [apart, both]].map(([m, t]) => M.merge(base3, m, t));
+    check('#778: a late sowing sent, its answer lost: its packet put right on one device and the planting moved on the other both stand, whichever was sent first',
+      o.every(r => stands(r, true) && kept(r, there20)), o.map(r => [r.ok, r.why, r.ok && [own(r.plan).bedId, own(r.plan).date], r.report]));
+    const undoneLate = jobs(pushed, [['back', 'sow']]), q = [[undoneLate, both], [both, undoneLate]].map(([m, t]) => M.merge(pushed, m, t));
+    check('#778: a late sowing taken back on one device, its packet put right on the other: the cloud’s stands, with the day that goes with it',
+      stands(q[0], true) && own(q[0].plan).date === plusDays(x.p.date, 3) && stands(q[1], false) && own(q[1].plan).date === x.p.date, q.map(r => [r.ok, r.why, r.ok && [own(r.plan).done, own(r.plan).date], r.report]));
   }
 }
 
