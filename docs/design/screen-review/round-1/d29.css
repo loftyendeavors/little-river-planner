@@ -48,3 +48,11 @@
 :is(#waterView,#waterWeek) .w29.ph{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .w29.ph .lead{min-height:214px;padding:18px 16px 16px}.w29.ph .lead h2{font-size:30px;line-height:32px;text-wrap:balance}.w29.ph .lead .k{margin-top:14px}.w29.ph .ask{height:76px;padding:0 12px}.w29.ph .ask b{letter-spacing:-.01em}
 .w29 .lead .k span{margin-left:auto;font-size:15px;color:#cfe9d9}.w29.ph .lead .k span{display:none}.w29 .hand{gap:4px}.w29 .hand button{padding:0 10px}
+
+.w29 .g .mid{display:flex;justify-content:space-between;align-items:flex-start;margin-top:8px}.w29 .g .mid p{padding-top:6px}.w29 .g .mid p b{display:block;font-size:30px;line-height:32px;letter-spacing:-.035em;font-variant-numeric:tabular-nums}.w29 .g .mid p small{font-size:15px;color:#4c6356}
+.w29 .g .wk{position:static;height:auto}.w29 .g .wk svg{display:block}.w29 .dl{display:flex;justify-content:space-between;padding:2px 4px 0;font:400 13px/16px "Instrument Sans";color:#4c6356}.w29 .dl i{font-style:normal;text-align:center}.w29 .dl i[data-now]{font-weight:600;color:#13241c}
+.w29 .g{height:164px}.w29 .g .ln{position:absolute;left:14px;right:14px;bottom:10px;margin:0}.w29 .g .ln em{display:flex;align-items:center;gap:6px;font-weight:400;color:#4c6356}.w29 .g .ln em[data-hot]{font-weight:600;color:#b23a08}.w29 .ln strong{font-weight:600;color:#1f6b41;margin-left:2px}
+.w29 .big29 .key{display:flex;gap:16px;font-size:15px;color:#3f5a4c;margin:0 0 12px}.w29 .big29 .key span{display:flex;align-items:center;gap:6px}.w29 .big29 .key i{width:12px;height:12px;border-radius:4px}.w29 .big29 .key i.ds{width:18px;height:0;border-radius:0;border-top:2px solid rgba(19,36,28,.5)}
+.w29 .big29 svg{display:block}.w29 .dd{display:flex;justify-content:space-between;margin-top:8px}.w29 .dd span{width:66px;text-align:center;padding:5px 0;border-radius:12px}.w29 .dd span[data-now]{background:#dcebdc}.w29 .dd b,.w29 .dd small{display:block;font-size:15px;line-height:19px}.w29 .dd small{color:#4c6356;white-space:nowrap}.w29 .dd small[data-run]{color:#1f6b41;font-weight:600}
+
+.w29 .g{height:159px}.w29 .g .mid{margin-top:6px}.w29 .rt .pn{padding:16px 20px}.w29 .rt .f4{padding:8px 0 10px}.w29 .pn .cht{margin:8px 0 0}.w29 .rt .fd{padding:8px 14px 8px 12px}.w29 .rt .hand{padding:10px 14px 10px 20px}.w29 .big29 .key{margin-bottom:10px}.w29 .rt .pn h2{line-height:34px}
