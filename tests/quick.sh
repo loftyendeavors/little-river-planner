@@ -146,6 +146,7 @@ node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at 
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
 node $T/features_test.cjs $APP $PLAN | named "features"   # #342: which parts of the planner read on for a farm, a new plan's switches, and a switch joined from two devices
+node $T/leftout_test.cjs $APP $PLAN | named "a part left out"   # #1382: what goes with a part of the farm from a day on, what stays, and its day kept in the plan
 node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one record for each Dosatron set-up: its tanks, what it feeds, refills and empty marks, shaped, noted and joined
 node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#416 build 2): one record for a soil, tissue, plant sap or water test: legacy reconciliation, printed readings, no cross-method comparison, baseline renewal, shaped, noted, joined and backward compatible
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
