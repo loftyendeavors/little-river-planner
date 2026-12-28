@@ -151,7 +151,7 @@ def run(browser):
               before and page.evaluate("p => LRFApp.sowingOf(p).estimate", before['p']) == before['sowing'])
 
         def draft():
-            page.evaluate("focus => LRFSuccessions.open(focus)", focus)
+            page.evaluate("focus => LRFSuccessions.page(focus)", focus)
             set_field(hook('succ-want'), '100')
 
         draft()
@@ -209,7 +209,7 @@ def run(browser):
               and '10% weekly overplanting · target 110 ' in target.inner_text())
 
         page.evaluate("LRFApp.setWeeklyOverplanting(10)")
-        page.evaluate("LRFSuccessions.open()")
+        page.evaluate("LRFSuccessions.page()")
         page.evaluate("LRFCropView.open('farm')")
         set_over(page, field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() === 20")

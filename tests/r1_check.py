@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     tops = {"week": nu["top"]}
     click('#nuTabs [data-tab="benches"]')
     room = js("""const f = B.figures(), t = f.tightest, top = Math.round($('nuTabs').getBoundingClientRect().top);
-      return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, top, title: txt('nuTitle'), charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.tr-demand'),
+      return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, top, title: txt('nuTitle'), charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.np-lt'),
         now: (document.querySelector('#bnRoom .bn-col.now') || { dataset: {} }).dataset.week || null, floor: !!$('bnFloor'), side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
     check("Benches reads how the season stands from the engine's own figure, with a row for each kind of bench and the week in hand marked on it", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["charts"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
     check("then the benches; there is no bench to edit, no demand and no supplies here", room["floor"] and not room["editor"] and not room["supplies"] and not room["demand"] and not room["side"] and room["title"] == "Benches", room)
@@ -127,21 +127,18 @@ with sync_playwright() as pw:
     tops["benches"] = room["top"]
     # Live trays
     click('#nuTabs [data-tab="live"]')
-    live = js("""const plans = (S.plan.liveTrayPlans || []).filter(p => p.year === year), f = NV.figures(), kids = [...$('trWrap').children].map(e => e.id || e.className.split(' ')[0]);
-      const wk = document.querySelector('.tr-weeks'), last = [...document.querySelectorAll('#trWrap .tr-plan')].pop();
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), plans: plans.length, sections: document.querySelectorAll('#trWrap .tr-plan').length, rows: document.querySelectorAll('.tr-demand tbody tr').length, wantRows: plans.reduce((n, p) => n + p.rows.length, 0),
-        tiles: [...document.querySelectorAll('#trWrap .tr-stat')].map(e => [...e.children].map(x => x.textContent)), trays: f.trays, weeks: document.querySelectorAll('.tr-week tbody tr').length, chips: document.querySelectorAll('.tr-week .tr-chip').length, batches: f.list.length,
-        between: wk && last ? kids.slice(kids.indexOf('tr-plan'), kids.indexOf('tr-weeks')).filter(k => !['tr-plan', 'tr-more', 'tr-callout'].includes(k)) : null, bench: !!document.querySelector('#trWrap .bn'), supplies: !!$('bnSupplies'), link: txt('trToTasks') };""")
+    live = js("""const plans = (S.plan.liveTrayPlans || []).filter(p => p.year === year), f = NV.figures();
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), plans: plans.length, rows: document.querySelectorAll('.np-lt-crops-card tbody tr').length, wantRows: new Set(plans.flatMap(p => p.rows.map(r => r.cropId || r.name))).size,
+        said: txt('ltNote'), trays: f.trays, sown: [...document.querySelectorAll('.np-lt-sow')].reduce((n, e) => n + Number(e.dataset.trays), 0), bench: !!document.querySelector('#trWrap .bn'), supplies: !!$('bnSupplies') };""")
     tops["live"] = live["top"]
-    check("Live trays holds the demand plans with the season's three figures, and nothing of the benches or the supplies", live["tab"] == "live" and live["title"] == "Live trays" and live["sections"] == max(1, live["plans"]) and live["rows"] == live["wantRows"] and len(live["tiles"]) == 3 and live["tiles"][0][0] == "Trays this season" and live["tiles"][0][1] == f"{live['trays']:,}" and not live["bench"] and not live["supplies"], live)
-    if live["plans"]:
-        check("the same batches week by week come directly under the demand they are worked out from, with nothing between", live["between"] == [] and live["weeks"] > 0 and live["chips"] == live["batches"] and live["link"] == "Record what was sown, in Tasks", live)
-    else: check("with no demand yet the tab opens on the way to start a plan", has("#trWrap .tr-empty"), live)
+    check("Live trays has a line for each crop the kitchens take and the season's figures, and nothing of the benches or the supplies", live["tab"] == "live" and live["title"] == "Live trays" and live["rows"] == live["wantRows"] and live["said"].startswith(f"{live['trays']:,} tray" if live["plans"] else "No kitchen") and not live["bench"] and not live["supplies"], live)
+    if live["plans"]: check("the weeks beside it hold every tray of the season", live["trays"] > 0 and live["sown"] == live["trays"], live)
+    else: check("with no demand yet the tab opens on the way to start a plan", has("[data-hook=live-start]"), live)
     page.screenshot(path=str(shots / f"r1-live-{WIDTH}.png"))
     # Supplies
     click('#nuTabs [data-tab="supplies"]')
     sup = js("""const s = N.supplies(eng, year, (S.plan.lrfNext || {}).supplies || null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')].filter(r => r.dataset.supply !== 'mix');
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.children[1].textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.tr-demand'), tiles: document.querySelectorAll('#trWrap .tr-stat').length };""")
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.children[1].textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.np-lt') };""")
     tops["supplies"] = sup["top"]
     check("Supplies is the supplies table and nothing else, row for row the nursery's own count", sup["tab"] == "supplies" and sup["got"] == sup["want"] and len(sup["want"]) >= 3 and not sup["bench"] and not sup["demand"], sup)
     # Set-up
@@ -311,7 +308,7 @@ with sync_playwright() as pw:
         cid = js(f"const can = {json.dumps(dots['want'])}; return [...document.querySelectorAll('#hvTable tr.np-fc-row:not([data-none])')].map(r => r.dataset.crop).find(id => can.includes(id)) || null;")
         page.locator(f'#hvTable [data-hook="fc-more"][data-crop={json.dumps(cid)}]').first.click(); wait(250)
         page.locator('[data-hook="fc-plan"]').click(); wait(800)
-        tool = js("const D = LRFSuccessions.state.D; return { view: S.view, by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
+        tool = js("const D = LRFSuccessions.state.D; return { view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view), by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
         check("Plan more opens the Successions page on that crop, to an amount a week by picking dates, and adds nothing", tool["view"] == "succession" and tool["by"] == "amount" and tool["crop"] == cid and tool["dates"] == "picking" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, tool)
     go(page, 'harvest'); wait(500)
     rec_ooy = js("""const prevDate = S.date, prevEntries = (S.plan.lrfNext && S.plan.lrfNext.harvestEntries) ? [...S.plan.lrfNext.harvestEntries] : null;

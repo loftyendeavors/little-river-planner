@@ -347,7 +347,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **On a phone** the picture stands over a list of the numbers, for one part of the day at a time.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
-closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
+closes with "Done". This week (`js/nurseryweek.js`) and Live trays (`js/livetrays.js`) are built again, for a computer and a phone; Benches and Supplies keep the old look under the new head, and are for a computer.
 
 - **This week is by the tray that is filled.** Each day is a heading and its trays, a tray's varieties in the order they go in it, each with its rows, its cells and
   its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray 1 sown".
@@ -415,6 +415,8 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
   short that day, and its days and figures. Up and Down go from variety to variety with the card open.
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.
+- **A recorded sowing names the packet it came from**, here and on the planting's card. Where the planting is given another variety later, its seed stays counted from the first one, and **Correct sowing** stands beside Take it back: it says what goes back on
+  which packet and what comes off which, and does it as one step once that is confirmed.
 - **Seed or plugs is one switch**, on a day for all its plantings and on a planting for itself. A day whose plantings differ says so and nothing is pressed.
 - **One green key**: Count seed while no card is open, and the card's own once the grower opens one.
 - **Orders stands in the list's place**, with one key back: what to order, by supplier, beside what is on the way. A line says how much is short and what covers it at the least cost; the size is a choice on the line, with the supplier's other sizes and what each

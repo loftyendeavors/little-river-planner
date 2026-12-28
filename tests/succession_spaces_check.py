@@ -220,10 +220,10 @@ def run_case(page, fixture, kind, check):
               and new_member['unit'] == fixture['baseUnit'], [ghost, kept, new_member])
     if kind == 'bench':
         crop = value('id => LRFApp.state.engine.planting(id).cropId', fixture['source']['tower'])
-        value('focus => LRFApp.openAhead(focus)',
+        value('focus => LRFSuccessions.page(focus)',
               {'mode':'succession', 'cropId':crop, 'gardenId':fixture['reserve'], 'from':start})
         garden = hook('succ-garden').locator('option:checked').inner_text()
-        value('focus => LRFApp.openAhead(focus)',
+        value('focus => LRFSuccessions.page(focus)',
               {'mode':'succession', 'bedId':expected_bed, 'by':'amount', 'from':start, 'to':end})
         method = hook('succ-plan-by').locator('[aria-pressed="true"]').inner_text()
         dates_for = hook('succ-dates-are-for').locator('[aria-pressed="true"]').inner_text()

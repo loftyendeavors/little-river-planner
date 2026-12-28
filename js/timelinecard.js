@@ -190,15 +190,21 @@
   // ── open ground ──
   /** Where nothing that fits has a price and a yield of the grower's own, what fits is still said, with no figure to go by: none is guessed. */
   const bare = (eng, o) => root.LRFAhead.fitsIn(eng, o).filter(t => t.ok !== false && !t.frost && t.r.harvestDays > 0).map(t => ({ kind: 'bare', crop: t.crop, varietyId: t.p.varietyId || '', p: t.p, r: t.r, ft: t.r.physicalLength, sow: t.r.sow || t.r.field, plant: t.r.field, nursery: !!t.r.sow, firstPick: t.r.first, lastPick: t.r.last, summer: t.summer })).filter(q => q.sow >= E.s2d(App.today()));
-  /** What fits, worked out between frames so the press is answered at once, and kept while the plan stands. */
+  /** What fits an opening, gaps first, then what earns most, worked out between frames: done(list). wanted: false once nobody waits for it. */
+  function fitsOf(eng, o, wanted, done) {
+    slowly(S.fillGaps(eng, { bedId: o.bed.id, today: App.today(), openings: [o], model: root.LRFHarvestView.model('commercial') }), wanted, found => {
+      const list = found.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today()));
+      done(list.length ? list : bare(eng, o));
+    });
+  }
+  const groupName = (eng, bed) => ({ gap: 'Fills weeks you run short', earns: 'Earns most, if it sells', bare: F.useOfBed(eng, bed).personal ? 'Fits, for your own use' : 'Fits, with no yield of your own to go by yet' });
+  /** The press is answered at once, and what fits is kept while the plan stands. */
   function findFits(o) {
     const eng = App.state.engine;
     if (fits && fits.eng === eng && fits.id === o.id) return;
     const mine = fits = { eng, id: o.id, list: [], done: false, chosen: 0, all: false };
-    slowly(S.fillGaps(eng, { bedId: o.bed.id, today: App.today(), openings: [o], model: root.LRFHarvestView.model('commercial') }), () => fits === mine, found => {
-      mine.list = found.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today()));
-      mine.done = true;
-      if (!mine.list.length) mine.list = bare(eng, o);
+    fitsOf(eng, o, () => fits === mine, list => {
+      Object.assign(mine, { list, done: true });
       draw();
     });
   }
@@ -221,7 +227,7 @@
       q.kind === 'bare' ? null : h('span', h('b', UI.dollars(q.worth)), h('small', F.amount(q.units, q.unit, F.groupOf(q.crop, q.unit, (eng.plan.lrfNext || {}).groups)))));
     const parts = [];
     shown.forEach((q, i) => {
-      if (list[0].kind !== 'earns' && (!i || shown[i - 1].kind !== q.kind)) parts.push(h('h3', { gap: 'Fills weeks you run short', earns: 'Earns most, if it sells', bare: F.useOfBed(eng, bed).personal ? 'Fits, for your own use' : 'Fits, with no yield of your own to go by yet' }[q.kind]));
+      if (list[0].kind !== 'earns' && (!i || shown[i - 1].kind !== q.kind)) parts.push(h('h3', groupName(eng, bed)[q.kind]));
       parts.push(row(q, i));
     });
     return [head(null, `${/^\d/.test(String(bed.bed)) ? 'Bed ' : ''}${bed.bed}, ${when}`, note),
@@ -274,5 +280,5 @@
     for (const kind of ['sel', 'view', 'photos']) App.on(kind, draw);
     WIDE.addEventListener('change', draw);
   }
-  root.LRFTimelineCard = { init, draw, holds, more };
+  root.LRFTimelineCard = { init, draw, holds, more, slowly, fitsOf, groupName };   // Successions on the Map asks the same of an open bed (js/mapsuccession.js)
 })(window);

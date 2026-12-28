@@ -162,6 +162,13 @@ tryCase('each of those jobs taken back leaves a plan that fits', () => {
   const a = fitsPlan(plan);
   return [back === KINDS.length && a[0], { back, plan: a[1] }];
 });
+tryCase('a sowing put right to the variety its planting was given since leaves a plan that fits', () => {
+  const p = worked.plantings.find(q => q.done && q.done.sow && (q.workflow.seedUse || []).length && eng(worked).varietiesOf(q.cropId).some(v => v.id !== q.varietyId));
+  if (!p) return [false, 'the farm has no recorded sowing with another variety to be given'];
+  const named = put(worked, { planting: { ...p, varietyId: eng(worked).varietiesOf(p.cropId).find(v => v.id !== p.varietyId).id } });
+  const plan = put(named, SL.correctSowing(eng(named), named.seedInventory, named.plantings.find(q => q.id === p.id), ctx)), a = fitsPlan(plan), b = fitsFile(plan);
+  return [plan.plantings.find(q => q.id === p.id).workflow.history.some(x => x.corrected) && a[0] && b[0], { plan: a[1], file: b[1] }];
+});
 tryCase('a job put off (one that moves its planting, one that does not), skipped and given a note leaves a plan that fits', () => {
   let plan = FARM;
   const moves = open.get('field'), stays = open.get('potup') || open.get('harden'), other = open.get('sow');

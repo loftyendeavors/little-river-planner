@@ -810,6 +810,18 @@
       const p = state.engine.planting(id), s = p && sowingOf(p);
       return s ? sowingStep(`${cropLabel(p)}: sowing taken back`, ctx => ({ before: p, ...Week.takeBack(state.engine, inventoryNow(), p, s.kind, ctx) })) : null;
     }
+    /** Put right which variety a recorded sowing was sown from: the one the planting has now. One undoable step. */
+    function correctSowing(id) {
+      const p = state.engine.planting(id);
+      return p ? sowingStep(`${cropLabel(p)}: sowing corrected`, ctx => ({ before: p, ...SL.correctSowing(state.engine, inventoryNow(), p, ctx) })) : null;
+    }
+    /** What correctSowing would do, with nothing saved: { ...its result, stock: the seed on hand after it }, or { why }. */
+    function previewCorrection(id) {
+      const p = state.engine.planting(id), why = stockBlock();
+      if (!p || why) return { why };
+      const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
+      try { const done = SL.correctSowing(state.engine, inventoryNow(), p, ctx); return { ...done, stock: SL.stock(done.inventory || inventoryNow()) }; } catch (error) { return { why: error.message }; }
+    }
     /** More seed sown for a planting already sown, or one such taken back: input { date, quantity }. One undoable step each. */
     function sowAgain(id, input) {
       const p = state.engine.planting(id);
@@ -1556,6 +1568,8 @@
       sowingOf,
       recordSowing,
       takeBackSowing,
+      correctSowing,
+      previewCorrection,
       sowAgain,
       takeBackAgain,
       recordSowings,
