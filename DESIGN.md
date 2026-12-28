@@ -308,14 +308,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
 - **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
-  recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
+  recorded. A card with nothing to tell is not drawn, Coming up in four weeks with no job and the benches with no tray among them. How hot a shut house would get is never said, because the estimate counts no vent.
 - **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
   late from the next Monday; one with no day is never late.
 - **What the season asks for** (`js/todayseason.js`): the zones too dry by Sunday, the driest by day, with a yes to the extra run they need; the crops that run out, with the bed that
-  fills their weeks and the last day to sow it; the revenue a week. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
+  fills their weeks and the last day to sow it; the revenue a week. The chart of what runs out stands in whole months, its figures by month adding up to the total as the Forecast rounds
+  it, and each sowing is named at its fullest week by its ground and the day it is sown. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
   house that needs the grower, Running out leads over both columns with Tonight and Revenue under it. On a phone it is a card then, by months, and a line for the rest of the year.
   Which bed fits is worked out by `js/weekstofill.js`, a little at a time, for this page and the Forecast.
-- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds, the room on the benches, and
+- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, the open beds as a short list (which bed, from when, what fits), the walk's finds, the room on the benches once trays stand there, and
   what the season asks for. The number on its tab counts the cards that ask
   for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
   each is one line at the foot of the page.
