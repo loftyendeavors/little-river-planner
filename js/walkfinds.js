@@ -341,10 +341,11 @@
   const goneToday = (ctx, item) => Object.values(ctx.walk?.answers || {}).some(row => row?.answer === 'gone' && row.walk === item.walk && row.find === item.find);
   /** The unnamed finds of this house: those still open from earlier walks, then today's. */
   const unnamedOf = ctx => [
-    ...openOf(ctx).filter(item => isUnnamed(item) && !goneToday(ctx, item)),
+    ...openOf(ctx).filter(isUnnamed),
     ...unnamedToday(ctx).map(({ key, ...row }) => ({ walk: K.keyOf(ctx.house.id, ctx.day), find: key, date: ctx.day, code: row.code, places: K.placesOf(row), lastAnswer: null, row }))
   ];
-  const toName = ctx => unnamedOf(ctx).filter(item => !item.row.keptUnknown);
+  /** Those still asked about: one gone today can be named from its own page only. */
+  const toName = ctx => unnamedOf(ctx).filter(item => !item.row.keptUnknown && !goneToday(ctx, item));
   /** Where "Name the photos" leads: the one find there is, or the choice between several. '' with none to name. */
   Walk.kit.namesAt = ctx => {
     const items = toName(ctx);
@@ -605,6 +606,8 @@
 
     let busy = false;
     const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+    // Named from its photos, a find can hold all it can keep: one more would push out an earlier one.
+    const full = unnamed || find.had?.photos?.length >= ASK.photos.shots.length;
     const photo = P.key(find.uri || find.photo ? 'Photo added' : 'Add a photo', () => file.click(), { look: 'white', big: true, on: Boolean(find.uri || find.photo) });
     photo.dataset.hook = 'walk-photo';
     file.onchange = async () => {
@@ -633,7 +636,7 @@
     const page = ctx.page({
       fill: true,
       see: [rows.length ? list : h('p.np-walk-note', 'Draw this house’s beds on the Map to say where.'), file],
-      left: wet ? takeOut(ctx, find, name) : unnamed ? sample : sample ? h('div.np-walk-wide.np-walk-two', photo, sample) : photo,
+      left: wet ? takeOut(ctx, find, name) : full ? sample : sample ? h('div.np-walk-wide.np-walk-two', photo, sample) : photo,
       ask: name.replace('?', '')
     });
     function hold(on) {
@@ -674,7 +677,7 @@
         if (!wet) fields.severity = find.much || 'few';
         if (find.had?.note) fields.note = find.had.note;
         if (unnamed) fields.photos = shots.map(shot => shot.id);
-        else if (photoId && find.had?.photos) fields.photos = [photoId, ...find.had.photos].slice(0, ASK.photos.shots.length);
+        else if (photoId && find.had?.photos) fields.photos = [photoId, ...find.had.photos];
         else if (photoId) fields.photo = photoId;
         ctx.save(() => {
           const book = K.problem(ctx.book, ctx.house.id, ctx.day, fields);
