@@ -175,6 +175,13 @@ try:
         hook(page, 'fields-approve').click()
         kept = page.evaluate(KEPT, FRIDAY[0])
         check('Approve on Fields keeps the extra run of the zones outside, and of no house', outside and kept['one'] == {z: 'approved' for z in outside}, [outside, kept])
+        if not PHONE:
+            under = "[...document.querySelectorAll('.np-word')].find(w => w.querySelector('[data-word-btn][data-here]')).dataset.word"
+            seen = []
+            for view in ('water', 'equipment', 'water'):
+                page.locator(f'.np-words [data-view-btn="{view}"]').click()
+                seen.append([page.evaluate('LRFApp.state.view'), page.evaluate(under)])
+            check('Water and Equipment pressed under Field stay under Field', seen == [['water', 'field'], ['equipment', 'field'], ['water', 'field']], seen)
         page.close()
 
         # ── the same week on Clocks: one ask, wherever it is answered ──

@@ -334,8 +334,8 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 
 **Fields** (`js/fieldsview.js`, `css/page-fields.css`) is the first page of Field, for the ground outside.
 
-- **Three columns:** what needs a yes and what is watered by hand; the map of the zones; the zone that is pressed, with its week, why, and the way to its clock. Crop health of the field stands with them. Below 1400 wide the pressed zone stands under the map.
-- **The map has two lenses:** Needs you marks the zones that end the week too dry, This week writes the extra minutes on each.
+- **Three columns:** what needs a yes and what is watered by hand; the map of the zones; the zone that is pressed, with its week, why, and the way to its clock. Crop health of the field stands with them. Below 1500 wide the pressed zone stands under the map.
+- **The map has two lenses:** Needs you marks the zones that end the week too dry, with the extra minutes each asks for. This week colors them by more or less water than last week.
 - **Its Approve and Leave it answer for the zones outside only.** They answer in the week's own record, as Water does, and send nothing to a clock.
 - **On a phone** each zone is a tile that unfolds, and the answers stand at the thumb.
 

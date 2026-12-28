@@ -23,7 +23,7 @@
   let page = null, paints = [];
 
   const isDry = z => z.state === 'Too dry' || z.ends === 'Too dry';
-  const asks = z => !!z.ask && !z.ask.answer;
+  const asks = z => !!z.ask && !z.ask.answer && !z.ask.out;
   const LOOK = { 'Too dry': 'hot', 'Getting dry': 'amb', Ideal: 'go', 'Too wet': 'blu' };
   function press(id) {
     at.zone = phone() && at.zone === id ? '' : id;
@@ -33,7 +33,7 @@
   }
 
   // ── what the zones need ──
-  const extraOf = z => (asks(z) ? `+${num(z.ask.minutes)} min` : z.ask && z.ask.answer === 'approved' ? 'Approved' : '');
+  const extraOf = z => (asks(z) ? `+${num(z.ask.minutes)} min` : z.ask?.answer === 'approved' ? 'Approved' : z.ask?.out && !z.ask.answer ? 'Left out' : '');
   /** The one yes of the page: the extra run the fields ask for, or the whole farm's week while that waits. */
   function answers(m) {
     const { extra } = m;
@@ -143,7 +143,7 @@
   // ── the page ──
   const bareCard = m => (m.zones.length ? null : h('section.np-card', { 'aria-label': 'Zones' }, h('header', h('h3', 'No zone outside yet')), h('p', 'A zone is the beds one valve waters. With its flow and its beds the planner sizes its minutes each Monday.'), h('footer', named(P.key('Set one up', () => root.LRFWaterView.openPart('Irrigation'), { look: 'pale' }), 'setup'))));
   function phonePage(m) {
-    const { title, why, dry } = says(m), keys = answers(m);
+    const { title, why, dry } = says(m), keys = m.zones.length ? answers(m) : [];
     return [P.phoneHead('Fields', { note: m.zones.length ? h('span', { 'data-look': dry ? 'hot' : null }, title) : null }), P.phoneSides('fields'), mapCard(m), h('div.np-fl-stack', m.zones.length && why ? h('p.np-fl-said', why) : null, bareCard(m),
       m.zones.map(z => h('section.np-card.np-fl-tile', { 'aria-label': z.name, dataset: { zone: z.id } }, named(h('button', { type: 'button', 'aria-expanded': String(z.id === at.zone), dataset: { hook: 'fields-zone', zone: z.id }, onclick: () => press(z.id) }, h('i', { 'data-look': isDry(z) ? 'hot' : LOOK[z.state] || null }), h('span', h('b', z.name), h('small', z.says ? `${z.says.words}, ${z.says.more[0].toLowerCase()}${z.says.more.slice(1)}` : z.none)), h('b', { 'data-look': extraOf(z) ? 'go' : null }, extraOf(z) || z.minutes)), 'zone.' + z.id),
         z.id === at.zone ? [h('p', cropsIn(z)), zoneBody(z)] : null)), handCard(m), healthCard()), keys.length ? h('div.np-fl-thumb', keys) : null];

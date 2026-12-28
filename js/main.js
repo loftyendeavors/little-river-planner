@@ -124,15 +124,15 @@
   }
   const switched = new MutationObserver(drawWords);
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
-  for (const word of words) {
-    const turn = open => () => {
-      const from = App.state.view;
+  for (const its of words) {
+    const turn = open => e => {
+      const from = App.state.view, word = e.currentTarget.closest('.np-word');   // asked at the press: Water and Equipment stand under the word the grower is in
       if (pagesOf(word).includes('water')) App.state.waterWord = word.dataset.word;
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
-    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFHarvestPage.opensOn(pagesOf(word)))));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
+    keyOf(its).addEventListener('click', turn(() => App.setView(root.LRFHarvestPage.opensOn(pagesOf(its)))));
+    for (const tab of tabsOf(its)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
   App.on('phone', drawWords);

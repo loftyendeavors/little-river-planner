@@ -510,7 +510,7 @@
     return { day: v.day, shut: v.shut, waits: v.waits.length, approveWeek: () => approveWeek(v), approved: v.week.approved ? approvedOn(v) : '',
       extra: ask ? { ids: mine.map(z => z.id), on: dayWord(v, ask.item.on), missed: ask.item.kind === 'rainMissed', why: whyExtra(ask.item), approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined') } : null,
       zones: zones.map(z => ({ id: z.id, gardenId: z.gardenId, gardens: z.row.gardens, name: nameOf(z), beds: book().zones?.[z.id]?.beds || [], state: z.row.now ? z.row.now.state : '', ends: z.row.now ? sundayOf(z).state : '', way: z.row.change?.way || '', minutes: minutesOf(z.row.thisWeek), clock: z.row.clock || '',
-        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
+        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer, out: isOut(z.item, z) } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
         line: () => soilLine(z), chart: tall => weekChart(v, z, tall), open: () => seeZone(v, z.id) })),
       byHand: v.week.byHand.filter(g => outside(g.gardenId) && gardenOf(g.gardenId) && App.shows().garden(gardenOf(g.gardenId))).map(g => ({ id: g.gardenId, name: placeOf(g.gardenId) })) };
   }

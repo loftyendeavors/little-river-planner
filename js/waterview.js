@@ -130,7 +130,7 @@
     const from=App.state.view;
     close();
     if(from!=='water') {if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');}
-    GV.open(id,{...opts,leave:()=>(from==='water'?render():App.setView(from))});
+    GV.open(id,{...opts,leave:()=>(from==='water'?render():document.body.classList.contains('phone')?root.LRFSowView.openPage(from):App.setView(from))});
     render();
     document.getElementById('waterView').scrollTop=0;
   }
@@ -1488,6 +1488,7 @@
     show();
     if (!App.state.ready || App.state.view!=='water') {
       root.LRFWaterWeekView.leave();
+      delete document.getElementById('waterWeek').dataset.page;   // another page may read the houses meanwhile, so This week asks for them again when it is back
       return;
     }
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId), week=document.getElementById('waterWeek');
