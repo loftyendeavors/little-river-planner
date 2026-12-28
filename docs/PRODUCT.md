@@ -222,6 +222,16 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **A count from a photo is an estimate.** It reads "about 80", is saved as an estimate, and gives way to a weight where the seed is too small or too crowded to count.
 - **Nothing read from a photo changes the seed list until the grower accepts it.**
 
+## Towers and crates
+
+- **A tower is its sections and ports.** The owner's hold 44: 11 sections of 4. The count of ports is what a plan keeps, so a tower saved as "42 Site" reads as it always did.
+- **A planting may name its ports:** every port, two a section, two a section with the lowest left empty, or ports picked one by one. Its plants, plugs, seed and yield follow from them. One that names none holds the whole tower, as every planting did before.
+- **Several varieties on one tower are several plantings,** each with its own ports, so each is counted, sown and harvested by its own name. Over several towers a variety fills whole towers first, and only what is left over shares one.
+- **A crate's plants are counted by the squares of the net over the row** (6 inch squares, a plant in the middle of each), not crate by crate. How many plants stand in a square is said once for each flower. Crates of 16 by 24 inches that touch hold 12, 8 and 12 by turns; 2 inches apart, 12 each.
+- **Several flowers in the same crates** each have their own squares, and the crates are counted once.
+- **The tower maker's figures are suggestions,** shown with their source beside the grower's own and never in their place. No nutrient or pH readings here.
+- **Rockwool:** where a sowing within three days would fill a part-used sheet, the planner says so.
+
 ## Water and feed
 
 - **The Water page** (Dec 18, replacing Dec 16's three tabs): tabs **This week · Tanks · Clocks · Feed**. Round 10 draws Tanks and Feed as one tab, **This week · Feed · Clocks** (his question, Dec 18, 5:15 pm: "could the tanks and feed page be combined?"): one card per Dosatron (the D14 over its tanks, days left, one line), and pressed, the fill, what's in the water and the recipe record as three parts of one panel; it stands once he keeps that board. This week is the front page: the farm map, every zone's week and its one approval; there is no separate page for the week's water. Greenhouse crops and bags are worked out the same way and their crop and move live on each house's page. Its look: project docs `claude/water-and-steering-round-5-2026-12-18.md` and the rounds before it.
