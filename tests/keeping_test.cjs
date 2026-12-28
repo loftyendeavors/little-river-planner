@@ -49,6 +49,7 @@ test('the grower’s days stand over the storage weeks, and those over the sugge
   const eng = (crop, weeks) => ({ crop: () => crop, harvestFor: () => ({ keep: { value: weeks } }) }), cuke = { name: 'Cucumber' };
   assert.equal(K.daysOf(eng(cuke, 0), 'x'), 10);
   assert.equal(K.daysOf(eng(cuke, 3), 'x'), 21);
+  assert.equal(K.daysOf(eng(cuke, 0.05), 'x'), 1);
   assert.equal(K.daysOf(eng({ ...cuke, freshDays: 4 }, 3), 'x'), 4);
   assert.equal(K.daysOf(eng({ ...cuke, freshDays: 4 }, 3), 'x', { suggestion: true }), 21);
   for (const bad of [0, -1, 2.5, 366, '4', null]) assert.equal(K.daysOf(eng({ ...cuke, freshDays: bad }, 0), 'x'), 10);
@@ -62,6 +63,8 @@ test('the engine’s own crop record gives the days', () => {
 test('the narrower name decides, and a name that only begins like a crop is not that crop', () => {
   const days = name => K.suggested({ name }).days;
   assert.deepEqual([days('Winter squash'), days('Summer squash'), days('Scallion'), days('Onion (bulb)'), days('Cherry tomatoes')], [30, 4, 21, 30, 4]);
+  assert.deepEqual([days('Butternut squash'), days('Squash (winter)'), days('Yellow squash'), days('Garlic scapes'), days('Garlic')], [30, 30, 4, 14, 180]);
+  assert.deepEqual(K.suggested({ name: 'Squash' }), { days: 7, source: null }, 'a squash that could be either is not guessed at');
   assert.equal(K.suggested({ name: 'Peach' }).source, null);
   assert.equal(K.suggested({ name: 'Yarrow', baseUnit: 'stem' }).days, 4);
 });
