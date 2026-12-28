@@ -804,6 +804,10 @@
 
   function render() {
     if (!App.state.ready || App.state.view !== 'timeline') { dirty = true; return; }
+    draw($('tlScroll').scrollTop);
+  }
+  /** The rows drawn afresh, with the page as far down as it was: while they are away it is short, and the browser takes it to the top. */
+  function draw(top) {
     dirty = false; fitList = []; sums.clear(); thumbCache.clear(); hideHint(); pick = pickOf(); roomSaid = []; spots = new Map();
     const eng = App.state.engine, plan = App.state.plan, shows = App.shows(eng);   // Towers or Crates and containers off: their rows are not drawn; nothing is left out of the plan
     const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
@@ -868,6 +872,7 @@
     primeFonts(room ? ['name', 'bar', 'open', 'cell', 'room'] : ['name', 'bar', 'open', 'cell']);
     refit();
     host.append(body);
+    if (top) { $('tlScroll').scrollTop = top; corner(); }
     drawnSelKey = selKeyOf(App.state.sel, pick);
     cursor();
     if (root.LRFTimelineCard) root.LRFTimelineCard.draw();
@@ -1230,7 +1235,7 @@
   }
 
   /** The day at the chart's left edge. Kept as the chart is slid: when its room grows, the browser has already moved a chart that no longer reaches across. */
-  let leftDay = 0;
+  let leftDay = 0, leftTop = 0;
   /** The first time the timeline is on the page, and whenever its room changes: the remembered scale, or the one at rest. The first day on the page stays the first. */
   function settle(wHint) {
     if (App.state.view !== 'timeline') return false;
@@ -1387,7 +1392,7 @@
     // the one hint card for a carried crop's planting, under the pointer
     scroll.addEventListener('pointerover', e => { const el = e.target.closest && e.target.closest('[data-room]'); if (el) showHint(el); else hideHint(); });
     scroll.addEventListener('pointerleave', hideHint);
-    scroll.addEventListener('scroll', () => { hideHint(); corner(); if (scroll.clientWidth === lastScrollW) leftDay = scroll.scrollLeft / ppd; underNames(); }, { passive: true });
+    scroll.addEventListener('scroll', () => { hideHint(); corner(); if (scroll.clientWidth === lastScrollW) { leftDay = scroll.scrollLeft / ppd; leftTop = scroll.scrollTop; } underNames(); }, { passive: true });
     App.on('sel', () => {
       if (App.state.view !== 'timeline') return;
       // a planting chosen somewhere else (the panel, a list) is brought out of whatever summary holds it
@@ -1409,7 +1414,7 @@
     for (const what of ['phone', 'library']) App.on(what, () => { if (App.state.view === 'timeline' && App.state.ready) drawHeadRow(); });
     App.on('view', () => {
       if (App.state.view !== 'timeline') return;
-      if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
+      if (dirty && App.state.ready) draw(leftTop); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
       const sel = App.state.sel;
       if (sel && sel.type === 'planting' && !document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
       if (firstScroll || !sized || pick.bar || pick.bed) requestAnimationFrame(() => {
