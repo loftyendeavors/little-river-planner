@@ -99,6 +99,19 @@
     ev.stopPropagation();
     shutPop();
   }, true);
+  /** A sowing recorded stays counted from the packet it came from, whatever its planting is called next: said once, with the way to put it right. */
+  function packetKept(id) {
+    const said = root.LRFPanels.stillFrom(K.eng().planting(id));
+    if (!said) return;
+    UI.toast(said, [{ label: 'Undo', run: App.undo }, { label: 'Correct sowing', run: () => {
+      C.open = 'work';
+      C.H.draw();
+      const key = C.box.querySelector('[data-hook="sow-correct"]');
+      if (!key) return;
+      key.click();
+      C.box.querySelector('.card-sow').scrollIntoView({ block: 'center' });
+    } }]);
+  }
   function varieties(p, anchor) {
     if (pop) return shutPop();
     const e = K.eng(), at = anchor.getBoundingClientRect(), list = e.varietiesOf(p.cropId).slice(), own = e.variety(p.varietyId);
@@ -107,7 +120,9 @@
       onclick: () => {
         shutPop();
         const edit = root.LRFPanels.edit.variety(v ? v.id : '');
-        if (edit) keep(p, ...edit);
+        if (!edit) return;
+        keep(p, ...edit);
+        packetKept(p.id);
       } },
       v ? root.LRFThumbs.el({ varietyId: v.id, cropId: p.cropId, color: e.cropColor(e.crop(p.cropId)), label: v.name, size: 40 }) : h('i.gc-none'), h('span', v ? v.name : 'No variety chosen'));
     pop = h('div.gc-pop', { role: 'menu', 'aria-label': 'Variety', style: { left: at.left - 8 + 'px', top: at.bottom + 4 + 'px' } }, list.map(row), row(null));

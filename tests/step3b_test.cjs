@@ -604,21 +604,24 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
       && near(rowOfKey(reqSplit, vB.id).total, 0) && rowOfKey(reqSplit, vB.id).plantings === 1 && near(rowOfKey(reqSplit, vB.id).planned, qty),
       reqSplit.rows.map(r => [r.key, r.total, r.planned, r.plantings]));
 
-    // 3. Mixed tracked and untracked lines: tracked part goes to its lot's variety, untracked stays with current variety
+    // 3. Mixed tracked and untracked lines: both stay with the variety that was sown; without the name a line keeps (an older record), what no
+    // lot covered is counted as the planting is called now
+    const unnamed = q => ({ ...q, workflow: { ...q.workflow, seedUse: q.workflow.seedUse.map(({ key, ...u }) => u) } });
     const recPart = SL.recordSowing(E.create(soloBase, Lib), splitInv, x.p, { date: sowDay, quantity: 80 }, mkCtx(sowDay));
     const mixedPlan = { ...soloBase, plantings: [{ ...recPart.planting, varietyId: vB.id }], seedInventory: recPart.inventory };
-    const reqMixed = SL.required(E.create(mixedPlan, Lib), { today: sowDay });
-    check('#778: mixed tracked and untracked seedUse counts the tracked lot on its variety and leaves untracked use on the present variety',
+    const reqMixed = SL.required(E.create(mixedPlan, Lib), { today: sowDay }), reqMixedOld = SL.required(E.create({ ...mixedPlan, plantings: mixedPlan.plantings.map(unnamed) }, Lib), { today: sowDay });
+    check('#778: seed no lot covered stays with the variety it was sown as; an older record of it, which names none, is counted on the present variety',
       recPart.used.length === 1 && recPart.used[0].quantity === 30 && recPart.untracked === 50
-      && near(rowOfKey(reqMixed, vA.id).total, 30) && near(rowOfKey(reqMixed, vB.id).total, 50),
-      reqMixed.rows.map(r => [r.key, r.total, r.planned]));
+      && near(rowOfKey(reqMixed, vA.id).total, 80) && near(rowOfKey(reqMixed, vB.id).total, 0)
+      && near(rowOfKey(reqMixedOld, vA.id).total, 30) && near(rowOfKey(reqMixedOld, vB.id).total, 50),
+      [reqMixed, reqMixedOld].map(q => q.rows.map(r => [r.key, r.total, r.planned])));
 
     // 4. Deleted lot: soft-deleted lot still naming its variety uses that variety; missing/unkeyed lot, untracked or old record stays on present variety
     const usedLotId = rec.used[0].lotId;
     const softDeletedInv = SL.deleteLot(renamedPlan.seedInventory, usedLotId, mkCtx(sowDay));
     const reqSoftDel = SL.required(E.create({ ...soloBase, plantings: [{ ...rec.planting, varietyId: vB.id }], seedInventory: softDeletedInv }, Lib), { today: sowDay });
     const purgedInv = { ...softDeletedInv, lots: softDeletedInv.lots.filter(l => l.id !== usedLotId) };
-    const reqPurged = SL.required(E.create({ ...soloBase, plantings: [{ ...rec.planting, varietyId: vB.id }], seedInventory: purgedInv }, Lib), { today: sowDay });
+    const reqPurged = SL.required(E.create({ ...soloBase, plantings: [{ ...unnamed(rec.planting), varietyId: vB.id }], seedInventory: purgedInv }, Lib), { today: sowDay });
     const oldOnlyP = { ...x.p, varietyId: vB.id, done: { [x.s.kind]: sowDay } };
     const reqOld = SL.required(E.create({ ...soloBase, plantings: [oldOnlyP] }, Lib), { today: sowDay });
     check('#778: a deleted lot that still names its variety is counted there; a purged lot or older record without lot evidence stays on the present variety',
@@ -679,6 +682,72 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
       joined.ok && joined.plan.plantings.find(p => p.id === x.p.id).varietyId === vB.id
       && near(rowOfKey(reqJoined, vA.id).total - rowOfKey(reqJoined, vA.id).toSow, qty)
       && near(rowOfKey(reqJoined, vB.id).total - rowOfKey(reqJoined, vB.id).toSow, 0));
+
+    // ── part 2: which packets a sowing was sown from, and putting that right ──
+    const held = (inv, v) => (SL.stock(inv)['v:' + v.id + '|seeds'] || { onHand: 0 }).onHand, own = plan => plan.plantings.find(p => p.id === x.p.id);
+    const withP = (plan, p, inv) => ({ ...plan, plantings: plan.plantings.map(q => (q.id === p.id ? p : q)), seedInventory: inv || plan.seedInventory });
+    const correct = (plan, day = sowDay) => { const r = SL.correctSowing(E.create(plan, Lib), plan.seedInventory, own(plan), mkCtx(day)); return { ...r, plan: withP(plan, r.planting, r.inventory) }; };
+    const back = plan => { const r = SL.takeBackSowing(E.create(plan, Lib), plan.seedInventory, own(plan), mkCtx(sowDay)); return withP(plan, r.planting, r.inventory); };
+    const usedOn = (plan, v) => { const r = rowOfKey(SL.required(E.create(plan, Lib), { today: sowDay }), v.id); return r.total - r.toSow; };
+    const from = plan => SL.sownFrom(E.create(plan, Lib), plan.seedInventory, own(plan)).map(r => [r.variety && r.variety.id, r.quantity, r.lots.length]);
+    const agreed = withP(base3, rec.planting, rec.inventory);
+    check('#778: a sowing names the packet it came from, and only one renamed since is offered to be put right',
+      JSON.stringify(from(agreed)) === JSON.stringify([[vA.id, qty, rec.used.length]]) && JSON.stringify(from(renamedPlan)) === JSON.stringify([[vA.id, qty, rec.used.length]])
+      && !SL.sownElse(E.create(agreed, Lib), agreed.seedInventory, own(agreed)) && SL.sownElse(engRen, renamedPlan.seedInventory, own(renamedPlan))
+      && !SL.sownElse(engRen, renamedPlan.seedInventory, { ...own(renamedPlan), varietyId: null }), [from(agreed), from(renamedPlan)]);
+
+    const fixed = correct(renamedPlan), undone = back(fixed.plan);
+    check('#778: putting it right returns the seed to the first packet and takes it off the second, once: 100 and 920 of 100 and 1,000',
+      held(fixed.plan.seedInventory, vA) === hA && held(fixed.plan.seedInventory, vB) === hB - qty && usedOn(fixed.plan, vA) === 0 && usedOn(fixed.plan, vB) === qty
+      && fixed.returned === qty && fixed.lost === 0 && fixed.untracked === 0 && JSON.stringify(from(fixed.plan)) === JSON.stringify([[vB.id, qty, fixed.used.length]]),
+      { A: held(fixed.plan.seedInventory, vA), B: held(fixed.plan.seedInventory, vB), used: [usedOn(fixed.plan, vA), usedOn(fixed.plan, vB)] });
+    check('#778: the sowing keeps its day, its plan and its place in the trays when its packet is put right',
+      own(fixed.plan).done[x.s.kind] === sowDay && own(fixed.plan).date === own(renamedPlan).date
+      && ['date', 'note', 'planned', 'traySlot', 'follow'].every(k => JSON.stringify(own(fixed.plan).workflow.history.at(-1)[k]) === JSON.stringify(own(renamedPlan).workflow.history.at(-1)[k])));
+    check('#778: taken back after that, the seed returns to the second packet and to no other',
+      held(undone.seedInventory, vA) === hA && held(undone.seedInventory, vB) === hB && !own(undone).done && !(own(undone).workflow.seedUse || []).length);
+    const refused = (plan, p) => { try { SL.correctSowing(E.create(plan, Lib), plan.seedInventory, p || own(plan), mkCtx(sowDay)); return ''; } catch (error) { return error.message; } };
+    const more = SL.sowAgain(E.create(agreed, Lib), agreed.seedInventory, own(agreed), { date: sowDay, quantity: 5 }, mkCtx(sowDay));
+    check('#778: nothing is put right where the packet agrees, where none is recorded, twice, or while more was sown after it',
+      !!refused(agreed) && !!refused(base3) && !!refused(fixed.plan) && /Take that back first/.test(refused(withP(agreed, { ...more.planting, varietyId: vB.id }, more.inventory))));
+
+    // the packet it came off is gone, and the other holds too little: nothing goes below zero, and both are said
+    const shortB = { ...softDeletedInv, lots: softDeletedInv.lots.map(l => (l.key === 'v:' + vB.id ? { ...l, quantity: 0 } : l)) };
+    const slim = correct({ ...renamedPlan, seedInventory: SL.addLot(shortB, { key: 'v:' + vB.id, unit: 'seeds', quantity: 25, status: 'usable', year: 2026 }, mkCtx(sowDay)) });
+    check('#778: seed of a deleted packet is said as lost, and what the other has too little of is recorded without a lot',
+      slim.lost === qty && slim.returned === 0 && slim.untracked === qty - 25 && held(slim.plan.seedInventory, vB) === 0 && usedOn(slim.plan, vB) === qty && usedOn(slim.plan, vA) === 0
+      && slim.plan.seedInventory.lots.every(l => l.quantity >= 0), { lost: slim.lost, untracked: slim.untracked });
+    const mixedFix = correct({ ...mixedPlan, seedInventory: SL.addLot(mixedPlan.seedInventory, { key: 'v:' + vB.id, unit: 'seeds', quantity: 200, status: 'usable', year: 2026 }, mkCtx(sowDay)) });
+    check('#778: a sowing partly off a packet is put right whole: 30 go back, and all 80 come off the other',
+      mixedFix.returned === 30 && mixedFix.lost === 0 && held(mixedFix.plan.seedInventory, vA) === 30 && held(mixedFix.plan.seedInventory, vB) === 120 && usedOn(mixedFix.plan, vB) === 80);
+
+    const refiled = { ...agreed, seedInventory: SL.moveLot(agreed.seedInventory, rec.used[0].lotId, { key: 'v:' + vC.id }, mkCtx(sowDay)) };
+    check('#778: a packet found under the wrong name and refiled takes the sowing it gave along', usedOn(refiled, vA) === 0 && usedOn(refiled, vC) === qty && from(refiled)[0][0] === vC.id, from(refiled));
+
+    const again = IO.split(IO.join(fixed.plan, {})).core;
+    check('#778: a sowing put right reads the same from a backup', usedOn(again, vB) === qty && usedOn(again, vA) === 0 && held(again.seedInventory, vA) === hA && held(back(again).seedInventory, vB) === hB);
+
+    // two devices: the correction on one; on the other a note, the sowing taken back, or the same correction
+    const noted = withP(renamedPlan, { ...own(renamedPlan), note: 'thin stand' }), cleared = back(renamedPlan), twin = correct(renamedPlan);
+    const j = [[fixed.plan, noted], [noted, fixed.plan], [fixed.plan, cleared], [cleared, fixed.plan], [fixed.plan, twin.plan]].map(([m, t]) => M.merge(renamedPlan, m, t));
+    const stands = (r, put) => r.ok && held(r.plan.seedInventory, vA) === hA && held(r.plan.seedInventory, vB) === (put ? hB - qty : hB) && usedOn(r.plan, vB) === (put ? qty : 0) && !!(own(r.plan).done || {})[x.s.kind] === put;
+    check('#778: two devices: a packet put right on one is kept beside a note on the other; against a sowing taken back the cloud’s stands; put right on both, it counts once',
+      stands(j[0], true) && own(j[0].plan).note === 'thin stand' && stands(j[1], true) && own(j[1].plan).note === 'thin stand' && stands(j[2], false) && stands(j[3], true) && stands(j[4], true),
+      j.map(r => [r.ok, r.why, r.ok && held(r.plan.seedInventory, vA), r.ok && held(r.plan.seedInventory, vB)]));
+
+    // a transplant sown and hardened off late, its packet put right after: each push is taken back as if it had not been
+    const Week = require(path.join(APP, 'js/week.js')), plusDays = (d, n) => E.d2s(E.addDays(E.s2d(d), n));
+    const jobs = (plan, list) => list.reduce((pl, [act, kind, late]) => {
+      const e = E.create(pl, Lib), p = own(pl), st = Week.step(e, p, kind), day = act === 'record' ? plusDays(E.d2s(st.planned), late) : sowDay, ctx = mkCtx(act === 'record' ? day : `${core.settings.year}-12-01`);
+      const r = act === 'fix' ? SL.correctSowing(e, pl.seedInventory, p, ctx) : act === 'record' ? Week.record(e, pl.seedInventory, p, kind, { date: day }, ctx) : Week.takeBack(e, pl.seedInventory, p, kind, ctx);
+      return withP(pl, act === 'record' && kind === 'sow' ? { ...r.planting, varietyId: vB.id } : r.planting, r.inventory);
+    }, plan);
+    const hardens = !!Week.step(engBase3, x.p, 'harden'), late = [['record', 'sow', 3], ['record', 'harden', 2]], dates = list => own(jobs(base3, list)).date;
+    check('#778: the farm’s planting is hardened off, for the check of late work', hardens);
+    if (hardens) check('#778: late work keeps its pushes when the packet is put right: hardening off taken back gives its days back, then the sowing its own',
+      dates([...late, ['fix', 'sow']]) === dates(late) && dates([...late, ['fix', 'sow'], ['back', 'harden']]) === dates([...late, ['back', 'harden']]) && dates([...late, ['fix', 'sow'], ['back', 'harden']]) === plusDays(x.p.date, 3)
+      && dates([...late, ['fix', 'sow'], ['back', 'harden'], ['back', 'sow']]) === x.p.date,
+      [dates(late), dates([...late, ['fix', 'sow'], ['back', 'harden']]), dates([...late, ['back', 'harden']])]);
   }
 }
 
