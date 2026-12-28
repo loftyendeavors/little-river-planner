@@ -17,7 +17,7 @@
   const PT = 0.75;   // points to a CSS pixel: a block is measured in pixels, paper is laid out in points
 
   // ── what a day says ──
-  const fromBench = t => root.LRFCrewSheet.fromBench(t.line);
+  const fromBench = t => Week().says.fromBench(t.line);
   /** Every day a form has something for: the drawn one those with a sowing, the one page those with any nursery work. */
   function days(form) {
     const found = new Set();
@@ -254,6 +254,6 @@
     for (const iso of list) (form === 'page' ? pagedDay : drawnDay)(paper, iso);
     return paper.end();
   };
-  root.LRFNurserySheet = { id: 'nursery', name: 'Nursery', forms: [['drawn', 'Trays drawn'], ['page', 'One page']], days, draw,
+  root.LRFNurserySheet = { id: 'nursery', page: 'trays', name: 'Nursery', forms: [['drawn', 'Trays drawn'], ['page', 'One page']], days, draw,
     none: { drawn: 'No trays to sow', page: 'Nothing to do in the nursery' } };
 })(window);

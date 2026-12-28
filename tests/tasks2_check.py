@@ -858,9 +858,8 @@ def run(pw):
         part_state = js(pp679, """const r = row(arg.key);
           const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
           const line = V.jobs().find(l => l.key === arg.key);
-          const fw = LRFCrewSheet.fieldWork(E.s2d(arg.date));
-          const beds = fw.beds.map(b => b.bed.id);
-          const bJobs = (fw.beds.find(b => b.bed.id === arg.b.bedId) || { jobs: [] }).jobs;
+          const planted = LRFFieldSheet.lines(arg.date).filter(l => /plant$/i.test(l.did)), beds = planted.flatMap(l => l.beds.map(b => b.id));
+          const bJobs = planted.filter(l => l.beds.some(b => b.id === arg.b.bedId)).map(l => `${l.n} ${l.unit}`);
           const wk = document.createElement('div');
           wk.append(V.sheet());
           const sheetRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(line.name) && tr.textContent.includes(arg.b.place) && /\\bplants?\\b/.test(tr.textContent));

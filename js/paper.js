@@ -21,9 +21,10 @@
     constructor(host, { hook, form, name }) {
       Object.assign(this, { host, hook, form, name, farm: String((App.state.plan.settings || {}).farm || '').trim(), printed: new Date(), pages: [] });
     }
+    /** A page for a day. It has a number from the start, as the line it stands on is part of what is measured; end() says the real one. */
     page(iso) {
       this.day = iso;
-      const date = E.s2d(iso), number = h('span.np-sheet-n'), body = h('div.np-sheet-body');
+      const date = E.s2d(iso), number = h('span.np-sheet-n', 'Page 1'), body = h('div.np-sheet-body');
       const el = h('section.np-sheet', { dataset: { hook: this.hook, form: this.form, day: iso } },
         h('header', h('p', h('b', this.name), this.farm ? h('span.np-sheet-farm', sprig(), this.farm) : null, number), h('h1', h('b', date.toLocaleDateString('en-US', { weekday: 'long' })), ` ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`)),
         body, h('footer', `For ${fullDate(date)}. Printed ${fullDate(this.printed)}, ${this.printed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`));
@@ -50,6 +51,27 @@
       this.page(this.day);
       if (under && !with_[0].classList.contains('np-sheet-head')) this.body.append(heading(under, 'continued'));
       this.body.append(...with_);
+    }
+    /**
+     * The lines of a list, laid out a page at a time, as each measuring costs a layout. A heading (.np-sheet-head) never ends a page. settle(els): what has
+     * to be measured first. under(headed): the blocks said again at the head of the next page; headed: it goes on with a heading of its own.
+     */
+    lines(els, { settle, under } = {}) {
+      const { body } = this;
+      body.append(...els);
+      if (settle) settle(els);
+      const end = body.getBoundingClientRect().bottom + 0.5, heads = el => el.classList.contains('np-sheet-head');
+      let n = els.findIndex(el => el.getBoundingClientRect().bottom > end);
+      if (n < 0) return;
+      while (n > 0 && heads(els[n - 1])) n--;
+      if (!n && this.led === body) n = 1;   // a line higher than a page: a new page would not have more room
+      const rest = els.slice(n);
+      for (const el of rest) el.remove();
+      if (!rest.length) return;
+      this.page(this.day);
+      this.led = this.body;
+      if (under) this.body.append(...under(heads(rest[0])));
+      this.lines(rest, { settle, under });
     }
     end() {
       this.pages.forEach((p, i) => p.number.replaceChildren(`Page ${i + 1} of ${this.pages.length}`));

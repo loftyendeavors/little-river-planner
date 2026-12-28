@@ -270,7 +270,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
 | Loose ends | `LRFLooseEnds`, with `.np-end` and `.np-end-line`; its rows come from `LRFPanels.looseEnds()` | The card its key in the bar opens, over the page at the right and from below on a phone. A thing to a row, with its picture, what is wrong and one key |
 | A card a key of the bar opens | `.np-bar-card`, on `LRFParts.sheet` | 600 wide under the bar at the right, with the page still in use beside it; a sheet from below on a phone |
-| Print | `LRFPrint.open(sheet, { day, week, form })`; a sheet is drawn with `LRFPaper` | The one window every Print key opens, 1040 wide: what and when at the left, the real pages at the right, and one green key that says how many. Nothing to print is one sentence and a key to the next day that has some. On a phone the pages stand between the controls and the key |
+| Print | `LRFPrint.open(sheet, { day, week, form })`; a sheet is drawn with `LRFPaper` | The one window every Print key opens, 1040 wide: what (a key a sheet, the one on screen green) and when at the left, the real pages at the right, and one green key that says how many. Nothing to print is one sentence and a key to the next day that has some. On a phone the pages stand between the controls and the key |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).
@@ -360,6 +360,8 @@ closes with "Done". Only This week is built again (`js/nurseryweek.js`); the oth
 - **On paper it is the nursery sheet** (`js/nurserysheet.js`), in two forms laid out from the same groups: every tray drawn, or the day on one page. Letter, black, 0.75 in clear at the
   left, nothing under 9 pt: 38 the day, 15 a name, 11 the rest. Varieties are told apart by light grey, a slanted line, dots and level lines; white is always empty. A block that doesn't fit goes whole
   to the next page, a heading with it. Three or more full trays of one variety are drawn once, with a small tray to tick for each.
+- **The field's sheet** (`js/fieldsheet.js`): a line a bed, all of one height, its figures at 16 and nothing on the list under 11. The gardens stand level over it, today's beds black. Page one folds
+  between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.
