@@ -86,7 +86,7 @@ with sync_playwright() as pw:
             const from = LRFEngine.d2s(new Date(year, 6, day)), to = LRFEngine.d2s(new Date(year, 6, day + 14));
             const options = { cropId: crop.id, by: 'beds', every: 7, datesFor: 'planting', from, to };
             if (solver.planRun(eng, { ...options, gardenIds: [garden.garden.id] }).sowings?.length !== 3) continue;
-            LRFSuccessions.open({ ...options, gardenId: garden.garden.id });
+            LRFSuccessions.page({ ...options, gardenId: garden.garden.id });
             Object.assign(LRFSuccessions.state.D, { by: 'beds', every: '7', datesFor: 'planting', from, to });
             LRFSuccessions.render();
             return true;
