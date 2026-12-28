@@ -92,10 +92,9 @@
     if (host.hidden) return;
     const own = tab === 'week' ? root.LRFNurseryWeek.head() : tab === 'live' ? root.LRFLiveTrays.head() : null, name = TABS.find(x => x[0] === tab)[1];
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
-    const print = () => { const key = root.LRFParts.key('Print', () => root.LRFCrewSheet.printBench(), { look: 'white' }); key.dataset.hook = 'crew-print-bench'; key.title = 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked'; return key; };
     const help = () => UI.help(lead, () => $('trWrap'));
     const el = root.LRFParts.head((own && own.title) || name, { name: 'Nursery', tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab,
-      keys: own ? own.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), print()] : tab === 'setup' ? go('benches', 'Done') : null] });
+      keys: own ? own.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), root.LRFNurseryWeek.printKey(root.LRFSowView.where())] : tab === 'setup' ? go('benches', 'Done') : null] });
     el.querySelector('h1').id = 'nuTitle';
     el.querySelector('nav').id = 'nuTabs';
     el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });

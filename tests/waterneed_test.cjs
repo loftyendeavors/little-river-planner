@@ -1167,16 +1167,17 @@ t('covered trellised vines use FAO-56 Table 12 fn. 2 Kc while untrellised vines,
   assert.strictEqual(flatTom.restsOn.crops[0].kcSource, 'fao-56-table-12');
   assert.ok(trellisedTom.need.inches > flatTom.need.inches);
 
-  const cukeEng = makeCoveredCropEng('cucumber', '2027-04-10', {}, { dtm: 55, hw: 50 });
-  const cukeTrellis = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20 });
-  const cukeFlat = WN.bedWaterNeed(cukeEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
+  const flat = { lrfTrellis: { v: 1, type: 'none' } };
+  const cukeEng = extra => makeCoveredCropEng('cucumber', '2027-04-10', extra, { dtm: 55, hw: 50 });
+  const cukeTrellis = WN.bedWaterNeed(cukeEng(), 'm-1', juneMon, { indoorLight: light20 });
+  const cukeFlat = WN.bedWaterNeed(cukeEng(flat), 'm-1', juneMon, { indoorLight: light20 });
   assert.strictEqual(cukeTrellis.restsOn.kc, 1.15);
   assert.strictEqual(cukeFlat.restsOn.kc, 1);
   assert.ok(cukeTrellis.need.inches > cukeFlat.need.inches);
 
-  const pepEng = makeCoveredCropEng('pepper', '2027-03-20', {}, { dtm: 70, hw: 50 });
-  const pepTrellis = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20 });
-  const pepFlat = WN.bedWaterNeed(pepEng, 'm-1', juneMon, { indoorLight: light20, trellised: false });
+  const pepEng = extra => makeCoveredCropEng('pepper', '2027-03-20', extra, { dtm: 70, hw: 50 });
+  const pepTrellis = WN.bedWaterNeed(pepEng(), 'm-1', juneMon, { indoorLight: light20 });
+  const pepFlat = WN.bedWaterNeed(pepEng(flat), 'm-1', juneMon, { indoorLight: light20 });
   assert.strictEqual(pepTrellis.restsOn.kc, 1.15);
   assert.strictEqual(pepFlat.restsOn.kc, 1.05);
 
@@ -1272,7 +1273,6 @@ t('covered missing light days: 1–2 missing days scale explicitly; more than tw
   assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { coverShare: 1.2 }));
   assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { coverShare: 0.65, transmission: 0.70 }));
   assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { media: 'hydro' }));
-  assert.throws(() => WN.bedWaterNeed(eng, 'm-1', juneMon, { trellised: 'yes' }));
 });
 
 // ── 16. Grow bags and crates are not soil beds: "not worked out for bags yet" ──
