@@ -1539,6 +1539,7 @@
     'settings.ownYields': 'object whole',         // the yields agreed to for the year after `year`, until the plan is turned to it (js/ownyields.js)
     'settings.ownYields.year': 'number',
     'settings.ownYields.set': 'list',
+    'settings.ownYields.set[]': 'object',
     'settings.ownYields.set[].kind': 'text',
     'settings.ownYields.set[].id': 'text',
     'settings.ownYields.set[].env': 'text',
