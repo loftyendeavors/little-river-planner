@@ -406,8 +406,6 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
 .tr-n { width: 68px; height: 28px; padding: 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--surface); text-align: right; font: 600 var(--type-13) var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 .tr-n:disabled { opacity: 0.55; }
 .tr-n:focus, .tr-date:focus { outline: 2px solid var(--flag); outline-offset: 1px; }
-.tr-fig { font: 500 var(--type-13) var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
-.tr-unset { color: var(--muted); }
 .tr-x { width: 24px; height: 24px; border: 0; border-radius: var(--corner-8); background: transparent; color: var(--muted); font-size: var(--type-15); line-height: 1; }
 .tr-x:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad); }
 .tr-x:disabled { opacity: 0.3; }
@@ -1221,9 +1219,6 @@ tr.au-none td { padding: var(--space-16) var(--space-12); color: var(--ink-2); f
 .loose-pull-dlg .help { margin: var(--space-8) 0 0; }
 .tk-row[data-kind="out"] .tk-put:not(.late) { max-width: 102px; white-space: normal; text-align: right; line-height: 1.2; }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
-
-/* the Nursery: a title one line high, the tabs under it, so the tabs stay where they are from one to the next */
-.nu-none { margin-top: 26px; }
 
 /* Bench room: its heading, the benches counted beside it, and the way to change them next to that: not across the page */
 .bn-head { flex-wrap: wrap; gap: 6px 12px; }
@@ -2260,7 +2255,6 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .su-ticks,
   .su-weeks-head h4,
   .sw-h,
-  .tr-fig,
   .tr-n,
   .wf-bars b,
   .wf-nitrogen strong,
@@ -2695,7 +2689,6 @@ body.phone { --gap-plate: var(--space-4); }
   .tk-upcoming .tk-up-stack { grid-column: 1; grid-row: 3; margin-top: var(--space-4); }
   .tk-upcoming .tk-up-stack .tk-up-thumb { width: 28px; height: 28px; }
 }
-/* beside the season's supplies the fertilizer list starts level with them, with no rule of its own over it */
 
 /* ══ 14. Polish sweep: visual, dialog, table and phone rough spots ══ */
 /* Season's dates: the nested "Save name and year" bar stays in flow so it never clips the note below it */

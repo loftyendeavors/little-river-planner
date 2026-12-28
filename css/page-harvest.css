@@ -215,8 +215,8 @@ body.phone:has(.np-hv-window[open]) .toast { display: none; }   /* it would lie 
 }
 
 /* a very wide window: the walk stands in two columns, so more of it is seen at once and the garden is no wider than its beds need */
-@media (min-width: 2100px) {
+@media (min-width: 2400px) {
   .np-hv-work { grid-template-columns: 1296px minmax(0, 1fr); }
-  .np-hv-scroll { columns: 2; column-gap: 0; }
+  .np-hv-scroll > div { columns: 2; column-gap: 0; }
   .np-hv-stop { break-inside: avoid; }
 }

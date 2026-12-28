@@ -83,9 +83,12 @@
     input.addEventListener('change', () => {
       const text = input.value.trim();
       if (text === shown || (!words && text !== '' && shown !== '' && +text === +shown)) return;
-      const done = save(text);
-      if (!done) back();
-      else if (done.changed) UI.toast(said(text), undo);
+      // kept once the next box has the focus, so the redraw gives it back and nothing typed there is lost
+      root.setTimeout(() => {
+        const done = save(text);
+        if (!done) back();
+        else if (done.changed && !box) UI.toast(said(text), undo);   // a message can't be pressed over the phone's window, where the box itself shows what is kept
+      });
     });
     return h('label.np-sup-box', { 'data-words': !!words }, input, unit ? h('small', unit) : null);
   }
@@ -145,7 +148,7 @@
   function mixCard(m, small) {
     const need = m.need > 0 && m.need < 10 ? cuft(m.need) : num(m.need, 0), crates = m.crates.cuFt > 0 ? num(m.crates.cuFt, m.crates.cuFt < 10 ? 2 : 0) : '';
     const said = !m.of ? 'Nothing in this plan takes mix.' : !m.counted ? 'Type how much mix one of each takes, and it is added up here.'
-      : [h('span', { 'data-is': 'need' }, `${need} cu ft`), m.have > 0 ? ` in ${plural(m.bags, 'bag')} for the season` : '', crates ? `. ${crates} of it is for crates` : ''];
+      : [h('span', { 'data-is': 'need' }, `${need} cu ft`), m.have > 0 ? ` in ${plural(m.bags, 'bag')} for the season` : '', crates ? `. ${crates} of it is for crates` : '', small ? `. A bag is ${num(m.bag, 2)} cu ft of ${m.product}` : ''];
     const line = (words, el) => h('div.np-sup-line', h('span', words), el);
     return h('section.np-card.np-sup-mix', { dataset: { supply: 'mix' } }, h('header', h('h3', 'Potting mix')),
       h('p', m.counted ? h('output', { 'data-is': 'buy' }, m.buy > 0 ? plural(m.buy, 'bag') : 'None to buy') : null, h('small', said)),

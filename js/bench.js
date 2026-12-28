@@ -26,8 +26,6 @@
     return monday === cur ? 'this week' : monday === plus(7) ? 'next week' : monday === plus(-7) ? 'last week' : `week of ${day(d(monday))}`;
   }
   let refocus = null, newHouse = null;
-  /** Words joined as a list: "a", "a and b", "a, b and c". */
-  const and = list => { const w = list.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] || ''; };
 
   const cache = new WeakMap();
   /** The season on the benches (LRFNursery.season), worked out once per plan state, with the kinds of thing that stand there. */
