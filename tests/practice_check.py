@@ -7,6 +7,7 @@ import http.server
 import json
 import math
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -312,13 +313,19 @@ def july(p, width):
     if shots:
         page.screenshot(path=str(shots / f"july-week-{width}.png"))
     tab("Feed")
-    page.locator("#waterView").get_by_text("Field 2", exact=True).first.wait_for()
-    unmarked = page.locator("#waterView").get_by_text("not marked").count()
+    if phone:                                          # a phone opens on the tank to fill, with the others behind a key
+        hook("tk-all").click()
+    hook("tk-row").first.wait_for()
+    tanks, unmarked = hook("tk-row").count(), page.locator("#waterView").get_by_text(re.compile("not (marked|filled)", re.I)).count()
     if shots:
         page.screenshot(path=str(shots / f"july-feed-{width}.png"))
+    clocks = page.locator("#waterView button:visible").get_by_text("Clocks", exact=True)
+    for _ in range(3):
+        if phone and not clocks.count():
+            page.locator("#waterView").get_by_role("button", name="Back", exact=True).first.click()
     tab("Clocks")
     page.locator("#waterView").get_by_text("3 of 3").first.wait_for()
-    check(name("every zone has its minutes to approve, every tank its level, and every clock is on"), unmarked == 0, unmarked)
+    check(name("every zone has its minutes to approve, every tank its level, and every clock is on"), tanks >= 8 and unmarked == 0, [tanks, unmarked])
     if shots:
         page.screenshot(path=str(shots / f"july-clocks-{width}.png"))
     OPEN = "LRFService.ask('/hw/status').then(s => s.controllers.map(c => c.zones.filter(z => z.running).length + (c.suspendedUntil ? 's' : '')).join())"
