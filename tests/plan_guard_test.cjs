@@ -123,10 +123,12 @@ if (Before) {
     ['only the cloud changed', FARM, theirs],
     ['both changed the same planting', edited(FARM, p => { p.plantings[5].ft = 40; }), edited(FARM, p => { p.plantings[5].ft = 30; p.beds[2] = { ...p.beds[2], name: 'renamed' }; })],
   ];
+  // a place names every key that says where a planting is; one neither side holds puts nothing back, so a build may add to them
+  const told = r => JSON.stringify(r.report, (k, v) => (v && Array.isArray(v.keys) && v.mine && v.theirs ? { ...v, keys: v.keys.filter(key => key in v.mine || key in v.theirs) } : v));
   for (const [name, a, b] of PAIRS) {
     tryCase(`the join on the made-up farm is the build before’s, byte for byte: ${name}`, () => {
       const now = M.joinTexts(text(FARM), text(a), text(b)), was = Before.joinTexts(text(FARM), text(a), text(b));
-      return [now.ok === was.ok && now.text === was.text && JSON.stringify(now.report) === JSON.stringify(was.report) && JSON.stringify(now.taken) === JSON.stringify(was.taken), { now: [now.ok, now.why], was: [was.ok, was.why] }];
+      return [now.ok === was.ok && now.text === was.text && told(now) === told(was) && JSON.stringify(now.taken) === JSON.stringify(was.taken), { now: [now.ok, now.why], was: [was.ok, was.why] }];
     });
   }
 }
