@@ -12,6 +12,8 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 | Map: the foot of This week | `map-week-foot.webp`, `map-week-foot-one.webp` | `d15.css`, `d15.js` | **Kept** Dec 28, 12:02 pm, its second drawing |
 | Map: one bed card, and a bed with two plantings | `bed-card.webp`, `bed-card-two.webp`, `bed-card-halves-phone.webp` | `d6.css`, `d6.js` | **Kept** Dec 28, 12:02 pm |
 | Map: houses that look like buildings | `houses-dark.webp`, `houses.webp`, `houses-now-new.webp`, `houses-opened.webp` | `houses-and-in-use.diff` | Its third drawing waits for a word. The first was sent back on Dec 28 for a serious improvement in its looks, the second with "getting better but needs more work" |
+| Map: crates drawn as crates, towers as towers | `crates-now-new.webp`, `crates-map.webp`, `crates-opened.webp`, `towers-opened.webp` | `crates-and-timeline.diff` | Waits for a word |
+| Timeline: the Crates tab | `timeline-crates.webp`, `timeline-crates-lower.webp` | `crates-and-timeline.diff` | Waits for a word |
 | Map: how strong the background is | `background.webp`, `background-quiet.webp` | `d18.css`, `d18.js` | **Kept** Dec 28, 12:04 pm |
 | Water: This Week, in one piece with Feed and Clocks | `water.webp`, `water-phone.webp`, `water-widgets.webp`, `water-winter.webp`, `water-first-zone.webp` | `w29.js`, `d29.css`, `d29.js` | Its second drawing waits for a word. The first was sent back on Dec 28: "charts need to look better or look for other widget options" |
 
@@ -32,6 +34,14 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 
 **Houses.** A house stands up from the land. A glasshouse has a pitched roof with a lit and a shaded side, a tunnel a round one, a shade house cloth hung between posts. The front wall of a glasshouse or a tunnel is lit from inside, with a row of plants behind white-framed panes and a door. The plants are decoration and say nothing about what grows there. The floor is the gardens' own green and the beds are the same as in every garden, so words keep their colors. The bars run behind the beds, bright at the sides and faint over the middle. Opened, a house keeps a low front wall and its bars keep to the sides. A house reaches about 24 px below its sheet and its name stands 6 px higher, so the Map leaves houses more room at the foot (`maplay.js`) and draws itself about 3% smaller. A garden close below a house needs to move down a little.
 - *Only for the still:* a tunnel and a shade house are told by their names in `mapsay.js`. The plan holds `tunnel` and `greenhouse`, and no word for a shade house.
+
+**Crates and towers on the Map.** On the whole farm a crop's crates are one row seen from the front: a post between crates, leaves along the top where crates stand planted, flowers where they are being picked, the crop's name on the front. Every row is one length, so many crates make narrow ones. A tower is a ring of plants from above. Opened, each crate is drawn on its own and all are one size, so a row's length is its count: picking, growing, to plant and done, with the counts above, names on the left and dates on the right. Opened towers stand on a shelf, each with its variety's photo at the foot and its day below. The pictures are those of the Towers and Crates pages (`js/cratepic.js`, `js/towerpic.js`), so all three pages are one family.
+- *Real:* the crates, their stages, counts and dates. *Borrowed:* plants are cut out for nine crops only, and any other crop takes the nearest of them.
+
+**The Timeline's Crates tab.** Each flower has its own color. A bar carries up to three photos of its varieties, its crates and their names; a short bar keeps the photo and the crates. A crop's row says its crates and its sowings. The strip on top of each group, empty before, is one hill of how many of its crates stand planted, week by week, with the fullest week in words. Crocosmia's orange leans to ochre, clear of the orange red that means "needs you now".
+- *Typed in for the still:* the color of each of thirteen crops (`FLOWER` in the diff). The build needs a place for a crop's own color that a grower can change. *Not drawn:* the phone.
+
+The diff is against the build of #1621 and holds the houses' third drawing as well, because the three share the Map's files.
 
 **The background's strength.** A key beside the zoom opens a small card: the strength slides along the picture itself, the Map changes with it, and the other backgrounds are one press away. "All choices" opens today's window, Behind the Map. The pictures are those of #1574.
 
