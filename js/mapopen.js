@@ -18,7 +18,7 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateEnds, CORNER } = draw.kit;
+    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, filled, crateEnds, CORNER } = draw.kit;
     let on = C;   // the colors of the words beside the garden's ground; draw.kit.on() are those of the words on it
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
@@ -222,7 +222,7 @@
       for (const c of rows) {
         const b = at.get(c.id), q = draw.snap(g, [o.x + b[0], o.y + b[1], b[2], b[3]]), h = q[3], y = q[1] + h / 2, photos = pictured([c.photo]), ends = crateEnds(q, c, photos.length ? h * 1.12 : h * 0.3, null);
         if (!o.noBeds) {
-          body(g, c.more != null ? [[q, more(c.more)]] : ends.map(p => [[q[0], q[1], Math.min(p.to, q[2]), h], p.tone]), false);
+          body(g, c.fill != null ? filled(c.fill, q[2], h, l => [q[0], q[1], l, h]) : c.more != null ? [[q, more(c.more)]] : ends.map(p => [[q[0], q[1], Math.min(p.to, q[2]), h], p.tone]), false);
           if (photos.length) picture(g, photos, q[0] + h / 2, y, h - 2 * margin(g, h));
         }
         if (o.noWords) continue;
