@@ -57,8 +57,8 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFH
        # the columns the table shows, read from its head, and each row's cells by column
        "const table = () => { const t = hook('fc-table'); if (!t) return null; const cols = [...t.querySelectorAll('thead th[data-col]')].map(th => th.dataset.col);"
        " const rows = [...t.querySelectorAll('tbody tr.np-fc-row')].map(tr => ({ crop: tr.dataset.crop, thing: tr.dataset.thing || '', season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent), titles: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.title) }));"
-       " const under = hook('fc-week-totals', t); return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent) })),"
-       "  weeks: under ? [...under.querySelectorAll('td.np-fc-c')].map(td => td.title.split(': ')[1] || '') : null, thousands: !!under && under.textContent.includes('$1,000s'), thin: under ? [...under.querySelectorAll('td.np-fc-c')].map(td => td.textContent) : null, season: txt(hook('fc-season-total', t)) }; };"
+       " const heads = [...t.querySelectorAll('thead th[data-col]')]; return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent) })),"
+       "  weeks: heads.map(th => th.title.split(': ').pop().split(', ')[0].replace(/^\\$0$/, '')), season: txt(hook('fc-season-total', t)) }; };"
        # what the forecast says the table should hold, for the columns it shows (the week that starts on each column's key)
        "const want = (m, cols, rows, dollars) => { const at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0);"
        " return { rows: rows.map(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); if (!row) return null; const series = dollars ? row.value : row.days;"
@@ -158,7 +158,7 @@ with sync_playwright() as pw:
     a = js("const t = table(), w = want(fresh(HV.use()), t.cols, t.rows, false); return { t, w };")
     bad = [i for i, (r, w) in enumerate(zip(a["t"]["rows"], a["w"]["rows"])) if not w or r["cells"] != w["cells"] or r["season"] != w["season"]]
     check("in amounts every crop's figure for every week, and its season, is the forecast's", a["t"]["measure"] == "amounts" and len(a["t"]["rows"]) > 10 and len(a["t"]["cols"]) > 10 and bad == [], {"bad": bad[:3], "row": a["t"]["rows"][bad[0]] if bad else None, "want": a["w"]["rows"][bad[0]] if bad else None})
-    check("and the line under the weeks gives each week's worth, and the lead the season's, in dollars", a["t"]["weeks"] == a["w"]["weeks"] and any(a["t"]["thin"]) and a["t"]["season"] == a["w"]["season"], {"weeks": a["t"]["weeks"][:8], "want": a["w"]["weeks"][:8], "season": [a["t"]["season"], a["w"]["season"]]})
+    check("and a touch on the weeks gives each week's worth, and the lead the season's, in dollars", a["t"]["weeks"] == a["w"]["weeks"] and any(a["t"]["weeks"]) and a["t"]["season"] == a["w"]["season"], {"weeks": a["t"]["weeks"][:8], "want": a["w"]["weeks"][:8], "season": [a["t"]["season"], a["w"]["season"]]})
 
     # ══ dollars ══
     click('[data-hook="fc-measure"] [data-measure="dollars"]', 700)
@@ -185,9 +185,8 @@ with sync_playwright() as pw:
     # what a fitted cell says: "1.2k" rounded down from the figure itself, whatever it rounds to as a whole dollar
     tf = js("""const T = HV.tight, t = table(), m = fresh(HV.use()), at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0), bad = [];
       t.rows.forEach(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); t.cols.forEach((k, i) => { const c = at.get(k), v = F.sum(row.value, c.i0, c.i1), want = T(cash(v), v); if (r.cells[i] !== want) bad.push([r.crop, k, r.cells[i], want]); }); });
-      t.cols.forEach((k, i) => { const c = at.get(k), v = list.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0), want = t.thousands ? (v >= 1 ? (Math.floor(v / 100 + 1e-9) / 10).toFixed(1) : '') : T(cash(v), v); if (t.thin[i] !== want) bad.push(["week", k, t.thin[i], want]); });
       return { bad: bad.slice(0, 4), edges: [T(money(1299.6), 1299.6), T(money(9999.7), 9999.7), T(money(10999.5), 10999.5), T(money(1000), 1000), T(money(640.2), 640.2), T(qty(12.5), F.shown(12.5))] };""")
-    check("each fitted dollar figure and week's worth is “1.2k” rounded down from the figure itself, never from the whole dollar it rounds to", tf["bad"] == [] and tf["edges"] == ["1.2k", "9.9k", "10k", "1k", "640", "12"], tf)
+    check("each fitted dollar figure is “1.2k” rounded down from the figure itself, never from the whole dollar it rounds to", tf["bad"] == [] and tf["edges"] == ["1.2k", "9.9k", "10k", "1k", "640", "12"], tf)
     # and a figure made to stand just under a boundary: a crop's price set so that one week of it is worth $1,299.5 to $1,300
     u1 = js("return S.undo.length;")
     bd = js("""const m = fresh(HV.use()), t = table(), at = new Map(F.periods(m, 'week').map(c => [c.key, c]));

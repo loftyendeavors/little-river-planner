@@ -16,7 +16,7 @@
   const { clamp, el, clr } = K, { stepper } = S;
   const INK = '#13241c', EDGE = '#5d7064';
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  /* the roof of a 26 ft gothic house, end on, in feet from the ridge's foot: its right half (js/climatescene.js's own line) */
+  /* the roof of a 26 ft gothic house, end on, in feet from the ridge's foot: its right half */
   const PROF = [[0, 13], [0.874, 12.522], [1.828, 12.08], [2.841, 11.668], [3.896, 11.278], [4.974, 10.905], [6.056, 10.541], [7.123, 10.18], [8.158, 9.817], [9.14, 9.443], [10.052, 9.053], [10.875, 8.64], [11.59, 8.197], [12.179, 7.718], [12.623, 7.197], [12.903, 6.626], [13, 6], [13, 3], [13, 0]];
   const COL = { White: '#ffffff', Silver: '#c3cbd0', Black: '#2a3033', Green: '#4d7a56' };
   const MESH = {
