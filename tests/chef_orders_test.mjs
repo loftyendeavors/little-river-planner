@@ -561,4 +561,136 @@ test('refresh falls back when a selected variety disappears, in-flight ask keeps
   assert.equal(notes[2].text,'Could we get 20 lb of Quirk cucumbers for the week of June 29? The page offers 9 lb.');
 });
 
+test('a chef changes delivery day without emptying the basket when the week fits, while short weeks stay disabled and pending stays locked',async()=>{
+  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+  const {mountOrders} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const makeWeek = (week,lettuce={}) => ({
+    week,
+    items:[
+      {
+        row:'lettuce',name:'Lettuce',photo:'',unit:'head',kind:'veg',min:2000,cents:175,cap:10000,remaining:10000,
+        varieties:[
+          {id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:175,cap:4000,remaining:4000},
+          {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:900,cap:6000,remaining:6000}
+        ],
+        ...lettuce
+      },
+      {row:'beets',name:'Beets',photo:'',unit:'bunch',kind:'veg',min:2000,cents:300,cap:6000,remaining:6000,varieties:[]}
+    ]
+  });
+  const menu = {
+    restaurant:'Harbor Kitchen',
+    dates:['2027-08-12','2027-08-13','2027-08-19','2027-08-26','2027-09-02','2027-09-09','2027-09-16'],
+    weeks:[
+      makeWeek('2027-08-09'),
+      makeWeek('2027-08-16',{
+        remaining:8000,
+        varieties:[
+          {id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:175,cap:2000,remaining:2000},
+          {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:900,cap:4000,remaining:4000}
+        ]
+      }),
+      makeWeek('2027-08-23',{
+        varieties:[
+          {id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:175,cap:1000,remaining:1000},
+          {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:900,cap:6000,remaining:6000}
+        ]
+      }),
+      makeWeek('2027-08-30',{remaining:3000}),
+      makeWeek('2027-09-06',{
+        varieties:[
+          {id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:225,cap:4000,remaining:4000},
+          {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:900,cap:6000,remaining:6000}
+        ]
+      }),
+      makeWeek('2027-09-13',{
+        varieties:[
+          {id:'meadow',name:'Meadow Tide',photo:'',min:4000,cents:175,cap:6000,remaining:6000},
+          {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:900,cap:6000,remaining:6000}
+        ]
+      })
+    ],
+    orders:[]
+  };
+  const submitted = [];
+  let dropOnce = false;
+  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
+    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  await mountOrders(host,async input=>{
+    if (input.action==='submit') {
+      submitted.push(input);
+      if (dropOnce) {
+        dropOnce = false;
+        throw Error('Lost response');
+      }
+      return {...menu,orders:[{...input,state:'pending',lines:input.items.map(l=>({...l,name:l.row,variety:l.variant,requested:l.amount}))}]};
+    }
+    return menu;
+  },()=>'');
+  const pick = (i,val) => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:String(i)}})}});
+  const pickDay = val => host.onchange({target:{tagName:'SELECT',id:'co-day',value:val}});
+  const click = (i,op) => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:String(i)}})})}});
+  const action = op => host.onclick({target:{closest:()=>({dataset:{do:op}})}});
+  const dayOption = d => host.innerHTML.match(new RegExp(`<option value="${d}"[^>]*>`))[0];
 
+  // Fill a basket on Thu Aug 12: 2 heads Meadow Tide + 2 heads Farm's choice lettuce (4 heads total) + 2 bunches beets.
+  pick(0,'meadow');
+  click(0,'more');
+  pick(0,'');
+  click(0,'more');
+  pick(0,'meadow');
+  click(1,'more');
+  action('review');
+  host.oninput({target:{tagName:'TEXTAREA',value:'Leave by back door'}});
+  action('shop');
+
+  // The day picker stays enabled; same-week and fitting weeks are offered, short/price/min weeks are disabled.
+  assert.doesNotMatch(host.innerHTML,/<select id="co-day"[^>]*disabled/);
+  assert.match(dayOption('2027-08-12'),/selected/);
+  assert.doesNotMatch(dayOption('2027-08-13'),/disabled/);
+  assert.doesNotMatch(dayOption('2027-08-19'),/disabled/);
+  assert.match(dayOption('2027-08-26'),/disabled/);
+  assert.match(dayOption('2027-09-02'),/disabled/);
+  assert.match(dayOption('2027-09-09'),/disabled/);
+  assert.match(dayOption('2027-09-16'),/disabled/);
+
+  // Move to another day in the same week: basket, varieties and selected dropdown stay intact.
+  pickDay('2027-08-13');
+  assert.match(dayOption('2027-08-13'),/selected/);
+  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
+  assert.match(host.innerHTML,/2 bunches × \$3\.00/);
+
+  // Attempting to switch to a short week is refused and leaves the day and basket untouched.
+  pickDay('2027-08-26');
+  assert.match(dayOption('2027-08-13'),/selected/);
+  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
+
+  // Move to another week that fits: basket, varieties, amounts and note stay, and limits reflect the new week.
+  pickDay('2027-08-19');
+  assert.match(dayOption('2027-08-19'),/selected/);
+  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
+  assert.match(host.innerHTML,/Up to 0 heads more this week/);
+  action('review');
+  assert.match(host.innerHTML,/Leave by back door/);
+
+  // While a sent request waits for confirmation (pending), the day stays locked and retry sends the same day and items.
+  dropOnce = true;
+  await action('submit');
+  assert.equal(submitted.length,1);
+  assert.equal(submitted[0].day,'2027-08-19');
+  assert.equal(submitted[0].note,'Leave by back door');
+  assert.deepEqual(submitted[0].items,[
+    {row:'lettuce',unit:'head',cents:175,variant:'meadow',amount:2000},
+    {row:'lettuce',unit:'head',cents:175,variant:'',amount:2000},
+    {row:'beets',unit:'bunch',cents:300,variant:'',amount:2000}
+  ]);
+  pickDay('2027-08-12');
+  await action('submit');
+  assert.equal(submitted.length,2);
+  assert.equal(submitted[1].id,submitted[0].id);
+  assert.equal(submitted[1].day,'2027-08-19');
+
+  // Once the basket is empty again, previously short weeks are offered again.
+  action('shop');
+  assert.doesNotMatch(dayOption('2027-08-26'),/disabled/);
+});
