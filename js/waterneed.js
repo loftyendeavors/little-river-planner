@@ -5,8 +5,8 @@
  * Open ground uses FAO Irrigation and Drainage Paper 56 via js/farmcore.js (etoOutdoor and kcOn, never a second copy).
  * Under cover (greenhouses and tunnels) uses the published Almería Radiation Method (Bonachela et al. 2006;
  * Fernández et al. 2010; FAO Paper 217) from daily light — measured inside the house first, else outside light times
- * the cover's share, else no answer — paired with FAO-56 Kc and a vertically trained vine mid-season Kc of 1.20
- * (FAO-56 Ch. 6, Table 12, Footnote 2 for 1.5–2 m trellised vines; per-crop overrides read from js/cropguide.js if set).
+ * the cover's share, else no answer — paired with FAO-56 Kc. Whether a vine is trained up a string, and so takes the
+ * mid-season Kc of FAO-56 Table 12, footnote 2, is the farm engine's own answer (occupants in js/farmcore.js).
  * This covered-bed rule stands over farmcore.etcDay for houses and tunnels.
  * Grow bags and crates are not soil beds and return "not worked out for bags yet".
  *
@@ -22,11 +22,10 @@
   const W = node ? require('./waterfeed.js') : root.LRFWaterFeed;
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
-  const G = node ? require('./cropguide.js') : root.LRFCropGuide;
   const C = node ? require('./climate.js') : root.LRFClimate;
   const F = node ? require('./farmcore.js') : root.LRFCore;
-  if (!E || !W || !Q || !A || !G || !C || !F) {
-    throw Error('waterneed needs js/engine.js, waterfeed.js, equipment.js, advicelog.js, cropguide.js, climate.js and farmcore.js loaded first.');
+  if (!E || !W || !Q || !A || !C || !F) {
+    throw Error('waterneed needs js/engine.js, waterfeed.js, equipment.js, advicelog.js, climate.js and farmcore.js loaded first.');
   }
 
   /** Within ±15% of weekly need counts as on track. One named number, easy to change. */
@@ -185,14 +184,7 @@
       }
       media = cleanMedia;
     }
-    let trellised = null;
-    if (hasOwnVal(opts, 'trellised')) {
-      if (typeof opts.trellised !== 'boolean') {
-        throw Error('Trellised flag must be true or false.');
-      }
-      trellised = opts.trellised;
-    }
-    return { band, targetIn, rainIn, rainShare, coverShare, media, trellised };
+    return { band, targetIn, rainIn, rainShare, coverShare, media };
   }
 
   function isCoveredBed(eng, bed, garden) {
@@ -437,71 +429,6 @@
     const c = eng.crop(occ.cropId) || {};
     const raw = `${c.kind || ''} ${c.name || ''} ${c.id || ''} ${occ.cropId || ''}`.toLowerCase();
     return Object.keys(F.KC).find(k => raw.includes(k)) || null;
-  }
-
-  /** Mid-season Kc for a crop trained 1.5 to 2 m up, from the crop guide (FAO-56 Table 12, footnote 2); null where the guide gives none. */
-  function trellisedKcMidFor(kcKey) {
-    const entry = kcKey && G && G.crops && G.crops[kcKey];
-    if (!entry) {
-      return null;
-    }
-    const guideMid = entry.water && entry.water.kc && entry.water.kc.value && entry.water.kc.value.trellisedMid;
-    return finite(guideMid) ? guideMid : null;
-  }
-
-  /** Whether a covered crop is vertically trellised (applies to greenhouse vine crops in cropguide.js). */
-  function isTrellisedUnderCover(eng, bed, plantingId, kcKey, covered, trellisedOpt) {
-    if (!covered || !kcKey || !finite(trellisedKcMidFor(kcKey))) {
-      return false;
-    }
-    if (trellisedOpt !== null) {
-      return trellisedOpt;
-    }
-    const p = typeof eng.planting === 'function' ? eng.planting(plantingId) : null;
-    const pType = p && p.lrfTrellis && typeof p.lrfTrellis.type === 'string' ? p.lrfTrellis.type.trim().toLowerCase() : '';
-    if (pType === 'none') {
-      return false;
-    }
-    if (pType === 'vertical') {
-      return true;
-    }
-    const bType = bed && bed.lrfTrellis && typeof bed.lrfTrellis.type === 'string' ? bed.lrfTrellis.type.trim().toLowerCase() : '';
-    if (bType === 'none') {
-      return false;
-    }
-    return true;
-  }
-
-  /** Daily Kc reusing farmcore.kcOn directly when unmodified, and substituting trellisedKcMidFor for trellised vines under cover. */
-  function kcForDay(kcKey, planted, out, date, trellised) {
-    if (!kcKey || !planted) {
-      return null;
-    }
-    const base = F.KC[kcKey];
-    if (!base) {
-      return null;
-    }
-    const trellisedMid = trellised ? trellisedKcMidFor(kcKey) : null;
-    const mid = finite(trellisedMid) ? trellisedMid : base.mid;
-    if (mid === base.mid) {
-      return F.kcOn(kcKey, planted, out, date);
-    }
-    const total = base.stages.reduce((sum, n) => sum + n, 0);
-    const hasOut = typeof out === 'string' && out.length > 0;
-    const length = hasOut ? Math.max(E.dayDiff(E.s2d(out), E.s2d(planted)), 1) : total;
-    const elapsed = E.dayDiff(E.s2d(date), E.s2d(planted));
-    const f = Math.min(1, Math.max(0, elapsed / length));
-    const [a, b, c] = base.stages.map(x => x / total);
-    if (f <= a) {
-      return base.ini;
-    }
-    if (f <= a + b) {
-      return round(base.ini + (mid - base.ini) * (f - a) / b, 3);
-    }
-    if (f <= a + b + c) {
-      return mid;
-    }
-    return round(mid + (base.end - mid) * (f - a - b - c) / (1 - a - b - c), 3);
   }
 
   function indexWeather(weather) {
@@ -1114,7 +1041,7 @@
   }
 
   /** Daily crop Kc and occupancy for one bed across the 7 days of the week, using farmcore.occupants and FAO-56 Kc. */
-  function readBedCrops(eng, bed, days, covered, trellisedOpt) {
+  function readBedCrops(eng, bed, days) {
     const dayCrops = [];
     const cropStats = new Map();
     const missingKcMap = new Map();
@@ -1134,17 +1061,16 @@
         const cropInfo = eng.crop(o.cropId) || {};
         const cropName = cropInfo.name || o.cropId;
         const kcKey = kcKeyOf(eng, o);
-        const trellised = isTrellisedUnderCover(eng, bed, o.plantingId, kcKey, covered, trellisedOpt);
-        const kcSource = !kcKey ? null : trellised ? 'fao-56-table-12-fn2' : 'fao-56-table-12';
+        const kcSource = !kcKey ? null : o.trained ? 'fao-56-table-12-fn2' : 'fao-56-table-12';
         const planted = addDays(d, -o.ageDays);
-        const kc = kcForDay(kcKey, planted, o.out, d, trellised);
+        const kc = F.kcOn(kcKey, planted, o.out, d, o.trained);
         if (!cropStats.has(o.plantingId)) {
           cropStats.set(o.plantingId, {
             plantingId: o.plantingId,
             cropId: o.cropId,
             name: cropName,
             kcKey,
-            trellised,
+            trellised: o.trained,
             kcSource,
             days: 0,
             weight: o.weight,
@@ -1270,7 +1196,7 @@
    * Compare what one bed needed in a week against what it got, in inches and gallons.
    * eng: LRFEngine instance; bedId: bed ID; weekOrDate: 'YYYY-MM-DD' or 'YYYY-Www'.
    * opts: { weather, indoorLight, houseDays, outdoorLight, coverShare, transmission, lightPairs,
-   *         location, rainIn, rainShare, targetIn, band, book, zoneId, timeZone, link, links, media, trellised }.
+   *         location, rainIn, rainShare, targetIn, band, book, zoneId, timeZone, link, links, media }.
    */
   function bedWaterNeed(eng, bedId, weekOrDate, opts = {}) {
     if (!eng || typeof eng.bedOf !== 'function') {
@@ -1278,7 +1204,7 @@
     }
     const safeOpts = opts || {};
     const bounds = weekBounds(weekOrDate);
-    const { band, targetIn, rainIn, rainShare, coverShare, media, trellised } = validateOpts(safeOpts);
+    const { band, targetIn, rainIn, rainShare, coverShare, media } = validateOpts(safeOpts);
     const bed = eng.bedOf(bedId);
     if (!bed) {
       return makeUnavailable(bedId, null, null, false, bounds, 'no-bed', 'bed not found', null, null, band);
@@ -1320,7 +1246,7 @@
       : (covered
         ? evaluateCoveredWeek(bounds.days, safeOpts, garden, coverShare)
         : evaluateWeatherWeek(bounds.days, safeOpts.weather, safeOpts.location));
-    const cropInfo = readBedCrops(eng, bed, bounds.days, covered, trellised);
+    const cropInfo = readBedCrops(eng, bed, bounds.days);
     const irr = readBedIrrigation(book, bed.id, basis, bounds, farmDay, safeOpts._allRuns);
     const rain = readRain(rainIn, rainShare, weatherWeek, areaSqFt, covered);
     const refDay = cropInfo.lastPlantedDay || bounds.to;
@@ -1693,7 +1619,6 @@
     gallonsFor,
     weekBounds,
     judgeWater,
-    trellisedKcMidFor,
     etoCovered,
     bedWaterNeed,
     gardenWaterNeed

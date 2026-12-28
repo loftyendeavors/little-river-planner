@@ -41,6 +41,17 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
+## The crew's own phones
+
+A helper works from their own phone, on the planner's own pages with less on them (#482; drawn in `docs/design/crew/round-1/`, kept December 28, 2026).
+
+- **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
+- **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
+- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
+- **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked.
+- **Anyone can add a job,** and records what they pick.
+- **Every record says who and when.** Only that person or the owner takes it back.
+
 ## Recording a harvest
 
 **The pages under Harvest stand in the order Forecast, Harvest sheet, Orders:** what is coming, what to pick, who gets it. Their tabs stand beside the title on each of the three. On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.

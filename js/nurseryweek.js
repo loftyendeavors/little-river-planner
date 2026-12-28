@@ -25,7 +25,7 @@
   const wide = () => root.matchMedia('(min-width: 2400px)').matches;
 
   // what stands open beside the list: { what: 'tray' | 'job' | 'ready', key: a job on it, stop: the last job finished on a tray, or null }
-  let open = null, printing = false, typed = null, focusOn = null;
+  let open = null, typed = null, focusOn = null;
 
   // ── the jobs on screen, by the tray that is filled ──
   const isOpen = t => t.state === 'open' || t.state === 'part';
@@ -228,7 +228,6 @@
     if (full && !was) listAt = box.scrollTop;
     open = next;
     typed = null;
-    printing = false;
     render();
     if (full) toTop(); else if (was) box.scrollTop = listAt;
   }
@@ -437,7 +436,7 @@
     const foot = [
       h('div.np-panel-sum', meant.length ? [h('b', seedWords(meant) || plural(meant.length, 'variety', 'varieties')), h('span', left.length ? `${seedWords(left) ? seedWords(left).replace(/ seeds?$/, '') : num(left.length)} to go` : '')] : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null),
       phone && !meant.length && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
-      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFNurserySheet.print('drawn', [g.day])), at(go, 'nuPanelGo'))];
+      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFPrint.open('nursery', { day: g.day, form: 'drawn' })), at(go, 'nuPanelGo'))];
     return [headOf(g.title, note), body, foot];
   }
   /** On a phone, the day's other trays under the one drawn. More of them than the page is wide are pushed sideways, and the one drawn is kept in sight. */
@@ -633,19 +632,19 @@
     return { day: x.day, id: `nuDay-${x.day}`, name: UI.DAYS[d(x.day).getDay()], date: d(x.day).getDate(), words, more: late ? '' : rest.join(', '), late, none: !held, now: x.day === m.now, on: x.day === m.day,
       said: `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}${late ? ' late' : ''}` : ', nothing'}`, data: { hook: 'nursery-day' }, press: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } };
   }));
+  /** Print, for the day or the week on screen. */
+  function printKey({ day: on, week }) {
+    const key = at(P.key('Print', () => root.LRFPrint.open('nursery', { day: on, week }), { look: 'white', hook: 'nursery-print' }), 'nuPrint');
+    key.setAttribute('aria-haspopup', 'dialog');
+    return key;
+  }
   /** The head's title and keys on a computer: the tabs are the Nursery's (js/traysview.js). */
   function head() {
-    const m = Desk().nursery(), Paper = root.LRFNurserySheet, drawn = Paper.days('drawn'), paged = Paper.days('page');
+    const m = Desk().nursery();
     const stepKey = (by, sign) => at(P.key('', () => step(m, by), { icon: sign, look: 'white', label: `${by < 0 ? 'Back' : 'Forward'} one ${m.day ? 'day' : 'week'}` }), by < 0 ? 'nuBack' : 'nuOn');
-    const print = at(P.key('Print', () => { printing = !printing; render(); }, { look: 'white' }), 'nuPrint');
-    print.setAttribute('aria-expanded', String(printing));
-    print.dataset.hook = 'nursery-print';
-    const choice = (id, words, press, data, small, shut) => h('button', { type: 'button', id, disabled: !!shut, dataset: data, onclick: () => { printing = false; render(); press(); } }, h('b', words), h('small', small));
     return {
       title: [h('button.np-title-key', { type: 'button', id: 'nuDate', 'aria-haspopup': 'dialog', title: 'Go to another day', onclick: () => Desk().calendar('nuDate') }, titleOf(m), P.icon('down'))],
-      keys: [h('span.np-note', noteOf(m)), h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
-        choice('nuPrintTrays', 'Trays drawn', () => Paper.print('drawn', drawn), { hook: 'tray-map-print' }, drawn.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !drawn.length),
-        choice('nuPrintPage', 'On one page', () => Paper.print('page', paged), { hook: 'nursery-page-print' }, paged.length ? `The same trays, small, and what leaves the benches${m.day ? '' : ', a page a day'}` : 'Nothing to do in the nursery then', !paged.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
+      keys: [h('span.np-note', noteOf(m)), printKey(m),
       m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null, moreKey(false, true),
       at(P.key('Whole week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : (m.open[0] || { due: m.week }).due); }, { look: 'white', on: !m.day }), 'nuWeek'),
       h('div.np-trio', stepKey(-1, 'left'), at(P.key('Today', () => { open = null; Desk().show(m.day ? m.now : null, T.monday(m.now)); }, { look: 'white' }), 'nuToday'), stepKey(1, 'right'))]
@@ -732,11 +731,9 @@
     else if (id && /^nu-(sown|put|undo|cells)/.test(id)) { const next = host.querySelector('.np-key[data-look="go"]'); if (next) next.focus({ preventScroll: true }); }
   }
   function escape() {
-    if (printing) { printing = false; render(); return true; }
     if (!open) return false;
     show(null);
     return true;
   }
-  root.document.addEventListener('pointerdown', e => { if (printing && !e.target.closest('.np-print')) { printing = false; render(); } });
-  root.LRFNurseryWeek = { dayOf, says: { DOTS, isOpen, seedsACell, partSeeds, partsOf, rowsWord, whereOf, wordOf, shortSays }, draw, head, escape, showPrint: () => { printing = true; render(); }, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; printing = false; typed = null; } };
+  root.LRFNurseryWeek = { dayOf, says: { DOTS, isOpen, seedsACell, partSeeds, partsOf, rowsWord, whereOf, wordOf, shortSays }, draw, head, escape, printKey, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; typed = null; } };
 })(window);
