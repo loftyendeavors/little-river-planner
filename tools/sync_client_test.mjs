@@ -1041,7 +1041,8 @@ async function withCrew(tag, joins) {
   let n = 0;
   const sends = () => asked(`c1.${id}.${key}`, '/crew/my/records', { records: [{ id: `${tag}-record-${String(++n).padStart(4, '0')}`, kind: 'pick', day: '2027-04-12', at: new Date().toISOString(), data: {} }] });
   const inCloud = async () => ids(JSON.parse(await wj.text('plan'))).filter(x => x.startsWith('crew-'));
-  return { wj, ja, jb, sends, inCloud };
+  const letOut = () => wj.fetch(`${URL_}/crew/${id}`, { method: 'DELETE', headers: { authorization: 'Bearer ' + noteOf(ja).token } });
+  return { wj, ja, jb, sends, inCloud, letOut };
 }
 for (const joins of [false, true]) {
   const which = joins ? 'devices that join' : 'devices that ask';
@@ -1086,6 +1087,46 @@ for (const joins of [false, true]) {
   await jb.change('another-there');
   i = await ja.sync.run('poll');
   check('with a change of the grower\'s on it as well, the question is asked as it always was', i.status === 'conflict' && !ids(JSON.parse(await wj.text('plan'))).includes('and-one-of-my-own'), i.status);
+}
+{ // the plan as the crew may see it, sent for their phones by a device that is in step
+  const { wj, ja, jb, sends, letOut } = await withCrew('crewc', false), real = wj.fetch;
+  const copiesOf = () => wj.calls.filter(c => c.startsWith('PUT /crew/copy/')).length, copy = async kind => JSON.parse(await wj.text('crew/copy-' + kind));
+  const stampOf = kind => JSON.parse(wj.store.get('crew/copy-' + kind).customMetadata.m);
+  for (const b of [ja, jb]) {
+    b.picks = 'none';
+    b.host.crew.copies = () => (b.picks === null ? null : { m: 1, key: b.picks, texts: () => { const text = JSON.stringify({ ids: ids(b.plan), picks: b.picks }); return { jobs: text, walk: text }; } });
+  }
+  let i = await ja.sync.run('poll');
+  check('both copies of the plan go to the crew at the next look after someone is let in', i.status === 'in-step' && copiesOf() === 2 && same((await copy('jobs')).ids, ids(ja.plan)) && same(await copy('jobs'), await copy('walk')) && stampOf('jobs').n === 0 && stampOf('walk').m === 1, [copiesOf(), stampOf('jobs')]);
+  await ja.sync.run('poll');
+  check('and not again while nothing has changed', copiesOf() === 2, copiesOf());
+  plus(ja, 'sown-today'); await ja.sync.run('change');
+  check('a change the grower makes goes to them with the plan, without waiting for a look', copiesOf() === 4 && (await copy('jobs')).ids.includes('sown-today') && stampOf('jobs').savedAt === metaOf(wj).savedAt, copiesOf());
+  ja.picks = 'twelve bunches'; await ja.sync.run('poll');
+  check('so does what is to be picked, though the plan is the same', copiesOf() === 6 && (await copy('jobs')).picks === 'twelve bunches', copiesOf());
+  await sends(); i = await ja.sync.run('poll');
+  check('a record taken into the plan is in the copy, which says how far it has come', copiesOf() === 8 && stampOf('jobs').n === 1 && (await copy('jobs')).ids.some(x => x.startsWith('crew-')), [copiesOf(), stampOf('jobs')]);
+  ja.picks = null; plus(ja, 'not-known-yet'); ja.sync.touch(); await ja.tick();
+  check('while what is to be picked is not known yet nothing goes', copiesOf() === 8, copiesOf());
+  ja.picks = 'none'; ja.busy = true; await ja.sync.run('poll');
+  check('nor while the page is in use', copiesOf() === 8, copiesOf());
+  ja.busy = false; await ja.sync.run('poll'); await jb.sync.run('poll'); await jb.change('from-the-other-device'); const theirs = copiesOf();
+  plus(ja, 'not-sent-yet'); ja.picks = 'three bunches'; i = await ja.sync.run('poll');
+  check('a device that is not in step sends no copy', i.status === 'conflict' && copiesOf() === theirs, [i.status, copiesOf() - theirs]);
+  // two devices were joined, and what was taken back since is still to be read again: the list can't be read just now
+  await sends();
+  wj.fetch = async (url, init) => (String(url).includes('/crew/log') ? new Response('{"error":"The record could not be read."}', { status: 500, headers: { 'content-type': 'application/json' } }) : real(url, init));
+  jb.plan = { ...jb.plan, lrfNext: { crew: { upTo: 1, undoFrom: 0, open: {} } } }; await jb.sync.run('change'); const held = copiesOf();
+  wj.fetch = real; await jb.sync.run('poll');
+  check('what may have been taken back is not sent to the crew before it has been read again', held === theirs && copiesOf() === theirs + 2 && stampOf('jobs').n === 2, [held - theirs, copiesOf() - theirs, stampOf('jobs')]);
+  // the service refuses the second of the two
+  wj.fetch = async (url, init) => (String(url).endsWith('/crew/copy/walk') ? new Response('{"error":"The crew’s copy could not be kept."}', { status: 500, headers: { 'content-type': 'application/json' } }) : real(url, init));
+  i = await jb.change('one-more');
+  check('a copy that is refused stops no sync, and is noted', i.status === 'in-step' && i.crewNote === 'The crew’s copy could not be kept.', [i.status, i.crewNote]);
+  wj.fetch = real; i = await jb.sync.run('poll');
+  check('and both go again at the next look', i.crewNote === '' && (await copy('walk')).ids.includes('one-more') && (await copy('jobs')).ids.includes('one-more'), i.crewNote);
+  await letOut(); const before = copiesOf(); await jb.sync.run('poll');
+  check('with nobody let in no copy is sent, and none is left in the cloud', copiesOf() === before && !wj.store.get('crew/copy-jobs') && !noteOf(jb).crewSent, copiesOf() - before);
 }
 { // the grower comes back to the page while the crew's list is being read
   const { wj, ja, jb, sends, inCloud } = await withCrew('crewr', false), real = wj.fetch;
