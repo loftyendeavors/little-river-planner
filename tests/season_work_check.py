@@ -167,18 +167,17 @@ with sync_playwright() as pw:
       const week = fig.weeks.reduce((a,w)=>w.pools?.heated.used > (a?.pools?.heated.used || 0) ? w : a,null);
       const p = week.pools.heated, day=eng.benchDay(p.date,true);
       for(const k of ['heated','unheated','outside']) if (Math.abs(day.items.reduce((n,i)=>n+i.space[k],0)-day.pools[k].used)>1e-6) throw Error('Contributions do not reconcile');
-      return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,1), cap:LRFUI.num(p.cap,1)};
+      return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,0), cap:LRFUI.num(p.cap)};
     }""")
-    col = page.locator('[data-hook="bench-week"][data-week="'+peak["week"]+'"]').first
-    col.press("Enter")
-    assert page.evaluate("LRFSowView.where().week") == peak["week"]   # a week pressed is the week the page shows
+    # the season is slid by the keyboard as well, a day at a press
+    page.evaluate("d => LRFTraysView.benchesOn(d)", peak["week"])
+    page.locator("#bnSlide").press("ArrowRight")
+    page.wait_for_function("w => LRFEngine.d2s(LRFApp.state.date) === LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(w), 1))", arg=peak["week"])
+    assert page.evaluate("LRFSowView.where().week") == peak["week"]
     page.evaluate("d => LRFTraysView.benchesOn(d)", peak["day"])
-    page.locator('[data-hook="bench-day-list"][data-pool="heated"]').click()
-    info=hook("bench-day-details")
-    assert peak["used"]+" of "+peak["cap"]+" tray spaces" in info.inner_text()
-    info.locator("summary").first.click()
-    assert "leaves nursery" in info.inner_text()
-    page.get_by_role("button",name="Done",exact=True).click()
+    assert peak["used"]+" of "+peak["cap"] in hook("bench-reading").inner_text()
+    hook("bench-crop").first.click()
+    assert "Moves out" in page.locator(".np-bp-side").inner_text()
     passed.append("Pool-specific peak, batch spaces, whole trays, release dates and keyboard access")
 
     with page.expect_download() as download:

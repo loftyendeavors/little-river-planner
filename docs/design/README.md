@@ -37,6 +37,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Tasks, whole page, with Home as Today | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:51 pm) | #1299, after #1280 |
 | Putting off a job | `library/rating-board-3/round-3/pd2.webp` | Good but "still overcomplicated" (10:01 pm); being simplified | #1304 |
 | Nursery, whole page: this week, benches, live trays, supplies, set-up | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1301, its first part by January 11 |
+| Nursery, Benches again | `nursery-benches/round-1/` | **Kept** (Dec 28, 2026) | Built, #1301 |
 | Full-screen tray on the phone | `library/rating-board-3/tray/` | **Kept** | Build with the Nursery |
 | Seeds, whole page, and seed orders | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1300, after #1261 and #1282 |
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |

@@ -98,3 +98,91 @@
 .np-lt-full { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); width: 100%; min-height: var(--np-key); margin-top: var(--np-space-8); padding: var(--np-space-8) 0 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-lt-full b { color: var(--np-ink); }
 .np-lt-full[data-over] :is(span, b) { color: var(--np-hot-ink); }
+/* ── The Nursery's Benches (js/benchpage.js, #1301) ── the benches as they stand on a day, what stands there beside them, and the season as hills under them. */
+.np-bp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--np-space-12); padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+.np-bp .np-card { grid-column: auto; padding: var(--np-space-16); }
+.np-bp :is(h3, h4, figure, dl, dd) { margin: 0; }
+.np-bp small { font-size: var(--np-type-15); color: var(--np-mut); }
+.np-bp-defs { position: absolute; }
+.np-bp > .np-bp-season { grid-column: 1 / -1; margin: 0 !important; }
+/* the houses and their benches */
+.np-bp-floors { display: grid; gap: var(--np-space-16); }
+.np-bp-house > header { display: flex; align-items: baseline; gap: var(--np-space-8); margin-bottom: var(--np-space-12); }
+.np-bp-house > header h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-bp-house > header span { margin-left: auto; color: var(--np-mut); }
+.np-bp-house + .np-bp-house { padding-top: var(--np-space-16); border-top: 1px solid var(--np-line); }
+.np-bp-house[data-empty] > header { margin: 0; }
+.np-bp-benches { display: flex; flex-wrap: wrap; gap: var(--np-space-16) var(--np-space-12); }
+.np-bp-name { display: flex; justify-content: space-between; gap: var(--np-space-8); padding: 0 var(--np-space-4) var(--np-space-4); white-space: nowrap; }
+.np-bp-name b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.np-bp-name span { color: var(--np-mut); }
+.np-bp-bench > div { padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-bp-bench svg { display: block; width: calc(var(--np-long) * var(--np-foot, 24px)); height: auto; overflow: visible; }
+.np-bp-bench[data-off] { opacity: 0.55; }
+.np-bp-place { fill: color-mix(in srgb, var(--np-tray, #cddcd2) 55%, var(--np-field)); }
+.np-bp-tray { cursor: pointer; transition: opacity var(--speed-press) var(--ease); }
+.np-bp-rim { fill: var(--np-rim); }
+.np-bp-in { fill: var(--np-bp-tone); }
+.np-bp-defs path { fill: var(--np-rim); opacity: 0.32; }
+.np-bp-defs [data-stand="rockwool"] path { fill: #fbf7ea; opacity: 0.72; }
+.np-bp-defs [data-stand="pot"] path { fill: #fbf7ea; opacity: 0.6; }
+.np-bp[data-lit] .np-bp-tray:not([data-on]) { opacity: 0.22; }
+.np-bp-tray[data-one] .np-bp-rim { stroke: var(--np-g4); stroke-width: 0.13; paint-order: stroke; }
+.np-bp-over { color: var(--np-hot-ink); font-weight: 600; }
+.np-bp-note { color: var(--np-mut); }
+.np-bp-none { display: flex; align-items: center; justify-content: space-between; }
+/* beside them. It stands as tall as the benches and scrolls in itself */
+.np-bp-side { position: relative; display: flex; flex-direction: column; min-height: 320px; contain: size; }
+:is(.np-bp-side, .np-bp-under) > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--np-space-8); }
+:is(.np-bp-side, .np-bp-under) > header.np-bp-crop { align-items: center; gap: var(--np-space-12); }
+.np-bp-crop > div { flex: 1; min-width: 0; }
+.np-bp-crop small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.np-bp-side, .np-bp-under) > header span { color: var(--np-mut); }
+.np-bp-scroll { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--np-space-8)); padding: 0 var(--np-space-8); overflow: auto; scrollbar-width: thin; }
+:is(.np-bp-side, .np-bp-under) h4 { padding: var(--np-space-8) 0 var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-bp-row { display: grid; grid-template-columns: 6px 40px minmax(0, 1fr) auto; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: 0 var(--np-space-4) 0 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: inherit; text-align: left; }
+.np-bp-row > i { height: 40px; border-radius: var(--np-corner-round); }
+.np-bp-row span > :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-bp-row b { font: 600 var(--np-type-16)/20px var(--np-face); }
+@media (hover: hover) { .np-bp-row:hover { background: var(--np-field); } }
+.np-bp-lot { padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
+.np-bp-lot > header { display: flex; justify-content: space-between; gap: var(--np-space-12); }
+.np-bp-lot > header b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-bp-lot > header span { flex: none; color: var(--np-mut); }
+.np-bp-way { position: relative; height: 8px; margin: var(--np-space-12) 0; border-radius: var(--np-corner-round); background: var(--np-line); }
+.np-bp-way i { display: block; height: 100%; border-radius: inherit; }
+.np-bp-way u { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: var(--np-corner-round); background: var(--np-ink); }
+.np-bp-lot dl { display: flex; justify-content: space-between; }
+.np-bp-lot dt { color: var(--np-mut); }
+.np-bp-lot dd { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-bp-lot[data-first] dd { font-size: var(--np-type-20); line-height: 24px; }
+.np-bp-lot dl > :last-child { text-align: right; }
+.np-bp-lot dd small { margin-left: var(--np-space-4); font-weight: 400; }
+.np-bp-lot footer { display: flex; align-items: center; justify-content: space-between; min-height: var(--np-key-bar); margin-top: var(--np-space-8); color: var(--np-mut); }
+.np-bp-lot footer .np-key { height: var(--np-key-bar); margin-right: calc(-1 * var(--np-space-16)); color: var(--np-g4); font-weight: 600; }
+/* the season */
+.np-bp-season > header { flex-wrap: wrap; }
+.np-bp-season > header h3[data-over] { color: var(--np-hot-ink); }
+.np-bp-season > header > span { margin: 0; }
+.np-bp-season > header b { color: var(--np-ink); font-weight: 600; }
+.np-bp-season ul { display: flex; gap: var(--np-space-16); margin: 0 0 0 auto; padding: 0; list-style: none; color: var(--np-mut); }
+.np-bp-season li { display: flex; align-items: center; gap: var(--np-space-8); }
+.np-bp-season li::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: var(--np-hill-3); }
+.np-bp-season li[data-tone="micro"]::before { background: var(--np-hill-micro); }
+.np-bp-season li[data-tone="flower"]::before { background: var(--np-hill-flower); }
+.np-bp-season input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.np-bp-day { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--np-ink); pointer-events: none; }
+.np-bp-day output { position: absolute; top: var(--np-space-8); left: var(--np-space-8); height: 28px; padding: var(--np-space-4) var(--np-space-12); border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; white-space: nowrap; }
+.np-bp-day[data-side="left"] output { right: var(--np-space-8); left: auto; }
+.np-land-view:has(:focus-visible) .np-bp-day { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); }
+.np-bp-season [data-near] .np-land-pin { opacity: 0; }
+/* on a phone: two benches across, and a bench pressed has its crops under its row */
+.np-bp[data-phone] { grid-template-columns: minmax(0, 1fr); padding: var(--np-space-16); }
+.np-bp[data-phone] .np-bp-side { contain: none; min-height: 0; }
+.np-bp[data-phone] .np-bp-benches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.np-bp[data-phone] .np-bp-bench > div { padding: var(--np-space-8); }
+.np-bp[data-phone] .np-bp-season > header h3 { width: 100%; white-space: normal; }
+.np-bp[data-phone] .np-bp-season ul { margin: 0; }
+button.np-bp-bench { padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; text-align: left; }
+.np-bp-bench[aria-expanded="true"] > div { background: var(--np-line); }
+.np-bp-under { grid-column: 1 / -1; padding: var(--np-space-4) 0 var(--np-space-8); }

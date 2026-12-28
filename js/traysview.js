@@ -23,7 +23,7 @@
   ];
   // what asks for a page by the name it had before is shown the page that holds it
   const asked = id => ({ room: 'benches', sow: 'week' })[id] || id;
-  const PHONE = ['week', 'live'];   // the pages that fit a phone
+  const PHONE = ['week', 'benches', 'live'];   // the pages that fit a phone
   let tab = 'week', drawn = null;
   /** A tab's line without the parts switched off in Features (#355). */
   function leadOf(text) {
@@ -33,7 +33,7 @@
   function setTab(next) {
     const to = asked(next);
     if (!TABS.some(t => t[0] === to)) return false;
-    if (to !== tab) { root.LRFNurseryWeek.forget(); root.LRFLiveTrays.forget(); }
+    if (to !== tab) { root.LRFNurseryWeek.forget(); root.LRFLiveTrays.forget(); root.LRFBenchPage.forget(); }
     tab = to;
     render();
     return true;
@@ -59,17 +59,13 @@
   }
   /**
    * The benches on a day. The page keeps one date, so the jobs go with it: to that day while they show a day, and to its week
-   * once the day leaves the week on screen. A week's list stays as it is while the day moves inside it. With `hold` the benches
-   * stay where they are on the screen, though another week's jobs above them are more or fewer.
+   * once the day leaves the week on screen. A week's list stays as it is while the day moves inside it.
    */
-  function benchesOn(iso, hold) {
-    const top = () => ($('bnFloor') ? $('bnFloor').getBoundingClientRect().top : null), was = hold ? top() : null;
+  function benchesOn(iso) {
     const Sow = root.LRFSowView, at = Sow.where(), week = T.monday(iso), one = at.day ? iso : null;
     if (at.week !== week || at.day !== one) Sow.place(one, week);
     dated(iso);
     render();
-    const now = was === null ? null : top();
-    if (now !== null) $('trWrap').parentElement.scrollTop += now - was;
   }
   /** This week, on one week: from Live trays. Or Benches on it, from a chart's column. */
   function openWeek(week, page = 'week') {
@@ -80,21 +76,33 @@
   }
 
   // ── the tabs ──
-  /** Benches: how full they are week by week, then the benches on the day. */
-  function benchesTab() {
-    const Sow = root.LRFSowView, date = d(benchesDay());
-    return [Bench.season(Sow.where().week, date), Bench.floor(date) || h('p.tr-note.nu-none', 'Nothing in this plan stands on a bench.')];
+  /** Benches' head is the day they are drawn on: its title opens the calendar, the arrows go a day. */
+  function benchHead() {
+    const P = root.LRFParts, { title, note } = root.LRFBenchPage.head(), step = (by, icon, label) => {
+      const key = P.key('', () => benchesOn(E.d2s(E.addDays(d(benchesDay()), by))), { icon, label, look: 'white', hook: 'bench-day-step' });
+      key.dataset.by = String(by);
+      key.id = by < 0 ? 'bnBack' : 'bnOn';
+      return key;
+    };
+    const print = root.LRFNurseryWeek.printKey(root.LRFSowView.where());
+    return { title: [h('button.np-title-key', { type: 'button', id: 'bnDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { hook: 'bench-date' }, onclick: () => root.LRFSowView.desk.calendar('bnDate') }, h('span', title), P.icon('down'))],
+      keys: [h('span.np-note', { id: 'bnSaid' }, note), P.key('Change benches', () => setTab('setup'), { look: 'white' }), print,
+        h('div.np-trio', step(-1, 'left', 'The day before'), P.key('Today', () => benchesOn(App.today()), { look: 'white' }), step(1, 'right', 'The next day'))] };
+  }
+  /** The day while it is slid along the season, before it is let go. */
+  function benchTitle(title, note) {
+    if ($('bnDate')) $('bnDate').firstChild.textContent = title;
+    if ($('bnSaid')) $('bnSaid').textContent = note;
   }
   /** The head over every page of the Nursery: its title, its pages, its keys. On a phone This week brings its own, and the other pages are for a computer. */
   function drawHead(lead) {
     const host = clear($('nuHead'));
     host.hidden = document.body.classList.contains('phone');
     if (host.hidden) return;
-    const own = tab === 'week' ? root.LRFNurseryWeek.head() : tab === 'live' ? root.LRFLiveTrays.head() : null, name = TABS.find(x => x[0] === tab)[1];
+    const own = tab === 'week' ? root.LRFNurseryWeek.head() : tab === 'live' ? root.LRFLiveTrays.head() : tab === 'benches' ? benchHead() : null, name = TABS.find(x => x[0] === tab)[1];
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
-    const help = () => UI.help(lead, () => $('trWrap'));
     const el = root.LRFParts.head((own && own.title) || name, { name: 'Nursery', tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab,
-      keys: own ? own.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), root.LRFNurseryWeek.printKey(root.LRFSowView.where())] : tab === 'setup' ? go('benches', 'Done') : null] });
+      keys: own ? own.keys : [UI.help(lead, () => $('trWrap')), tab === 'setup' ? go('benches', 'Done') : null] });
     el.querySelector('h1').id = 'nuTitle';
     el.querySelector('nav').id = 'nuTabs';
     el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });
@@ -108,7 +116,7 @@
     const phone = document.body.classList.contains('phone');
     if (phone && !PHONE.includes(tab)) tab = 'week';   // the others are for a computer
     const host = $('trWrap'), lead = leadOf(TABS.find(x => x[0] === tab)[2]), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0;
-    const had = document.activeElement && scroller.contains(document.activeElement) ? document.activeElement.id : '';
+    const had = document.activeElement && (scroller.contains(document.activeElement) || $('nuHead').contains(document.activeElement)) ? document.activeElement.id : '';
     const active = document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
     const focus = active ? [active.getAttribute('aria-label'), active.closest('[data-plan]') && active.closest('[data-plan]').dataset.plan, active.dataset && active.dataset.key] : null;
     clear(host);
@@ -119,7 +127,8 @@
     drawHead(lead);
     if (week) root.LRFNurseryWeek.draw(host, had);
     else if (tab === 'live') root.LRFLiveTrays.draw(host);
-    else add(host, tab === 'benches' ? benchesTab() : tab === 'supplies' ? [suppliesTab(), root.LRFFertShelfView.door()] : Bench.setup());
+    else if (tab === 'benches') root.LRFBenchPage.draw(host);
+    else add(host, tab === 'supplies' ? [suppliesTab(), root.LRFFertShelfView.door()] : Bench.setup());
     if (had && !week && $(had)) $(had).focus({ preventScroll: true });
     const top = phone && !host.querySelector('.np-full') && host.querySelector('.np-top');
     if (top) top.after(root.LRFParts.phoneTabs('Nursery pages', TABS.filter(t => PHONE.includes(t[0])), tab, setTab));
@@ -157,5 +166,5 @@
     });
     Thumbs.on(() => { if (App.state.view === 'trays') own(); });
   }
-  root.LRFTraysView = { init, render, figures: () => root.LRFLiveTrays.figures(), setTab, open, openWeek, dated, benchesOn, tab: () => tab, TABS: TABS.map(t => t.slice(0, 2)), get dirty() { return dirty; } };
+  root.LRFTraysView = { init, render, figures: () => root.LRFLiveTrays.figures(), setTab, open, openWeek, dated, benchesOn, benchesDay, benchTitle, tab: () => tab, TABS: TABS.map(t => t.slice(0, 2)), get dirty() { return dirty; } };
 })(window);

@@ -127,7 +127,7 @@ NODE = [
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),
- ("only the heated benches are drawn", "js/bench.js", "h('div.bn-kinds', fig.shown.map(kind =>", "h('div.bn-kinds', fig.shown.slice(0, 1).map(kind =>"),
+ ("only the heated benches are drawn", "js/benchpage.js", "for (const k of shown) {\n      const houses", "for (const k of shown.slice(0, 1)) {\n      const houses"),
  # Not a fault any more: "the Week view does not redraw the benches" (the page not listening for a change to the nursery). A change to the
  # benches is a step of the plan, and the Tasks page redraws on every step of the plan, so taking that listener out changes nothing there.
  ("the Seed list is built whole on every change", "js/seedpage.js", "if (was && was.sign === now && was.v === v) { tally.kept++; return was.node; }", ""),
@@ -140,7 +140,7 @@ PAGE = [
  ('adding a crop to the grown-on list says nothing of what it does', 'js/bench.js', "const room = [roomText(done), say ? say() : ''].filter(Boolean).join(' · ');", 'const room = roomText(done);'),
  ('tower crops are offered for the grown-on list', 'js/bench.js', "if (it.kind === 'prop' && !it.r.tw) raised.set(it.p.cropId, cropName(it.p.cropId));", "if (it.kind === 'prop') raised.set(it.p.cropId, cropName(it.p.cropId));"),
  ('a tray crop opens as an open tray on the page', 'js/appwork.js', '    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not', "    live.how = live.how || 'open';"),
- ("#780: dayFigure drops the details button when surviving bench load rounds below 0.5", "js/bench.js", "const said = hasItems ? h('button.link',", "const said = used ? h('button.link',"),
+ ("#780: a crop whose load rounds below half a tray is left off the list", "js/benchpage.js", ".filter(c => c.n > 1e-9).sort(", ".filter(c => c.n > 0.5).sort("),
  ("#1345: start-up never gives today to the engine", "js/app.js", "E.setToday(todayText());", ""),
  ("#1345: turning the day with the page open leaves the engine on yesterday", "js/app.js", "if (!E.setToday(todayText())) return false;", "if (true) return false;"),
 ]

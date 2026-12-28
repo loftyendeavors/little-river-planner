@@ -301,11 +301,9 @@ with sync_playwright() as pw:
           A.delayWork(S.plan.plantings.map(p => ({{ id: p.id, kind: 'potup' }})), {json.dumps(delay_day)});
           A.setView('trays'); LRFTraysView.setTab('benches'); LRFTraysView.benchesOn({json.dumps(mid_day)});""")
         dpage.wait_for_timeout(500)
-        dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
-        mid_ui = djs("""const dlg = document.querySelector('[data-hook="bench-day-details"]');
-          const detail = dlg ? dlg.textContent : '';
-          if (dlg) dlg.close();
-          const peak = (document.querySelector('[data-hook="bench-peak-day"]') || {}).textContent || '';
+        dpage.locator('.np-bp-side [data-hook="bench-crop"]').first.click(); dpage.wait_for_timeout(250)
+        mid_ui = djs("""const detail = document.querySelector('.np-bp-side').textContent;
+          const peak = (document.querySelector('[data-hook="bench-reading"]') || {}).textContent || '';
           const potLine = LRFWeek.lines(S.engine, S.plan, A.planYear()).find(l => l.section === 'potup');
           LRFTraysView.setTab('supplies');
           return { detail, peak, task: potLine ? { date: potLine.date, pots: potLine.pots } : null };""")
@@ -314,7 +312,7 @@ with sync_playwright() as pw:
           return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
         check("#781: delayed potting keeps May 3 bench in plug trays, moves peak and carriers to May 7, and keeps 21 pots",
           mid_ui["task"] == {"date": delay_day, "pots": 21}
-          and "1 plug tray in batch" in mid_ui["detail"] and "pot carrier" not in mid_ui["detail"]
+          and "1 tray" in mid_ui["detail"] and "of pots" not in mid_ui["detail"]
           and "May 7" in mid_ui["peak"]
           and sup_del["tray"] and sup_del["tray"][1] == "1" and sup_del["tray"][6] == "0.2"
           and sup_del["pot"] and sup_del["pot"][1] == "21" and sup_del["pot"][6] == "0.42"
@@ -329,10 +327,8 @@ with sync_playwright() as pw:
         dpage.reload(); dpage.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.plan.plantings.length === 2", timeout=20000); dpage.wait_for_timeout(600)
         djs(f"A.setView('trays'); LRFTraysView.setTab('benches'); LRFTraysView.benchesOn({json.dumps(delay_day)});")
         dpage.wait_for_timeout(450)
-        dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
-        fail_ui = djs(f"""const dlg = document.querySelector('[data-hook="bench-day-details"]');
-          const detail = dlg ? dlg.textContent : '';
-          if (dlg) dlg.close();
+        dpage.locator('.np-bp-side [data-hook="bench-crop"]').first.click(); dpage.wait_for_timeout(250)
+        fail_ui = djs(f"""const detail = document.querySelector('.np-bp-side').textContent;
           const midBench = S.engine.benchDay(LRFEngine.s2d({json.dumps(mid_day)}));
           const potLine = LRFWeek.lines(S.engine, S.plan, A.planYear()).find(l => l.section === 'potup');
           LRFTraysView.setTab('supplies');
@@ -346,7 +342,7 @@ with sync_playwright() as pw:
         check("#781: after bed 1 fails May 3 and reloads, Tasks, May 7 bench details, and single-use/reused Supplies show 10 pots (0.2 cu ft), 1 carrier (May 7), 1 tray (0.2 cu ft), and 0.4 cu ft total mix",
           fail_ui["task"] == {"date": delay_day, "pots": 10}
           and fail_ui["midPot"] == 0 and fail_ui["midTray"] > 0
-          and "1 pot carrier in batch" in fail_ui["detail"]
+          and "1 tray of pots" in fail_ui["detail"]
           and sup_fail["tray"] and sup_fail["tray"][1] == "1" and sup_fail["tray"][6] == "0.2"
           and sup_fail["pot"] and sup_fail["pot"][1] == "10" and sup_fail["pot"][6] == "0.2"
           and sup_fail["car"] and sup_fail["car"][1] == "1" and "May 7" in sup_fail["car"][2]

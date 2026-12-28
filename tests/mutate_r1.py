@@ -25,7 +25,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-BN, LT, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/livetrays.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seedpage.js", "index.html", "css/app.css"
+BN, BP, LT, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/benchpage.js", "js/livetrays.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seedpage.js", "index.html", "css/app.css"
 PAGE = [
  ("the view is still called Trays", IX, 'data-word-btn="nursery" data-hook="word">Nursery</button>', 'data-word-btn="nursery" data-hook="word">Trays</button>'),
  ("a page stands under the wrong word", IX, '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>', '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Seeds</button>'),
@@ -41,9 +41,9 @@ PAGE = [
  ("the Nursery opens on Live trays", TV, "let tab = 'week', drawn = null;", "let tab = 'live', drawn = null;"),
  ("the Supplies tab is missing", TV, "    ['supplies', 'Supplies', 'What the season uses of trays, rockwool, pots and mix, less what is on the shelf.'],\n", ""),
  ("the tabs move down on Live trays", TV, "    host.append(el);\n", "    if (tab === 'live') host.append(h('p', lead));\n    host.append(el);\n"),
- ("the season's reading is not its fullest day", BN, "const held = pool.cap ? `${num(t.used, 0)} of", "const held = pool.cap ? `${num(t.used - 5, 0)} of"),
+ ("the season's reading is not its fullest day", BP, "pool.cap ? `, ${num(t.used, 0)} of", "pool.cap ? `, ${num(t.used - 5, 0)} of"),
  ("the Nursery's This week lists the field's jobs as well", SV, "const now = App.today(), s = onScreen('nursery'), end", "const now = App.today(), own = onScreen('nursery'), s = { ...own, open: own.open.concat(onScreen('field').open) }, end"),
- ("the week in hand is not marked on the season", BN, "const here = fig.weeks.findIndex(w => w.week === week);", "const here = -1;"),
+ ("the week in hand is not marked on the season", BP, "Math.max(0, between(first, m.date))", "0"),
  ("from Week, Tasks opens on today", SV, "if (onNursery()) arrive = { day: ui.day, week: ui.week };", "if (onNursery()) arrive = { day: now, week: T.monday(now) };"),
  ("a week of live trays leaves out its first crop", LT, "h('div.np-lt-sows', w.sow.map(small))", "h('div.np-lt-sows', w.sow.slice(1).map(small))"),
  ("Set-up leaves out hardening off and growing on", BN, "poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));", "poolLines(fig), benchesBox(fig), countBox(fig)));"),
