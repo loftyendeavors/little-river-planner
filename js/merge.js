@@ -500,7 +500,7 @@
    * other way round: the new lot says which lots are in it and what each brought (pourLots there).
    */
   const partsOf = lot => listOf(lot, 'pouredFrom').filter(x => usable(x.id));
-  const FOUND = 'Counted as it was poured', ONCE = 'Joined: poured on two devices, counted once';   // the first is js/seedlib.js pourLots
+  const ONCE = 'Joined: poured on two devices, counted once';
   function setApart(inv) {
     const out = new Map(), add = (id, n) => out.set(id, round6((out.get(id) || 0) + n));
     for (const lot of listOf(inv, 'lots')) if (usable(lot.splitFrom)) { add(lot.id, num(lot.splitQuantity)); add(lot.splitFrom, -num(lot.splitQuantity)); }
@@ -526,26 +526,30 @@
     return out;
   }
   /**
-   * The same seed poured twice: a packet on each side that the other side does not have, with a lot in common. What each grower found
-   * beside what the lots were said to hold (84 in them, 80 counted) is one finding, so it counts once: the cloud's stands, unless only
-   * this device counted. Of a pour that was undone and one made in its place, the later one's stands.
+   * The same seed poured twice: a packet on each side that the other side does not have, with a lot in common, however many pours ago.
+   * What each grower counted in it beside what the lots were said to hold (84 in them, 80 counted), as it was poured or on its card
+   * after, is one finding, so it counts once: the cloud's stands, unless only this device counted. A packet whose pour was undone on
+   * the other side, and not counted since, gives way to the one poured in its place.
    * packet id -> { found, say }: what its count goes without, and what there is to say where the two found different amounts.
    */
   function pouredTwice(start, mine, theirs) {
     const [iS, iM, iT] = [start, mine, theirs].map(stockOf), known = new Set(listOf(iS, 'lots').map(l => l.id)), out = new Map();
+    const byHand = (inv, lot) => listOf(inv, 'adjustments').filter(e => e.lotId === lot.id && (e.kind === 'count' || e.kind === 'details') && batchIn(e) == null && changeOf(e));
+    const sum = lines => round6(lines.reduce((n, e) => n + changeOf(e), 0));
     const alone = (side, other) => {
-      const there = new Set(listOf(other, 'lots').map(l => l.id));
-      return listOf(side, 'lots').filter(l => usable(l.id) && l.deleted !== true && !there.has(l.id) && partsOf(l).length).flatMap(l => {
-        const lines = listOf(side, 'adjustments').filter(e => e.lotId === l.id && e.kind === 'count' && (e.reason === FOUND || e.reason === ONCE)), typed = lines.find(e => e.reason === FOUND);
-        return [{ id: l.id, unit: l.unit, parts: new Set(partsOf(l).map(x => x.id)), found: round6(lines.reduce((n, e) => n + changeOf(e), 0)), typed: typed && isObj(typed.after) ? num(typed.after.quantity) : 0 }];
+      const there = new Set(listOf(other, 'lots').map(l => l.id)), all = new Map(listOf(side, 'lots').map(l => [l.id, l]));
+      const within = (lot, seen) => { for (const x of partsOf(lot)) if (!seen.has(x.id)) { seen.add(x.id); if (all.has(x.id)) within(all.get(x.id), seen); } return seen; };
+      return listOf(side, 'lots').filter(l => usable(l.id) && l.deleted !== true && !there.has(l.id) && partsOf(l).length).map(l => {
+        const lines = byHand(side, l), found = sum(lines), said = lines.filter(e => e.reason !== ONCE).pop(), before = known.has(l.id);
+        return { id: l.id, unit: l.unit, within: within(l, new Set()), found, before, counted: !near(found, before ? sum(byHand(iS, l)) : 0), said: said ? num(said.after.quantity) : 0 };
       });
     };
     const cloud = alone(iT, iM);
     for (const here of alone(iM, iT)) for (const there of cloud) {
-      if (here.unit !== there.unit || ![...here.parts].some(id => there.parts.has(id))) continue;
-      const undone = known.has(here.id) ? here : known.has(there.id) ? there : null, less = undone || here;
-      if (near(less.found, 0) || (!undone && near(there.found, 0)) || out.has(less.id)) continue;
-      out.set(less.id, { found: less.found, say: undone || near(here.found, there.found) ? null : { mine: here.typed, theirs: there.typed } });
+      if (here.unit !== there.unit || ![...here.within].some(id => there.within.has(id))) continue;
+      const less = [here, there].find(x => x.before && !x.counted) || (here.counted && there.counted ? here : null);
+      if (!less || near(less.found, 0) || out.has(less.id)) continue;
+      out.set(less.id, { found: less.found, say: !less.counted || near(here.found, there.found) ? null : { mine: here.said, theirs: there.said } });
     }
     return out;
   }

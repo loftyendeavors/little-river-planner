@@ -114,10 +114,32 @@ test('counts by hand of single packets beside a pour are counts of their own, an
   const more = farm(lot(TWO, 400, 2025, 90, '9')), C = last(more);
   joined(START, poured(count(more, C, 40, laptop), [A, C], 60, laptop), count(START, A, 18, phone), (plan, report) => same([shelf(plan).sort(), quiet(report)], [[58, 64], []]));
 });
-test('a pour is undone here, or undone and made again, while the phone counts the packet: the plans are joined, and the later pour’s count stands', () => {
+test('both devices pour the same packets in another order, or count the packet after they poured it: the seed is counted once', () => {
+  const four = farm(lot(lot(TWO, 16, 2024, 90, '3'), 30, 2024, 90, '4')), [, , C, D] = four.seedInventory.lots.map(l => l.id);
+  const twice = (who, first, then, n) => { const p = first.reduce((plan, ids) => poured(plan, ids, sumOf(plan, ids), who), four), into = p.seedInventory.lots.filter(l => l.pouredFrom).map(l => l.id); return poured(p, [...into, ...then], n, who); };
+  const sumOf = (plan, ids) => plan.seedInventory.lots.filter(l => ids.includes(l.id)).reduce((n, l) => n + l.quantity, 0);
+  joined(four, twice(laptop, [[A, B]], [C], 95), twice(phone, [[A, C]], [B], 95), (plan, report) => same([total(plan), quiet(report)], [125, []]));
+  joined(four, twice(laptop, [[A, B], [C, D]], [], 120), twice(phone, [[A, B], [C, D]], [], 120), (plan, report) => same([total(plan), quiet(report)], [120, []]));
+  const card = (n, who, at = 84) => { const p = poured(START, [A, B], at, who); return { ...p, seedInventory: SL.updateLot(p.seedInventory, last(p), { quantity: n }, 'count', who()) }; };
+  joined(START, card(80, laptop), card(80, phone), (plan, report) => same([total(plan), quiet(report)], [80, []]));
+  for (const [mine, theirs, n, said] of [[card(80, laptop), poured(START, [A, B], 70, phone), 70, [80, 70]], [poured(START, [A, B], 70, laptop), card(75, phone, 80), 75, [70, 75]]]) {
+    same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(START, mine, theirs)), [n, [said]]);
+  }
+});
+test('a full packet of a poured one is what was counted in it as it was poured, also after a join', () => {
+  const full = plan => plan.seedInventory.lots.filter(l => l.pouredFrom && l.quantity > 0).map(l => SL.packetOf(plan.seedInventory, l).size);
+  same([full(poured(START, [A, B], 50, laptop)), full(poured(START, [A, B], 84, laptop))], [[50], [84]]);
+  for (const n of [80, 90]) joined(START, poured(START, [A, B], n, laptop), poured(START, [A, B], n, phone), plan => assert.ok(full(plan).length && full(plan).every(x => x === n), JSON.stringify(full(plan))));
+  // two devices sowed more from a packet than it held: the join's own line for that is not how the packet was entered
+  joined(START, sow(START, 0, 60, laptop), sow(START, 1, 60, phone), (plan, report) => same([quiet(report).some(x => x.kind === 'seed-short'), plan.seedInventory.lots.map(l => SL.packetOf(plan.seedInventory, l).size)], [true, [20, 64]]), false);
+});
+test('a pour is undone here, or undone and made again, while the phone counts the packet: the plans are joined, and one count stands', () => {
   const one = poured(START, [A, B], 80, laptop), counted = { ...one, seedInventory: SL.updateLot(one.seedInventory, last(one), { quantity: 75 }, 'count', phone()) };
   joined(one, START, counted, (plan, report) => same([shelf(plan), quiet(report)], [[75], []]));
-  joined(one, poured(START, [A, B], 82, laptop), counted, (plan, report) => same([total(plan), quiet(report)], [77, []]));
+  // poured again with another count: two counts of the same seed, so the cloud's stands and both are said
+  const again = poured(START, [A, B], 82, laptop);
+  for (const [mine, theirs, n, said] of [[again, counted, 75, [82, 75]], [counted, again, 82, [75, 82]]]) same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(one, mine, theirs)), [n, [said]]);
+  joined(one, poured(START, [A, B], 84, laptop), counted, (plan, report) => same([total(plan), quiet(report)], [75, []]));
   joined(one, poured(START, [A, B], 84, laptop), one, plan => same(shelf(plan), [84]));
 });
 test('poured twice here while the phone sows from the first lots: it comes off the last packet', () => {

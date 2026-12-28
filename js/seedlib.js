@@ -523,6 +523,7 @@
     const years = lots.map(l => Number(l.year)).filter(y => y > 0), germs = lots.filter(l => percentOf(l) != null).sort((a, b) => percentOf(a) - percentOf(b)), all = key => { const said = new Set(lots.map(l => String(l[key] || '').trim())); return said.size === 1 ? [...said][0] : ''; };
     return { year: years.length ? Math.min(...years) : null, germination: germs.length ? copy(germs[0].germination) : null, supplier: all('supplier'), storageNote: all('storageNote') };
   }
+  const COUNTED_IN = 'Counted as it was poured';
   /**
    * Packets of one variety poured into one. quantity: what is in it now, as the grower says. It is a new lot that names the lots in it; each
    * of them is left at 0 and is no longer drawn from. Nothing but Undo parts them again. Where the grower counts another amount than the lots
@@ -544,7 +545,7 @@
     }
     const held = lots.reduce((n, l) => n + Number(l.quantity), 0), full = { ...lot, quantity: lot.unit === 'g' ? trim6(held) : held };
     lib.lots.push(lot); logged(lib, 'pour', null, full, 'Poured from ' + lots.map(l => l.id).join(', '), ctx);
-    if (Math.abs(full.quantity - lot.quantity) > 1e-6) logged(lib, 'count', full, lot, 'Counted as it was poured', ctx);
+    if (Math.abs(full.quantity - lot.quantity) > 1e-6) logged(lib, 'count', full, lot, COUNTED_IN, ctx);
     // a count in hand that has been through all of them has been through this one
     if (lots.every(l => marks[l.id])) markCounted(lib, lot.id, trim6(lots.reduce((n, l) => n + (marks[l.id].was != null ? Number(marks[l.id].was) || 0 : Number(l.quantity)), 0)), ctx, !lot.year && lots.some(l => marks[l.id].noYear));
     return lib;
@@ -1421,15 +1422,17 @@
   const countId = (inventory, year) => `${year}-${Math.max(1, ...countIds(inventory, year))}`;
   const countMarks = (inventory, id) => { const c = inventory && inventory.counts && inventory.counts[id]; return c && c.rows && typeof c.rows === 'object' ? c.rows : {}; };
   /**
-   * What a lot held when it was first entered, and `by(field)`: what that field is multiplied by to read in the unit the lot is kept in
+   * What a lot held when it was first entered (a poured packet: what was counted in it as it was poured), and `by(field)`: what that field is multiplied by to read in the unit the lot is kept in
    * now, from the lines that refiled it since the field was last set: moveLot leaves the packet in the old unit, another hand may turn it
    * with the lot. 1 where nothing refiled it since, 0 where an empty lot was refiled, for then nothing says. No field: from the start.
    */
   function firstHeld(inventory, lot) {
-    const log = (Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.after).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+    // a line a join wrote (js/merge.js) has no time of its own and says nothing of how the lot was entered
+    const log = (Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.after && !/^Joined: /.test(e.reason || '')).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
     const set = field => log.map(e => !!field && !!e.before && field in e.after && e.before[field] !== e.after[field]).lastIndexOf(true) + 1;
     const by = field => log.slice(set(field)).filter(e => e.before && e.after.unit && e.before.unit !== e.after.unit).reduce((k, e) => (e.before.quantity > 0 ? k * e.after.quantity / e.before.quantity : 0), 1);
-    return { held: Number((log.length ? log[0].before || log[0].after : lot).quantity) || 0, by };
+    const poured = log.find(e => e.reason === COUNTED_IN), first = poured ? poured.after : log.length ? log[0].before || log[0].after : lot;
+    return { held: Number(first.quantity) || 0, by };
   }
   /**
    * The full packet of a lot: { size, packs, grams, rate, unit }. size is in the lot's unit; grams what one packet weighs and rate its
