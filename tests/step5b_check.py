@@ -197,24 +197,30 @@ with sync_playwright() as pw:
 
     # ── how a live tray is sown ──
     go(page, 'trays'); wait(600); tab("live")
-    live = js("""const rows = [...document.querySelectorAll('.tr-demand tbody tr')], plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), r = plan && plan.rows[1];
-      return { rows: rows.length, hows: rows.map(x => (x.querySelector('.tr-how') || {}).value), row: r && r.id, crop: r && r.cropId, name: r && r.name, head: [...document.querySelectorAll('.tr-demand thead th')].map(e => e.firstChild.textContent),
-        trays: T.batches(eng, E).filter(b => b.cropId === (r && r.cropId) && String(b.p.date).slice(0, 4) <= String(year)).reduce((n, b) => n + b.trays, 0), fit: document.querySelector('.tr-demand').scrollWidth <= document.querySelector('.tr-plan .tr-scroll').clientWidth + 1, stat: [...document.querySelectorAll('#trWrap .tr-stat')][2].textContent };""")
-    check("every crop of the demand plan says how its tray is sown: in cells, where it has no weight and he has said nothing", live["rows"] >= 2 and all(h == "cells" for h in live["hows"]) and "Sown" in live["head"] and live["fit"], live)
-    sel = f'.tr-demand tr[data-row="{live["row"]}"]'
+    live = js("""const rows = [...document.querySelectorAll('.np-lt-crops-card tbody tr')], plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), r = plan && plan.rows[1];
+      return { rows: rows.length, hows: rows.map(x => x.querySelector('[data-hook=live-how]').dataset.ask != null), row: r && r.id, crop: r && r.cropId, name: r && r.name,
+        trays: T.batches(eng, E).filter(b => b.cropId === (r && r.cropId) && String(b.p.date).slice(0, 4) <= String(year)).reduce((n, b) => n + b.trays, 0), fit: (e => e.scrollWidth <= e.clientWidth + 1)(document.querySelector('.np-lt-crops-card')) };""")
+    check("every crop the kitchens take asks how its tray is sown, where nothing is said of it", live["rows"] >= 2 and all(live["hows"]) and live["fit"], live)
+    sel = 'dialog[data-hook="live-crop"]'
+    def how_of(row):   # a crop's window, where how it is sown is said
+        page.click(f'.np-lt tr[data-row="{row}"] [data-hook="live-how"]'); page.wait_for_selector(sel + "[open]")
+    def shut(): page.click(sel + " header button"); wait(200)
+    cell_of = lambda row: json.dumps(f'.np-lt tr[data-row="{row}"] [data-f=seed]')
+    how_of(live["row"])
     sup0 = js("return N.supplies(eng, year, null).rows.map(r => [r.id, r.need])")
-    half = js(f"const c = eng.crop({json.dumps(live['crop'])}), how = eng.liveSow(c); return {{ how: how.how, set: how.set, said: how.said, kept: S.plan.crops.find(x => x.id === c.id).liveSow || null, inputs: [...document.querySelectorAll({json.dumps(sel)} + ' .tr-sown input')].map(i => i.getAttribute('aria-label')), seeds: SL.required(eng).rows.filter(r => r.crop && r.crop.id === c.id).reduce((n, r) => n + r.total, 0) }};")
+    half = js(f"const c = eng.crop({json.dumps(live['crop'])}), how = eng.liveSow(c); return {{ how: how.how, set: how.set, said: how.said, kept: S.plan.crops.find(x => x.id === c.id).liveSow || null, inputs: [...document.querySelectorAll({json.dumps(sel)} + ' [data-how] input')].map(i => i.getAttribute('aria-label')), seeds: SL.required(eng).rows.filter(r => r.crop && r.crop.id === c.id).reduce((n, r) => n + r.total, 0) }};")
     check("such a row asks for cells a tray and seeds a cell, counts no seed until both are there, and nothing is written on the crop until he types", half["how"] == "cells" and not half["set"] and not half["said"] and half["kept"] is None and half["seeds"] == 0 and len(half["inputs"]) == 2 and half["inputs"][0].endswith("cells a tray") and half["inputs"][1].endswith("seeds a cell"), half)
     fill(f'{sel} input[aria-label$="cells a tray"]', 72); fill(f'{sel} input[aria-label$="seeds a cell"]', 12)
     full = js(f"""const c = eng.crop({json.dumps(live['crop'])}), mine = T.batches(eng, E).filter(b => b.cropId === c.id), trays = mine.reduce((n, b) => n + b.trays, 0), need = SL.required(eng).rows.filter(r => r.crop && r.crop.id === c.id);
-      return {{ toast: $('toast').firstChild.textContent, trays, seeds: mine.reduce((n, b) => n + b.seeds, 0), units: need.map(r => r.unit), total: need.reduce((n, r) => n + r.total, 0), cell: document.querySelector({json.dumps(sel)} + ' .tr-seed').textContent,
-        stat: [...document.querySelectorAll('#trWrap .tr-stat')][2].querySelector('strong').textContent, clip: [...document.querySelectorAll('#trWrap .tr-stat strong')].some(e => e.scrollWidth > e.parentElement.clientWidth), fit: document.querySelector('.tr-demand').scrollWidth <= document.querySelector('.tr-plan .tr-scroll').clientWidth + 1,
-        crop: S.plan.crops.find(x => x.id === c.id).liveSow, sup: N.supplies(eng, year, null).rows.map(r => [r.id, r.need]), boxes: [...document.querySelectorAll({json.dumps(sel)} + ' .tr-sown input')].map(i => i.scrollWidth <= i.clientWidth + 1) }};""")
-    check("with both figures the tray takes cells × seeds a cell, and the row, the tile and seeds required all count seeds", "72 cells × 12 = 864 seeds a tray" in full["toast"] and full["seeds"] == full["trays"] * 864 and full["total"] <= full["seeds"] and full["total"] > 0 and set(full["units"]) == {"seeds"} and f"{full['seeds']:,} seeds" in full["cell"] and "seeds" in full["stat"], full)
-    check("the figures are kept on the crop, and the table and its tiles still fit", full["crop"] == {"how": "cells", "cells": 72, "perCell": 12} and full["fit"] and not full["clip"] and all(full["boxes"]), full)
+      return {{ toast: $('toast').firstChild.textContent, trays, seeds: mine.reduce((n, b) => n + b.seeds, 0), units: need.map(r => r.unit), total: need.reduce((n, r) => n + r.total, 0), cell: document.querySelector({cell_of(live['row'])}).textContent,
+        stat: document.querySelector('.np-lt tfoot [data-f=seed]').textContent, fit: (e => e.scrollWidth <= e.clientWidth + 1)(document.querySelector('.np-lt-crops-card')),
+        crop: S.plan.crops.find(x => x.id === c.id).liveSow, sup: N.supplies(eng, year, null).rows.map(r => [r.id, r.need]), boxes: [...document.querySelectorAll({json.dumps(sel)} + ' [data-how] input')].map(i => i.scrollWidth <= i.clientWidth + 1) }};""")
+    check("with both figures the tray takes cells × seeds a cell, and the row, the season's line and seeds required all count seeds", "72 cells × 12 = 864 seeds a tray" in full["toast"] and full["seeds"] == full["trays"] * 864 and full["total"] <= full["seeds"] and full["total"] > 0 and set(full["units"]) == {"seeds"} and full["cell"] == full["stat"] == f"{full['seeds']:,}", full)
+    check("the figures are kept on the crop, and the table still fits", full["crop"] == {"how": "cells", "cells": 72, "perCell": 12} and full["fit"] and all(full["boxes"]), full)
     a, b = dict(sup0), dict(full["sup"])
     check("supplies follow: those live trays go out in 72-cell trays, where before the kind of tray was not known", b.get("tray-72", 0) > a.get("tray-72", 0) and b.get("live-unsaid", 0) < a.get("live-unsaid", 0) and (b.get("tray-72", 0) - a.get("tray-72", 0)) == (a.get("live-unsaid", 0) - b.get("live-unsaid", 0)) and a.get("open", 0) == b.get("open", 0), [a, b])
     page.screenshot(path=str(shots / "n4-live-sown.png"))
+    shut()
     go(page, 'sow'); wait(600)
     wkline = js(f"const l = LRFSowView.figures().list.find(x => x.kind === 'live' && x.crop && x.crop.id === {json.dumps(live['crop'])}); if (!l) return null; LRFSowView.showWeek(l.week); return {{ week: l.week, unit: l.unit }};")
     wait(600)
@@ -224,16 +230,17 @@ with sync_playwright() as pw:
     seedrow = js(f"const key = 'c:' + {json.dumps(live['crop'])} + '|seeds', r = document.querySelector('#sdBody [data-need=' + JSON.stringify(key) + ']') || [...document.querySelectorAll('#sdBody [data-variety]')].find(x => (S.plan.varieties.find(v => v.id === x.dataset.variety) || {{}}).cropId === {json.dumps(live['crop'])}); return r ? r.textContent : null;")
     check("the Seeds list counts that crop in seeds, with no weight word beside the number", seedrow is not None and "g of seed" not in seedrow, seedrow)
     go(page, 'trays'); wait(500)
-    page.select_option(f"{sel} .tr-how", "open"); wait(450)
+    how_of(live["row"]); page.click(sel + " .np-seg button:text-is('Open tray')"); wait(450)
     fill(f'{sel} input[aria-label$="grams of seed per tray"]', 15)
-    opened = js(f"const c = S.plan.crops.find(x => x.id === {json.dumps(live['crop'])}), how = eng.liveSow(eng.crop(c.id)); return {{ how: how.how, grams: how.grams, kept: c.liveSow, g: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seedG, 0), seeds: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seeds, 0), cell: document.querySelector({json.dumps(sel)} + ' .tr-seed').textContent }};")
+    opened = js(f"const c = S.plan.crops.find(x => x.id === {json.dumps(live['crop'])}), how = eng.liveSow(eng.crop(c.id)); return {{ how: how.how, grams: how.grams, kept: c.liveSow, g: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seedG, 0), seeds: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seeds, 0), cell: document.querySelector({cell_of(live['row'])}).textContent }};")
+    shut()
     check("back in an open tray it is counted by weight, and the cell figures are kept for another time", opened["how"] == "open" and opened["grams"] == 15 and opened["seeds"] == 0 and opened["g"] > 0 and opened["kept"] == {"how": "open", "cells": 72, "perCell": 12} and ("g" in opened["cell"] or "lb" in opened["cell"]), opened)
     # a crop said to be broadcast, with no weight yet, stays broadcast: the default no longer speaks for it
     other = js("const plan = (S.plan.liveTrayPlans || []).find(p => p.year === year); return plan.rows[0].id;")
-    osel = f'.tr-demand tr[data-row="{other}"]'
-    page.select_option(f"{osel} .tr-how", "open"); wait(500)
-    stays = js(f"const plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), c = S.plan.crops.find(x => x.id === plan.rows[0].cropId); return {{ kept: c.liveSow, how: eng.liveSow(eng.crop(c.id)).how, select: document.querySelector({json.dumps(osel)} + ' .tr-how').value, grams: !!document.querySelector({json.dumps(osel)} + ' input[aria-label$=\"grams of seed per tray\"]'), toast: $('toast').firstChild.textContent }};")
+    how_of(other); page.click(sel + " .np-seg button:text-is('Open tray')"); wait(500)
+    stays = js(f"const plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), c = S.plan.crops.find(x => x.id === plan.rows[0].cropId); return {{ kept: c.liveSow, how: eng.liveSow(eng.crop(c.id)).how, select: document.querySelector({json.dumps(sel)} + ' [data-how]').dataset.how, grams: !!document.querySelector({json.dumps(sel)} + ' input[aria-label$=\"grams of seed per tray\"]'), toast: $('toast').firstChild.textContent }};")
     check("a crop said to be sown in an open tray stays so, though it has no weight yet", stays["kept"] == {"how": "open"} and stays["how"] == "open" and stays["select"] == "open" and stays["grams"] and "no seed figure" in stays["toast"], stays)
+    shut()
     while js("return S.undo.length"): js("A.undo()"); wait(100)
     wait(300)
     check("undoing puts the crop and the plan back", js("return A.contentKey()") == key0)

@@ -973,12 +973,12 @@
       seenEngines.set(eng, { v, seen });
       return seen;
     }
-    /** Switch a part on or off: one step, one undo. Nothing it recorded is touched. */
+    /** Switch a part on or off, off from today: one step, one undo. Nothing it recorded is touched. */
     function setFeature(key, yes) {
       const F = root.LRFFeatures, row = F.rows(friendsFarm()).find(f => f.key === key);
       if (!row || feature(key) === !!yes) return false;
       const label = `${row.name} switched ${yes ? 'on' : 'off'}`;
-      const after = F.set(state.plan.settings, key, yes);
+      const after = F.set(state.plan.settings, key, yes, E.today());
       if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after }], { unchecked: true })) return false;
       toast(label, { label: 'Undo', run: undo });
       return true;

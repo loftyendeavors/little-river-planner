@@ -1,5 +1,5 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
-import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
+import { newBook, kitchen, offers, monday, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
@@ -198,6 +198,10 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
       book.orders = book.orders.filter(x => x !== o);
       if (book.outbox) book.outbox = book.outbox.filter(j => j.state !== 'pending' || !j.id.startsWith(o.key+'-'));
       dirty = true;
+    } else if (input.action === 'offers') {
+      // What this kitchen can be given on a day, at its own prices, for a crop the grower adds to its order.
+      if (!sheet || sheet.restaurant.id !== current()?.buyer) throw new OrderError('Refresh this restaurant link.',412);
+      return view(book,{offers:offers(book,sheet,monday(input.day))});
     } else if (input.action !== 'list') {
       if (['approve','pack'].includes(input.action) && !target(env)) {
         throw new OrderError('Connect the correct QuickBooks company first.',409);
