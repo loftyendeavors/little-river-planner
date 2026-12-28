@@ -274,18 +274,18 @@ function change(book, o, input, harvest, today, sheet) {
   const same = t => t.from === time?.from && t.to === time?.to;
   check(!time || (o.time && same(o.time)) || book.delivery?.times.some(same), 'That delivery time is not offered. Choose another.',409);
   const before = availability(book,harvest);
-  const took = new Map();
+  const took = new Map(), raised = new Set();
   const lines = o.lines.map((l,i) => {
     const n = quantity(amounts[i],l.unit);
     check(!n || lineCents(l,n) > 0, 'Check the amount.');
-    // Raised without the live link (a planning link offers nothing), it would take no share, and the kitchen would be offered that share again.
-    check(sheet && !sheet.planning || l.added || Math.min(l.requested,n) <= Math.min(l.requested,l.approved ?? l.requested),
-      'The restaurant link is not up to date. Raise this amount once it is.',412);
     const { reservationReason, ...rest } = l;
     const line = {...rest,approved:n,...(n ? {} : {reservationReason:reservationReason || 'Taken off'})};
     took.set(line,used(o,l));
+    if (!l.added && Math.min(l.requested,n) > Math.min(l.requested,l.approved ?? l.requested)) raised.add(line);
     return line;
   }).filter(l => l.approved || !l.added);
+  // Raised without the live link (a planning link offers nothing), an amount would take no share, and the kitchen would be offered that share again.
+  check(!raised.size || sheet && !sheet.planning, 'The restaurant link is not up to date. Raise this amount once it is.',412);
   if (add.length) {
     check(sheet, 'Refresh the restaurant link before adding a crop.',412);
     const catalog = offers(book,sheet,week);
@@ -315,17 +315,16 @@ function change(book, o, input, harvest, today, sheet) {
   else delete o.time;
   if (day === asked.day && same(asked.time || {})) delete o.asked;
   else o.asked = asked;
-  // A lowered amount gives its share back to the kitchen. A raised one takes only what is left of it by then,
-  // or all it had asked for when the crop is no longer offered: no other order can be counting on it.
+  // A lowered amount gives its share back to the kitchen. A raised one takes only what is left of it by then. A crop or variety
+  // no longer offered shows nothing left, so it takes all it had asked for, unless another order counts on that crop.
   const wants = l => Math.min(l.requested,l.approved);
-  for (const l of lines) if (!l.added) l.share = Math.min(wants(l),took.get(l) ?? 0);
-  for (const l of lines) {
-    if (l.added) continue;
-    if (sheet && l.share < wants(l)) {
-      const row = offers(book,sheet,asked.week).find(r => r.row === l.row && r.unit === l.unit);
-      const left = l.variant ? row?.varieties.find(v => v.id === l.variant)?.remaining : row?.remaining;
-      l.share = Math.min(wants(l),l.share + (left ?? Infinity));
-    }
+  for (const l of lines) if (!l.added) l.share = Math.min(wants(l),took.get(l));
+  for (const l of raised) {
+    const row = offers(book,sheet,asked.week).find(r => r.row === l.row && r.unit === l.unit);
+    const offer = l.variant ? row?.varieties.find(v => v.id === l.variant) : row;
+    check(offer || !claimed({orders:book.orders.filter(x => x !== o)},o.buyer,l,asked.week),
+      'This crop is no longer offered to the kitchen, and another of its orders counts on it. Offer it again before raising this amount.',412);
+    l.share = Math.min(wants(l),l.share + (offer ? offer.remaining : Infinity));
   }
   for (const l of lines) if (l.share === wants(l)) delete l.share;
   if (o.planned) return;

@@ -1989,9 +1989,44 @@ test('an amount lowered, then raised again, takes its weekly share back: not in 
   await assert.rejects(raise({...sheet('a'),planning:true}),{status:412,message:/not up to date/});
   assert.deepEqual(await saved(),before);
   const gone = {...sheet('a'),crops:[{...sheet('a').crops[0],weekly:[0]}]};
-  assert.equal((await raise(gone)).orders[0].lines[0].approved,20000);
+  await assert.doesNotReject(raise(gone));
+  assert.equal((await farm()).orders[0].lines[0].approved,20000);
   const kitchen = await handle(env,'/kitchen',{input:{action:'menu'},sheet:{...sheet('a'),crops:[{...sheet('a').crops[0],weekly:[30]}]}},now);
   assert.equal(kitchen.weeks[0].items.find(x=>x.row==='tom').remaining,10000);
+});
+test('an amount raised again never takes the share another order counts on, when the crop or variety is no longer offered or the link is in planning',async()=>{
+  const red = {...item(20000),variant:'red'}, blue = {...item(18000),variant:'blue'};
+  const vary = (names,weekly=30,more={}) => ({...sheet('a'),...more,crops:[{...sheet('a').crops[0],weekly:[weekly],
+    varieties:names.map(id=>({id,name:id,weeks:[0]}))}]});
+  const both = vary(['red','blue']);
+  // One order lowered from 20 lb to 12, then a second for the 18 lb that frees.
+  const two = async () => {
+    const t = setup();
+    const farm = (s=both,input={action:'list'}) => handle(t.env,'/farm',{input,harvest:[{...harvest[0],picked:60000}],sheet:s},now);
+    const chef = input => handle(t.env,'/kitchen',{input,sheet:both},now);
+    await chef(cart(red));
+    const first = (await farm()).orders[0].key;
+    await farm(both,{...t.act(await farm(),'reserve',{amounts:[20000],decisions:['approve']}),key:first});
+    const change = async (s,amount,more={}) => farm(s,{...t.act(await farm(),'change',{amounts:[amount],...more}),key:first});
+    await change(both,12000);
+    await chef(cart(blue));
+    const approve = async () => {
+      const v = await farm(), second = v.orders.find(o=>o.key!==first).key;
+      return farm(both,{...t.act(v,'reserve',{amounts:[18000],decisions:['approve']}),key:second});
+    };
+    return {change,approve,saved:t.saved};
+  };
+  for (const s of [vary(['blue']),vary(['red','blue'],0)]) {
+    const {change,approve,saved} = await two(), before = await saved();
+    await assert.rejects(change(s,20000),{status:412,message:/another of its orders/});
+    assert.deepEqual(await saved(),before);
+    await approve();
+  }
+  // Raised with the link live, then moved while it is in planning: the share it holds stays as it was.
+  const {change,approve} = await two();
+  await change(both,20000);
+  await change(vary(['red','blue'],30,{planning:true}),20000,{day:'2027-08-12'});
+  await approve();
 });
 test('a change is refused with another kitchen’s sheet',async()=>{
   const {farm,act,env,saved} = await approved();
