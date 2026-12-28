@@ -2007,10 +2007,13 @@ t('rain that comes half a day late counts from the morning it is forecast to the
   assert.deepStrictEqual(missed(friday({ hour: 19, passed: gone(0.6, 19) })), [], 'at 7 pm all of it has');
   const saturday = passed => hourlyOpts(hourly(JUL3, { fell: [{ date: W26[3], in: 0, from: 'estimate' }], passed }), JUL3);
   assert.deepStrictEqual([missed(saturday(gone(0.6, 24)), JUL3), missed(saturday(gone(0.6, 5)), JUL3).length], [[], 1], 'the radar has not given Friday yet: only a day followed from its start stands in for it');
+  // just after midnight the table is still the one read at 10 the evening before, which holds the last two of Friday's hours
+  const evening = { ...onDay(null), ...FW.weekOpts(bare, JUL3, { climate: null, weather: hourly(JUL2, { hour: 22, passed: gone(0.6, 22), fell: [{ date: W26[3], in: 0, from: 'estimate' }] }), earlierDays: [], now: farmHour(JUL3, 0.1) }) };
+  assert.deepStrictEqual(missed(evening, JUL3), []);
   // a dry evening says nothing of what fell in the morning: the rain the day was counted with stands
   const countedOn = structuredClone(ran);
   A.approvalOf(countedOn, JUL2).days.find(d => d.date === JUL2).rainIn = 0.6;
-  assert.deepStrictEqual(missed(friday(), JUL2, countedOn), []);
+  assert.deepStrictEqual([missed(friday(), JUL2, countedOn), missed(friday({ hour: 0, rainToday: 0.1 }), JUL2, countedOn)], [[], []], 'nor does a table read at midnight, with the whole day in it');
 });
 t('one more zone approved in midweek leaves the days that have ended as the week counted them, so the rain that did not come stays one cause and a Leave it stands (#1429)', () => {
   const { ran, friday } = rainyWeek, before = needs(ran, JUL2, friday()).items.find(i => i.kind === 'rainMissed');
@@ -2028,8 +2031,9 @@ t('a run approved for rain that did not come says so when the figure is put righ
   assert.deepStrictEqual(read(thursday(0.7)), [[null, 'estimate', true]]);
   assert.deepStrictEqual(read([]), [[null, null, false]], 'nobody has measured it');
   assert.deepStrictEqual(read(thursday(0.546)), [[0.05, 'estimate', false]], 'short by a hair more than is let pass');
-  // the approval taken back and given again counts what was then known to have fallen
-  const back = A.undoApproval(yes, JUL2, { at: at(JUL2, '15:00') }), again = A.approveWeek(back, JUL2, { ...farmWater(back, JUL2, friday({ fell: thursday(0.1) })).approval, by: 'Farm', at: at(JUL2, '16:00') });
-  assert.deepStrictEqual([read(thursday(0.1), again), read(thursday(0.7), again)], [[[null, 'estimate', false]], [[null, 'estimate', true]]]);
+  // one more zone approved leaves what the yes was for; the approval taken back takes that with it, and then nothing is said of the rain
+  const anew = book => A.approveWeek(book, JUL2, { ...farmWater(book, JUL2, friday({ fell: thursday(0.1) })).approval, by: 'Farm', at: at(JUL2, '16:00') });
+  const back = A.undoApproval(yes, JUL2, { at: at(JUL2, '15:00') }), unsaid = [[null, null, false]];
+  assert.deepStrictEqual([read(thursday(0.6), anew(yes)), read(thursday(0.7), back), read(thursday(0.1), anew(back)), read(thursday(0.7), anew(back))], [[[null, 'estimate', true]], unsaid, unsaid, unsaid]);
 });
 finished = true;
