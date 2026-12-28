@@ -65,11 +65,11 @@
     const off = g => nkey('use','Write off','',`data-index="${g.slot.index}" data-reason="Spoilage" data-amount="${g.amount}" aria-label="Write off ${esc(name(g.slot))}"`);
     const none = !model.old.length && !model.free.length;
     const list = `<section class="np-or-card np-iv-list">
-      ${model.old.length?`<header><h3>Getting old</h3><small>Free</small></header>${model.old.map(g=>line(g,{under:old(g),act:g.state==='gone'?off(g):offer(g,g.id===at.id?'white':'')})).join('')}`:''}
-      ${model.free.length?`<header><h3>Free to sell</h3>${model.old.length?'':'<small>Free</small>'}<small class="np-iv-to">Promised</small></header>${model.free.map(g=>line(g,{under:day(g),bar:bar(g),act:offer(g,g.id===at.id?'white':'')})).join('')}`:''}
-      ${none?`<p class="np-iv-none">${model.done.length?'Everything picked is promised.':'Nothing picked yet.'}</p>`:''}
-      ${model.done.length?`<header class="np-iv-done"><h3>All promised</h3><div>${model.done.map(g=>button('iv',pic({...g.slot,name:name(g.slot)},40),
-        `data-id="${esc(g.id)}" aria-pressed="${g.id===at.id}" title="${esc(name(g.slot))}" aria-label="${esc(name(g.slot))}"`)).join('')}</div></header>`:''}</section>`;
+      ${model.old.length?`<div class="np-iv-group"><header><h3>Getting old</h3><small>Free</small></header>${model.old.map(g=>line(g,{under:old(g),act:g.state==='gone'?off(g):offer(g,g.id===at.id?'white':'')})).join('')}</div>`:''}
+      ${model.free.length?`<div class="np-iv-group"><header><h3>Free to sell</h3>${model.old.length?'':'<small>Free</small>'}<small class="np-iv-to">Promised</small></header>${model.free.map(g=>line(g,{under:day(g),bar:bar(g),act:offer(g,g.id===at.id?'white':'')})).join('')}</div>`:''}
+      ${none?`<div class="np-iv-group"><p class="np-iv-none">${model.done.length?'Everything picked is promised.':'Nothing picked yet.'}</p></div>`:''}
+      ${model.done.length?`<div class="np-iv-group"><header class="np-iv-done"><h3>All promised</h3><div>${model.done.map(g=>button('iv',pic({...g.slot,name:name(g.slot)},40),
+        `data-id="${esc(g.id)}" aria-pressed="${g.id===at.id}" title="${esc(name(g.slot))}" aria-label="${esc(name(g.slot))}"`)).join('')}</div></header></div>`:''}</section>`;
     const g = [...model.old,...model.free,...model.done].find(x=>x.id===at.id);
     if (!g) return `<div class="np-iv">${list}</div>`;
     const d = detail(g), s = g.slot;

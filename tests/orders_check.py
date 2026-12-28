@@ -266,13 +266,13 @@ with sync_playwright() as p:
     page.locator(".fo-dialog [data-amount]").fill("0.25"); page.locator(".fo-dialog [data-go=reason]", has_text="Donation").click(); shot("9_use")
     page.locator(".fo-dialog [type=submit]").click(); settle()
     check("other use is taken from what is free, and the crop has nothing more to offer", figures("Cucumbers")[-1] == "0.25 other use" and page.locator(".np-iv-one [data-iv-sms]").count() == 0, figures("Cucumbers"))
-    lot("Lettuce")
-
     # A short harvest is shared among the requests still to review
-    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.was = b.dataset.week; b.dataset.week = '2027-08-02'; }"); go("harvest", '[data-row="lettuce_head"]').click()
+    # The page's own key with another week on it: a crop short that week has the same one
+    plus = lambda week: page.locator(".np-iv-list [data-go=iv]").first.evaluate("(b, week) => { const k = document.createElement('button'); Object.assign(k.dataset, { go: 'harvest', row: 'lettuce_head', unit: 'head', week }); b.after(k); k.click(); k.remove(); }", week)
+    plus("2027-08-02")
     check("a harvest for a later week's orders is not recorded in this one", page.locator("dialog.pick-sheet").count() == 0)
-    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.week = b.dataset.was; }"); go("harvest", '[data-row="lettuce_head"]').click(); form = page.locator("dialog.pick-sheet")
-    check("the + of a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
+    plus("2027-07-26"); form = page.locator("dialog.pick-sheet")
+    check("a harvest asked for a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
     planting = form.locator('[aria-label="Harvest planting"]')
     if not planting.input_value(): planting.select_option(index=1)
     form.locator('[aria-label="Marketable quantity"]').fill("16"); form.locator('[data-hook="pick-save"]').click(); synced(); page.wait_for_timeout(50); settle()
