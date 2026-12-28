@@ -31,6 +31,7 @@ NODE = [
     ("a planting already picked is moved", RA, "if (picked) return stop(", "if (picked === 'none') return stop("),
     ("a live tray is moved by hand", RA, "if (p.liveTray || eng.isPool(r.b)) return", "if (false) return"),
     ("one of a succession is moved alone", RA, "if (p.run && A.runs().some(run => run.id === p.run.id)) return", "if (false) return"),
+    ("one of two flowers in the same crates is moved alone", RA, "if (other) return stop(", "if (false) return stop("),
     ("one of two that share a bed is moved alone", RA, "if (beside) return stop(", "if (false) return stop("),
 ]
 PAGE = [
@@ -41,6 +42,8 @@ PAGE = [
     ("Undo stays after something else was done", RB, "moved.undo.hidden = A.state.undo.at(-1) !== moved.step;", "moved.undo.hidden = false;"),
     ("a take-back clears what Scout said", RB, " && !A.state.redo.length);", ");"),
     ("the bed named is not the one moved", RB, "return open || here.length === 1 ? { ...said, plant: (open || here[0]).p.id }", "return open || here.length ? { ...said, plant: (open || here[0]).p.id }"),
+    ("a move that comes back is made under another planting's name", RB, "if (isMove && previous !== pending) return review(previous.draft, stamp(), null, opts);", "if (isMove) pending = previous;"),
+    ("what a job should say is taken for a move", RB, "previous?.info.slot === 'text' ? null : moveDraft(", "moveDraft("),
     ("a day typed to a waiting job moves the planting", RB, "if (waiting) return null;", ""),
     ("a press skips what is still in the box", RB, "if (isMove && box.value.trim()) return noteOnPending(", "if (false) return noteOnPending("),
     ("with the name taken off, the card stays at Moved", RB, "      moved: opts.moved || null,\n    };", "    };"),

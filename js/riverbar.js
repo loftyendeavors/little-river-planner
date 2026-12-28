@@ -1097,8 +1097,10 @@
   function commit(previous, opts = {}) {
     // A move is shown again where it stood when anything changed since; pressed twice, the second press is nothing.
     const isMove = previous?.draft.kind === 'move';
-    if (isMove && (previous.consumed || previous !== pending)) return;
+    if (isMove && previous.consumed) return;
     if (isMove && box.value.trim()) return noteOnPending('There is more in the box. Press Enter to ask it, or clear it, then press Move it.');
+    // Its card can come back after another question that was stopped, with another planting named at the top: it is asked again, under its own name.
+    if (isMove && previous !== pending) return review(previous.draft, stamp(), null, opts);
     const again = () => (isMove ? review(previous.draft, stamp(), null, { ...opts, again: true }) : stale(null, opts));
     if (!previous || previous.consumed || previous !== pending || box.value.trim() || !fresh(previous)) {
       return again();
@@ -1884,7 +1886,7 @@
       }
       const revised = fresh(previous) && revisePending(previous, text, spoken);
       if (revised) return review(revised, previous, text, { spoken });
-      previous = null;   // the card and its press stand until there is an answer to put in their place
+      previous = pending = null;
     }
     if (previous && !fresh(previous)) return stale(text, { spoken });
 
@@ -1933,7 +1935,7 @@
       });
     }
 
-    const move = moveDraft(text, spoken, !!previous);
+    const move = previous?.info.slot === 'text' ? null : moveDraft(text, spoken, !!previous);   // what a note should say is taken as it is
     if (move?.none) return sayInfo(text, 'Which planting?', move.none, [], { spoken });
     if (move) return review(move, state, text, { spoken });
 

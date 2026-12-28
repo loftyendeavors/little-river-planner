@@ -186,6 +186,10 @@ const row = (info, label) => (info.rows || []).find(r => r[0] === label)?.[1];
   farm(farmPlan);
   const eng = A.state.engine, tray = farmPlan.plantings.find(p => p.liveTray), group = farmPlan.plantings.find(p => p.bedLayout?.groupId && farmPlan.plantings.some(q => q !== p && q.bedId === p.bedId && q.date === p.date && q.bedLayout?.groupId === p.bedLayout.groupId));
   check('a live tray and one of two that share a bed are sent where they are changed', Act.staysPut(tray, eng.calc(tray))?.page === 'trays' && /shares the bed/.test(Act.staysPut(group, eng.calc(group))?.heading));
+  // two flowers in the middle and at the sides of the same crates; one of them alone in its crates can move
+  const yard = farmPlan.beds.find(b => eng.isCt(b) && eng.ctOf(b).shape !== 'round' && +b.count >= 12), nets = require(path.resolve(appDir, 'js', 'net.js')).arrange('middle', 2);
+  const crates = list => { farm({ ...farmPlan, plantings: list.map(i => ({ id: `net${i}`, bedId: yard.id, cropId: 'stock', date: '2027-05-20', ft: 6, net: { v: 1, per: 1, mix: 'x', ...nets[i] } })) }); return Act.staysPut(A.state.engine.planting('net0'), A.state.engine.calc(A.state.engine.planting('net0'))); };
+  check('one of two flowers in the same crates is sent where they are changed, and one alone in its crates is not', /shares its crates/.test(crates([0, 1])?.heading) && !crates([0]), [crates([0, 1]), crates([0])]);
 }
 
 finished = true;

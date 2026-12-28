@@ -1301,6 +1301,8 @@ window.LRFRiverActions = (() => {
     if (stand && here.some(q => eng.standKey(q) === stand)) return stop('It is one stand over several seasons', 'Change its dates on the planting’s card.');
     const group = p.bedLayout?.groupId, beside = group && here.find(q => q.bedLayout?.groupId === group && eng.calc(q)?.field <= r.last && eng.calc(q)?.last >= r.field);
     if (beside) return stop(`It shares the bed with ${eng.variety(beside.varietyId)?.name || eng.crop(beside.cropId).name}`, 'Move each one on its own card, so that they stay together.');
+    const crates = eng.sharedCrates(p), other = crates && eng.planting(crates.ids.find(id => id !== p.id));
+    if (other) return stop(`It shares its crates with ${eng.variety(other.varietyId)?.name || eng.crop(other.cropId).name}`, 'Move each one on its own card, so that they stay together.');
     return null;
   }
   /** One planting on another day, in its own bed. The preview and the move are the planner's own, with nothing else swapped or pushed. */
