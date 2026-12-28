@@ -684,6 +684,7 @@
     'lrfNext.waterFeed.tasks.*.tick.at': 'text',
     'lrfNext.waterFeed.tasks.*.tick.who': 'text',     // #482
     'lrfNext.waterFeed.tasks.*.tick.rec': 'text',
+    'lrfNext.waterFeed.tasks.*.tick.seq': 'number',
     'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
     'lrfNext.waterFeed.standard.tapes': 'text',
     'lrfNext.waterFeed.standard.regulators': 'text',

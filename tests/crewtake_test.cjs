@@ -252,6 +252,32 @@ check('an added job the grower has done on the device that lags stays done, thou
   const add = EACH[1], id = `crew-${add.id}`, first = take(BASE, EACH).plan, lagging = { ...first, lrfNext: { ...first.lrfNext, waterFeed: K.tick(first.lrfNext.waterFeed, id, TODAY, at(TODAY, 7)) } }, ahead = take(first, [rec('undo', { of: add.id })]).plan, both = bothWays(BASE, lagging, ahead);
   return [!ahead.lrfNext.waterFeed.tasks[id] && both.every(r => r.ok && (r.plan.lrfNext.waterFeed.tasks[id] || { tick: {} }).tick.on === TODAY), both.map(r => [r.ok, r.why, r.plan && r.plan.lrfNext.waterFeed.tasks[id]])];
 });
+check('a pick one device recorded and the other could not is on record once after they join, and no longer waits', () => {
+  const second = FARM.plantings.map(p => ({ p, x: R.products(eng, p)[0], r: eng.calc(p) })).find(({ p, x, r }) => p.id !== picked.p.id && x && r && E.validDate(r.first) && E.d2s(r.start) < TODAY && !eng.failedOn(p));
+  const line = ({ p, x }, marketable) => ({ plantingId: p.id, thing: x.thing, unit: x.unit, marketable, culls: 0 }), r = pick({ data: { name: 'Pick', picks: [line(picked, 6), line(second, 4)] } });
+  const without = { ...BASE, plantings: BASE.plantings.filter(p => p.id !== picked.p.id) }, failed = { ...BASE, plantings: BASE.plantings.map(p => (p.id === picked.p.id ? { ...p, failed: { on: E.d2s(eng.calc(p).start), at: at(TODAY) } } : p)) };
+  const laptop = take(BASE, [r]).plan, phones = [without, failed].map(farm => take(farm, [r]).plan), both = phones.flatMap(phone => bothWays(BASE, laptop, phone));
+  return [phones.every(p => p.lrfNext.harvestEntries.length === 1 && T.open(p, make(p)).length === 1) && both.every(x => x.ok && x.plan.lrfNext.harvestEntries.length === 2 && !Object.keys(crewOf(x.plan).open).length && planting(x.plan, picked.p.id)), both.map(x => [x.ok, x.why, x.plan && x.plan.lrfNext.harvestEntries.map(e => e.id), x.plan && crewOf(x.plan)])];
+});
+check('one of two beds the grower took out of a picking stays out after they join', () => {
+  const r = pick({ data: { name: 'Pick', picks: [1, 2].map(n => ({ plantingId: picked.p.id, thing: picked.x.thing, unit: picked.x.unit, marketable: n, culls: 0 })) } }), laptop = take(BASE, [r]).plan, n = laptop.lrfNext, phone = { ...laptop, lrfNext: { ...n, harvestEntries: n.harvestEntries.slice(1) } }, both = bothWays(BASE, laptop, phone);
+  return [both.every(x => x.ok && same(x.plan.lrfNext.harvestEntries.map(e => e.marketable), [2])), both.map(x => [x.ok, x.why, x.plan && x.plan.lrfNext.harvestEntries])];
+});
+check('a job one device recorded and the other could not still waits where the join lets it go, and not where it stands', () => {
+  const r = job(LEAF, 'sow', { day: TODAY }), laptop = take(BASE, [r]).plan, phone = take({ ...BASE, plantings: BASE.plantings.filter(p => p.id !== LEAF.id) }, [r]).plan, kept = bothWays(BASE, laptop, phone);
+  const marked = { ...BASE, plantings: BASE.plantings.map(p => (p.id === LEAF.id ? { ...p, failed: { on: due, at: at(TODAY) } } : p)) }, waits = keep => ({ ...keep, lrfNext: { ...keep.lrfNext, crew: { upTo: r.seq, open: { [r.id]: { kind: 'stuck', what: 'done', name: 'Sow it', items: [{ id: LEAF.id, kind: 'sow' }], why: 'It was marked failed.', who: 'Maya', at: r.at, day: TODAY, seq: r.seq } } } } });
+  const lost = bothWays(BASE, laptop, waits(marked)), told = x => [!!(planting(x.plan, LEAF.id) || { done: null }).done, T.open(x.plan, make(x.plan)).length];
+  return [kept.every(x => x.ok && same(told(x), [true, 0])) && lost.every(x => x.ok && (told(x)[0] || told(x)[1] === 1)) && lost.some(x => !told(x)[0]), kept.map(x => [x.ok, x.why, x.ok && told(x)]), lost.map(x => [x.ok, x.why, x.ok && told(x), x.report.items.map(i => i.kind)])];
+});
+check('an added job that was ticked, unticked and then taken back stays gone, on one device and on two', () => {
+  const add = rec('job', { data: { text: 'Mend the door' } }), id = `crew-${add.id}`, tasks = plan => plan.lrfNext.waterFeed.tasks;
+  const got = ['Maya', 'Sam'].map(name => {
+    const tick = rec('done', { job: `task:${id}`, name, data: { task: id } }), off = rec('undo', { of: tick.id, name }), back = rec('undo', { of: add.id }), lagging = take(BASE, [add, tick]).plan, ahead = take(lagging, [off, back]).plan;
+    return [tasks(lagging)[id].tick.on, !!tasks(ahead)[id], bothWays(BASE, lagging, ahead).map(x => x.ok && !!tasks(x.plan)[id])];
+  });
+  const tick = rec('done', { job: `task:${id}`, data: { task: id } }), own = take(BASE, [add, tick, rec('undo', { of: add.id })]).plan, sam = take(BASE, [add, { ...tick, name: 'Sam' }, rec('undo', { of: add.id })]).plan;
+  return [got.every(([on, there, joined]) => on && !there && !joined.some(Boolean)) && !tasks(own)[id] && tasks(sam)[id].tick.on === due, got, tasks(own)[id], tasks(sam)[id]];
+});
 check('everything written has its place in the plan’s shape', () => {
   const plan = take(FARM, [...ALL, rec('done', { job: 'sow|x', data: { items: [{ id: 'nothing-here', kind: 'sow' }] } }), pick({}, { plantingId: 'nothing-here' }), cant({ data: { task: 'x', name: 'To do' } })]).plan, was = SH.check(FARM, '', { attic: IO.CORE_KEYS }), now = SH.check(plan, '', { attic: IO.CORE_KEYS });
   return [now.unknown.length === was.unknown.length && now.wrong.length === was.wrong.length, now.unknown.slice(0, 6), now.wrong.slice(0, 6)];
