@@ -227,6 +227,12 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **A garden's settings open from its name** (Dec 24, 2026, 8:31 pm: "being able to set parameter of garden itself easily in the garden view page on map"; the drawing kept Dec 26, 9:06 am; #1415). Name, kind, days open and days of frost held off are set there (the kind on Crop data too); under them stand its beds, its clocks and the way to its soil test and floor. Nothing is written before **Save**: the card first says how many plantings pick on other days and by how much, the last pick before and after, which are no longer picked at all, how many are sown already and keep their day, which no longer fit the days it is open (each with its reason; they stay where they are), and projected revenue. Save is one step with one Undo. Set on two devices at once, the days open are taken whole from one of them, and so is the kind with its frost; the other is reported. A kind brings its own days of frost: an open field 0, an unheated tunnel 21, a heated greenhouse none, frost being kept out. The last-pick days follow the days of frost, and no sowing day is moved. **Left out** (Claude's choice, Dec 27): the garden's compost and its notes, which no page reads.
 - **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
 
+## Seed packets and lots
+
+- **Pour into one** (approved Dec 28, 2026; drawn, not built): offered on a variety's card when it has two packets or more on hand. The grower ticks the packets and says how many seeds are in the one packet now. It goes by the older year and the lower germination, never an average, and still names each lot that was poured in. A sowing recorded before keeps the lot it names. Only Undo parts them again.
+- **A count from a photo is an estimate.** It reads "about 80", is saved as an estimate, and gives way to a weight where the seed is too small or too crowded to count.
+- **Nothing read from a photo changes the seed list until the grower accepts it.**
+
 ## Towers and crates
 
 - **A tower is its sections and ports.** The owner's hold 44: 11 sections of 4. The count of ports is what a plan keeps, so a tower saved as "42 Site" reads as it always did.
