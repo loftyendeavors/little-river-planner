@@ -212,7 +212,10 @@
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
-      news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
+      news: door('What’s new', 'spark', () => {
+        root.LRFChanges.open();
+        drawPlan();   // what was new a moment ago has now been seen
+      }, 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
