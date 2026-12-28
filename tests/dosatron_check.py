@@ -603,6 +603,14 @@ try:
         page.click('#phoneBar [data-place="today"]')
         check('Today has the tank that is nearly due',
               page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
+        # both tanks of House A last 15 days; six days ago the first was filled to its line and the second half way, which lasts 8
+        page.evaluate(f"""() => {{ const D = LRFDosatrons, day = n => new Date(Date.now() - n * 86400000).toISOString(), how = n => ({{ at: day(n), entered: day(n), plan: LRFApp.state.plan }}), id = () => LRFApp.uid();
+          const clean = {{ ...{BOOK}, reports: {{}} }}, full = D.refill(clean, 'd1', {{ ...how(21), id, left: {{ a: 0, b: 0 }} }});
+          const dry = ['a', 'b'].reduce((b, slot) => D.empty(b, 'd1', slot, {{ ...how(6), id: id() }}), full), size = slot => D.tankOf(dry, 'd1', slot).gallons;
+          LRFApp.saveWaterFeed(D.refill(dry, 'd1', {{ ...how(6), id, water: {{ a: {{ added: size('a'), byDays: 0 }}, b: {{ added: size('b') / 2, byDays: 0 }} }} }}), 'One half full'); }}""")
+        due = page.locator('[data-hook=wf-tasks] [data-hook=dv-tank][data-dosatron^="d1"]')
+        check('Today goes by the tank of a pair that runs out first', due.count() == 1 and 'Day 6 of about 8' in due.inner_text(), due.all_inner_texts())
+        page.evaluate("LRFApp.undo()")
         page.evaluate(f"LRFApp.saveWaterFeed(['d2', 'd3', 'd4'].filter(id => LRFDosatrons.one({BOOK}, id)).reduce(LRFDosatrons.remove, {BOOK}), 'One left'); LRFWaterView.openDosatrons('feed', 'd1')")
         audit('With one Dosatron the tank fits a phone', 390)
         check('With one Dosatron on a phone, recipes and stock open from its tank', feed('tk-tank').is_visible() and feed('tk-all').count() == 0 and feed('tk-recipes').is_visible())

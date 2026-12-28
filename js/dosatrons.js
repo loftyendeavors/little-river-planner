@@ -497,13 +497,16 @@
     }
     return { ratio: fill.ratio, items: Object.fromEntries(Object.entries(fill.items).map(([id, x]) => [id, { ...x, lb: x.lb / fresh }])) };
   }
+  /** Two stocks of one mix: the same scale, and the same pounds in a gallon to a thousandth. */
+  const alike = (was, now) => was.ratio === now.ratio
+    && [...Object.keys(was.items), ...Object.keys(now.items)].every(id => Math.abs((was.items[id]?.lb || 0) - (now.items[id]?.lb || 0)) <= 0.001 * (now.items[id]?.lb || 0));
   /** The scale the stock in a tank was mixed for, where that stock is not what the set-up mixes now; null where they agree. Old stock is used up before the scale is turned and the new is mixed. */
   function oldMix(book, d, slot) {
     const was = marks(book, 'refill', tankId(d.id, slot)).map(stockOf).filter(Boolean).at(-1);
     const now = goesIn(book, d, slot);
     if (!was || !now) return null;
-    const alike = id => Math.abs((was.items[id]?.lb || 0) - (now[id] || 0)) <= 0.001 * (now[id] || 0);
-    return was.ratio === (slot === 'ph' ? d.ph.ratio : d.ratio) && [...Object.keys(was.items), ...Object.keys(now)].every(alike) ? null : was.ratio;
+    const mixes = { ratio: slot === 'ph' ? d.ph.ratio : d.ratio, items: Object.fromEntries(Object.entries(now).map(([id, lb]) => [id, { lb }])) };
+    return alike(was, mixes) ? null : was.ratio;
   }
   /**
    * What stood in a Dosatron's feed tanks when a watering started (at: its time, to the minute; now where none is given): each
@@ -548,9 +551,11 @@
    * { holds, left, added }. left: what was in it, where that is known, and null where it was only worked out from the days. A guess kept as
    * a measurement would be read as a leak. added: the gallons put in, kept where left does not say them.
    * More water than the days leave room for shows that they were wrong: the tank took it, so it was that empty and now it is full.
+   * ranOut: it was marked empty, so that nothing was in it is known and not worked out.
    */
-  function topped(size, water, byDays) {
+  function topped(size, water, byDays, ranOut) {
     const put = W.number(water, 'the gallons of water added', 0.01, size);
+    if (ranOut) return { holds: put, left: 0 };
     if (byDays == null || put + byDays > size + 0.005) return { holds: size, left: cents(size - put) };
     return { holds: cents(byDays + put), left: null, added: put };
   }
@@ -578,8 +583,9 @@
           throw Error('This tank is already full, so there is nothing to mix.');
         }
       }
-      const put = opts.water?.[slot], now = put ? topped(t.gallons, put.added, put.byDays) : { holds: t.gallons, left: left ?? null };
-      if (opts.left?.[slot] !== 0 && oldMix(book, d, slot) && level(book, t).state !== 'empty') throw Error('What is left was mixed another way. Use it up or tip it out before you mix the new.');
+      const put = opts.water?.[slot], ranOut = level(book, t).state === 'empty';
+      const now = put ? topped(t.gallons, put.added, put.byDays, ranOut) : { holds: t.gallons, left: left ?? null };
+      if (opts.left?.[slot] !== 0 && oldMix(book, d, slot) && !ranOut) throw Error('What is left was mixed another way. Use it up or tip it out before you mix the new.');
       const name = slot === 'ph' ? (d.ph.way === 'up' ? 'To raise the pH' : '35% sulfuric acid') : tankSays(book, d, slot);
       const row = W.refill(mixed(book, t.id, name, items), t, { id: opts.id(), job: jobOf(book, t.id, opts.at), at: opts.at, entered: opts.entered,
         gallons: now.holds, remainder: now.added ? cents(now.holds - now.added) : now.left });
@@ -601,12 +607,15 @@
   const time = r => Date.parse(r.at);
   const marks = (book, kind, tid) => W.groups(book, kind).filter(g => g.chosen.tankId === tid).map(g => g.chosen);
   /**
-   * The gallons a fill had given by the next one, where that is known; null where it is not. A level that was only worked out from the days
-   * would prove those same days. A second fill within a day is a correction, and a tank that stood over the winter says nothing about summer.
+   * The gallons a fill had given by the next one, where that is known; null where it is not: where nobody said what was left, or the days
+   * said it, which would prove those same days. A second fill within a day is a correction, and a tank that stood over the winter says
+   * nothing about summer. A tank that takes another mix may have been tipped out for it, and what was poured away was not used.
    */
   function usedBy(next, fill, held) {
-    if (next.added != null || !(time(next) - time(fill) >= DAY) || next.at.slice(0, 4) !== fill.at.slice(0, 4)) return null;
-    const used = held - (next.gallons - wentIn(next));
+    if (next.remainder == null || !(time(next) - time(fill) >= DAY) || next.at.slice(0, 4) !== fill.at.slice(0, 4)) return null;
+    const was = stockOf(fill), now = stockOf(next);
+    if (!was || !now || !alike(was, now)) return null;
+    const used = held - next.remainder;
     return used > 0 ? used : null;
   }
   /**

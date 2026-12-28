@@ -163,6 +163,11 @@ const thirsty = D.refill(second, 'd2', added('2027-03-16', 18, 12));
 check('more water than the days left room for: the tank is full, and it is learned that it lasts less', front(thirsty).gallons === 20 && front(thirsty).lasted.length === 2 && near(front(thirsty).lasted[1], 6 / 0.9, 1e-9), front(thirsty));
 check('a second fill the same day, and a tank that stood over the winter, say nothing about how long one lasts', front(D.refill(once, 'd2', on('2027-03-01', { at: '2027-03-01T15:00:00.000Z', left: { a: 5 } }))).lasted.length === 0
   && front(D.refill(once, 'd2', on('2028-03-01', { left: { a: 0 } }))).lasted.length === 0);
+const poured = D.refill(D.save(known, 'd2', { ...d2, ppm: 200 }), 'd2', on('2027-03-20', { left: { a: 0 } }));
+check('a tank tipped out for another mix says nothing about how long one lasts', front(poured).lasted.length === 1 && front(poured).days === 15, front(poured));
+check('a fill with nobody saying what was left says nothing about how long one lasts', front(D.refill(once, 'd2', on('2027-03-10'))).lasted.length === 0, front(D.refill(once, 'd2', on('2027-03-10'))));
+const halved = D.refill(dry(once, '2027-03-16'), 'd2', added('2027-03-16', 10, 0)), halfRow = Object.values(halved.reports).find(r => r.gallons === 10);
+check('10 gallons in a tank marked empty leave it half full, on nothing left, which was seen', halfRow?.remainder === 0 && !('added' in halfRow) && front(halved).share === 0.5 && front(halved).days === 8, [halfRow, front(halved)]);
 check('more water than a tank holds, and none at all, are refused', refused(() => D.refill(once, 'd2', added('2027-03-10', 21, 0)), /gallons of water/) && refused(() => D.refill(once, 'd2', added('2027-03-10', 0, 3)), /gallons of water/));
 check('water on top of another mix is refused, as it is for a tank filled to its line', refused(() => D.refill(D.save(once, 'd2', { ...d2, ppm: 200 }), 'd2', added('2027-03-10', 12, 8)), /mixed another way/));
 const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 40);
@@ -269,6 +274,7 @@ check('a pair’s two mixes and the waterings that carried both are one feed, ne
 })());
 
 // 5. the plan's shape, its guard, its join and a backup's summary
+run = D.refill(run, 'd2', mark('26', { water: { a: { added: 5, byDays: 3 } } }));
 const plan = withBook(farm, run), opt = { crops: Lib.crops };
 const shape = SH.check(plan);
 check('every field of the record is one the plan’s shape names, with a value of its type', !shape.unknown.length && !shape.wrong.length, shape);
