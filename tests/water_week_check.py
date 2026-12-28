@@ -316,9 +316,16 @@ try:
             out.push([read(2.1, unseen), read(400, unseen, late)]);
           }
           begin();
-          return [...out, [read(2.1, unseen), read(11, unseen)]];
+          out.push([read(2.1, unseen), read(11, unseen)]);
+          begin();
+          const open = document.body.appendChild(document.createElement('dialog'));
+          open.showModal();
+          const held = read(11, unseen);
+          open.remove();
+          return [...out, [held, read(11, unseen)]];
         }""")
-        check('a run not seen yet keeps its yes while it may still begin; begun late it counts for what it gave, and one started at the clock hours later is no part of it', given == [[60, 60], [60, 10], [60, 0], [60, 0]], given)
+        check('a run not seen yet keeps its yes while it may still begin; begun late it counts for what it gave, and one started at the clock hours later is no part of it', given[:4] == [[60, 60], [60, 10], [60, 0], [60, 0]], given)
+        check('nothing is saved under an open window, such as the farm walk, which a save would close', given[4] == [60, 0], given)
         page.close()
 
         # ── no forecast, and a window that only looks ──

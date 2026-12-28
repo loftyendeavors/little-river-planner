@@ -520,6 +520,7 @@
    */
   function settle(status, runs) {
     if (!status?.configured || !Array.isArray(status.controllers) || App.windowState()) return;
+    if (document.querySelector('dialog[open]')) return;   // a save closes the farm walk and what is typed in a window: the next read, a minute on, will do
     const { day } = reading(status), zones = Object.values(book().zones || {}), said = [];
     const next = A.oneOffsOf(book(), day).filter(a => a.fate === 'approved' && onItsDay(a)).reduce((b, yes) => {
       const isIts = (clock, relay) => H.zoneOf(zones, clock, relay)?.id === yes.zoneId;
