@@ -10,7 +10,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, S = root.LRFSuccession;
   const { h, day, num } = UI, TINY = 1e-6;
-  const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long' });
+  const MONTH = { long: new Intl.DateTimeFormat('en-US', { month: 'long' }), short: new Intl.DateTimeFormat('en-US', { month: 'short' }) };
   const model = () => root.LRFWeeksToFill.model();
   const groups = () => (App.state.plan.lrfNext || {}).groups;
   const same = (a, b) => a.cropId === b.cropId && a.unit === b.unit && (a.thing || '') === (b.thing || '');
@@ -91,7 +91,7 @@
     const out = [];
     for (let i = a; i <= z; i++) {
       const m = list[i].from.getMonth(), starts = i === a || m !== list[i - 1].from.getMonth(), left = [...Array(4)].findIndex((_, k) => !list[i + k] || list[i + k].from.getMonth() !== m || i + k > z);
-      if (starts && (left < 0 || left >= 3 || (i !== a && z - i >= 1))) out.push(h('span', { style: { gridColumn: `${i - a + 1} / span ${Math.min(4, z - i + 1)}` } }, MONTH.format(list[i].from)));
+      if (starts && (left < 0 || left >= 3 || (i !== a && z - i >= 1))) out.push(h('span', { style: { gridColumn: `${i - a + 1} / span ${Math.min(4, z - i + 1)}` } }, MONTH[root.LRFParts.onPhone() ? 'short' : 'long'].format(list[i].from)));
     }
     return h('div.np-su-months', { style: { '--weeks': z - a + 1 } }, out);
   }

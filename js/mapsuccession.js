@@ -45,7 +45,7 @@
     // ── the page's other shape: the garden gives the weeks and the panel their room ──
     function stand() {
       const { own, view } = desk;
-      el = { tip: h('div.np-su-tip-at'), panel: h('section.np-su-panel', { 'aria-label': 'The succession', dataset: { hook: 'su-panel' } }), weeks: h('section.np-su-weeks', { 'aria-label': 'The harvest by week', dataset: { hook: 'su-weeks' } }), phone: h('div.np-su-phone', { dataset: { hook: 'su-phone' } }) };
+      el = { tip: h('div.np-su-tip-at'), panel: h('section.np-su-panel', { 'aria-label': 'The succession', dataset: { hook: 'su-panel' } }), weeks: h('section.np-su-weeks', { 'aria-label': 'The harvest by week', dataset: { hook: 'su-weeks' } }), phone: h('div.np-su-phone', { role: 'region', 'aria-label': 'Successions', dataset: { hook: 'su-phone' } }) };
       el.side = h('div.np-su-side', el.tip, el.panel);
       el.list = Parts.key('Successions in the plan', () => (st.at === 'kept' ? tool.esc() || desk.back() : kept.open()), { look: 'white', hook: 'su-kept' });
       el.keys = h('div.np-keys.np-su-keys', el.list);
@@ -65,6 +65,7 @@
       el = null;
       drawn = '';
       Object.assign(view, { foot, below: 0 });
+      view.setFront(null);   // nothing comes forward for what is put away, also while the farm is set out at its old size
       if (!phone()) view.resize();
       const now = desk.garden.now;
       if (now && !phone()) desk.garden.again();
@@ -180,12 +181,27 @@
       if (focus.bedId && !focus.cropId && !focus.sourceId) return start(focus.bedId);
       if (!D.cropId || D.kind !== 'bed') return false;
       if (focus.bedId && focus.cropId) Object.assign(D, { first: focus.bedId, gardenHand: true });
+      if (!focus.bedId && !focus.gardenId && !focus.sourceId) roomiest();
       const made = Su.current(), first = made && !made.error && made.sowings[0], bed = first ? first.bed.id : focus.bedId || (S.spaces(eng(), eng().crop(D.cropId), [D.gardenId])[0] || {}).id;
       if (!desk.lay().bed(bed)) return false;
       if (first && !phone() && say().dayOf(first.plant) >= 0 && say().dayOf(first.plant) <= say().dateOf.length - 1) desk.goDay(say().dayOf(first.plant));
       lines.shut();
       take({ at: 'plan', came: st && st.at === 'start' ? 'start' : '', bed: st && st.at === 'start' ? st.bed : bed }, bed);
       return true;
+    }
+    /** A door that names no garden: where the usual one is full on these days, the one with the most open beds that has room. */
+    function roomiest() {
+      const e = eng(), crop = e.crop(D.cropId), finds = () => {
+        const made = Su.current();
+        return !!made && !made.error && made.sowings.length > 0;
+      };
+      if (finds()) return;
+      const free = Draft.free(e, crop), gardens = Draft.gardens(e, crop).filter(g => g.kind === 'bed'), was = gardens.find(g => g.garden.id === D.gardenId);
+      for (const g of gardens.filter(x => x !== was && free.get(x.garden.id) > 0).sort((a, b) => free.get(b.garden.id) - free.get(a.garden.id)).slice(0, 4)) {
+        Draft.selectGarden(e, crop, g, null);
+        if (finds()) return;
+      }
+      if (was) Draft.selectGarden(e, crop, was, null);
     }
     /** The draft as the page says it: its sowings in the order they go in, numbered so, and the weeks with them. */
     function reckon() {
@@ -196,7 +212,7 @@
     }
     /** The weeks the card shows, from the first picked to the last: as wide as it has room for, and narrower where they are many. */
     function frame(x, from, to) {
-      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 72 : (el.weeks.clientWidth || 1100) - 160, n = Math.max(Math.floor(room / (small ? 26 : 76)), Math.min(x.at(to) - x.at(from) + 3, Math.floor(room / (small ? 17 : 44))));
+      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 72 : (el.weeks.clientWidth || 1100) - 184, n = Math.max(Math.floor(room / (small ? 26 : 76)), Math.min(x.at(to) - x.at(from) + 3, Math.floor(room / (small ? 17 : 44))));
       return { list: W.around(x, n, from, to), labels: small ? 3 : room / n < 60 ? 2 : 1 };
     }
     const middle = (x, s) => x.at(E.addDays(s.firstPick, Math.floor(E.dayDiff(s.lastPick, s.firstPick) / 2)));
@@ -229,11 +245,11 @@
       const { e, sowings, result, ok } = d, one = st.one && sowings.some(s => s.n === st.one);
       if (!one) st.one = null;
       const gone = ok ? D.drop.length : 0, f = ok && result.feasibility, past = f && !D.alreadyStarted ? f.pastCount : 0;
-      return [h('header.np-su-head', lines.crop(e, one ? headNote(d) : null), cross()), one ? null : lines.tiles(e, result),
+      return [h('header.np-su-head', lines.crop(e, one ? headNote(d) : null), phone() ? null : cross()), one ? null : lines.tiles(e, result),
         h('div.np-su-sowings', sowings.map((s, i) => sowingRow(d, s, i + 1))),
         gone && sowings.length ? quiet(`${plural(gone, 'planting')} left out. Put ${gone === 1 ? 'it' : 'them'} back`, () => again({ drop: [] }), 'su-undrop') : null,
         past && sowings.length ? h('p.np-su-said', `${plural(past, 'earlier day')} left out: ${past === 1 ? 'it' : 'they'} would have to be sown before today.`) : null,
-        sowings.length ? h('footer', Parts.key('See on Timeline', onTimeline, { hook: 'su-timeline' }), root.LRFCardKit.readOnly() ? null : Parts.key(`Add ${plural(sowings.length, 'planting')}`, add, { look: 'go', hook: 'su-add' })) : null];
+        sowings.length ? h('footer', phone() ? null : Parts.key('See on Timeline', onTimeline, { hook: 'su-timeline' }), root.LRFCardKit.readOnly() ? null : Parts.key(`Add ${plural(sowings.length, 'planting')}`, add, { look: 'go', hook: 'su-add' })) : null];
     }
     function sowingRow(d, s, i) {
       const open = st.one === s.n, said = spaceSaid(s);
@@ -259,13 +275,13 @@
       const free = Draft.spaces(e, d.crop).concat(D.then.flatMap(id => S.spaces(e, d.crop, [id]))).filter(b => e.spaceKind(b) === 'bed' && b.id !== s.bed.id && !e.holders(b, s.plant, s.through === Infinity ? E.addDays(s.plant, 365) : s.through, null).length && !sowings.some(q => q !== s && q.bed.id === b.id)), other = free[0];
       const { before, after } = roomFor(d, s), line = root.LRFSuLines.line;
       return h('div.np-su-one', line('Sow', root.LRFSuLines.dayStep('Sowing day', sown ? r.sow : r.field, 1, to => byHand(s.n, { date: iso(E.addDays(to, shift)) }), 'suMapSow'), sown ? `in the bed ${day(r.field)}` : null),
-        line('Bed', Parts.segment('Bed', [['', say().where(s.bed.id)], other ? ['free', say().where(other.id)] : null, ['other', 'Other']].filter(Boolean), st.other ? 'other' : '', v => {
+        line('Bed', Parts.segment('Bed', [['', phone() ? String(s.bed.bed) : say().where(s.bed.id)], other ? ['free', phone() && other.gardenId === s.bed.gardenId ? String(other.bed) : say().where(other.id)] : null, ['other', 'Other']].filter(Boolean), st.other ? 'other' : '', v => {
           if (v === 'free') byHand(s.n, { bedId: other.id });
           else {
             st.other = v === 'other';
             draw();
           }
-        }), st.other ? 'press an open bed on the Map' : null),
+        }), st.other ? (phone() ? 'press an open bed above' : 'press an open bed on the Map') : null),
         cap > 5 ? line('Length', Parts.stepper('Length', num(ft, 1), 'ft', way => byHand(s.n, { ft: Math.max(1, Math.min(cap, ft + way * 5)) }), { least: 1, most: cap, typed: { id: 'suMapFeet', set: v => (v > 0 ? byHand(s.n, { ft: Math.min(cap, v) }) : draw()) } }), ft < cap - 0.01 ? `of ${num(cap, 1)}` : 'the whole bed') : null,
         st.no ? h('p.np-su-said', { role: 'alert', dataset: { hot: '' } }, st.no) : null,
         before || after ? h('div.np-su-room', h('b', 'Open before and after'), h('div', before ? h('i', { style: { flexGrow: String(before.weeks) } }, plural(before.weeks, 'week')) : null, h('i', { dataset: { own: '' }, style: { flexGrow: String(Math.max(6, E.dayDiff(s.through === Infinity ? s.lastPick : s.through, s.plant) / 7)) } }, UI.cropName(d.crop.name)), after ? h('i', { style: { flexGrow: String(after.weeks) } }, plural(after.weeks, 'week')) : null),
@@ -374,7 +390,7 @@
     }
     function spreadWeeksCard(d) {
       const { spread } = advice, x = spreadWeeks(d, spread), picked = x.list.filter(w => w.all > 1e-6), least = Math.min(...picked.map(w => w.all)), most = Math.max(...picked.map(w => w.all)), from = spread.moves.reduce((a, m) => (m.r.first < a ? m.r.first : a), spread.moves[0].r.first), to = spread.moves.reduce((a, m) => (m.r.last > a ? m.r.last : a), spread.moves[0].r.last), { list, labels } = frame(x, from, to);
-      return [h('header', h('h2', least < most * 0.95 ? `${W.figure(least, x)} to ${W.amount(most, x)}` : W.amount(most, x), h('span', 'a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`)),
+      return [h('header', h('h2', least < most * 0.95 && least > most / 2 ? `${W.figure(least, x)} to ${W.amount(most, x)}` : W.amount(most, x), h('span', least > most / 2 ? 'a week' : 'at most a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`)),
         W.chart(list, x, { want: d.want, filled: false, labels, was: new Map(d.x.list.map(w => [w.i, w.have])), marks: spread.moves.slice().sort((a, b) => a.r.field - b.r.field).map((m, i) => ({ n: i + 1, week: middle(x, { firstPick: m.r.first, lastPick: m.r.last }) })) })];
     }
     async function move() {
@@ -471,26 +487,44 @@
         if (!at) continue;
         const [x, y, w, high] = at[1], flat = w > high, thick = Math.min(w, high), slim = thick < 30, bed = desk.lay().bed(m.bed);
         now.beds.append(h('i.np-su-bed', { 'aria-hidden': 'true', dataset: { look: m.look, flat: flat ? '' : 'no', slim: slim ? '' : 'no', short: high < 200 ? '' : 'no', on: m.on ? '' : 'no' }, style: { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${high}px`, borderRadius: `${thick / 5}px` } },
-          h('b', String(bed ? bed.bed.bed : '')), m.words && !slim && (flat ? w > 150 : high > 150) ? h('em', m.words) : null, m.look === 'new' ? h('u', Parts.icon('plus')) : m.ns.map(n => h('u', n === '✓' ? Parts.icon('tick') : num(n)))));
+          h('b', String(bed ? bed.bed.bed : '')), m.words && !slim && (flat ? w > 150 : high - 40 * m.ns.length > 110) ? h('em', m.words) : null, m.look === 'new' ? h('u', Parts.icon('plus')) : m.ns.map(n => h('u', n === '✓' ? Parts.icon('tick') : num(n)))));
       }
     }
 
-    // ── on a phone: one column ──
+    // ── on a phone: one column ── what it is over the weeks, the beds with their sowings, and the one key under them. Change opens the panel's lines alone.
     function small(page, d) {
-      const at = el.phone, top = at.scrollTop, open = st.at === 'plan' && (lines.open || st.lines), back = Parts.key('', () => (tool.esc() || desk.back()), { icon: 'left', look: 'white', label: 'Back' });
-      const crop = d && d.crop, title = st.at === 'start' ? [say().where(st.bed), ''] : crop ? [UI.cropName(crop.name), headNote(d).split(', ')[0]] : [kept.title(), ''];
-      const keys = el.phone.contains(root.document.activeElement);
-      UI.add(clear(at), h('header.np-su-top', back, crop ? tile(crop.id, D.varietyId, true) : null, h('p', h('b', title[0]), title[1] ? h('small', title[1]) : null),
-        st.at === 'plan' ? Parts.key(open ? 'Done' : 'Change', () => {
-          st.lines = !open;
-          lines.shut();
+      const at = el.phone, top = at.scrollTop, held = at.contains(root.document.activeElement), parts = [page.panel].flat(9).filter(Boolean), take = q => {
+        const i = parts.findIndex(x => x.matches && x.matches(q));
+        return i < 0 ? null : parts.splice(i, 1)[0];
+      };
+      const back = Parts.key('', () => (tool.esc() || desk.back()), { icon: 'left', look: 'white', label: 'Back', hook: 'su-back' }), foot = take('footer'), main = foot && h('div.np-su-main', [...foot.children].map(k => mark(k, { big: '' })));
+      const weeks = h('section.np-su-weeks', { dataset: { at: st.at, hook: 'su-weeks' } }, page.weeks), card = (...inside) => (inside.flat().some(Boolean) ? h('section.np-su-panel', { dataset: { at: st.at, hook: 'su-panel' } }, inside) : null);
+      const open = st.at === 'plan' && (st.lines || !!lines.open), lead = (...inside) => h('header.np-su-top', back, inside);
+      let body;
+      if (open) {
+        const { list } = d.sowings.length ? frame(d.x, d.from, d.to) : { list: null };
+        body = [lead(h('p', h('b', d.sowings.length ? W.amount(d.units, d.x) : 'None yet'), d.sowings.length ? h('small', span(d.from, d.to)) : null), list ? h('div.np-su-mini', { 'aria-hidden': 'true' }, W.chart(list, d.x, { want: d.want, filled: false })) : null),
+          d.sowings.length ? null : weeks, card(parts.filter(x => !x.matches('.np-su-sowings, .np-su-said, .np-su-quiet'))), h('div.np-su-main', mark(Parts.key('Done', () => {
+            st.lines = false;
+            lines.shut();
+            draw();
+          }, { look: 'go', hook: 'su-done' }), { big: '' }))];
+      } else if (st.at === 'plan') {
+        take('header');
+        const rest = parts.filter(x => !x.matches('.np-su-tiles, .np-su-body'));
+        body = [lead(tile(d.crop.id, D.varietyId, true), h('p', h('b', UI.cropName(d.crop.name)), h('small', headNote(d).split(', ')[0])), Parts.key('Change', () => {
+          st.lines = true;
+          Object.assign(st, { one: null, other: false });
           draw();
-        }, { look: 'white', hook: 'su-change' }) : st.at === 'start' ? Parts.key('In the plan', () => kept.open(), { look: 'white' }) : null),
-      st.at === 'plan' && !open ? page.tip : null,
-      h('section.np-su-weeks', { dataset: { at: st.at, hook: 'su-weeks' } }, page.weeks),
-      d ? bedsStrip(d) : null, page.panel ? h('section.np-su-panel', { dataset: { at: st.at, lines: open ? '' : 'no', hook: 'su-panel' } }, page.panel) : null);
-      at.scrollTop = top;
-      if (keys) at.focus?.({ preventScroll: true });
+        }, { look: 'white', hook: 'su-change' })), page.tip, weeks, card(d.sowings.length ? bedsStrip(d) : null, rest), main];
+      } else {
+        const head = take('header'), said = head ? [...head.children].filter(x => !x.matches('.np-key')) : [h('p', h('b', kept.title()))];
+        body = [lead(said, st.at === 'start' ? Parts.key('In the plan', () => kept.open(), { look: 'white', hook: 'su-kept' }) : null), ...(st.at === 'start' ? [card(parts), main, weeks] : [weeks, card(parts), main])];
+      }
+      UI.add(clear(at), body);
+      at.scrollTop = st.shown === st.at + open ? top : 0;
+      st.shown = st.at + open;
+      if (held) at.querySelector('button')?.focus({ preventScroll: true });
     }
     /** The garden's beds round the ones that are planned, as many as a phone shows. */
     function bedsStrip(d) {

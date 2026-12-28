@@ -165,7 +165,7 @@
 .np-su-weeks > header p { min-width: 0; margin: 0; overflow: hidden; font-size: var(--np-type-16); line-height: 24px; color: var(--np-mut); text-overflow: ellipsis; white-space: nowrap; }
 .np-su-weeks > .np-key { align-self: flex-start; margin-top: var(--np-space-16); }
 .np-su-weeks > .np-su-said { margin-top: var(--np-space-8); font-size: var(--np-type-16); line-height: 24px; }
-.np-su-chart { flex: 1; display: grid; grid-template: minmax(0, 1fr) 32px / 72px minmax(0, 1fr); min-height: 120px; margin-top: var(--np-space-8); }
+.np-su-chart { flex: 1; display: grid; grid-template: minmax(0, 1fr) 32px / 96px minmax(0, 1fr); min-height: 120px; margin-top: var(--np-space-8); }
 .np-su-chart[data-want="no"] { grid-template-columns: 0 minmax(0, 1fr); }
 .np-su-want { position: relative; grid-row: 1; margin: 32px 0 0; }
 .np-su-want :is(b, small) { position: absolute; left: 0; }
@@ -203,7 +203,7 @@
 .np-su-short + .np-su-short { margin-top: var(--np-space-8); }
 .np-su-short { flex: none; display: flex; align-items: center; width: calc(100% + 2 * var(--np-space-12)); height: 64px; margin: 0 calc(-1 * var(--np-space-12)); padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); text-align: left; }
 .np-su-short:disabled { opacity: 1; }
-.np-su-short > b { flex: none; width: 168px; margin-left: var(--np-space-16); overflow: hidden; font: 600 var(--np-type-16)/20px var(--np-face); text-overflow: ellipsis; white-space: nowrap; }
+.np-su-short > b { flex: none; width: 168px; margin-left: var(--np-space-16); font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-su-squares { align-items: center; }
 .np-su-squares > i { height: 40px; border-radius: var(--np-corner-8); background: var(--np-g2); }
 .np-su-squares > i[data-most=""] { background: var(--np-g3); }
@@ -247,6 +247,74 @@
 .np-su-bed[data-flat=""][data-slim=""] > b { visibility: hidden; }
 .np-su-bed[data-flat=""][data-slim=""] > u { height: 100%; aspect-ratio: auto; padding: 0 var(--np-space-4); background: none; color: inherit; font-size: var(--np-type-13); }
 .np-su-bed[data-look="new"][data-flat=""][data-slim=""] > u { color: var(--np-g4); }
+
+/* ── on a phone ── one column over the farm */
+body:not(.phone) .np-su-phone { display: none; }
+.phone > .np-map[data-su] > :not(.np-su-phone) { visibility: hidden; }
+.np-su-phone { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--np-space-8); padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; background: var(--np-sage); color: var(--np-ink); font-family: var(--np-face); }
+.np-su-phone > * { flex: none; }
+.np-su-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); }
+.np-su-top > p { flex: 1; min-width: 0; margin: 0 0 0 var(--np-space-4); }
+.np-su-top :is(b, small) { display: block; }
+.np-su-top b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-su-top small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-su-top .np-su-bedmark { display: none; }
+.np-su-phone :is(.np-su-weeks, .np-su-panel) { max-height: none; overflow: hidden; padding: var(--np-space-16); }
+.np-su-phone .np-su-tip { padding: var(--np-space-12) var(--np-space-16); }
+.np-su-phone .np-su-weeks > header { display: block; }
+.np-su-phone .np-su-weeks h2 { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-su-phone .np-su-weeks h2 > span { margin-left: var(--np-space-8); }
+.np-su-phone .np-su-weeks > header p { white-space: normal; text-wrap: balance; }
+.np-su-phone .np-su-chart { flex: none; grid-template: 128px 32px / 0 minmax(0, 1fr); min-height: 0; }
+.np-su-phone .np-su-want { display: none; }
+.np-su-phone .np-su-line { left: 0; }
+.np-su-phone .np-su-filled { margin-bottom: var(--np-space-4); font-size: var(--np-type-15); line-height: 20px; }
+.np-su-phone .np-su-marks { display: none; }   /* the bars are narrower than a number */
+.np-su-phone .np-su-too { display: none; }
+.np-su-phone .np-su-bar { left: 8%; right: 8%; border-radius: 3px 3px 0 0; }
+.np-su-phone .np-su-tiles button { padding: 0 var(--np-space-12); }
+.np-su-phone .np-su-line-row > .np-seg { flex: 0 1 auto; min-width: 0; }
+.np-su-phone .np-su-line-row > .np-seg button { min-width: 0; padding: 0 var(--np-space-8); overflow: hidden; text-overflow: ellipsis; }
+.np-su-mini { flex: none; width: 160px; height: 48px; }
+.np-su-phone .np-su-mini .np-su-chart { grid-template: 48px / 0 minmax(0, 1fr); margin: 0; }
+.np-su-mini :is(.np-su-days, .np-su-plot > div > b) { display: none; }
+.np-su-mini .np-su-plot { margin-top: 0; }
+.np-su-mini .np-su-bar { border-radius: 0; }
+.np-su-main { display: flex; gap: var(--np-space-8); }
+.np-su-main .np-key { flex: 1 1 0; min-width: 0; padding: 0 var(--np-space-12); background: var(--np-white); }
+.np-su-main .np-key[data-look="go"] { flex-grow: 1.7; background: var(--np-g4); }
+.np-su-main .np-key:disabled { background: var(--np-field); }
+.np-su-phone .np-su-panel > .np-key { width: 100%; }
+.np-su-phone .np-su-panel > :is(.np-su-sowings, .np-su-fits):first-child { margin-top: calc(-1 * var(--np-space-8)); }
+/* its beds and those beside them, on the garden's own ground */
+.np-su-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-12); height: 192px; margin: calc(-1 * var(--np-space-16)) calc(-1 * var(--np-space-16)) 0; padding: var(--np-space-12); background: var(--np-ground-ground); }
+.np-su-strip > button { display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 0; padding: var(--np-space-8) 0 var(--np-space-4); border: 0; border-radius: var(--np-corner-12); background: var(--np-g2); color: var(--np-ink); overflow: hidden; }
+.np-su-strip b { font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-su-strip > button > em { flex: 1; min-height: 0; margin: var(--np-space-4) 0; color: inherit; font: 600 var(--np-type-15)/20px var(--np-face); writing-mode: vertical-rl; rotate: 180deg; white-space: nowrap; }
+.np-su-strip u { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 3px; border-radius: var(--np-corner-round); background: #fff; color: var(--np-g4); font: 600 var(--np-type-16)/20px var(--np-face); text-decoration: none; }
+.np-su-strip u .np-icon { width: 16px; height: 16px; stroke-width: 2.8; }
+.np-su-strip .thumb { flex: none; width: 36px; height: 36px; border-radius: var(--np-corner-8); }
+.np-su-strip > button:is([data-look="own"], [data-look="soft"]) { background: var(--np-g4); box-shadow: 0 0 0 3px #fff; color: #fff; }
+.np-su-strip > button[data-look="soft"] { background: var(--np-g3); }
+.np-su-strip > button[data-look="open"] { background: #fff; }
+.np-su-strip > button[data-look="open"] u { background: var(--np-g1); }
+.np-su-strip > button[data-look="rest"] { background: #e4e9e6; color: var(--np-mut); }
+/* the lists: a crop's name over its season */
+.np-su-phone :is(.np-su-short, .np-su-kept > button) { flex-wrap: wrap; row-gap: var(--np-space-8); height: auto; padding-top: var(--np-space-8); padding-bottom: var(--np-space-8); }
+.np-su-phone .np-su-short > b { flex: 1; width: auto; }
+.np-su-phone .np-su-weeks > header > h3 { width: auto; }
+.np-su-phone .np-su-weeks[data-at="kept"] > header:has(> .np-su-months) > h3 { display: none; }   /* the page's own name says it */
+body.phone:has(> .np-map[data-su]:not([hidden])) .toast { bottom: calc(var(--np-foot) + env(safe-area-inset-bottom, 0px) + 8px); }
+.np-su-phone .np-su-squares { flex: 0 0 100%; order: 3; }
+.np-su-phone .np-su-kept .np-su-squares { gap: 2px; }
+.np-su-phone .np-su-kept .np-su-squares > i { height: 16px; border-radius: 3px; }
+.np-su-phone .np-su-short .np-su-squares > i { border-radius: 3px; }
+.np-su-phone .np-su-kept { margin: 0 calc(-1 * var(--np-space-8)); overflow: visible; }
+.np-su-phone .np-su-kept > button { padding-left: var(--np-space-8); padding-right: var(--np-space-8); }
+.np-su-phone .np-su-kept > button > span:not(.np-tile) { flex: 1; width: auto; }
+.np-su-phone .np-su-kept > button > span:last-child { flex: none; text-align: right; }
+.np-su-phone .np-su-months { margin-top: var(--np-space-8); }
+.np-su-phone .np-su-weeks > header > small { display: none; }
 
 /* below this width the panel keeps its room and the garden's words give way */
 @media (max-width: 1400px) {

@@ -43,10 +43,10 @@
     }
     const picked = () => {
       const st = shell.state, list = all();
-      return list.find(x => x.id === st.pick) || list[0] || null;
+      return list.find(x => x.id === st.pick) || (Parts.onPhone() ? null : list[0]) || null;   // a phone shows the list first, or the one that was pressed
     };
     function open(id) {
-      const list = all(), one = list.find(x => x.id === id) || list[0], at = one && (one.next || one.list[0]).r.b.id;
+      const list = all(), one = list.find(x => x.id === id) || (Parts.onPhone() ? null : list[0]), at = one && (one.next || one.list[0]).r.b.id;
       shell.take({ at: 'kept', pick: one ? one.id : '', change: null }, desk.lay().bed(at) ? at : undefined);
       return true;
     }
@@ -67,14 +67,14 @@
 
     // ── the list, under the garden ──
     function rows() {
-      const list = all(), here = picked(), read = list.map(readOf), has = read.flatMap(r => r.list.filter(w => w.own > 1e-6).map(w => w.i)), most = Parts.onPhone() ? 18 : Math.max(12, Math.min(52, Math.floor((shell.room() - 496) / 20))), a = has.length ? Math.min(...has) : 0, from = Math.max(a, Math.min(Math.max(0, read[0].at(E.s2d(App.today()))) - 2, Math.max(a, (has.length ? Math.max(...has) : 0) - most + 1))), z = Math.min(51, from + most - 1, has.length ? Math.max(...has) : 51);
+      const list = all(), here = picked(), read = list.map(readOf), has = read.flatMap(r => r.list.filter(w => w.own > 1e-6).map(w => w.i)), most = Parts.onPhone() ? 30 : Math.max(12, Math.min(52, Math.floor((shell.room() - 496) / 20))), a = has.length ? Math.min(...has) : 0, from = Math.max(a, Math.min(Math.max(0, read[0].at(E.s2d(App.today()))) - 2, Math.max(a, (has.length ? Math.max(...has) : 0) - most + 1))), z = Math.min(51, from + most - 1, has.length ? Math.max(...has) : 51);
       return [h('header', h('h3', 'Successions in the plan'), W.months(read[0].list, from, z), h('small', 'Next')),
         h('div.np-su-kept', list.map((x, i) => h('button', { type: 'button', 'aria-pressed': String(x === here), dataset: { hook: 'su-kept-row', key: 'kept' + x.id, run: x.id }, onclick: () => choose(x) }, tile(x.crop.id, x.varietyId),
           h('span', h('b', UI.cropName(x.crop.name)), h('small', gives(x, read[i]))), W.squares(read[i].list.map(w => ({ ...w, all: w.own })), from, z), h('span', nextSaid(x)))))];
     }
 
     // ── the one that is pressed ──
-    const title = () => 'Successions';
+    const title = () => 'Successions in the plan';
     function about(x) {
       const { run } = x, many = plural(x.list.length, 'planting');
       if (!run) return `${many}, not kept as one`;
@@ -174,6 +174,13 @@
       return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}${was.own && Math.abs(was.own.total - read.own.total) > 0.05 ? `, was ${W.amount(was.own.total, was)}` : ''}`)),
         W.chart(list, read, { labels, want: x.run.by === 'amount' ? +x.run.want || 0 : 0, was: new Map(was.list.map(w => [w.i, w.all])), marks: picks.map((q, i) => ({ n: i + 1, week: shell.middle(read, { firstPick: q.r.first, lastPick: q.r.last }) }))})];
     }
+    /** One succession's own weeks, among all there is of its crop. */
+    function seasonOf(x) {
+      const read = readOf(x), picks = x.list.filter(q => q.r.harvestDays > 0);
+      if (!read.own || !picks.length) return [h('header', h('h2', plural(x.list.length, 'planting')))];
+      const from = picks.reduce((a, q) => (q.r.first < a ? q.r.first : a), picks[0].r.first), to = picks.reduce((a, q) => (q.r.last > a ? q.r.last : a), picks[0].r.last), { list, labels } = shell.frame(read, from, to);
+      return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}`)), W.chart(list, read, { labels, want: x.run && x.run.by === 'amount' ? +x.run.want || 0 : 0 })];
+    }
     async function save(made, x) {
       if (!await desk.quietly(() => App.applyRunEdit(made))) return;
       if (shell.state) shell.state.change = null;
@@ -199,9 +206,8 @@
       open, title,
       parts() {
         const x = picked();
-        if (!x) return { panel: null, weeks: none() };
-        const st = shell.state;
-        return { panel: panel(), weeks: (st.change && changedWeeks(x)) || rows() };
+        if (!all().length) return { panel: null, weeks: none() };
+        return { panel: panel(), weeks: (shell.state.change && changedWeeks(x)) || (x && Parts.onPhone() ? seasonOf(x) : rows()) };
       },
       marks() {
         const x = picked(), beds = new Map();
@@ -223,8 +229,9 @@
       },
       esc() {
         const st = shell.state;
-        if (!st.change) return false;
-        st.change = null;
+        if (st.change) st.change = null;
+        else if (Parts.onPhone() && st.pick) st.pick = '';
+        else return false;
         shell.draw();
         return true;
       }

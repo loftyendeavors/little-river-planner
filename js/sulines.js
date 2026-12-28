@@ -112,7 +112,7 @@
     const typed = (id, name, field, least) => ({ id, set: v => (v != null && v >= least ? set({ [field]: String(v), ...(field === 'beds' ? { bedsHand: true } : {}) }) : changed()) });
     const stepper = (name, field, unit, by, id, least = 1, most) => {
       const n = +D[field] || 0;
-      return Parts.stepper(name, D[field] === '' ? null : num(n, 2).replace(/,/g, ''), unit, way => set({ [field]: String(Math.max(least, Math.round((n + way * by) * 100) / 100)), ...(field === 'beds' ? { bedsHand: true } : {}) }), { least, most, typed: typed(id, name, field, least) });
+      return Parts.stepper(name, D[field] === '' ? null : num(field === 'want' ? root.LRFForecast.sendShown(n, unitOf(eng, crop)) : n, 2).replace(/,/g, ''), unit, way => set({ [field]: String(Math.max(least, Math.round((n + way * by) * 100) / 100)), ...(field === 'beds' ? { bedsHand: true } : {}) }), { least, most, typed: typed(id, name, field, least) });
     };
     function repeatsBody(eng, crop) {
       if (D.by === 'beds') return line('Days apart', stepper('Days apart', 'every', '', 1, 'suMapEvery', 1, 366));
