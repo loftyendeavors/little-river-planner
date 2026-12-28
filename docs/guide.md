@@ -133,6 +133,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 - **Skipping a sowing** means it was not sown. Its seed, trays, bench room and later jobs go too. Its bed and its harvest stay in the plan.
 - Work can't be recorded on a day that hasn't come yet.
 
+**On paper.** **Print** shows the day's or the week's sheet as it will come out: every tray drawn cell for cell, or the day on one page with what leaves the benches. On a phone, find it with **Find**: "print nursery sheet".
+
 **Benches.** Seedlings stand under heat until hardening off starts, then on the unheated benches while there is room, then outside. The planner shows when the benches are fullest. It doesn't stop you from going over.
 
 **Live trays** are whole trays sold growing. Set how many are wanted a week, and each batch is sown the right number of days before its Monday.
