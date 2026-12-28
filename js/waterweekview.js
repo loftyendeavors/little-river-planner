@@ -102,10 +102,10 @@
     v.ctx.save(A.approveWeek(book(), v.day, { zones: mine, days, houses, at: now() }), `Approved the week: ${count(Object.keys(mine).length, 'zone')}`);
   }
   const undoWeek = v => v.ctx.save(A.undoApproval(book(), v.day, { at: now() }), 'Took back the week’s approval');
-  /** One answer to the extra run of some zones: approved, declined (left as it is until its reason changes) or open (taken back). */
-  function answer(v, item, zones, fate) {
+  /** One answer to the extra run of some zones: approved, declined (left as it is until its reason changes) or open (taken back). on: the day it runs, where the grower waters before the day asked for. */
+  function answer(v, item, zones, fate, on = item.on) {
     const stamp = now(), who = zones.length === 1 ? nameOf(zones[0]) : count(zones.length, 'zone');
-    const next = zones.reduce((b, z) => A.answerOneOff(b, z.gardenId, v.day, { zoneId: z.id, reason: item.reason, on: item.on, fate, minutes: z.ask.minutes, at: stamp }), book());
+    const next = zones.reduce((b, z) => A.answerOneOff(b, z.gardenId, v.day, { zoneId: z.id, reason: item.reason, on, fate, minutes: z.ask.minutes, at: stamp }), book());
     // the zones left out ask by themselves once no other is waiting
     const rest = item.zones.filter(x => !x.answer && !x.blockedBy && !zones.some(z => z.id === x.zoneId)).map(x => outKey(item, { id: x.zoneId }));
     if (rest.every(x => at.leftOut.has(x))) rest.forEach(x => at.leftOut.delete(x));
@@ -490,11 +490,26 @@
         v.ctx.open('This week');
       } };
   }
+  /**
+   * What the Clocks page takes from the week: { extra, zones }. extra: when the first extra run that waits is for ("today", "on Saturday"),
+   * or ''. zones: by id, dry (the day its soil went too dry, or ''), under (points under its dry line, the driest lowest), answered (its extra
+   * run has had its answer), and ask, the extra run that waits, where one start gives all of it: { minutes, take }. An extra run is asked for
+   * the day before. take is the yes of a grower who waters now: it stands for today, so that tomorrow does not run it again.
+   */
+  function forClocks(ctx) {
+    const v = look(ctx), free = (item, z) => !z.ask.answer && !z.ask.blockedBy && !isOut(item, z), waits = v.asks.find(x => x.kind === 'extra' && x.zones.some(z => free(x.item, z)));
+    return { extra: waits ? (waits.item.on === v.day ? 'today' : `on ${weekday(waits.item.on)}`) : '', zones: new Map(v.zones.filter(z => z.row.now).map(z => {
+      const { here, today } = daysOf(v, z), dry = z.row.now.state === 'Too dry';
+      let from = today;
+      while (dry && from > 0 && here[from - 1].state === 'Too dry') from--;
+      return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
+    })) };
+  }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
   /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
   const week = status => {
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forClocks, leave: shutSheet };
 })(window);

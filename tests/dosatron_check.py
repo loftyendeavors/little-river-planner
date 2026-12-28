@@ -770,7 +770,7 @@ try:
             page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-record.png'))
 
         page.evaluate(CLEAR_FEED_GUIDE)
-        tabs = page.locator('#wfWrap nav[aria-label="Water page"] button')
+        tabs = page.locator('#waterView nav[aria-label="Water page"]:visible button')
         before = tabs.all_inner_texts()
         tabs.filter(has_text='Clocks').click()
         clocks = tabs.filter(has_text='Clocks').get_attribute('aria-current')

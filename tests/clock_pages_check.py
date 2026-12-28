@@ -1,10 +1,7 @@
-"""Water: the Clocks tab (#859) and each clock's control page (#874) at 1440 px and 390 px.
-
-Verifies design rounds 22 and 23 against a stand-in /hw service:
-- Clocks tab: online/offline summary, Open the clock, no Start/Suspend on station rows,
-  Longest run not set when #800's maxMinutes is unset, hard maximum display when set,
-  waiting list with Cancel when #695's waiting list is present (and omitted when absent),
-  station-to-zone linking with Undo, and phone laptop-only setup note.
+"""Water: the Clocks page (#1377) and each clock's own page (#874) at 1440 px and 390 px, against a stand-in /hw service:
+- Clocks: a row a zone, whether it ran today and its minutes on the next three days, a day the clock can't tell left unsaid;
+  Water with its minutes, never over the longest run, sent, read back and stopped; a clock offline is not watered, says so and
+  gives up a change that waits; a window that only looks sends nothing.
 - Clock control page: Hunter's order (Home -> Zones with button on every tile -> A zone with
   Run now, run time stepper/presets/scale and Stop -> Status), no 24-hour dial,
   Sent/read-back flow before showing Running, Stop + error recovery, Suspend + Resume,
@@ -81,7 +78,7 @@ AUDIT_JS = r"""(width) => {
     smallPhoneTargets: [],
     text: ''
   };
-  const rootEl = document.querySelector('#wfWrap') || document.body;
+  const rootEl = document.querySelector('#wfWrap:not([hidden]), #waterClocks:not([hidden])') || document.body;
   const dialogs = [...document.querySelectorAll('dialog[open]')];
   const scopes = [rootEl, ...dialogs];
   out.text = scopes.map(n => n.innerText || '').join('\n');
@@ -148,7 +145,7 @@ AUDIT_JS = r"""(width) => {
       }
     }
     if (width <= 420) {
-      const btns = scope.querySelectorAll('.ck-page button, dialog[open] button');
+      const btns = scope.querySelectorAll('#waterClocks button, .ck-page button, dialog[open] button');
       for (const b of btns) {
         if (b.closest('.wf-title') || b.closest('.wf-dashboard-head .seg') || b.closest('.help-wrap')) continue;
         const r = b.getBoundingClientRect();
@@ -195,6 +192,7 @@ SVC = {
     "commands": [],
     "cancelledWaiting": [],
     "failCommand": False,
+    "history": 0,          # days back that Orchard (daily) and Behind Glass (three runs a day) ran by the clock
     "holdReadback": False,
     "omitSuspendedUntil": False,
     "waiting205": [
@@ -242,6 +240,7 @@ def service(route):
             return base
 
         z175 = [zone_obj(zid, rel, nm, sec, 72000 + i * 1800) for i, (zid, rel, nm, sec) in enumerate(ST175)]
+        z175[2]["next"] = z175[2]["next"] and now + 3600   # its third run is still to come today
         z205 = [
             zone_obj(2051, 1, "Berry Patch Large", 780),
             zone_obj(2052, 2, "Berry Patch Small", 780),
@@ -269,7 +268,12 @@ def service(route):
         ]
         return ans(200, {"configured": True, "now": now, "note": "", "open": open_runs, "controllers": controllers})
     if path.startswith("/hw/runs"):
-        return ans(200, {"runs": [
+        today = now - now % 86400
+        by_clock = [(1751, 1, "Orchard", 2340, 1), (1753, 3, "Behind Glass", 480, 3)]
+        past = [{"id": f"175:{zid}:{back}:{k}", "c": 175, "cn": "175", "relay": relay, "zn": name, "by": "schedule", "confirmed": True, "seconds": sec, "planned": sec,
+                 "start": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(today - back * 86400 + 18000 + k * 7200))}
+                for zid, relay, name, sec, times in by_clock for back in range(SVC["history"]) for k in range(2 if times == 3 and back == 0 else times)]
+        return ans(200, {"runs": past + [
             {"id": "175:1755:r1", "c": 175, "cn": "175", "relay": 5, "zn": "Front Glass",
              "start": "%d-07-02T10:00:00.000Z" % SVC["year"], "seconds": 960, "planned": 960, "by": "schedule", "confirmed": True}
         ]})
@@ -303,7 +307,7 @@ SEED = """() => {
   const g = plan.gardens.find(x => plan.beds.some(b => b.gardenId === x.id && b.active !== false));
   const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false).map(b => b.id);
   let b = { ...(plan.lrfNext && plan.lrfNext.waterFeed || {}) };
-  b = W.put(b, 'zones', { id: 'ckz1', name: 'Glass Front', gardenId: g.id, beds: beds.slice(0, 2), rate: 3.0, tapeRate: null, lines: null, controller: '175', station: 5 });
+  b = W.put(b, 'zones', { id: 'ckz1', name: 'Glass Front', gardenId: g.id, beds: beds.slice(0, 2), rate: 3.0, tapeRate: null, lines: null, controller: '175', station: 5, maxMinutes: 20 });
   b = W.put(b, 'zones', { id: 'ckz2', name: 'Berry Patches', gardenId: g.id, beds: beds.slice(2, 4), rate: 4.0, tapeRate: null, lines: null, controller: '205', station: 1 });
   b = W.put(b, 'zones', { id: 'ckz3', name: 'Hill Garden', gardenId: g.id, beds: [], rate: null, tapeRate: null, lines: null });
   A.saveWaterFeed(b, 'Seed clock zones');
@@ -361,7 +365,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(300)
         page.locator("#waterView").get_by_role("button", name="Clocks", exact=True).first.click()
         page.wait_for_timeout(350)
-        check("without Cloud sync, Clocks asks no service and renders cleanly", not asked and page.locator('[data-hook="ck-page"]').count() == 1, list(asked))
+        check("without Cloud sync, Clocks asks no service and renders cleanly", not asked and page.locator('[data-hook="ck-sign-in"]').is_visible(), list(asked))
 
         # Connect stand-in Cloud sync and reload Clocks
         page.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.test', key: 't', v: 3 })")
@@ -369,36 +373,67 @@ with sync_playwright() as pw:
         page.wait_for_timeout(150)
         page.evaluate("LRFApp.setView('water')")
         page.wait_for_timeout(500)
-        page.locator('[data-hook="ck-clock-card"]').first.wait_for()
+        row = lambda name, page=page: page.locator('[data-hook="ck-row"]', has_text=name)
+        row("Berry Patch Small").wait_for()
+        days = lambda name: [x.strip() for x in row(name).locator(".np-ck-days > span").all_inner_texts()]
 
-        # Clocks tab checks (selected defaults to offline 205)
-        tab_text = page.locator('[data-hook="ck-page"]').inner_text()
-        check("Clocks tab shows all 4 clocks with online/offline summary and Open the clock",
-              page.locator('[data-hook="ck-clock-card"]').count() == 4
-              and "3 of 4 online" in tab_text
-              and "205 offline since" in tab_text
-              and page.locator('[data-hook="ck-open-clock"]').is_visible(), tab_text[:400])
-        check("Clocks tab drops Start… and Suspend… on station rows (moved to clock page) and shows Longest run not set",
-              "Start…" not in tab_text
-              and "Suspend…" not in tab_text
-              and page.locator('[data-hook="ck-station-max-unset"]').count() >= 3
-              and page.locator('[data-hook="ck-station-on-clock"]').count() >= 3, tab_text[:400])
-        check("offline clock 205 shows offline banner and waiting list with Cancel",
-              page.locator('[data-hook="ck-offline-banner"]').count() == 1
-              and page.locator('[data-hook="ck-wait-row"]').count() == 2
-              and page.locator('[data-hook="ck-wait-cancel"]').count() == 2)
-        audit_style(page, 1440, "Clocks tab (205 offline)")
-        page.screenshot(path=str(shots / "clocks-tab-1440.png"), full_page=True)
+        listed = page.locator("#waterClocks").inner_text()
+        check("every zone of the four clocks has a row, the offline clock first, and the head says how many are on",
+              page.locator('[data-hook="ck-row"]').count() == 16 and "3 of 4 on" in listed
+              and page.locator('[data-hook="ck-clock"]').first.get_attribute("data-clock") == "205", listed[:400])
+        off = page.locator('[data-hook="ck-clock"][data-clock="205"]')
+        check("an offline clock's zones read Not known and can't be watered, and what waits for it can be cancelled",
+              off.get_by_text("Not known", exact=True).count() == 3 and off.locator('[data-hook="ck-water"]').count() == 0
+              and off.locator('[data-hook="ck-wait-cancel"]').count() == 2, off.inner_text())
+        check("with no runs to go by, a day after the clock's next run is not given minutes", days("Front Glass") == ["15 min", "–", "–"], days("Front Glass"))
+        audit_style(page, 1440, "Clocks")
+        page.screenshot(path=str(shots / "clocks-1440.png"), full_page=True)
 
-        # Select 175 -> Open the clock -> Hunter's order Home, Zones (9 tiles), Status, NO 24-hour dial
-        page.locator('[data-hook="ck-clock-card"][data-clock="175"]').click()
-        page.wait_for_timeout(250)
-        check("online clock 175 has no waiting section when nothing waits", page.locator('[data-hook="ck-waiting"]').count() == 0)
-        page.locator('[data-hook="ck-selected-card"]').scroll_into_view_if_needed()
-        page.wait_for_timeout(150)
-        page.screenshot(path=str(shots / "clocks-tab-175-1440.png"), full_page=True)
-        page.locator('[data-hook="ck-open-clock"]').click()
+        # Two weeks of its own runs tell the days to come, and today's third run is still to come
+        SVC["history"] = 15
+        page.locator('[data-hook="ck-refresh"]').click()
+        page.wait_for_timeout(500)
+        check("a zone that ran every day keeps its minutes on the days to come", days("Orchard 2") == ["39 min", "–", "–"] and days("Behind Glass") == ["24 min"] * 3, [days("Orchard 2"), days("Behind Glass")])
+        glass = row("Behind Glass").inner_text()
+        check("a zone of several runs says the minutes and the runs it has had of the day's", "16 of 24 min" in glass and "2 of 3 runs" in glass, glass)
+
+        # Water: its minutes in the row, held at the longest run, sent once, shown running when read back, stopped
+        row("Front Glass").locator('[data-hook="ck-water"]').click()
+        more = row("Front Glass").get_by_role("button", name="More")
+        more.click()
+        check("the minutes stop at the zone's longest run", more.is_disabled() and "Start 20 min" in row("Front Glass").inner_text(), row("Front Glass").inner_text())
+        check("nothing is sent before Start", not SVC["commands"], list(SVC["commands"]))
+        SVC["holdReadback"] = True
+        row("Front Glass").locator('[data-hook="ck-start"]').click()
         page.wait_for_timeout(300)
+        check("Start sends the run once, and the row waits for the clock to read it back", SVC["commands"] == [{"action": "run", "controller": 175, "zone": 1755, "seconds": 1200}]
+              and row("Front Glass").locator('[data-hook="ck-sent-cancel"]').count() == 1 and row("Front Glass").locator('[data-hook="ck-stop"]').count() == 0, list(SVC["commands"]))
+        SVC["holdReadback"] = False
+        tick(5000)
+        check("read back, the row counts the minutes left", "20 of 20 minutes left" in row("Front Glass").inner_text(), row("Front Glass").inner_text())
+        row("Front Glass").locator('[data-hook="ck-stop"]').click()
+        tick(5000)
+        check("Stop ends it", SVC["commands"][-1] == {"action": "stop", "controller": 175, "zone": 1755} and row("Front Glass").locator('[data-hook="ck-water"]').count() == 1, list(SVC["commands"]))
+        SVC["commands"].clear()
+
+        # A clock that is offline goes on To do; a window that only looks sends nothing
+        page.locator('[data-hook="ck-go-look"]').click()
+        page.wait_for_timeout(200)
+        check("I will go and look puts the clock on To do and sends nothing", page.locator('[data-hook="ck-go-look"]').count() == 0
+              and page.evaluate("LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => !t.done).length") == 1 and not SVC["commands"])
+        page.evaluate("window.wasState = LRFApp.windowState; LRFApp.windowState = () => 'look'; LRFWaterView.render()")
+        check("in a window that only looks, no zone can be watered", page.locator('[data-hook="ck-water"]:enabled').count() == 0 and page.locator('[data-hook="ck-wait-cancel"]:enabled').count() == 0)
+        page.evaluate("LRFApp.windowState = window.wasState; LRFWaterView.render()")
+
+        # Asked again, the minutes begin from the zone's own run and not from the last one given
+        row("Front Glass").locator('[data-hook="ck-water"]').click()
+        check("the next ask begins from the zone's own run", "Start 15 min" in row("Front Glass").inner_text(), row("Front Glass").inner_text())
+        page.locator('[data-hook="ck-ask-close"]').click()
+
+        # A clock's own page opens from its name
+        page.locator('[data-hook="ck-open-clock"][data-clock="175"]').click()
+        page.wait_for_timeout(300)
+        check("online clock 175 has no waiting section when nothing waits", page.locator('[data-hook="ck-waiting"]').count() == 0)
         ctrl_text = page.locator('[data-hook="ck-page"]').inner_text()
         check("clock control page for 175 shows Home (Idle), 9 zone tiles with Run buttons, Status, and no 24-hour dial",
               page.locator('[data-hook="ck-home-word"]').inner_text().strip() == "Idle"
@@ -595,20 +630,33 @@ with sync_playwright() as pw:
         page_p.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.test', key: 't', v: 3 })")
         page_p.locator('[data-hook="wf-phone-clocks"]').click()
         page_p.wait_for_timeout(500)
-        page_p.locator('[data-hook="ck-open-clock"]').wait_for()
+        zone = page_p.locator('[data-hook="ck-row"]', has_text="Front Glass")
+        zone.wait_for()
+        audit_style(page_p, 390, "Phone Clocks")
+        page_p.screenshot(path=str(shots / "clocks-390.png"), full_page=True)
 
-        phone_clocks_text = page_p.locator('[data-hook="ck-page"]').inner_text()
-        check("phone Clocks tab (390 px) lists waiting items with Cancel and notes setup is laptop only",
-              page_p.locator('[data-hook="ck-wait-cancel"]').count() == 2
-              and "laptop only" in phone_clocks_text.lower()
-              and page_p.locator('[data-hook="ck-open-clock"]').is_visible())
-        audit_style(page_p, 390, "Phone Clocks tab (205)")
-        page_p.screenshot(path=str(shots / "clocks-tab-390.png"), full_page=True)
+        # A zone pressed has a page of its own, with its run, its stop and its week
+        SVC["commands"].clear()
+        zone.locator('[data-hook="ck-water"]').click()
+        page_p.locator('[data-hook="ck-start"]').click()
+        page_p.wait_for_timeout(300)
+        page_p.clock.run_for(5000)
+        page_p.locator('[data-hook="ck-now"] [data-hook="ck-stop"]').wait_for()
+        check("on a phone a zone is watered from its own page, which then stops it", SVC["commands"] == [{"action": "run", "controller": 175, "zone": 1755, "seconds": 900}], list(SVC["commands"]))
+        audit_style(page_p, 390, "Phone zone running")
+        page_p.screenshot(path=str(shots / "clocks-zone-390.png"), full_page=True)
+        page_p.locator('[data-hook="ck-stop"]').click()
+        page_p.wait_for_timeout(300)
+        page_p.clock.run_for(5000)
+        page_p.locator('[data-hook="ck-start"]').wait_for()
+        page_p.locator("#waterClocks").get_by_role("button", name="Back").click()
 
-        # Switch to 175 -> Open the clock -> open Front Glass bottom sheet
-        page_p.locator('[data-hook="ck-clock-pill"][data-clock="175"]').click()
-        page_p.wait_for_timeout(250)
-        page_p.locator('[data-hook="ck-open-clock"]').click()
+        # 205's own page lists what waits; 175's opens Front Glass in a sheet
+        page_p.locator('[data-hook="ck-open-clock"][data-clock="205"]').click()
+        page_p.wait_for_timeout(300)
+        check("on a phone an offline clock's page lists what waits, each with Cancel", page_p.locator('[data-hook="ck-wait-cancel"]').count() == 2)
+        page_p.locator('[data-hook="ck-back-clocks"]').click()
+        page_p.locator('[data-hook="ck-open-clock"][data-clock="175"]').click()
         page_p.wait_for_timeout(300)
         check("phone clock control page (390 px) shows Home, 9 tiles in 2-col grid, and Status",
               page_p.locator('[data-hook="ck-zone-tile"]').count() == 9

@@ -1,9 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — Water: the Clocks tab (#859) and shared Hydrawise view state for clock pages (#874).
- * Follows the drawings (docs/design/water-and-steering/Clocks.dc.html, PhoneClock.dc.html, STYLE.md)
- * using shared pieces from js/watercharts.js (#857).
+/* Water: the irrigation clocks as last read, and what is sent to them. The page of every zone (js/clockspage.js) and each clock's own page
+ * (js/clockview.js) are drawn from it.
  *
- * Runs by hand and suspends live on each clock's control page (js/clockview.js, "Open the clock" / "On the clock ›").
  * Commands go straight to /hw/command (never on test accounts) and show as done only once /hw/status reads them back.
  * Parts waiting on #800 (longest run) or #695 (offline queue, schedule write/restore) show their spec unset state
  * and never invent figures.
@@ -16,6 +14,7 @@
   const W = root.LRFWaterFeed;
   const H = root.LRFHydrawise;
   const WC = root.LRFWaterCharts;
+  const P = root.LRFParts;
   const { h } = UI;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -454,7 +453,7 @@
     const atSec = Number(c.at) || 0;
     const offlineFlag = H.isOffline(ctx.status, c);
     const offlineSinceMs = c.offlineSince ? Number(c.offlineSince) * 1000 : (atSec > 0 ? atSec * 1000 : null);
-    const clockRunsToday = hw.runs.filter(r => r && r.c === c.id && r.start && localDayKey(Date.parse(r.start)) === ctx.todayKey);
+    const clockRunsToday = hw.runs.filter(r => r && r.c === c.id && r.start && r.confirmed !== false && localDayKey(Date.parse(r.start)) === ctx.todayKey);
     const clockSuspend = c.suspendedUntil && c.suspendedUntil > ctx.nowSec
       ? { untilSec: Number(c.suspendedUntil) }
       : null;
@@ -690,7 +689,8 @@
     return n;
   }
 
-  function sendCommand(clock, action, item, amount, summaryText) {
+  /** taken: what to do once the service has accepted it, and not where it was refused or only previewed. */
+  function sendCommand(clock, action, item, amount, summaryText, taken) {
     state.cmdError = '';
     state.testNotice = '';
     if (!clock || !clock.live || !clock.controller) {
@@ -747,6 +747,9 @@
 
     root.LRFService.ask('/hw/command', { body: body }).then(() => {
       pendingRec.ack = true;
+      if (taken) {
+        taken();
+      }
       UI.toast(summaryText + ' · waiting for ' + clock.name + ' to read it back');
       schedulePoll();
       setTimeout(() => {
@@ -853,108 +856,6 @@
       h('p.ck-muted.ck-wait-foot', 'When the clock is back, everything that waited goes, a run by hand however late. Cancel any you no longer want.'));
   }
 
-  /** Today's timeline on the Clocks tab (solid bars only, built solely from real runs today + running + today's next). */
-  function todayTimeline(clock) {
-    const refMs = nowMs();
-    const todayStart = new Date(refMs);
-    todayStart.setHours(0, 0, 0, 0);
-    const baseMs = todayStart.getTime();
-    const rows = clock.items.map(it => {
-      const bars = [];
-      for (const r of it.runsToday) {
-        const startMin = (Date.parse(r.start) - baseMs) / 60000;
-        const durMin = Math.max(2, (r.seconds || 60) / 60);
-        if (startMin >= 0 && startMin < 1440) {
-          bars.push({ start: startMin, dur: durMin, kind: r.by === 'planner' ? 'hand' : 'ran' });
-        }
-      }
-      if (it.station.running) {
-        const startMin = it.openRun && it.openRun.start ? (it.openRun.start * 1000 - baseMs) / 60000 : (refMs - baseMs) / 60000;
-        bars.push({ start: Math.max(0, startMin), dur: Math.max(4, it.plannedMins || it.leftMins || 10), kind: 'running' });
-      } else if (it.station.next && localDayKey(it.station.next * 1000) === localDayKey(refMs)) {
-        bars.push({ start: (it.station.next * 1000 - baseMs) / 60000, dur: Math.max(4, (it.station.run || 600) / 60), kind: 'next' });
-      }
-      return { item: it, bars: bars };
-    });
-
-    if (!rows.some(r => r.bars.length > 0)) {
-      const msg = clock.offline && clock.offlineSinceMs
-        ? 'Not heard since ' + formatClockTime(clock.offlineSinceMs) + '. Today’s runs will appear once it is back.'
-        : 'No runs recorded or scheduled for today yet.';
-      return h('div.ck-today-empty', h('span.ck-kicker', 'Today'), h('p.ck-muted', msg));
-    }
-
-    const loMin = 300;
-    const hiMin = 1200;
-    const labelW = 152;
-    const width = 920;
-    const plotW = width - labelW - 18;
-    const rowH = 22;
-    const topPad = 8;
-    const height = topPad + rows.length * rowH + 24;
-    const xOf = m => labelW + ((Math.max(loMin, Math.min(hiMin, m)) - loMin) / (hiMin - loMin)) * plotW;
-
-    const svg = sv('svg', {
-      viewBox: '0 0 ' + width + ' ' + height,
-      width: width,
-      height: height,
-      role: 'img',
-      'aria-label': 'Today’s irrigation runs for ' + clock.name,
-      class: 'wc-svg ck-timeline-svg'
-    });
-    sv('rect', { x: labelW, y: topPad, width: plotW, height: rows.length * rowH, rx: 6, fill: WC.COLORS.rowPale }, svg);
-    for (let hr = 6; hr <= 18; hr += 2) {
-      const x = xOf(hr * 60);
-      sv('line', { x1: x.toFixed(1), y1: topPad, x2: x.toFixed(1), y2: topPad + rows.length * rowH, stroke: WC.COLORS.line, 'stroke-width': '1' }, svg);
-      const t = sv('text', {
-        x: x.toFixed(1),
-        y: String(topPad + rows.length * rowH + 16),
-        fill: WC.COLORS.mute,
-        'text-anchor': 'middle',
-        'font-size': '10.5',
-        'font-weight': '600',
-        'font-family': 'Instrument Sans, system-ui, -apple-system, sans-serif'
-      }, svg);
-      t.textContent = hr > 12 ? (hr - 12) + ' pm' : (hr === 12 ? '12 pm' : hr + ' am');
-    }
-
-    const fills = { ran: WC.COLORS.run, running: WC.COLORS.green, next: '#ffffff', hand: WC.COLORS.amber };
-    rows.forEach((row, idx) => {
-      const y = topPad + idx * rowH;
-      const nameStr = row.item.station.relay + ' · ' + row.item.station.name;
-      const lbl = sv('text', {
-        x: '4',
-        y: String(y + 15),
-        fill: WC.COLORS.ink,
-        'font-size': '11',
-        'font-weight': '600',
-        'font-family': 'Instrument Sans, system-ui, -apple-system, sans-serif'
-      }, svg);
-      lbl.textContent = nameStr.length > 20 ? nameStr.slice(0, 19) + '…' : nameStr;
-      for (const b of row.bars) {
-        const bx = xOf(b.start);
-        const bw = Math.max(8, xOf(b.start + b.dur) - bx);
-        sv('rect', {
-          x: bx.toFixed(1),
-          y: String(y + 4),
-          width: bw.toFixed(1),
-          height: '14',
-          rx: '4',
-          fill: fills[b.kind] || WC.COLORS.run,
-          stroke: b.kind === 'next' ? WC.COLORS.run : null,
-          'stroke-width': b.kind === 'next' ? '1.5' : null
-        }, svg);
-      }
-    });
-
-    const legend = h('div.ck-legend',
-      h('span.ck-leg-item', h('i.ck-swatch.ck-swatch--ran', { 'aria-hidden': 'true' }), 'Ran, read back'),
-      h('span.ck-leg-item', h('i.ck-swatch.ck-swatch--running', { 'aria-hidden': 'true' }), 'Running'),
-      h('span.ck-leg-item', h('i.ck-swatch.ck-swatch--next', { 'aria-hidden': 'true' }), 'Scheduled'),
-      h('span.ck-leg-item', h('i.ck-swatch.ck-swatch--hand', { 'aria-hidden': 'true' }), 'By hand'));
-    return h('div.ck-today-block', h('span.ck-kicker', 'Today'), svg, legend);
-  }
-
   /* ── The dialog for reviewing unrecorded controller runs ── */
 
   function closeRunsDialog() {
@@ -969,55 +870,25 @@
 
   function openPendingRunsDialog(found) {
     closeRunsDialog();
-    const runLine = x => h('div.ck-fact',
-      h('span.ck-fact-label', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : x.run.cn + ' · station ' + x.run.relay),
-      h('strong.ck-fact-val', formatShortSlot(Date.parse(x.run.start), nowMs()) + ' · ' + WC.formatMins(H.minutes(x.run.seconds))));
-    const form = h('form.wf-form', {
-      onsubmit: e => {
-        e.preventDefault();
-        if (found.ready.length) {
-          const b = book();
-          const fresh = H.pending(b, planZones(), found.ready.map(x => x.run)).ready;
-          if (fresh.length) {
-            const addedRes = H.add(b, fresh, null);
-            const msg = countWord(addedRes.added.length, 'controller run') + ' added';
-            if (App.saveWaterFeed(addedRes.book, msg, addedRes.undo)) {
-              UI.toast(msg, { label: 'Undo', run: App.undo });
-            }
-          }
+    const add = () => {
+      const b = book();
+      const fresh = H.pending(b, planZones(), found.ready.map(x => x.run)).ready;
+      if (fresh.length) {
+        const addedRes = H.add(b, fresh, null);
+        const msg = countWord(addedRes.added.length, 'controller run') + ' added';
+        if (App.saveWaterFeed(addedRes.book, msg, addedRes.undo)) {
+          UI.toast(msg, { label: 'Undo', run: App.undo });
         }
-        closeRunsDialog();
       }
-    },
-      h('h2', 'Controller runs'),
-      h('p.ck-muted', 'Runs read from your clocks that are not in your watering records yet.'),
-      found.ready.map(runLine),
-      found.unlinked.length ? h('p.ck-muted', countWord(found.unlinked.length, 'run') + ' on unlinked stations. Set up a zone for the station first to add them.') : null,
-      h('div.dialog-actions',
-        h('button.btn.small', { type: 'button', onclick: closeRunsDialog }, 'Close'),
-        found.ready.length ? h('button.btn.primary', { type: 'submit', dataset: { hook: 'ck-add-runs' } }, 'Add ' + countWord(found.ready.length, 'watering')) : null));
-    const dlg = h('dialog.dialog.wf-sheet', {
-      'aria-label': 'Controller runs',
-      oncancel: e => {
-        e.preventDefault();
-        closeRunsDialog();
-      }
-    }, form);
+      closeRunsDialog();
+    };
+    const dlg = P.sheet('Runs not in your records', { note: h('small', 'Read from your clocks'), close: closeRunsDialog, hook: 'ck-runs' },
+      h('div.np-ck-runs', found.ready.map(x => h('p', h('b', gardenName(x.zone.gardenId) + ', ' + x.zone.name), formatShortSlot(Date.parse(x.run.start), nowMs()) + ', ' + WC.formatMins(H.minutes(x.run.seconds))))),
+      found.unlinked.length ? h('p', countWord(found.unlinked.length, 'run') + ' on stations with no zone. Set up the zone first to add them.') : null,
+      found.ready.length ? h('footer', P.key('Add ' + countWord(found.ready.length, 'watering'), add, { look: 'go', hook: 'ck-add-runs' })) : null);
     state.runsDialog = dlg;
     document.body.append(dlg);
     dlg.showModal();
-  }
-
-  /* ── Clocks tab rendering (desktop & phone) ── */
-
-  function nextScheduledOnClock(clock) {
-    let best = null;
-    for (const it of clock.items) {
-      if (it.station && it.station.next && (!best || it.station.next < best.station.next)) {
-        best = it;
-      }
-    }
-    return best;
   }
 
   function openClockControl(clock, stationId) {
@@ -1036,260 +907,7 @@
     draw();
   }
 
-  function clockSummaryCard(clock, selected) {
-    const refMs = nowMs();
-    let kicker = 'Next';
-    let lead = 'No run scheduled';
-    let foot = clock.live
-      ? (clock.runsToday.length ? 'Today: ' + countWord(clock.runsToday.length, 'run') + ' read' : 'No runs today yet.')
-      : 'Stations listed from the plan.';
-
-    if (clock.runningItem) {
-      kicker = 'Running';
-      lead = clock.runningItem.station.name + ' · ' + WC.formatMins(clock.runningItem.leftMins) + ' left';
-    } else if (clock.offline) {
-      kicker = 'Offline since';
-      lead = clock.offlineSinceMs ? formatShortSlot(clock.offlineSinceMs, refMs) : 'Not heard';
-      foot = clock.waiting.length
-        ? countWord(clock.waiting.length, 'change') + ' waiting. Runs what it last held on its own.'
-        : 'Runs what it last held on its own.';
-    } else if (clock.allSuspended && clock.clockSuspend) {
-      kicker = 'Suspended';
-      lead = 'Until ' + formatShortSlot(clock.clockSuspend.untilSec * 1000, refMs);
-    } else if (clock.faultItem) {
-      kicker = 'Zone off';
-      lead = clock.faultItem.station.name + ' · high current';
-    } else {
-      const nextItem = nextScheduledOnClock(clock);
-      if (nextItem) {
-        lead = formatShortSlot(nextItem.station.next * 1000, refMs);
-      }
-    }
-
-    const selectBtn = h('button.ck-clock-card-btn', {
-      type: 'button',
-      'aria-pressed': String(selected),
-      dataset: { hook: 'ck-clock-card', clock: clock.key },
-      onclick: () => {
-        state.selectedClockKey = clock.key;
-        draw();
-      }
-    },
-      h('div.ck-clock-card-top', h('strong.ck-clock-card-name', clock.name), statusChip(clock.statusKind, clock.statusLabel)),
-      h('span.ck-kicker', kicker),
-      h('strong.ck-clock-card-lead', lead),
-      h('span.ck-muted', foot));
-
-    return h('article.wc-card.ck-clock-card' + (selected ? '.wc-card--selected' : ''), selectBtn);
-  }
-
-  function renderClocksTabPhone(clocks, selected) {
-    const refMs = nowMs();
-    const parts = [];
-
-    if (clocks.length > 1) {
-      parts.push(h('nav.ck-pills', { 'aria-label': 'Clocks' },
-        clocks.map(c => h('button.ck-pill-btn' + (c.key === selected.key ? '.is-selected' : ''), {
-          type: 'button',
-          'aria-pressed': String(c.key === selected.key),
-          dataset: { hook: 'ck-clock-pill', clock: c.key },
-          onclick: () => {
-            state.selectedClockKey = c.key;
-            draw();
-          }
-        }, h('strong', c.name), statusChip(c.statusKind, c.statusLabel)))));
-    }
-
-    let summaryLine = countWord(selected.items.length, 'station');
-    if (selected.offline) {
-      summaryLine = (selected.offlineSinceMs ? 'Offline since ' + formatClockTime(selected.offlineSinceMs) + '. ' : 'Offline. ')
-        + 'Runs what it last held on its own.';
-    } else if (selected.runningItem) {
-      summaryLine = selected.runningItem.station.name + ' running · ' + WC.formatMins(selected.runningItem.leftMins) + ' left.';
-    } else if (selected.allSuspended && selected.clockSuspend) {
-      summaryLine = 'Suspended until ' + formatFullDateTime(selected.clockSuspend.untilSec * 1000) + '.';
-    } else if (!selected.live) {
-      summaryLine = 'Not connected to Hydrawise on this device.';
-    } else if (selected.atMs) {
-      summaryLine = countWord(selected.items.length, 'station') + ' · read ' + formatClockTime(selected.atMs) + '.';
-    }
-
-    const openBtn = WC.actionKey({
-      label: 'Open the clock',
-      kind: 'primary',
-      fullWidth: true,
-      onClick: () => openClockControl(selected, null)
-    });
-    openBtn.dataset.hook = 'ck-open-clock';
-
-    parts.push(h('section.wc-card.ck-phone-head-card', { dataset: { hook: 'ck-selected-card' } },
-      h('div.ck-clock-card-top', h('h3.ck-detail-title', selected.name), statusChip(selected.statusKind, selected.statusLabel)),
-      h('p.ck-muted', summaryLine),
-      openBtn));
-
-    const waitBlock = waitingCard(selected, true);
-    if (waitBlock) {
-      parts.push(waitBlock);
-    }
-
-    const stationRows = selected.items.map(it => {
-      let right = 'No run scheduled';
-      if (it.kind === 'run') {
-        right = 'Running · ' + WC.formatMins(it.leftMins) + ' left';
-      } else if (it.kind === 'sent') {
-        right = 'Starting · waiting';
-      } else if (it.kind === 'fault') {
-        right = 'Off · high current';
-      } else if (it.kind === 'susp') {
-        right = it.suspend ? 'Until ' + formatWeekday(it.suspend.untilSec * 1000) : 'Suspended';
-      } else if (it.kind === 'wait') {
-        right = it.waiting.length ? 'Waiting for ' + selected.name : 'Not heard';
-      } else if (it.station.next) {
-        right = formatShortSlot(it.station.next * 1000, refMs) + (it.station.run ? ' · ' + WC.formatMins(Math.max(1, Math.round(it.station.run / 60))) : '');
-      }
-      return h('button.ck-phone-station-row', {
-        type: 'button',
-        dataset: { hook: 'ck-phone-station', station: String(it.station.relay) },
-        onclick: () => openClockControl(selected, it.station.id)
-      },
-        h('strong', it.station.name || ('Station ' + it.station.relay)),
-        h('span.ck-muted', right));
-    });
-
-    parts.push(h('section.wc-card.ck-phone-stations',
-      h('h3.ck-card-title', 'Its stations'),
-      stationRows.length ? h('div.ck-phone-station-list', stationRows) : h('p.ck-muted', 'No stations read from this clock.'),
-      h('p.ck-muted.ck-phone-note', { dataset: { hook: 'ck-laptop-only-note' } },
-        'Run and Suspend are on the clock’s page. Station setup and longest runs are laptop only.')));
-    return parts;
-  }
-
-  function renderClocksTabDesktop(clocks, selected) {
-    const refMs = nowMs();
-    const parts = [];
-    parts.push(h('div.ck-cards-row', { dataset: { hook: 'ck-clock-cards' } },
-      clocks.map(c => clockSummaryCard(c, c.key === selected.key))));
-
-    const subtitleBits = [countWord(selected.items.length, 'station')];
-    if (selected.offline && selected.offlineSinceMs) {
-      subtitleBits.push('last heard ' + formatClockTime(selected.offlineSinceMs));
-    } else if (selected.live && selected.atMs) {
-      subtitleBits.push('read ' + formatClockTime(selected.atMs));
-    } else if (!selected.live) {
-      subtitleBits.push('not connected');
-    }
-
-    const openBtn = WC.actionKey({
-      label: 'Open the clock',
-      kind: 'primary',
-      onClick: () => openClockControl(selected, null)
-    });
-    openBtn.dataset.hook = 'ck-open-clock';
-
-    const offlineNotice = selected.offline
-      ? h('div.ck-offline-banner', { dataset: { hook: 'ck-offline-banner' } },
-        WC.offlineChip({
-          since: selected.offlineSinceMs ? formatShortSlot(selected.offlineSinceMs, refMs) : '',
-          waiting: selected.waiting.length
-        }),
-        h('p.ck-muted', 'It runs what it last held on its own. Nothing shows as sent before the clock reads it back.'))
-      : null;
-
-    const tableRows = selected.items.map(it => {
-      const zoneLine = it.clash
-        ? h('span.ck-warn-text', 'Two planner zones name it')
-        : (it.zone ? h('span.ck-muted', 'Zone: ' + it.gardenLabel + ' · ' + it.zone.name) : h('span.ck-muted', 'Not linked'));
-      const schedCell = it.station.next
-        ? h('td',
-          h('strong', it.station.run ? WC.formatMins(Math.max(1, Math.round(it.station.run / 60))) : 'Scheduled'),
-          h('div.ck-muted', formatShortSlot(it.station.next * 1000, refMs)))
-        : h('td', h('span.ck-muted', it.kind === 'susp' ? 'Suspended' : 'No run scheduled'));
-
-      let maxCell;
-      if (it.maxMinutes != null) {
-        const maxLabel = it.maxRuns != null ? WC.formatMins(it.maxMinutes) + ' × ' + it.maxRuns + ' runs' : WC.formatMins(it.maxMinutes);
-        maxCell = h('strong', { dataset: { hook: 'ck-station-max' } }, maxLabel);
-      } else {
-        maxCell = h('span.ck-muted', { dataset: { hook: 'ck-station-max-unset' } }, 'Longest run not set');
-      }
-
-      const lastNextBits = [];
-      if (selected.offline) {
-        lastNextBits.push('Not heard today');
-      } else if (it.runsToday.length) {
-        lastNextBits.push('Ran ' + WC.formatMins(it.todayMins) + ' today');
-      }
-      if (it.kind === 'run') {
-        lastNextBits.push('Running · ' + WC.formatMins(it.leftMins) + ' left');
-      } else if (it.kind === 'sent') {
-        lastNextBits.push('Waiting for clock');
-      } else if (it.kind === 'fault') {
-        lastNextBits.push('Off · high current');
-      } else if (it.kind === 'susp') {
-        lastNextBits.push(it.suspend ? 'Suspended until ' + formatWeekday(it.suspend.untilSec * 1000) : 'Suspended');
-      } else if (it.waiting.length) {
-        lastNextBits.push(countWord(it.waiting.length, 'change') + ' waiting');
-      } else if (!lastNextBits.length) {
-        lastNextBits.push(it.station.next ? 'Next ' + formatShortSlot(it.station.next * 1000, refMs) : 'Idle');
-      }
-
-      const onClockBtn = h('button.ck-link-btn', {
-        type: 'button',
-        'aria-label': 'Open ' + (it.station.name || 'Station ' + it.station.relay) + ' on the clock',
-        dataset: { hook: 'ck-station-on-clock', station: String(it.station.relay) },
-        onclick: () => openClockControl(selected, it.station.id)
-      }, 'On the clock ›');
-
-      const linkBtn = selected.live ? h('button.ck-link-btn.ck-link-subtle', {
-        type: 'button',
-        'aria-label': 'Set up the zone of ' + (it.station.name || 'Station ' + it.station.relay),
-        dataset: { hook: 'ck-station-link', station: String(it.station.relay) },
-        onclick: () => root.LRFWaterView.setUpStation(selected.name, it.station.relay, it)
-      }, it.clash ? 'Fix clash' : 'Set up a zone') : null;
-
-      return h('tr', { dataset: { hook: 'ck-station-row', station: String(it.station.relay) } },
-        h('td.ck-col-num', String(it.station.relay)),
-        h('th', { scope: 'row' },
-          h('strong.ck-station-name', it.station.name || ('Station ' + it.station.relay)),
-          h('div.ck-station-sub', zoneLine, linkBtn)),
-        schedCell,
-        h('td', maxCell),
-        h('td', h('span.ck-muted', lastNextBits.join(' · '))),
-        h('td.ck-col-now', onClockBtn));
-    });
-
-    const table = selected.items.length
-      ? h('div.ck-table-wrap',
-        h('table.ck-table',
-          h('thead', h('tr',
-            h('th', { scope: 'col' }, 'No.'),
-            h('th', { scope: 'col' }, 'Station'),
-            h('th', { scope: 'col' }, 'Next run'),
-            h('th', { scope: 'col' }, 'Hard maximum'),
-            h('th', { scope: 'col' }, 'Last · Next'),
-            h('th.ck-col-now', { scope: 'col' }, 'Now'))),
-          h('tbody', tableRows)))
-      : h('p.ck-muted', 'No stations read from this clock yet.');
-
-    const freeNote = selected.totalSlots
-      ? h('p.ck-muted.ck-free-note', 'Stations ' + (selected.items.length + 1) + ' to ' + selected.totalSlots + ' free.')
-      : null;
-
-    parts.push(h('section.wc-card.ck-detail-card', { dataset: { hook: 'ck-selected-card' } },
-      h('div.ck-detail-head',
-        h('div.ck-detail-title-group',
-          h('h3.ck-detail-title', selected.name),
-          h('span.ck-muted', subtitleBits.join(' · '))),
-        openBtn),
-      offlineNotice,
-      waitingCard(selected, false),
-      selected.live ? todayTimeline(selected) : null,
-      table,
-      freeNote));
-    return parts;
-  }
-
-  /* ── Shared API passed to js/clockview.js ── */
+  /* ── What the two pages are given ── */
 
   const shared = {
     MAX_CONTROLLER_MINUTES: MAX_CONTROLLER_MINUTES,
@@ -1306,6 +924,7 @@
     estimatedInches: estimatedInches,
     currentRunMinutes: currentRunMinutes,
     setRunMinutes: setRunMinutes,
+    defaultRunMinutes: defaultRunMinutes,
     computeSuspendDays: computeSuspendDays,
     isTestAccount: isTestAccount,
     statusChip: statusChip,
@@ -1313,6 +932,9 @@
     waitingCard: waitingCard,
     sendCommand: sendCommand,
     cancelPending: cancelPending,
+    cancelWaiting: cancelWaitingItem,
+    openClock: openClockControl,
+    openRuns: openPendingRunsDialog,
     load: load,
     draw: draw
   };
@@ -1325,102 +947,32 @@
     }
     const phone = isPhoneLayout();
     state.lastPhone = phone;
-    const refMs = nowMs();
     const { clocks, pendingRuns } = buildClocks();
-
     if (clocks.length && !clocks.some(c => c.key === state.selectedClockKey)) {
-      const offlineFirst = clocks.find(c => c.offline);
-      state.selectedClockKey = (offlineFirst || clocks[0]).key;
+      state.selectedClockKey = (clocks.find(c => c.offline) || clocks[0]).key;
     }
     const selected = clocks.find(c => c.key === state.selectedClockKey) || null;
-
-    const liveClocks = clocks.filter(c => c.live);
-    const onlineCount = liveClocks.filter(c => !c.offline).length;
-    const offlineClocks = liveClocks.filter(c => c.offline);
-    let summaryText = formatFullDate(refMs) + ' · ' + formatClockTime(refMs);
-    if (liveClocks.length) {
-      summaryText += ' · ' + onlineCount + ' of ' + liveClocks.length + ' online';
-      if (offlineClocks.length) {
-        const firstOff = offlineClocks[0];
-        summaryText += ' · ' + firstOff.name + ' offline'
-          + (firstOff.offlineSinceMs ? ' since ' + formatClockTime(firstOff.offlineSinceMs) : '');
-      }
+    const control = state.mode === 'control' && selected;
+    state.host.hidden = !control;
+    state.ctx.page.hidden = Boolean(control);
+    if (control) {
+      state.ctx.page.replaceChildren();
+      state.host.replaceChildren(h('div.ck-page.ck-page--control', { dataset: { hook: 'ck-page', mode: 'control' } },
+        h('header.wf-dashboard-head.ck-page-head', h('div', state.ctx.head())),
+        hw.error ? h('div.wc-card.ck-error-card', { role: 'alert', dataset: { hook: 'ck-error' } },
+          h('p.wf-error', hw.error),
+          WC.actionKey({ label: 'Read again', kind: 'secondary', onClick: () => load(true) })) : null,
+        ...root.LRFClockView.renderControl(clocks, selected, phone, shared)));
+      return;
     }
-
-    const headTools = [];
-    if (hwService() && !hw.off && !isFriendFarm() && state.mode === 'clocks') {
-      headTools.push(h('button.btn.small', {
-        type: 'button',
-        dataset: { hook: 'ck-refresh' },
-        onclick: () => load(true)
-      }, hw.busy ? 'Reading…' : 'Read again'));
-    }
-
-    const header = h('header.wf-dashboard-head.ck-page-head',
-      h('div',
-        state.ctx ? state.ctx.head : h('div.wf-title', h('h2', 'Water')),
-        h('p.frame-figs', { dataset: { hook: 'ck-summary' } }, summaryText)),
-      headTools.length ? h('div.wf-line', headTools) : null);
-
-    const waitingRunCount = pendingRuns.ready.length + pendingRuns.unlinked.length;
-    const pendingBar = state.mode === 'clocks' && waitingRunCount > 0
-      ? h('div.wc-card.ck-runs-bar', { dataset: { hook: 'ck-pending-runs' } },
-        h('strong', countWord(waitingRunCount, 'controller run') + ' not in your records'),
-        WC.actionKey({ label: 'Review and add', kind: 'primary', onClick: () => openPendingRunsDialog(pendingRuns) }))
-      : null;
-
-    const errorBar = hw.error
-      ? h('div.wc-card.ck-error-card', { role: 'alert', dataset: { hook: 'ck-error' } },
-        h('p.wf-error', hw.error),
-        WC.actionKey({ label: 'Read again', kind: 'secondary', onClick: () => load(true) }))
-      : null;
-
-    let bodyParts = [];
-    if (!selected) {
-      if (root.LRFClockView) {
-        root.LRFClockView.closeSheet();
-      }
-      let emptyTitle = 'No irrigation clocks connected yet';
-      let emptyCopy = 'Sign in to Cloud sync with a Hydrawise connection to see your clocks, stations and controls here.';
-      if (hw.busy) {
-        emptyTitle = 'Reading controllers…';
-        emptyCopy = 'Checking Hydrawise through your sync service.';
-      } else if (hwService() && hw.status && hw.status.configured === false) {
-        emptyTitle = 'Hydrawise is not set on this sync service';
-        emptyCopy = 'Add your Hydrawise API key to the sync service to read and control your clocks.';
-      } else if (isFriendFarm()) {
-        emptyTitle = 'Clocks are kept on the owner’s farm';
-        emptyCopy = 'A test or friend farm never connects to real irrigation equipment.';
-      }
-      bodyParts = [
-        h('section.wc-card.ck-empty-card', { dataset: { hook: 'ck-empty' } },
-          h('h3.ck-card-title', emptyTitle),
-          h('p.ck-muted', emptyCopy))
-      ];
-    } else if (state.mode === 'control' && root.LRFClockView) {
-      bodyParts = root.LRFClockView.renderControl(clocks, selected, phone, shared);
-    } else {
-      if (root.LRFClockView) {
-        root.LRFClockView.closeSheet();
-      }
-      bodyParts = phone
-        ? renderClocksTabPhone(clocks, selected)
-        : renderClocksTabDesktop(clocks, selected);
-    }
-
-    const pageRoot = h('div.ck-page' + (state.mode === 'control' ? '.ck-page--control' : '.ck-page--clocks'),
-      { dataset: { hook: 'ck-page', mode: state.mode } },
-      header,
-      errorBar,
-      pendingBar,
-      ...bodyParts);
-
-    state.host.replaceChildren(pageRoot);
+    root.LRFClockView.closeSheet();
+    state.host.replaceChildren();
+    root.LRFClocksPage.render(state.ctx.page, { clocks: clocks, pending: pendingRuns, hw: hw, ctx: state.ctx, S: shared, phone: phone, friend: isFriendFarm(), connected: Boolean(hwService() && !hw.off && !isFriendFarm()) });
   }
 
   function render(host, ctx) {
     state.host = host;
-    state.ctx = ctx || null;
+    state.ctx = ctx;
     state.active = true;
     const changed = resetIfChanged();
     draw();
@@ -1434,8 +986,11 @@
     clearTimeout(hw.timer);
     hw.timer = null;
     closeRunsDialog();
-    if (root.LRFClockView) {
-      root.LRFClockView.closeSheet();
+    root.LRFClockView.closeSheet();
+    root.LRFClocksPage.shut();
+    if (state.ctx) {
+      state.ctx.page.hidden = true;
+      state.ctx.page.replaceChildren();
     }
   }
 

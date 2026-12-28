@@ -4714,15 +4714,13 @@ body.phone .ws-summary { min-height: var(--control-phone); }
   .fd-card:active { transform: none; }
 }
 
-/* ── water, clocks and clock control pages (js/clocksview.js, js/clockview.js, #859, #874) ── */
+/* ── each clock's own page (js/clockview.js, #874) ── */
 .ck-page { max-width: 1300px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-16); min-width: 0; width: 100%; }
 .ck-page-head { margin-bottom: 0; }
 .ck-muted { color: var(--w-mute); font-size: var(--type-13); line-height: 1.4; }
 .ck-kicker { display: block; font-size: var(--type-11); line-height: 1.3; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--w-mute); }
 .ck-card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-8); }
 .ck-card-title { margin: 0; font-size: var(--type-18); line-height: 1.25; font-weight: 700; color: var(--w-ink); }
-.ck-detail-title { margin: 0; font-size: var(--type-24); line-height: 1.15; font-weight: 700; color: var(--w-ink); }
-.ck-warn-text { color: var(--w-dry); font-size: var(--type-13); font-weight: 600; }
 
 /* status chips */
 .ck-chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: var(--corner-pill); font-size: var(--type-11); line-height: 1.35; font-weight: 700; white-space: nowrap; }
@@ -4737,39 +4735,13 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 .ck-chip--sending { background: var(--w-less-pale); color: var(--w-run-deep); }
 .ck-chip--disconnected { background: var(--w-row-pale); color: var(--w-mute); }
 
-/* clocks tab: overview cards */
-.ck-cards-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-16); align-items: stretch; }
-.ck-clock-card { padding: 0; overflow: hidden; }
-.ck-clock-card-btn { width: 100%; height: 100%; border: 0; background: transparent; text-align: left; padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-8); color: var(--w-ink); border-radius: var(--corner-20); transition: background var(--speed-press) var(--ease); }
-.ck-clock-card-btn:hover { background: #f8fbf9; }
-.ck-clock-card-btn:focus-visible { outline: 2px solid var(--w-ink); outline-offset: -2px; }
-.ck-clock-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); width: 100%; }
-.ck-clock-card-name { font-size: var(--type-18); line-height: 1.2; font-weight: 700; }
-.ck-clock-card-lead { font-size: var(--type-24); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-/* clocks tab: detail card, offline notice, today timeline, station table */
-.ck-detail-card { padding: var(--space-24); display: flex; flex-direction: column; gap: var(--space-16); }
-.ck-detail-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-12); }
-.ck-detail-title-group { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-8); }
-.ck-offline-banner { background: var(--w-row-pale); border-radius: var(--corner-12); padding: var(--space-12) var(--space-16); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); }
-.ck-today-block, .ck-today-empty { display: flex; flex-direction: column; gap: var(--space-8); }
-.ck-timeline-svg { width: 100%; height: auto; }
-.ck-table-wrap { width: 100%; overflow-x: auto; }
-.ck-table { width: 100%; border-collapse: collapse; font-size: var(--type-13); font-variant-numeric: tabular-nums; }
-.ck-table th, .ck-table td { text-align: left; padding: var(--space-12) var(--space-8); border-top: 1px solid var(--w-row-pale); vertical-align: middle; }
-.ck-table thead th { border-top: 0; border-bottom: 1px solid var(--w-line); font-size: var(--type-11); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--w-mute); padding-top: var(--space-4); padding-bottom: var(--space-8); }
-.ck-col-num { width: 42px; font-weight: 700; color: var(--w-soft); }
-.ck-col-now { text-align: right; white-space: nowrap; }
-.ck-station-name { display: block; font-size: var(--type-15); font-weight: 700; color: var(--w-ink); }
-.ck-station-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: 2px; }
+/* a key in words */
 .ck-link-btn { border: 0; background: transparent; padding: var(--space-4) 0; color: var(--w-ink); font-size: var(--type-13); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ck-link-btn:hover { color: var(--w-green); }
 .ck-link-subtle { color: var(--w-soft); font-weight: 600; }
-.ck-free-note { margin-top: var(--space-4); }
 
 /* banners */
-.ck-runs-bar, .ck-error-card { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-12); padding: var(--space-12) var(--space-16); }
-.ck-empty-card { padding: var(--space-24); display: flex; flex-direction: column; gap: var(--space-8); }
+.ck-error-card { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-12); padding: var(--space-12) var(--space-16); }
 .ck-test-notice { margin: 0; padding: var(--space-12) var(--space-16); border-radius: var(--corner-12); background: var(--w-row-pale); color: var(--w-ink); font-size: var(--type-13); font-weight: 600; }
 
 /* waiting card */
@@ -4780,13 +4752,6 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 .ck-wait-title { font-size: var(--type-15); line-height: 1.3; font-weight: 700; color: var(--w-ink); }
 .ck-wait-state { font-size: var(--type-13); font-weight: 600; color: var(--w-soft); white-space: nowrap; }
 .ck-wait-foot { margin: 0; }
-
-/* phone clocks tab */
-.ck-phone-head-card, .ck-phone-stations { display: flex; flex-direction: column; gap: var(--space-12); }
-.ck-phone-station-list { display: flex; flex-direction: column; }
-.ck-phone-station-row { width: 100%; min-height: var(--control-phone); border: 0; border-top: 1px solid var(--w-row-pale); background: transparent; padding: var(--space-12) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); text-align: left; font-size: var(--type-15); color: var(--w-ink); }
-.ck-phone-station-row strong { font-weight: 700; }
-.ck-phone-note { margin: 0; padding-top: var(--space-4); }
 
 /* control page: top nav, clock pills */
 .ck-control-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
@@ -4862,9 +4827,6 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 .ck-swatch { width: 12px; height: 12px; border-radius: var(--corner-4); display: inline-block; flex: none; }
 .ck-swatch--sched { background: var(--w-card); box-shadow: inset 0 0 0 1.5px #c3ccc2; }
 .ck-swatch--ran { background: var(--w-run); }
-.ck-swatch--running { background: var(--w-green); }
-.ck-swatch--next { background: var(--w-card); box-shadow: inset 0 0 0 1.5px var(--w-run); }
-.ck-swatch--hand { background: var(--w-amber); }
 .ck-swatch--susp { background: #e9c77f; }
 .ck-swatch--idle { background: #d0d9d3; }
 
@@ -4924,7 +4886,7 @@ dialog.ck-phone-sheet::backdrop { background: rgba(19, 36, 28, 0.42); }
 }
 
 @media (max-width: 760px) {
-  .ck-home-card, .ck-zones-card, .ck-status-card, .ck-detail-card { padding: var(--space-16); }
+  .ck-home-card, .ck-zones-card, .ck-status-card { padding: var(--space-16); }
   .ck-home-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .ck-home-word { font-size: var(--type-24); }
   .ck-zones-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
@@ -4941,7 +4903,7 @@ body.phone .ck-zones-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); ga
 body.phone .ck-back-link, body.phone .ck-pill-btn, body.phone .ck-preset-btn, body.phone .ck-close-btn, body.phone .ck-link-btn, body.phone .ck-page-head .btn.small { min-height: var(--control-phone); }
 
 @media (prefers-reduced-motion: reduce) {
-  .ck-clock-card-btn, .ck-pill-btn, .ck-step-btn { transition: none; }
+  .ck-pill-btn, .ck-step-btn { transition: none; }
   .ck-step-btn:active:not(:disabled) { transform: none; }
 }
 

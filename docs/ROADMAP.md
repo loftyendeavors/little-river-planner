@@ -113,7 +113,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
 | #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | **#1306**, step 1 | A house's own page | nothing | **Done** December 26 (#1502) |
-| #1377 | Watering clocks | Skip and other minutes: #695 | March 15: the clocks are off until then |
+| #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
 | #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |
 | #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |

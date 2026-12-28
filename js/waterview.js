@@ -1420,7 +1420,7 @@
       ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
-      ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
+      ['Clocks', 'Every zone on your irrigation clocks: whether it ran today, Water, and the next three days. A clock’s own page opens from its name.'],
       ['Turning off', 'Turn off Water and feed on the farm’s page (press the farm’s name). Nothing recorded is deleted.']
     ], { label: 'What the Water page holds' });
     return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', pages(), lens, x => { lens = x; }));
@@ -1479,7 +1479,8 @@
     root.LRFWaterWeekView.leave();
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
-      root.LRFClocksView.render(host, { head: pageTitle() });
+      root.LRFClocksView.render(host, { head: pageTitle, page: document.getElementById('waterClocks'), tabs: pages().map(x => [x, x]), save, open: weekContext().open,
+        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }) });
       return;
     }
     if (root.LRFClocksView) {

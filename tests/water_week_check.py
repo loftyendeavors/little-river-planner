@@ -1,7 +1,7 @@
 """Water, This week (#858), pressed as a grower does, on the made-up farm in the week of June 28, 2027: on Monday every zone's week is approved
 in one press and taken back; on Friday, when rain that was counted did not come, a zone is left out, the rest approved, and one left alone
 stays quiet; a job from last week is ticked; the extra runs are answered from Today; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
-no key works. Nothing is ever sent to a clock.
+no key works; an extra run started on Clocks is no longer asked for here. Nothing but that run is sent, and it goes to a stand-in.
 usage: python3 water_week_check.py <app-dir>      WIDTH=390 for the phone
 """
 import functools
@@ -60,6 +60,7 @@ FARM = """([day, sky, rain, ranTo]) => {
 }"""
 MONDAY = ['2027-06-28', [1, 1, 1, 1.2, 0.7, 1, 1], [0, 0, 0, 0.35, 0, 0, 0]]
 FRIDAY = ['2027-07-02', [1, 1, 1, 1.2, 1, 1.2, 1.2], [0, 0, 0, 0.02, 0, 0, 0]]
+SATURDAY = ['2027-07-03', *FRIDAY[1:]]
 KEPT = """day => {
   const A = LRFAdviceLog, book = LRFApp.state.plan.lrfNext.waterFeed, week = A.approvalOf(book, day);
   return { zones: week && Object.fromEntries(Object.entries(week.zones).map(([id, z]) => [id, z.minutesADay])), one: Object.fromEntries(A.oneOffsOf(book, day).map(a => [a.zoneId, a.fate])),
@@ -76,7 +77,7 @@ try:
             day = case[0]
             page = browser.new_page(viewport={'width': WIDTH, 'height': 844 if PHONE else 900}, timezone_id='America/New_York', has_touch=PHONE, is_mobile=PHONE)
             page.on('pageerror', lambda err: errors.append(str(err)))
-            page.on('request', lambda r: sent.append(r.url) if r.method != 'GET' else None)
+            page.on('request', lambda r: sent.append(r.url) if r.method != 'GET' and 'sync.test' not in r.url else None)
             page.clock.install(time=day + 'T12:05:00Z')
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.wait_for_function('window.LRFApp?.state.ready')
@@ -164,6 +165,38 @@ try:
             page.evaluate("LRFApp.undo()")
             hook(page, 'today-water-leave').click()
             check('and Leave lets every one of them be', kept()['one'] == {z: 'declined' for z in asks} and hook(page, 'today-water-approve').count() == 0, kept())
+        page.close()
+
+        # ── the same week on Clocks: one ask, wherever it is answered ──
+        orders = []
+
+        def clocks(route):
+            head = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'content-type': 'application/json'}
+            now, path = int(page.evaluate('Date.now()') / 1000), route.request.url
+            body = {'ok': True}
+            if '/hw/status' in path:
+                body = {'configured': True, 'now': now, 'open': [], 'controllers': [{'id': 9, 'name': 'Fields', 'at': now, 'zones': [
+                    {'id': 90 + n, 'relay': n, 'name': name, 'running': False, 'left': 0, 'next': now + 72000, 'run': 1800} for n, name in ((1, 'South'), (2, 'North'), (3, 'East'))]}]}
+            elif '/hw/runs' in path:
+                body = {'runs': []}
+            elif '/hw/command' in path and route.request.method == 'POST':
+                orders.append(json.loads(route.request.post_data))
+            route.fulfill(status=200, headers=head, body=json.dumps(body))
+        page = farm(SATURDAY)
+        kept = lambda: page.evaluate(KEPT, SATURDAY[0])
+        page.route('https://sync.test/**', clocks)
+        page.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.test', key: 't', v: 3 })")
+        minutes = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).find(z => z.zoneId === 'south').minutes")
+        page.locator('#waterView').get_by_role('button', name='Clocks', exact=True).click()
+        south = page.locator('[data-hook="ck-row"][data-station="1"]')
+        south.wait_for()
+        check('Clocks offers the dry zone the minutes this page asks for, as its one solid key', f'Water {minutes:g} min' in south.inner_text() and page.locator('#waterClocks [data-look="go"]').count() == 1, south.inner_text())
+        south.locator('[data-hook="ck-water"]').click()
+        hook(page, 'ck-start').click()
+        page.wait_for_function("() => LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').some(a => a.zoneId === 'south')")
+        check('those minutes started there are the yes to this page’s ask, for that zone alone', kept()['one'] == {'south': 'approved'} and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [kept(), orders])
+        check('a zone watered ahead of its day is not watered again on it', page.evaluate("LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').map(a => a.on)") == ['2027-07-03']
+              and page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).every(z => z.zoneId !== 'south' || z.answer)"))
         page.close()
 
         # ── no forecast, and a window that only looks ──
