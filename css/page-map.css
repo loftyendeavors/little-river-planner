@@ -58,19 +58,24 @@
 .np-curve i { position: absolute; left: -1px; top: -6px; width: 2px; height: 42px; background: var(--np-ink); will-change: transform; }
 .np-curve i::after { content: ""; position: absolute; left: -7px; top: -4px; width: 16px; height: 16px; border-radius: var(--np-corner-round); background: var(--np-ink); box-shadow: 0 0 0 3px #fff; }
 /* which word the beds say, under its key */
-.np-menu { position: absolute; top: -4px; left: 0; z-index: 6; width: 372px; padding: var(--np-space-12); border-radius: var(--np-corner-18); background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); will-change: transform; }
+.np-menu { position: absolute; top: -4px; left: 0; z-index: 6; box-sizing: border-box; width: 476px; max-height: calc(100% + 4px); padding: var(--np-space-12); overflow-y: auto; border-radius: var(--np-corner-18); background: linear-gradient(#fdfefb, #f3f8f2); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(27, 58, 42, 0.05), 0 2px 6px rgba(27, 58, 42, 0.1), 0 24px 64px rgba(16, 48, 30, 0.3); will-change: transform; }
 .np-menu[data-on] { pointer-events: auto; }
 .np-menu > p { padding: var(--np-space-4) var(--np-space-8) var(--np-space-8); color: var(--np-mut); }
-.np-menu button { display: flex; align-items: center; gap: var(--np-space-16); width: 100%; min-height: 56px; padding: var(--np-space-4) var(--np-space-8); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
-.np-menu :is(b, small) { display: block; font-size: var(--np-type-15); }
-.np-menu b { font-size: var(--np-type-16); }
-.np-menu small { color: var(--np-mut); }
-.np-menu [aria-checked="true"] { background: var(--np-g1); }
-.np-menu [aria-checked="false"]:hover { background: var(--np-field); }
-.np-sample { flex: none; display: flex; align-items: center; gap: var(--np-space-8); width: 116px; height: 28px; padding: 0 var(--np-space-8) 0 0; border-radius: var(--np-corner-8); box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.08); font: 600 var(--np-type-13)/28px var(--np-face); white-space: nowrap; overflow: hidden; }
-.np-sample img { width: 28px; height: 28px; object-fit: cover; }
-.np-sample[data-two] { gap: var(--np-space-4); padding: 0; background: #fff; color: var(--np-g4); }
-.np-sample i { flex: none; width: 34px; height: 100%; background: var(--np-first); }
+.np-menu button { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--np-space-16); width: 100%; min-height: 56px; margin-bottom: 2px; padding: var(--np-space-8) var(--np-space-16) var(--np-space-8) var(--np-space-8); border: 0; border-radius: var(--np-corner-18); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-menu button:last-child { margin-bottom: 0; }
+.np-menu canvas { flex: none; border-radius: var(--np-corner-12); box-shadow: 0 1px 2px rgba(18, 50, 32, 0.2), 0 6px 14px rgba(27, 58, 42, 0.18); }
+.np-menu :is(b, small) { display: block; text-wrap: balance; }
+.np-menu b { margin-bottom: var(--np-space-4); font-size: var(--np-type-20); line-height: 24px; letter-spacing: -0.015em; }
+.np-menu small { color: var(--np-mut); font-size: var(--np-type-15); }
+.np-menu [aria-checked="false"]:is(:hover, :focus-visible) { background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.1), 0 8px 20px rgba(27, 58, 42, 0.12); }
+.np-menu button:focus-visible { outline: 2px solid var(--np-ink); outline-offset: -2px; }
+/* the question asked now: a green hill */
+.np-menu [aria-checked="true"] { overflow: hidden; background: linear-gradient(165deg, #2a8051, #185535); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px rgba(31, 107, 65, 0.34); }
+.np-menu [aria-checked="true"] small { color: #d8f0e1; }
+.np-menu [aria-checked="true"] canvas { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 6px 16px rgba(6, 32, 18, 0.4); }
+.np-menu button:focus-visible[aria-checked="true"] { outline-color: #fff; }
+.np-menu svg { position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; width: 100%; height: 70px; fill: #fff; fill-opacity: 0.1; }
+.np-menu svg path + path { fill: #0c3a22; fill-opacity: 0.28; }
 /* pointing at a bed: a line and a tray (js/mappoint.js), and what it holds, on the line of the gardens' names */
 .np-pointer { position: absolute; inset: 0; }
 .np-line-on { position: absolute; left: 0; top: 0; opacity: 0; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px var(--np-ink); will-change: opacity; }
@@ -239,7 +244,7 @@
 .np-garden-set > .np-card-keys > [data-look="go"] { flex-grow: 1.5; }
 /* the bed from above on its card, and Adjust (js/mapdrip.js): its rows, its drip lines, its plants over them */
 .np-drawer-card:has(.np-bed-above) { padding-top: var(--np-space-24); overflow: hidden auto; scrollbar-width: none; }
-.np-drawer-card:has(.np-bed-above) > *, .np-adjust > * { flex: none; }
+.np-drawer-card:has(.np-bed-above) > :is(.np-led, .np-bed-above, .np-bed-lines, .np-drip-say, .np-facts, .np-card-keys, .np-key, .np-adjust), .np-adjust > * { flex: none; }
 /* on a short screen the card holds its keys in sight: a smaller picture (js/mapdrip.js) and less room round it */
 @media (max-height: 779px) { .np-drawer-card:has(.np-bed-above) { padding-block: var(--np-space-16); } }
 .np-adjust { display: flex; flex-direction: column; }
@@ -312,6 +317,13 @@ body:has(> .np-map[data-busy]:not([hidden])) .toast { inset: 76px 20px auto auto
 body > .np-map { grid-row: 4; }
 .practice > .np-map { grid-row: 5; }
 .np-map:not([hidden]) + .work { display: none; }
+/* A computer keeps the Forecast's table as it was: .work stands out of sight with that alone in it, and is not taken apart (css/app.css). */
+@media screen {
+  @supports (content-visibility: hidden) {
+    body:not(.phone) > .np-map:not([hidden]) + .work { display: grid; position: absolute; inset: 0; clip-path: inset(100%); content-visibility: hidden; }
+    body:not(.phone) > .np-map:not([hidden]) + .work :is(.library, .view-map) { display: none; }
+  }
+}
 body:has(> .np-map:not([hidden])) { background: #e4ebe7; }   /* --np-map-ground: the land's picture is laid over it, and is mixed for it */
 /* a farm with no bed yet */
 .np-map[data-none] .np-keys, .np-map[data-none] .np-way { visibility: hidden; }

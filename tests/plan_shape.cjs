@@ -571,6 +571,8 @@
     'lrfNext.waterFeed.walks.*.problems.*.places[]': 'object',
     'lrfNext.waterFeed.walks.*.problems.*.places[].bedId': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.places[].spot': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].from': 'number',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].to': 'number',
     'lrfNext.waterFeed.walks.*.problems.*.spots': 'list',
     'lrfNext.waterFeed.walks.*.problems.*.spots[]': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.level': 'text',
