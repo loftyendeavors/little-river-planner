@@ -2191,8 +2191,8 @@
     if (ui.adjust && ui.adjust.ids !== openIds(byKey(ui.adjust.key) || { line: {} })) ui.adjust = null;
     const cells = Array.from({ length: 14 }, (_, i) => {   // the week shown and the one after it
       // today counts today's own work, done on any day; a day gone by, what was done on it and what of it is late
-      const x = plus(ui.week, i), due = listed.filter(t => t.due === x), open = due.filter(isOpen).length;
-      return { day: x, today: x === now, open: x < now ? 0 : open, late: x < now ? open : 0, done: x === now ? due.length - open : every.filter(t => !isOpen(t) && t.on === x).length };
+      const x = plus(ui.week, i), due = listed.filter(t => t.due === x), rows = due.filter(isOpen), open = rows.length;
+      return { day: x, today: x === now, rows, open: x < now ? 0 : open, late: x < now ? open : 0, done: x === now ? due.length - open : every.filter(t => !isOpen(t) && t.on === x).length };
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
