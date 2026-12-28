@@ -13,7 +13,7 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 | Map: one bed card, and a bed with two plantings | `bed-card.webp`, `bed-card-two.webp`, `bed-card-halves-phone.webp` | `d6.css`, `d6.js` | **Kept** Dec 28, 12:02 pm |
 | Map: houses that look like buildings | `houses-dark.webp`, `houses.webp`, `houses-now-new.webp`, `houses-opened.webp` | `houses-and-in-use.diff` | Its third drawing waits for a word. The first was sent back on Dec 28 for a serious improvement in its looks, the second with "getting better but needs more work" |
 | Map: how strong the background is | `background.webp`, `background-quiet.webp` | `d18.css`, `d18.js` | **Kept** Dec 28, 12:04 pm |
-| Water: This Week, in one piece with Feed and Clocks | `water.webp`, `water-phone.webp`, `water-widgets.webp`, `water-winter.webp`, `water-first-zone.webp` | `w29.js`, `d29.css`, `d29.js` | Its second drawing waits for a word. The first was sent back on Dec 28: "charts need to look better or look for other widget options" |
+| Water: This Week, in one piece with Feed and Clocks | `water.webp`, `water-phone.webp`, `water-widgets.webp`, `water-winter.webp`, `water-first-zone.webp` | `w29.js`, `d29.css`, `d29.js` | **Kept** Dec 28, 3:32 pm, its second drawing, with the pillars. The first was sent back: "charts need to look better or look for other widget options" |
 
 ## What each says
 

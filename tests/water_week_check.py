@@ -86,7 +86,7 @@ try:
             if look:
                 page.evaluate("LRFApp.windowState = () => 'look'")
             page.evaluate("LRFSowView.openWater()" if PHONE else "LRFApp.setView('water')")
-            page.wait_for_selector('#waterView .np-w-needs')
+            page.wait_for_selector('#waterView [data-hook=wf-needs]')
             return page
 
         hook = lambda page, name: page.locator(f'[data-hook="{name}"]')
@@ -94,12 +94,11 @@ try:
         fits = lambda page: page.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#waterView, .np-w-sheet')].every(e => e.scrollWidth <= e.clientWidth)")
 
         def zone(page, zone_id):
-            """The card of one zone: beside the list, or up from the foot on a phone."""
-            row = page.locator(f'[data-hook="ww-row"][data-zone="{zone_id}"]')
-            if not row.count():
-                hook(page, 'ww-outside').click()
-            row.click()
-            return '.np-w-zone[data-zone]'
+            """One zone in full: its garden's card pressed, then the zone among that garden's. Beside the cards, or up from the foot on a phone."""
+            page.locator('[data-hook="ww-row"][data-garden="g-south-field"]').click()
+            name = page.evaluate("id => { const { shortName } = LRFWaterWeekView, z = LRFApp.state.plan.lrfNext.waterFeed.zones[id]; return shortName({ id, name: z.name, gardenId: z.gardenId }); }", zone_id)
+            page.locator('.np-ww-panel .np-seg').get_by_role('button', name=name, exact=True).click()
+            return f'.np-ww-panel[data-zone="{zone_id}"]'
 
         def close(page):
             if PHONE:
@@ -109,10 +108,10 @@ try:
         page = farm(MONDAY)
         kept = lambda: page.evaluate(KEPT, MONDAY[0])
         card = zone(page, 'south')
-        check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-w-totals').count('28') == 1, words(page, card))
+        check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-ww-totals').count('28') == 1, words(page, card))
         if PHONE:
             page.keyboard.press('Escape')
-            zone(page, 'north')
+            card = zone(page, 'north')
             check('a zone’s sheet closed with the phone’s Back opens again at the next press', page.locator('.np-w-sheet').count() == 1 and page.locator('.np-w-sheet').is_visible() and 'Front Field North' in words(page, card), words(page, card))
         close(page)
         check('before the week is approved there is no figure in the plan', kept()['zones'] is None)
@@ -130,20 +129,18 @@ try:
         card = zone(page, 'south')
         ends = page.evaluate("""() => { const E = LRFApp.state.engine, day = '2027-07-02', ask = LRFFarmWeek.needsYou(E, day, LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).find(z => z.zoneId === 'south');
           return { left: Math.round(ask.left.level) + '%', after: Math.round(ask.ends.level) + '%', minutes: ask.minutes }; }""")
-        check('the zone’s chart ends Sunday where the figures say, left alone and with the extra run', ends['left'] in words(page, f'{card} .np-land') and ends['after'] in words(page, f'{card} .np-land') and str(ends['minutes']) in words(page, f'{card} .np-w-do'), [ends, words(page, card)])
+        check('the zone’s chart ends Sunday where the figures say, left alone and with the extra run', ends['left'] in words(page, f'{card} .np-ww-big') and ends['after'] in words(page, f'{card} .np-ww-big') and f"+{ends['minutes']:g} min" in words(page, f'{card} .np-ww-big'), [ends, words(page, card)])
         hook(page, 'ww-zone-out').click()
         close(page)
         hook(page, 'ww-approve').click()
         check('a zone left out is not approved with the rest', kept()['one'].get('south') is None and set(kept()['one'].values()) == {'approved'}, kept())
-        zone(page, 'south')
-        check('the zone left out still asks, by itself', hook(page, 'ww-zone-approve').count() == 1)
-        hook(page, 'ww-zone-approve').click()
+        check('the zone left out still asks, by itself', 'South' in words(page, '[data-hook=wf-needs] h2') and hook(page, 'ww-approve').count() == 1, words(page, '[data-hook=wf-needs]'))
+        hook(page, 'ww-approve').click()
         check('its own key approves it alone', kept()['one'].get('south') == 'approved', kept())
+        zone(page, 'south')
         hook(page, 'ww-zone-undo').click()
         check('its Undo takes back that zone and no other', kept()['one'].get('south') is None and len(kept()['one']) >= 1, kept())
         close(page)
-        if PHONE:
-            page.locator('.np-w-needs button.np-w-say').first.click()
         hook(page, 'ww-leave').click()
         check('a zone left alone does not ask again', kept()['one'].get('south') == 'declined' and page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).every(z => z.zoneId !== 'south')"), kept())
         hook(page, 'ww-done').click()

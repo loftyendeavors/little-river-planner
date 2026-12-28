@@ -20,7 +20,7 @@
     if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) {   // nothing of the part stays drawn while it is off
       for (const id of ['wfWrap', 'waterWeek']) document.getElementById(id)?.replaceChildren();
-      root.LRFWaterWeekView?.leave();
+      root.LRFWaterWeekPage?.leave();
     }
   }
   /**
@@ -1457,7 +1457,7 @@
       document.getElementById('waterView').scrollTop = 0;
     };
     return { status: hw.status, alerts: waterAlerts(), waiting: !!root.LRFClimateView?.reading(), save, redraw: render, open: go,
-      record: id => writeWatering(rows('zones').find(z => z.id === id).gardenId, id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
+      record: id => writeWatering(rows('zones').find(z => z.id === id)?.gardenId, id), setUp: () => setUpStation('', ''), feed: id => openDosatrons('feed', id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
       leakWords: item => ({ verdict: leakVerdict(item), place: leakPlace(item), act: leakAction(item) }) };
   }
   /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
@@ -1471,14 +1471,14 @@
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
       return;
     }
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId), week=document.getElementById('waterWeek');
     if(!garden) gardenId='';
     if (GV.isOpen()) {
       root.LRFClocksView?.leave();
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
       host.hidden = true;
       week.hidden = false;
       if (GV.render(week, gardenContext())) return;
@@ -1490,11 +1490,11 @@
     if (lens === 'This week') {
       root.LRFClocksView?.leave();
       if (arrived || !week.firstChild) root.LRFClimateView?.lend({ open: () => App.state.view === 'water' && lens === 'This week' && on(), read: render });
-      root.LRFWaterWeekView.render(week, weekContext());
+      root.LRFWaterWeekPage.render(week, weekContext());
       if (!hw.timer && !hw.busy) hwLoad();
       return;
     }
-    root.LRFWaterWeekView.leave();
+    root.LRFWaterWeekPage.leave();
     if (tanks) {
       root.LRFClocksView?.leave();
       host.replaceChildren();
