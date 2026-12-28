@@ -218,10 +218,11 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Towers and crates
 
+- **The Towers page** opens from a tower garden on the Map, on the day the Map stands at. It shows one day's towers with what stands in each port, each variety with its count, and the rockwool sheets the job is sown in. A change waits there until one green key puts all of it in the plan. On a phone a tower is planted section by section, and recorded when it is full.
 - **A tower is its sections and ports.** The owner's hold 44: 11 sections of 4. The count of ports is what a plan keeps, so a tower saved as "42 Site" reads as it always did.
 - **A planting may name its ports:** every port, two a section, two a section with the lowest left empty, or ports picked one by one. Its plants, plugs, seed and yield follow from them. One that names none holds the whole tower, as every planting did before.
 - **Several varieties on one tower are several plantings,** each with its own ports, so each is counted, sown and harvested by its own name. Over several towers a variety fills whole towers first, and only what is left over shares one.
-- **A crate's plants are counted by the squares of the net over the row** (6 inch squares, a plant in the middle of each), not crate by crate. How many plants stand in a square is said once for each flower. Crates of 16 by 24 inches that touch hold 12, 8 and 12 by turns; 2 inches apart, 12 each.
+- **A crate's plants are counted by the squares of the net over the row** (6 inch squares, a plant in the middle of each), not crate by crate. How many plants stand in a square is said once for each flower. Crates of 16 by 24 inches that touch would hold 12, 8 and 12 by turns; 2 inches apart, 12 each. **They stand 2 inches apart** (Dec 28), so every crate is planted alike.
 - **Several flowers in the same crates** each have their own squares, and the crates are counted once.
 - **The tower maker's figures are suggestions,** shown with their source beside the grower's own and never in their place. No nutrient or pH readings here.
 - **Rockwool:** where a sowing within three days would fill a part-used sheet, the planner says so.

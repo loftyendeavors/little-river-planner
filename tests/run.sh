@@ -152,7 +152,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       crates \
       orders \
       harvest \
-      ; WIDTH=390 sh $T/b.sh orders harvest \
+      towers \
+      ; WIDTH=390 sh $T/b.sh orders harvest towers \
       ;;
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;
