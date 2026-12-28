@@ -27,14 +27,14 @@
       .map(b => ({ id: b.id, bed: b, garden: gardens.get(b.gardenId).g, total: size(b) }))
       .sort((a, b) => gardens.get(a.bed.gardenId).i - gardens.get(b.bed.gardenId).i || String(a.bed.bed).localeCompare(String(b.bed.bed), 'en', { numeric: true }));
   }
-  /** The plantings of the towers, by the day they go in: a Map of day → [{ p, r, bed }], the first day first. */
+  /** The plantings of the towers, by the day they are planned to go in: a Map of day → [{ p, r, bed }], the first day first. One planted a day early or late stays with its job. */
   function byDay(eng) {
     const days = new Map(), towers = new Set(towersOf(eng).map(t => t.id));
     for (const p of eng.plan.plantings) {
       if (!towers.has(p.bedId)) continue;
       const r = eng.calc(p);
       if (!r || !E.validDate(r.field)) continue;
-      const day = E.d2s(r.field);
+      const day = E.d2s(E.validDate(r.planned) ? r.planned : r.field);
       if (!days.has(day)) days.set(day, []);
       days.get(day).push({ p, r, bed: p.bedId });
     }
@@ -43,12 +43,16 @@
   /** The ports a planting stands in. One that names none and holds fewer than the tower has is drawn from the top down. */
   const standsIn = (x, total) => Towers.portsIn(x.p.ports, total) || Array.from({ length: Math.min(total, x.r.plants) }, (_, n) => n);
 
-  /** How one planting uses its tower, as a lot says it. */
-  function schemeOf(x, total, alone) {
-    const rec = Towers.portsIn(x.p.ports, total) ? x.p.ports : null;
-    if (rec && rec.scheme !== 'own') return { scheme: rec.scheme, at: null };
-    if (!alone || (!rec && x.r.plants >= total)) return { scheme: 'all', at: null };
-    return { scheme: 'own', at: standsIn(x, total) };
+  /** Ports filled from the top with none left out: what is over of a variety that takes every port. */
+  const fromTop = at => at.every((n, i) => n === i);
+  /** How a variety uses its towers: one scheme if they all say it, a pattern of the grower's own if each tower it has to itself repeats it, else every port. */
+  function schemeOf(list) {
+    const named = new Set(list.map(x => (x.ports && x.ports.scheme !== 'own' ? x.ports.scheme : ''))), one = [...named][0];
+    if (named.size === 1 && one) return { scheme: one, at: null };
+    const alone = list.filter(x => x.alone).map(x => x.at).sort((a, b) => b.length - a.length), at = alone[0];
+    if (named.size > 1 || !at || alone.length < list.length || at.length >= list[0].total || (alone.length === 1 && fromTop(at))) return { scheme: 'all', at: null };
+    const last = alone[alone.length - 1], same = alone.slice(0, -1).every(x => alike(x, at)) && alike(last, at.slice(0, last.length));   // the last tower can hold fewer
+    return same ? { scheme: 'own', at } : { scheme: 'all', at: null };
   }
   /** The job of a day as the plan has it: { day, towers: [{ id, bed, garden, total, fixed, parts: [{ key, ports, at, plants, p, done }] }], lots }. */
   function read(eng, day, days = byDay(eng)) {
@@ -59,19 +63,19 @@
       const parts = mine.map(x => ({ key: keyOf(x.p), ports: x.p.ports || null, at: standsIn(x, t.total), plants: x.r.plants, p: x.p, done: begun(x.p) })).sort((a, b) => a.at[0] - b.at[0]);
       towers.push({ ...t, fixed: parts.some(x => x.done), parts });
       for (const x of mine) {
-        const key = keyOf(x.p), lot = lots.get(key) || { key, cropId: x.p.cropId, varietyId: x.p.varietyId || '', plants: 0, fixed: 0, scheme: null, at: null };
+        const key = keyOf(x.p), lot = lots.get(key) || { key, cropId: x.p.cropId, varietyId: x.p.varietyId || '', plants: 0, fixed: 0, scheme: 'all', at: null, uses: [] };
         lot.plants += x.r.plants;
         if (parts.some(part => part.done)) lot.fixed += x.r.plants;
-        if (!lot.scheme || (lot.scheme === 'all' && mine.length === 1)) Object.assign(lot, schemeOf(x, t.total, mine.length === 1));
+        lot.uses.push({ ports: Towers.portsIn(x.p.ports, t.total) ? x.p.ports : null, at: standsIn(x, t.total), alone: mine.length === 1, total: t.total });
         lots.set(key, lot);
       }
     }
-    return { day, towers, lots: [...lots.values()] };
+    return { day, towers, lots: [...lots.values()].map(({ uses, ...lot }) => ({ ...lot, ...schemeOf(uses) })) };
   }
 
-  /** The record a lot has on a tower it has to itself, and how many plants that is. */
-  const wholeOf = (lot, total) => {
-    const ports = lot.scheme === 'own' ? { v: 1, scheme: 'own', at: lot.at } : { v: 1, scheme: lot.scheme }, plants = Towers.countOf(ports, total) || 0;
+  /** The record a lot has on a tower it has to itself, and how many plants that is. A pattern of the grower's own stops at `most`, so that no plant is added to what was asked. */
+  const wholeOf = (lot, total, most = Infinity) => {
+    const ports = lot.scheme === 'own' ? { v: 1, scheme: 'own', at: lot.at.filter(n => n < total).slice(0, most) } : { v: 1, scheme: lot.scheme }, plants = Towers.countOf(ports, total) || 0;
     return { ports, plants };
   };
   /**
@@ -91,10 +95,16 @@
       left.set(lot.key, Math.max(0, left.get(lot.key) - whole.plants));
     };
     const takes = (t, lot) => {
-      const whole = wholeOf(lot, t.total), over = left.get(lot.key);
+      const over = left.get(lot.key), whole = wholeOf(lot, t.total, over);
       // a pattern of the grower's own is never shared: its last tower is its own as well
       if (!out.has(t.id) && can(t, lot.key) && whole.plants && (over >= whole.plants || (lot.scheme === 'own' && over > 0))) give(t, lot, whole);
     };
+    // a variety that is as it was keeps the towers where its ports were picked: a change of another one is no reason to plant them otherwise
+    for (const t of mine) {
+      const [part] = t.parts, was = job.lots.find(l => l.key === part.key), now = lots.find(l => l.key === part.key);
+      if (t.parts.length > 1 || !part.ports || part.ports.scheme !== 'own' || fromTop(part.at) || !now || now.plants !== was.plants || now.scheme !== was.scheme || !alike(now.at, was.at)) continue;
+      give(t, now, part);
+    }
     for (const lot of lots) for (const t of mine) if (t.parts.length === 1 && t.parts[0].key === lot.key) takes(t, lot);
     for (const lot of lots) for (const t of room) takes(t, lot);
     const over = lots.filter(l => l.scheme !== 'own' && left.get(l.key) > 0).map(l => ({ id: l.key, scheme: l.scheme, plants: left.get(l.key) }));

@@ -32,6 +32,13 @@
     const eng = App.state.engine, days = Job.byDay(eng);
     if (!ui.day) ui.day = nearest(days);
     const job = Job.read(eng, ui.day, days);
+    const stands = JSON.stringify(job.towers.map(t => [t.id, t.total, t.fixed, t.parts.map(x => [x.p.id, x.key, x.at])]));
+    // the change was made on towers that are not those of the plan any more (another device, an Undo): put in now, it would take out what came since
+    if (ui.lots && ui.on !== stands) {
+      ui.lots = null;
+      toast(`The towers of ${dayOf(ui.day)} were changed in the plan, so the change that waited here is gone`);
+    }
+    ui.on = stands;
     m = { eng, days, job, lots: ui.lots || job.lots, towers: job.towers, short: [], open: 0, ops: [], next: eng };
     if (ui.lots) {
       if (!bareOf || bareOf.eng !== eng || bareOf.day !== ui.day) bareOf = { eng, day: ui.day, plan: Job.without(eng, job, App.engineAfter) };
@@ -102,7 +109,7 @@
     const all = [...m.days.keys()];
     return by < 0 ? all.filter(d => d < ui.day).pop() : all.find(d => d > ui.day);
   };
-  const turn = (icon, words, by) => P.key('', () => go(beside(by)), { icon, look: 'white', label: words, shut: !beside(by) });
+  const turn = (icon, words, by) => P.key('', () => go(beside(by)), { icon, look: 'white', label: words, shut: !beside(by) || !!ui.lots });
   function calendar(e) {
     const year = App.planYear();
     root.LRFCard.pickDay(e.currentTarget, { title: 'Towers planted on', value: ui.day, min: `${year}-01-01`, max: `${year}-12-31`, pick: go, says: v => {
@@ -111,7 +118,7 @@
     } });
   }
   const tight = () => phone() && root.innerWidth < 380;   // no room for the towers beside the day: they stand under it
-  const title = () => h('button.np-tw-day', { type: 'button', title: 'Pick a day from the calendar', dataset: { hook: 'towers-day' }, onclick: calendar }, `${tight() ? '' : m.towers.length ? `${plural(m.towers.length, 'tower')}, ` : 'Towers, '}${dayOf(ui.day)}`);
+  const title = () => h('button.np-tw-day', { type: 'button', title: 'Pick a day from the calendar', dataset: { hook: 'towers-day' }, disabled: !!ui.lots, onclick: calendar }, `${tight() ? '' : m.towers.length ? `${plural(m.towers.length, 'tower')}, ` : 'Towers, '}${dayOf(ui.day)}`);
 
   // ── the varieties ──
   const chip = lot => {
@@ -210,11 +217,11 @@
       return {};
     }
   };
-  const mark = t => `${ui.day}|${t.id}`, upTo = t => (t.parts.every(x => x.done && x.p.done.field) ? Infinity : kept()[mark(t)] || 0);
+  const mark = t => `${ui.day}|${t.id}|${t.parts.map(x => `${x.key}:${x.at.length}`).join()}`, upTo = t => (t.parts.every(x => x.done && x.p.done.field) ? Infinity : kept()[mark(t)] || 0);
   function keep(t, sections) {
     const all = kept();
-    // only the job in hand is kept: a mark left on a job that was changed since would say something is planted that is not
-    const next = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(`${ui.day}|`)));
+    // a mark names what its tower was to hold, so one left on a tower that was changed since says nothing; those of a tower's other plantings go
+    const next = Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(`${ui.day}|${t.id}|`)));
     if (sections) next[mark(t)] = sections;
     else delete next[mark(t)];
     try {
@@ -280,7 +287,7 @@
     const words = n === Infinity ? `${plural(holds, 'plant')}, all planted` : `${num(inNow)} of ${num(holds)} planted`, idle = h('p.np-tw-wait', n === Infinity ? 'This tower is planted' : ui.lots ? 'Put the change in the plan first' : `Planned for ${dayOf(ui.day)}`);
     const next = m.towers[i];
     return { els: [P.phoneHead(`Tower ${i} of ${m.towers.length}`, { note: `${place(t)}. ${words}`, back: () => goTo('list'), keys: P.key('', () => root.LRFTowerSheets.tower(t.id), { icon: 'sliders', look: 'white', label: 'This tower' }) }), area,
-      h('div.np-tw-foot', may ? [planted ? P.key('Undo', () => takeBack(t), { big: true }) : null, P.key(planted ? 'Rest planted' : 'All planted', () => recordTower(t), { look: 'go', big: true, hook: 'tower-planted' })] : [idle, next ? P.key('Next tower', () => goTo('tower', next.id), { big: true }) : null])], fill };
+      h('div.np-tw-foot', may ? [planted ? P.key('Undo', () => takeBack(t), { big: true }) : null, P.key(planted ? 'Rest planted' : 'All planted', () => recordTower(t), { look: 'go', big: true, hook: 'tower-planted' })] : [n === Infinity ? P.key('Undo', () => takeBack(t), { big: true, label: 'Not planted: take the record back' }) : idle, next ? P.key('Next tower', () => goTo('tower', next.id), { big: true }) : null])], fill };
   }
   /** On which sheet a variety's plugs lie. */
   function sheetOf(key) {
@@ -336,7 +343,7 @@
   // ── drawing ──
   function draw() {
     if (!here()) return;
-    const host = $('towersWrap'), held = document.activeElement, hook = host.contains(held) && (held.dataset.lot ? `[data-lot="${root.CSS.escape(held.dataset.lot)}"]` : held.dataset.tower ? `[data-tower="${root.CSS.escape(held.dataset.tower)}"]` : held.dataset.hook ? `[data-hook="${held.dataset.hook}"]` : ''), list = host.querySelector('.np-tw-list, .np-tw-stand'), top = list ? list.scrollTop : 0, was = host.dataset.screen;
+    const host = $('towersWrap'), held = document.activeElement, nth = host.contains(held) && held.dataset.hook ? [...host.querySelectorAll(`[data-hook="${held.dataset.hook}"]`)].indexOf(held) : 0, hook = host.contains(held) && (held.dataset.lot ? `[data-lot="${root.CSS.escape(held.dataset.lot)}"]` : held.dataset.tower ? `[data-tower="${root.CSS.escape(held.dataset.tower)}"]` : held.dataset.hook ? `[data-hook="${held.dataset.hook}"]` : ''), list = host.querySelector('.np-tw-list, .np-tw-stand'), top = list ? list.scrollTop : 0, was = host.dataset.screen;
     read();
     const { els, fill } = phone() ? small() : wide();
     host.dataset.screen = phone() ? ui.screen : '';
@@ -344,7 +351,7 @@
     if (fill) fill();
     const now = host.querySelector('.np-tw-list, .np-tw-stand');
     if (now && was === host.dataset.screen) now.scrollTop = top;
-    if (hook) host.querySelector(hook)?.focus({ preventScroll: true });
+    if (hook) (hook.startsWith('[data-hook') ? host.querySelectorAll(hook)[nth] : host.querySelector(hook))?.focus({ preventScroll: true });
     root.LRFTowerSheets.again();
   }
   function init() {

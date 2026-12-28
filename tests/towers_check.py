@@ -51,6 +51,12 @@ def run(page):
     page.locator("#toast button").click(); page.wait_for_function("k => LRFApp.contentKey() === k", arg=start)
     check("and one Undo takes all of it back", planted() == was)
 
+    # a change that waits, and the plan changed under it
+    js("k => LRFTowersPage.setLot(k, { plants: 72 })", js("LRFTowersPage.now().lots[1].key"))
+    js("() => { const p = LRFTowersPage.now().job.towers.at(-1).parts[0].p; LRFApp.commit('Taken out', [{ before: p, after: null }]); }")
+    check("a change in the plan under a change that waits ends it, so that nothing newer is taken out", hook("towers-plant").count() == 0 and shown() == planted(), [shown(), planted()])
+    js("LRFApp.undo()"); page.wait_for_function("k => LRFApp.contentKey() === k", arg=start)
+
     # the kind of tower, for every tower of its row
     first = js("LRFTowersPage.now().towers[0].id")
     js("id => LRFTowerSheets.tower(id)", first); page.locator('.np-tw-box [data-ports="44"]').click()
@@ -73,8 +79,8 @@ def run(page):
         check("everything pressed is large enough for a thumb", not small, small)
         sections.nth(4).click()
         check("a section pressed is planted down to there, on this phone only", page.locator('#towersWrap [data-state="in"]').count() == 5 and key() == start); shot("planting")
-        hook("tower-planted").click(); page.wait_for_function("id => LRFTowersPage.now().at && LRFTowersPage.now().at.id !== id", arg=at)
-        check("the tower is recorded as planted, and the next one stands open", js("id => LRFApp.state.plan.plantings.filter(p => p.bedId === id && p.date === '%s').every(p => p.done && p.done.field)" % DAY, at))
+        page.clock.set_system_time("2027-04-17T12:00:00"); towers = js("LRFTowersPage.now().towers.length"); hook("tower-planted").click(); page.wait_for_function("id => LRFTowersPage.now().at && LRFTowersPage.now().at.id !== id", arg=at)
+        check("the tower is recorded as planted, and the next one stands open", js("id => LRFApp.state.plan.plantings.filter(p => p.bedId === id && p.date === '%s').every(p => p.done && p.done.field)" % DAY, at) and js("LRFTowersPage.now().towers.length") == towers, js("LRFTowersPage.now().towers.length"))
         page.locator("#toast button").click(); page.wait_for_function("k => LRFApp.contentKey() === k", arg=start)
 
 with sync_playwright() as p:

@@ -47,6 +47,14 @@ is('planted again as it stands, nothing changes', plant(first.next, [[A, 80], [B
   is('two a section shares its last tower by whole sections, and a pattern of the grower’s own has its towers to itself', [counts(own.laid), own.no, inPlan(own.next)], [[[[0, 22]], [[1, 10]], [[1, 10]], [[1, 10]], [[0, 18]]], null, [40, 30, 0, 0]]);
   is('and it is read back as it was set', own.after.lots.map(l => [l.plants, l.scheme, l.at && l.at.length]), [[40, 'two', null], [30, 'own', 10]]);
 }
+{
+  const partly = plant(engine(), [[A, 74]]).next;
+  is('a last tower that is part filled is no pattern: another variety added leaves the count as it was', [Job.read(partly, DAY).lots.map(l => [l.plants, l.scheme]), inPlan(plant(partly, [[A, 74], [B, 44]]).next)], [[[74, 'all']], [74, 44, 0, 0]]);
+  const picked = [1, 6, 9, 14, 17], mixed = plant(plant(engine(), [[A, 12, { scheme: 'own', at: picked }]]).next, [[A, 12], [B, 44]]);
+  is('a pattern of the grower’s own stops at the count asked for, and stays where it was picked', [inPlan(mixed.next), mixed.after.lots[0].at, mixed.ops.every(o => !o.before)], [[12, 44, 0, 0], picked, true]);
+  const went = withOps(partly, partly.plan.plantings.filter(p => p.varietyId === A && mine.has(p.bedId)).slice(0, 1).map(p => ({ before: p, after: { ...p, done: { sow: '2027-04-15', field: '2027-05-04' } } })));
+  is('a tower planted two days early stays in its job', [Job.read(went, DAY).towers.length, Job.read(went, DAY).towers.filter(t => t.fixed).length, Job.byDay(went).size], [2, 1, 1]);
+}
 is('14 ports of one and the rest of the other, to the plug', counts(plant(engine(), [[A, 30], [B, 14]]).after), [[[0, 30], [1, 14]]]);
 {
   const done = first.next.plan.plantings.map(p => (p.varietyId === B && p.date === DAY && mine.has(p.bedId) ? { ...p, done: { sow: '2027-04-15' } } : p)), sown = engine({ ...first.next.plan, plantings: done }), was = Job.read(sown, DAY).towers.filter(t => t.fixed);

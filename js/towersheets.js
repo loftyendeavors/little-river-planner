@@ -125,6 +125,7 @@
         want = n === total && kindFor === 'one' ? null : n;
         again();
       };
+      const planted = App.state.engine.plan.plantings.filter(p => all.some(x => x.id === p.bedId)), losing = want ? planted.filter(p => p.ports && (Towers.portsIn(p.ports, want) || []).length < (Towers.portsIn(p.ports, total) || []).length) : [];
       const pick = list => h('div.np-tw-kinds', { role: 'group' }, list.map(n => h('button', { type: 'button', 'aria-pressed': String(n === chosen), dataset: { hook: 'tower-kind', ports: n }, onclick: () => press(n) }, h('b', String(Towers.kindOf(n).sections)), h('small', `${n} ports`))));
       return [
         t ? h('div.np-tw-holds', t.parts.map(x => h('button.np-tw-pick', { type: 'button', onclick: () => lot(x.key) }, root.LRFTowerPic.leaf(m.face.get(x.key).leaf, 40), h('span', h('b', m.face.get(x.key).name), h('small', page().plural(x.plants, 'plant'))), P.icon('right')))) : null,
@@ -133,12 +134,13 @@
           kindFor = v;
           again();
         }) : null,
+        want && planted.length ? h('p', { role: 'status' }, losing.length ? `${page().plural(losing.length, 'planting')} would lose ports that ${Towers.kindOf(want).sections} sections don’t have. Give ${losing.length === 1 ? 'it' : 'them'} fewer first.` : `The ${page().plural(planted.length, 'planting')} of the year in ${all.length > 1 ? 'these towers' : 'this tower'} will count by the new ports.`) : null,
         h('footer', h('span'), P.key(want ? `Make ${all.length > 1 ? `all ${all.length}` : 'it'} ${Towers.kindOf(want).sections} sections` : 'Nothing changed', () => {
           const change = all.filter(x => x.total !== want).map(x => x.id), words = `${page().plural(change.length, 'tower')} with ${Towers.kindOf(want).sections} sections, ${want} ports`;
           if (change.length && App.updateBeds(change, { type: Towers.typeText(want) }, words)) toast(words, { label: 'Undo', run: App.undo });
           want = null;
           again();
-        }, { look: 'go', shut: !want || all.every(x => x.total === want), hook: 'tower-kind-save' }))
+        }, { look: 'go', shut: !want || losing.length > 0 || all.every(x => x.total === want), hook: 'tower-kind-save' }))
       ];
     }, 'tower-window');
   }
