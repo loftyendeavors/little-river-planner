@@ -127,7 +127,7 @@
     return (zone, day) => {
       const week = use('A').approvalOf(book, day)?.zones[zone.id];
       if (week?.minutesADay != null) {
-        const runs = week.skipDays?.includes(day) ? 0 : week.runsADay || 1;
+        const runs = week.skipDays?.includes(day) ? 0 : week.runsADay ?? 1;
         return { runs, minutes: week.minutesARun ?? week.minutesADay / (runs || 1) };
       }
       return habits.get(zone.id) || (inBags(plan, zone) ? { minutes: BAG_MINUTES, runs: BAG_RUNS } : { minutes: MINUTES, runs: 1 });
@@ -200,7 +200,7 @@
       }
       const before = opened - (lasts ? Math.min(lasts, Math.max(0, need) / daily * DAY) : 0);
       fills.push({ ms: before, out: false }, ...(lasts ? [{ ms: before - lasts, out: true }] : []));
-      const since = Math.max(0, ...D.tanksOf(d).map(t => marked.get(t.id) || 0)), after = fills.reverse().filter(f => f.ms > since);   // the grower's own marks of an earlier season stand before these
+      const since = Math.max(0, ...slots.map(slot => marked.get(D.tankOf(book, d.id, slot).id) || 0)), after = fills.reverse().filter(f => f.ms > since);   // the grower's own marks of an earlier season stand before these
       (after.length ? after : [{ ms: opened, out: false }]).forEach(({ ms, out }, k, all) => {
         const stamp = iso(ms), again = all[k + 1]?.ms;
         next = D.refill(next, d.id, { slots, at: stamp, entered: stamp, id: () => `practice:fill:${n++}`, plan: eng.plan });

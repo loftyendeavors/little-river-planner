@@ -70,7 +70,7 @@ const reports = (book, kind) => Object.values(book.reports || {}).filter(r => r.
   await check('a zone ran as many times a day as its week was approved for, and never longer than it may', () => {
     const wrong = reports(book, 'run').filter(r => {
       const row = A.approvalOf(book, dayOf(r)).zones[r.zoneId], ran = reports(book, 'run').filter(x => x.zoneId === r.zoneId && dayOf(x) === dayOf(r));
-      return ran.length !== (row.runsADay || 1) || r.elapsed !== row.minutesARun || r.elapsed > book.zones[r.zoneId].maxMinutes;
+      return ran.length !== (row.runsADay ?? 1) || r.elapsed !== row.minutesARun || r.elapsed > book.zones[r.zoneId].maxMinutes;
     });
     assert.deepEqual(wrong.slice(0, 3).map(r => [r.zoneId, dayOf(r), r.elapsed]), []);
     assert.ok(Object.values(A.approvalOf(book, '2027-07-05').zones).some(z => z.runsADay > 1));
@@ -79,6 +79,26 @@ const reports = (book, kind) => Object.values(book.reports || {}).filter(r => r.
     const at = '2026-12-10T15:00:00.000Z', row = kind => W.put(setup, 'reports', Shelf.stockRow(setup, setup.products.soluble, kind, { bags: '', loose: 50, reference: '' }, { id: 'mine:' + kind, at, now: at }));
     assert.equal(W.stock(filled(row('count')).lrfNext.waterFeed, 'soluble').balance, 50);
     assert.ok(W.stock(filled(row('delivery')).lrfNext.waterFeed, 'soluble').balance > 0);
+  });
+  await check('a pH tank marked later than the feed tank beside it is filled in after the grower\'s own mark', () => {
+    const d = setup.dosatrons['field-1'], late = [];
+    for (let day = 1; day <= 60; day += 3) {
+      const at = new Date(Date.parse('2027-06-13T12:00:00Z') - day * 24 * HOUR).toISOString(), book = D.save(setup, d.id, { ...d, ph: { way: 'down', ratio: 200, gallons: 5 } });
+      const next = filled(D.refill(book, d.id, { slots: ['ph'], at, entered: at, id: () => 'mine:ph', plan })).lrfNext.waterFeed;
+      late.push(...Object.values(next.reports).filter(r => r.id.startsWith('practice:') && r.tankId === d.id + ':ph' && r.at < at).map(r => [at, r.at]));
+    }
+    assert.deepEqual(late, []);
+  });
+  await check('a zone approved for no water gets none', async () => {
+    const id = Object.keys(week.approval.zones)[0], row = { ...week.approval.zones[id], runsADay: 0, minutesADay: 0, skipDays: [] }, zone = book.zones[id];
+    const said = A.approveWeek(book, DAY, { ...week.approval, by: 'Me', at: new Date(NOW).toISOString(), zones: { ...week.approval.zones, [id]: row } });
+    let at = NOW;
+    const T = P.service(() => ({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: said } }), () => at);
+    await T.ask('/hw/status');
+    at += 30 * HOUR;
+    const ran = (await T.ask('/hw/runs?since=' + new Date(at - 12 * HOUR).toISOString())).runs, mine = r => r.cn === zone.controller && r.relay === zone.station;
+    assert.ok(ran.length > 0);
+    assert.deepEqual(ran.filter(mine), []);
   });
   await check('the plan it is filled from is not changed', () => assert.equal(JSON.stringify(setup), was));
 
