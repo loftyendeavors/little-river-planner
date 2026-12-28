@@ -409,6 +409,13 @@ with sync_playwright() as p:
     openo(kept["key"]); go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
     go("all").click(); go("pack").click(); settle(); ask(tick=True); refresh(); show()
     check("the packed order has its invoice", "Invoice 1082" in order_text() and "Not sent yet" in order_text(), order_text())
+    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click(); shot("14a_invoices"); fits("invoices")
+    due = sum((l["final"] * l["cents"] + 500) // 1000 for l in next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"]) / 100
+    check("Invoices counts what is still to send", f"1 to send, ${due:.2f}" in text(".np-orders-top"), text(".np-orders-top"))
+    page.locator(f'.np-bi-end [data-go=bi][data-key="{kept["key"]}"]').click(); shot("14b_invoice"); fits("an open invoice")
+    check("the open invoice reads as it was packed, with where it goes over the press", f"${due:.2f}" in text(".np-bi-paper footer") and "books@harbor.example" in text(".np-bi-send") and go("bill-yes").inner_text() == f"Send, ${due:.2f}", text(".np-bi"))
+    check("and nothing is mailed by looking", not view()["orders"][-1].get("invoice", {}).get("mail"))
+    go("bi-order").click()
     with page.expect_popup() as paper: go("pdf").click()
     paper.value.close(); settle()
     go("bill").click()
@@ -424,6 +431,8 @@ with sync_playwright() as p:
     go("bc-show").click(); card("harbor").locator(".bc-yes").click(); settle(); openo(kept["key"]); go("bill").click(); go("bill-yes").click(); settle()
     check("one press sends it, and the key is gone", all(x in order_text() for x in ("Emailed", "pay@harbor.example")) and go("bill").count() == 0, order_text())
     shot("16_sent")
+    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click()
+    check("a sent invoice says so and waits for nothing", "Sent" in text(f'[data-bi="{kept["key"]}"]') and "to send" not in text(".np-orders-top"), text(".np-bi-list")); shot("16a_invoices")
 
     # A fresh book over the same picked lettuce (56 heads), two days later: the first kitchens' day is past and was never sent
     node.kill()

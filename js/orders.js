@@ -278,19 +278,21 @@
       return h('div.np-or-menu',key,kitchensOpen ? h('div.np-pop',{role:'group','aria-label':'Kitchens'},doors) : null);
     }
     function head() {
-      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock';
+      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
       if (P.onPhone()) {
         const o = on.order;
         return top.replaceChildren(...(o ? [P.phoneHead(o.name,{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
-          [P.phoneHead('Orders',{keys:source?.show ? P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}) : null}),P.phoneSides('orders')]).filter(Boolean));
+          bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
+          [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null}),P.phoneSides('orders')]).filter(Boolean));
       }
       const tabs = P.pagesOf('orders');
-      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock','Inventory']);
-      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:stock ? 'stock' : 'orders',
-        open:view=>['stock','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
-        keys:[stock ? record() : null,kitchens()]}));
+      const aged = on.aged && !stock ? root.LRFUI.h('span','Inventory ',root.LRFUI.h('b.np-or-aged',on.aged+' getting old')) : 'Inventory';
+      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock',aged],['bills','Invoices']);
+      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:on.tab,
+        open:view=>['stock','bills','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
+        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : null,kitchens()]}));
     }
     app.on('phone',head);
     document.addEventListener('pointerdown',e=>{
@@ -488,7 +490,7 @@
   function mount(host,call,source) {
     host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
-    // tab: 'orders', 'stock', or 'share' while a short harvest is shared out, which no key of the row above leads to
+    // tab: 'orders', 'stock', 'bills', or 'share' while a short harvest is shared out, which no key of the row above leads to
     let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
@@ -1072,6 +1074,15 @@
       const places = [...new Set(g.plantingIds.map(id=>eng.gardenOf?.(eng.bedOf(eng.planting(id)?.bedId))?.name).filter(Boolean))];
       return {cents,price,kitchens:list,more:!lot.all && all.length>list.length,who,words,into,places};
     }
+    // ---- Invoices ----
+    let billsOpen = false, allBills = false;
+    const billsModel = () => root.LRFOrderBills.read({orders:data.orders,billing,total,practice:data.mode==='sandbox'});
+    function billsTab() {
+      const model = billsModel();
+      if (!model.rows.some(r=>r.key===selected)) selected = model.rows[0]?.key || selected;
+      return root.LRFOrderBills.page(model,{key:selected,opened:billsOpen,all:allBills},{esc,cash,units,icon,nkey,button,part,line,billing,connected:!!data.quickbooks,off:data.mode==='off',
+        farm:source?.app?.state?.plan?.settings?.farm || ''});
+    }
     function stockTab() {
       const model = stockModel(), shown = lotOf(model);
       if (!shown) openLot((model.old[0] || model.free[0])?.id || '',false);
@@ -1350,8 +1361,8 @@
       const old = html => html ? `<div class="fo">${html}</div>` : '';
       host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
         ${modal?'':errorBar}${answer()}${old(deficits())}
-        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
-        <footer class="np-or-end"><small>${mail}</small>${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?billsTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
+        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
         ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
       source?.drawHead?.();
@@ -1605,10 +1616,10 @@
         groupWeek = confirm = '';
         return choose(b.dataset.key);
       }
-      if (['orders','stock'].includes(k)) {
+      if (['orders','stock','bills'].includes(k)) {
         tab = k;
         opened = false;
-        lot.opened = false;
+        lot.opened = billsOpen = false;
         confirmed = '';
         groupWeek = confirm = '';
         reviewingSplit = false;
@@ -1621,6 +1632,10 @@
         paint();
         return $('[data-find]')?.focus();
       }
+      if (k==='bi') { selected = b.dataset.key; billsOpen = true; confirm = error = ''; paint(); return top(); }
+      if (k==='bi-all') { allBills = true; return paint(); }
+      if (k==='bi-order') return choose(b.dataset.key);
+      if (k==='list' && tab==='bills') { billsOpen = false; paint(); return top(); }
       if (k==='list' && tab==='stock') { lot.opened = false; paint(); return top(); }
       if (k==='list') {
         if (o && changing===o.key && (draftOf(o).telling || confirm==='cancel')) {
@@ -1665,7 +1680,7 @@
         return updatePack();
       }
       if (k==='pack') return decide('pack',{packed:crateDraft(o,editsFor(o)).amounts.map(amount=>({amount,loss:false}))});
-      if (k==='retry') return decide('retry');
+      if (k==='retry') { selected = b.dataset.key || selected; return decide('retry'); }
       if (k==='decline') return decide('decline');
       if (k==='reopen') return reopen(b.dataset.key ? data.orders.find(x=>x.key===b.dataset.key) : o);
       if (k==='dispatch-yes') return decide('dispatch');
@@ -1703,7 +1718,7 @@
         });
       }
       if (k==='pdf') return pdf(o);
-      if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails});
+      if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails,...(o.invoice?.mail?.state==='check' && {again:true})});
       if (k==='dispatch' || k==='back' || k==='bill') {
         confirm = k==='back' ? '' : k;
         paint();
@@ -1797,8 +1812,9 @@
     if (source) {
       // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
       const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
-      Object.assign(source,{where:()=>({tab:tab==='stock'?'stock':'orders',order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
-        tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} : null}),
+      Object.assign(source,{where:()=>({tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
+        tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} :
+        tab==='bills' && billsOpen && active() ? {name:active().name,word:active().invoice?.number ? 'Invoice '+active().invoice.number : 'Invoice'} : null}),
         show:act,back:()=>act('list'),record:()=>act('harvest')});
       source.notice = work => {
         const note = $('[data-changes]');
