@@ -25,7 +25,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-BN, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seedpage.js", "index.html", "css/app.css"
+BN, LT, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/livetrays.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seedpage.js", "index.html", "css/app.css"
 PAGE = [
  ("the view is still called Trays", IX, 'data-word-btn="nursery" data-hook="word">Nursery</button>', 'data-word-btn="nursery" data-hook="word">Trays</button>'),
  ("a page stands under the wrong word", IX, '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>', '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Seeds</button>'),
@@ -45,7 +45,7 @@ PAGE = [
  ("the Nursery's This week lists the field's jobs as well", SV, "const now = App.today(), s = onScreen('nursery'), end", "const now = App.today(), own = onScreen('nursery'), s = { ...own, open: own.open.concat(onScreen('field').open) }, end"),
  ("the week in hand is not marked on the season", BN, "const here = fig.weeks.findIndex(w => w.week === week);", "const here = -1;"),
  ("from Week, Tasks opens on today", SV, "if (onNursery()) arrive = { day: ui.day, week: ui.week };", "if (onNursery()) arrive = { day: now, week: T.monday(now) };"),
- ("the benches stand between the demand and its weeks again", TV, "    weekSection(fig)];\n  }", "    Bench.season(T.monday(E.d2s(App.state.date))), weekSection(fig)];\n  }"),
+ ("a week of live trays leaves out its first crop", LT, "h('div.np-lt-sows', w.sow.map(small))", "h('div.np-lt-sows', w.sow.slice(1).map(small))"),
  ("Set-up leaves out hardening off and growing on", BN, "poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));", "poolLines(fig), benchesBox(fig), countBox(fig)));"),
  ("Set-up has no line of the room above the benches", BN, "h('div.bn-head', h('h3', 'The room these give')),\n      poolLines(fig), benchesBox(fig)", "h('div.bn-head', h('h3', 'The room these give')),\n      benchesBox(fig)"),
  ("the benches are shut behind a button again", BN, "      poolLines(fig), benchesBox(fig), rulesBox(fig), countBox(fig)));", "      poolLines(fig), h('button.btn.small', { type: 'button', id: 'bnEdit' }, 'Benches…'), rulesBox(fig), countBox(fig)));"),
@@ -76,7 +76,6 @@ PAGE = [
  ("tray crops are offered a succession", HV, "return row.group !== 'micro' && !!root.LRFSuccessions && root.LRFSuccessions.plans(eng, c); }", "return !!root.LRFSuccessions && !!c; }"),
  ("the row's line opens the page by beds", HV, "'Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount',", "'Plan more', '', () => App.openAhead({ mode: 'succession', by: 'beds',"),
  ("the row's line opens on whatever crop the page last had", HV, "'Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId,", "'Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount',"),
- ("the weeks of live trays still point at the Week view", TV, "'Record what was sown, in Tasks')", "'Record what was sown on the Week view')"),
  ("a later week in the Nursery is lost on the way to Tasks by the top bar", SV, "ui.week !== T.monday(now), to = arrive", "false, to = arrive"),
  ("the way in from the Nursery leaves the list as it was", SV, "{ ui.scope = scope; if (scope !== 'all') ui.tab = scope; keepPrefs(); }\n    const week", "{ keepPrefs(); }\n    const week"),
  ("towers' sowing is listed with the field", SV, "['plugs', 'rockwool', 'live'], ['potup', 'harden']],\n    ['field', 'Field', 'Planting, wherever the plant goes: beds, tunnels, greenhouses, towers and crates. And seed sown in the ground.', ['direct'], ['plant', 'move', 'out']]", "['plugs', 'live'], ['potup', 'harden']],\n    ['field', 'Field', 'Planting, wherever the plant goes: beds, tunnels, greenhouses, towers and crates. And seed sown in the ground.', ['direct', 'rockwool'], ['plant', 'move', 'out']]"),
