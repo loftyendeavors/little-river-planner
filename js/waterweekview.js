@@ -505,21 +505,30 @@
       return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
     })) };
   }
+  const CLOCKS_APART = 5 * 60000;   // this device’s time and the service’s may differ by as much
   /**
-   * Runs that were stopped, cancelled or never seen by their clock: [{ zoneId, minutes }]. Where one was the yes to an extra run, the yes is
-   * taken back and the zone is asked for again, or its soil would be counted as watered. An extra run is asked for the day before, so a yes
-   * for the day it was given on can only be a run started on Clocks; a yes given on This week stands. minutes is null where the clock doesn't tell them.
+   * The yeses that a Start on Clocks gave this week, put right by what the clocks' service saw, each time it is read: a zone's extra run stands for
+   * the minutes its runs from the planner gave it that day, and for none where its clock never began, so that no water is counted that the soil did
+   * not get and the zone is asked for again. An extra run is asked for the day before, so a yes for the day it was given on is a Start on
+   * Clocks. A yes given on This week is left alone, and so is one whose run is still going or is not in the service's list.
    */
-  function takeBack(ctx, runs) {
-    const { day } = reading(ctx.status), zone = E.farmTimeZone(App.state.plan), named = [];
-    const next = runs.reduce((b, run) => {
-      const yes = A.oneOffsOf(b, day).find(a => a.zoneId === run.zoneId && a.fate === 'approved' && a.on === day && E.farmDayOf(Date.parse(a.at), zone) === day);
-      if (!yes || (run.minutes && run.minutes !== Math.round(yes.minutes))) return b;
-      const { gardenId, name } = b.zones[run.zoneId];
-      named.push(name);
-      return A.answerOneOff(b, gardenId, day, { ...yes, fate: 'open', at: now() });
+  function settle(status, runs) {
+    if (!status?.configured || !Array.isArray(status.controllers) || App.windowState()) return;
+    const { day } = reading(status), farmDay = at => E.farmDayOf(Date.parse(at), E.farmTimeZone(App.state.plan)), zones = Object.values(book().zones || {}), said = [];
+    const next = A.oneOffsOf(book(), day).filter(a => a.fate === 'approved' && farmDay(a.at) === a.on).reduce((b, yes) => {
+      const isIts = (clock, relay) => H.zoneOf(zones, clock, relay)?.id === yes.zoneId;
+      const going = status.controllers.some(c => (c.zones || []).some(z => isIts(c.name, z.relay) && (z.running || (status.open || []).some(o => o.c === c.id && o.zone === z.id))));
+      const its = runs.filter(r => r.start && farmDay(r.start) === yes.on && isIts(r.cn, r.relay)), sent = its.filter(r => r.by === 'planner');
+      if (going || !sent.some(r => Date.parse(r.start) > Date.parse(yes.at) - CLOCKS_APART)) return b;
+      // a run its clock began late is seen as one started at the clock, beside the planner's own that was never seen
+      const late = sent.some(r => r.confirmed === false && its.some(x => x.by === 'controller' && Date.parse(x.start) >= Date.parse(r.start)));
+      const gave = Math.round(sent.reduce((sum, r) => sum + (r.confirmed === false ? 0 : r.seconds), 0) / 60);
+      if (late || gave === Math.round(yes.minutes)) return b;
+      const { gardenId, name } = b.zones[yes.zoneId];
+      said.push(`${name} got ${gave} min of extra water ${yes.on === day ? 'today' : `on ${weekday(yes.on)}`}`);
+      return A.answerOneOff(b, gardenId, yes.on, { ...yes, fate: gave ? 'approved' : 'open', minutes: gave || yes.minutes, at: now() });
     }, book());
-    if (named.length) ctx.save(next, `Took back the extra run: ${named.length === 1 ? named[0] : count(named.length, 'zone')}`);
+    if (said.length && App.saveWaterFeed(next, said.join('. '))) UI.toast(said.join('. '));
   }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
   /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
@@ -527,5 +536,5 @@
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, forClocks, takeBack, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forClocks, settle, leave: shutSheet };
 })(window);

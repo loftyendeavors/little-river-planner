@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import threading
+import time
 from playwright.sync_api import sync_playwright
 
 WIDTH = int(os.environ.get('WIDTH', 1280))
@@ -168,72 +169,125 @@ try:
         page.close()
 
         # ── the same week on Clocks: one ask, wherever it is answered ──
-        orders, clock = [], {'takes': True, 'running': 0}   # takes: whether a run sent is seen running; running: its seconds
+        # The stand-in keeps a run from the planner as the service does: open until it is stopped, ends, or is not seen for two minutes, then in the list of runs.
+        orders, runs, clock = [], [], {'takes': True, 'open': None, 'reads': 0}
+
+        def close(now, seen=True):
+            start, seconds = clock.pop('open'), clock['seconds']
+            clock['open'] = None
+            runs.append({'id': f'9:91:{start}', 'c': 9, 'cn': 'Fields', 'relay': 1, 'zn': 'South', 'start': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(start)),
+                         'seconds': max(1, min(seconds, now - start)), 'planned': seconds, 'by': 'planner', 'confirmed': seen})
 
         def clocks(route):
             head = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'content-type': 'application/json'}
             now, path = int(page.evaluate('Date.now()') / 1000), route.request.url
             body = {'ok': True}
+            if clock['open'] and (now - clock['open'] >= clock['seconds'] if clock['takes'] else now - clock['open'] >= 120):
+                close(now, clock['takes'])
+            on = clock['open'] is not None and clock['takes']
             if '/hw/status' in path:
-                body = {'configured': True, 'now': now, 'open': [], 'controllers': [{'id': 9, 'name': 'Fields', 'at': now, 'zones': [
-                    {'id': 90 + n, 'relay': n, 'name': name, 'running': n == 1 and clock['running'] > 0, 'left': clock['running'] if n == 1 else 0, 'planned': clock['running'] if n == 1 else 0, 'next': now + 72000, 'run': 1800} for n, name in ((1, 'South'), (2, 'North'), (3, 'East'))]}]}
+                body = {'configured': True, 'now': now, 'open': [{'c': 9, 'zone': 91, 'start': clock['open'], 'by': 'planner'}] if clock['open'] else [], 'controllers': [{'id': 9, 'name': 'Fields', 'at': now, 'zones': [
+                    {'id': 90 + n, 'relay': n, 'name': name, 'running': n == 1 and on, 'left': clock['open'] + clock['seconds'] - now if n == 1 and on else 0, 'next': now + 72000, 'run': 1800} for n, name in ((1, 'South'), (2, 'North'), (3, 'East'))]}]}
             elif '/hw/runs' in path:
-                body = {'runs': []}
+                body, clock['reads'] = {'runs': runs}, clock['reads'] + 1
             elif '/hw/command' in path and route.request.method == 'POST':
                 orders.append(json.loads(route.request.post_data))
-                clock['running'] = orders[-1]['seconds'] if orders[-1]['action'] == 'run' and clock['takes'] else 0
+                if clock['open']:
+                    close(now, clock['takes'])
+                if orders[-1]['action'] == 'run':
+                    clock.update(open=now, seconds=orders[-1]['seconds'])
             route.fulfill(status=200, headers=head, body=json.dumps(body))
-        page = farm(SATURDAY)
-        kept = lambda: page.evaluate(KEPT, SATURDAY[0])
-        page.route('https://sync.test/**', clocks)
-        page.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.test', key: 't', v: 3 })")
-        minutes = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).find(z => z.zoneId === 'south').minutes")
-        page.locator('#waterView').get_by_role('button', name='Clocks', exact=True).click()
-        south = page.locator('[data-hook="ck-row"][data-station="1"]')
-        south.wait_for()
-        check('Clocks offers the dry zone the minutes this page asks for, as its one solid key', f'Water {minutes:g} min' in south.inner_text() and page.locator('#waterClocks [data-look="go"]').count() == 1, south.inner_text())
-        south.locator('[data-hook="ck-water"]').click()
-        hook(page, 'ck-start').click()
-        page.wait_for_function("() => LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').some(a => a.zoneId === 'south')")
-        check('those minutes started there are the yes to this page’s ask, for that zone alone', kept()['one'] == {'south': 'approved'} and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [kept(), orders])
-        check('a zone watered ahead of its day is not watered again on it', page.evaluate("LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').map(a => a.on)") == ['2027-07-03']
-              and page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).every(z => z.zoneId !== 'south' || z.answer)"))
-        to_list = lambda: PHONE and page.locator('#waterClocks').get_by_role('button', name='Back').click()   # on a phone a zone pressed has a page of its own
-        to_list()
-        asked = lambda: kept()['one'] == {} and f'Water {minutes:g} min' in south.inner_text()
+
+        def saturday():
+            """The page on that Saturday, with nothing sent to the stand-in yet."""
+            orders.clear(), runs.clear(), clock.update(takes=True, open=None)
+            return farm(SATURDAY)
+
+        def to_clocks():
+            page.route('https://sync.test/**', clocks)
+            page.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.test', key: 't', v: 3 })")
+            page.locator('#waterView').get_by_role('button', name='Clocks', exact=True).click()
+            page.locator('[data-hook="ck-row"][data-station="1"]').wait_for()
 
         def tick(ms):
             page.clock.run_for(ms)
+            page.wait_for_timeout(50)
+
+        def read():
+            """Time goes on until the clocks have been read again and the page has worked with it: it asks a second time only then."""
+            start = clock['reads']
+            for _ in range(200):
+                if clock['reads'] >= start + 2:
+                    break
+                tick(2000)
+
+        def stop():
+            read()
+            south().locator('[data-hook="ck-stop"]').click()
             page.wait_for_timeout(300)
+            read()
 
         def begin():
-            south.locator('[data-hook="ck-water"]').click()
+            south().locator('[data-hook="ck-water"]').click()
             hook(page, 'ck-start').click()
             page.wait_for_timeout(300)
-            to_list()
-        tick(5000)
-        south.locator('[data-hook="ck-stop"]').click()
-        page.wait_for_timeout(300)
-        check('a run stopped before its end is no yes any more: its zone is asked for again', kept()['one'] == {}, [kept(), orders])
-        tick(5000)
-        check('and Clocks offers it those minutes again', asked(), south.inner_text())
+            if PHONE:   # a zone pressed has a page of its own there
+                page.locator('#waterClocks').get_by_role('button', name='Back').click()
+        south = lambda: page.locator('[data-hook="ck-row"][data-station="1"]')
+        yes = lambda: page.evaluate("LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').map(a => [a.zoneId, a.on, a.minutes])")
+        ask = lambda: page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).filter(z => z.zoneId === 'south' && !z.answer).map(z => z.minutes)")
+
+        page = saturday()
+        minutes = ask()[0]
+        to_clocks()
+        check('Clocks offers the dry zone the minutes this page asks for, as its one solid key', f'Water {minutes:g} min' in south().inner_text() and page.locator('#waterClocks [data-look="go"]').count() == 1, south().inner_text())
+        begin()
+        check('those minutes started there are the yes to this page’s ask, for that zone, on the day it is watered', yes() == [['south', '2027-07-03', minutes]] and not ask() and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [yes(), ask(), orders])
+        tick(17 * 60000)
+        stop()
+        gave = round(runs[0]['seconds'] / 60)
+        check('a run stopped before its end stands for the minutes it gave, and the zone is asked for the rest', gave < minutes and yes() == [['south', '2027-07-03', gave]] and len(ask()) == 1 and 'Water' in south().inner_text(), [yes(), ask(), south().inner_text()])
+        page.close()
+
+        page = saturday()
+        to_clocks()
         clock['takes'] = False
         begin()
-        given = kept()['one']
-        south.locator('[data-hook="ck-sent-cancel"]').click()
+        south().locator('[data-hook="ck-sent-cancel"]').click()
         page.wait_for_timeout(300)
-        tick(5000)
-        check('so is one cancelled before its clock read it back', given == {'south': 'approved'} and asked(), [given, kept(), south.inner_text()])
+        read()
+        check('a run cancelled before its clock began is no yes', yes() == [] and ask() == [minutes], [yes(), ask()])
         begin()
-        given = kept()['one']
-        tick(140000)
-        check('and one its clock never began', given == {'south': 'approved'} and asked(), [given, kept(), south.inner_text()])
-        clock['takes'] = True
+        given = yes()
+        page.locator('#waterClocks').get_by_role('button', name='This week', exact=True).click()
+        page.clock.fast_forward(24 * 3600000)   # the planner is closed while the clock says nothing, and opened the next day
+        read()
+        check('nor is one its clock never began, found when the planner is next opened', given == [['south', '2027-07-03', minutes]] and yes() == [], [given, yes()])
+        page.close()
+
+        page = saturday()
+        to_clocks()
         begin()
-        tick(5000)
-        clock['running'] = 0
-        tick(70000)
-        check('a run that came to its end keeps its yes', kept()['one'] == {'south': 'approved'} and south.locator('[data-hook="ck-water"]').count() == 1, [kept(), south.inner_text()])
+        stop()
+        again = ask()
+        begin()
+        read()
+        going = yes()
+        tick(round(minutes) * 60000)
+        read()
+        both = round(sum(r['seconds'] for r in runs) / 60)
+        check('stopped and started again, it stands for the new minutes while they run and for both runs once they are over', going == [['south', '2027-07-03', again[0]]] and yes() == [['south', '2027-07-03', both]] and both > again[0], [again, going, yes(), runs])
+        page.close()
+
+        page = saturday()
+        to_clocks()
+        begin()
+        tick(round(minutes) * 60000)
+        read()
+        start = int(page.evaluate('Date.now()') / 1000) - 300
+        runs.append({**runs[0], 'id': f'9:91:{start}', 'start': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(start)), 'seconds': 240, 'planned': runs[0]['planned'], 'by': 'schedule'})
+        read()
+        check('a run that came to its end keeps its yes, and a stop of the clock’s own run after it changes nothing', yes() == [['south', '2027-07-03', minutes]] and not ask(), [yes(), ask(), runs])
         page.close()
 
         # ── no forecast, and a window that only looks ──

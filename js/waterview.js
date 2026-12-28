@@ -922,6 +922,7 @@
         const runs = status.configured ? (await hwAsk('/hw/runs?since=' + encodeURIComponent(new Date(App.planYear(), 0, 1).toISOString()))).runs : [];
         if (hw.gen !== gen) return;
         Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
+        root.LRFWaterWeekView.settle(status, hw.runs);
       } catch (ex) {
         if (hw.gen !== gen) return;
         if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
@@ -1480,7 +1481,7 @@
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
       root.LRFClocksView.render(host, { head: pageTitle, page: document.getElementById('waterClocks'), tabs: pages().map(x => [x, x]), save, open: weekContext().open,
-        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }), takeBack: runs => root.LRFWaterWeekView.takeBack(weekContext(), runs) });
+        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }) });
       return;
     }
     if (root.LRFClocksView) {

@@ -271,7 +271,6 @@
 
   function pruneExpiredPending() {
     const now = nowMs();
-    const unseen = [];
     let changed = false;
     for (const [key, rec] of Object.entries(state.pendingCmd)) {
       if (!rec || rec.unconfirmed) {
@@ -285,20 +284,10 @@
         if (rec.ack && (rec.action === 'suspendall' || rec.action === 'suspend')) {
           rec.unconfirmed = true;
         } else {
-          // Its clock has been read since and the zone was not running: the run never began.
-          const c = hw.status && (hw.status.controllers || []).find(x => String(x.id) === String(rec.clockId));
-          const running = c && (c.zones || []).some(z => String(z.id) === String(rec.zoneId) && z.running);
-          const off = c && (c.offline === true || c.online === false || c.offlineSince);
-          if (rec.action === 'run' && rec.ack && rec.plannerZoneId && c && !off && !running && Number(c.at) * 1000 > rec.sentAt) {
-            unseen.push({ zoneId: rec.plannerZoneId, minutes: rec.minutes });
-          }
           clearPendingKey(key);
         }
         changed = true;
       }
-    }
-    if (unseen.length) {
-      state.ctx.takeBack(unseen);
     }
     return changed;
   }
@@ -428,6 +417,7 @@
         hw.runs = runs;
         hw.error = '';
         reconcileAfterStatus(status, ackedBeforePoll);
+        root.LRFWaterWeekView.settle(status, runs);
       } catch (ex) {
         if (hw.gen !== gen) {
           return;
@@ -743,13 +733,8 @@
       untilSec: body.until || null,
       clockId: clock.id,
       zoneId: item ? item.station.id : null,
-      zoneName: item ? item.station.name : '',
-      plannerZoneId: item && item.zone ? item.zone.id : null
+      zoneName: item ? item.station.name : ''
     };
-    // the runs a stop ends, as they stand when it is pressed
-    const ended = (action === 'stop' ? [item] : action === 'stopall' ? clock.items : [])
-      .filter(it => it.zone && (it.station.running || it.pending && it.pending.action === 'run'))
-      .map(it => ({ zoneId: it.zone.id, minutes: it.pending && it.pending.action === 'run' ? it.pending.minutes : it.plannedMins }));
     pendingRec.timeoutId = setTimeout(() => {
       if (state.pendingCmd[pKey] !== pendingRec) {
         return;
@@ -763,11 +748,8 @@
 
     root.LRFService.ask('/hw/command', { body: body }).then(() => {
       pendingRec.ack = true;
-      if (taken && !pendingRec.cancelled) {
+      if (taken) {
         taken();
-      }
-      if (ended.length) {
-        state.ctx.takeBack(ended);
       }
       UI.toast(summaryText + ' · waiting for ' + clock.name + ' to read it back');
       schedulePoll();
@@ -797,7 +779,6 @@
     }
     clearTimeout(pending.timeoutId);
     if (pending.action === 'run' && item) {
-      pending.cancelled = true;
       sendCommand(clock, 'stop', item, null, 'Stop ' + item.station.name);
       return;
     }
