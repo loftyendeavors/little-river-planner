@@ -55,6 +55,7 @@
     ['Add a task note', 'Task note sow '],
     ['Add a Walk job', 'Remind me to check '],
     ['Edit a planting', 'Set planting length in '],
+    ['Move a planting', 'Move it a week later'],
   ];
   const paths = {
     close: 'M6 6l12 12M18 6 6 18',
@@ -105,6 +106,7 @@
   let ringTimer = 0;
   let invLoadWatched = null;
   let turnSeq = 0;
+  let placing = false;
 
   const VOICE_CONFIRMABLE = new Set(['harvest', 'count', 'done']);
   const SPOKEN_SMALL = {
@@ -227,11 +229,7 @@
   }
 
   function makeBtn(name, fn, opts = {}) {
-    const cls = opts.primary
-      ? 'btn primary river-confirm'
-      : opts.quiet
-        ? 'btn quiet' + (opts.small ? ' small' : '')
-        : 'btn' + (opts.small ? ' small' : '');
+    const cls = (opts.primary ? 'btn primary river-confirm' : opts.quiet ? 'btn quiet' : 'btn') + (opts.small ? ' small' : '');
     const node = h('button', { type: 'button', className: cls }, name);
     if (opts.detail) node.append(h('small', opts.detail));
     node.onclick = () => {
@@ -623,10 +621,19 @@
     return renderNeeds(needsNow());
   }
 
+  /** The move offered for the planting at the top: to its first safe day where it goes in early, else a week later. */
+  function movePill() {
+    const eng = A.seenEngine(), { p, r } = subj;
+    if (!E.validDate(r.field) || actions.staysPut(p, r, eng)) return 'How many plants?';
+    const soon = root.LRFScoutNeeds.earlyOf(eng, p, r, A.today());
+    const safe = soon && soon.day === E.d2s(r.field) ? E.s2d(soon.to) : null;
+    return safe && safe.getFullYear() === A.planYear() ? `Move to ${day(safe)}` : 'A week later';
+  }
+
   function pillList() {
-    if (transient || pending) return [];
+    if (transient || (pending && !(pending.draft.kind === 'move' && pending.info.apply))) return [];
     const base = subj?.r
-      ? ['When is it ready?', 'Enough seed?', 'What comes after?', 'How many plants?']
+      ? ['When is it ready?', 'Enough seed?', 'What comes after?', movePill()]
       : turns.length
         ? ['What needs me?', 'Which beds are open?']
         : ['Which beds are open?', 'What’s next?'];
@@ -687,8 +694,18 @@
     );
   }
 
+  /** "Moved." is read from the planner's own history: the step is there and last, there and no longer last, or taken back. */
+  function readMoves() {
+    for (const { moved } of turns) {
+      if (!moved) continue;
+      moved.said.textContent = A.state.undo.includes(moved.step) ? 'Moved.' : 'Put back.';
+      moved.undo.hidden = A.state.undo.at(-1) !== moved.step;
+    }
+  }
+
   function render(scrollToEnd = false) {
     if (bar.hidden) return;
+    readMoves();
     headDate.textContent = fullDate(todayDate());
     applyRing(A.state.ready && !A.state.unreadable && needsNow().hot);
     if (subj) {
@@ -766,7 +783,7 @@
   function disarmOldReviews() {
     for (const t of turns) {
       if (t.kind !== 'review') continue;
-      t.nodes = t.nodes.filter(n => !n.classList?.contains('sc-stack'));
+      t.nodes = t.nodes.filter(n => !n.classList?.contains('sc-stack') && !n.classList?.contains('sc-press'));
       t.kind = 'info';
     }
   }
@@ -804,6 +821,7 @@
     const cur = turns.at(-1);
     cur.id = ++turnSeq;
     cur.nodes = nodes.filter(Boolean);
+    cur.moved = opts.moved || null;
     if (opts.rests !== undefined) cur.rests = opts.rests;
     if (opts.speech !== undefined) cur.speech = opts.speech;
     if (opts.onListen !== undefined) cur.onListen = opts.onListen;
@@ -987,7 +1005,7 @@
   function fresh(s) {
     return (
       s.plan === A.state.plan &&
-      s.map === +A.state.date &&
+      (s.map === +A.state.date || s.draft?.kind === 'move') && // the map slides to the bed being moved, and a move doesn't read its day
       s.day === A.today() &&
       s.source === A.linkService()?.base &&
       A.state.ready &&
@@ -1013,7 +1031,12 @@
       return { text: Say.which(info.heading || 'Which one do you mean?'), listenAfter: true, confirmable: false };
     }
     if (!info.apply) {
-      return { text: info.hint || info.heading || '', listenAfter: false, confirmable: false };
+      return { text: info.say || info.hint || info.heading || '', listenAfter: false, confirmable: false };
+    }
+    if (info.move) {
+      const { from, to } = info.move, iso = d => (E.validDate(d) ? E.d2s(d) : ''), v = A.seenEngine().variety(to.planting.varietyId);
+      const text = Say.moves({ what: Say.kind(v?.name, to.c.name), from: iso(from.field), to: iso(to.field), was: iso(from.first), first: iso(to.first), warn: info.warning }, A.today());
+      return { text, listenAfter: false, confirmable: false };
     }
     const rows = info.rows || [], [first = [], second = [], third = []] = rows;
     const today = A.today(), warn = info.does ? root.LRFScoutGuide.warned(info).say : info.warning;
@@ -1054,9 +1077,27 @@
     }
   }
 
+  /** The two seasons, before and after, and the days that change (docs/design/scout-next/round-1). */
+  function moveNodes(info) {
+    const lines = info.rows.flatMap(([label, value]) => {
+      const [was, now] = value.split(' → ');
+      return [h('span', label), h('s', was), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', now)];
+    });
+    return [
+      h('h2.sc-h', info.heading),
+      h('div.sc-two', seasonBar(info.move.from), seasonBar(info.move.to)),
+      h('div.sc-chg', lines),
+      ...(info.warning ? info.warning.split('\n').map(line => h('p.sc-d', line)) : []),
+    ];
+  }
+
   function commit(previous, opts = {}) {
+    // A move is shown again where it stood when anything changed since; pressed twice, the second press is nothing.
+    const isMove = previous?.draft.kind === 'move';
+    if (isMove && (previous.consumed || previous !== pending)) return;
+    const again = () => (isMove ? review(previous.draft, stamp(), null, { ...opts, again: true }) : stale(null, opts));
     if (!previous || previous.consumed || previous !== pending || box.value.trim() || !fresh(previous)) {
-      return stale(null, opts);
+      return again();
     }
     const { draft, info } = previous;
     const next = actions.plan(draft);
@@ -1067,13 +1108,15 @@
       next.warning !== info.warning ||
       next.source !== info.source
     ) {
-      return stale(null, opts);
+      return again();
     }
     previous.consumed = true;
     showTransient(infoNodes('Applying change…'));
     const before = A.state.undo.at(-1);
     try {
+      placing = isMove;
       const result = next.apply();
+      placing = false;
       const step = A.state.undo.at(-1);
       if (before === step) {
         return sayInfo(
@@ -1089,6 +1132,17 @@
       }
       lastStep = step;
       pending = null;
+      if (isMove) {
+        const said = h('b', 'Moved.'), key = makeBtn('Undo', () => A.undo({ forStep: step, quiet: true }), { small: true });
+        const unsaved = A.lastChange()?.stored === false;
+        updateTurn([...moveNodes(info), h('div.sc-acts', said, key), unsaved && h('p.sc-d', 'Saving failed. Check the farm’s page before leaving.')], {
+          kind: 'info',
+          moved: { step, said, undo: key },
+          spoken: !!opts.spoken,
+          speech: commitSpeech(draft, unsaved),
+        });
+        return;
+      }
       const acts = [makeBtn('Undo', () => undo(step), { small: true })];
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
@@ -1100,13 +1154,30 @@
         speech: commitSpeech(draft, storedFailed),
       });
     } catch (_) {
+      placing = false;
       pending = null;
       sayInfo(null, 'Check the planner', 'I could not verify the change. Review the record before retrying.', [], { ...opts, speech: 'I’m not sure that saved. Check it in the planner before you try again.' });
     }
   }
 
+  /** Takes the review on the screen away, with nothing changed. */
+  function leaveReview() {
+    pending = null;
+    turns.pop();
+    transient = null;
+    root.LRFScoutDay.stop();
+    render(false);
+    box.focus();
+  }
+
   function review(draft, state, q, opts = {}) {
     if (!fresh(state)) return stale(q, opts);
+    // The planting a move is about is the one named at the top, also where it was picked from several.
+    if (draft.plant && draft.kind === 'move' && subj?.p?.id !== draft.plant) {
+      const eng = A.seenEngine();
+      adoptSubj(subjOfPlanting(eng.planting(draft.plant), eng), true);
+      state = stamp();
+    }
     const info = actions.plan(draft);
     if (info.navigate) {
       close(false);
@@ -1118,12 +1189,23 @@
       ? { ...state, draft, info, voiceAsked: false, confirmable: rs.confirmable, consumed: false }
       : null;
     const current = pending;
-    const nodes = infoNodes(info.heading, info.hint);
-    for (const [name, value] of info.rows || []) {
-      nodes.push(h('div.sc-kv', h('span', name), h('b', value)));
+    const nodes = info.move ? moveNodes(info) : infoNodes(info.heading, info.hint);
+    if (info.move) {
+      if (opts.again) nodes.splice(1, 0, h('p.sc-d', 'Something changed since you asked. This is how it stands now.'));
+      nodes.push(
+        h(
+          'div.sc-press',
+          h('div.sc-acts', makeBtn('Move it', () => commit(current), { primary: true, small: true }), makeBtn('Leave it', leaveReview, { quiet: true, small: true })),
+          h('p.sc-d', 'Nothing changes until you press.')
+        )
+      );
+    } else {
+      for (const [name, value] of info.rows || []) {
+        nodes.push(h('div.sc-kv', h('span', name), h('b', value)));
+      }
+      if (info.source) nodes.push(h('div.sc-rest', info.source));
+      if (info.warning) nodes.push(h('p.sc-d', info.warning));
     }
-    if (info.source) nodes.push(h('div.sc-rest', info.source));
-    if (info.warning) nodes.push(h('p.sc-d', info.warning));
     const btns = [];
     for (const choice of info.choices || []) {
       btns.push(
@@ -1132,26 +1214,13 @@
         })
       );
     }
-    if (info.apply) {
+    if (info.apply && !info.move) {
       btns.push(makeBtn('Confirm · ' + info.heading, () => commit(current), { primary: true }));
     }
     if (current) {
-      btns.push(
-        makeBtn(
-          'Cancel',
-          () => {
-            pending = null;
-            turns.pop();
-            transient = null;
-            root.LRFScoutDay.stop();
-            render(false);
-            box.focus();
-          },
-          { quiet: true }
-        )
-      );
+      if (!info.move) btns.push(makeBtn('Cancel', leaveReview, { quiet: true }));
     } else {
-      const page = draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow';
+      const page = draft.kind === 'move' ? info.page !== A.state.view && info.page : draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow';
       const fallback = routeBtn(F.riverRoutes().find(r => r.id === 'view:' + page));
       if (fallback) btns.push(fallback);
     }
@@ -1689,7 +1758,7 @@
     if (cur && cur.kind === 'review') {
       cur.nodes = cur.nodes.filter(n => n.dataset?.hook !== 'scout-voice-note');
       const note = h('p.sc-d', { dataset: { hook: 'scout-voice-note' } }, msg);
-      const stackAt = cur.nodes.findIndex(n => n.classList?.contains('sc-stack'));
+      const stackAt = cur.nodes.findIndex(n => n.classList?.contains('sc-stack') || n.classList?.contains('sc-press'));
       if (stackAt >= 0) cur.nodes.splice(stackAt, 0, note);
       else cur.nodes.push(note);
     }
@@ -1723,6 +1792,30 @@
       if (spotted?.bed && spotted.only) return { ...previous.draft, bed: spotted.bed.id, pick: null, plant: null };
     }
     return null;
+  }
+
+  const THIS_ONE = /^(?:it|this|that|them|these|(?:this|that|the) (?:one|bed|crop|planting))?$/;
+  /** A move asked for in words, with the planting it is about: the one at the top, or the one in a bed that is named. null: no such request. */
+  function moveDraft(text, spoken) {
+    const said = actions.moving(spoken ? spokenNumbers(text).replace(/[.!]+$/, '').trim() : text);
+    if (!said) return null;
+    const eng = A.seenEngine(), top = subj || seen(), wanted = said.what.replace(/^(?:the )?(?=bed \S+$)/, 'and ');
+    if (THIS_ONE.test(said.what)) {
+      if (top?.p) return { ...said, plant: top.p.id };
+      return said.verb || top ? { none: top ? `${top.name} has no planting in this season.` : 'Open a planting first, or name its bed, such as “Move House A 2 a week later”.' } : null;
+    }
+    const at = anchor?.plan === A.state.plan ? anchor.id : top?.b?.id || null, spotted = root.LRFRiverWalk.spot(wanted, eng, at);
+    if (spotted?.gap) return said.verb ? { none: spotted.message } : null;
+    const crop = (spotted ? spotted.rest : said.what).split(' ').filter(w => w && !/^(?:the|planting|crop|one|in)$/.test(w)).join(' ');
+    if (!spotted?.bed) {
+      if (top?.p && crop && matchesCropHint(eng, top.p, top.r, crop)) return { ...said, plant: top.p.id };
+      return !said.verb || actions.verb(text) ? null : { ...said, lost: crop || said.what };
+    }
+    const inBed = eng.plantingsIn(spotted.bed.id).map(p => ({ p, r: eng.calc(p) })).filter(x => x.r && E.validDate(x.r.field) && !eng.neverInGround(x.p, x.r));
+    const here = inBed.filter(x => matchesCropHint(eng, x.p, x.r, crop)).sort((a, b) => a.r.field - b.r.field), name = bedLabel(eng, spotted.bed);
+    if (!here.length) return !said.verb && crop ? null : { none: inBed.length ? `No ${crop} is planned in ${name}.` : `${name} has no planting in this season.` };
+    const open = here.find(x => x.p.id === top?.p?.id);
+    return open || here.length === 1 ? { ...said, plant: (open || here[0]).p.id } : { ...said, among: here.map(x => x.p.id) };
   }
 
   const NEW_VOICE = /^(?:(?:change|pick|choose|try) (?:your|her|scouts|a|another|a different|a new) voices?|(?:your|scouts|other) voices?|(?:hear|try) (?:other|the) voices)$/;
@@ -1761,7 +1854,7 @@
     const text = String(raw || '').trim();
     if (!text) return;
     const spoken = !!opts.spoken;
-    const previous = pending;
+    let previous = pending;
     box.value = '';
     clearSuggestions();
     update();
@@ -1775,6 +1868,18 @@
     const qClean = q.replace(/^(?:hey )?scout /, '').replace(/^please /, '').replace(/ please$/, '');
 
     if (q === 'cancel' && !previous) return close();
+    // A move that is only shown holds nothing back: what isn't an answer to it is a question of its own.
+    if (previous?.draft.kind === 'move') {
+      if (previous.info.apply && (SPOKEN_YES.test(qClean) || /^(?:ok|okay|(?:yes )?move it)$/.test(qClean))) return noteOnPending('Press Move it and I’ll move it.', spoken);
+      if (SPOKEN_NO.test(qClean)) {
+        leaveReview();
+        if (spoken) aloud('Okay, I left it alone.', { quiet: true });
+        return;
+      }
+      const revised = fresh(previous) && revisePending(previous, text, spoken);
+      if (revised) return review(revised, previous, text, { spoken });
+      previous = pending = null;
+    }
     if (previous && !fresh(previous)) return stale(text, { spoken });
 
     if (previous && spoken) {
@@ -1821,6 +1926,10 @@
         speech: 'There’s nothing waiting to save.',
       });
     }
+
+    const move = moveDraft(text, spoken);
+    if (move?.none) return sayInfo(text, 'Which planting?', move.none, [], { spoken });
+    if (move) return review(move, state, text, { spoken });
 
     // Local "what's next?" runs ahead of LRFScoutDay, which otherwise matches "whats next".
     if (!previous && /^(?:whats|what is) next$|^(?:next|upcoming) jobs?$/.test(qClean)) {
@@ -2363,6 +2472,8 @@
   }
 
   function init() {
+    // A move is answered on Scout's own card, with its Undo: the page's message would be a second Undo over it.
+    UI.answerHere(() => placing);
     icon('voice', 'mic');
     icon('mic', 'mic');
     icon('send', 'send');
@@ -2464,7 +2575,7 @@
       const changedHands =
         A.state.unreadable ||
         nextKey !== sessionPlanKey ||
-        (A.state.plan !== lastPlan && nextChangeAt === lastChangeAt && A.state.undo.length === 0);
+        (A.state.plan !== lastPlan && nextChangeAt === lastChangeAt && !A.state.undo.length && !A.state.redo.length);   // a step taken back is there to redo
       lastPlan = A.state.plan;
       lastChangeAt = nextChangeAt;
       sessionPlanKey = nextKey;
