@@ -1,7 +1,6 @@
-"""The Dosatrons' Set-up and Water -> Feed screens (#416, #860) in a real browser, on the made-up farm:
-setting one up on the farm's map, splitting a house between two, the pH tank, the Option B Feed cards,
-fill panel with ppm chart, what goes in the tanks, recipe record, #856 feedGuide Accept/Deny recording,
-STYLE.md section 6 layout checks at 1440 px and 390 px, and returning to Tasks on a phone.
+"""The Dosatrons' tanks, recipes and set-up in a real browser, on the made-up farm: setting one up on the farm's map, splitting
+a house between two, the pH tank; Feed, where the gallons set give the pounds to weigh, a tank is marked filled or empty and
+taken back, a suggested recipe is answered and a trip put on To do; the recipes page behind it; and all of it on a phone.
 usage: python3 -I dosatron_check.py <app-dir> [shots-dir]
 """
 import functools
@@ -10,7 +9,7 @@ import json
 import re
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -62,8 +61,8 @@ OLD_WORDS = [
     r'days left',
 ]
 
-AUDIT_FEED_JS = r"""(width) => {
-  const host = document.querySelector('#wfWrap');
+AUDIT_FEED_JS = r"""([width, where]) => {
+  const host = document.querySelector(where);
   const out = {
     overlaps: [],
     clips: [],
@@ -152,7 +151,7 @@ AUDIT_FEED_JS = r"""(width) => {
     }
   }
   if (width <= 420) {
-    const controls = host.querySelectorAll('.wf-dashboard-head button, .fd button, .fd label.fd-weigh-item');
+    const controls = host.querySelectorAll('.wf-dashboard-head button, .fd button, .np-w-tanks button');
     for (const el of controls) {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
@@ -263,8 +262,9 @@ try:
         named = lambda name: page.evaluate(f"name => Object.values({BOOK}.dosatrons).find(d => d.name === name) || null", name)
         press = lambda name: page.locator('#wfWrap').get_by_role('button', name=name, exact=True).first.click()
         water(page, 'Feed')
-        check('Feed, with none set up, offers the first', hook('dv-first').is_visible())
-        hook('dv-first').click()
+        first_key = page.locator('#waterWeek [data-hook=dv-first]')
+        check('Feed, with none set up, offers the first', first_key.is_visible())
+        first_key.click()
         hook('dv-name').fill('House B')
         garden(HOUSE).click()   # straight from the name: leaving the box saves it, and the press still counts
         first = named('House B')
@@ -334,247 +334,143 @@ try:
             check(f'At {width} wide the gardens’ names stand clear of one another inside the map', seen['gardens'] >= 14 and seen['shown'] >= seen['gardens'] - 1 and not (seen['over'] or seen['out'] or seen['wide']), seen)
         page.close()
 
-        # ── 2. Feed screen at 1440 px: cards, D14MZ2, ppm chart (Option B), tanks, recipe record, and watering standing stock ──
+        # ── 2. Feed: what to weigh for the tank to fill, and the others by the day they run out ──
         page = opened(1440, 900, True)
         water(page, 'Feed')
-        card_of = lambda did: page.locator(f'#wfWrap [data-hook=feed-card][data-dosatron="{did}"]')
+        feed = lambda name, more='': page.locator(f'#waterWeek [data-hook={name}]{more}')
+        tank = lambda slot: feed('tk-lead-card').locator(f'[data-hook=tk-tank][data-slot={slot}]')
+        row = lambda did: feed('tk-row', f'[data-dosatron={did}]')
+        on = lambda place, name: place.locator(f'[data-hook={name}]')
+        lead = lambda: feed('tk-lead-card').first.get_attribute('data-dosatron')
+        weighs = lambda slot: {el.get_attribute('data-product'): float(el.locator('strong').evaluate('el => el.firstChild.textContent')) for el in on(tank(slot), 'tk-weight').all()}
         fills = lambda: page.evaluate(f"LRFWaterFeed.groups({BOOK}, 'refill').length")
+        state = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot)).state", [did, slot])
+        last_mix = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFWaterFeed.lastMix({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot).id).chosen", [did, slot])
+        used = lambda: page.evaluate(f"""() => {{ const all = {{}}; for (const g of LRFWaterFeed.groups({BOOK}, 'refill')) for (const [id, x] of Object.entries(g.chosen.items || {{}})) all[id] = Math.round(((all[id] || 0) + x.lb) * 1000) / 1000; return all; }}""")
 
-        names = page.locator('#wfWrap [data-hook=feed-card] .fd-card-name').all_inner_texts()
-        d14_count = page.locator('#wfWrap svg.fd-d14-svg').count()
-        check('Feed gives every Dosatron a card with a D14MZ2 drawing, nearest fill first',
-              names == ['House B', 'Front fields', 'Glass gardens']
-              and d14_count >= 4
-              and '2 days' in card_of('d1').inner_text()
-              and 'to the next fill' in card_of('d1').inner_text()
-              and '19 days' in card_of('d2').inner_text(),
-              [names, d14_count, card_of('d1').inner_text()])
+        def audit(name, width, where='#waterWeek'):
+            got = page.evaluate(AUDIT_FEED_JS, [width, where])
+            words = got.pop('text')
+            old = [pat for pat in OLD_WORDS if re.search(pat, words)]
+            wide = got.pop('scrollWidth') > width + 1
+            got.pop('clientWidth')
+            check(name, bool(words.strip()) and not old and not wide and not any(got.values()), {'audit': got, 'old': old, 'wide': wide})
 
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-main.png'))
+        check('The one that runs out first leads, and each of the others says when it runs out, or that its strength is not set',
+              lead() == 'd1' and row('d1').count() == 0 and '19 days' in row('d2').inner_text() and 'Strength not set' in row('d3').inner_text(), [lead(), row('d2').inner_text(), row('d3').inner_text()])
+        check('Each tank stands at the gallons that fill it, with the pounds for that much water',
+              [on(tank(x), 'tk-gallons').input_value() for x in 'ab'] == ['4', '4'] and weighs('a') == {'Calcium nitrate': 4} and weighs('b') == {'Masterblend 4-18-38': 4, 'Epsom salt': 2.5}, [weighs('a'), weighs('b')])
+        on(tank('a'), 'tk-gallons').fill('3')
+        typed, says = weighs('a'), tank('a').inner_text()
+        for _ in range(4):
+            less = tank('a').get_by_role('button', name=re.compile('^Less'))
+            if less.is_enabled():
+                less.click()
+        check('The pounds follow the gallons typed or stepped, which do not go under one; the other tank stays as it was',
+              typed == {'Calcium nitrate': 3} and '80%' in says and weighs('a') == {'Calcium nitrate': 1} and on(tank('a'), 'tk-gallons').input_value() == '1' and weighs('b')['Epsom salt'] == 2.5, [typed, says, weighs('a')])
+        on(tank('a'), 'tk-gallons').fill('3')
+        was, shelf = fills(), used()
+        on(tank('b'), 'tk-filled').click()
+        one = used()
+        check('Tank 2 may go first: it alone is filled, and what was weighed for it comes off the shelf',
+              fills() == was + 1 and [state('d1'), last_mix('d1', 'b')['remainder']] == ['full', 1] and one['epsom-salt'] == round(shelf['epsom-salt'] + 2.5, 3) and one['calcium-nitrate'] == shelf['calcium-nitrate'] and lead() == 'd1' and on(tank('b'), 'tk-undo').is_visible(), [shelf, one])
+        on(tank('a'), 'tk-filled').click()
+        both = used()
+        check('With both filled, the next one leads and a line above says so', feed('tk-both').is_visible() and lead() == 'd2' and fills() == was + 2 and both['calcium-nitrate'] == round(shelf['calcium-nitrate'] + 3, 3) and last_mix('d1')['remainder'] == 2, [lead(), both])
+        audit('With both filled nothing on the page overlaps, is cut off or runs past its edge', 1440)
+        row('d1').click()
+        on(tank('b'), 'tk-undo').click()
+        check('Undo on the tank filled first takes back that tank alone, on the shelf too', fills() == was + 1 and used() == {**shelf, 'calcium-nitrate': both['calcium-nitrate']} and on(tank('a'), 'tk-undo').is_visible() and on(tank('b'), 'tk-filled').is_visible(), [both, used()])
+        on(tank('a'), 'tk-undo').click()
+        check('Undo on the other brings back the shelf as it was', fills() == was and used() == shelf, [shelf, used()])
 
-        # Strength not set -> says so, no ppm chart, offers Equipment / Set-up
-        card_of('d3').click()
-        unset_text = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
-        check('A Dosatron with no strength set says so, shows no ppm chart, and links to Equipment',
-              'Strength not set' in unset_text
-              and page.locator('#wfWrap [data-hook=wc-ppm-chart]').count() == 0
-              and page.locator('#wfWrap [data-hook=feed-open-setup]').is_visible(),
-              unset_text[:400])
+        on(tank('a'), 'tk-empty').click()
+        check('With calcium nitrate empty the head says what the crop goes without', state('d1') == 'empty' and 'no calcium, and only 21% of the nitrogen' in feed('tk-lead-card').inner_text().lower() and on(tank('a'), 'tk-gallons').input_value() == '5', feed('tk-lead-card').inner_text())
+        on(tank('a'), 'tk-undo-empty').click()
+        check('Undo takes the empty mark back', state('d1') == 'full')
 
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-unset.png'))
+        row('d3').click()
+        check('A Dosatron with no strength set has nothing to weigh, and leads to its set-up', lead() == 'd3' and feed('tk-weight').count() == 0 and feed('tk-setup').is_visible(), feed('tk-lead-card').inner_text())
+        row('d1').click()
 
-        # Strength set -> Option B ppm chart, readings disclosure, pounds toggle, tanks table, recipe record
-        card_of('d1').click()
-        detail_text = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
-        check('A pressed Dosatron opens its fill with ppm chart, What goes in the tanks, and Recipe record',
-              page.locator('#wfWrap [data-hook=wc-ppm-chart]').count() == 1
-              and '117 ppm' in page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
-              and 'What goes in the tanks' in detail_text
-              and 'Calcium nitrate' in detail_text
-              and 'Masterblend 4-18-38' in detail_text
-              and 'Recipe record' in detail_text
-              and 'Set by you' in detail_text,
-              detail_text[:600])
-
-        # Press-for-why readings drawer reads recorded sap test on main
-        page.locator('#wfWrap [data-hook=feed-el-why][data-element="K"]').click()
-        why_text = page.locator('#wfWrap [data-hook=feed-why-panel]').inner_text()
-        check('Pressing an element opens the readings behind it, including recorded lab tests',
-              'Potassium' in why_text and '2,800 ppm' in why_text,
-              why_text)
-
-        # Pounds of each element this week, by crop
-        page.locator('#wfWrap [data-hook=feed-pounds-toggle]').click()
-        check('Pounds of each element this week, by crop toggles cleanly',
-              page.locator('#wfWrap [data-hook=feed-pounds-panel]').is_visible())
-
-        # Left in tank halves weights cleanly
-        tanks_before = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('½', exact=True).click()
-        tanks_half = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        check('Picking half left in Tank 1 halves its water to add and calcium nitrate weight',
-              '5 gal' in tanks_before and '5 lb' in tanks_before and '2.5 gal' in tanks_half and '2.5 lb' in tanks_half,
-              [tanks_before, tanks_half])
-        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('None', exact=True).click()
-
-        # Mark empty on a pair asks which tank, shows what crop misses, and Undo restores it
-        page.locator('#wfWrap [data-hook=feed-empty]').click()
-        asked_which = page.locator('#wfWrap [data-hook=feed-empty-which]').all_inner_texts()
-        check('Mark empty on a pair asks which tank', asked_which == ['Calcium nitrate', '4-18-38', 'Both'], asked_which)
-        page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
-        after_empty = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
-        check('With calcium nitrate empty the header says what the crop is missing',
-              'no calcium, and only 21% of the nitrogen' in after_empty.lower(),
-              after_empty[:350])
-        page.locator('#wfWrap [data-hook=feed-undo]').click()
-        check('Undo takes the empty mark back cleanly',
-              page.evaluate(f"LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, 'd1')).state") == 'full')
-
-        # Mixed and filled records both tanks with remainder and appends to Recipe record
-        was = fills()
-        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('¼', exact=True).click()
-        page.locator('#wfWrap [data-hook=feed-filled]').click()
-        rec_after = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-        rem_a = page.evaluate(f"LRFWaterFeed.lastMix({BOOK}, 'd1').chosen.remainder")
-        check('Mixed and filled records both tanks with chosen remainder and appears in Recipe record',
-              fills() == was + 2 and rem_a is not None and abs(rem_a - 1.25) < 0.01 and 'Same recipe' in rec_after,
-              [fills(), was, rem_a, rec_after[:300]])
-        page.locator('#wfWrap [data-hook=feed-undo]').click()
-        check('Undo takes the fill back cleanly', fills() == was)
-
-        # #856 feedGuide integration: all 5 elements in ppm chart, direction badge, +1.25 lb row, Accept & Deny recorded
+        # ── a recipe Scout suggests ──
         page.evaluate(STUB_FEED_GUIDE)
-        guide_detail = page.locator('#wfWrap [data-hook=feed-detail]').inner_text()
-        check('With #856 feedGuide present: card badge, 5-element ppm chart, one-reading basis, and full-tank suggestion pounds show',
-              page.locator('#wfWrap [data-hook=wc-badge]').count() >= 1
-              and 'Based on one reading' in guide_detail
-              and '+ Potassium nitrate, if you accept' in guide_detail
-              and '1.25 lb' in guide_detail
-              and 'Waiting for you' in guide_detail
-              and 'Backed by:' in guide_detail,
-              guide_detail[:800])
-
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-1440-guide.png'))
-
-        # STYLE.md section 6 layout audit at 1440 px (with full 5-element ppm chart + suggestion active!)
-        audit_1440 = page.evaluate(AUDIT_FEED_JS, 1440)
-        old_1440 = [pat for pat in OLD_WORDS if re.search(pat, audit_1440['text'])]
-        check('At 1440 px: zero dashes, zero overlaps, zero clips, SVG text >= 10 px, aim bands >= 9 px, zero retired words, no sideways scroll',
-              not audit_1440['dashes']
-              and not audit_1440['overlaps']
-              and not audit_1440['clips']
-              and not audit_1440['smallSvgText']
-              and not audit_1440['aimBandsTooThin']
-              and not audit_1440['leakRedUsed']
-              and not old_1440
-              and audit_1440['scrollWidth'] <= 1441,
-              {'audit': {k: v for k, v in audit_1440.items() if k != 'text'}, 'old': old_1440})
-
-        # #968: Accept at the fill keeps the accepted amendment in tanks and ppm chart until refilled
-        page.locator('#wfWrap [data-hook=feed-accept]').click()
-        rec_accepted = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-        tanks_accepted = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        ppm_accepted_text = page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
-        ppm_accepted_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        audit_1440_acc = page.evaluate(AUDIT_FEED_JS, 1440)
-        old_1440_acc = [pat for pat in OLD_WORDS if re.search(pat, audit_1440_acc['text'])]
-        check('Accept at the fill keeps the accepted amendment in the weigh table and ppm chart, with Undo',
-              'Accepted' in rec_accepted
-              and page.locator('#wfWrap [data-hook=feed-accept]').count() == 0
-              and page.locator('#wfWrap [data-hook=feed-deny]').count() == 0
-              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').is_visible()
-              and '+ Potassium nitrate, accepted for this fill' in tanks_accepted
-              and 'if you accept' not in tanks_accepted
-              and '1.25 lb' in tanks_accepted
-              and 'K 210 to 224 ppm' in ppm_accepted_aria
-              and 'N 149 to 154 ppm' in ppm_accepted_aria
-              and 'No change at this fill' not in ppm_accepted_text
-              and not audit_1440_acc['dashes']
-              and not audit_1440_acc['overlaps']
-              and not audit_1440_acc['clips']
-              and not old_1440_acc
-              and audit_1440_acc['scrollWidth'] <= 1441,
-              [rec_accepted[:200], tanks_accepted[:300], ppm_accepted_aria, old_1440_acc])
-
-        # Accepted -> Undo button restores the pending prompt
-        page.locator('#wfWrap [data-hook=feed-accepted-undo]').click()
-        check('Accepted · Undo restores the pending Accept/Keep controls and tentative row',
-              page.locator('#wfWrap [data-hook=feed-accept]').is_visible()
-              and '+ Potassium nitrate, if you accept' in page.locator('#wfWrap [data-hook=feed-tanks]').inner_text())
-
-        # Accepted -> Mixed and filled clears the accepted amendment; Undo of refill brings it back without accept-Undo
-        page.locator('#wfWrap [data-hook=feed-accept]').click()
-        page.locator('#wfWrap [data-hook=feed-filled]').click()
-        tanks_post_fill = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        ppm_post_fill_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        ppm_post_fill_text = page.locator('#wfWrap [data-hook=feed-ppm-card]').inner_text()
-        check('Recording Mixed and filled clears the accepted amendment from tanks and ppm chart',
-              'Potassium nitrate' not in tanks_post_fill
-              and page.locator('#wfWrap [data-hook=feed-accepted]').count() == 0
-              and 'K 210 ppm' in ppm_post_fill_aria
-              and 'No change at this fill' in ppm_post_fill_text,
-              [tanks_post_fill[:300], ppm_post_fill_aria])
-
-        page.locator('#wfWrap [data-hook=feed-undo]').click()
-        tanks_after_undo_fill = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        ppm_after_undo_fill = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        check('Undoing Mixed and filled restores the accepted amendment without a stale accept-Undo button',
-              '+ Potassium nitrate, accepted for this fill' in tanks_after_undo_fill
-              and 'K 210 to 224 ppm' in ppm_after_undo_fill
-              and page.locator('#wfWrap [data-hook=feed-accepted]').is_visible()
-              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').count() == 0,
-              [tanks_after_undo_fill[:300], ppm_after_undo_fill])
+        ask = feed('tk-scout').inner_text()
+        check('A suggested product is asked beside the fill, in pounds for all the tank then holds, and is not yet weighed', '0.31 lb' in ask and 'Tank 2' in ask and 'Potassium nitrate' not in weighs('b'), ask)
+        on(tank('b'), 'tk-gallons').fill('2')
+        check('Its pounds follow the gallons', '0.19 lb' in feed('tk-scout').inner_text(), feed('tk-scout').inner_text())
+        on(tank('b'), 'tk-gallons').fill('4')
+        audit('With a question standing, nothing on the page overlaps, is cut off or runs past its edge', 1440)
+        on(tank('a'), 'tk-filled').click()
+        check('The question holds up no fill', fills() == was + 1 and feed('tk-scout-yes').is_visible())
+        feed('tk-scout-no').click()
+        refused = [weighs('b'), feed('tk-scout-no').count()]
+        feed('tk-scout-undo').click()
+        check('Not now is one press, and can be taken back', 'Potassium nitrate' not in refused[0] and refused[1] == 0 and feed('tk-scout-no').is_visible(), refused)
+        feed('tk-scout-yes').click()
+        added = weighs('b')
+        on(tank('a'), 'tk-undo').click()
+        check('Said yes to, it is weighed with the rest of its tank, and stays when the other tank is taken back', added.get('Potassium nitrate') == 0.31 and weighs('b') == added, [added, weighs('b')])
+        feed('tk-scout-undo').click()
+        check('After another change what was said yes to can still be left out', 'Potassium nitrate' not in weighs('b'), weighs('b'))
         page.evaluate("LRFApp.undo()")
+        on(tank('b'), 'tk-filled').click()
+        check('The fill it was for ends it', feed('tk-scout').count() == 0)
+        on(tank('b'), 'tk-undo').click()
+        check('Taking that fill back brings it back', weighs('b').get('Potassium nitrate') == 0.31, weighs('b'))
 
-        # Keep the recipe (declined) drops the suggested amendment and reverts the ppm chart
-        page.locator('#wfWrap [data-hook=feed-deny]').click()
-        rec_denied = page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-        tanks_denied = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        ppm_denied_aria = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        check('Keep the recipe records Denied, drops the amendment, and reverts the ppm chart',
-              'Denied' in rec_denied
-              and 'New evidence:' in rec_denied
-              and 'Potassium nitrate' not in tanks_denied
-              and 'K 210 ppm' in ppm_denied_aria,
-              [rec_denied[:300], tanks_denied[:200], ppm_denied_aria])
-        page.evaluate("LRFApp.undo()")
+        # ── the recipes page behind it ──
+        feed('tk-recipes').click()
+        chart = lambda: hook('wc-ppm-chart').get_attribute('aria-label') or ''
+        check('Recipes and stock shows the feed after the fill with what was said yes to, and the record of it', 'K 210 to 224 ppm' in chart() and 'N 149 to 154 ppm' in chart() and 'Accepted' in hook('feed-record').inner_text() and feed('tk-lead-card').count() == 0, [chart(), hook('feed-record').inner_text()[:300]])
+        audit('Recipes and stock: nothing overlaps, is cut off or runs past its edge', 1440, '#wfWrap')
+        hook('feed-el-why', '[data-element="K"]').click()
+        why = hook('feed-why-panel').inner_text()
+        check('Pressing an element opens the readings behind it, the lab tests among them', 'Potassium' in why and '2,800 ppm' in why, why)
+        hook('feed-pounds-toggle').click()
+        check('The pounds of each element this week open by crop', hook('feed-pounds-panel').is_visible())
+        page.evaluate("for (let i = 0; i < 3; i++) LRFApp.undo()")
         page.evaluate(CLEAR_FEED_GUIDE)
+        check('With nothing suggested, it shows the recipe as set up', '117 ppm' in hook('feed-ppm-card').inner_text() and 'Set by you' in hook('feed-record').inner_text(), hook('feed-ppm-card').inner_text()[:300])
+        hook('feed-which').select_option('d3')
+        check('One with no strength set shows no chart and leads to its set-up', hook('wc-ppm-chart').count() == 0 and hook('feed-unset').is_visible() and hook('feed-edit-setup').is_visible())
+        hook('dv-page-feed').click()
 
-        # #970: Next fill banner writes plain English when one tank of a pair is unmarked
-        page.evaluate(f"""() => {{
-          const b = {BOOK};
-          const voids = {{ ...(b.voids || {{}}) }};
-          for (const [id, r] of Object.entries(b.reports || {{}})) {{
-            if (r && r.tankId === 'd1') voids[id] = true;
-          }}
-          LRFApp.saveWaterFeed({{ ...b, voids }}, 'Unmark tank a');
-        }}""")
-        banner_unmarked = page.locator('#wfWrap [data-hook=feed-banner]').inner_text()
-        check('Next fill banner avoids "at unmarked" when one tank of a pair has no level yet',
-              'calcium nitrate not tracked yet' in banner_unmarked
-              and 'at unmarked' not in banner_unmarked
-              and '4-18-38 at' in banner_unmarked,
-              banner_unmarked)
+        # ── the days gone by, and a trip ──
+        page.clock.set_fixed_time(NOON + timedelta(days=20))
+        page.evaluate("LRFWaterView.render()")
+        was = fills()
+        feed('tk-not-yet').click()
+        put_off = [feed('tk-yes').count(), fills()]
+        page.clock.set_fixed_time(NOON + timedelta(days=21))
+        page.evaluate("LRFWaterView.render()")
+        feed('tk-yes').click()
+        check('One whose days have run out asks if it was filled: Not yet puts it off for the day, Yes fills it from empty',
+              put_off == [0, was] and fills() == was + 1 and last_mix('d2')['remainder'] == 0 and '21 days' in row('d2').inner_text(), [put_off, fills(), row('d2').inner_text()])
         page.evaluate("LRFApp.undo()")
+        page.clock.set_fixed_time(NOON + timedelta(hours=1))
+        check('A trip is offered only where two run out together', feed('tk-trip').count() == 0)
+        page.evaluate(f"""([garden, days]) => {{
+          const D = LRFDosatrons, plan = LRFApp.state.plan, ago = n => new Date(Date.now() - n * 864e5).toISOString();
+          const mark = (id, n) => ({{ id: () => id, at: ago(n), entered: ago(n), plan }});
+          let b = D.feedPlace(D.save({BOOK}, 'd4', {{ name: 'Berries', productId: 'cm', ppm: 50, tanks: {{ a: {{ gallons: 20 }} }} }}), 'garden', garden, 'd4');
+          b = D.refill(D.empty(D.refill(b, 'd4', mark('r1', days + 8)), 'd4', 'a', {{ ...mark('', 8.01), id: 'e1' }}), 'd4', mark('r2', 8));
+          LRFApp.saveWaterFeed(b, 'Another');
+        }}""", [OTHER, 12])
+        feed('tk-plan').click()
+        jobs = page.evaluate(f"LRFWalkLog.tasks({BOOK}).map(x => [x.text, x.due])")
+        check('The two that run out within days of each other go on To do once, for the day the first does, with what to bring',
+              len(jobs) == 1 and 'House B and Berries' in jobs[0][0] and 'lb of 17-5-17' in jobs[0][0] and jobs[0][1] == (NOON + timedelta(days=2)).strftime('%Y-%m-%d') and feed('tk-plan').count() == 0, jobs)
+        page.evaluate("LRFApp.undo(); LRFApp.undo()")
 
-        # Finding 1 regression: stale Left-in-tank selection is never saved after a scale change
-        card_of('d2').click()
-        page.locator('#wfWrap [data-hook=feed-left][data-slot="a"]').get_by_text('½', exact=True).click()
+        # ── stock left from another mix ──
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ratio: 100 }}), 'Scale d2')")
-        d2_old_tanks = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        was_d2 = fills()
-        page.locator('#wfWrap [data-hook=feed-filled]').click()
-        d2_ask_loc = page.locator('#wfWrap [data-hook=feed-old-ask]')
-        d2_asked = d2_ask_loc.inner_text() if d2_ask_loc.count() else ''
-        d2_fill_disabled = page.locator('#wfWrap [data-hook=feed-filled]').is_disabled()
-        if page.locator('#wfWrap [data-hook=feed-old-confirm]').count():
-            page.locator('#wfWrap [data-hook=feed-old-confirm]').click()
-        d2_saved = page.evaluate(f"LRFWaterFeed.lastMix({BOOK}, 'd2').chosen")
-        check('After a scale change, confirming an old-mix refill saves remainder 0 matching full-tank weights, never a stale Left-in-tank choice',
-              '20 gal' in d2_old_tanks
-              and 'It holds the old mix' in d2_asked
-              and d2_fill_disabled
-              and fills() == was_d2 + 1
-              and d2_saved.get('remainder') == 0
-              and d2_saved.get('ratio') == 100,
-              [d2_old_tanks, d2_asked, d2_fill_disabled, fills(), was_d2, d2_saved])
-        if fills() > was_d2:
-            page.evaluate("LRFApp.undo()")
-        page.evaluate("LRFApp.undo()")
-
-        # Scale change & old-mix guard on a pair
-        card_of('d1').click()
-        page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd1', {{ ...LRFDosatrons.one({BOOK}, 'd1'), ratio: 100 }}), 'Scale')")
-        old_text = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        check('After a scale is changed Feed says to turn both scales at the refill and use up old stock first',
-              'Turn both scales to 1:100 as you refill' in old_text
-              and 'mixed for 1:200' in old_text
-              and 'Use it up or tip it out first' in old_text
-              and page.locator('#wfWrap [data-hook=feed-left]').get_by_text('½', exact=True).count() == 0,
-              old_text)
+        row('d2').click()
+        shown = ['from 1:200 to 1:100' in on(tank('a'), 'tk-old').inner_text(), on(tank('a'), 'tk-gallons').is_disabled(), on(tank('a'), 'tk-gallons').input_value()]
+        on(tank('a'), 'tk-filled').click()
+        saved = last_mix('d2')
+        check('Over stock of another mix the page asks for a full tank and the scale turned, and writes down a full one', shown == [True, True, '20'] and [saved.get('remainder'), saved.get('ratio')] == [0, 100], [shown, saved])
+        page.evaluate("LRFApp.undo(); LRFApp.undo()")
 
         # Standing stock in Record watering (waterview.js + dosatrons.js)
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ppm: 100 }}), 'Stronger')")
@@ -585,23 +481,7 @@ try:
               ppm() == '50' and all(t in card.text() for t in ('Front fields', '1 to 200')), card.text())
         card.close()
         water(page, 'Feed')
-        card_of('d1').click()
-        page.locator('#wfWrap [data-hook=feed-empty]').click()
-        page.locator('#wfWrap [data-hook=feed-empty-which]').first.click()
-        was = fills()
-        page.locator('#wfWrap [data-hook=feed-filled]').click()
-        old_ask_loc = page.locator('#wfWrap [data-hook=feed-old-ask]')
-        old_ask_text = old_ask_loc.inner_text() if old_ask_loc.count() else ''
-        old_confirm_texts = page.locator('#wfWrap [data-hook=feed-old-confirm]').all_inner_texts()
-        old_fill_disabled = page.locator('#wfWrap [data-hook=feed-filled]').is_disabled()
-        check('Refilled both, with the old mix still in the second tank, asks before it is taken as new',
-              fills() == was
-              and 'It holds the old mix' in old_ask_text
-              and old_confirm_texts == ['None']
-              and old_fill_disabled,
-              [fills(), was, old_ask_text, old_confirm_texts, old_fill_disabled])
-        if page.locator('#wfWrap [data-hook=feed-old-cancel]').count():
-            page.locator('#wfWrap [data-hook=feed-old-cancel]').click()
+        on(tank('a'), 'tk-empty').click()
         water(page, 'Fertility')
         card = Watering(page, HOUSE)
         card.gallons(50)   # its minutes not said, it is taken at this minute
@@ -664,7 +544,7 @@ try:
         # ── 4. By touch, on a tablet ──
         page = opened(1180, 820, has_touch=True)
         water(page, 'Feed')
-        page.locator('[data-hook=dv-first]').tap()
+        page.locator('#waterWeek [data-hook=dv-first]').tap()
         page.locator('[data-hook=dv-name]').tap()
         page.locator('[data-hook=dv-name]').fill('By touch')
         page.locator(f'[data-hook=dv-garden][data-garden={OTHER}]').tap()
@@ -675,112 +555,55 @@ try:
               touched)
         page.close()
 
-        # ── 5. On a phone (390 × 844) ──
-        page = opened(390, 844, True)
-        page.locator('[data-hook=wf-phone-tanks]').click()
-        page.wait_for_timeout(200)
+        # ── 5. On a phone: the tank in hand fills the screen ──
+        page = opened(390, 844, True, has_touch=True, is_mobile=True)
+        page.locator('[data-hook=wf-phone-tanks]').tap()
         page.evaluate(STUB_FEED_GUIDE)
-        page.wait_for_timeout(150)
+        feed('tk-lead').tap()
+        check('On a phone the list’s own key opens the tank to fill, and there is no set-up', feed('tk-tank').get_attribute('data-slot') == 'a' and page.locator('[data-hook=dv-page-setup]').count() == 0)
+        audit('On a phone nothing overlaps, is cut off or runs past its edge, and every key is 44 high', 390)
+        gallons = feed('tk-gallons')
+        gallons.tap()
+        gallons.fill('3')
+        check('While the figure is typed the pounds stay in sight, and one key ends it', feed('tk-weight').is_visible() and feed('tk-weight').locator('strong').inner_text().startswith('3') and not feed('tk-filled').is_visible() and feed('tk-use').is_visible())
+        feed('tk-use').tap()
+        was = fills()
+        feed('tk-filled').tap()
+        check('One tank filled, the other comes up', fills() == was + 1 and last_mix('d1')['remainder'] == 2 and feed('tk-tank').get_attribute('data-slot') == 'b' and feed('tk-scout-yes').is_visible())
+        audit('With a question on it the phone still holds everything', 390)
+        feed('tk-scout-yes').tap()
+        check('What is said yes to is weighed', feed('tk-weight', '[data-product="Potassium nitrate"]').is_visible())
+        feed('tk-filled').tap()
+        check('Both filled, the page says so with an Undo', feed('tk-both').is_visible() and fills() == was + 2)
+        audit('Both filled, the phone still holds everything', 390)
+        feed('tk-both').locator('[data-hook=tk-undo]').tap()
+        check('Undo there takes back the tank filled last and shows it', fills() == was + 1 and feed('tk-tank').get_attribute('data-slot') == 'b')
+        feed('tk-all').tap()
+        listed = feed('tk-row').evaluate_all("L => L.map(el => el.dataset.dosatron)")
+        audit('The list of them all fits a phone', 390)
+        row('d3').locator('button').tap()
+        check('The list has every Dosatron, the first to run out on top, and one with no strength says where to set it', listed == ['d1', 'd2', 'd3'] and feed('tk-unset').is_visible() and feed('tk-setup').count() == 0, listed)
+        page.locator('#waterWeek').get_by_role('button', name='Back', exact=True).tap()
+        check('Back from one opened in the list is the list', feed('tk-row').count() == 3)
 
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-fill.png'))
-
-        audit_390 = page.evaluate(AUDIT_FEED_JS, 390)
-        old_390 = [pat for pat in OLD_WORDS if re.search(pat, audit_390['text'])]
-        check('At 390 px: zero dashes, zero overlaps, zero clips, SVG text >= 10.5 px, 44 px targets, zero sideways scroll, no set-up tab',
-              not audit_390['dashes']
-              and not audit_390['overlaps']
-              and not audit_390['clips']
-              and not audit_390['smallSvgText']
-              and not audit_390['smallTargets']
-              and not audit_390['aimBandsTooThin']
-              and not audit_390['leakRedUsed']
-              and not old_390
-              and audit_390['scrollWidth'] <= 391
-              and page.locator('[data-hook=dv-page-setup]').count() == 0,
-              {'audit': {k: v for k, v in audit_390.items() if k != 'text'}, 'old': old_390})
-
-        # #970 (phone Weigh caption) + #968 (phone Accept persists until Mixed and filled)
-        phone_weigh_before = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        check('Phone Weigh renders "Tank 2, full tank" without doubled "to full"',
-              'Tank 2, full tank' in phone_weigh_before and 'full tank to full' not in phone_weigh_before,
-              phone_weigh_before)
-
-        page.locator('#wfWrap [data-hook=feed-accept]').click()
-        phone_weigh_acc = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        phone_ppm_acc = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        audit_390_acc = page.evaluate(AUDIT_FEED_JS, 390)
-        old_390_acc = [pat for pat in OLD_WORDS if re.search(pat, audit_390_acc['text'])]
-        check('On a 390 px phone, Accept at the fill keeps the accepted row on Weigh and post-fill ppm in the chart, with 44 px targets',
-              '+ Potassium nitrate, accepted for this fill' in phone_weigh_acc
-              and 'if you accept' not in phone_weigh_acc
-              and 'Tank 2, full tank' in phone_weigh_acc
-              and 'full tank to full' not in phone_weigh_acc
-              and 'the new recipe' in phone_weigh_acc
-              and 'K 210 to 224 ppm' in phone_ppm_acc
-              and page.locator('#wfWrap [data-hook=feed-accepted-undo]').is_visible()
-              and not audit_390_acc['smallTargets']
-              and not audit_390_acc['dashes']
-              and not audit_390_acc['overlaps']
-              and not audit_390_acc['clips']
-              and not old_390_acc
-              and audit_390_acc['scrollWidth'] <= 391,
-              [phone_weigh_acc[:300], phone_ppm_acc, audit_390_acc['smallTargets'], old_390_acc])
-
-        page.locator('#wfWrap [data-hook=feed-filled]').click()
-        phone_weigh_post = page.locator('#wfWrap [data-hook=feed-tanks]').inner_text()
-        phone_ppm_post = page.locator('#wfWrap [data-hook=wc-ppm-chart]').get_attribute('aria-label') or ''
-        check('On a 390 px phone, Mixed and filled clears the accepted amendment from Weigh and the ppm chart',
-              'Potassium nitrate' not in phone_weigh_post
-              and 'K 210 ppm' in phone_ppm_post,
-              [phone_weigh_post[:250], phone_ppm_post])
-        page.locator('#wfWrap [data-hook=feed-undo]').click()
-        page.evaluate("LRFApp.undo()")
-
-        page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="readings"]').click()
-        check('Phone Readings tab opens cleanly with zero sideways scroll',
-              page.locator('#wfWrap [data-hook=feed-readings]').is_visible()
-              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-readings.png'))
-
-        # #970 (phone Readings shows mixed tank nitrogen when no waterings are logged this week)
-        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d2"]').click()
-        d2_readings = page.locator('#wfWrap [data-hook=feed-readings]').inner_text()
-        check('Phone Readings shows nitrogen mixed into tanks this week when no waterings are recorded',
-              'Mixed into tanks this week:' in d2_readings
-              and 'tank mix' in d2_readings
-              and 'No waterings or tank mixes recorded this week.' not in d2_readings
-              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
-              d2_readings[:400])
-
-        # #969 (part 2): strength-unset Dosatron hides dead The fill / Readings / Record tabs on phone
-        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d3"]').click()
-        check('On a 390 px phone, a Dosatron with no strength set hides the section tabs instead of leaving dead tabs',
-              page.locator('#wfWrap [data-hook=feed-phone-tab]').count() == 0
-              and page.locator('#wfWrap [data-hook=feed-unset]').is_visible()
-              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-
-        page.locator('#wfWrap [data-hook=feed-card][data-dosatron="d1"]').click()
-        page.locator('#wfWrap [data-hook=feed-phone-tab][data-tab="record"]').click()
-        check('Phone Record tab opens cleanly with recipe record entries',
-              'Waiting for you' in page.locator('#wfWrap [data-hook=feed-record]').inner_text()
-              and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-        if SHOT_DIR:
-            page.locator('#wfWrap').screenshot(path=str(SHOT_DIR / 'feed-390-record.png'))
-
+        feed('tk-recipes').tap()
+        hook('feed-which').select_option('d2')
+        hook('feed-phone-tab', '[data-tab="readings"]').tap()
+        readings = hook('feed-readings').inner_text()
+        check('Readings on a phone counts the nitrogen mixed into tanks where no watering is written down', 'Mixed into tanks this week:' in readings and 'No waterings or tank mixes recorded this week.' not in readings, readings[:400])
+        audit('Readings fits a phone', 390, '#wfWrap')
+        hook('feed-which').select_option('d1')
+        hook('feed-phone-tab', '[data-tab="record"]').tap()
+        check('The recipe record on a phone has what was said yes to', 'Accepted' in hook('feed-record').inner_text(), hook('feed-record').inner_text()[:300])
+        audit('The recipe record fits a phone', 390, '#wfWrap')
+        page.evaluate("LRFApp.undo(); LRFApp.undo()")
         page.evaluate(CLEAR_FEED_GUIDE)
-        tabs = page.locator('#waterView nav[aria-label="Water page"]:visible button')
-        before = tabs.all_inner_texts()
-        tabs.filter(has_text='Clocks').click()
-        clocks = tabs.filter(has_text='Clocks').get_attribute('aria-current')
-        tabs.filter(has_text='Feed').click()
-        check('On a phone Feed and Clocks keep the head of Water and its tabs',
-              before == tabs.all_inner_texts() == ['This week', 'Feed', 'Clocks'] and clocks == 'page' and tabs.filter(has_text='Feed').get_attribute('aria-current') == 'page'
-              and page.locator('#wfWrap .np-top h1').inner_text().startswith('Water') and page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), [before, clocks])
         page.click('#phoneBar [data-place="today"]')
         check('Today has the tank that is nearly due',
               page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
+        page.evaluate(f"LRFApp.saveWaterFeed(['d2', 'd3', 'd4'].filter(id => LRFDosatrons.one({BOOK}, id)).reduce(LRFDosatrons.remove, {BOOK}), 'One left'); LRFWaterView.openDosatrons('feed', 'd1')")
+        audit('With one Dosatron the tank fits a phone', 390)
+        check('With one Dosatron on a phone, recipes and stock open from its tank', feed('tk-tank').is_visible() and feed('tk-all').count() == 0 and feed('tk-recipes').is_visible())
         check('Nothing raised an error', not errors, errors)
         browser.close()
 except Exception as ex:   # a press that finds nothing stops the walk: what was read before it is still said

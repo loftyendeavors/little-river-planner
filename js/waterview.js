@@ -644,7 +644,7 @@
   function gardenContext() {
     const b=book(), monday=G.mondayOf(E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan))), kept=day=>A.approvalOf(b,day)?.days || [];
     return { save, report, redraw: render, gardens, fed: fedFigures, goal: keepGoal, testTitle, testFigures: formatLabFigures, tests: id=>LT.forGarden(b,id),
-      meter: attachMeter, floor: floorForm, status: hw.status, feed: id=>{root.LRFFeedView.select(id);openDosatrons('feed',id);}, kept,
+      meter: attachMeter, floor: floorForm, status: hw.status, feed: id=>openDosatrons('feed',id), kept,
       week: ()=>{GV.shut();lens='This week';render();},
       weather: ()=>{const read=root.LRFWaterWeekView.week(hw.status);return {days:read.days.length?read.days:kept(monday),rows:read.rows};} };
   }
@@ -1418,7 +1418,7 @@
     if (Parts.onPhone()) return h('div.np.np-water-top', Parts.phoneHead('Water', { note: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }), Parts.phoneSides('water'), Parts.phoneTabs('Water page', pages().map(x => [x, x]), lens, x => { lens = x; render(); }));
     const help = UI.help('Water and feed. Records stay in this plan and its copies.', null, [
       ['This week', 'What needs a yes, and every zone’s minutes from now to Sunday. Irrigation and Fertility, the records, open from its foot.'],
-      ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
+      ['Feed', 'What to weigh for each tank and when the next ones run out. Recipes, the ppm chart, the pH tank and the fertilizer on the shelf open from Recipes and stock.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
       ['Clocks', 'Every zone on your irrigation clocks: whether it ran today, Water, and the next three days. A clock’s own page opens from its name.'],
@@ -1426,9 +1426,25 @@
     ], { label: 'What the Water page holds' });
     return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', pages(), lens, x => { lens = x; }));
   }
+  /** Feed's tanks (js/tanksview.js), and where its keys lead. */
+  function tanksContext() {
+    const show = (which, id) => {
+      V.open(which, id);
+      render();
+      document.getElementById('waterView').scrollTop = 0;
+    };
+    return { tabs: pages().map(x => [x, x]), save, redraw: render, open: page => {
+      lens = page;
+      render();
+    }, recipes: id => show('recipes', id), setup: id => show('setup', id), first: () => {
+      V.startFirst();
+      render();
+    } };
+  }
+  /** Behind Feed: a Dosatron's recipe with the fertilizer on the shelf, or its set-up. */
   function dosatronsPage() {
-    const phone = Parts.onPhone();
-    return [h('header.wf-dashboard-head', h('div', pageTitle()), phone ? null : V.pages()),
+    const head = Parts.onPhone() ? h('div.np.np-water-top', Parts.phoneHead('Recipes and stock')) : pageTitle();
+    return [h('header.wf-dashboard-head', h('div', head), V.pages()),
       V.page(),
       line(shelfKey())].filter(Boolean);
   }
@@ -1467,8 +1483,9 @@
       week.hidden = false;
       if (GV.render(week, gardenContext())) return;
     }
-    const arrived = week.hidden;
-    week.hidden = lens !== 'This week';
+    const tanks = lens === 'Feed' && V.showing() === 'feed', arrived = week.hidden || week.dataset.page !== lens;
+    week.hidden = lens !== 'This week' && !tanks;
+    week.dataset.page = lens;
     host.hidden = !week.hidden;
     if (lens === 'This week') {
       root.LRFClocksView?.leave();
@@ -1478,6 +1495,12 @@
       return;
     }
     root.LRFWaterWeekView.leave();
+    if (tanks) {
+      root.LRFClocksView?.leave();
+      host.replaceChildren();
+      root.LRFTanksView.render(week, tanksContext());
+      return;
+    }
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
       root.LRFClocksView.render(host, { head: pageTitle, page: document.getElementById('waterClocks'), tabs: pages().map(x => [x, x]), save, open: weekContext().open,

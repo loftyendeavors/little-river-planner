@@ -647,3 +647,153 @@ div.np-w-season { margin: calc(-1 * var(--np-space-12)) calc(-1 * var(--np-space
 .np-water[data-phone] .np-w-report > div > :nth-child(1) { grid-column: span 5; }
 .np-water[data-phone] .np-w-report > div > :last-child { grid-column: 6; grid-row: 1; padding: 0; }
 .np-water[data-phone] .np-w-report > div > :nth-child(n + 2):not(:last-child) { grid-column: span 2; }
+/* ── Feed (js/tanksview.js): what to weigh for the tank to fill, and beside it when the others run out ── */
+.np-w-tanks { display: grid; gap: var(--np-space-8); align-content: start; }
+.np-w-tanks :is(.np-head, .np-top) .np-key { color: var(--np-ink); }
+.np-w-feed { display: grid; grid-template-columns: minmax(0, 1036fr) minmax(0, 579fr); gap: var(--np-space-12); min-height: min(620px, 100dvh - 160px); }
+.np-w-both + .np-w-feed { min-height: 0; }
+.np-w-feed[data-alone] { grid-template-columns: minmax(0, 1036px); }
+.np-water :is(.np-w-fill, .np-w-outs, .np-w-scout, .np-w-both, .np-w-off-shelf, .np-w-hand-tank, .np-w-hand-gal) { padding: var(--np-space-16); }
+.np-water [data-look="line"] { border: 1px solid var(--np-edge); background: var(--np-white); }
+.np-w-fill { display: flex; flex-direction: column; gap: var(--np-space-16); }
+.np-w-fill > header { display: block; margin: 0; }
+.np-w-fill > header > h2 { margin: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-w-fill > header > p { color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-w-feed [data-tone="hot"], .np-w-lacks, .np-w-old { color: var(--np-hot-ink); }
+.np-w-lacks, .np-w-old { font-weight: 600; }
+.np-w-pans { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-12); }
+.np-w-pan { display: flex; flex-direction: column; gap: var(--np-space-12); min-width: 0; padding: var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-w-pan > header { display: flex; align-items: center; justify-content: space-between; height: 24px; }
+.np-w-pan > header > h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-w-pan > header > .np-key { margin: 0 calc(-1 * var(--np-space-12)) 0 auto; padding: 0 var(--np-space-12); }
+/* a Dosatron of one tank: as wide as one of two, so that its figure and its key are not drawn out over the card */
+.np-w-pan[data-one] > * { width: 100%; max-width: 476px; margin-inline: auto; }
+.np-w-mix { flex: 1; display: flex; align-items: flex-start; gap: var(--np-space-24); }
+.np-w-mix > svg { flex: none; }
+.np-w-mix > div { flex: 1; min-width: 0; padding-top: var(--np-space-8); }
+.np-w-gal { display: flex; gap: var(--np-space-8); margin-top: var(--np-space-8); }
+.np-card .np-w-gal > .np-key { width: var(--np-key-big); }
+.np-w-gal > .np-figure { flex: 1; height: var(--np-key-big); padding: var(--np-space-8) var(--np-space-4); background: var(--np-white); box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np-w-gal > .np-figure > small { margin-left: var(--np-space-4); }
+.np-w-gal > .np-figure:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4), 0 0 0 3px var(--np-g1); }
+.np-w-gal > .np-figure:has(:disabled) { background: none; box-shadow: none; cursor: default; }
+.np .np-w-gal > .np-figure input { height: 36px; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-w-added { margin-top: var(--np-space-8); font: 600 var(--np-type-30)/56px var(--np-face); letter-spacing: -0.03em; }
+.np-w-added > small { letter-spacing: 0; }
+.np-w-old { margin-top: var(--np-space-12); }
+.np-w-lbs { margin-top: var(--np-space-12); }
+.np-w-lbs > p { padding: var(--np-space-12) 0; }
+.np-w-lbs > p + p { border-top: 1px solid var(--np-edge); }
+.np-w-lbs b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-w-lbs strong { display: block; font: 600 var(--np-type-64)/64px var(--np-face); letter-spacing: -0.05em; white-space: nowrap; }
+.np-w-lbs :is(small, i) { margin-left: var(--np-space-8); color: var(--np-mut); font: 400 var(--np-type-20)/24px var(--np-face); letter-spacing: 0; }
+.np-w-lbs i { margin-left: var(--np-space-12); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-w-pan > footer { display: flex; align-items: center; gap: var(--np-space-12); height: var(--np-key-big); }
+.np-w-pan > footer > [data-big="true"] { flex: 1; }
+.np-w-is-full > b { flex: 1; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-w-tick { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.np-w-tick > .np-icon { width: 16px; height: 16px; stroke-width: 3; }
+.np-w-unset { flex: 1; display: grid; justify-items: center; align-content: center; gap: var(--np-space-16); padding: var(--np-space-24); border-radius: var(--np-corner-12); background: var(--np-field); font: 400 var(--np-type-16)/20px var(--np-face); text-align: center; }
+.np-w-none-yet { display: grid; justify-items: start; gap: var(--np-space-16); font: 400 var(--np-type-16)/20px var(--np-face); }
+/* both just filled: one line over what comes next */
+.np-w-both { display: flex; align-items: center; gap: var(--np-space-24); }
+.np-w-both > div:first-child { flex: none; display: flex; gap: var(--np-space-16); }
+.np-w-both > p { flex: 1; min-width: 0; }
+.np-card:is(.np-w-both, .np-w-none-yet) .np-key, .np-card > .np-w-unset > .np-key { width: auto; }
+.np-w-both b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-w-both small { display: block; font: 400 var(--np-type-16)/24px var(--np-face); }
+/* beside it: Scout's question, and the others by the day they run out */
+.np-w-feed-side { display: flex; flex-direction: column; gap: var(--np-space-12); min-width: 0; }
+.np-water .np-w-scout { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-8) var(--np-space-16); min-height: 64px; }
+.np-w-scout > svg { flex: none; width: 36px; height: 36px; }
+.np-w-scout > p { flex: 1; min-width: 0; }
+.np-w-scout > p > * { display: block; }
+.np-w-scout > div { flex: none; display: flex; gap: var(--np-space-8); }
+.np-w-outs { display: flex; flex-direction: column; }
+.np-w-feed-side > .np-w-outs { flex: 1; }
+.np-w-outs > header { margin: 0 0 var(--np-space-8); }
+.np-w-out-rows { margin: 0; padding: 0; list-style: none; }
+.np-w-out-rows > li + li { border-top: 1px solid var(--np-line); }
+.np-w-out { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 50px; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-w-out > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-w-out > span:nth-child(2) > small { margin-left: var(--np-space-4); }
+.np-w-out [data-tone="hot"] { color: var(--np-hot-ink); font-weight: 600; }
+.np-w-out > .np-icon { width: 16px; height: 16px; color: var(--np-mut); }
+.np-w-pails { flex: none; display: flex; justify-content: center; gap: var(--np-space-4); width: 44px; }
+.np-w-when { flex: none; display: flex; gap: var(--np-space-12); text-align: right; }
+.np-w-when > small { min-width: 60px; }
+.np-w-when > small:only-child { min-width: 0; }
+.np-w-answers { flex: none; display: flex; gap: var(--np-space-8); padding: var(--np-space-4) 0; }
+.np-w-load { white-space: nowrap; }
+.np-w-outs > footer { margin-top: auto; padding-top: var(--np-space-12); }
+@media (hover: hover) {
+  button.np-w-out:hover b:first-child { color: var(--np-g4); }
+}
+@media (max-width: 1599px) {
+  .np-w-mix { gap: var(--np-space-12); }
+}
+@media (max-width: 1399px) {
+  .np-w-feed { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 2400px) {
+  .np-w-feed { grid-template-columns: minmax(0, 1036px) minmax(0, 720px); }
+  .np-w-feed[data-two] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 600px); }
+}
+/* on a phone: the tank in hand, its gallons under it, and its key at the foot */
+.np-water[data-phone] > .np-w-tanks { grid-template-columns: minmax(0, 1fr); }
+[data-phone] > .np-w-tanks > .np-seg { display: grid; grid-template-columns: 1fr 1fr; height: var(--np-key-big); }
+[data-phone] > .np-w-tanks > .np-seg button { display: flex; align-items: center; justify-content: center; gap: var(--np-space-8); height: 48px; font-size: var(--np-type-16); font-weight: 600; }
+[data-phone] > .np-w-tanks > .np-seg .np-w-tick { width: 24px; height: 24px; }
+.np-w-hand-tank { display: flex; align-items: center; gap: var(--np-space-16); }
+.np-w-hand-tank > svg { flex: none; }
+.np-w-hand-tank > div { flex: 1; min-width: 0; }
+.np-w-hand-tank .np-w-lbs { margin: 0; }
+.np-w-hand-tank .np-w-old + .np-w-lbs { margin-top: var(--np-space-8); }
+.np-w-hand-tank .np-w-lbs i { display: block; margin: 0; }
+.np-w-hand-tank[data-snug] .np-w-lbs > p { padding: var(--np-space-8) 0; }
+.np-w-hand-tank[data-snug] .np-w-lbs strong { font: 600 var(--np-type-48)/48px var(--np-face); }
+.np-w-after { display: none; }
+.np-water .np-w-hand-gal { display: grid; padding: var(--np-space-12); }
+.np-w-hand-gal > .np-w-gal { align-items: center; justify-content: space-between; margin: 0; }
+.np-w-hand-gal > .np-w-gal > .np-key.np-key { width: 72px; height: 72px; border-radius: var(--np-corner-18); }
+.np-w-hand-gal > .np-w-gal > .np-figure { height: 48px; margin-bottom: var(--np-space-24); padding: 0; background: none; box-shadow: none; }
+.np .np-w-hand-gal > .np-w-gal > .np-figure > input { width: calc(var(--np-chars) * 0.86ch); }
+.np .np-w-hand-gal > .np-w-gal > .np-figure > :is(input, small) { height: 48px; color: var(--np-ink); font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; }
+body.phone .np-w-hand-gal > .np-w-gal > .np-figure > input { font-size: var(--np-type-48) !important; }
+@supports (field-sizing: content) {
+  .np .np-w-gal > .np-figure > input, .np .np-w-hand-gal > .np-w-gal > .np-figure > input { field-sizing: content; width: auto; }
+}
+.np .np-w-hand-gal > .np-w-gal > .np-figure > small { margin-left: var(--np-space-8); }
+.np-w-hand-gal > .np-w-said { justify-self: center; margin-top: calc(-1 * var(--np-space-24)); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-w-gal-keys { display: none; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); margin-top: var(--np-space-12); }
+/* the figure in hand, with the keyboard up: the tank and its Dosatron make room, and the pounds stay in sight */
+.np-water[data-phone]:has(.np-w-hand-gal input:focus) :is(.np-w-hand-tank > svg, .np-w-gal > .np-key, .np-w-foot, .np-w-scout, .np-w-lacks, .np-w-dry) { display: none; }
+.np-water[data-phone]:has(.np-w-hand-gal input:focus) .np-w-after { display: block; }
+.np-water[data-phone]:has(.np-w-hand-gal input:focus) .np-w-gal-keys { display: grid; }
+.np-water[data-phone]:has(.np-w-hand-gal input:focus) .np-w-gal > .np-figure { height: 72px; margin: 0; padding: var(--np-space-12); box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np-water[data-phone]:has(.np-w-hand-gal input:focus) .np-w-hand-gal > .np-w-said { margin-top: var(--np-space-8); }
+[data-phone] > .np-w-tanks > .np-w-dry { justify-self: center; }
+[data-phone] > .np-w-tanks > .np-w-foot { padding-bottom: var(--np-space-12); }
+.np-water[data-phone] .np-w-is-full { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-water[data-phone] .np-w-both { justify-content: center; }
+.np-water[data-phone] .np-w-both > div:first-child { gap: var(--np-space-8); }
+.np-water[data-phone] .np-w-both > div > p { margin-bottom: var(--np-space-12); }
+.np-w-off-shelf { display: flex; justify-content: space-between; }
+[data-phone] > .np-w-tanks > h3.np-w-said { padding: 0 var(--np-space-4); }
+.np-water[data-phone] .np-w-scout { flex-wrap: wrap; padding: var(--np-space-12); }
+.np-water[data-phone] .np-w-scout > div { flex: 1 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.np-water[data-phone] .np-w-outs { padding: 0 var(--np-space-12); }
+.np-water[data-phone] .np-w-out { min-height: 64px; }
+.np-water[data-phone] .np-w-out > span:nth-child(2) > :is(b, small) { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.np-water[data-phone] .np-w-when { display: block; }
+.np-water[data-phone] .np-w-when > * { display: block; }
+.np-water[data-phone] .np-w-outs > footer { margin: 0; padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
+@media (max-width: 359px) {
+  .np-w-hand-gal > .np-w-gal > .np-key.np-key { width: var(--np-key-big); height: var(--np-key-big); }
+  .np .np-w-hand-gal > .np-w-gal > .np-figure > :is(input, small) { font: 600 var(--np-type-30)/48px var(--np-face); }
+  body.phone .np-w-hand-gal > .np-w-gal > .np-figure > input { font-size: var(--np-type-30) !important; }
+  .np-w-hand-tank .np-w-lbs strong { font: 600 var(--np-type-48)/48px var(--np-face); }
+  .np-w-load { white-space: normal; }
+  .np-w-out:has(.np-w-answers) { flex-wrap: wrap; }
+  .np-w-out > .np-w-answers { flex: 1 0 100%; justify-content: flex-end; }
+}
