@@ -1480,7 +1480,7 @@
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
       root.LRFClocksView.render(host, { head: pageTitle, page: document.getElementById('waterClocks'), tabs: pages().map(x => [x, x]), save, open: weekContext().open,
-        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }) });
+        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }), takeBack: runs => root.LRFWaterWeekView.takeBack(weekContext(), runs) });
       return;
     }
     if (root.LRFClocksView) {

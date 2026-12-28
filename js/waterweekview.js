@@ -505,11 +505,27 @@
       return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
     })) };
   }
+  /**
+   * Runs that were stopped, cancelled or never seen by their clock: [{ zoneId, minutes }]. Where one was the yes to an extra run, the yes is
+   * taken back and the zone is asked for again, or its soil would be counted as watered. An extra run is asked for the day before, so a yes
+   * for the day it was given on can only be a run started on Clocks; a yes given on This week stands. minutes is null where the clock doesn't tell them.
+   */
+  function takeBack(ctx, runs) {
+    const { day } = reading(ctx.status), zone = E.farmTimeZone(App.state.plan), named = [];
+    const next = runs.reduce((b, run) => {
+      const yes = A.oneOffsOf(b, day).find(a => a.zoneId === run.zoneId && a.fate === 'approved' && a.on === day && E.farmDayOf(Date.parse(a.at), zone) === day);
+      if (!yes || (run.minutes && run.minutes !== Math.round(yes.minutes))) return b;
+      const { gardenId, name } = b.zones[run.zoneId];
+      named.push(name);
+      return A.answerOneOff(b, gardenId, day, { ...yes, fate: 'open', at: now() });
+    }, book());
+    if (named.length) ctx.save(next, `Took back the extra run: ${named.length === 1 ? named[0] : count(named.length, 'zone')}`);
+  }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
   /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
   const week = status => {
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, forClocks, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forClocks, takeBack, leave: shutSheet };
 })(window);

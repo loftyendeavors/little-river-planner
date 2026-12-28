@@ -168,7 +168,7 @@ try:
         page.close()
 
         # ── the same week on Clocks: one ask, wherever it is answered ──
-        orders = []
+        orders, clock = [], {'takes': True, 'running': 0}   # takes: whether a run sent is seen running; running: its seconds
 
         def clocks(route):
             head = {'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'content-type': 'application/json'}
@@ -176,11 +176,12 @@ try:
             body = {'ok': True}
             if '/hw/status' in path:
                 body = {'configured': True, 'now': now, 'open': [], 'controllers': [{'id': 9, 'name': 'Fields', 'at': now, 'zones': [
-                    {'id': 90 + n, 'relay': n, 'name': name, 'running': False, 'left': 0, 'next': now + 72000, 'run': 1800} for n, name in ((1, 'South'), (2, 'North'), (3, 'East'))]}]}
+                    {'id': 90 + n, 'relay': n, 'name': name, 'running': n == 1 and clock['running'] > 0, 'left': clock['running'] if n == 1 else 0, 'planned': clock['running'] if n == 1 else 0, 'next': now + 72000, 'run': 1800} for n, name in ((1, 'South'), (2, 'North'), (3, 'East'))]}]}
             elif '/hw/runs' in path:
                 body = {'runs': []}
             elif '/hw/command' in path and route.request.method == 'POST':
                 orders.append(json.loads(route.request.post_data))
+                clock['running'] = orders[-1]['seconds'] if orders[-1]['action'] == 'run' and clock['takes'] else 0
             route.fulfill(status=200, headers=head, body=json.dumps(body))
         page = farm(SATURDAY)
         kept = lambda: page.evaluate(KEPT, SATURDAY[0])
@@ -197,6 +198,42 @@ try:
         check('those minutes started there are the yes to this page’s ask, for that zone alone', kept()['one'] == {'south': 'approved'} and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [kept(), orders])
         check('a zone watered ahead of its day is not watered again on it', page.evaluate("LRFAdviceLog.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, '2027-07-03').map(a => a.on)") == ['2027-07-03']
               and page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).every(z => z.zoneId !== 'south' || z.answer)"))
+        to_list = lambda: PHONE and page.locator('#waterClocks').get_by_role('button', name='Back').click()   # on a phone a zone pressed has a page of its own
+        to_list()
+        asked = lambda: kept()['one'] == {} and f'Water {minutes:g} min' in south.inner_text()
+
+        def tick(ms):
+            page.clock.run_for(ms)
+            page.wait_for_timeout(300)
+
+        def begin():
+            south.locator('[data-hook="ck-water"]').click()
+            hook(page, 'ck-start').click()
+            page.wait_for_timeout(300)
+            to_list()
+        tick(5000)
+        south.locator('[data-hook="ck-stop"]').click()
+        page.wait_for_timeout(300)
+        check('a run stopped before its end is no yes any more: its zone is asked for again', kept()['one'] == {}, [kept(), orders])
+        tick(5000)
+        check('and Clocks offers it those minutes again', asked(), south.inner_text())
+        clock['takes'] = False
+        begin()
+        given = kept()['one']
+        south.locator('[data-hook="ck-sent-cancel"]').click()
+        page.wait_for_timeout(300)
+        tick(5000)
+        check('so is one cancelled before its clock read it back', given == {'south': 'approved'} and asked(), [given, kept(), south.inner_text()])
+        begin()
+        given = kept()['one']
+        tick(140000)
+        check('and one its clock never began', given == {'south': 'approved'} and asked(), [given, kept(), south.inner_text()])
+        clock['takes'] = True
+        begin()
+        tick(5000)
+        clock['running'] = 0
+        tick(70000)
+        check('a run that came to its end keeps its yes', kept()['one'] == {'south': 'approved'} and south.locator('[data-hook="ck-water"]').count() == 1, [kept(), south.inner_text()])
         page.close()
 
         # ── no forecast, and a window that only looks ──
