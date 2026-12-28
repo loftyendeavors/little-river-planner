@@ -2088,13 +2088,16 @@ async function crewRead(bucket, key, none) {
   // one that can't be read stops here, and says nothing of what is in it: started again empty it would lose what the crew wrote
   try { return { value: JSON.parse(await obj.text()), etag: obj.etag }; } catch (_) { throw new Error('The crew’s record could not be read.'); }
 }
+/** Store something of the crew's only over what was read (nothing, where there was nothing). Unlike putIf it never writes without that
+ *  condition: a write that fails is answered as an error, and the phone sends again. One phone's record would else replace another's. */
+const crewPut = (bucket, key, value, etag, options) => bucket.put(key, value, { ...options, onlyIf: etag ? { etagMatches: etag } : new Headers({ 'if-none-match': '*' }) });
 /** Change one record on what is there now: written only if nobody wrote in between, worked again on theirs if somebody did.
  *  change(value) returns false to write nothing, or { n } to keep a number beside the record. @returns the record as it stands. */
 async function crewChange(bucket, key, none, change) {
   for (let turn = 0; turn < 8; turn++) {
     const { value, etag } = await crewRead(bucket, key, none), done = change(value);
     if (done === false) return value;
-    if (await putIf(bucket, key, JSON.stringify(value), etag, { customMetadata: { m: JSON.stringify(done || {}) }, httpMetadata: { contentType: 'application/json' } })) return value;
+    if (await crewPut(bucket, key, JSON.stringify(value), etag, { customMetadata: { m: JSON.stringify(done || {}) }, httpMetadata: { contentType: 'application/json' } })) return value;
   }
   throw new Error('The crew’s record is busy. Try again shortly.');
 }
@@ -2110,7 +2113,8 @@ async function changePeople(bucket, change) {
   });
 }
 const since = url => Math.max(0, Math.floor(+url.searchParams.get('since')) || 0);
-/** The number up to which records are already in the plan both copies were made from: a phone needs only the later ones. */
+/** The number up to which records are already in the plan both copies were made from: a phone needs only the later ones. The owner's
+ *  planner always sends both copies, whoever is let in, or the older one would hold this number back. */
 async function crewTaken(bucket) {
   const copies = (await Promise.all(CREW_KINDS.map(kind => bucket.head(CREW.copy(kind))))).filter(Boolean);
   return copies.length ? Math.min(...copies.map(c => metaOf(c).n || 0)) : 0;
@@ -2147,7 +2151,7 @@ async function crewOwner(request, bucket, origin, path, url, now) {
     if (there && (metaOf(there).m || 0) > (meta.m || 0)) return fail(409, 'This device is running an older planner. Reload the page.');
     // a helper's phone is told this much of the copy: not which of the owner's devices made it
     const kept = { savedAt: meta.savedAt, n: meta.n, ...(meta.m ? { m: meta.m } : {}), ...(meta.enc ? { enc: meta.enc } : {}), at };
-    const put = await putIf(bucket, CREW.copy(m[1]), bytes, there ? there.etag : null, { customMetadata: { m: JSON.stringify(kept) }, httpMetadata: { contentType: 'application/octet-stream' } });
+    const put = await crewPut(bucket, CREW.copy(m[1]), bytes, there ? there.etag : null, { customMetadata: { m: JSON.stringify(kept) }, httpMetadata: { contentType: 'application/octet-stream' } });
     return put ? json(200, { ok: true, copy: stamp(put) }, origin) : json(412, { error: 'changed', plan: stamp(plan) }, origin);
   }
   if (path === '/crew' && method === 'POST') {
@@ -2183,7 +2187,7 @@ async function crewOwner(request, bucket, origin, path, url, now) {
 
 /** One record as a phone sent it, held to its list of kinds and sizes. What it means is judged by the planner that takes it in. @returns the record, or null */
 function crewRecord(raw, person, now) {
-  if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || typeof raw.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.day)) return null;
+  if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || !realDay(raw.day)) return null;
   if (raw.kind === 'walk' && person.kind !== 'walk') return null;
   const needsJob = raw.kind === 'done' || raw.kind === 'cant';
   if (needsJob && !(typeof raw.job === 'string' && raw.job && raw.job.length <= 200)) return null;
@@ -2191,7 +2195,7 @@ function crewRecord(raw, person, now) {
   const data = raw.data === undefined ? {} : raw.data;
   if (!isPlain(data) || JSON.stringify(data).length > (raw.kind === 'walk' ? CREW.walk : CREW.record)) return null;
   // a phone's clock can be wrong: a record is never from before the person was let in, or from the future
-  const said = Date.parse(raw.at), at = Math.min(now * 1000, Math.max(Date.parse(person.made), Number.isFinite(said) ? said : now * 1000));
+  const said = typeof raw.at === 'string' ? Date.parse(raw.at) : NaN, at = Math.min(now * 1000, Math.max(Date.parse(person.made), Number.isFinite(said) ? said : now * 1000));
   return { id: raw.id, kind: raw.kind, day: raw.day, at: new Date(at).toISOString(), ...(needsJob ? { job: raw.job } : {}), ...(raw.kind === 'undo' ? { of: raw.of } : {}), data };
 }
 async function crewSend(request, bucket, person, origin, now) {
@@ -2227,8 +2231,11 @@ async function crewSend(request, bucket, person, origin, now) {
       results.push({ id, seq: all.seq });
     }
     if (all.seq === before) return false;
-    // never thinned to make room: what is not in the plan yet is on no other computer
-    if (enc.encode(JSON.stringify(all)).byteLength > CREW.logged) { stop = json(507, { error: 'The crew’s record is full until the owner’s planner is opened.' }, origin); return false; }
+    // what is in the plan makes room, oldest first. What is not in it yet is on no other computer, and is never dropped
+    const size = value => enc.encode(JSON.stringify(value)).byteLength;
+    let over = size(all) - CREW.logged;
+    while (over > 0 && all.records.length && all.records[0].seq <= taken) over -= size(all.records.shift()) + 1;
+    if (over > 0) { stop = json(507, { error: 'The crew’s record is full until the owner’s planner is opened.' }, origin); return false; }
     return { n: all.seq };
   });
   return stop || json(200, { seq: log.seq, results }, origin);

@@ -1400,12 +1400,12 @@ for (const wildcard of [true, false, 'throws']) {
   check('a helper takes back only what is their own', r.results[0].no === 'notyours', r);
   r = await press(maya.token, rec('undo', { of: sow.id })); const again = await press(sam.token, rec('done', { job: 'sow:p1:0' }));
   check('and once it is taken back, someone else can do the job', r.results[0].seq === 3 && again.results[0].seq === 4, again);
-  r = await press(maya.token, rec('walk', { data: { house: 'a' } }), rec('approve'), rec('done'), rec('done', { job: ['x'] }), rec('pick', { data: [1] }), rec('pick', { day: 'today' }), { ...rec('pick'), id: '../plan' }, { ...rec('pick'), id: ['record-00000099'] }, null, rec('job', { data: { title: 'x'.repeat(9000) } }), rec('pick', { data: { lb: 8.5 }, by: sam.id, name: 'Sam', seq: 900 }));
+  r = await press(maya.token, rec('walk', { data: { house: 'a' } }), rec('approve'), rec('done'), rec('done', { job: ['x'] }), rec('pick', { data: [1] }), rec('pick', { day: '2027-02-30' }), { ...rec('pick'), id: '../plan' }, { ...rec('pick'), id: ['record-00000099'] }, null, rec('job', { data: { title: 'x'.repeat(9000) } }), rec('pick', { data: { lb: 8.5 }, by: sam.id, name: 'Sam', seq: 900 }));
   const last = (await boss('crew/log?since=4')).records;
   check('a walk from someone who has no walk, a kind that is not on the list and a record that is not whole are refused, and the good one with them is kept, under the name of whoever sent it', r.results.filter(x => x.no === 'bad').length === 10 && r.results[10].seq === 5 && last.length === 1 && last[0].name === 'Maya' && last[0].by === maya.id && last[0].seq === 5, [r, last]);
   await press(sam.token, rec('walk', { data: { house: 'a', words: 'x'.repeat(20000) } }));
   check('a walk is not shown to someone who has only the jobs', !(await mine(maya.token, 'crew/my/log')).records.some(x => x.kind === 'walk') && (await mine(sam.token, 'crew/my/log?since=5')).records.map(x => x.kind).join() === 'walk');
-  r = await press(maya.token, rec('pick', { at: '2030-01-01T00:00:00Z' }), rec('pick', { at: '1999-01-01T00:00:00Z' }), rec('pick', { at: 'noon' }));
+  r = await press(maya.token, rec('pick', { at: '2030-01-01T00:00:00Z' }), rec('pick', { at: '1999-01-01T00:00:00Z' }), rec('pick', { at: { toString: 1 } }));
   const times = (await boss('crew/log?since=6')).records.map(x => x.at), made = (await boss('crew')).people[0].made;
   check('a phone whose clock is wrong records nothing from the future, or from before its owner was let in', times[0] === new Date(clock).toISOString() && times[1] === made && times[2] === times[0], times);
   state = await boss('state');
@@ -1450,6 +1450,29 @@ for (const wildcard of [true, false, 'throws']) {
   check('twenty people at a time', (await boss('crew', 'POST', { name: 'One more', kind: 'jobs' })).status === 409);
   await s.bucket.put('crew/people', '{"people":[{"id":"secret');
   r = await mine(sam.token); check('a list that can\'t be read lets nobody in, and says nothing of what is in it', r.status === 500 && !/secret/.test(r.error), r);
+}
+{ // the crew's record: the first two into it, and a full one
+  const s = make(), owner = (await login(s)).token, post = async (key, path, body) => { const r = await ask(s, path, { method: 'POST', token: key, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const plan = (await (await putPlan(s, owner, 'PLAN', 'none', { m: 5 })).json()).plan.etag, keys = [];
+  for (const name of ['Maya', 'Sam']) { const { id, key } = await post(owner, 'crew', { name, kind: 'walk' }); keys.push(`c1.${id}.${key}`); }
+  let ids = 0;
+  const rec = data => ({ id: 'record-' + String(++ids).padStart(8, '0'), kind: 'walk', day: '2027-04-12', at: new Date(clock).toISOString(), data }), press = (key, ...records) => post(key, 'crew/my/records', { records });
+  const log = async () => (await (await ask(s, 'crew/log', { token: owner })).json()).records.map(x => x.name).sort().join();
+  const real = s.bucket.put, read = s.bucket.get, firsts = [rec({ a: 1 }), rec({ a: 2 })];
+  // R2 takes about one write a second under one name, and can answer the next with an error rather than with "changed"
+  s.bucket.put = async (key, value, options) => { const lost = await real(key, value, options); if (key === 'crew/log' && !lost) throw new Error('Too many requests for this object.'); return lost; };
+  s.bucket.get = async key => { const found = await read(key); await new Promise(resolve => setTimeout(resolve, 15)); return found; };
+  const sent = await Promise.all(keys.map((key, i) => press(key, firsts[i])));
+  s.bucket.put = real; s.bucket.get = read;
+  check('of the first two records ever sent, in the same moment, neither takes the place of the other: the one not kept is told so', sent.map(x => x.status).sort().join() === '200,500' && (await log()) === ['Maya', 'Sam'][sent.findIndex(x => x.status === 200)], sent);
+  const late = sent.findIndex(x => x.status !== 200); await press(keys[late], firsts[late]);
+  check('and it is kept when it is sent again', (await log()) === 'Maya,Sam');
+  const long = () => rec({ words: 'x'.repeat(125000) }), full = [];
+  for (let i = 0; i < 9; i++) full.push((await press(keys[1], long(), long(), long())).status);
+  check('a record the plan has not taken in is never dropped to make room: the phone is told to wait', full.join() === '200,200,200,200,200,200,200,200,507' && (await press(keys[0], long(), long())).status === 507 && (await log()).split(',').length === 26, full);
+  for (const kind of ['jobs', 'walk']) await ask(s, 'crew/copy/' + kind, { method: 'PUT', token: owner, body: 'COPY', headers: { 'x-lrf-base': plan, 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), n: 25, m: 1 }) } });
+  const after = await press(keys[0], long(), long()), left = (await (await ask(s, 'crew/log', { token: owner })).json()).records.map(x => x.seq);
+  check('once the owner\'s planner has taken them in, the oldest of them make room at once', after.status === 200 && left[0] > 1 && left.slice(-3).join() === '26,27,28', [after, left]);
 }
 { // each farm's crew is its own
   const s = make(); s.env.SYNC_FARMS = '{"meadow":"other passphrase"}';
