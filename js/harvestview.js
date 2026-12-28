@@ -1193,10 +1193,6 @@
         h('div.np-fc-doubts', doubts(m)))),
       h('th.np-fc-total', { scope: 'col', 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
       weekHeads(m, cols, kinds, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, hilly ? { hill: revenueHill(cols, kinds, seen), month: monthWorth } : {}));
-    // each column's revenue, under the hill: in amounts and in dollars alike it is in dollars. A narrow column holds it in thousands, and the narrowest only says it at a touch
-    const each = cols.map(c => worth(c.i0, c.i1)), most = Math.max(1, ...each), wide = wideOf(cols), thousands = wide < 28;
-    const weeks = h('tr.np-fc-worth', { dataset: { hook: 'fc-week-totals' } }, h('td.np-fc-name'), h('td.np-fc-total', { title: GROSS }, wide < 22 ? '' : `A ${grain}, $${thousands ? '1,000s' : ''}`),
-      cols.map((c, k) => { const n = each[k], v = cash(n); return h('td.np-fc-c', { 'data-odd': odd[k], 'data-peak': n === most, title: v ? `${colTitle(c)}: ${v}` : null }, !v || wide < 22 ? '' : thousands ? inThousands(n) : tight(v, n)); }));
     const body = [], none = gapsNow().rows, shown = m.use === 'personal' ? new Map() : none;
     /** A line: a figure a column, in its own unit or in dollars. The figure in full is in its title. A figure like the one before it is kept for a reader and for the pointer, and not written again till the next month. */
     const lineOf = (cls, label, sum, values, { row = null, best, unit = null, part, group: g, gaps } = {}) => {
@@ -1252,7 +1248,7 @@
       Object.assign(tr.dataset, { hook: 'fc-kind-total', group: g });
       body.push(tr);
     }
-    return sheet('What each crop gives', { 'data-fit': fit, 'data-hill': hilly, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } }, cols, [head, weeks], body, null);
+    return sheet('What each crop gives', { 'data-fit': fit, 'data-hill': hilly, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } }, cols, head, body, null);
   }
   // ── Asked: what is left to sell once restaurants have what they asked for ──
   /** A crop as Asked shows it: what is left in each week, what is asked and still open in dollars, and its short weeks. */

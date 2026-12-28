@@ -110,7 +110,7 @@ with sync_playwright() as p:
         COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
         there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
         page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
-        check("orders to review are counted beside Orders, and on Harvest from any other page; with something to pick, Harvest opens the harvest sheet", [there, away, first] == [["Orders 3"], ["Harvest 3"], "pick"], [there, away, first])
+        check("orders to review are counted on Harvest, on Orders and on any other page; with something to pick, Harvest opens the harvest sheet", [there, away, first] == [["Harvest 3"], ["Harvest 3"], "pick"], [there, away, first])
         press_page(page, "orders"); page.wait_for_selector(".fo-tabs"); settle()
 
     # The grower reviews an order line by line
