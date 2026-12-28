@@ -229,6 +229,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Seed packets and lots
 
+- **The seed wall** (approved Dec 28, 2026; drawn, not built): a bin is tipped out, each packet is laid under one of four printed cards for how full it is, and one photo is taken of the bin. All the photos are added at the end. The page is the wall of bins, each packet with its crop's photo; a bin says what is short, and what the photo couldn't tell is asked one thing at a time. One key saves it all as estimates and one Undo takes it back. A bin with no photo is left as it is, and a lot missing from its bin's photo is kept until the grower says none is left. Drawn in `docs/design/seed-by-photo/round-4`.
 - **Pour into one** (approved Dec 28, 2026; drawn, not built): offered on a variety's card when it has two packets or more on hand. The grower ticks the packets and says how many seeds are in the one packet now. It goes by the older year and the lower germination, never an average, and still names each lot that was poured in. A sowing recorded before keeps the lot it names. Only Undo parts them again.
 - **A count from a photo is an estimate.** It reads "about 80", is saved as an estimate, and gives way to a weight where the seed is too small or too crowded to count.
 - **Nothing read from a photo changes the seed list until the grower accepts it.**

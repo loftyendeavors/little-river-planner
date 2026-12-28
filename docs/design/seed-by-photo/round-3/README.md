@@ -1,6 +1,6 @@
 # Seed by photo, round 3: the seed wall, finer (December 28, 2026)
 
-Drawn, not kept. It waits in the review book ("Your seed wall, finer"). Part of #1384. How it works is as in `../round-2/README.md`, and how packets are laid out and read as in `../round-1/README.md`. This round changes only the look.
+Answered "Change" on December 28, 12:11 pm: "one more polish please". The next round is `../round-4/`. Part of #1384. How it works is as in `../round-2/README.md`, and how packets are laid out and read as in `../round-1/README.md`. This round changes only the look.
 
 **The answer to round 2** (owner, Dec 28, 2026, 12:02 pm): "one more visual polish".
 
