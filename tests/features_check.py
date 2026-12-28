@@ -353,7 +353,7 @@ try:
             view(name)
             seen += words(name)
         for crop in farm['crops']:
-            page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.open({{ cropId: '{crop}' }})")
+            page.evaluate(f"LRFApp.setView('succession'); LRFSuccessions.page({{ cropId: '{crop}' }})")
             seen += words('successions ' + crop)
         for variety in farm['varieties']:
             page.evaluate(f"LRFApp.setView('seeds'); LRFSeeds.openVariety(LRFApp.state.engine.variety('{variety}'))")
@@ -372,8 +372,8 @@ try:
 
         view('harvest')
         page.wait_for_timeout(120)
-        hv = page.evaluate("""(() => { const sum = m => m.rows.reduce((n, r) => n + r.worth, 0);
-          return { model: sum(LRFHarvestView.model()), seen: sum(LRFForecast.kept(LRFApp.seenEngine(), { year: LRFApp.planYear() })), full: sum(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() })) }; })()""")
+        hv = page.evaluate("""(() => { const sum = m => m.rows.reduce((n, r) => n + r.worth, 0), plan = LRFApp.state.plan;
+          return { model: sum(LRFHarvestView.model()), seen: sum(LRFForecast.kept(LRFApp.seenEngine(), { year: LRFApp.planYear() })), full: sum(LRFForecast.build(LRFEngine.create({ ...plan, settings: { ...plan.settings, features: {} } }, LRFLibrary), { year: LRFApp.planYear() })) }; })()""")
         check('Off, Forecast model matches seenEngine and drops hidden tower and crate revenue',
               abs(hv['model'] - hv['seen']) < 0.01 and hv['model'] < hv['full'], hv)
 

@@ -60,7 +60,7 @@ NODE = [
  ("the share of the harvest is not applied to what is packed", EN, "units: source * t.share / 100 * (t.way", "units: source * (t.way"),
  ("a thing sold by weight is said to hold, not to weigh", EN, "t.way = from !== 'harvest' ? 'yield' : WEIGHED.includes(unit) && !WEIGHED.includes(own) ? 'weighs' : 'holds';", "t.way = from !== 'harvest' ? 'yield' : 'holds';"),
  # the forecast's rows
- ("a thing is added into a row keyed as the crop's own", FC, "key = p.cropId + '|' + y.unit + (y.thing ? '|' + y.thing : ''),", "key = p.cropId + '|' + y.unit,"),
+ ("a thing is added into a row keyed as the crop's own", FC, "key = p.cropId + '|' + y.unit + (y.thing ? '|' + y.thing : '');", "key = p.cropId + '|' + y.unit;"),
  ("a thing's row is named as the crop", FC, "name: short(crop.name || r.c.name || 'Crop') + (y.thing ? ' · ' + y.name : ''),", "name: short(crop.name || r.c.name || 'Crop'),"),
  ("a thing is sold at the crop's price", FC, "const y = personal ? { ...part, price: 0 } : part;", "const y = personal ? { ...part, price: 0 } : { ...part, price: y0.price };"),
  ("a bouquet is counted among the stems", FC, "const inStems = row => !row.thing || /^(each|stems?)$/i.test(String(row.unit));", "const inStems = row => true;"),

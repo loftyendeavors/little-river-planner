@@ -146,29 +146,34 @@
 .np-hs-send .cl-set-go { display: flex; gap: var(--np-space-12); width: auto; margin: 0 0 0 auto; padding: 0; border: 0; }
 .np-hs-send .btn { height: var(--np-key); padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: none; box-shadow: none; color: var(--np-mut); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-hs-send .btn.main { background: var(--np-g4); color: #fff; }
-.np-hs[data-phone] .np-hs-send .cl-set-go { width: 100%; }
-.np-hs[data-phone] .np-hs-send .btn.main { flex: 1; height: var(--np-key-big); }
+:is(.np-hs, .np-ov)[data-phone] .np-hs-send .cl-set-go { width: 100%; }
+:is(.np-hs, .np-ov)[data-phone] .np-hs-send .btn.main { flex: 1; height: var(--np-key-big); }
 
 /* the head of the pages behind it, What comes on when and Controls, and the place of the controls */
+.np-hs-bar { display: flex; gap: var(--np-space-12); }
+.np-hs-bar > .np-places { flex: 1; min-width: 0; }
+.np-hs-bar > .np-places button { min-width: 0; }
+.np-hs-bar > .np-places :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-cl-top > .np-hs-bar { padding: var(--np-space-12) var(--np-space-12) 0; }
 .np-hs-top { display: flex; align-items: center; gap: var(--np-space-12); }
 .np-hs-top h2 { margin-right: auto; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
 .np-hs-board .cl-shut:not(.shut, .done) small { color: rgb(255 255 255 / 0.76); }
-.np-hs-board { height: calc(100% - 60px); padding: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-hs-board { height: calc(100% - 120px); padding: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 
-/* ── a phone ── */
-.np-hs[data-phone]:not([hidden]) { display: flex; flex-direction: column; }
-.np-hs[data-phone] > * { flex: none; }
+/* ── a phone ── the page of every house (js/housesview.js) stands on the same measures */
+:is(.np-hs, .np-ov)[data-phone]:not([hidden]) { display: flex; flex-direction: column; }
+:is(.np-hs, .np-ov)[data-phone] > * { flex: none; }
 .np-hs[data-phone] > .np-hs-board { height: calc(100% - 80px); }
-.np-hs[data-phone] > .np-hs-stack { flex: 1 0 auto; align-content: start; }
+:is(.np-hs, .np-ov)[data-phone] > .np-hs-stack { flex: 1 0 auto; align-content: start; }
 .np-hs[data-phone] .np-hs-past .np-seg button { flex: 1 1 auto; padding: 0 var(--np-space-8); }
-.np-hs[data-phone] { padding: 0 var(--np-space-16) var(--np-space-8); }
-.np-hs[data-phone] > .np-top { position: sticky; top: -12px; z-index: 3; margin: 0 calc(-1 * var(--np-space-16)); padding: var(--np-space-16) var(--np-space-16) var(--np-space-4); background: var(--np-sage); }
+:is(.np-hs, .np-ov)[data-phone] { padding: 0 var(--np-space-16) var(--np-space-8); }
+:is(.np-hs, .np-ov)[data-phone] > .np-top { position: sticky; top: -12px; z-index: 3; margin: 0 calc(-1 * var(--np-space-16)); padding: var(--np-space-16) var(--np-space-16) var(--np-space-4); background: var(--np-sage); }
 .np-hs-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); margin-top: var(--np-space-8); }
 .np-hs-go { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-hs-go > span { flex: 1; min-width: 0; }
 .np-hs-go :is(b, small) { display: block; }
 .np-hs-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); padding: var(--np-space-8) 0; background: linear-gradient(transparent, var(--np-sage) 12px); }
-.np-hs[data-phone]:has(> .np-hs-thumb) { padding-bottom: 0; }
+:is(.np-hs, .np-ov)[data-phone]:has(> .np-hs-thumb) { padding-bottom: 0; }
 .np-hs-thumb .np-key { box-shadow: 0 2px 8px rgb(19 36 28 / 0.12); }
 .np-hs-thumb .np-key[aria-current] { background: var(--np-g4); color: #fff; }
 .np-hs[data-phone] .np-hs-move .np-key[data-look="go"] { flex: 1; height: var(--np-key-big); }

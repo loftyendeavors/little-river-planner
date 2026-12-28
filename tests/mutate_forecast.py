@@ -64,7 +64,7 @@ PAGE = [
  ("the list to send says nothing for each", FC, "return `${fmt(v)} ${w || 'each'}`;", "return `${fmt(v)}${w ? ' ' + w : ''}`;"),
  ("the kept forecast is worked out afresh at every call", FC, "    if (!mine.has(key)) mine.set(key, build(eng, options));\n    return mine.get(key);", "    mine.set(key, build(eng, options));\n    return build(eng, options);"),
  ("the kept forecast is kept for the first engine and never again", FC, "    let mine = KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); }", "    let mine = KEPT.get(KEPT) || KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); KEPT.set(KEPT, mine); }"),
- ("by month leaves out December", FC, "for (let k = 0; k < 12; k++) months.push(", "for (let k = 0; k < 11; k++) months.push("),
+ ("by month leaves out December", FC, "(m, days) => MONTHS.map(", "(m, days) => MONTHS.slice(0, 11).map("),
  ("a step into the next week leaves the old week marked", HV, "return [thisWeek(m).key, d.getFullYear(), d.getMonth(),", "return ['', d.getFullYear(), d.getMonth(),"),
  ("a step into the next month, inside one week, leaves the old month marked", HV, "return [thisWeek(m).key, d.getFullYear(), d.getMonth(),", "return [thisWeek(m).key, d.getFullYear(), 0,"),
  ("by the day, a step of one day leaves the old day marked", HV, "d.getMonth(), grain === 'day' ? todayIndex(m) : ''].join('|'); };", "d.getMonth(), ''].join('|'); };"),

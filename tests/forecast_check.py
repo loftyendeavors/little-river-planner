@@ -229,7 +229,7 @@ with sync_playwright() as pw:
     steps0 = js("return S.undo.length;")
     for what, sel in (("its name", '[data-hook="fc-name"]'), ("an empty week", 'td[data-gap]')):
         page.locator(f'[data-hook="fc-table"] tr[data-none] {sel}').first.click(); wait(900)
-        to = js("const D = LRFSuccessions.state.D; return { view: S.view, crop: D.cropId, by: D.by, from: D.from, undo: S.undo.length };")
+        to = js("const D = LRFSuccessions.state.D; return { view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view), crop: D.cropId, by: D.by, from: D.from, undo: S.undo.length };")
         check(f"a press on {what} opens Successions on that crop, to an amount a week, from the first week with none, and plants nothing", to["view"] == "succession" and to["crop"] == gp["first"] and to["by"] == "amount" and to["from"] == gp["from"].get(str(gp["first"]) + "|") and to["undo"] == steps0, [to, gp["first"], gp["from"]])
         go(page, "harvest"); wait(600)
     page.locator('[data-hook="fc-table"] tr[data-none] [data-hook="fc-more"]').first.click(); wait(250)
@@ -544,7 +544,7 @@ with sync_playwright() as pw:
         check("what is asked and what is still open make up the season's revenue", led and abs(led["lead"][0] + led["open"] - led["season"]) <= 1 and led["lead"][1] == led["season"], led)
         if led:
             page.locator('[data-hook="fc-asked-row"][data-none] [data-hook="fc-short-go"]').first.click(); wait(900)
-            to = js("const D = LRFSuccessions.state.D; return { view: S.view, crop: D.cropId, by: D.by, from: D.from };")
+            to = js("const D = LRFSuccessions.state.D; return { view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view), crop: D.cropId, by: D.by, from: D.from };")
             check("its key opens Successions on that crop and its short weeks", to["view"] == "succession" and to["by"] == "amount" and (to["crop"] != led["crop"] or to["from"] == led["from"]), [to, led["crop"], led["from"]])
             go(page, "harvest"); wait(500)
             press_asked("To sell"); wait(500)
@@ -1251,9 +1251,10 @@ with sync_playwright() as pw:
             if shortfall_blocked["stillOpen"]:
                 bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
                 plan_btn.click(timeout=T); wait(400)
+            page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
             after_plan_restore = js("""return {
-              view: S.view,
-              want: $('suWant') ? Number($('suWant').value) : null,
+              view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view),
+              want: Number(LRFSuccessions.state.D.want) || null,
               here: (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).map(x => [x.buyerId, x.amount]),
             };""", bd_sub)
             check("#769: after Restore, Save and plan the shortfall saves both buyers and sends the full shortfall to Successions",
@@ -1268,9 +1269,10 @@ with sync_playwright() as pw:
             bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
             bd_dlg().get_by_role("button", name="Save and plan the shortfall").click(timeout=T); wait(400)
             want_gap_removed = round(over_edit - bd_sub["avail"], 6)
+            page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
             after_plan_remove = js("""return {
-              view: S.view,
-              want: $('suWant') ? Number($('suWant').value) : null,
+              view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view),
+              want: Number(LRFSuccessions.state.D.want) || null,
               here: (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.week).map(x => [x.buyerId, x.amount]),
               plantingsSame: JSON.stringify(S.plan.plantings) === arg.plantingsBefore,
             };""", bd_sub)

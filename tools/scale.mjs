@@ -45,6 +45,7 @@ const MARKS = [
   '.np-lt-tray',                          // a tray to sow, drawn a finger's width across
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.np-fm-beds > i',                      // a bed of a garden's tile on a phone's Map, a few pixels wide
+  '.np-su-phone .np-su-bar', '.np-su-phone .np-su-kept .np-su-squares > i', '.np-su-phone .np-su-short .np-su-squares > i',   // a week on a phone, a few pixels wide
   '.lkm.found',                           // the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
@@ -55,13 +56,8 @@ const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s']
 // of its keyframes, moves only in a part of a picture (LOOP_IN), never on a control, a figure or a chart, and stops when the computer
 // asks for reduced motion. Its speed is the thing's own.
 const LOOPS = [
-  'fs-drift',                             // clouds cross the sky, faster in a wind
-  'fs-fall', 'fs-sway',                   // rain and snow
-  'fs-twinkle',                           // stars, and frost on the grass
-  'fs-mist',                              // the air of a damp house
-  'fs-spin',                              // a fan that the controller has on, or one drawn on Setup
+  'fs-spin',                              // a fan in Setup's drawing of the house
   'fs-whirl',                             // a ceiling fan's blades, seen end on, in Setup's drawing of the house
-  'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
   'lkp',                                  // only the ring behind a likely leak on the Water map
   'sg-voice',                             // only the glow around Scout while she speaks
 ];

@@ -47,7 +47,7 @@ VIEWS = ['map', 'timeline', 'sow', 'trays', 'harvest', 'assume', 'seeds']
 SERIES = """async () => { const A = LRFApp, eng = A.state.engine, S = LRFSuccession, SU = LRFSuccessions, D = SU.state.D, out = { crops: 0, complaints: [], wrong: [], fresh: [], grown: [] };
   for (const c of eng.crops()) {
     if (!SU.plans(eng, c)) continue;
-    A.openAhead({ mode: 'succession', cropId: c.id }); out.crops++;
+    LRFSuccessions.page({ cropId: c.id }); out.crops++;
     if (D.cropId !== c.id || A.state.view !== 'succession') { out.wrong.push(c.name); continue; }
     const err = document.querySelector('[data-hook="succ-error"]'), gardens = S.runGardens(eng, c).filter(g => c.material !== 'bulb' || g.kind === 'containers'), planted = gardens.filter(g => g.planted);
     const selected = g => D.gardenId === g.garden.id && D.kind === g.kind;
@@ -88,7 +88,7 @@ with sync_playwright() as pw:
         check('a crop already grown starts in a garden it is grown in (%d crops)' % len(series_full['grown']), len(series_full['grown']) > 10 and all(g[1] for g in series_full['grown']), [g for g in series_full['grown'] if not g[1]][:4])
         # a crop the page does not plan: said, not swapped
         swap = ev("""() => { const A = LRFApp, eng = A.state.engine, D = LRFSuccessions.state.D, out = [];
-          for (const c of eng.crops().filter(c => c.micro || eng.isCoverCrop(c)).slice(0, 60)) { A.select(null); A.setView('map'); const before = D.cropId; A.openAhead({ mode: 'succession', cropId: c.id }); out.push([c.name, A.state.view === 'map', D.cropId === before, document.getElementById('toast').textContent]); }
+          for (const c of eng.crops().filter(c => c.micro || eng.isCoverCrop(c)).slice(0, 60)) { A.select(null); A.setView('map'); const before = D.cropId; LRFSuccessions.page({ cropId: c.id }); out.push([c.name, A.state.view === 'map', D.cropId === before, document.getElementById('toast').textContent]); }
           return out; }""")
         check('asked for a crop it does not plan (live trays, cover crops), the Successions page says so and does not open (%d crops)' % len(swap), len(swap) >= 3 and all(s[1] and s[2] and ('Live trays in the Nursery view' in s[3] or 'no harvest' in s[3]) for s in swap), [s for s in swap if not (s[1] and s[2])][:4])
         link = ev("""() => { const A = LRFApp, eng = A.state.engine, out = {};

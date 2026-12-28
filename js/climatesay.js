@@ -59,6 +59,7 @@
     if (quiet.length) {
       const all = quiet.length === f.houses.length, age = Math.min(...quiet.map(h => (fin(h.ageMin) ? h.ageMin : Infinity)));
       add('silent', quiet, `${all ? 'No reading from any house' : `No reading from ${named(quiet)}`}${Number.isFinite(age) ? ` for ${span(age)}` : ''}.`, `Check that the controller${quiet.length > 1 ? 's are' : ' is'} online in HeadGrower.`);
+      if (all) out[0].takes.push('all-silent');   // the one line that stands for them all
     }
     for (const h of f.houses.filter(q => !q.silent && q.alarm)) add('alarm', [h], `The alarm is on in ${h.name}: ${h.alarm}.`, `It read ${Math.round(h.tempF)}°F. Look at the house first.`, `The alarm is on in ${h.name}.`);
     const cold = f.houses.filter(h => !h.silent && !h.old && h.under > 3);

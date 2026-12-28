@@ -96,7 +96,8 @@ with sync_playwright() as pw:
     page.get_by_role("spinbutton",name="Ordered quantity").last.fill("14")
     assert "14 more needed" in page.get_by_role("dialog").get_by_role("status").inner_text()
     page.get_by_role("button", name="Save and plan the shortfall").click()
-    assert page.locator("#suWant").input_value() == "14"
+    page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
+    assert page.evaluate("+LRFSuccessions.state.D.want") == 14
     assert page.evaluate("LRFApp.state.plan.lrfNext.buyerDemand.length") == 2
     page.evaluate("LRFApp.setView('harvest')")
     shown(page, '[data-hook="fc-buyers"]')
@@ -332,7 +333,8 @@ with sync_playwright() as pw:
     assert "Marketable picking 98 lb below forecast · matches orders" in comparison.inner_text()
     amount.fill("27")
     page.get_by_role("button",name="Save and plan the shortfall").click()
-    assert page.locator("#suWant").input_value() == "9"
+    page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
+    assert page.evaluate("+LRFSuccessions.state.D.want") == 9
     passed.append("Commercial week compares demand, kept stock and actual harvest by product, unit and date")
     # a failure and a pick bound each other, at the write and on screen (#768)
     other = browser.new_page(viewport={"width": 390, "height": 844})
