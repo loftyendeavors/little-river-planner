@@ -42,8 +42,10 @@
     for (const item of row.items) {
       const key = `${item.kind}|${item.p.cropId}`, sowing = item.r.sowing, shared = (item.kind === 'tray' || item.kind === 'rockwool') && sowing && sowing.trayGroup;
       const one = crops.get(key) || { key, stand: item.kind, cropId: item.p.cropId, crop: eng.crop(item.p.cropId), color: colorOf(eng, item.p.cropId), n: 0, lots: new Map() };
-      const id = String((shared && shared.id) || (sowing && sowing.batchId) || item.p.id);
-      const lot = one.lots.get(id) || { id, from: item.r.sow || item.r.field, to: item.release, n: 0, on: { heated: 0, unheated: 0, outside: 0 }, members: [] };
+      const from = item.r.sow || item.r.field, to = item.release;
+      // one sowing can go out to several beds on several days: each day is a line of its own
+      const id = [(shared && shared.id) || (sowing && sowing.batchId) || item.p.id, from ? iso(from) : '', to ? iso(to) : ''].join('|');
+      const lot = one.lots.get(id) || { id, from, to, n: 0, on: { heated: 0, unheated: 0, outside: 0 }, members: [] };
       for (const k of N.KIND_IDS) {
         lot.on[k] += item.space[k];
         lot.n += item.space[k];
@@ -80,7 +82,9 @@
         return { stand, crop, lot };
       }));
     }
-    return { eng, date, row, crops, set, used: N.KIND_IDS.reduce((n, k) => n + set.kinds[k].used, 0), cap: N.KIND_IDS.reduce((n, k) => n + set.kinds[k].cap, 0) };
+    return { eng, date, row, crops, set, used: N.KIND_IDS.reduce((n, k) => n + set.kinds[k].used, 0), cap: N.KIND_IDS.reduce((n, k) => n + set.kinds[k].cap, 0),
+      // counted bench by bench kind: room outside is no room for a tray that needs heat
+      short: N.KIND_IDS.reduce((n, k) => n + Math.max(0, set.kinds[k].over), 0) };
   }
 
   // ── the benches, drawn from above ──
@@ -280,22 +284,20 @@
       groups.length > 1 ? h('ul', groups.map(([g, tone]) => h('li', { dataset: { tone } }, NAMES[g]))) : null,
       kinds.length > 1 ? P.segment('Which benches', kinds.map(x => [x, N.kindName(x)]), k, to => {
         kind = to;
-        draw(host);
+        root.LRFTraysView.render();
       }) : null), chart);
   }
 
   // ── the page ──
-  let host = null;
   const titleOf = date => `${FULL[date.getDay()]}, ${long(date)}`;
-  const roomWords = m => (m.used > m.cap && m.cap ? `${plural(m.used, 'tray')}, ${num(m.used - m.cap)} without room` : m.cap ? `${num(m.used)} of ${num(m.cap)} trays, ${num(Math.max(0, m.cap - m.used))} free` : plural(m.used, 'tray'));
-  const shortDay = m => `${UI.DAYS[m.date.getDay()]} ${day(m.date)}, ${m.cap ? `${num(m.used)} of ${num(m.cap)}` : plural(m.used, 'tray')}`;
+  const roomWords = m => (!m.cap ? plural(m.used, 'tray') : m.short ? `${plural(m.used, 'tray')}, ${num(m.short)} without room` : `${num(m.used)} of ${num(m.cap)} trays, ${num(Math.max(0, m.cap - m.used))} free`);
+  const shortDay = m => `${UI.DAYS[m.date.getDay()]} ${day(m.date)}, ${!m.cap ? plural(m.used, 'tray') : m.short ? `${num(m.short)} without room` : `${num(m.used)} of ${num(m.cap)}`}`;
   /** On a phone the head is the page's own: the day and the room under the name, and a day back or on. */
   function phoneTop(m) {
     const V = root.LRFTraysView, by = (n, icon, label) => P.key('', () => V.benchesOn(iso(E.addDays(m.date, n))), { icon, look: 'white', label });
     return P.phoneHead('Nursery', { note: h('span', { id: 'bnSaid' }, `${shortDay(m)}`), keys: h('div.np-trio', by(-1, 'left', 'The day before'), by(1, 'right', 'The next day')) });
   }
   function draw(at) {
-    host = at;
     const date = d(root.LRFTraysView.benchesDay()), fig = root.LRFBench.figures();
     let m = dayOn(date);
     const floors = h('div.np-card.np-bp-room'), side = h('aside.np-card.np-bp-side', { 'aria-label': 'What stands on the benches' }), page = h('div.np.np-bp', { 'data-phone': phone() });
@@ -366,8 +368,9 @@
     const listed = m.set.benches.length > 0;
     floor();
     beside();
-    const none = h('div.np-bp-none', h('b', 'No benches are entered'), P.key('Add benches', () => root.LRFTraysView.setTab('setup'), { look: 'go', hook: 'bench-add' }));
-    none.querySelector('button').id = 'bnEdit';
+    const add = P.key('Add benches', () => root.LRFTraysView.setTab('setup'), { look: 'go', hook: 'bench-add' });
+    add.id = 'bnEdit';
+    const none = h('div.np-bp-none', h('b', 'No benches are entered'), phone() ? h('span', 'They are added on a computer') : add);
     if (!listed) clear(floors).append(none);
     if (phone()) page.append(phoneTop(m));
     page.append(floors, side);
