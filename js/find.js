@@ -128,6 +128,14 @@
         rank: 2
       }));
     }
+    if (viewOpen('pick') && root.LRFPickSheet) {
+      out.push(thing('action', 'action:print-pick', 'Print pick sheet', ['picking list', 'harvest sheet', 'pick and pack', 'crew sheet', 'crates', 'orders'], {
+        detail: 'What to pick, where, and for whom',
+        thumb: { sign: 'file' },
+        go: goPickPrint,
+        rank: 0
+      }));
+    }
     if (viewOpen('sow') && !framed) {
       out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
         detail: 'This week’s jobs, nursery and field',
@@ -505,6 +513,11 @@
     if (phone()) root.LRFSowView.openPage('trays');
     else root.LRFTraysView.open('week');
     root.LRFPrint.open('nursery', root.LRFSowView.where());
+  }
+  function goPickPrint() {
+    if (phone()) root.LRFSowView.openPage('pick');
+    else App.setView('pick');
+    root.LRFHarvestPage.print();
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
