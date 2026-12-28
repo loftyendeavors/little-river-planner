@@ -12,7 +12,7 @@ let passed = 0;
 const check = (name, ok, detail) => { if (ok) passed += 1; else failed.push({ name, detail }); };
 const house = (name, more) => ({ id: name, name, tempF: 57, setF: 38, heatOn: false, ventPct: 0, fansOn: false, ageMin: 4, silent: false, old: false, under: -19, alarm: null, stopped: false, sealed: false, peak: null, night: { by: '', ms: at(6, 17), lowF: 46 }, ...more });
 const farm = (over, more) => ({ now: NOW, sunrise: at(7), sunset: at(16), houses: ['House A', 'House B', 'Glass GH'].map((n, i) => house(n, Array.isArray(over) ? over[i] : over)), wind: null, warnings: [], strays: [], low: { v: 48, ms: at(6, 17) }, day: { highF: 60, skyPct: 20 }, ...more });
-const gale = { name: 'Wind Advisory', gust: 55, from: at(14), to: at(4, 17), item: 'wx-alert-0' };
+const gale = { name: 'Wind Advisory', gust: 55, from: at(14), to: at(4, 17), item: 'wx-alerts' };
 const t = (name, f, want, not) => {
   const s = say(f), all = s.text + ' ' + s.more;
   if (process.env.SHOW) console.log(`${name}\n   ${s.text}\n   ${s.more}\n`);
@@ -27,6 +27,9 @@ t('vents that are not known are never called shut', farm([{}, { ventPct: null },
 t('an old reading does not know its vents either', farm({ old: true, ageMin: 50, ventPct: 0 }, { wind: gale }), ['Check that the vents are shut'], ['The vents are shut']);
 t('in the wind: now, and until when', farm({ ventPct: 25 }, { wind: gale, now: at(20) }), ['Close up now']);
 t('in the wind, with no end given: no end is made up', farm({}, { wind: { ...gale, from: at(8), to: null } }), ['Gusts to 55 mph now', 'check the doors'], ['until']);
+const flood = { name: 'Coastal Flood Advisory', title: 'Coastal Flood Advisory, 11 am to 5 pm', item: 'wx-alerts' }, sea = { name: 'Gale Warning', title: 'Gale Warning, 9 am to 9 pm', item: 'wx-alerts' };
+t('the other notices of a storm are named in one breath after the wind', farm({ ventPct: 25 }, { wind: gale, warnings: [flood, sea] }), ['Close up before 2 pm', 'Coastal Flood Advisory and Gale Warning.']);
+t('with no wind the first notice leads with its hours, and the rest are not left out', farm({}, { warnings: [flood, sea] }), ['Coastal Flood Advisory, 11 am to 5 pm.', 'Gale Warning too.']);
 t('a light wind does not lead', farm({}, { wind: { ...gale, gust: 28 } }), [], ['mph']);
 const cold = t('a house under its set point comes before the wind, and the wind follows it', farm([{ tempF: 32, setF: 38, under: 6 }, {}, {}], { wind: gale }), ['House A is 6° below its set point, and the heat is off', 'Gusts to 55 mph from 2 pm']);
 check('the lead is the house', cold.key === 'under' && cold.level === 'alert' && cold.text.startsWith('House A'), cold);

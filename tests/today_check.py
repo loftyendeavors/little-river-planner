@@ -4,6 +4,7 @@ keeps a note, skips and puts off; a day with nothing due lists the next jobs; th
 usage: python3 -I today_check.py <app-dir> <shots-dir>     env: WIDTH=1707
 """
 import functools, http.server, json, os, sys, threading
+from datetime import date, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots, WIDTH = Path(sys.argv[1]), Path(sys.argv[2]), int(os.environ.get("WIDTH", "1707"))
@@ -173,7 +174,7 @@ def run(page):
     check("Record harvest is there on the whole week too", page.locator('#swWrap [data-act="harvest"]').is_visible())
     check("nothing runs off the side", js("return document.documentElement.scrollWidth <= innerWidth + 1;"))
 
-def service(asked, low=48):
+def service(asked, low=48, alerts=()):
     """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens, and a night as low as `low` to come. Keeps what was asked of it."""
     at = "2027-05-05T13:55:00Z"
     vent = {"mode": "5-STEP", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99}
@@ -184,7 +185,7 @@ def service(asked, low=48):
         path = route.request.url.split("/sync", 1)[1].split("?")[0]
         asked.append([route.request.method, path])
         hours = [[f"2027-05-0{5 + i // 24}T{i % 24:02d}:00:00-04:00", low + (15 if 8 <= i % 24 < 20 else 0), 10, 10, 5, 6, 10, 60] for i in range(72)]
-        weather = {"source": "NWS", "madeAt": at, "readAt": at, "cols": ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"], "hours": hours, "alerts": []}
+        weather = {"source": "NWS", "madeAt": at, "readAt": at, "cols": ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"], "hours": hours, "alerts": list(alerts)}
         body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else weather if path.endswith("weather") else now if path.endswith("now") else [] if path.endswith("hours") else {}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     return answer
@@ -309,17 +310,52 @@ def night(page):
         seen.append(card.all_inner_texts())
     check("a freezing night shows every house over the lowest outside, and a mild one is not shown", seen[0] == [] and len(seen[1]) == 1 and all(w in seen[1][0] for w in ("House A", "House B", "Glass GH", "20°")), seen)
 
+def storm(page):
+    """A wind warning at the greenhouses leads the day, with the vents it asks to be shut, and "Not today" puts it away here and on Climate."""
+    at = lambda h: f"2027-05-05T{h:02d}:00:00-04:00"
+    alerts = [{"event": "High Wind Warning", "from": at(9), "to": at(18), "text": "Southwest winds 30 to 40 mph with gusts up to 65 mph expected."}, {"event": "Coastal Flood Advisory", "from": at(11), "to": at(17), "text": "Up to one foot of inundation."}]
+    page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    page.route("**/sync/houses/**", service([], alerts=alerts))
+    page.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFApp.setFeature('climate', true); LRFApp.setView('map'); LRFApp.setView('sow');")
+    lead = page.locator('[data-hook="today-lead"]')
+    lead.wait_for()
+    said = lead.inner_text()
+    lead.locator('[data-hook="today-lead-away"]').click()
+    page.wait_for_function("() => !document.querySelector('[data-hook=today-lead]')")
+    page.evaluate("LRFSowView.openPage('climate')")
+    page.wait_for_selector('[data-hook="climate-headline-back"]')
+    check("a storm leads Today as it leads Climate, both notices in one, and is put away on both at once", "65 mph" in said and "vents open" in said and "Coastal Flood Advisory" in said, said)
+    count = lambda: page.evaluate("LRFPanels.settled().then(() => [+document.querySelector('#settleBadge b').textContent, LRFPanels.looseEnds(false).find(r => r.key === 'climate')?.n || 0])")
+    before = count()
+    if WIDTH < 700:
+        page.locator('[data-at="part.yes"]').click()
+    listed = page.locator('[data-hook="climate-need"]').count()
+    page.locator('[data-hook="climate-need"][data-look="hot"] button').first.click()
+    after = count()
+    check("Loose ends in the bar counts what Climate lists, and one fewer once the storm is ticked there", before[1] == listed > 0 and after == [before[0] - 1, before[1] - 1], [before, listed, after])
+
 def winter(page):
-    """Before the year's first picking the crops that run out lead the day, each with the bed that fills its weeks, and their key opens Successions on that crop."""
+    """Before the year's first picking the crops that run out lead the day once the last day to sow is near, each with the bed that fills its weeks, and their key opens Successions on that crop."""
     page.clock.set_fixed_time("2027-01-11T10:00:00-05:00")
     page.reload()
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-    page.evaluate("""() => { const A = LRFApp, eng = A.state.engine;   // a bed is only offered on a yield of the grower's own
+    sow = page.evaluate("""() => { const A = LRFApp, eng = A.state.engine;   // a bed is only offered on a yield of the grower's own
       for (const c of A.state.plan.crops || eng.plan.crops) { const cell = eng.harvestFor(c.id).cells.field; if (cell && cell.by === 'default' && cell.value > 0) A.setYield('crops', c.id, 'field', cell.value, 'Yield'); }
-      A.setView('sow'); }""")
+      A.setView('sow');
+      return new Promise(done => { const look = () => { const { rows, work } = LRFWeeksToFill.now(() => {}); if (work) return setTimeout(look, 50); const [g] = [...rows.values()].map(x => x[0]).sort((a, b) => LRFWeeksToFill.bySowing(rows)(a.row, b.row)); done(g.offer && LRFEngine.d2s(g.offer.sow)); }; look(); }); }""")
+    day = lambda n: (date.fromisoformat(sow) - timedelta(days=n)).isoformat() + "T10:00:00-05:00"
+    leads = []
+    for before in (30, 10):
+        page.clock.set_fixed_time(day(before))
+        page.evaluate("LRFSowView.show(LRFApp.today())")
+        page.evaluate("() => new Promise(done => { const look = () => (LRFWeeksToFill.now(() => {}).work ? setTimeout(look, 50) : requestAnimationFrame(done)); look(); })")
+        leads.append(page.locator('[data-hook="today-runout"]').count())
+    check("a crop that runs out waits on Rest of the farm until its last day to sow is near, and then leads the day", leads == [0, 1], [sow, leads])
     card = page.locator('[data-hook="today-runout"]')
-    # the beds are found a moment after the page is drawn: the card is drawn again then, and the job under the grower's finger isn't
+    # after a change to the plan the beds are found a moment after the page is drawn: the card is drawn again then, and the job under the grower's finger isn't
     page.evaluate("""() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+      LRFApp.undo(); LRFApp.redo();
       LRFSowView.render();
       for (const el of document.querySelectorAll('#tkRows, .np-runout')) el.dataset.before = '1';
       done(); })))""")
@@ -327,7 +363,7 @@ def winter(page):
     check("the crops that run out get their beds without the jobs being drawn again", page.locator('#tkRows').get_attribute('data-before') == '1')
     gap = page.evaluate("() => { const { rows } = LRFWeeksToFill.now(() => {}), [g] = [...rows.values()].map(x => x[0]).sort((a, b) => LRFWeeksToFill.bySowing(rows)(a.row, b.row)); return g.offer && { crop: g.row.cropId, from: LRFEngine.d2s(g.from), bed: String(g.offer.bed.bed), variety: LRFApp.state.engine.variety(g.offer.varietyId).name }; }")
     said = card.inner_text() if card.count() else ''
-    check("in January the first crop to sow for empty weeks is on the day, with its variety and bed", gap and card.get_attribute("data-crop") == gap["crop"] and gap["variety"] in said and gap["bed"] in said, [gap, said])
+    check("the first crop to sow for empty weeks is on the day, with its variety and bed", gap and card.get_attribute("data-crop") == gap["crop"] and gap["variety"] in said and gap["bed"] in said, [gap, said])
     page.locator('[data-hook="runout-plan"]').click()
     page.wait_for_timeout(600)
     there = page.evaluate("() => { const { D } = LRFSuccessions.state; return [D.cropId, D.from]; }")
@@ -442,6 +478,7 @@ with sync_playwright() as pw:
             screens(page)
             arrange(page)
         night(page)
+        storm(page)
         lowered(page)
         winter(page)
         from_map(page)
