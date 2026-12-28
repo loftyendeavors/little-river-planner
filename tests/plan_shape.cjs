@@ -154,6 +154,7 @@
     'crops[].fieldSeason': 'text',
     'crops[].firstSafeField': 'text',
     'crops[].frostTender': 'bool',
+    'crops[].freshDays': 'number',              // Days a picking stays fit to sell, over the suggestion. Joined independently by field.
     'crops[].germ': 'null|number',
     'crops[].hardenDays': 'number',             // Days before planting. Zero skips the job, absence follows the farm. Joined independently by field.
     'crops[].raisedOutside': 'bool',            // Starting bench, joined independently so the indoor duration is retained.
