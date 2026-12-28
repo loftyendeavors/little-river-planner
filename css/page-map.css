@@ -73,14 +73,14 @@
 .np-sample i { flex: none; width: 34px; height: 100%; background: var(--np-first); }
 /* pointing at a bed: a line and a tray (js/mappoint.js), and what it holds, on the line of the gardens' names */
 .np-pointer { position: absolute; inset: 0; }
-.np-line-on { position: absolute; left: 0; top: 0; opacity: 0; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px var(--np-ink); will-change: opacity; }
+.np-line-on { position: absolute; left: 0; top: 0; opacity: 0; box-shadow: 0 0 0 2px var(--np-g2); will-change: opacity; }
+.np-line-on[data-pick] { box-shadow: 0 0 0 3.5px var(--np-g2); }
 .np-map-under { position: absolute; left: 0; top: 0; visibility: hidden; background: color-mix(in srgb, var(--np-ground-ink) 34%, transparent); will-change: transform; }
-.np-said-of { position: absolute; left: 0; top: 0; z-index: 4; font: 400 var(--np-type-15)/32px var(--np-face); color: var(--np-mut); white-space: nowrap; opacity: 0; transition: opacity var(--speed-press) var(--ease), transform var(--speed-move) var(--ease); }
+.np-said-of { position: absolute; left: 0; top: 0; z-index: 4; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-sheet); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 8px 24px rgba(27, 58, 42, 0.18); font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); white-space: nowrap; opacity: 0; transition: opacity var(--speed-press) var(--ease), transform var(--speed-move) var(--ease); }
 .np-said-of[data-on] { opacity: 1; }
 .np-said-of[data-first] { transition: opacity var(--speed-press) var(--ease); }
-.np-said-of :is(i, b) { margin-right: var(--np-space-8); font-style: normal; }
-.np-said-of b { font-size: var(--np-type-16); letter-spacing: -0.01em; color: var(--np-ink); }
-.np-said-of em { margin-left: var(--np-space-12); font-style: normal; font-weight: 600; color: var(--np-g4); }
+.np-said-of :is(b, span) { display: block; }
+.np-said-of b { font: 600 var(--np-type-16)/20px var(--np-face); letter-spacing: -0.01em; color: var(--np-ink); }
 .np-shade { position: absolute; inset: 0; opacity: 0; visibility: hidden; background: #fff; will-change: opacity; }
 .np-farm-map > .np-pointer .np-shade { background: var(--np-sage); }
 .np-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -103,8 +103,10 @@
 .np-open .np-over { pointer-events: none; }
 .np-map-beds { position: absolute; inset: 0; z-index: 2; }
 .np-map-beds button { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; }
-.np-map-beds .np-line-on { box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px var(--np-ink); }
-:is([data-kind="rows"], [data-kind="crates"], [data-kind="towers"]) > .np-map-beds button:is(:hover, [data-on]) { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px var(--np-ink); }
+.np-map-beds .np-line-on { box-shadow: 0 0 0 3px var(--np-g2); }
+.np-map-beds .np-line-on[data-pick] { box-shadow: 0 0 0 5px var(--np-g2); }
+:is([data-kind="rows"], [data-kind="crates"], [data-kind="towers"]) > .np-map-beds button:hover { box-shadow: 0 0 0 2px var(--np-g2); }
+:is([data-kind="rows"], [data-kind="crates"], [data-kind="towers"]) > .np-map-beds button[data-on] { box-shadow: 0 0 0 3.5px var(--np-g2); }
 [data-kind="towers"] > .np-map-beds button { border-radius: var(--np-corner-round); }
 .np-day-line { position: absolute; left: 0; top: 4px; bottom: 4px; width: 0; z-index: 3; pointer-events: none; will-change: transform; }
 .np-day-line::before { content: ""; position: absolute; left: -0.75px; top: 0; bottom: 0; width: 1.5px; background: var(--np-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.72); }
@@ -352,9 +354,9 @@ body:has(> .np-map[data-land="photo"]) > .np-behind::after { background: rgba(24
 .np-map[data-land] { --np-on: var(--np-ink); --np-on-mut: #13281d; --np-on-count: #08361d; background: none; }
 .np-map[data-land="rich"] { --np-sage: #8bbda2; }
 .np-map[data-land="deep"] { --np-sage: #174832; --np-on: #f3faf5; --np-on-mut: #e2f1e8; --np-on-count: #d2f5de; }
-.np-map[data-land] > .np-head > h1, .np-map[data-land] :is(.np-map-name, .np-map-where, .np-said-of, .np-said-of b, .np-none) { color: var(--np-on); }
-.np-map[data-land] :is(.np-map-name span, .np-said-of em) { color: var(--np-on-count); }
-.np-map[data-land] :is(.np-said-of, .np-none span), .np-map[data-land] .np-map-where > small { color: var(--np-on-mut); }
+.np-map[data-land] > .np-head > h1, .np-map[data-land] :is(.np-map-name, .np-map-where, .np-none) { color: var(--np-on); }
+.np-map[data-land] .np-map-name span { color: var(--np-on-count); }
+.np-map[data-land] .np-none span, .np-map[data-land] .np-map-where > small { color: var(--np-on-mut); }
 body:not(.phone) .np-map[data-land] :is(.np-map-day, .np-doing > p) { color: var(--np-on); }
 body:not(.phone) .np-map[data-land] :is(.np-map-day small, .np-doing > p small, .np-map-sample) { color: var(--np-on-mut); }
 .np-map[data-land="deep"] > .np-head .np-key[data-look="go"], .np-map[data-land="deep"] .np-over-map > .np-map-strip .np-key[data-look="go"] { background: #d8f3e2; color: #0f3d29; }

@@ -107,9 +107,10 @@
      * name stands right over its day. A long name has two lines at most: with more, it would push every bed's days into the strip at the foot of the page.
      */
     function footWords(g, list, L, foot) {
-      const p = L.p, names = [];
-      runs(list, b => (b.varieties.length ? b.varieties.join('|') + b.block : ''), (i, j) => {
-        const kinds = list[i].varieties, most = (j - i + 1) * p - 8;
+      // every planted bed has a name's row, so its day stands where its neighbors' do: with no variety set, the crop's name is there
+      const p = L.p, names = [], named = b => (b.varieties.length || b.state !== 'crop' ? b.varieties : [b.crop]);
+      runs(list, b => (named(b).length ? named(b).join('|') + b.block : ''), (i, j) => {
+        const kinds = named(list[i]), most = (j - i + 1) * p - 8;
         names.push({ i, j, most, said: z => kinds.flatMap(v => lines(v, z, 600, most)), many: kinds.length > 1 ? `${kinds.length} varieties` : '' });
       });
       const told = (n, z) => (n.many && n.said(z).length > 2 ? lines(n.many, z, 600, n.most) : n.said(z)), whole = (n, z) => told(n, z).every(t => width(t, z) <= n.most + 4);
