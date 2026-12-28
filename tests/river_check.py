@@ -1,9 +1,12 @@
-"""Scout on the fixed farm, with a local stand-in for the AI service."""
+"""Scout on the fixed farm, with a local stand-in for the AI service.
+usage: python3 -I river_check.py <app> [run] [guide] [moves]     no part named: all of them
+"""
 import datetime
 import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 from playwright.sync_api import sync_playwright
@@ -1485,19 +1488,19 @@ def run(browser, width):
     page.close()
 
 
-def day_page(browser, width):
-    """June 14 on the fixed farm, all work before June 12 recorded, on Tasks, with a stand-in for Scout's voice and for his (#1259)."""
+def day_page(browser, width, day=datetime.date(2027, 6, 14)):
+    """A day on the fixed farm, all work before the last two days recorded, on Tasks, with a stand-in for Scout's voice and for his (#1259)."""
     page = browser.new_page(viewport={"width": width, "height": 844}, is_mobile=width < 500, has_touch=width < 500,
                             timezone_id="America/New_York", reduced_motion="reduce")
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(12000)
-    page.clock.set_fixed_time(datetime.datetime(2027, 6, 14, 16, tzinfo=datetime.timezone.utc))
+    page.clock.set_fixed_time(datetime.datetime(day.year, day.month, day.day, 16, tzinfo=datetime.timezone.utc))
     page.goto(url)
     page.wait_for_function("window.LRFApp?.state.ready")
-    page.evaluate("""async () => {
+    page.evaluate("""async ([before, done]) => {
       await LRFApp.loadInventory();
-      const items = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.due < '2027-06-12').flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
-      LRFApp.recordWork(items, { date: '2027-06-11', follow: false });
+      const items = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.due < before).flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
+      LRFApp.recordWork(items, { date: done, follow: false });
       LRFApp.setView('sow');
       const s = { base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' };
       LRFApp.linkService = () => s;
@@ -1517,7 +1520,7 @@ def day_page(browser, width):
       window.doneOf = items => items.map(i => LRFWeek.step(LRFApp.state.engine, LRFApp.state.engine.planting(i.id), i.kind)?.done || null);
       window.openNow = () => LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && !t.before && t.due <= LRFApp.today() && t.items().length);
       LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), { id: 'c-1259', name: 'Hartwood Bistro' }];
-    }""")
+    }""", [(day - datetime.timedelta(days=n)).isoformat() for n in (2, 3)])
     return page
 
 
@@ -1753,17 +1756,140 @@ def guide(browser, width):
         check("no sentence she said holds a customer", len(spoken[2]) > len(listed) and not any(w in t for t in spoken[2] for w in ("Hartwood", "Bistro")))
 
 
+def moves(browser, width):
+    """A planting moved in words (#1159): shown first, moved only by the press, and put back to the letter."""
+    page = day_page(browser, width, datetime.date(2027, 2, 15))
+    ev, body = page.evaluate, page.locator("#pbody")
+    name = lambda text: f"{text}, {width} wide"
+    ev("LRFApp.setView('map')")
+    # Two plantings of one garden, alone in their beds, and a bed with two: each can go in a week later.
+    two, pair = ev("""() => {
+      const A = LRFApp, eng = A.seenEngine(), R = LRFRiverActions, week = id => R.plan({ ...R.moving('a week later'), plant: id }).apply;
+      const beds = eng.plan.beds.map(b => ({ b, g: eng.gardenOf(b), ps: eng.plantingsIn(b.id).filter(p => eng.calc(p) && !eng.neverInGround(p, eng.calc(p))) }));
+      const alone = beds.filter(x => x.ps.length === 1 && week(x.ps[0].id));
+      const two = alone.map(x => alone.filter(y => y.g.id === x.g.id).slice(0, 2)).find(l => l.length === 2);
+      const pair = beds.find(x => x.ps.length === 2 && x.ps.every(p => week(p.id)));
+      const tell = x => ({ bed: `${x.g.name} ${x.b.bed}`, ids: x.ps.map(p => p.id) });
+      return [two.map(tell), tell(pair)];
+    }""")
+    first, second = two[0]["ids"][0], two[1]["ids"][0]
+    goes_in = lambda i: ev("id => LRFEngine.d2s(LRFApp.seenEngine().calc(LRFApp.seenEngine().planting(id)).field)", i)
+    later = lambda d, n: (datetime.date.fromisoformat(d) + datetime.timedelta(days=n)).isoformat()
+    key0, was, other = ev("LRFApp.contentKey()"), goes_in(first), goes_in(second)
+    ev("id => { LRFApp.select({ type: 'planting', id }); LRFRiverBar.open(''); }", first)
+    move, undo = body.get_by_role("button", name="Move it", exact=True), body.get_by_role("button", name="Undo", exact=True)
+
+    def ask(q):
+        page.fill("#pinput", q)
+        page.press("#pinput", "Enter")
+
+    def says(text):       # whether the card comes to say it: a line of its own fails, and the walk goes on
+        try:
+            body.get_by_text(text).first.wait_for(timeout=4000)
+            return True
+        except Exception:
+            return False
+
+    page.wait_for_function("day => LRFEngine.d2s(LRFApp.state.date) === day", arg=was)     # the map has slid to the planting's day, which ends any listening
+    ask("a week later")
+    move.wait_for()
+    check(name("a move is shown before it is made"), ev("LRFApp.contentKey()") == key0 and "First picking" in body.inner_text(), body.inner_text())
+    page.click("#pmic")
+    page.wait_for_function("_lines.length && !_lines.at(-1).off")
+    ev("hears('Yes.')")
+    check(name("a spoken yes moves nothing"), says("Press Move it") and ev("LRFApp.contentKey()") == key0, body.inner_text())
+    # Something else about the planting changes while the move is up: the press shows it again and moves nothing.
+    ev("id => LRFApp.updatePlanting(id, { notes: 'by the door' })", first)
+    move.click()
+    check(name("a press on a move that no longer stands moves nothing"), says("Something changed") and goes_in(first) == was, goes_in(first))
+    ev("LRFApp.undo({ quiet: true })")
+    move.click()
+    move.click()
+    check(name("the press moves the one planting"), says("Moved.") and goes_in(first) == later(was, 7) and goes_in(second) == other, [was, goes_in(first), other, goes_in(second)])
+    # The planner's own Undo stands in the head of a wide page; a phone has only the one on the card.
+    undos = page.get_by_role("button", name="Undo", exact=True).filter(visible=True).count() - (width > 1000)
+    check(name("the page's message adds no second Undo"), undos == 1, undos)
+    ev("id => LRFApp.updatePlanting(id, { notes: 'by the gate' })", second)
+    check(name("Undo stands only while the move is the last step"), not undo.count() or not undo.is_visible())
+    ev("LRFApp.undo({ quiet: true })")
+    undo.click()
+    check(name("Undo puts the plan back as it was, and says so"), says("Put back.") and ev("LRFApp.contentKey()") == key0)
+    ask("and " + two[1]["bed"])
+    page.wait_for_function("id => LRFApp.state.sel?.id === id", arg=second)
+    ask("2 days later")
+    ev("LRFApp.setDate(LRFEngine.s2d('2027-07-01'))")      # the map slides on by itself after a bed is named: the move stands
+    move.click()
+    check(name("after another bed is named, that bed is the one moved"), says("Moved.") and goes_in(second) == later(other, 2) and goes_in(first) == was, [goes_in(first), goes_in(second)])
+    undo.click()
+    ask(f"Move {pair['bed']} a week later")
+    check(name("two plantings in one bed: it is asked which"), says("Which planting?"), body.inner_text())
+    body.locator(".sc-stack button").nth(1).click()
+    move.click()
+    moved = says("Moved.") and ev("LRFApp.state.undo.at(-1).ops.map(o => o.after.id)")
+    check(name("and the one picked is the one moved"), moved == sorted(pair["ids"], key=goes_in)[1:], moved)
+    undo.click()
+    # Words that answer another request are its answer, though a planting is open behind it.
+    ask("Remind me to check trellis in House A bed 2")
+    says("When is it due?")
+    ask("make it Friday")
+    check(name("a day typed to a waiting job is the job's, not the planting's"), body.get_by_role("button", name=re.compile("^Confirm")).count() == 1 and not move.count(), body.inner_text())
+    body.get_by_role("button", name="Cancel", exact=True).click()
+    ask("Task note")
+    body.locator(".sc-stack button").first.click()
+    asked = says("What should the task say?")
+    ask(f"Move trays to {two[1]['bed']} on Friday")
+    check(name("what a job should say is taken as it is"), asked and body.get_by_role("button", name=re.compile("^Confirm")).count() == 1, body.inner_text())
+    body.get_by_role("button", name="Cancel", exact=True).click()
+    # A question about another bed is stopped before its answer, and the move's card comes back: its press asks again, under its own planting's name.
+    ask(f"Move {two[0]['bed']} a week later")
+    ev("() => { window._load = LRFApp.loadInventory; LRFApp.loadInventory = () => new Promise(() => {}); }")
+    ask(f"Enough seed for {two[1]['bed']}?")
+    says("Checking seed inventory")
+    page.click("#pmic")
+    says("Listening")
+    ev("() => { const l = _lines.at(-1); l.off = true; l.on.ended(undefined, false); }")   # nothing was said
+    top = lambda: ev("LRFApp.state.sel?.id")
+    away = top()
+    move.click()
+    check(name("a move that comes back under another planting's name is asked again under its own"), [away, top(), goes_in(first)] == [second, first, was], [away, top(), goes_in(first)])
+    ev("() => { LRFApp.loadInventory = window._load; }")
+    move.click()
+    check(name("and its next press moves it"), says("Moved.") and [goes_in(first), goes_in(second)] == [later(was, 7), other], [goes_in(first), goes_in(second)])
+    undo.click()
+    # More typed and not sent: the press waits for it and says so.
+    ask(f"Move {two[0]['bed']} a week later")
+    page.fill("#pinput", "2 weeks later")
+    move.click()
+    check(name("a press with more typed in the box moves nothing, and says why"), says("There is more in the box") and goes_in(first) == was, body.inner_text())
+    page.fill("#pinput", "")
+    # The planting's name is taken off the card first: the move is still the one shown, and its Undo still says how it ended.
+    page.click("#psubjClear")
+    move.click()
+    says("Moved.")
+    undo.click()
+    check(name("with the name taken off, Undo still says it is put back"), says("Put back.") and goes_in(first) == was, body.inner_text())
+    # Another device moves the same planting on: Undo keeps that, and the card doesn't say it was put back.
+    ask("a week later")
+    move.click()
+    says("Moved.")
+    ev("""([id, date]) => {
+      const A = LRFApp, plan = { ...A.state.plan, plantings: A.state.plan.plantings.map(p => (p.id === id ? { ...p, date } : p)) };
+      Object.assign(A.state, { plan, engine: LRFEngine.create(plan, LRFLibrary) });
+    }""", [first, "2027-07-20"])
+    undo.click()
+    check(name("an Undo that took nothing back doesn't say it did"), says("Another device has changed it") and not undo.is_visible(), body.inner_text())
+    page.close()
+
+
 with sync_playwright() as pw:
     chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     for size in [1440, 390]:
-        try:
-            run(chromium, size)
-        except Exception as ex:
-            failed.append([size, str(ex)[:450]])
-        try:
-            guide(chromium, size)
-        except Exception as ex:
-            failed.append([f"the day's jobs, {size}", str(ex)[:450]])
+        for part, what in [(run, "Scout"), (guide, "the day's jobs"), (moves, "moving a planting")]:
+            if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue
+            try:
+                part(chromium, size)
+            except Exception as ex:
+                failed.append([f"{what}, {size}", str(ex)[:450]])
     chromium.close()
 server.shutdown()
 check("no unhandled errors", not errors, errors)

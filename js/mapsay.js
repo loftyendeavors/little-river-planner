@@ -16,6 +16,7 @@
  *   say.card(id, day, planting)               what a bed's card says; say.crateCard(crop, day): the same for a crop's crates
  *   say.onFarm(day)                           every crop with its varieties and how many beds each stands in; say.spot(crop, variety, day): one of them
  *   say.name(garden, day, ask)                [the count beside a garden's name, a shorter one]
+ *   say.sample(day)                           up to three beds that show the questions best; say.sampled(beds, day, ask, sheet): the spec that lays them out in one small garden
  *   say.pointed(id, day, ask)                 what is said of a bed under the pointer: { number, name, rest }
  *   say.kin(id, day)                          the other beds the same variety stands in
  *   say.marks(day)                            every bed's state in a word, to tell which changed between two days
@@ -31,8 +32,8 @@
   'use strict';
   const E = root.LRFEngine, UI = root.LRFUI, BedYear = root.LRFBedYear;
   /** The five questions: [the key, its name, what it asks]. */
-  const QUESTIONS = [['name', 'Variety', 'What is in it'], ['date', 'Next date', 'First or last pick'], ['next', 'What follows', 'Next crop, or open'],
-    ['money', 'Projected revenue', 'The season, a bed foot'], ['use', 'In use', 'Share of the season']];
+  const QUESTIONS = [['name', 'Variety', 'What is in it'], ['date', 'Next date', 'When picking starts, or ends'], ['next', 'What follows', 'The next crop and its day, or open'],
+    ['money', 'Projected revenue', 'Dollars a bed foot'], ['use', 'In use', 'Share of the season']];
 
   // ── words ──
   /** Habits and forms a crop's name carries in brackets that say nothing on a map; any other stands before the crop: "Cherry tomatoes". */
@@ -143,7 +144,7 @@
     const percent = share => `${Math.round(share * 100)}%`;
     function figured(b, ask) {
       const x = figures().of(b.id), soil = eng.isSoilBed(b.bed);
-      if (ask === 'use') return { word: [percent(x.share)], more: x.share };
+      if (ask === 'use') return { word: [percent(x.share)], more: x.share, fill: x.share };
       const per = Math.round(x.per);
       return { word: per > 0 ? [`$${per}${soil ? '/ft' : '/pot'}`, `$${per}`] : ['$0'], more: Math.sqrt(Math.min(1, Math.max(0, x.per) / figures().top.ground)) };
     }
@@ -235,7 +236,7 @@
       if (ask === 'money') return { ...out, say: [UI.dollars(figures() && c.revenue)], more: Math.sqrt(c.revenue / c.n / figures().top.crates) };
       if (ask === 'use') {
         const { from, to } = season, share = c.plantings.reduce((n, x) => n + x.n * Math.max(0, Math.min(to, x.through + 1) - Math.max(from, x.from)), 0) / c.n / Math.max(1, to - from);
-        return { ...out, say: [percent(share)], more: share };
+        return { ...out, say: [percent(share)], more: share, fill: share };
       }
       if (ask === 'next' && coming != null) return { ...out, say: [`Next ${date(coming)}`, date(coming)] };
       if (ask !== 'date') return out;
@@ -263,6 +264,40 @@
       spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask, front) : bedSays(b, day, ask, front)), ...forward(b.id, front) }));
       if (g.fold) spec.rows = true;
       return { spec, key: (front ? 'front' : ask) + spec.beds.map(b => same(b) + (b.say || '')).join(';') };
+    }
+    // ── a few of the grower's own beds, for the menu of the questions ──
+    /**
+     * Three beds that answer the questions in different words: other crops, one that is picked and one that still grows, one followed by a crop and one
+     * by open ground, other money and another share of the season. Out of one garden where one has three, so that they are beds the grower knows side by side.
+     */
+    function sample(day) {
+      const all = beds.flatMap(b => {
+        const parts = partsOf(b, day);
+        if (parts.length !== 1) return [];
+        const [part] = parts, after = Y.after(b.id, dateOf[day]), quarter = ask => Math.round(figured(b, ask).more * 4);
+        return [{ b, photo: !!root.LRFThumbs.get(part.photos[0]), said: [part.name, `pick ${part.pick}`, after ? `then ${!!after.open}` : '', `money ${quarter('money')}`, `use ${quarter('use')}`].filter(Boolean) }];
+      });
+      const picked = list => {
+        const out = [], had = new Set(), worth = x => (x.photo ? 2 : 0) + x.said.filter(w => !had.has(w)).length;
+        let sum = 0;
+        for (let left = list; left.length && out.length < 3; left = left.filter(x => !out.includes(x))) {
+          const best = left.reduce((a, x) => (worth(x) > worth(a) ? x : a));
+          sum += worth(best);
+          out.push(best);
+          best.said.forEach(w => had.add(w));
+        }
+        return { sum, beds: list.filter(x => out.includes(x)).map(x => x.b) };
+      };
+      const each = lay.gardens.map(g => picked(all.filter(x => lay.bed(x.b.id).garden === g))).filter(x => x.beds.length === 3);
+      return (each.length ? each.reduce((a, x) => (x.sum > a.sum ? x : a)) : picked(all)).beds;
+    }
+    /** Those beds as rows of one small garden, sheet its box, read from the left as a level garden is; without their numbers and flags. */
+    function sampled(list, day, ask, sheet) {
+      const edge = sheet[3] / 15, gap = edge * 0.75, thick = (sheet[3] - 2 * edge - (list.length - 1) * gap) / list.length;
+      const level = list.map((b, i) => ({ ...b, level: true, flip: false, number: '', q: [sheet[0] + edge, sheet[1] + edge + i * (thick + gap), sheet[2] - 2 * edge, thick] }));
+      const { spec } = garden({ kind: 'beds', beds: level, thick, sheet }, day, ask, null);
+      for (const b of spec.beds) b.clash = false;
+      return { ...spec, lift: true };
     }
     const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
     function name(g, day, ask) {
@@ -406,7 +441,7 @@
       const days = [...new Set(parts.map(until))], full = [...new Set(parts.map(p => p.x.full).filter(Boolean))], picking = parts.some(p => p.pick);
       const then = !after || front || (after.open && rest && rest.day === said(after.on)) ? null
         : after.open ? ['Then open', said(after.on)] : [`Then ${lower(both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))]))}`, said(after.on)];
-      return { ...says, q: null, crops: null, parts: parts.map(p => ({ ...send(p), full: p.x.full, when: until(p) })), more: figure ? figure.more : null,
+      return { ...says, q: null, crops: null, parts: parts.map(p => ({ ...send(p), full: p.x.full, when: until(p) })), more: figure ? figure.more : null, fill: figure ? figure.fill : null,
         crop: front && front.heads && front.heads.has(b.id) ? front.heads.get(b.id) : parts.length ? cropsSaid(cropsOf(parts))[0] : says.state === 'open' ? 'Open' : 'Resting', varieties: !parts.length ? [] : full.length ? full : b.called ? [b.called] : [],
         when: reason ? reason[reason.length - 1] : figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open, b.id) : '',
         hot: (picking && !figure && !front) || !!reason, then: parts.length ? then : null, ...forward(b.id, front) };
@@ -520,17 +555,21 @@
     }
 
     // ── a bed under the pointer ──
+    /** label: the two lines of its tag beside the bed, what stands there and until when. name and rest say it in full, for a screen reader. */
     function pointed(id, day, ask) {
       const b = lay.bed(id), here = on(id, day), number = b.number;
       if (ask === 'money' || ask === 'use') {
         const [head, ...rest] = root.LRFMapLens.said(b.bed, ask === 'money' ? 'revenue' : 'use').split(' · ');
-        return { number, name: head, rest: rest.join(', ') };
+        return { number, name: head, rest: rest.join(', '), label: [head, rest.join(', ')] };
       }
-      if (!here.crops.length) return { number, name: b.garden.kind === 'towers' || here.open ? 'Open' : 'Resting', rest: here.open ? `to ${said(here.open.to)}` : '' };
+      if (!here.crops.length) {
+        const name = b.garden.kind === 'towers' || here.open ? 'Open' : 'Resting', rest = here.open ? `to ${said(here.open.to)}` : '';
+        return { number, name, rest, label: [name, rest] };
+      }
       const parts = partsOf({ ...b, level: true }, day), x = parts[0].x, n = next(parts), several = new Set(parts.map(p => p.x.varietyId || p.x.cropId)).size > 1;
       const when = n ? `${n[0] === 'To' ? 'until' : 'pick'} ${said(n[1])}` : over(parts) === 'Done' ? 'done for the year' : 'not picked this year', booked = parts.some(p => clashes(p.x, dateOf[day])) ? ', booked twice' : '';
-      if (several) return { number, name: both(cropsOf(parts)), rest: `${[...new Set(parts.map(p => p.x.full))].filter(Boolean).join(', ')}, ${when}${booked}` };
-      return { number, name: x.full || x.crop, rest: `${x.full ? `${x.crop}, ` : ''}${when}${booked}` };
+      if (several) return { number, name: both(cropsOf(parts)), rest: `${[...new Set(parts.map(p => p.x.full))].filter(Boolean).join(', ')}, ${when}${booked}`, label: [both(cropsOf(parts)), `${when}${booked}`] };
+      return { number, name: x.full || x.crop, rest: `${x.full ? `${x.crop}, ` : ''}${when}${booked}`, label: [x.full ? `${x.full} ${lower(x.crop)}` : x.crop, `${when}${booked}`] };
     }
     function kin(id, day) {
       const here = on(id, day).crops[0], said = c => {
@@ -575,7 +614,7 @@
       if (!s || (s.from <= day && s.through >= day)) return day;
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }
-    return { garden, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
+    return { garden, sample, sampled, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
       open: day => openIn(beds, day), week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
       total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, partOf, plantingAt, followOf,
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };

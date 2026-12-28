@@ -55,6 +55,7 @@ const said = {
   counted: Say.counted({ amount: '30 seeds', variety: 'Sable Sprite', lot: 'T1' }),
   finished: Say.finished({ title: 'Plant out lettuce', name: 'Juniper Rose', where: 'North Field bed 2', plantings: 2, due: '2027-06-20', day: '2027-06-26' }, NOW),
   length: Say.changed({ kind: 'planting', rows: [['Juniper Rose', 'Lettuce'], ['Location', 'North Field bed 2'], ['Length', '48 ft → 40 ft'], ['Plants', '64 → 53']], heading: 'Edit planting' }, NOW),
+  shifted: Say.moves({ what: 'Ember Field tomato', from: '2027-07-01', to: '2027-07-03', was: '2027-09-10', first: '2027-09-12', warn: 'It goes in before the last frost' }, NOW),
   moved: Say.changed({ kind: 'delay', rows: [['Sow basil · Orchard Moon', 'Jun 27, 2027'], ['New due date', 'Jun 29, 2027']], heading: 'Reschedule task' }, NOW)
 };
 for (const [name, text] of Object.entries(said)) {
@@ -78,6 +79,7 @@ has('counted', '30 seeds', 'T1');
 has('finished', 'Juniper Rose', 'North Field, bed 2', 'yesterday', 'June 20');
 has('length', '48 feet to 40 feet', '64 to 53', 'Confirm');
 has('moved', 'Orchard Moon', 'Tuesday');
+has('shifted', 'Thursday', 'Saturday', 'September 12', 'last frost', 'Move it');
 check('a date in the plan is what should happen, not what has', !/\bis ready\b/.test(said.now + said.soon), said.now);
 check('enough and not enough are told apart', /^Not/.test(said.short) && /^Yes/.test(said.enough) && !/^Yes/.test(said.empty), [said.short, said.enough, said.empty]);
 const clean = [

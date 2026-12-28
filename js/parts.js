@@ -265,15 +265,16 @@
    * and a touch on a mark takes it off. rows: { id, bed, name }; parts: [[value, word], …], from the top of a bed to its foot, the first and the last
    * written over and under the beds. change(marks) hears the grower's marks after each touch, each with the parts it lies in. marks: { id, look, words } with
    * from and to (0 to 1 down the bed), or the parts it lies in; look 'hot' (the grower's), 'note' (something else found there) or 'blue' (what a meter says). one: a single
-   * spot, which a new touch moves.
+   * spot, which a new touch moves. A mark given or pressed by its part comes back with whole: true, since nobody measured where in it. liesIn(from, to) names the parts a
+   * stretch lies in; without it, every part it touches.
    */
-  function beds(rows, parts, change, marks = [], { one = false } = {}) {
+  function beds(rows, parts, change, marks = [], { one = false, liesIn } = {}) {
     const n = parts.length;
     const partOf = y => Math.min(n - 1, Math.max(0, Math.floor(y * n)));
     const middleOf = part => (parts.findIndex(([value]) => value === part) + 0.5) / n;
-    const placed = m => (m.from === undefined ? { ...m, from: middleOf(m.parts[0]) - 0.2 / n, to: middleOf(m.parts.at(-1)) + 0.2 / n } : { ...m });
+    const placed = m => (m.from === undefined ? { ...m, whole: true, from: middleOf(m.parts[0]) - 0.2 / n, to: middleOf(m.parts.at(-1)) + 0.2 / n } : { ...m });
     const top = m => Math.min(m.from, m.to), foot = m => Math.max(m.from, m.to);
-    const covers = (m, i) => partOf(top(m)) <= i && i <= partOf(foot(m));
+    const covers = (m, i) => (liesIn ? liesIn(top(m), foot(m)).includes(parts[i][0]) : partOf(top(m)) <= i && i <= partOf(foot(m)));
     let list = marks.map(placed), held = null, upAt = -Infinity;
     const mine = id => list.filter(m => m.look === 'hot' && (id === undefined || m.id === id));
     const said = () => change(mine().map(({ parts: _, ...m }) => ({ ...m, parts: parts.filter((_, i) => covers(m, i)).map(([value]) => value) })));
@@ -313,7 +314,7 @@
       if (e.button) return;
       const y = heightAt(bed, e), before = list;
       const old = mine(bed.row.id).find(m => y >= top(m) - REACH && y <= foot(m) + REACH);
-      held = { before, old, mark: old ? { ...old, from: Math.abs(y - old.from) < Math.abs(y - old.to) ? old.to : old.from, to: y } : { id: bed.row.id, look: 'hot', from: y, to: y }, start: y, moved: false };
+      held = { before, old, mark: old ? { ...old, whole: false, from: Math.abs(y - old.from) < Math.abs(y - old.to) ? old.to : old.from, to: y } : { id: bed.row.id, look: 'hot', from: y, to: y }, start: y, moved: false };
       if (!old) {
         list = [...list.filter(m => !one || m.look !== 'hot'), held.mark];
         draw();

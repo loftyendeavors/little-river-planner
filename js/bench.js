@@ -722,15 +722,6 @@
       h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('benches'); } }, 'Benches, in Nursery'));
   }
 
-  /** One line for Live trays, where weekly demand is typed: how the heated benches stand through the season, live trays' part of the fullest day, and the way to Week. */
-  function strip() {
-    const fig = figures(), r = reading(fig), t = fig.pools.heated.tightest;
-    if (!r) return null;
-    const share = t.live > 1e-9 ? ` · live trays are ${Math.round(t.live / t.used * 100)}% of it` : '';
-    return h('p.bn-strip', { id: 'bnStrip', dataset: { state: r.state, hook: 'bench-strip' } }, h('span', 'Heated benches'), readingEl({ ...r, text: r.text + share }),
-      h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => root.LRFTraysView.openWeek(T.monday(E.d2s(t.date)), 'benches') }, 'Open that week'));
-  }
-
   // ── what the season uses, less what is on the shelf ──
   function supplies() {
     const wool = App.shows().towers, crate = App.shows().crates;   // #355: a part switched off is not named
@@ -853,5 +844,5 @@
   }
 
   // openEditor is kept for what was written against the old toggle: the benches are changed on a page of their own now, opened from Benches, and shutting it goes back there.
-  root.LRFBench = { figures, season, floor, dayWords, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'benches'); } };
+  root.LRFBench = { figures, season, floor, dayWords, setup, line, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'benches'); } };
 })(window);

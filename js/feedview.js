@@ -1,11 +1,10 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — Water, Feed screen.
- * One card per Dosatron with D14MZ2 illustration over stock tanks, then the pressed card's fill:
- * ppm chart (js/watercharts.js) with the readings folded under it, what goes in the tanks,
- * and the recipe record.
+/* What Feed reads of a Dosatron, and what a press on it writes down: how full its tanks are, when they run out, the recipe and what is
+ * suggested for it. js/tanksview.js, the Feed page, is drawn from this.
+ * Here too is the page behind "Recipes and stock": the ppm at the dripper with the readings under it, the pH tank and the recipe record.
  *
- * Reads only what main already keeps (dosatrons.js, waterfeed.js, equipment.js, labtests.js, advicelog.js)
- * and, when present, LRFCore.feedGuide (#856). No rule arithmetic in this screen; a Dosatron is always a hand job.
+ * Reads only what the planner keeps (dosatrons.js, waterfeed.js, equipment.js, labtests.js, advicelog.js) and, where it is there,
+ * LRFCore.feedGuide (#856). A Dosatron is always a hand job: nothing is sent.
  */
 (function (root) {
   'use strict';
@@ -26,8 +25,6 @@
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-  const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const LEFT_CHOICES = [[0, 'None'], [0.25, '¼'], [0.5, '½'], [0.75, '¾']];
   const CORE_ELEMENTS = [
     { symbol: 'N', name: 'Nitrogen', match: /nitrogen|\bno3\b|\bnh4\b|\btotal n\b|^n$/i },
     { symbol: 'P', name: 'Phosphorus', match: /phosphor|\bpo4\b|\bp2o5\b|^p$/i },
@@ -41,24 +38,11 @@
 
   let svgSeq = 0;
 
-  const ui = {
-    selectedId: '',
-    phoneTab: 'fill',
-    phoneMore: false,
-    whyEl: '',
-    showPounds: false,
-    askEmpty: '',
-    askOldMix: '',
-    leftByKey: {},
-    weighedByKey: {},
-    lastAction: null,
-    order: null
-  };
+  const ui = { selectedId: '', phoneTab: 'readings', whyEl: '', showPounds: false, askOldPh: '' };
 
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   const readOnly = () => !!App.windowState();
   const onPhone = () => document.body.classList.contains('phone') || window.innerWidth <= 720;
-  const nowIso = () => new Date().toISOString();
 
   function todayIso() {
     if (typeof App.today === 'function') {
@@ -113,25 +97,6 @@
     return FULL_MONTHS[date.getMonth()] + ' ' + date.getDate();
   }
 
-  function formatWeekday(daysFromNow) {
-    const target = new Date(Date.now() + daysFromNow * DAY);
-    if (daysFromNow <= 0) {
-      return 'Today';
-    }
-    if (daysFromNow <= 6) {
-      return FULL_DAYS[target.getDay()];
-    }
-    return FULL_MONTHS[target.getMonth()] + ' ' + target.getDate();
-  }
-
-  function formatClockTime(stamp) {
-    if (!stamp) {
-      return '';
-    }
-    const raw = new Date(stamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    return WC ? WC.formatTime(raw) : raw;
-  }
-
   function formatLb(lb) {
     if (!Number.isFinite(lb)) {
       return '—';
@@ -183,7 +148,10 @@
     return node;
   }
 
-  /** Draw a realistic Dosatron D14MZ2 (blue bell housing, ported body, injector with ratio ring) over one stock tank. */
+  /**
+   * A Dosatron D14MZ2 (blue bell housing, ported body, injector with ratio ring) over one stock tank. words: what stands on the tank, its
+   * percent where none are given. size: those words' height, in the drawing's own 206.
+   */
   function drawD14Unit(opts) {
     const o = opts || {};
     const prefix = 'fd-d14-' + (++svgSeq) + '-';
@@ -192,7 +160,7 @@
     const pct = o.pct != null && Number.isFinite(o.pct) ? Math.max(0, Math.min(100, Math.round(o.pct))) : null;
     const muted = Boolean(o.muted);
     const liquidColor = o.liquidColor || '#c5d8ec';
-    const labelText = pct != null ? pct + '%' : '—';
+    const labelText = o.words != null ? o.words : pct != null ? pct + '%' : '—';
 
     const svgAttrs = {
       viewBox: '0 0 74 206',
@@ -279,25 +247,20 @@
       x: '37',
       y: '190',
       'text-anchor': 'middle',
-      'font-weight': '700',
+      'font-weight': '600',
       fill: pct != null ? '#13241c' : '#66756d'
     }, svg);
-    textNode.setAttribute('font-size', '21');
+    textNode.setAttribute('font-size', String(o.size || 21));
     textNode.setAttribute('font-family', 'Instrument Sans, system-ui, -apple-system, sans-serif');
     textNode.textContent = labelText;
 
     return svg;
   }
 
-  function tankLiquidColor(model, tankInfo) {
-    if (tankInfo.state === 'empty' || (tankInfo.pct != null && tankInfo.pct <= 15)) {
-      return '#f2c6a0';
-    }
-    if (model.pair) {
-      return tankInfo.slot === 'a' ? '#e8dcae' : '#b7d4c0';
-    }
-    return '#bfd5eb';
-  }
+  /** What stands in a tank, by its color: calcium nitrate, a pair's second tank, a single tank, and a tank nearly out. */
+  const LIQUID = { a: '#9db9d6', b: '#8fae6a', one: '#7fb0a0', low: '#e59a78' };
+  const NEARLY_OUT = 15;
+  const tankLiquidColor = (model, tank) => (tank.state === 'empty' || (tank.pct != null && tank.pct < NEARLY_OUT) ? LIQUID.low : model.pair ? LIQUID[tank.slot] : LIQUID.one);
 
   function drawD14Rig(model, width, decorative) {
     const wrap = h('span.fd-rig');
@@ -645,6 +608,9 @@
     }).join('; ');
   }
 
+  /** The tank a suggested product goes in. */
+  const suggestedSlot = (item, pair) => (pair && (item.tank === 2 || item.tank === 'b') ? 'b' : 'a');
+
   function suggestionHeadline(sug, d) {
     if (!sug || !Array.isArray(sug.recipe) || !sug.recipe.length) {
       return '';
@@ -721,24 +687,19 @@
     const emptySlots = tankStates.filter(ts => ts.state === 'empty').map(ts => ts.slot);
     const knownDays = tankStates.map(ts => ts.daysToFill).filter(x => x != null);
     let daysToFill = emptySlots.length ? 0 : knownDays.length ? Math.min.apply(null, knownDays) : null;
-    if (guide && guide.fillDay && !emptySlots.length) {
+    // filled today, it goes by its own days: the day advised was for this fill
+    if (guide && guide.fillDay && !emptySlots.length && !tankStates.every(ts => ts.elapsed === 0)) {
       const diff = Math.round((Date.parse(guide.fillDay + 'T12:00:00Z') - Date.parse(todayIso() + 'T12:00:00Z')) / DAY);
       if (Number.isFinite(diff)) {
         daysToFill = Math.max(0, diff);
       }
     }
 
-    const feedRefills = W.groups(b, 'refill').filter(g => D.feedOf(g.chosen.tankId) === d.id);
-    let lastFeedRefillMs = NaN;
-    let lastFeedRefillAt = null;
-    for (let i = 0; i < feedRefills.length; i++) {
-      const stamp = feedRefills[i].chosen?.at;
-      const ms = Date.parse(stamp);
-      if (Number.isFinite(ms) && (!Number.isFinite(lastFeedRefillMs) || ms > lastFeedRefillMs)) {
-        lastFeedRefillMs = ms;
-        lastFeedRefillAt = stamp;
-      }
-    }
+    // an amendment belongs to one tank, so filling the other one leaves it standing
+    const amended = new Set((guide?.suggestion?.recipe || []).map(item => suggestedSlot(item, pair)));
+    const lastFills = tanks.filter(t => !amended.size || amended.has(t.slot)).map(t => W.lastMix(b, t.id)?.chosen.at || '');
+    const lastFeedRefillAt = lastFills.sort()[0] || null;
+    const lastFeedRefillMs = lastFeedRefillAt ? Date.parse(lastFeedRefillAt) : NaN;
 
     let pendingSuggestion = null;
     let acceptedSuggestion = null;
@@ -771,91 +732,10 @@
       }
     }
 
-    const shownSuggestion = pendingSuggestion || acceptedSuggestion;
-    const due = emptySlots.length > 0 || (daysToFill != null && daysToFill <= 2) || !!shownSuggestion;
     const outOfStep = D.outOfStep(b, d);
-    const oldRatio = tankStates.map(ts => ts.oldRatio).find(Boolean) || null;
     const readings = gatherReadings(b, d, feeds.gardenIds);
     const weeklyPounds = gatherWeeklyPounds(b, d, feeds.gardenIds);
     const recordRows = buildRecipeRecord(b, d, guide, adviceEntries);
-
-    // Direction badge only when #856 feedGuide gives an element change or explicit direction
-    let badgeSpec = null;
-    if (guide && shownSuggestion && Array.isArray(shownSuggestion.change) && shownSuggestion.change.length) {
-      const leadChange = shownSuggestion.change.slice().sort((x, y) => Math.abs(y.ppm) - Math.abs(x.ppm))[0];
-      if (leadChange && leadChange.ppm !== 0) {
-        badgeSpec = {
-          glyph: leadChange.el,
-          dir: leadChange.ppm > 0 ? 'up' : 'down',
-          amount: Math.abs(leadChange.ppm) >= 20 ? 2 : 1,
-          basis: shownSuggestion.basis === 'one' ? 'one' : 'agree',
-          iconOnly: true,
-          height: 36
-        };
-      }
-    } else if (guide && Array.isArray(guide.elements) && guide.elements.length) {
-      badgeSpec = {
-        glyph: guide.elements[0].el || 'N',
-        dir: 'hold',
-        amount: 0,
-        basis: 'agree',
-        iconOnly: true,
-        height: 36
-      };
-    }
-
-    // Card status line
-    let statusText = '';
-    let statusTone = 'normal';
-    if (!hasStrength) {
-      statusText = 'Strength not set · set it in Equipment';
-      statusTone = 'muted';
-    } else if (outOfStep) {
-      const gone = emptySlots[0] === 'a' ? 'Calcium' : 'The rest';
-      statusText = gone + ' empty · refill both together';
-      statusTone = 'urgent';
-    } else if (emptySlots.length) {
-      statusText = 'Empty · fill today';
-      statusTone = 'urgent';
-    } else if (pendingSuggestion) {
-      const basisWord = pendingSuggestion.basis === 'one' ? 'one reading' : 'readings agree';
-      if (daysToFill === 0) {
-        statusText = 'Fill today · new recipe, ' + basisWord;
-        statusTone = 'urgent';
-      } else if (daysToFill != null && daysToFill <= 3) {
-        statusText = 'Fill by ' + formatWeekday(daysToFill) + ' · new recipe, ' + basisWord;
-        statusTone = 'urgent';
-      } else {
-        const falling = (guide.elements || []).find(el => el.heading === 'falling');
-        const fillWhen = pendingSuggestion.atFill ? formatFullDate(pendingSuggestion.atFill) : 'next fill';
-        statusText = (falling ? falling.el + ' falling · ' : '') + 'new recipe at the ' + fillWhen + ' fill';
-        statusTone = 'normal';
-      }
-    } else if (acceptedSuggestion) {
-      if (daysToFill === 0) {
-        statusText = 'New recipe accepted · fill today';
-        statusTone = 'normal';
-      } else if (daysToFill != null && daysToFill <= 3) {
-        statusText = 'New recipe accepted · fill by ' + formatWeekday(daysToFill);
-        statusTone = 'normal';
-      } else {
-        const fillWhen = acceptedSuggestion.atFill ? formatFullDate(acceptedSuggestion.atFill) : 'next';
-        statusText = 'New recipe accepted · at the ' + fillWhen + ' fill';
-        statusTone = 'normal';
-      }
-    } else if (oldRatio) {
-      statusText = oldRatio !== d.ratio ? 'Scale changed · turn to 1:' + num(d.ratio) + ' at refill' : 'Old mix in tank · use up before refill';
-      statusTone = 'warn';
-    } else if (daysToFill != null && daysToFill <= 2) {
-      statusText = daysToFill === 0 ? 'Fill today' : 'Fill by ' + formatWeekday(daysToFill);
-      statusTone = 'warn';
-    } else if (tankStates.every(ts => ts.state === 'unknown')) {
-      statusText = 'Not marked yet · press Mixed and filled after mixing';
-      statusTone = 'muted';
-    } else {
-      statusText = 'Same recipe every fill';
-      statusTone = 'muted';
-    }
 
     return {
       d: d,
@@ -872,47 +752,19 @@
       tankStates: tankStates,
       emptySlots: emptySlots,
       daysToFill: daysToFill,
-      due: due,
       outOfStep: outOfStep,
-      oldRatio: oldRatio,
       feeds: feeds,
       recipe: recipeLine(b, d, pair),
       strengthN: strengthN,
       readings: readings,
       weeklyPounds: weeklyPounds,
-      recordRows: recordRows,
-      badgeSpec: badgeSpec,
-      statusText: statusText,
-      statusTone: statusTone
+      recordRows: recordRows
     };
   }
 
-  function rankModel(m) {
-    if (m.emptySlots.length) {
-      return -10;
-    }
-    if ((m.pendingSuggestion || m.acceptedSuggestion) && m.daysToFill != null && m.daysToFill <= 3) {
-      return -5 + m.daysToFill;
-    }
-    if (m.daysToFill != null) {
-      return m.daysToFill;
-    }
-    if (m.hasStrength) {
-      return 100;
-    }
-    return 200;
-  }
-
-  function orderedModels(all) {
-    const keys = all.map(m => m.d.id).sort().join(',');
-    if (!ui.order || ui.order.keys !== keys) {
-      const sorted = all.slice().sort((x, y) => rankModel(x) - rankModel(y) || String(x.d.name).localeCompare(String(y.d.name)));
-      ui.order = { keys: keys, ids: sorted.map(m => m.d.id) };
-    }
-    return ui.order.ids.map(id => all.find(m => m.d.id === id)).filter(Boolean);
-  }
-
-  function saveTankMark(nextFn, label, dosatronId) {
+  // ── what a press writes down ──
+  /** Marks are reports: undoing one voids it, so a late upload from another device cannot bring it back. */
+  function saveTankMark(nextFn, label) {
     const was = book();
     let after;
     try {
@@ -923,289 +775,67 @@
     }
     const fresh = Object.values(after.reports || {}).filter(r => !was.reports?.[r.id]);
     const undo = { ...after, voids: { ...after.voids, ...Object.fromEntries(fresh.map(r => [r.id, true])) } };
-    for (let i = 0; i < fresh.length; i++) {
-      const r = fresh[i];
-      if (!W.groups(was, r.kind).some(g => g.id === r.job)) {
-        undo.cancelled = { ...undo.cancelled, [r.job]: true };
-      }
+    for (const r of fresh) {
+      if (!W.groups(was, r.kind).some(g => g.id === r.job)) undo.cancelled = { ...undo.cancelled, [r.job]: true };
     }
-    ui.askEmpty = '';
-    ui.askOldMix = '';
-    ui.lastAction = { id: dosatronId, label: label };
     return App.saveWaterFeed(after, label, undo);
   }
 
-  function slotOldRatio(model, slot) {
-    if (slot === 'ph') {
-      return model.phTank ? safeOldMix(book(), model.d, model.phTank) : null;
-    }
-    return model.oldRatio;
+  /** A tank's name in a save's words: "House B, tank 1", and a Dosatron of one tank by its own name. */
+  const tankName = (model, slot) => model.d.name + (slot === 'ph' ? ', pH' : model.pair ? ', tank ' + (slot === 'a' ? 1 : 2) : '');
+  const nameOf = (model, slots) => (slots.length > 1 ? model.d.name + ', both tanks' : tankName(model, slots[0]));
+  /** Stock left from another mix, in a tank that still holds some: the new mix may not go on top of it. */
+  const holdsOldMix = tank => tank.state !== 'empty' && !!tank.oldRatio;
+
+  /**
+   * Tanks marked filled. left: the gallons that stood in each, by slot, so the pounds taken off the shelf are those for the water added.
+   * The mark is timed after the yes to a new recipe, so that the yes is known to have been for this fill.
+   */
+  function fill(model, slots, left) {
+    const rawMs = Date.now(), yes = model.acceptedAnswerAt ? Date.parse(model.acceptedAnswerAt) : NaN;
+    const at = new Date(Number.isFinite(yes) && rawMs <= yes ? yes + 1 : rawMs).toISOString();
+    return saveTankMark(b => D.refill(b, model.d.id, { at, entered: at, plan: App.state.plan, id: () => App.uid(), slots, left }), 'Filled · ' + nameOf(model, slots));
   }
 
-  function slotLeftFrac(model, slot) {
-    if (model.emptySlots.includes(slot) || slotOldRatio(model, slot)) {
-      return 0;
-    }
-    return ui.leftByKey[model.d.id + '|' + slot] ?? 0;
+  /** A tank marked empty: how long a fill lasts is learned from this. */
+  function markEmpty(model, slot) {
+    const at = new Date().toISOString();
+    return saveTankMark(b => D.empty(b, model.d.id, slot, { at, entered: at, plan: App.state.plan, id: App.uid() }), 'Empty · ' + tankName(model, slot));
   }
 
-  function needsOldMixConfirm(model, slots) {
-    if (slots.length === 1 && slots[0] === 'ph') {
-      if (!model.phTank) {
-        return false;
-      }
-      return D.level(book(), model.phTank).state !== 'empty' && !!safeOldMix(book(), model.d, model.phTank);
+  /** A tank's last fill taken back, by itself, whatever was written down since. */
+  function unfill(model, slots) {
+    const label = 'Filled · ' + nameOf(model, slots);
+    if (undoes(label)) {
+      App.undo();
+      return true;
     }
-    return model.tankStates.some(ts => slots.includes(ts.slot) && ts.state !== 'empty' && !!ts.oldRatio);
+    const next = slots.reduce((b, slot) => root.LRFGardenWater.without(b, W.lastMix(b, D.tankOf(b, model.d.id, slot).id)), book());
+    return App.saveWaterFeed(next, 'Taken back · ' + nameOf(model, slots));
   }
 
-  function recordRefill(model, slotsOverride, opts) {
-    const slots = slotsOverride || model.tanks.map(t => t.slot);
-    const refillingFeed = slots.some(slot => slot !== 'ph');
-    const rawMs = Date.now();
-    const approvedMs = refillingFeed && model.acceptedAnswerAt ? Date.parse(model.acceptedAnswerAt) : NaN;
-    const at = Number.isFinite(approvedMs) && rawMs <= approvedMs
-      ? new Date(approvedMs + 1).toISOString()
-      : new Date(rawMs).toISOString();
-    if (!(opts && opts.confirmedOldMix) && needsOldMixConfirm(model, slots)) {
-      ui.askOldMix = slots.length === 1 && slots[0] === 'ph' ? model.d.id + '|ph' : model.d.id;
-      ui.askEmpty = '';
-      ui.lastAction = null;
-      redraw();
-      return false;
-    }
-    const leftMap = {};
-    for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i];
-      const tank = slot === 'ph' ? model.phTank : model.tanks.find(t => t.slot === slot);
-      if (!tank) {
-        continue;
-      }
-      const frac = slotLeftFrac(model, slot);
-      leftMap[slot] = frac * tank.gallons;
-    }
-    const label = slots.length === 1 && slots[0] === 'ph'
-      ? 'Refilled · ' + model.d.name + ' pH'
-      : 'Refilled · ' + model.d.name;
-    const ok = saveTankMark(
-      b => D.refill(b, model.d.id, { at: at, entered: at, plan: App.state.plan, id: () => App.uid(), slots: slots, left: leftMap }),
-      label,
-      model.d.id
-    );
-    if (ok) {
-      for (let i = 0; i < slots.length; i++) {
-        delete ui.leftByKey[model.d.id + '|' + slots[i]];
-      }
-      if (refillingFeed) {
-        const prefix = model.d.id + '|';
-        for (const key of Object.keys(ui.weighedByKey)) {
-          if (key.startsWith(prefix)) {
-            delete ui.weighedByKey[key];
-          }
-        }
-      }
-      redraw();
-    }
-    return ok;
-  }
-
-  function recordEmpty(model, slots) {
-    const at = nowIso();
-    const label = slots.length === 1 && slots[0] === 'ph'
-      ? 'Empty · ' + model.d.name + ' pH'
-      : 'Empty · ' + model.d.name;
-    const ok = saveTankMark(
-      b => slots.filter(slot => !model.emptySlots.includes(slot)).reduce(
-        (next, slot) => D.empty(next, model.d.id, slot, { at: at, entered: at, plan: App.state.plan, id: App.uid() }),
-        b
-      ),
-      label,
-      model.d.id
-    );
-    if (ok) {
-      redraw();
-    }
-    return ok;
-  }
-
-  /** Record Accept at the fill or Keep the recipe in advicelog (hand job only; nothing is ever sent). */
-  function recordSuggestionAnswer(model, fate) {
-    const sug = model.pendingSuggestion;
-    if (!sug || !A) {
-      return false;
-    }
-    const rawMs = Date.now();
-    const lastRefillMs = model.lastFeedRefillAt ? Date.parse(model.lastFeedRefillAt) : NaN;
-    const at = Number.isFinite(lastRefillMs) && rawMs <= lastRefillMs
-      ? new Date(lastRefillMs + 1).toISOString()
-      : new Date(rawMs).toISOString();
-    const day = todayIso();
+  /** The answer to a suggested recipe, kept with what was suggested: 'approved' or 'declined'. One said yes to can still be declined before its fill. */
+  function answer(model, fate) {
+    const sug = model.pendingSuggestion || model.acceptedSuggestion;
+    const rawMs = Date.now(), filled = model.lastFeedRefillAt ? Date.parse(model.lastFeedRefillAt) : NaN;
+    const at = new Date(Number.isFinite(filled) && rawMs <= filled ? filled + 1 : rawMs).toISOString();
+    const day = todayIso(), to = suggestionSummaryText(sug);
     const gid = D.gardenOf(book(), App.state.plan, model.d.id) || model.feeds.gardenIds[0] || ('dosatron:' + model.d.id);
-    const toText = suggestionSummaryText(sug);
-    const label = (fate === 'approved' ? 'Accepted fill recipe · ' : 'Kept recipe · ') + model.d.name;
+    const change = { module: 'feed', what: 'recipe', unitId: model.d.id, to, at };
     try {
-      let next = A.propose(book(), gid, day, {
-        module: 'feed',
-        what: 'recipe',
-        unitId: model.d.id,
-        from: model.recipe,
-        to: toText,
-        at: at
-      });
-      next = A.answerChange(next, gid, day, {
-        module: 'feed',
-        what: 'recipe',
-        unitId: model.d.id,
-        fate: fate,
-        to: toText,
-        at: at
-      });
-      ui.lastAction = { id: model.d.id, label: label };
-      const ok = App.saveWaterFeed(next, label);
-      if (ok) {
-        redraw();
-      }
-      return ok;
+      const asked = A.propose(book(), gid, day, { ...change, from: model.recipe });
+      return App.saveWaterFeed(A.answerChange(asked, gid, day, { ...change, fate }), answerLabel(model, fate));
     } catch (error) {
       UI.toast(error.message);
       return false;
     }
   }
+  const answerLabel = (model, fate) => (fate === 'approved' ? 'Accepted fill recipe · ' : 'Kept recipe · ') + model.d.name;
 
   function openSetup(id) {
     if (root.LRFWaterView && typeof root.LRFWaterView.openDosatrons === 'function') {
       root.LRFWaterView.openDosatrons('setup', id);
     }
-  }
-
-  /* ── Next fill summary banner (desktop) ── */
-  function renderNextFillBanner(models) {
-    const withSchedule = models.filter(m => m.daysToFill != null);
-    const urgent = withSchedule.slice().sort((x, y) => x.daysToFill - y.daysToFill)[0] || null;
-    if (!urgent) {
-      return h('section.fd-banner.fd-banner--calm', { dataset: { hook: 'feed-banner' } },
-        h('span.fd-banner-tag', 'Next fill'),
-        h('strong.fd-banner-day', 'Not tracked yet'),
-        h('p.fd-banner-copy', 'Press Mixed and filled when you mix a tank. Once a tank has been marked empty, this banner tracks your next fill.'));
-    }
-
-    const dayWord = formatWeekday(urgent.daysToFill);
-    const tankDesc = urgent.tankStates.map(ts => {
-      const name = ts.shortLabel.toLowerCase();
-      if (ts.pct != null) {
-        return name + ' at ' + ts.pct + '%';
-      }
-      if (ts.state === 'empty') {
-        return name + ' at 0%';
-      }
-      return name + ' not tracked yet';
-    }).join(', ');
-    const pairHint = urgent.pair ? ' Refill both together.' : '';
-    const sugHint = urgent.pendingSuggestion
-      ? (' A new recipe for this fill (' + (urgent.pendingSuggestion.basis === 'one' ? 'one reading' : 'readings agree') + ').')
-      : urgent.acceptedSuggestion
-        ? ' New recipe accepted for this fill.'
-        : '';
-
-    return h('section.fd-banner' + (urgent.daysToFill <= 2 ? '.fd-banner--due' : ''), { dataset: { hook: 'feed-banner' } },
-      h('span.fd-banner-tag', 'Next fill'),
-      h('strong.fd-banner-day', dayWord),
-      h('p.fd-banner-copy', urgent.d.name + ': ' + tankDesc + '.' + pairHint + sugHint));
-  }
-
-  /* ── Card timing display ── */
-  function cardTiming(model) {
-    if (model.daysToFill === 0) {
-      return { big: 'Today', sub: 'is the fill day' };
-    }
-    if (model.daysToFill != null) {
-      const unit = model.daysToFill === 1 ? 'day' : 'days';
-      return { big: num(model.daysToFill) + ' ' + unit, sub: 'to the next fill' };
-    }
-    const fullOne = model.tankStates.find(ts => ts.state === 'full');
-    if (fullOne) {
-      if (fullOne.elapsed === 0) {
-        return { big: 'Full', sub: 'filled ' + formatClockTime(fullOne.at) };
-      }
-      return { big: 'Day ' + num(fullOne.elapsed), sub: 'since last fill' };
-    }
-    return { big: '—', sub: 'not marked yet' };
-  }
-
-  /* ── Desktop Dosatron card ── */
-  function renderDesktopCard(model, selected) {
-    const timing = cardTiming(model);
-    const cls = 'fd-card wc-card' + (selected ? ' wc-card--selected' : '');
-    const badge = model.badgeSpec && WC ? WC.directionBadge(model.badgeSpec) : null;
-    const btn = h('button', {
-      type: 'button',
-      className: cls,
-      'aria-pressed': String(selected),
-      dataset: { hook: 'feed-card', dosatron: model.d.id },
-      onclick: () => {
-        ui.selectedId = model.d.id;
-        ui.whyEl = '';
-        ui.askEmpty = '';
-        ui.askOldMix = '';
-        redraw();
-      }
-    },
-      drawD14Rig(model, 46, true),
-      h('span.fd-card-body',
-        h('span.fd-card-name', model.d.name),
-        h('span.fd-card-recipe', model.recipe),
-        h('span.fd-card-mid',
-          h('span.fd-card-timing',
-            h('strong.fd-card-lead', timing.big),
-            h('span.fd-card-sub', timing.sub)),
-          badge ? h('span.fd-card-badge', badge) : null),
-        h('span.fd-card-status.fd-card-status--' + model.statusTone, model.statusText)));
-    return btn;
-  }
-
-  /* ── Header timing sentence inside expanded panel ── */
-  function headerTimingCopy(model) {
-    if (model.daysToFill === 0) {
-      if (model.outOfStep) {
-        const gone = model.emptySlots[0] === 'a' ? 'a' : 'b';
-        const nShare = D.nitrogenWithout(book(), model.d, gone);
-        if (gone === 'b') {
-          return { big: 'Today', sub: 'is the fill day: no potassium, phosphorus or magnesium until you refill both.' };
-        }
-        return {
-          big: 'Today',
-          sub: 'is the fill day: no calcium' + (nShare != null ? ', and only ' + Math.round(nShare * 100) + '% of the nitrogen,' : '') + ' until you refill both.'
-        };
-      }
-      return {
-        big: 'Today',
-        sub: model.pair ? 'is the fill day: refill both tanks together.' : 'is the fill day.'
-      };
-    }
-    if (model.daysToFill != null) {
-      const unit = model.daysToFill === 1 ? 'day' : 'days';
-      const detail = model.tankStates.map(ts => {
-        if (ts.daysToFill === 0) {
-          return 'the ' + ts.shortLabel.toLowerCase() + ' tank is empty';
-        }
-        if (ts.daysToFill != null) {
-          return 'the ' + ts.shortLabel.toLowerCase() + ' tank runs out ' + formatWeekday(ts.daysToFill) +
-            (ts.usual ? ' (usual fill ' + num(ts.usual) + ' days)' : '');
-        }
-        return 'the ' + ts.shortLabel.toLowerCase() + ' tank is not tracked yet';
-      }).join(', ');
-      return { big: num(model.daysToFill) + ' ' + unit, sub: 'to the next fill: ' + detail + '.' };
-    }
-    const fullOne = model.tankStates.find(ts => ts.state === 'full');
-    if (fullOne) {
-      return {
-        big: fullOne.elapsed === 0 ? 'Full' : 'Day ' + num(fullOne.elapsed),
-        sub: fullOne.elapsed === 0
-          ? 'filled at ' + formatClockTime(fullOne.at) + '. Once a fill runs out, this tracks days to the next fill.'
-          : 'since the last fill. Once a fill runs out, this tracks days to the next fill.'
-      };
-    }
-    return { big: '—', sub: 'not marked yet. Press Mixed and filled when you mix this Dosatron.' };
   }
 
   /* ── Build elements list for ppmChart and the readings bar ── */
@@ -1332,7 +962,7 @@
         : 'No test yet';
 
     const headTitle = sug ? 'Autopilot' : 'At the dripper';
-    const fillWhen = sug ? (sug.atFill ? formatFullDate(sug.atFill) : formatWeekday(model.daysToFill || 0)) : '';
+    const fillWhen = sug ? (sug.atFill ? formatFullDate(sug.atFill) : model.daysToFill ? 'in ' + num(model.daysToFill) + (model.daysToFill === 1 ? ' day' : ' days') : 'today') : '';
     const headSub = pending
       ? ('· at the fill, ' + fillWhen)
       : accepted
@@ -1424,52 +1054,6 @@
             : h('p.fd-note', 'No waterings or tank mixes recorded this week.'));
     }
 
-    // Suggestion controls (pending Accept/Keep or accepted state with Undo while undoable)
-    let actionBlock = null;
-    if (pending) {
-      const acceptBtn = WC.actionKey({
-        kind: 'primary',
-        label: 'Accept at the fill',
-        fullWidth: true,
-        disabled: readOnly(),
-        onClick: () => recordSuggestionAnswer(model, 'approved')
-      });
-      acceptBtn.dataset.hook = 'feed-accept';
-      const denyBtn = h('button.fd-quiet-key', {
-        type: 'button',
-        disabled: readOnly(),
-        dataset: { hook: 'feed-deny' },
-        onclick: () => recordSuggestionAnswer(model, 'declined')
-      }, 'Keep the recipe');
-      actionBlock = h('div.fd-sug-actions',
-        h('p.fd-sug-summary', suggestionHeadline(pending, model.d)),
-        acceptBtn,
-        denyBtn);
-    } else if (accepted) {
-      const acceptLabel = 'Accepted fill recipe · ' + model.d.name;
-      const canUndoAccept = !readOnly() && undoes(acceptLabel);
-      let acceptedControl;
-      if (canUndoAccept) {
-        acceptedControl = WC.actionKey({
-          kind: 'approved',
-          label: 'Accepted · Undo',
-          fullWidth: true,
-          disabled: readOnly(),
-          onClick: () => {
-            ui.lastAction = null;
-            App.undo();
-          }
-        });
-        acceptedControl.dataset.hook = 'feed-accepted-undo';
-      } else {
-        acceptedControl = h('p.fd-answered', 'Accepted for this fill. The weights below are the new recipe.');
-      }
-      actionBlock = h('div.fd-sug-actions', { dataset: { hook: 'feed-accepted' } },
-        h('p.fd-sug-summary', suggestionHeadline(accepted, model.d)),
-        acceptedControl,
-        canUndoAccept ? h('p.fd-answered', { role: 'status', 'aria-live': 'polite' }, 'Accepted. The weights below are the new recipe.') : null);
-    }
-
     const card = h('div.fd-ppm-card', { dataset: { hook: 'feed-ppm-card' } },
       h('div.fd-ppm-head',
         h('strong.fd-ppm-title', headTitle),
@@ -1481,7 +1065,7 @@
         : null,
       chips,
       whyBox,
-      actionBlock,
+      sug ? h('p.fd-sug-summary', suggestionHeadline(sug, model.d)) : null,
       !phone ? h('div.fd-pounds-wrap', poundsBtn, poundsPanel) : null);
 
     return h('div.fd-fill-top',
@@ -1489,286 +1073,37 @@
       sug && sug.backsIt ? h('p.fd-note.fd-backs', sug.backsIt) : null);
   }
 
-  /* ── What goes in the tanks table (desktop) & Weigh checklist (phone) ── */
-  function tankWeightRows(model) {
-    const b = book();
-    const out = [];
-    for (let i = 0; i < model.tankStates.length; i++) {
-      const ts = model.tankStates[i];
-      const key = model.d.id + '|' + ts.slot;
-      const frac = slotLeftFrac(model, ts.slot);
-      const leftGal = frac * ts.tank.gallons;
-      const waterToAdd = ts.tank.gallons - leftGal;
-      const items = D.weigh(b, model.d, ts.slot, leftGal);
-      const tankName = model.pair ? 'Tank ' + ts.index : 'Tank';
-      if (items) {
-        const vals = Object.values(items);
-        for (let j = 0; j < vals.length; j++) {
-          out.push({
-            key: key + '|' + j,
-            slot: ts.slot,
-            tankLabel: tankName,
-            product: vals[j].name,
-            waterText: formatGal(waterToAdd),
-            fullTank: false,
-            weightText: formatLb(vals[j].lb),
-            suggested: false
-          });
-        }
-      }
-    }
-    const shownSuggestion = model.pendingSuggestion || model.acceptedSuggestion;
-    if (shownSuggestion && Array.isArray(shownSuggestion.recipe)) {
-      const accepted = !!model.acceptedSuggestion;
-      for (let i = 0; i < shownSuggestion.recipe.length; i++) {
-        const rec = shownSuggestion.recipe[i];
-        out.push({
-          key: model.d.id + '|sug|' + i,
-          slot: rec.tank === 2 || rec.tank === 'b' ? 'b' : 'a',
-          tankLabel: rec.tank ? 'Tank ' + rec.tank : 'Tank',
-          product: '+ ' + String(rec.product || '') + (accepted ? ', accepted for this fill' : ', if you accept'),
-          waterText: 'full tank',
-          fullTank: true,
-          weightText: rec.lbFullTank != null ? formatLb(rec.lbFullTank) : '—',
-          suggested: true
-        });
-      }
-    }
-    return out;
-  }
-
-  function renderLeftSelector(model) {
-    const choices = model.oldRatio ? [[0, 'None']] : LEFT_CHOICES;
-    const shown = model.tankStates.filter(ts => ts.state !== 'empty');
-    if (!shown.length) {
-      return null;
-    }
-    return h('div.fd-left-wrap',
-      shown.map(ts => {
-        const key = model.d.id + '|' + ts.slot;
-        const cur = slotLeftFrac(model, ts.slot);
-        const title = model.pair ? 'Left in Tank ' + ts.index + ' (' + ts.shortLabel + ')' : 'Left in the tank';
-        return h('div.fd-left-row',
-          h('span.fd-left-label', title),
-          h('div.seg.fd-left-seg', { role: 'group', 'aria-label': title },
-            choices.map(([frac, text]) => h('button', {
-              type: 'button',
-              'aria-pressed': String(cur === frac),
-              disabled: readOnly(),
-              dataset: { hook: 'feed-left', slot: ts.slot },
-              onclick: () => {
-                ui.leftByKey[key] = frac;
-                redraw();
-              }
-            }, text))));
-      }));
-  }
-
-  function renderOldMixNotices(model) {
-    const notices = [];
-    if (model.oldRatio && model.oldRatio !== model.d.ratio) {
-      notices.push('Turn ' + (model.pair ? 'both scales' : 'the scale') + ' to 1:' + num(model.d.ratio) + ' as you refill. What is in there now was mixed for 1:' + num(model.oldRatio) + '. Use it up or tip it out first.');
-    } else if (model.oldRatio) {
-      notices.push('What is in there now is the old mix. Use it up or tip it out first.');
-    }
-    if (D.tooThick(book(), model.d)) {
-      notices.push('Tank 2 has more than will dissolve. Use a stronger setting, like 1:200.');
-    }
-    return notices.map(text => h('p.fd-warn', text));
-  }
-
-  function renderOldMixAsk(model, slotsOverride) {
-    const confirmBtn = WC.actionKey({
-      kind: 'primary',
-      label: 'None',
-      disabled: readOnly(),
-      onClick: () => recordRefill(model, slotsOverride, { confirmedOldMix: true })
-    });
-    confirmBtn.dataset.hook = 'feed-old-confirm';
-    confirmBtn.setAttribute('aria-label', 'Nothing was left, record the new fill');
-    const cancelBtn = WC.actionKey({
-      kind: 'secondary',
-      label: 'Cancel',
-      disabled: readOnly(),
-      onClick: () => {
-        ui.askOldMix = '';
-        redraw();
-      }
-    });
-    cancelBtn.dataset.hook = 'feed-old-cancel';
-    return h('div.fd-empty-ask', { role: 'group', 'aria-label': 'Confirm old mix is gone', dataset: { hook: 'feed-old-ask' } },
-      h('span.fd-empty-prompt', 'It holds the old mix. Use it up or tip it out first. Confirm nothing is left:'),
-      h('div.fd-empty-btns', confirmBtn, cancelBtn));
-  }
-
-  function renderFillActions(model, phone) {
-    const acceptInCard = !!model.acceptedSuggestion && !readOnly() && undoes('Accepted fill recipe · ' + model.d.name);
-    const acted = !acceptInCard && ui.lastAction && ui.lastAction.id === model.d.id && undoes(ui.lastAction.label);
-    const allEmpty = model.emptySlots.length === model.tanks.length;
-    const askingOldMix = ui.askOldMix === model.d.id;
-    const fillBtn = WC.actionKey({
-      kind: 'primary',
-      label: 'Mixed and filled',
-      fullWidth: phone,
-      disabled: readOnly() || !model.hasStrength || askingOldMix,
-      onClick: () => recordRefill(model)
-    });
-    fillBtn.dataset.hook = 'feed-filled';
-
-    const emptyBtn = allEmpty ? null : WC.actionKey({
-      kind: 'secondary',
-      label: 'Mark empty',
-      disabled: readOnly(),
-      onClick: () => {
-        if (model.pair) {
-          ui.askOldMix = '';
-          ui.askEmpty = ui.askEmpty === model.d.id ? '' : model.d.id;
-          redraw();
-        } else {
-          recordEmpty(model, ['a']);
-        }
-      }
-    });
-    if (emptyBtn) {
-      emptyBtn.dataset.hook = 'feed-empty';
-    }
-
-    const undoBtn = acted ? WC.actionKey({
-      kind: 'secondary',
-      label: 'Undo',
-      onClick: () => {
-        ui.lastAction = null;
-        App.undo();
-      }
-    }) : null;
-    if (undoBtn) {
-      undoBtn.dataset.hook = 'feed-undo';
-    }
-
-    let emptyChoices = null;
-    if (ui.askEmpty === model.d.id && model.pair) {
-      const opts = [
-        ['Calcium nitrate', ['a']],
-        [D.FORMULAS[model.d.formula]?.name || 'The rest', ['b']],
-        ['Both', ['a', 'b']]
-      ];
-      emptyChoices = h('div.fd-empty-ask', { role: 'group', 'aria-label': 'Which tank is empty?' },
-        h('span.fd-empty-prompt', 'Which tank is empty?'),
-        h('div.fd-empty-btns', opts.map(([text, slots]) => {
-          const b = WC.actionKey({
-            kind: 'secondary',
-            label: text,
-            disabled: readOnly(),
-            onClick: () => recordEmpty(model, slots)
-          });
-          b.dataset.hook = 'feed-empty-which';
-          return b;
-        })));
-    }
-
-    const oldMixChoices = askingOldMix ? renderOldMixAsk(model, null) : null;
-
-    return h('div.fd-actions-wrap',
-      h('div.fd-actions-row', fillBtn, emptyBtn, undoBtn),
-      acted ? h('p.fd-answered', { role: 'status', 'aria-live': 'polite' }, ui.lastAction.label + '.') : null,
-      emptyChoices,
-      oldMixChoices);
-  }
-
+  /** The pH tank, with its dose and its own fill: it feeds nothing, so it stands apart from the tanks on Feed. */
   function renderPhTankRow(model) {
     if (!model.phTank) {
       return null;
     }
-    const b = book();
-    const acid = D.acid(b, model.d);
-    const phLevel = D.level(b, model.phTank);
-    const askingPhOld = ui.askOldMix === model.d.id + '|ph';
-    const doseText = acid && acid.flOz != null
-      ? num(Math.round(acid.flOz)) + ' fl oz'
-      : acid?.why === 'water'
-        ? 'Water not set'
-        : acid?.why === 'untested'
-          ? 'Alkalinity not tested'
-          : acid?.why === 'low'
-            ? 'No acid needed'
-            : 'Ask water lab';
-    const phBtn = WC.actionKey({
-      kind: 'secondary',
-      label: 'pH tank refilled',
-      disabled: readOnly() || askingPhOld,
-      onClick: () => recordRefill(model, ['ph'])
-    });
-    phBtn.dataset.hook = 'feed-ph-filled';
+    const b = book(), acid = D.acid(b, model.d), level = D.level(b, model.phTank);
+    const old = level.state !== 'empty' && !!safeOldMix(b, model.d, model.phTank), asking = old && ui.askOldPh === model.d.id;
+    const NO_DOSE = { water: 'Water not set', untested: 'Alkalinity not tested', low: 'No acid needed' };
+    const doseText = acid.flOz != null ? num(Math.round(acid.flOz)) + ' fl oz' : NO_DOSE[acid.why] || 'Ask water lab';
+    const press = (label, hook, act, kind, shut) => {
+      const key = WC.actionKey({ kind: kind || 'secondary', label: label, disabled: readOnly() || !!shut, onClick: act });
+      key.dataset.hook = hook;
+      return key;
+    };
+    const ask = id => {
+      ui.askOldPh = id;
+      redraw();
+    };
+    const filled = () => {
+      ui.askOldPh = '';
+      if (fill(model, ['ph'], { ph: 0 })) redraw();
+    };
     return h('div.fd-actions-wrap',
       h('div.fd-ph-row',
         h('div.fd-ph-copy',
           h('strong', 'pH tank · 1:' + num(model.d.ph.ratio)),
-          h('span', (model.d.ph.way === 'down' ? '35% sulfuric acid' : 'pH up') + ' · ' + formatGal(model.phTank.gallons) + ' · ' + doseText + (phLevel.state === 'empty' ? ' · Empty' : ''))),
-        phBtn),
-      askingPhOld ? renderOldMixAsk(model, ['ph']) : null);
-  }
-
-  function renderTanksSection(model, phone) {
-    const rows = tankWeightRows(model);
-    const tankSummary = model.tankStates.map(ts => ts.pct != null ? ts.pct + '%' : ts.state === 'empty' ? '0%' : '—').join(' · ');
-    const tankPrefix = model.pair ? 'tanks now ' : 'tank now ';
-
-    if (phone) {
-      const weighSubtitle = model.pendingSuggestion
-        ? 'answer the suggestion first'
-        : model.acceptedSuggestion
-          ? 'the new recipe'
-          : tankPrefix + tankSummary;
-      return h('section.fd-weigh-card.wc-card', { dataset: { hook: 'feed-tanks' } },
-        h('div.fd-tanks-head',
-          h('h3.fd-sec-title', 'Weigh'),
-          h('span.fd-tanks-now', weighSubtitle)),
-        ...renderOldMixNotices(model),
-        renderLeftSelector(model),
-        h('div.fd-weigh-list', rows.map(row => {
-          const checked = !!ui.weighedByKey[row.key];
-          const caption = row.fullTank ? row.tankLabel + ', ' + row.waterText : row.tankLabel + ', ' + row.waterText + ' to full';
-          return h('label.fd-weigh-item' + (row.suggested ? '.fd-weigh-item--sug' : ''),
-            h('input.fd-weigh-check', {
-              type: 'checkbox',
-              checked: checked,
-              onchange: e => {
-                ui.weighedByKey[row.key] = e.target.checked;
-              }
-            }),
-            h('span.fd-weigh-text',
-              h('strong', row.product),
-              h('small', caption)),
-            h('strong.fd-weigh-lb', row.weightText));
-        })),
-        renderPhTankRow(model),
-        renderFillActions(model, true));
-    }
-
-    return h('section.fd-tanks-sec', { dataset: { hook: 'feed-tanks' } },
-      h('div.fd-tanks-head',
-        h('h4.fd-tanks-title', 'What goes in the tanks'),
-        h('span.fd-tanks-now', tankPrefix + tankSummary)),
-      ...renderOldMixNotices(model),
-      renderLeftSelector(model),
-      h('div.fd-table-wrap', { tabIndex: 0, role: 'region', 'aria-label': 'What goes in the tanks' },
-        h('table.fd-table',
-          h('caption.fd-sr', 'What goes in the tanks for ' + model.d.name),
-          h('thead',
-            h('tr',
-              h('th', { scope: 'col' }, 'Tank'),
-              h('th', { scope: 'col' }, 'Product'),
-              h('th.fd-num', { scope: 'col' }, 'Water to add'),
-              h('th.fd-num', { scope: 'col' }, 'Weight'))),
-          h('tbody', rows.map(row =>
-            h('tr' + (row.suggested ? '.fd-row--sug' : ''),
-              h('th', { scope: 'row' }, row.tankLabel),
-              h('td', row.product),
-              h('td.fd-num', row.waterText),
-              h('td.fd-num.fd-bold', row.weightText)))))),
-      h('p.fd-note', model.pair ? 'Fill both on the same day so they run down together.' : 'Weights are for the water you add.'),
-      renderPhTankRow(model),
-      renderFillActions(model, false));
+          h('span', (model.d.ph.way === 'down' ? '35% sulfuric acid' : 'pH up') + ' · ' + formatGal(model.phTank.gallons) + ' · ' + doseText + (level.state === 'empty' ? ' · Empty' : ''))),
+        press('pH tank refilled', 'feed-ph-filled', () => (old ? ask(model.d.id) : filled()), '', asking)),
+      asking ? h('div.fd-empty-ask', { role: 'group', 'aria-label': 'Confirm old mix is gone', dataset: { hook: 'feed-old-ask' } },
+        h('span.fd-empty-prompt', 'It holds the old mix. Use it up or tip it out first. Confirm nothing is left:'),
+        h('div.fd-empty-btns', press('None', 'feed-old-confirm', filled, 'primary'), press('Cancel', 'feed-old-cancel', () => ask('')))) : null);
   }
 
   /* ── Recipe record (desktop table / phone cards) ── */
@@ -1788,14 +1123,14 @@
                 h('p.fd-rec-text', r.text),
                 r.sub ? h('p.fd-rec-sub', r.sub) : null,
                 r.backedBy ? h('p.fd-rec-sub', 'Backed by: ' + r.backedBy) : null)))
-          : h('p.fd-note', 'No fills recorded yet. Press Mixed and filled after you mix this tank.'),
+          : h('p.fd-note', 'No fills recorded yet. Mark its tank filled on Feed, and the fill stands here.'),
         hasDenied
           ? h('p.fd-note', 'New evidence: a leaf, sap or soil test taken after the denial, or the drain EC or the walk changing since. The same reading again is not new.')
           : null);
     }
 
     return h('section.fd-record-sec', { dataset: { hook: 'feed-record' } },
-      h('h3.fd-col-label', '2 · Recipe record'),
+      h('h3.fd-col-label', 'Recipe record'),
       rows.length
         ? h('div.fd-table-wrap', { tabIndex: 0, role: 'region', 'aria-label': 'Recipe record' },
             h('table.fd-table.fd-rec-table',
@@ -1813,113 +1148,9 @@
                     r.sub ? h('div.fd-rec-sub', r.sub) : null,
                     r.backedBy ? h('div.fd-rec-sub', 'Backed by: ' + r.backedBy) : null),
                   h('td.fd-num', h('span.fd-chip.fd-chip--' + r.tone, r.outcome)))))))
-        : h('p.fd-note', 'No fills recorded for this Dosatron yet. Press Mixed and filled when you mix it.'),
+        : h('p.fd-note', 'No fills recorded for this Dosatron yet. Mark its tank filled on Feed, and the fill stands here.'),
       hasDenied
         ? h('p.fd-note.fd-denial-note', 'New evidence: a leaf, sap or soil test taken after the denial, or the drain EC or the walk changing since. The same reading again is not new.')
-        : null);
-  }
-
-  /* ── Strength-not-set panel (matches Feed_front_fields.png) ── */
-  function renderStrengthUnset(model, phone) {
-    const tankLine = model.tanks.map(t => formatGal(t.gallons) + ' tank').join(' · ');
-    const prod = book().products?.[model.d.productId];
-    const desc = (prod ? prod.name + ', ' : '') + tankLine;
-    return h('div.fd-unset-grid', { dataset: { hook: 'feed-unset' } },
-      h('section.fd-unset-left',
-        h('h3.fd-col-label', '1 · The fill'),
-        h('div.fd-unset-row',
-          h('span', desc),
-          h('strong', 'Weights once the strength is set')),
-        h('p.fd-note', 'Weights come from the strength.')),
-      h('section.fd-unset-box',
-        h('h4', 'Strength not set'),
-        h('p.fd-note', 'Until it’s set there are no weights, no ppm and no arrows, and no suggestions.'),
-        phone
-          ? h('p.fd-note', 'Set the strength on a computer, in Water → Set-up.')
-          : h('button.fd-link-btn', {
-              type: 'button',
-              dataset: { hook: 'feed-open-setup' },
-              onclick: () => openSetup(model.d.id)
-            }, 'Set the strength in Equipment ›')));
-  }
-
-  /* ── Desktop expanded Dosatron detail panel ── */
-  function renderDesktopDetail(model) {
-    const timing = headerTimingCopy(model);
-    return h('section.fd-detail.wc-card', { dataset: { hook: 'feed-detail', dosatron: model.d.id } },
-      h('header.fd-detail-head',
-        drawD14Rig(model, 64, false),
-        h('div.fd-detail-meta',
-          h('p.fd-detail-eyebrow', model.recipe),
-          h('h3.fd-detail-name', model.d.name),
-          h('p.fd-detail-feeds', model.feeds.text),
-          h('p.fd-detail-timing',
-            h('strong.fd-detail-lead', timing.big),
-            ' ',
-            h('span.fd-detail-sub', timing.sub))),
-        h('div.fd-detail-tools',
-          h('button.btn.quiet', {
-            type: 'button',
-            dataset: { hook: 'feed-edit-setup' },
-            onclick: () => openSetup(model.d.id)
-          }, 'Set-up'))),
-      model.hasStrength
-        ? h('div.fd-detail-cols',
-            h('div.fd-detail-fill',
-              h('h3.fd-col-label', '1 · The fill'),
-              renderPpmCard(model, false),
-              renderTanksSection(model, false)),
-            renderRecipeRecord(model, false))
-        : renderStrengthUnset(model, false));
-  }
-
-  /* ── Phone layout (390 px) ── */
-  function renderPhoneList(models, selected) {
-    const visible = ui.phoneMore ? models : models.slice(0, 3);
-    const hiddenCount = Math.max(0, models.length - visible.length);
-
-    const rows = visible.map(m => {
-      const isSel = m.d.id === selected.d.id;
-      const badge = m.badgeSpec && WC ? WC.directionBadge(m.badgeSpec) : null;
-      const rightBig = m.daysToFill === 0 ? 'Today' : m.daysToFill != null ? num(m.daysToFill) : '—';
-      const rightSub = m.daysToFill === 0 ? '' : m.daysToFill === 1 ? 'day' : m.daysToFill != null ? 'days' : '';
-      return h('button.fd-phone-row' + (isSel ? '.fd-phone-row--selected' : ''), {
-        type: 'button',
-        'aria-pressed': String(isSel),
-        dataset: { hook: 'feed-card', dosatron: m.d.id },
-        onclick: () => {
-          ui.selectedId = m.d.id;
-          ui.whyEl = '';
-          ui.askEmpty = '';
-          ui.askOldMix = '';
-          redraw();
-        }
-      },
-        drawD14Rig(m, 40, true),
-        h('span.fd-phone-row-copy',
-          h('strong.fd-phone-row-name', m.d.name),
-          h('span.fd-card-status.fd-card-status--' + m.statusTone, m.statusText)),
-        badge ? h('span.fd-phone-row-badge', badge) : null,
-        h('span.fd-phone-row-days',
-          h('strong', rightBig),
-          rightSub ? h('small', rightSub) : null));
-    });
-
-    return h('section.fd-phone-list.wc-card',
-      h('div.fd-phone-list-head',
-        h('h3.fd-sec-title', 'Dosatrons'),
-        h('span.fd-phone-hint', 'press one')),
-      h('div.fd-phone-rows', rows),
-      models.length > 3
-        ? h('button.fd-link-btn.fd-phone-more', {
-            type: 'button',
-            'aria-expanded': String(ui.phoneMore),
-            dataset: { hook: 'feed-phone-more' },
-            onclick: () => {
-              ui.phoneMore = !ui.phoneMore;
-              redraw();
-            }
-          }, ui.phoneMore ? 'Show fewer' : num(hiddenCount) + ' more · fine, or strength not set')
         : null);
   }
 
@@ -1951,118 +1182,49 @@
             : h('p.fd-note', 'No waterings or tank mixes recorded this week.')));
   }
 
-  function renderPhonePage(models, selected) {
-    const tankWords = selected.tankStates.map(ts => ts.shortLabel + ' ' + (ts.pct != null ? ts.pct + '%' : ts.state === 'empty' ? '0%' : 'unmarked')).join(', ');
-    const headerCard = h('section.fd-phone-head.wc-card', { dataset: { hook: 'feed-detail', dosatron: selected.d.id } },
-      drawD14Rig(selected, 52, false),
-      h('div.fd-phone-head-copy',
-        h('p.fd-detail-eyebrow', '1:' + num(selected.d.ratio)),
-        h('h3.fd-phone-head-name', selected.d.name),
-        h('p.fd-note', tankWords + (selected.pair && selected.daysToFill === 0 ? '. Fill both today.' : '.'))));
-
-    const tabs = selected.hasStrength
-      ? h('div.seg.fd-phone-tabs', { role: 'group', 'aria-label': 'Feed sections' },
-          [['fill', 'The fill'], ['readings', 'Readings'], ['record', 'Record']].map(([key, label]) =>
-            h('button', {
-              type: 'button',
-              'aria-pressed': String(ui.phoneTab === key),
-              dataset: { hook: 'feed-phone-tab', tab: key },
-              onclick: () => {
-                ui.phoneTab = key;
-                redraw();
-              }
-            }, label)))
-      : null;
-
-    let body;
-    if (!selected.hasStrength) {
-      body = h('div.wc-card', renderStrengthUnset(selected, true));
-    } else if (ui.phoneTab === 'readings') {
-      body = renderPhoneReadings(selected);
-    } else if (ui.phoneTab === 'record') {
-      body = renderRecipeRecord(selected, true);
-    } else {
-      body = h('div.fd-phone-fill',
-        renderPpmCard(selected, true),
-        renderTanksSection(selected, true));
-    }
-
-    return h('div.fd.fd--phone', { dataset: { hook: 'feed-view' } },
-      renderPhoneList(models, selected),
-      headerCard,
-      tabs,
-      body);
-  }
-
-  /* ── Empty state when no Dosatron is set up yet ── */
-  function renderEmptyState(phone) {
-    return h('section.fd-empty.wc-card', { dataset: { hook: 'feed-view' } },
-      h('h3.fd-sec-title', 'No Dosatron is set up yet'),
-      h('p.fd-note', phone
-        ? 'Set up your Dosatrons on a computer, on the Water page under Set-up.'
-        : 'Add a Dosatron to see its stock tanks, mix weights, ppm chart and recipe record.'),
-      phone
-        ? null
-        : h('button.btn.primary', {
-            type: 'button',
-            disabled: readOnly(),
-            dataset: { hook: 'dv-first' },
-            onclick: () => {
-              if (root.LRFDosatronView && typeof root.LRFDosatronView.startFirst === 'function') {
-                root.LRFDosatronView.startFirst();
-              } else {
-                openSetup('');
-              }
-            }
-          }, 'Set up the first one'));
-  }
-
-  function page() {
-    const b = book();
-    const phone = onPhone();
-    const list = D.all(b);
+  /** The page behind "Recipes and stock", one Dosatron at a time. */
+  function recipes() {
+    const list = D.all(book());
     if (!list.length) {
-      return renderEmptyState(phone);
+      return h('p.fd-note', { dataset: { hook: 'feed-recipes' } }, 'No Dosatron is set up yet.');
     }
-
-    const models = orderedModels(list.map(d => buildModel(d, b)));
-    let selected = models.find(m => m.d.id === ui.selectedId) || models[0];
-    ui.selectedId = selected.d.id;
-
-    if (phone) {
-      return renderPhonePage(models, selected);
+    const phone = onPhone(), d = list.find(x => x.id === ui.selectedId) || list[0], model = buildModel(d, book());
+    const choose = h('select.field', { 'aria-label': 'Dosatron', dataset: { hook: 'feed-which' }, onchange: () => {
+      select(choose.value);
+      redraw();
+    } }, list.map(x => h('option', { value: x.id, selected: x.id === d.id }, x.name)));
+    const head = h('header.fd-detail-head',
+      drawD14Rig(model, phone ? 52 : 64, false),
+      h('div.fd-detail-meta',
+        h('label.fd-which', choose),
+        h('p.fd-detail-eyebrow', model.recipe),
+        h('p.fd-detail-feeds', model.feeds.text)),
+      phone ? null : h('div.fd-detail-tools', h('button.btn.quiet', { type: 'button', dataset: { hook: 'feed-edit-setup' }, onclick: () => openSetup(d.id) }, 'Set-up')));
+    const unset = h('p.fd-note', { dataset: { hook: 'feed-unset' } }, 'Until its strength is set there are no weights, no ppm and no suggestions.');
+    const hooks = { dataset: { hook: 'feed-recipes', dosatron: d.id } };
+    if (!phone) {
+      return h('section.fd.fd-detail.wc-card', hooks, head, model.hasStrength ? h('div.fd-detail-cols', h('div.fd-detail-fill', renderPpmCard(model, false), renderPhTankRow(model)), renderRecipeRecord(model, false)) : [unset, renderPhTankRow(model)]);
     }
-
-    return h('div.fd', { dataset: { hook: 'feed-view' } },
-      renderNextFillBanner(models),
-      h('div.fd-grid', { role: 'group', 'aria-label': 'Dosatrons' },
-        models.map(m => renderDesktopCard(m, m.d.id === selected.d.id))),
-      renderDesktopDetail(selected));
+    const tabs = h('div.seg.fd-phone-tabs', { role: 'group', 'aria-label': 'Recipe and record' }, [['readings', 'Readings'], ['record', 'Record']].map(([key, label]) =>
+      h('button', { type: 'button', 'aria-pressed': String(ui.phoneTab === key), dataset: { hook: 'feed-phone-tab', tab: key }, onclick: () => {
+        ui.phoneTab = key;
+        redraw();
+      } }, label)));
+    return h('div.fd.fd--phone', hooks, h('section.fd-detail.wc-card', head, model.hasStrength ? null : unset, renderPhTankRow(model)),
+      model.hasStrength ? [tabs, ui.phoneTab === 'record' ? renderRecipeRecord(model, true) : [renderPpmCard(model, true), renderPhoneReadings(model)]] : null);
   }
 
   function select(id) {
-    if (id) {
-      ui.selectedId = id;
-    }
-    ui.whyEl = '';
-    ui.askEmpty = '';
-    ui.askOldMix = '';
-    ui.order = null;
+    Object.assign(ui, { selectedId: id || ui.selectedId, whyEl: '', askOldPh: '' });
   }
+  App.on('view', () => select(''));
 
-  App.on('view', () => {
-    ui.order = null;
-    ui.askEmpty = '';
-    ui.askOldMix = '';
-    ui.lastAction = null;
-  });
-
-  /** A Dosatron as this page draws it, for a page that names one. full: how much of its tank is left, where that page works it out; else as Feed has it. */
+  /** A Dosatron as Feed draws it, for a page that names one. full: how much of its tank is left, where that page works it out; else as Feed has it. */
   function rig(id, width, full) {
     const b = book(), model = buildModel(D.one(b, id), b);
     if (full != null) for (const tank of model.tankStates) tank.pct = Math.round(full * 100);
     return drawD14Rig(model, width, true);
   }
 
-  root.LRFFeedView = { page: page, select: select, rig: rig };
+  root.LRFFeedView = { recipes, select, rig, unit: drawD14Unit, liquid: tankLiquidColor, model: d => buildModel(d, book()), holdsOldMix, suggestedSlot, fill, markEmpty, unfill, answer, answerLabel, undoes, openSetup };
 })(window);
