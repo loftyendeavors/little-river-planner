@@ -529,9 +529,9 @@
   }
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
-    if (phone()) return [headOf(m), stripOf(m), leadEl(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
+    if (phone()) return [headOf(m), stripOf(m), leadEl(m), m.live ? root.LRFScoutGuide.line() : null, m.live ? root.LRFYieldAsk.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
-    const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
+    const scout = m.live ? [root.LRFScoutGuide.line(!!job), root.LRFYieldAsk.line()] : null;
     if (large()) return [headOf(m), stripOf(m), leadEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
     const beside = sidesOf(dayCards(m), over);
     return [headOf(m), stripOf(m), leadEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, workCard(m)), beside)];

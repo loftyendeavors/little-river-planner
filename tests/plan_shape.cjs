@@ -1536,6 +1536,14 @@
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
     'settings.overheadFt': 'number',
+    'settings.ownYields': 'object whole',         // the yields agreed to for the year after `year`, until the plan is turned to it (js/ownyields.js)
+    'settings.ownYields.year': 'number',
+    'settings.ownYields.set': 'list',
+    'settings.ownYields.set[].kind': 'text',
+    'settings.ownYields.set[].id': 'text',
+    'settings.ownYields.set[].env': 'text',
+    'settings.ownYields.set[].was': 'null|number',
+    'settings.ownYields.set[].to': 'number',
     'settings.place': 'object whole',             // where the farm is; the heights of its land follow from it (js/land.js)
     'settings.place.lat': 'number',
     'settings.place.lon': 'number',

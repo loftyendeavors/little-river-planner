@@ -108,7 +108,7 @@
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'settings.ownYields', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.

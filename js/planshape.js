@@ -582,6 +582,8 @@
     if (isObj(plan.settings) && given(plan.settings.place) && !notNumber(plan.settings.place) && !place(plan.settings.place)) note('settings.place', 'a place for the farm that is left out');
     const walk = isObj(plan.settings) ? plan.settings.harvestOrder : undefined;
     if (given(walk) && !notNumber(walk) && !(Array.isArray(walk) && walk.every(id => typeof id === 'string'))) note('settings.harvestOrder', 'a harvest order that is not a list of gardens');
+    const own = isObj(plan.settings) ? plan.settings.ownYields : undefined, figure = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+    if (given(own) && !notNumber(own) && !(isObj(own) && Number.isInteger(own.year) && Array.isArray(own.set) && own.set.every(x => isObj(x) && ['crops', 'varieties'].includes(x.kind) && typeof x.id === 'string' && typeof x.env === 'string' && (x.was === null || figure(x.was)) && figure(x.to)))) note('settings.ownYields', 'an answer about next year’s yields that is left out');
     const plantingIds = idSet(plan.plantings);
     const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
     const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));

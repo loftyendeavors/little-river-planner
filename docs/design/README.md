@@ -27,6 +27,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
 | Successions | branch `design/successions-refresh`, `round-10` and `round-11` | Round 10 liked as a picture, **not kept**: controls confusing (10:31 pm) | Round 11: two ways in, crop and kind, or the gaps on the map; #1305 |
+| Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
 

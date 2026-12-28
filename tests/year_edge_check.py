@@ -8,6 +8,8 @@ a crop of the library planted in the fall before, and a sowing late in the plan'
   Forecast: January's stock carried in on a line of its own under its crop, its Season cell its own, the crop's line without it;
   its popup lists the December planting alone; the season's worth counts it once; on Picked there is no such line; "?" says
   what is carried in and what is to sell after Dec 31.
+  Own yields: on December 1 of the plan's year, with a season recorded 30% under, Today's line opens the question; a yes changes no
+  yield until the plan is turned to the next year, and Undo or turning back puts every one as it was.
 The cases are added to the plan the page holds, never to the farm. Every subject is found on the plan the page was given by the
 engine's own figures: nothing here names a crop, a variety, a bed or a number of any plan. The farm's year is read from its own
 description (tests/farm/data/plan-info.json) to set the clock.
@@ -204,6 +206,31 @@ def run(pw):
     js(page, "A.undo(); return true;"); page.wait_for_timeout(400)
     back = js(page, "const p = S.engine.planting(arg.batch); return { toSow: toSow(S.engine, arg.key), done: !!(p && p.done && p.done.sow) };", case2)
     check("Undo takes the sowing back: its seed is to sow again", not back["done"] and abs(back["toSow"] - before["toSow"]) < 1e-6, back)
+    browser.close()
+
+    # ── December 1 of the plan's year: use your own yields next year? (js/ownyields.js, js/yieldask.js) ──
+    browser, page = open_page(pw, (YEAR, 12, 1))
+    made = js(page, """const m = LRFHarvestView.model('commercial'), out = [];
+      const mine = m.rows.find(r => !r.thing && r.group === 'produce' && r.plantings.length && r.plantings.every(x => x.pattern !== 'once' && LRFPicked.cellOf(eng, x) && !LRFPicked.packedTwoWays(eng, x)) && r.pickedTotal > 100 && r.unit === 'lb');
+      if (!mine) return null;
+      for (const c of F.periods(m, 'week')) for (const x of mine.plantings) { const n = F.share(x, c.i0, c.i1, true); if (n > 1e-9 && E.d2s(c.end) < A.today()) out.push({ id: 'own' + out.length, plantingId: x.p.id, cropId: mine.cropId, date: E.d2s(c.start), unit: mine.unit, marketable: n * 0.7, culls: 0 }); }
+      A.setOwn('harvestEntries', out, 'A season picked 30% under');
+      A.setView('sow');
+      return { crop: mine.cropId, list: JSON.stringify(S.plan.assumptions || null) };""")
+    page.wait_for_timeout(700)
+    line = page.locator('[data-hook="own-yields-open"]')
+    check("Today asks in one line from December 1", bool(made) and line.count() == 1, made)
+    if line.count(): line.first.click(); page.wait_for_timeout(700)
+    ask = js(page, "return { rows: hooks('own-yield').map(r => r.dataset.key), on: hooks('own-yield').every(r => r.dataset.on === 'true'), key: (hook('own-use') || {}).textContent };")
+    check("its key opens the Forecast on the question, a row for each yield that was off", ask["rows"] and all(k.split("|")[1] == made["crop"] or k.startswith("varieties") for k in ask["rows"]) and str(YEAR + 1) in (ask["key"] or ""), ask)
+    if page.locator('[data-hook="own-use"]').count(): page.locator('[data-hook="own-use"]').click(); page.wait_for_timeout(500)
+    said = js(page, "return { own: S.plan.settings.ownYields, list: JSON.stringify(S.plan.assumptions || null), gone: !hook('own-yields') };")
+    check("a yes is kept for next year, and this year's yields stay as they are", said["own"] and said["own"]["year"] == YEAR and len(said["own"]["set"]) == len(ask["rows"]) and said["list"] == made["list"] and said["gone"], said)
+    turned = js(page, """const own = S.plan.settings.ownYields, name = S.plan.settings.farm || 'Farm', now = () => JSON.stringify(S.plan.assumptions || null), steps = S.undo.length;
+      A.setFarmInfo({ farm: name, year: Y + 1 }); const used = own.set.every(x => S.plan.assumptions[x.kind][x.id][x.env].yield === x.to), one = S.undo.length === steps + 1;
+      A.undo(); const undone = [A.planYear(), now()]; A.setFarmInfo({ farm: name, year: Y + 1 }); A.setFarmInfo({ farm: name, year: Y });
+      return { used, one, undone, back: now() };""") if said["own"] else {}
+    check("turned to the next year the plan uses them, in one step; Undo, or the year turned back, puts every yield as it was", turned.get("used") and turned["one"] and turned["undone"] == [YEAR, made["list"]] and turned["back"] == made["list"], turned)
     browser.close()
     check("no error on the page", not errors, errors[:5])
     finish()

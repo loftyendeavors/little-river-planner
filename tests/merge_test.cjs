@@ -1611,6 +1611,11 @@ tryCase('the order walked at harvest set on both devices is taken whole, one of 
   const r = M.merge(FARM, walk(A), walk(B)), one = M.merge(FARM, walk(A), setP(FARM, X2, { note: 't' }));
   return [ok(r) && [A, B].some(x => same(r.plan.settings.harvestOrder, x)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.harvestOrder, A) && !one.report.items.length, [r.why, r.ok && r.plan.settings.harvestOrder, r.report, one.why]];
 });
+tryCase('next year’s own yields answered on both devices are taken whole, one answer of the two, and said; answered on one they stand', () => {
+  const say = to => ({ ...FARM, settings: { ...FARM.settings, ownYields: { year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: 6, to }] } } }), A = say(7.8), B = say(5);
+  const r = M.merge(FARM, A, B), one = M.merge(FARM, A, setP(FARM, X2, { note: 't' }));
+  return [ok(r) && [A, B].some(x => same(r.plan.settings.ownYields, x.settings.ownYields)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.ownYields, A.settings.ownYields) && !one.report.items.length, [r.why, r.ok && r.plan.settings.ownYields, r.report, one.why]];
+});
 tryCase('settings.cropTypeList is taken whole so added, removed and deleted cannot contradict', () => {
   const withTypes = (plan, ctl) => ({ ...plan, settings: { ...plan.settings, cropTypeList: ctl } });
   const s = withTypes(FARM, { v: 1, added: ['kale'], removed: ['corn'], deleted: [] });

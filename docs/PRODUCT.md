@@ -72,6 +72,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
 
+**Once a season the Forecast asks to use the farm's own yields next year** (#1605, `js/ownyields.js`). From December 1, on the Forecast and in one line on Today, until it is answered or put away with "Not this year". No yield changes without the grower's yes.
+
+- **What is asked.** Each yield that was 15% or more off what was recorded, with at least three weeks written down, by the limits Picked goes by. A week nobody wrote down is left out. Yields typed on one planting, live trays and a crop packed two ways are not asked about. A crop cut once is held bed by bed, from three beds.
+- **A thin record starts switched off:** a yield with fewer than two thirds of its weeks written down says so.
+- **A crop sold by the head is never raised over one a plant.** More than that was more plants, not a better yield.
+- **The yes counts for next year's plan only.** The figures come into use when the plan is turned to that year, so this year's Forecast and Picked keep the ones they were made with. Turned back, they go again. A yield changed by hand in between stays as the grower set it.
+
 **The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
 
 - **Where restaurants order,** it lists what the approved orders of the next delivery ask for, and "All ready" beside it lists everything that can be picked. What is asked is shared over the gardens that have the crop, as they are walked, in whole heads or quarter pounds, and nobody is sent to another garden for the last tenth of an order. A garden left short passes the rest on to the next. An order is never filled from what is grown for personal use; that is a line of its own. A crop left short for one delivery is still to be picked for the next one of the week.
