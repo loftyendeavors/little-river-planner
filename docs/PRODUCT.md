@@ -21,7 +21,7 @@ The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
 
 1. **Bed map and successions:** what goes where, and when.
-2. **Nursery, sowing and trays.** Where too little came up, the seed sown again is recorded on the same planting (Sow more): it comes off stock, and the planting keeps its date, its bed and its numbers.
+2. **Nursery, sowing and trays.** Where too little came up, the seed sown again is recorded on the same planting (Sow more): it comes off stock, and the planting keeps its date, its bed and its numbers. A recorded sowing says which packet it came from, and keeps saying it when the planting is given another variety; Correct sowing puts it right where the other packet was opened.
 3. **Field tasks and harvest recording,** on a phone in the field.
 4. **Forecast and demand for the restaurant accounts,** over the whole season.
 
@@ -255,6 +255,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 ## Water and feed
 
 - **The Water page** (Dec 18, replacing Dec 16's three tabs): tabs **This week · Tanks · Clocks · Feed**. Round 10 draws Tanks and Feed as one tab, **This week · Feed · Clocks** (his question, Dec 18, 5:15 pm: "could the tanks and feed page be combined?"): since Dec 28 Feed opens on the tank to fill, with what is in the water and the recipe record behind "Recipes and stock" (below). This week is the front page: the farm map, every zone's week and its one approval; there is no separate page for the week's water. Greenhouse crops and bags are worked out the same way and their crop and move live on each house's page. Its look: project docs `claude/water-and-steering-round-5-2026-12-18.md` and the rounds before it.
+- **Clocks is one row a zone** (the drawing kept Dec 25, 2026, 1:34 pm; #1377), under the clock it is on: whether it ran today, one key to water it now, and its minutes on the next three days. An offline clock stands first and its zones read "Not known", never "missed". Water opens in the zone's own row, at the extra run that waits for a yes or else the zone's own run, and never over its longest run. Started with the minutes that were asked for, it is the yes to that ask, for today. A run stopped before its end counts for the minutes it gave, and one its clock never began for none, and the zone is asked for again. A clock tells only its next run, so a later day shows minutes only where its last two weeks repeat, and "–" where they don't. "I will go and look" puts the clock on To do. Skip, other minutes for a day and a run that waits for an offline clock are #695.
 - **Water's small cards** (Dec 26, 2026; the list of them: `docs/design/round-7/water-windows/`, branch `design/all-together`). **Set up a zone:** press the beds a valve waters, then clock, station and longest run; gallons a minute are worked out from the garden's tape and each bed's lines. **Write down a watering:** for a garden with no clock; beside the beds stands the Dosatron that feeds them, with its recipe, and under the minutes how much of the year's goal is met in nitrogen, phosphate and potash, with the pounds an acre of this week. The Dosatron opens Feed. Runs from a clock write themselves down. **What a garden got:** all its water since planting, drip and rain added up; beside it the share of this week's need that was met, how far over or under, the weeks before it, and what Autopilot would do about it, with one key. Until rain reaches the planner in inches (#1429), the share counts drip only and says so. **Fertilizer on the shelf:** a card for each kind with its bags, the pounds left and what to buy by when; Bought, Counted and Spread beside it. One shelf for Feed and the Nursery. **A soil meter:** the grower presses the spot on a bed drawn to its length in feet; its card shows water for the roots, soil temperature and soil EC over seven days, and when to water next. No picture of the soil. **Tests:** one slim tube for each number with its good range in green, and a thin green line beside the tube marking it again, taken from the lab's own report, and Low, Good or High under it with what to do. No range, no verdict: then the number stands alone.
 - **A drip line is one clean, solid black line, 1 to 4 to a bed** (Dec 26, 2026), wherever a bed is drawn with its lines: no emitters, shine or moving water. A bed's card on the Map shows its lines from above, over its rows, and the Map's bed shows the same ones; **On the rows** or **Between rows** moves them all, and **Adjust** sets how many and how far each lies from its row, for this bed or every bed of that crop in the garden. Fewer lines give less water a minute, so the bed's watering time grows for the same inches. A bed saved with 5 or 6 keeps them, and is watered by them, until the grower says how many it has.
 - **Irrigation on the map:** zones, valves, Dosatrons and sensors drawn and placed on the farm map, for setup and for daily reading (the map's layers, above). Dosatrons are assigned to gardens by the grower; several per house, one shared by two gardens, a third for pH (Dec 16, 17).
@@ -291,6 +292,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **Dosatrons and soil meters are placed by the owner** on the map in Equipment once installed (Dec 18); nothing guesses their place.
 - Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
 - A Dosatron is always a hand job.
+- **A practice week in July** (Dec 28, 2026), opened by **Practice week** on the farm's page, under Practice day (review book, approved Dec 28): a practice copy of the grower's own plan, opened in memory on a Monday in July with made-up waterings, tank fills and meter readings, and clocks that answer out of memory. Every page says that it is practice and that the water figures are made up. Nothing in it is saved, synced or sent to a clock or a greenhouse. No made-up figure is ever written in the grower's own plan.
 
 ## Scout, the planner's assistant
 
@@ -340,6 +342,14 @@ The map is where the farm's information is laid over the ground (owner's word, D
 ## Modules on and off
 
 Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
+
+**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches, and Forecast, Crops and Today still leave out everything of a part that is off, what was picked too.
+
+- **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
+- **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
+- **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
+- **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
+- **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 
 ## The look
 

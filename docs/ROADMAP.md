@@ -21,7 +21,6 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 
 | Item | Who | When |
 |---|---|---|
-| #778, part 2: a recorded sowing says on its card which lots it used, and can be mended there | Claude | with Crops and Seed (#1282, #1300) |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | after the redesign |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | after the redesign |
 
@@ -113,7 +112,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
 | #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | **#1306**, step 1 | A house's own page | nothing | **Done** December 26 (#1502) |
-| #1377 | Watering clocks | Skip and other minutes: #695 | March 15: the clocks are off until then |
+| #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
 | #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |
 | #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |
@@ -124,7 +123,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1305 | Successions on the Map | the Map (#1391) | |
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
 | **#1282** | Crops | nothing | **Done** December 27 (#1515, #1520, #1522) |
-| #1300 | Seed | nothing: Crops is in | In, on a computer and on a phone: the list, the photos, a variety's card, and Orders beside "On the way". Left: which lots a recorded sowing used (#778, part 2) |
+| #1300 | Seed | nothing: Crops is in | In, on a computer and on a phone: the list, the photos, a variety's card, Orders beside "On the way", and the packet each recorded sowing came from (#778) |
 | **#1551** | Pests, step 1: what was seen, sprayed and released is recorded by bed. A concept; its drawing comes first | nothing | Before House A is planted, the week of March 15 |
 | #1307 | Pests and diseases, the page and its later steps: insects by degree days and the forecast, disease risk, plant disorders, suggested spray and release dates | #1206, #1551 | |
 | #1380 | Feed and tanks | nothing | **Done** December 28 |

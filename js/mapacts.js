@@ -11,11 +11,12 @@
  * under the farm there, and beds are pressed in their garden.
  *
  * Planting, moving and arranging (#1391) are tools: one at a time has the farm in hand, brings its own beds forward and stands at the foot with
- * its keys. A tool is { kind, front(day), strip(), fresh(), press(id), esc(), end(), … } (js/mapplant.js, js/mapmove.js, js/maparrange.js).
+ * its keys. A tool is { kind, front(day), strip(), fresh(), press(id), esc(), end(), … } (js/mapplant.js, js/mapmove.js, js/maparrange.js, js/mapsuccession.js).
  *
  *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), pick(), unsay(), takeFocus() }
  *   acts.crops(bed), acts.arrange()            the crops to plant (for one open bed); the farm arranged by hand
  *   acts.take(from, now)                       the hand pulls on the farm at a point: a planting comes with it, or null and the farm moves
+ *   acts.succession(focus), acts.successions(id)   a succession planned from another page; those the plan keeps (js/mapsuccession.js)
  *   acts.run()                                 the beds a succession being planned would take (js/successions.js)
  *   acts.takes(), then acts.farm()             another plan stands: what is open stays open
  *   acts.anew()                                another farm or a file was opened: nothing of the last one is kept
@@ -94,7 +95,7 @@
       },
       plant: g => {
         garden.open(g);
-        crops(g.beds.find(b => say().isOpen(b.id, view.day)).id);
+        fits(g.beds.find(b => say().isOpen(b.id, view.day)).id);
       }
     };
     /** The farm's gardens as they open on this screen; the page can come from one to the other. */
@@ -287,6 +288,11 @@
     const desk = {
       say, lay, drawer, back, tool: () => tool, day: () => view.day, goDay: d => page.day(d), view, own, studio,
       list: bed => crops(bed),
+      /** What is in hand is put away for a bed's own card. */
+      card: bed => {
+        back();
+        pressBed(bed, null);
+      },
       get garden() {
         return garden;
       },
@@ -332,7 +338,9 @@
         }
       }
     };
-    const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk);
+    const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk), successions = root.LRFMapSuccession.create(desk);
+    /** An open bed asks what goes in: what fits it best, and which weeks have none. One that is open only in part asks which crop. */
+    const fits = bed => successions.start(bed) || crops(bed);
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
       if (tool) return tool.take ? tool.take(from, now) : null;
@@ -363,7 +371,7 @@
       const at = view.at(...p), { front: f } = view, all = lay().gardens.flatMap(x => x.beds), boxOf = b => b.q;
       keyboard = false;
       if (garden.now) {
-        if (Date.now() - opened < HURRY) return;
+        if (Date.now() - opened < HURRY || (tool && tool.holds)) return;
         if (mode === 'garden') {
           if (!settings.waits()) back();
         } else if (face) shut();
@@ -377,7 +385,7 @@
       }
       const open = plusAt(at);
       if (open && (!f || mode === 'open')) {
-        crops(open.id);
+        fits(open.id);
         return;
       }
       if (mode === 'find' || mode === 'crops') {
@@ -413,7 +421,7 @@
       const here = say().cropsOn(id, day), on = day === view.day ? undefined : day;   // a day of its own only for a crop of another day
       if (!here.length && say().isOpen(id, day)) {   // open ground asks what goes in
         if (on) page.day(day);
-        crops(id);
+        fits(id);
         return;
       }
       select(here.length === 1 ? { type: 'planting', id: here[0].id, day: on, near } : { type: 'bed', id, day: on, near });
@@ -594,6 +602,9 @@
     return {
       press, take, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
       arrange: () => (phone() ? null : mode === 'arrange' ? back() : arranger.start()),   // a phone's farm is not where the gardens are kept
+      /** A succession filled in from another page, over its garden (js/successions.js, open): false when it has no bed on the Map. The successions the plan keeps. */
+      succession: focus => successions.plan(focus || {}),
+      successions: id => successions.kept(id),
       week: () => toggle('week'),
       /** Nothing is brought forward or in the drawer: the season comes up in its place. */
       clears() {
