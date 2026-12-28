@@ -132,8 +132,16 @@ test('the seed both poured was counted together with other seed on one of them: 
   asks(big, poured(m, [last(m), C], 120, laptop), t);
   asks(big, poured(big, [A, B, C], 120, laptop), t);
   asks(one, poured(big, [A, B], 81, laptop), poured(one, [last(one), C], 440, phone));
+  // the first count is put right on the card to what the lots were said to hold, while the pour is undone elsewhere and another made
+  asks(one, { ...one, seedInventory: SL.updateLot(one.seedInventory, last(one), { quantity: 84 }, 'count', laptop()) }, poured(big, [A, C], 410, phone));
   // only one of them counted: its count stands
   joined(big, poured(big, [A, B, C], 120, laptop), poured(big, [A, B], 84, phone), (plan, report) => same([total(plan), quiet(report)], [120, []]));
+  // as many lots on both, and not the same ones: B was put down as 400
+  const wrong = farm(lot(lot(lot(SL.emptyInventory(), 20, 2025, 96, '1'), 400, 2026, 97, '2'), 16, 2024, 90, '3')), [P, Q, R] = wrong.seedInventory.lots.map(l => l.id);
+  asks(wrong, poured(wrong, [P, Q], 60, laptop), poured(wrong, [P, R], 30, phone));
+  // two pours counted before: one device poured the first again, the other poured both packets into one. The second count is of other seed
+  const four = farm(lot(lot(TWO, 400, 2024, 90, '3'), 30, 2024, 90, '4')), [, , X, Y] = four.seedInventory.lots.map(l => l.id), first = poured(four, [A, B], 80, before), pair = poured(first, [X, Y], 70, before);
+  for (const n of [81, 84]) asks(pair, poured(four, [A, B], n, laptop), poured(pair, [last(first), last(pair)], 150, phone));
   // turned to grams after it was counted: a count of seeds can't be taken off grams
   const grams = (p, who) => ({ ...p, seedInventory: SL.moveLot(p.seedInventory, last(p), { unit: 'g', quantity: 2 }, who()) });
   asks(START, grams(poured(START, [A, B], 80, laptop), laptop), grams(poured(START, [A, B], 80, phone), phone));
@@ -153,9 +161,24 @@ test('a pour is undone here, or undone and made again, while the phone counts th
   // poured again with another count: two counts of the same seed, so the cloud's stands and both are said
   const again = poured(START, [A, B], 82, laptop);
   for (const [mine, theirs, n, said] of [[again, counted, 75, [82, 75]], [counted, again, 82, [75, 82]]]) same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(one, mine, theirs)), [n, [said]]);
+  // the count put right on the card is what the lots were said to hold: it is a count all the same
+  const right = { ...one, seedInventory: SL.updateLot(one.seedInventory, last(one), { quantity: 84 }, 'count', phone()) };
+  for (const [mine, theirs, n, said] of [[right, again, 82, [84, 82]], [again, right, 84, [82, 84]]]) same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(one, mine, theirs)), [n, [said]]);
   joined(one, poured(START, [A, B], 84, laptop), counted, (plan, report) => same([total(plan), quiet(report)], [75, []]));
   joined(one, poured(START, [A, B], 84, laptop), one, plan => same(shelf(plan), [84]));
   joined(one, poured(START, [A, B], 84, laptop), sow(one, 0, 10, phone), (plan, report) => same([total(plan), quiet(report)], [74, []]));
+});
+test('two pours are undone here, one on top of the other, while the phone pours on from the last: every packet the seed went through stays', () => {
+  const four = farm(lot(lot(TWO, 40, 2024, 90, '3'), 50, 2024, 90, '4')), [, , C, D] = four.seedInventory.lots.map(l => l.id), one = poured(four, [A, B], 80, before), two = poured(one, [last(one), C], 120, before);
+  joined(two, four, poured(two, [last(two), D], 170, phone), (plan, report) => same([shelf(plan), quiet(report), SL.pouredIn(plan.seedInventory, SL.lotsFor(plan.seedInventory, KEY)[0]).map(l => l.lotNumber).sort()], [[170], [], ['3', '4', '53616', '65785']]));
+  // two packets undone and all of it poured into one here; the phone counts one of the two again, so only that one is in the joined plan
+  const pair = poured(poured(four, [A, B], 80, before), [C, D], 85, before), [first] = pair.seedInventory.lots.filter(l => l.pouredFrom).map(l => l.id);
+  const res = M.merge(pair, poured(four, [A, B, C, D], 172, laptop), { ...pair, seedInventory: SL.updateLot(pair.seedInventory, first, { quantity: 82 }, 'count', phone()) });
+  same([res.ok, /can’t be joined/.test(res.why)], [false, true]);
+});
+test('a third device that poured the same seed is told what is in the packet, and not what is in the one that gave way', () => {
+  const cloud = M.merge(START, sow(poured(START, [A, B], 90, laptop), 0, 10, laptop), poured(START, [A, B], 50, phone)).plan;
+  same((({ plan, report }) => [total(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(START, poured(START, [A, B], 70, device('tablet')), cloud)), [40, [[70, 50]]]);
 });
 test('poured twice here while the phone sows from the first lots: it comes off the last packet', () => {
   const three = farm(lot(TWO, 6, 2024, 90, '1')), C = last(three), one = poured(three, [A, B], 84, laptop), two = poured(one, [C, last(one)], 90, laptop);
@@ -182,16 +205,16 @@ test('any run of sowings, take-backs, counts and pours on two devices adds up: w
     const known = new Set(start.seedInventory.lots.map(l => l.id)), groups = [];
     sides.forEach((plan, side) => plan.seedInventory.lots.filter(l => l.pouredFrom && !known.has(l.id)).forEach(l => {
       const lots = id => { const x = plan.seedInventory.lots.find(y => y.id === id); return x.pouredFrom ? x.pouredFrom.flatMap(y => lots(y.id)) : [id]; };
-      const one = { lots: [new Set(), new Set()], typed: [0, 0], counted: [false, false] }, typed = plan.seedInventory.adjustments.filter(e => e.lotId === l.id && e.reason === 'Counted as it was poured').map(e => e.after.quantity - e.before.quantity);
-      lots(l.id).forEach(id => one.lots[side].add(id)); one.typed[side] = typed[0] || 0; one.counted[side] = typed.length > 0;
+      const one = { lots: [new Set(), new Set()], under: [new Set(), new Set()], typed: [0, 0], counted: [false, false] }, typed = plan.seedInventory.adjustments.filter(e => e.lotId === l.id && e.reason === 'Counted as it was poured').map(e => e.after.quantity - e.before.quantity);
+      lots(l.id).forEach(id => { one.lots[side].add(id); if (typed.length) one.under[side].add(id); }); one.typed[side] = typed[0] || 0; one.counted[side] = typed.length > 0;
       for (const g of groups.filter(x => x.lots.some(ids => [...ids].some(id => one.lots[side].has(id))))) {
         groups.splice(groups.indexOf(g), 1);
-        for (const k of [0, 1]) { g.lots[k].forEach(id => one.lots[k].add(id)); one.typed[k] += g.typed[k]; one.counted[k] = one.counted[k] || g.counted[k]; }
+        for (const k of [0, 1]) { g.lots[k].forEach(id => one.lots[k].add(id)); g.under[k].forEach(id => one.under[k].add(id)); one.typed[k] += g.typed[k]; one.counted[k] = one.counted[k] || g.counted[k]; }
       }
       groups.push(one);
     }));
     const both = groups.filter(g => g.counted[0] && g.counted[1]);
-    return both.some(g => g.lots[0].size !== g.lots[1].size) ? null : both.reduce((n, g) => n + g.typed[0], 0);
+    return both.some(g => [...g.under[0]].sort().join() !== [...g.under[1]].sort().join()) ? null : both.reduce((n, g) => n + g.typed[0], 0);
   };
   let asked = 0;
   for (let seed = 1; seed <= 120; seed++) {
