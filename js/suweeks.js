@@ -16,15 +16,15 @@
   const same = (a, b) => a.cropId === b.cropId && a.unit === b.unit && (a.thing || '') === (b.thing || '');
 
   /** The forecast of these plantings and no others. */
-  function alone(eng, list, year) {
+  function alone(eng, list, year, soldOnly = false) {
     const of = new Map(list.map(x => [x.p, x.r])), only = { ...eng, plan: { ...eng.plan, plantings: list.map(x => x.p) }, calc: q => of.get(q) || eng.calc(q) };
     const sold = F.build(only, { year, use: 'commercial' });
-    return sold.rows.some(r => r.total > TINY) ? sold : F.build(only, { year });   // in a bed for the grower's own table nothing is sold, and it is still picked
+    return soldOnly || sold.rows.some(r => r.total > TINY) ? sold : F.build(only, { year });   // in a bed for the grower's own table nothing is sold, and it is still picked
   }
   /** Every week of the plan's year: what the plan gives (have), what is in hand (own), and whether it is one of three or more running with none. */
   function read(eng, { cropId, unit, thing = '', mine = [], gone = [] }) {
     const all = model(), ask = { cropId, unit, thing }, row = all.rows.find(r => same(r, ask)) || null, sum = (r, w) => (r ? F.sum(r.days, w.i0, w.i1) : 0);
-    const own = mine.length ? alone(eng, mine, App.planYear()).rows.find(r => same(r, ask)) || null : null, less = gone.length ? alone(eng, gone, App.planYear()).rows.find(r => same(r, ask)) || null : null;
+    const own = mine.length ? alone(eng, mine, App.planYear()).rows.find(r => same(r, ask)) || null : null, less = gone.length ? alone(eng, gone, App.planYear(), true).rows.find(r => same(r, ask)) || null : null;
     const empty = row && row.total > TINY ? S.emptyWeeks(eng, all, row) : [];
     const list = F.periods(all, 'week').map((w, i) => ({ i, from: w.start, to: w.end, have: Math.max(0, sum(row, w) - sum(less, w)), own: sum(own, w), none: empty.some(g => w.start <= g.to && w.end >= g.from) }));
     for (const w of list) {
@@ -35,9 +35,11 @@
   }
   const amount = (n, x) => F.amount(F.sendShown(n, x.unit), x.unit, x.group);
   const figure = (n, x) => num(F.sendShown(n, x.unit), n < 10 ? 1 : 0);
+  /** The week a day falls in; the year's last one for a day after it. */
+  const last = (x, d) => (d > x.list[x.list.length - 1].from ? Math.max(x.at(d), x.list.length - 1) : x.at(d));
   /** The weeks to show, n of them: those that are picked, with what stands round them. */
   function around(x, n, from, to) {
-    const a = Math.max(0, x.at(from)), z = Math.max(a, x.at(to)), spare = Math.max(0, n - (z - a + 1)), start = Math.max(0, Math.min(x.list.length - n, a - Math.min(3, Math.floor(spare / 2))));
+    const a = Math.max(0, x.at(from)), z = Math.max(a, last(x, to)), spare = Math.max(0, n - (z - a + 1)), start = Math.max(0, Math.min(x.list.length - n, a - Math.min(3, Math.floor(spare / 2))));
     return x.list.slice(start, start + n);
   }
 
@@ -102,9 +104,9 @@
     if (!heavy.length) return '';
     const from = heavy[0].from, to = heavy[heavy.length - 1].to, beds = eng.plan.plantings.filter(p => p.cropId === cropId).map(p => ({ p, r: eng.calc(p) })).filter(({ r }) => r && r.harvestDays > 0 && r.first <= to && r.last >= from);
     if (!beds.length) return '';
-    const sown = beds.map(({ r }) => r.sow || r.field).sort((a, b) => a - b), gardens = new Set(beds.map(({ r }) => (r.g || {}).name)), many = `${num(beds.length)} bed${beds.length === 1 ? '' : 's'}${gardens.size === 1 ? ` in ${[...gardens][0]}` : ''}`;
+    const sown = beds.map(({ r }) => r.sow || r.field).sort((a, b) => a - b), gardens = new Set(beds.map(({ r }) => (r.g || {}).name)), places = new Set(beds.map(({ r }) => r.b.id)).size, noun = beds.every(({ r }) => eng.spaceKind(r.b) === 'bed') ? 'bed' : 'place', many = `${num(places)} ${noun}${places === 1 ? '' : 's'}${gardens.size === 1 ? ` in ${[...gardens][0]}` : ''}`;
     return `${many}, sown ${+sown[0] === +sown[sown.length - 1] ? day(sown[0]) : `${day(sown[0])} to ${day(sown[sown.length - 1])}`}`;
   }
 
-  root.LRFSuWeeks = { read, chart, around, squares, months, whyTooMuch, amount, figure };
+  root.LRFSuWeeks = { read, chart, around, last, squares, months, whyTooMuch, amount, figure };
 })(window);

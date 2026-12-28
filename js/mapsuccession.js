@@ -100,7 +100,7 @@
       return list.find(o => o.from <= at && o.to >= at) || list.find(o => o.from > at) || null;
     }
     function start(bed) {
-      const o = desk.lay().bed(bed) && !root.LRFCardKit.readOnly() && openingOf(bed);
+      const o = Su.roomOnMap() && desk.lay().bed(bed) && !root.LRFCardKit.readOnly() && openingOf(bed);
       if (!o) return false;
       const e = eng(), fits = { eng: e, id: o.id, list: [], done: false, chosen: 0, all: false };
       if (o.from > say().dateOf[desk.day()]) desk.goDay(say().dayOf(o.from));
@@ -160,7 +160,7 @@
       const { list: weeks } = read[0].x;
       return [h('header', h('h3', 'You run short of'), W.months(weeks, a, z)),
         ...read.map(({ r, x }) => {
-          const gaps = rows.get(r.key), blocks = gaps.map(g => ({ a: x.at(g.from), z: x.at(g.to), words: g.offer ? [h('small', 'Sow by'), h('b', day(g.offer.sow))] : h('small', work ? '' : 'no bed fits') })), lead = gaps[0];
+          const gaps = rows.get(r.key), blocks = gaps.map(g => ({ a: x.at(g.from), z: x.at(g.to), words: g.offer ? [h('small', 'Sow by'), h('b', day(g.offer.sow))] : h('small', work ? '' : 'no bed fits') })), lead = gaps.find(g => g.offer) || gaps[0];
           return h('button.np-su-short', { type: 'button', dataset: { hook: 'su-short', key: 'short' + r.key, crop: r.cropId }, title: lead.offer ? `Plan ${low(e.crop(r.cropId))} in ${say().where(lead.offer.bed.id)}` : 'No open bed fills it', disabled: !lead.offer, onclick: () => pressShort(r, lead) }, tile(r.cropId, lead.offer && lead.offer.varietyId, true), h('b', UI.cropName(r.name || e.crop(r.cropId).name)), W.squares(x.list, a, z, blocks));
         })];
     }
@@ -212,7 +212,7 @@
     }
     /** The weeks the card shows, from the first picked to the last: as wide as it has room for, and narrower where they are many. */
     function frame(x, from, to) {
-      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 72 : (el.weeks.clientWidth || 1100) - 184, n = Math.max(Math.floor(room / (small ? 26 : 76)), Math.min(x.at(to) - x.at(from) + 3, Math.floor(room / (small ? 17 : 44))));
+      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 72 : (el.weeks.clientWidth || 1100) - 184, n = Math.max(Math.floor(room / (small ? 26 : 76)), Math.min(W.last(x, to) - x.at(from) + 3, Math.floor(room / (small ? 17 : 44))));
       return { list: W.around(x, n, from, to), labels: small ? 3 : room / n < 60 ? 2 : 1 };
     }
     const middle = (x, s) => x.at(E.addDays(s.firstPick, Math.floor(E.dayDiff(s.lastPick, s.firstPick) / 2)));

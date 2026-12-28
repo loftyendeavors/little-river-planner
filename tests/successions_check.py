@@ -592,6 +592,20 @@ with sync_playwright() as pw:
       const now = St.plan.plantings.filter(p => !had.has(p.id)); A.undo(); await new Promise(r => setTimeout(r, 600));
       return { rows, added: now.length, says: add.textContent, back: A.contentKey() === key && St.plan.plantings.length === n0 };""")
     check("on the Map, the key adds the plantings the panel lists, and one Undo takes them all back", put and put["added"] > 0 and put["rows"] == put["added"] and put["back"], put)
+    # one kept on the Map: moved a few days as one step, and taken out as another, each taken back by one Undo
+    kept = js("""const wait = n => new Promise(r => setTimeout(r, n)), press = async (name, n = 1200) => { const el = q(name); if (el) { el.click(); await wait(n); } return !!el; }, key = A.contentKey();
+      const c = S.candidates(eng, true).find(c => SU.plans(eng, c) && S.gardensFor(eng, c).some(g => g.kind === 'bed'));
+      LRFSuccessions.open({ cropId: c.id, by: 'beds' }); await wait(2500);
+      if (!await press('su-add', 1500)) return { crop: c.name, add: false };
+      const added = A.contentKey(), dates = () => St.plan.plantings.map(p => p.date).join(), was = dates();
+      const edit = await press('su-edit'), more = document.querySelector('.np-su-panel .np-step button:last-of-type'); more?.click(); await wait(600);
+      const saved = await press('su-save', 1500), moved = dates() !== was; if (moved) A.undo(); await wait(600);
+      const back = A.contentKey() === added, n = St.plan.plantings.length;
+      LRFSuccessions.kept.onMap(St.plan.lrfNext.runs.at(-1).id); await wait(1500);
+      const gone = await press('su-remove', 1500), less = St.plan.plantings.length < n; if (less) A.undo(); await wait(600);
+      const again = A.contentKey() === added; A.undo(); await wait(400);
+      return { crop: c.name, add: true, edit, saved, moved, back, gone, less, again, clean: A.contentKey() === key };""") or {}
+    check("a succession kept on the Map is moved with Save and taken out with Remove it, and one Undo takes each back", all(kept.get(k) for k in ["add", "edit", "saved", "moved", "back", "gone", "less", "again", "clean"]), kept)
     fc = js("""A.setView('harvest'); await new Promise(r => setTimeout(r, 800));
       const rows = qa('fc-row'), market = LRFHarvestView.model('commercial');
       const period = (row, cell) => {

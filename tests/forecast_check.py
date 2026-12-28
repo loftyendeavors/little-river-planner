@@ -1251,6 +1251,7 @@ with sync_playwright() as pw:
             if shortfall_blocked["stillOpen"]:
                 bd_dlg().locator('[data-hook="fc-demand-restore"]:visible').click(timeout=T); wait(150)
                 plan_btn.click(timeout=T); wait(400)
+            page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
             after_plan_restore = js("""return {
               view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view),
               want: Number(LRFSuccessions.state.D.want) || null,
@@ -1268,6 +1269,7 @@ with sync_playwright() as pw:
             bd_dlg().locator('[data-hook="fc-demand-remove"]:visible').click(timeout=T); wait(150)
             bd_dlg().get_by_role("button", name="Save and plan the shortfall").click(timeout=T); wait(400)
             want_gap_removed = round(over_edit - bd_sub["avail"], 6)
+            page.wait_for_function("LRFMapPage.acts().mode() === 'succession'")
             after_plan_remove = js("""return {
               view: (S.view === 'map' && LRFMapPage.acts().mode() === 'succession' ? 'succession' : S.view),
               want: Number(LRFSuccessions.state.D.want) || null,
