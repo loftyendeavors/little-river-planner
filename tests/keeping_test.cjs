@@ -63,7 +63,7 @@ test('the engine’s own crop record gives the days', () => {
 test('the narrower name decides, and a name that only begins like a crop is not that crop', () => {
   const days = name => K.suggested({ name }).days;
   assert.deepEqual([days('Winter squash'), days('Summer squash'), days('Scallion'), days('Onion (bulb)'), days('Cherry tomatoes')], [30, 4, 21, 30, 4]);
-  assert.deepEqual([days('Butternut squash'), days('Squash (winter)'), days('Yellow squash'), days('Garlic scapes'), days('Garlic')], [30, 30, 4, 14, 180]);
+  assert.deepEqual([days('Butternut squash'), days('Squash (winter)'), days('Yellow squash'), days('Garlic scapes'), days('Garlic chives'), days('Garlic')], [30, 30, 4, 14, 7, 180]);
   assert.deepEqual(K.suggested({ name: 'Squash' }), { days: 7, source: null }, 'a squash that could be either is not guessed at');
   assert.equal(K.suggested({ name: 'Peach' }).source, null);
   assert.equal(K.suggested({ name: 'Yarrow', baseUnit: 'stem' }).days, 4);

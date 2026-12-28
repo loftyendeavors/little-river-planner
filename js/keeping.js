@@ -13,12 +13,13 @@
   // [the crop's words, days, source]. The first line that a crop's name holds is its suggestion, so the narrower name comes first.
   // A line with no source is a starting value: no published figure was found for it.
   const DAYS = [
-    [['scape', 'green garlic'], 14, ''],
+    [['chive'], 7, ''],
+    [['scape', 'green garlic', 'new potato'], 14, ''],
     [['garlic'], 180, 'maine'],
     [['winter squash', 'squash winter', 'pumpkin', 'butternut', 'acorn', 'delicata', 'kabocha', 'spaghetti squash', 'hubbard'], 30, 'maine'],
     [['celeriac', 'shallot'], 30, ''],
     [['potato'], 120, 'maine'],
-    [['scallion', 'green onion'], 21, 'maine'],
+    [['scallion', 'green onion', 'spring onion'], 21, 'maine'],
     [['onion'], 30, 'maine'],
     [['cabbage'], 21, 'maine'],
     [['leek', 'celery', 'kohlrabi'], 60, 'maine'],
