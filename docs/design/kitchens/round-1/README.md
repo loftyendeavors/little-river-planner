@@ -1,6 +1,6 @@
 # Kitchens, round 1 (Dec 28, 2026)
 
-One page for each kitchen, in place of Chef links and the Chef inbox: the last step of #1308. **It waits for a yes. Nothing here is built.** It takes the place of the drawing kept on Dec 23 (`../../chef-and-orders/round-1/farm.webp`), which is in the older look.
+One page for each kitchen, in place of Chef links and the Chef inbox: the last step of #1308. **Sent back Dec 28, 5:25 pm:** "charts arent good here, availability widgets that show by weeks maybe better? re think how information is display here." `../round-2/` answers it. The four points, the table of today's functions and the notes for the build below still hold there, but for the hills. Nothing here is built. It takes the place of the drawing kept on Dec 23 (`../../chef-and-orders/round-1/farm.webp`), which is in the older look.
 
 `draw.js` and `draw.css` are laid over the running planner on the made-up farm, so the bar, the type, the keys and the hills are the planner's own, and the page can be pressed. `where.js` does the same on Forecast, Loose ends and Your farm. `shots.cjs` takes the stills: `node shots.cjs <built app> <out> [names]`. It needs the shared parts of the new Orders page (PR 1606).
 
