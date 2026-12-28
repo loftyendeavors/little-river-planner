@@ -1,6 +1,6 @@
 # Two old packets poured into one, round 1 (December 28, 2026)
 
-Drawn, not kept. It waits in the review book ("Two old packets poured into one"). Part of #1384.
+**Kept** (review book, approved Dec 28, 2026, 11:36 am). Not built. Part of #1384.
 
 **The ask** (owner, Dec 28, 2026, 11:29 am, with a photo of two Kardinata packets and the seed tipped out of them): "a scenario where I would combine two old lots into one packet".
 
