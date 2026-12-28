@@ -1,6 +1,6 @@
 # Seed by photo, round 2: the seed wall (December 28, 2026)
 
-Drawn, not kept. It waits in the review book ("Your seed wall, counted by photo"). Part of #1384. How packets are laid out, photographed and read is as in `../round-1/README.md`; this round changes the pages.
+Answered "Change" on December 28, 12:02 pm: "one more visual polish". The next round is `../round-3/`. Part of #1384. How packets are laid out, photographed and read is as in `../round-1/README.md`; this round changes the pages.
 
 **The answer to round 1** (owner, Dec 28, 2026, 11:48 am): "cool concept, needs more visual polish and thought".
 

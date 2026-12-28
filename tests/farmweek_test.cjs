@@ -680,6 +680,19 @@ t('multi-bed valves carry valveConsensus on valveLine and size with unset or dif
   const fourMin = FW.farmWeek(engOf(bookUnset, { plantings: bothFour }), DAY).weeks[HA].rows.water[0].call.minutes;
   assert.ok(diffMin > fourMin * 1.5, JSON.stringify({ diffMin, fourMin }));
 });
+t('the walk\'s account of the soil takes a full grown pepper on a string for a tall plant, as the week\'s minutes do (#1428)', () => {
+  const pepper = here(HB).find(o => o.crop === 'pepper'), SEP = '2027-09-13';
+  const run = { id: 'r1', job: 'r1', kind: 'run', zoneId: 'zp', gardenId: HB, beds: [pepper.bedId], at: at('2027-09-07'), entered: at('2027-09-07'), status: 'Skipped', elapsed: 0, rate: 2, source: 'Grower observation' };
+  const uses = et0In => ({ forecast: { days: Array.from({ length: 8 }, (_, i) => ({ date: E.d2s(E.addDays(E.s2d('2027-09-06'), i)), et0In })) } });
+  const drop = (type, et0In = 0.15) => {
+    const plantings = plan.plantings.map(p => (p.bedId === pepper.bedId ? { ...p, out: '2027-12-31', lrfTrellis: { v: 1, type } } : p));
+    const w = FW.farmWeek(engOf({ zones: { zp: { ...ZONES.zp, beds: [pepper.bedId] } }, reports: { r1: run } }, { plantings }), SEP, uses(et0In));
+    return w.weeks[HB].rows.water.find(r => r.unitId === 'zp').soil.drIn;
+  };
+  const before = drop('none', 0), used = type => drop(type) - before;
+  const ratio = used('vertical') / used('none');
+  assert.ok(Math.abs(ratio - F.KC.pepper.trellisedMid / F.KC.pepper.mid) < 0.015, `${used('vertical')} in against ${used('none')} in`);
+});
 t('the outlook moves the air only for a climate move, holds the next walk and never offers a send', () => {
   const book = walked(kept(walked({}, LAST, 7.5), LAST), DAY, 7.5);
   const eng = engOf(book);
