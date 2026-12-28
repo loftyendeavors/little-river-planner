@@ -218,7 +218,7 @@
         code,
         had: had || null,
         much: had?.severity || null,
-        marks: stretches(K.placesOf(had)),
+        marks: stretches(had),
         sampled: Boolean(sampleKeyOf(ctx, had, code)),
         photo,
         uri: photo ? Thumbs.get(photo) : null,
@@ -262,7 +262,7 @@
         code: 'unknown',
         had,
         much: had?.severity || null,
-        marks: stretches(K.placesOf(had)),
+        marks: stretches(had),
         sampled: Boolean(sampleKeyOf(ctx, had, 'unknown')),
         shots: ASK.photos.shots.map((_, i) => (ids[i] ? { id: ids[i], uri: Thumbs.get(ids[i]) } : null))
       };
@@ -594,12 +594,12 @@
     const catalog = catalogOf(ctx);
     const wet = isWet(find.code), unnamed = isUnnamed(find), name = unnamed ? F.PROBLEMS.unknown.label : nameOf(find.code, catalog);
     const rows = (ctx.engine.plan.beds || []).filter(b => b.gardenId === ctx.house.id && b.active !== false).map(b => bedRow(ctx, b.id));
-    const others = findsOf(ctx).filter(row => (unnamed ? row.key !== find.had?.key : row.code !== find.code)).flatMap(row => stretches(K.placesOf(row)).map(m => ({ ...m, look: 'note', words: nameOf(row.code, catalog).replace('Looks like l', 'L') })));
+    const others = findsOf(ctx).filter(row => (unnamed ? row.key !== find.had?.key : row.code !== find.code)).flatMap(row => stretches(row).map(m => ({ ...m, look: 'note', words: nameOf(row.code, catalog).replace('Looks like l', 'L') })));
     const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), marks => {
       find.marks = marks;
       show();
-    }, [...others, ...find.marks.map(m => ({ ...m, look: 'hot' }))]);
-    /** The marks in words, in the beds' order; two marks in the same part of a bed are one place in the walk's record. */
+    }, [...others, ...find.marks.map(m => ({ ...m, look: 'hot' }))], { liesIn: K.spotsAlong });
+    /** The marks in words, in the beds' order; two marks in the same part of a bed are said once. */
     const places = () => [...new Map(rows.flatMap(row => find.marks.filter(m => m.id === row.id).map(m => [row.id + m.parts, { row, words: m.parts.length === SPOT_ORDER.length ? 'All of ' + low(bed(row.id)) : `${bed(row.id)}, ${stretchOf(m.parts)}` }]))).values()];
     const kind = sampleKind(find.code), kept = sampleKeyOf(ctx, find.had, find.code);
     const settled = kept && (ctx.walk.samples[kept].testId || ctx.walk.samples[kept].answer);
@@ -672,8 +672,8 @@
         }
         if (!file.isConnected) return;
         const at = stamp();
-        const spots = rows.flatMap(row => SPOT_ORDER.filter(spot => find.marks.some(m => m.id === row.id && m.parts.includes(spot))).map(spot => ({ bedId: row.id, spot })));
-        const fields = { id, code: find.code, places: spots, at };
+        const marked = rows.flatMap(({ id: bedId }) => find.marks.filter(m => m.id === bedId).flatMap(m => (m.whole || m.from === undefined ? m.parts.map(spot => ({ bedId, spot })) : [{ bedId, from: m.from, to: m.to }])));
+        const fields = { id, code: find.code, places: marked, at };
         if (!wet) fields.severity = find.much || 'few';
         if (find.had?.note) fields.note = find.had.note;
         if (unnamed) fields.photos = shots.map(shot => shot.id);

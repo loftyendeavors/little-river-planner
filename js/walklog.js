@@ -6,7 +6,9 @@
  *   walks."<gardenId>|<day>"   one house on one day:
  *     plants    by planting and marked plant (1 to 3: the stem check reads three)  soil    by water zone, or by bed where no zone is set
  *               signs: the second signs seen on it, by the farm model's own ids (farmcore.SECOND_SIGNS)
- *     problems  by id (places [{ bedId, spot }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
+ *     problems  by id (places [{ bedId, spot, from?, to? }] with derived beds, or older rows by beds/spots or problem and place; up to three photos)
+ *               from and to are the stretch the grower marked, 0 at the bed's north end and 1 at its south. A stretch in two thirds is two
+ *               places with the same pair; a place with no pair is the whole third
  *     answers   one row per prior find asked again: { walk, find, answer, at } (gone, better, same, worse)
  *     suggestions  Scout's guesses for an unnamed find, kept apart from the grower's own name: { find, state, askedAt, answeredAt, names, check, at }
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
@@ -37,6 +39,8 @@
   const text = x => (given(x) ? String(x).trim() : '');
   const mapOf = x => (isObj(x) ? x : {});
   const SPOTS = ['door', 'middle', 'back'];
+  const DOWN_THE_BED = [...SPOTS].reverse();   // a stretch is measured from the north end
+  const INTO = 0.068;   // how far into a third a stretch goes before it counts: about two rows, as far as one touch lights
   const LEVELS = ['low', 'mid', 'top'];
   const MAX_PHOTOS = 3;
   const ANSWERS = ['gone', 'better', 'same', 'worse'];
@@ -232,33 +236,48 @@
     }
     return out;
   }
+  /** The thirds a stretch lies in, north first: each it goes well into, and always the one that holds most of it. */
+  function spotsAlong(from, to) {
+    const n = DOWN_THE_BED.length, lo = Math.min(from, to), hi = Math.max(from, to);
+    const inside = DOWN_THE_BED.map((_, i) => Math.min(hi, (i + 1) / n) - Math.max(lo, i / n));
+    const most = lo === hi ? Math.min(n - 1, Math.floor(lo * n)) : inside.indexOf(Math.max(...inside));
+    return DOWN_THE_BED.filter((_, i) => i === most || inside[i] > INTO);
+  }
+  /** Places in one order: by bed as they come, then from the south end, a whole third before the stretches in it; none twice. */
+  function sorted(places) {
+    const beds = [...new Set(places.map(x => x.bedId))], seen = new Set();
+    return places
+      .filter(x => {
+        const key = [x.bedId, x.spot, x.from, x.to].join('|');
+        return !seen.has(key) && seen.add(key);
+      })
+      .sort((a, b) => beds.indexOf(a.bedId) - beds.indexOf(b.bedId) || SPOTS.indexOf(a.spot) - SPOTS.indexOf(b.spot) || (a.from ?? -1) - (b.from ?? -1) || (a.to ?? -1) - (b.to ?? -1));
+  }
+  /** What the grower marked, as places: { bedId, spot } for a whole third, or { bedId, from, to } for a stretch, whose thirds are worked out here. */
   function placesFrom(raw) {
     if (!Array.isArray(raw) || !raw.length) {
       throw Error('Choose at least one bed and spot for the problem.');
     }
-    const byBed = new Map();
-    for (const item of raw) {
+    const places = sorted(raw.flatMap(item => {
       if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId)) {
         throw Error('Choose each bed from the house.');
       }
       const bedId = text(item.bedId);
-      const spot = word(item.spot, SPOTS, 'where in the bed');
-      if (!byBed.has(bedId)) {
-        byBed.set(bedId, new Set());
+      if (!given(item.from) && !given(item.to)) {
+        return [{ bedId, spot: word(item.spot, SPOTS, 'where in the bed') }];
       }
-      byBed.get(bedId).add(spot);
-    }
-    const places = [];
-    const beds = [];
-    for (const [bedId, spotSet] of byBed) {
-      beds.push(bedId);
-      for (const spot of SPOTS) {
-        if (spotSet.has(spot)) {
-          places.push({ bedId, spot });
-        }
-      }
-    }
-    return { places, beds };
+      // A thousandth of the longest bed is an inch or two: closer than a finger marks.
+      const [from, to] = [item.from, item.to].map(at => Math.round(number(at, 'how far along the bed', 0, 1) * 1000) / 1000).sort((a, b) => a - b);
+      return spotsAlong(from, to).map(spot => ({ bedId, spot, from, to }));
+    }));
+    return { places, beds: [...new Set(places.map(x => x.bedId))] };
+  }
+  const along = at => typeof at === 'number' && at >= 0 && at <= 1;
+  /** A row's own `places`, those that read. A pair that does not read leaves its third. */
+  function savedPlaces(row) {
+    return sorted((Array.isArray(row.places) ? row.places : [])
+      .filter(x => isObj(x) && typeof x.bedId === 'string' && text(x.bedId) && SPOTS.includes(x.spot))
+      .map(x => ({ bedId: text(x.bedId), spot: x.spot, ...(along(x.from) && along(x.to) && x.from <= x.to ? { from: x.from, to: x.to } : {}) })));
   }
   /** The one way to read where a find is: `places` when there; else an older row's `beds` by `spots`, or whole beds (`spot: null`). */
   function placesOf(row) {
@@ -266,26 +285,7 @@
       return [];
     }
     if (Array.isArray(row.places) && row.places.length) {
-      const byBed = new Map();
-      for (const item of row.places) {
-        if (!isObj(item) || typeof item.bedId !== 'string' || !text(item.bedId) || !SPOTS.includes(item.spot)) {
-          continue;
-        }
-        const bedId = text(item.bedId);
-        if (!byBed.has(bedId)) {
-          byBed.set(bedId, new Set());
-        }
-        byBed.get(bedId).add(item.spot);
-      }
-      const out = [];
-      for (const [bedId, spotSet] of byBed) {
-        for (const spot of SPOTS) {
-          if (spotSet.has(spot)) {
-            out.push({ bedId, spot });
-          }
-        }
-      }
-      return out;
+      return sorted(savedPlaces(row).map(({ bedId, spot }) => ({ bedId, spot })));
     }
     const rawBeds = Array.isArray(row.beds) && row.beds.length
       ? row.beds
@@ -312,6 +312,12 @@
       }
     }
     return out;
+  }
+  /** Where a find is as the grower marked it: each stretch once ({ bedId, from, to }), and each third that has none ({ bedId, spot }). */
+  function marksOf(row) {
+    const saved = isObj(row) ? savedPlaces(row) : [];
+    if (!saved.length) return placesOf(row);
+    return sorted(saved.map(({ spot, ...x }) => (x.from === undefined ? { ...x, spot } : x)));
   }
   function problem(book, gardenId, day, fields) {
     if (!isObj(fields)) {
@@ -373,7 +379,7 @@
           row.bedId = text(was.bedId);
         }
         if (Array.isArray(was.places) && was.places.length) {
-          const kept = placesOf(was);
+          const kept = savedPlaces(was);
           if (kept.length) {
             row.places = kept;
             row.beds = [...new Set(kept.map(p => p.bedId))];
@@ -1583,7 +1589,7 @@
     });
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, marksOf, spotsAlong, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -693,6 +693,17 @@ t('the walk\'s account of the soil takes a full grown pepper on a string for a t
   const ratio = used('vertical') / used('none');
   assert.ok(Math.abs(ratio - F.KC.pepper.trellisedMid / F.KC.pepper.mid) < 0.015, `${used('vertical')} in against ${used('none')} in`);
 });
+t('the walk\'s account of the soil takes House A for full grown in July, as the week\'s minutes do (#1567)', () => {
+  const tomato = here(HA).find(o => o.crop === 'tomato'), JUL12 = '2027-07-12', LAST_RUN = '2027-07-06';
+  const run = { id: 'r1', job: 'r1', kind: 'run', zoneId: 'za', gardenId: HA, beds: [tomato.bedId], at: at(LAST_RUN), entered: at(LAST_RUN), status: 'Skipped', elapsed: 0, rate: 2, source: 'Grower observation' };
+  const plantings = plan.plantings.map(p => (p.bedId === tomato.bedId ? { ...p, date: '2027-03-29', out: '2027-12-31' } : p));
+  const days = Array.from({ length: 8 }, (_, i) => ({ date: E.d2s(E.addDays(E.s2d('2027-07-05'), i)), et0In: 0.15 }));
+  const zones = { za: { id: 'za', gardenId: HA, name: 'Tomato valve', beds: [tomato.bedId], rate: 2 } };
+  const { soil } = FW.farmWeek(engOf({ zones, reports: { r1: run } }, { plantings }), JUL12, { forecast: { days } }).weeks[HA].rows.water.find(r => r.unitId === 'za');
+  // The account starts half way to the refill point and takes off the six days since the last run.
+  const aDay = (soil.drIn - soil.tawIn * soil.p / 2) / 6;
+  assert.ok(Math.abs(aDay - 0.18) < 0.003, `${aDay} in a day`);
+});
 t('the outlook moves the air only for a climate move, holds the next walk and never offers a send', () => {
   const book = walked(kept(walked({}, LAST, 7.5), LAST), DAY, 7.5);
   const eng = engOf(book);

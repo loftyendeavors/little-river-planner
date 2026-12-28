@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Dosatrons' two screens (#416). Every tank: one row for each, with Empty and Refilled.
+/* The Dosatrons' set-up, and their rows on To do. A row for every tank to see to, with Empty and Refilled.
  * Set-up: the farm's own map, where pressing a garden puts it on the Dosatron picked, beside that Dosatron's card. The rules are
  * js/dosatrons.js; the Water page (js/waterview.js) and Tasks hold what is drawn here.
  *
@@ -360,25 +360,24 @@
   }
 
   // ── what the other pages ask for ──
-  /** The switch between Feed and Set-up. A phone shows Feed alone: Set-up stays on a computer. */
-  const pages = () => h('div.seg', { role: 'group', 'aria-label': 'Dosatrons and set-up' }, [['feed', 'Dosatrons'], ['setup', 'Set-up']].map(([key, text]) =>
-    h('button', { type: 'button', 'aria-pressed': String(ui.page === key), dataset: { hook: `dv-page-${key}` }, onclick: () => { open(key); ui.ask = null; redraw(); } }, text)));
-  const page = () => h('div.dv', { dataset: { hook: 'dv' } }, ui.page === 'setup' && !onPhone() ? setupPage() : root.LRFFeedView.page());
+  /** The way back to the tanks, and the switch between the recipes and the set-up. A phone has no set-up: that stays on a computer. */
+  const pages = () => h('div.dv-pages', h('button.btn', { type: 'button', dataset: { hook: 'dv-page-feed' }, onclick: () => { open('feed'); redraw(); } }, 'Back to the tanks'),
+    onPhone() ? null : h('div.seg', { role: 'group', 'aria-label': 'Recipes and set-up' }, [['recipes', 'Recipes'], ['setup', 'Set-up']].map(([key, text]) =>
+      h('button', { type: 'button', 'aria-pressed': String(ui.page === key), dataset: { hook: `dv-page-${key}` }, onclick: () => { open(key); ui.ask = null; redraw(); } }, text))));
+  const page = () => h('div.dv', { dataset: { hook: 'dv' } }, ui.page === 'setup' ? setupPage() : root.LRFFeedView.recipes());
+  /** Which of Feed's pages is on screen: 'feed' (the tanks), 'recipes' or 'setup'. */
+  const showing = () => (ui.page === 'setup' && onPhone() ? 'feed' : ui.page);
   /** On Tasks: the tanks that are empty or near the end of a usual fill, and the way to them all on a phone. */
   function tasks() {
     const due = inOrder(rows()).filter(r => r.due || (ui.last?.key === r.key && undoes(ui.last.label)) || ui.ask?.key === r.key);
     return due.length ? h('ul.dv-tanks', { 'aria-label': 'Tanks to see to' }, due.map(tankRow)) : null;
   }
   const dueCount = () => rows().filter(r => r.due).length;
-  /** Opens the Water page's Feed screen or a Dosatron's Set-up. */
+  /** Chooses which of Feed's pages is shown, and the Dosatron it shows. */
   function open(which, id) {
-    ui.page = which === 'setup' ? 'setup' : 'feed';
-    if (id) {
-      ui.at = id;
-      if (ui.page === 'feed' && root.LRFFeedView?.select) {
-        root.LRFFeedView.select(id);
-      }
-    }
+    ui.page = ['recipes', 'setup'].includes(which) ? which : 'feed';
+    if (id && ui.page === 'setup') ui.at = id;
+    else if (id) (ui.page === 'feed' ? root.LRFTanksView : root.LRFFeedView).select(id);
     ui.order = null;
   }
   function startFirst() {
@@ -386,5 +385,5 @@
     add();
   }
   App.on('view', () => { ui.order = null; ui.ask = null; ui.last = null; ui.said = null; });
-  root.LRFDosatronView = { pages, page, focused, tasks, dueCount, open, startFirst };
+  root.LRFDosatronView = { pages, page, showing, focused, tasks, dueCount, open, startFirst };
 })(window);
