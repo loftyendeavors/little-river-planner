@@ -1464,7 +1464,7 @@
     }
     if (link && Ends.from() === link) Ends.close();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count, and what Climate and Water ask. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: Climate or Water, ground booked twice, plantings too long or with no bed, uncounted seed. What can wait is under it.`;
     Ends.draw(looseRows);
     atRest();
   }

@@ -324,7 +324,7 @@ def storm(page):
     lead.locator('[data-hook="today-lead-away"]').click()
     page.wait_for_function("() => !document.querySelector('[data-hook=today-lead]')")
     page.evaluate("LRFSowView.openPage('climate')")
-    page.wait_for_selector('[data-hook="climate-headline-back"]')
+    page.wait_for_selector('#climateView [data-at="back"]')
     check("a storm leads Today as it leads Climate, both notices in one, and is put away on both at once", "65 mph" in said and "vents open" in said and "Coastal Flood Advisory" in said, said)
     count = lambda: page.evaluate("LRFPanels.settled().then(() => [+document.querySelector('#settleBadge b').textContent, LRFPanels.looseEnds(false).find(r => r.key === 'climate')?.n || 0])")
     before = count()
