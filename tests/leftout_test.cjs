@@ -89,7 +89,7 @@ check('asked what a part takes, the forecast kept for the plan is the plan\'s ow
 
 const off = forecast(left('greenhouses', DAY));
 check('left out, the forecast has 200 lb of tomatoes last picked July 7, the first 100 lb of onions, and every other crop as it was',
-  near(rowOf(off, 'tomato').total, 200) && E.d2s(rowOf(off, 'tomato').last) === '2027-07-07' && near(rowOf(off, 'onion').total, 100) && near(rowOf(off, 'lettuce_head').total, 218) && near(worthOf(off), 2074 - 856),
+  near(rowOf(off, 'tomato').total, 200) && E.d2s(rowOf(off, 'tomato').last) === '2027-07-07' && E.d2s(rowOf(off, 'tomato').plantings[0].to) === '2027-07-07' && near(rowOf(off, 'onion').total, 100) && near(rowOf(off, 'lettuce_head').total, 218) && near(worthOf(off), 2074 - 856),
   off.rows.map(r => [r.name, r.total, r.last && E.d2s(r.last)]));
 check('a part left out already takes nothing more', F.goes(engineOf(left('greenhouses', DAY)), 'greenhouses', DAY).worth === 0);
 const never = forecast(left('greenhouses'));
@@ -98,11 +98,17 @@ check('off with no day, a part gives nothing at all; a crop left out is not list
 // ── the switch and its day, in the plan ──
 const once = left('towers', DAY), later = left('crates', '2027-08-20', once), again = { ...later, settings: Feat.set(later.settings, 'towers', true, '2027-09-01') };
 check('the day is kept with the switch, and another part left out later does not move it', Feat.offFrom(later, 'towers') === DAY && Feat.offFrom(later, 'crates') === '2027-08-20' && Feat.offFrom(later, 'greenhouses') === null);
-check('switched on again, its day is gone and every crop is back', Feat.offFrom(again, 'towers') === null && !('towers' in again.settings.featuresOff) && near(worthOf(forecast(again)), 2074));
-check('the last part switched on leaves no list of days behind', !('featuresOff' in Feat.set(once.settings, 'towers', true)));
+check('switched on again, its day is gone and every crop is back', Feat.offFrom(again, 'towers') === null && !('towersOff' in again.settings.features) && near(worthOf(forecast(again)), 2074));
 const other = { ...plan, settings: { ...plan.settings, farm: 'A renamed farm' } }, both = M.merge(plan, once, other), two = M.merge(plan, once, left('crates', '2027-07-20'));
 check('a part left out on one device reaches the other with its day, beside another setting or another part',
-  both.ok && Feat.offFrom(both.plan, 'towers') === DAY && both.plan.settings.farm === 'A renamed farm' && two.ok && Feat.offFrom(two.plan, 'towers') === DAY && Feat.offFrom(two.plan, 'crates') === '2027-07-20', both.ok && two.ok ? [both.plan.settings.featuresOff, two.plan.settings.featuresOff] : [both, two]);
+  both.ok && Feat.offFrom(both.plan, 'towers') === DAY && both.plan.settings.farm === 'A renamed farm' && two.ok && Feat.offFrom(two.plan, 'towers') === DAY && Feat.offFrom(two.plan, 'crates') === '2027-07-20', both.ok && two.ok ? [both.plan.settings.features, two.plan.settings.features] : [both, two]);
+// `once` is what two devices share; the cloud's has Towers on again, by its switch or by an Undo; the other, offline, left the crates out too
+const bothOff = left('crates', '2027-08-20', once), onAgain = { ...once, settings: Feat.set(once.settings, 'towers', true) };
+for (const [how, cloud] of [['switched on', onAgain], ['put back by Undo', plan]]) {
+  const m = M.merge(once, bothOff, cloud);
+  check(`one part ${how} on a device while another is left out on a second: the first is on, and the second keeps its day and what was picked of it`,
+    m.ok && Feat.offFrom(m.plan, 'towers') === null && Feat.offFrom(m.plan, 'crates') === '2027-08-20' && near(worthOf(forecast(m.plan)), worthOf(forecast(left('crates', '2027-08-20')))), m.ok ? m.plan.settings : m);
+}
 const waiting = ['greenhouses', 'nursery', 'restaurants', 'pests'];
 check('the parts whose switch is not on the page yet are not offered, and a new plan has them on', !Feat.rows(false).some(f => waiting.includes(f.key)) && waiting.every(k => Feat.on(blank, k) && !(k in Feat.blank())) && waiting.every(k => Feat.LIST.some(f => f.key === k)));
 

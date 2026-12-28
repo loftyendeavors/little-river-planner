@@ -10,8 +10,9 @@
  * sign-in to the service, not something a plan file can say.
  *
  * With a part off, the forecast (js/forecast.js) counts what was picked of it before it was left out, and nothing after. So the
- * day it was switched off is kept beside the switch, at settings.featuresOff.<key>: read against today's date instead, the harvest
- * of a closed house would come back into the revenue a day at a time.
+ * day it was switched off is kept beside the switch, at settings.features.<key>Off: read against today's date instead, the harvest
+ * of a closed house would come back into the revenue a day at a time. Beside it, not in a list of its own: two devices are joined
+ * key by key only inside an object that both of them hold, and a list that comes and goes would lose a day the switch still needs.
  */
 (function (root) {
   'use strict';
@@ -55,10 +56,8 @@
   const blank = () => Object.fromEntries(KEYS.map(key => [key, false]));
   /** The plan's settings with one switch set, off from `day` (YYYY-MM-DD); every other key, of features or of settings, as it was. */
   function set(settings, key, yes, day) {
-    const { featuresOff, ...was } = isObj(settings) ? settings : {}, features = isObj(was.features) ? was.features : {};
-    const { [key]: _, ...days } = isObj(featuresOff) ? featuresOff : {};
-    if (!yes && day) days[key] = day;
-    return { ...was, features: { ...features, [key]: !!yes }, ...(Object.keys(days).length ? { featuresOff: days } : {}) };
+    const was = isObj(settings) ? settings : {}, { [key + 'Off']: _, ...features } = isObj(was.features) ? was.features : {};
+    return { ...was, features: { ...features, [key]: !!yes, ...(!yes && day ? { [key + 'Off']: day } : {}) } };
   }
   /**
    * From which day a part is left out: null while it is on, else its day (YYYY-MM-DD), or '' where the plan holds none. A part off
@@ -66,7 +65,7 @@
    */
   function offFrom(plan, key) {
     if (on(plan, key)) return null;
-    const day = isObj(plan.settings.featuresOff) ? plan.settings.featuresOff[key] : '';
+    const day = plan.settings.features[key + 'Off'];
     return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
   }
   /**

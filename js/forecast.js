@@ -165,6 +165,8 @@
     const keepOf = y => Math.max(1, Math.round((y.keep || 0) * 7));
     // which pickings count, as day numbers: those of a part left out stop before its day, and `only` starts at the day it is asked for
     const only = options.only || null, since = only ? at(E.s2d(only.from)) : -Infinity, ends = new Map([[null, Infinity]]);
+    // with every part on and none asked for, no planting is asked which part it stands in
+    const parted = !!only || Features.LIST.some(f => Features.offFrom(plan, f.key) !== null);
     const endOf = side => {
       if (!ends.has(side)) {
         const day = Features.offFrom(plan, side);
@@ -175,7 +177,7 @@
     for (const p of plan.plantings || []) {
       const r = eng.calc(p);
       if (!r || eng.offGround(p, r) || !(r.harvestDays > 0)) continue;
-      const side = Features.partOf(eng, r.b), stop = endOf(side), counts = i => i >= since && i < stop;
+      const side = parted ? Features.partOf(eng, r.b) : null, stop = endOf(side), counts = i => i >= since && i < stop;
       if (only && only.part && only.part !== side) continue;
       const y0 = eng.yieldOf(p, r);
       if (!y0) continue;                                            // a cover crop: nothing to pick
@@ -211,10 +213,10 @@
         let picked = [];
         for (let d = new Date(from), i = at(d); d <= to; d = E.addDays(d, 1), i++) if (y.first || eng.pickedOn(r, d)) picked.push(i);
         if (!picked.length || !(y.units > 0)) continue;
-        const rate = y.units / picked.length, once = y.pattern === 'once';
+        const rate = y.units / picked.length, once = y.pattern === 'once', trimmed = !once && !picked.every(counts);
         // where only some of its days count, each gives what it gives of the whole harvest; all of a crop picked once goes by its one day
         if (once ? !counts(picked[0]) : !picked.some(counts)) continue;
-        if (!once && !picked.every(counts)) {
+        if (trimmed) {
           picked = picked.filter(counts);
           from = E.addDays(start, picked[0]);
           to = E.addDays(start, picked[picked.length - 1]);
@@ -246,7 +248,8 @@
         row.carriedTotal += carried; row.carriedWorth += carried * y.price; variety.carriedTotal += carried; variety.carriedWorth += carried * y.price;
         if (keep > 1) row.keeps = Math.max(row.keeps, y.keep);
         row.patterns.add(y.pattern);
-        row.plantings.push({ p, r, units: y.units, inYear, rate, lo, avail, out, carry, carried, pattern: y.pattern, keep: y.keep || 0, i0: Math.max(0, lo), i1: Math.min(n - 1, lo + span - 1), p0: Math.max(0, lo), p1: Math.min(n - 1, picked[picked.length - 1]), price: y.price, personal, ...(y.first ? { from, to } : {}), ...(y.ahead ? { ahead: y.ahead } : {}), ...(y.age && y.age.season < 3 ? { age: y.age } : {}) });
+        // units: the whole harvest, also where a part left out counts only some of its days; from and to are the days counted
+        row.plantings.push({ p, r, units: y.units, inYear, rate, lo, avail, out, carry, carried, pattern: y.pattern, keep: y.keep || 0, i0: Math.max(0, lo), i1: Math.min(n - 1, lo + span - 1), p0: Math.max(0, lo), p1: Math.min(n - 1, picked[picked.length - 1]), price: y.price, personal, ...(y.first || trimmed ? { from, to } : {}), ...(y.ahead ? { ahead: y.ahead } : {}), ...(y.age && y.age.season < 3 ? { age: y.age } : {}) });
         const a = new Date(Math.max(from, start)), z = new Date(Math.min(to, E.addDays(start, n - 1)));
         if (!row.first || a < row.first) row.first = a;
         if (!row.last || z > row.last) row.last = z;
@@ -310,7 +313,7 @@
     const asked = { year: options.year, use: options.use || 'commercial' }, m = kept(eng, { ...asked, only: { part, from: day } });
     const rest = kept(eng, { ...asked, only: { part: null, from: day } }), worthOf = model => model.rows.reduce((n, r) => n + r.worth, 0);
     const crops = m.rows.filter(r => r.total > 0).sort((a, b) => b.worth - a.worth).map(r => ({ key: r.key, cropId: r.cropId, name: r.name, unit: r.unit, group: r.group, ...(r.thing ? { thing: r.thing } : {}),
-      total: r.total, worth: r.worth, sold: monthly(m, r.days), months: monthly(m, r.value), plantings: r.plantings }));
+      total: r.total, worth: r.worth, sold: monthly(m, r.days), months: monthly(m, r.value) }));
     return { part, day, year: m.year, worth: worthOf(m), months: MONTHS.map((_, k) => crops.reduce((n, c) => n + c.months[k], 0)), crops, picked: worthOf(kept(eng, asked)) - worthOf(rest) };
   }
 

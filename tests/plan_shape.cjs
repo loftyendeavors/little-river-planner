@@ -1430,8 +1430,14 @@
     'settings.features.nursery': 'bool',
     'settings.features.pests': 'bool',
     'settings.features.restaurants': 'bool',
-    'settings.featuresOff': 'object',          // #1382: the day each part that is off was left out
-    'settings.featuresOff.*': 'text',
+    'settings.features.climateOff': 'text',    // #1382: the day a part that is off was left out
+    'settings.features.cratesOff': 'text',
+    'settings.features.towersOff': 'text',
+    'settings.features.waterOff': 'text',
+    'settings.features.greenhousesOff': 'text',
+    'settings.features.nurseryOff': 'text',
+    'settings.features.pestsOff': 'text',
+    'settings.features.restaurantsOff': 'text',
     'settings.fertilityEnabled': 'bool',
     'settings.firstCoolField': 'text',
     'settings.firstWarmField': 'text',

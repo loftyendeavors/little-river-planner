@@ -304,7 +304,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
 
-**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches.
+**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches, and Forecast, Crops and Today still leave out everything of a part that is off, what was picked too.
 
 - **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
 - **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
