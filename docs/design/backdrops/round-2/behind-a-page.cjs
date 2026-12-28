@@ -1,0 +1,15 @@
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path');
+const root=(process.env.LRF_WORK||'/tmp/lrf-work')+'/app',types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/json','.woff2':'font/woff2','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp'};
+const srv=http.createServer((q,r)=>{let f=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(f.endsWith('/'))f+='index.html';fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'content-type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})}).listen(0);
+const py=fs.readFileSync(path.join(__dirname,'../../../../tests/mapback_check.py'),'utf8'),START=py.match(/START = """([\s\S]*?)"""/)[1],SETTLED=py.match(/SETTLED = "(.*)"/)[1],WORDS=py.match(/WORDS = """([\s\S]*?)"""/)[1].replace(/\\\\/g,'\\');
+const jobs=JSON.parse(process.argv[2]),W=+process.argv[3],H=+process.argv[4],dpr=+process.argv[5]||2,ph=W<700;
+(async()=>{const b=await chromium.launch(),ctx=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:dpr,isMobile:ph,hasTouch:ph,serviceWorkers:'block',reducedMotion:'reduce'}),p=await ctx.newPage();p.on('pageerror',e=>console.log('ERR',e.message));
+await p.addInitScript(`(${START})()`);const url=`http://127.0.0.1:${srv.address().port}/`;
+const open=async()=>{await p.goto(url);await p.waitForFunction('window.LRFApp&&LRFApp.state.ready');};
+await open();await p.waitForTimeout(800);await p.addScriptTag({path:path.join(__dirname,'art.js')});await p.addScriptTag({path:path.join(__dirname,'veg.js')});
+for(const [file,view,k,veil,then] of jobs){await p.evaluate(v=>LRFApp.setView(v),view);await p.waitForTimeout(1200);if(then)await p.evaluate(then);
+ const s=await p.evaluate(([k,veil,W,H,dpr])=>{let q=document.querySelector('.np-quiet');if(!q){q=document.createElement('div');q.className='np-quiet';document.body.prepend(q)}
+  if(k){const c=quiet(W,H,dpr,{k,mode:'pale'});q.replaceChildren(c);let st=document.getElementById('veil')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'veil'}));st.textContent=`.np-quiet::after{background:linear-gradient(color-mix(in srgb,var(--np-sage) ${veil[0]}%,transparent),color-mix(in srgb,var(--np-sage) ${veil[1]}%,transparent))!important}`;
+   const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,L=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4},lum=(r,g,b)=>.2126*L(r)+.7152*L(g)+.0722*L(b),sage=[217,230,221],f=veil[0]/100,ls=[];for(let i=0;i<d.length;i+=404){ls.push(lum(...[0,1,2].map(j=>d[i+j]*(1-f)+sage[j]*f)))}ls.sort((a,b)=>a-b);const dk=ls[Math.floor(ls.length/100)];return [ (dk+.05)/(lum(0x33,0x46,0x3b)+.05), (dk+.05)/(lum(0x9e,0x30,0x07)+.05)].map(v=>v.toFixed(2)).join(' small words, red words ')}},[k,veil||[0,0],W,H,dpr]);
+ await p.waitForTimeout(150);await p.screenshot({path:`/tmp/page-${file}.png`});console.log(file,s||'as it is')}
+await b.close();srv.close()})()
