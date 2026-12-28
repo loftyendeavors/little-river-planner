@@ -42,7 +42,7 @@
   }
   /** How a zone stands, in two or three words. */
   function stands(v, z) {
-    if (!z.row.now) return { words: 'Can’t tell' };
+    if (!z.row.now || !v.read.forecast) return { words: 'Can’t tell' };
     const dry = dryDay(v, z);
     if (under(z, z.row.now.level)) return { tone: 'hot', words: 'Too dry now' };
     if (dry) return { tone: 'hot', words: dry === v.day ? 'Dry tonight' : `Dry ${weekday(dry)}`, ahead: true };
@@ -133,8 +133,8 @@
   function gardenCard(v, g) {
     const { zones } = g, [first] = zones, many = zones.length > 1, shown = zones.slice(0, SHOWN), it = stands(v, zones.find(z => stands(v, z).tone === 'hot') || first);
     const low = zones.filter(z => z.row.now).sort((a, b) => a.row.now.level - b.row.now.level)[0], minutes = [...new Set(zones.map(z => z.row.thisWeek.minutesADay).filter(x => x != null).map(x => num(x)))];
-    const more = zones.filter(z => z.ask && !z.ask.blockedBy), kept = more.filter(z => z.ask.answer || !isOut(z.item, z)), on = kept.length ? dayWord(v, kept[0].item.on, 'short') : '';
-    const extra = !more.length ? null : !kept.length ? h('strong', { 'data-out': true }, 'Left out') : h('strong', `+${[...new Set(kept.map(z => num(z.ask.minutes)))].join(', ')} ${on}`, kept.every(z => z.ask.answer) ? P.icon('tick') : null);
+    const more = zones.filter(z => z.ask && !z.ask.blockedBy), kept = more.filter(z => z.ask.answer || !isOut(z.item, z)), next = kept.find(z => !z.ask.answer) || kept[0], runs = next ? kept.filter(z => z.item.on === next.item.on) : [];
+    const extra = !more.length ? null : !kept.length ? h('strong', { 'data-out': true }, 'Left out') : h('strong', `+${[...new Set(runs.map(z => num(z.ask.minutes)))].join(', ')} ${dayWord(v, next.item.on, 'short')}`, runs.every(z => z.ask.answer) ? P.icon('tick') : null);
     const at_ = zones.some(z => z.id === pressedZone(v)?.id) && !leakPressed(v);
     return h('button.np-ww-card', { type: 'button', 'aria-pressed': v.phone ? null : String(at_), dataset: { hook: 'ww-row', garden: g.id }, onclick: () => press(v, first.id) },
       h('span.np-ww-name', h('b', g.name), h('em', { 'data-tone': it.tone }, it.words)),
@@ -179,7 +179,7 @@
       at.sheet = false;
       v.ctx.garden(z.gardenId, opts);
     };
-    return [h('div.np-ww-keys', tab('hand', 'By hand', 'ww-hand'), several ? key(isOut(item, z) ? 'Put back' : 'Leave out', () => {
+    return [h('div.np-ww-keys', tab('hand', 'By hand', 'ww-hand'), several || (ask && isOut(item, z)) ? key(isOut(item, z) ? 'Put back' : 'Leave out', () => {
       leaveOut(item, z);
       v.ctx.redraw();
     }, { hook: 'ww-zone-out', shut: v.shut }) : null, meters.length ? tab('meters', 'Meters ' + meters.length, 'ww-meters') : null, key('What it got', () => toGarden(), { hook: 'ww-garden' })),
@@ -237,7 +237,8 @@
     keys: [key(`Approve ${count(v.waits.length, 'zone')}`, () => approveWeek(v), { hook: 'ww-approve-week', look: 'go', shut: v.shut })], note: NOT_SENT });
   }
   const namesOf = zones => (zones.length === 1 ? nameOf(zones[0]) : `${zones.length} zones`);
-  const runTitle = (v, item, zones) => `Run ${namesOf(zones)} longer ${item.on === v.day ? 'today' : `on ${weekday(item.on)}`}`;
+  const onDay = (v, item) => (item.on === v.day ? 'today' : `on ${weekday(item.on)}`), givenTitle = (v, item, zones) => `${namesOf(zones)} run${zones.length === 1 ? 's' : ''} longer ${onDay(v, item)}`;
+  const runTitle = (v, item, zones) => `Run ${namesOf(zones)} longer ${onDay(v, item)}`;
   function extraWords(zones) {
     const short = zones.filter(z => z.ask.ends.level < z.row.refill).length, minutes = span(zones.map(z => z.ask.minutes)), one = zones.length === 1;
     return short === zones.length ? `${minutes} more minutes${one ? '' : ' each'} is all their longest run allows, and ${one ? 'it still ends' : 'they still end'} too dry.`.replace('their', one ? 'its' : 'their')
@@ -251,15 +252,16 @@
   }
   function doneLead(v, ask) {
     const { item, zones } = ask, one = zones.length === 1;
-    return leadCard({ title: `${namesOf(zones)} run${one ? 's' : ''} longer ${dayWord(v, item.on) === 'today' ? 'today' : `on ${weekday(item.on)}`}`, words: `Approved, ${span(zones.map(z => z.ask.minutes))} more minutes${one ? '' : ' each'}. ${SET_THEM}`,
+    return leadCard({ title: givenTitle(v, item, zones), words: `Approved, ${span(zones.map(z => z.ask.minutes))} more minutes${one ? '' : ' each'}. ${SET_THEM}`,
       keys: [key('Undo', () => answer(v, item, zones, 'open'), { hook: 'ww-undo', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks', look: 'quiet' })] });
   }
   /** Nothing to answer: whether the farm holds to Sunday, as far as anyone can say. */
   function calmLead(v) {
-    const read = v.zones.filter(z => z.row.now), dry = read.filter(z => stands(v, z).tone === 'hot'), keys = [key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })];
+    const zones = v.zones.filter(z => !rests(z)), read = zones.filter(z => z.row.now), dry = read.filter(z => stands(v, z).tone === 'hot'), keys = [key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })];
     if (!v.read.forecast || !read.length) return leadCard({ title: 'Can’t tell what needs water', words: `Every zone keeps the minutes it has until ${v.read.forecast ? 'its soil can be worked out' : 'there is a forecast'}.`, keys });
     if (dry.length) return leadCard({ title: `${namesOf(dry)} go${dry.length === 1 ? 'es' : ''} dry by Sunday`, words: 'No extra run waits for you. Press a garden to see its week.', keys });
-    return leadCard({ title: 'Nothing waits for you', words: read.length === v.zones.filter(z => !rests(z)).length ? 'No zone goes too dry by Sunday.' : `No zone goes too dry by Sunday, of the ${read.length} that can be worked out.`, keys });
+    const unread = zones.length - read.length;
+    return leadCard({ title: 'No zone needs more water', words: !unread ? 'None goes too dry by Sunday on the minutes it has.' : `None of the ${read.length} that can be worked out goes too dry by Sunday. The other${unread === 1 ? ' keeps its' : `s keep their`} minutes.`, keys });
   }
   const waitsFor = ask => ask.kind === 'extra' && ask.zones.some(z => !z.ask.answer && !z.ask.blockedBy);
   /** What the lead says, and the extra run it takes from the list of the rest. */
@@ -282,6 +284,12 @@
       : pale('Add a To do', () => v.ctx.save(K.task(book(), { id: App.uid(), text: task.text, gardenId: task.gardenId, date: v.day, at: now() }), 'Added a To do'), { hook: 'wf-water-todo', shut: v.shut }) });
   }
   const extraAsk = (v, ask) => askCard({ pic: P.icon('drop'), tone: 'hot', title: runTitle(v, ask.item, freeIn(ask)), words: `${cause(ask.item)} ${span(freeIn(ask).map(z => z.ask.minutes))} min more.`, main: pale('Approve', () => answer(v, ask.item, freeIn(ask), 'approved'), { hook: 'ww-approve-other', shut: v.shut }) });
+  /** An extra run already approved that no other key here takes back: another day's, or a zone's that asks again for the day after. */
+  function givenAsk(v, ask, led) {
+    const zones = !ask.done ? ask.zones.filter(z => z.ask.answer && v.byId.get(z.id).item !== ask.item) : ask === led ? [] : ask.zones;
+    return !zones.length ? null : askCard({ pic: P.icon('tick'), title: givenTitle(v, ask.item, zones), words: `Approved, ${span(zones.map(z => z.ask.minutes))} min more${zones.length === 1 ? '' : ' each'}`,
+      main: pale('Undo', () => answer(v, ask.item, zones, 'open'), { hook: 'ww-undo-other', shut: v.shut }) });
+  }
   /** The tanks that are empty, or due today, on one card: one trip fills them. */
   function tanksAsk(v) {
     const due = D.all(book()).map(d => tankOf(v, d)).filter(isDue), [m] = due;
@@ -297,7 +305,7 @@
     others: open ? h('div', key('Move to To do', () => v.ctx.save(letGo('held'), 'Moved to To do'), { hook: 'ww-todo', shut: v.shut }), key('Not doing it', () => v.ctx.save(letGo('declined'), 'Not doing it: ' + x.text), { hook: 'ww-not-doing', shut: v.shut })) : null });
   }
   const asksOf = (v, led) => [...v.asks.filter(ask => ask.kind === 'leak').map(ask => leakAsk(v, ask)), ...v.asks.filter(ask => ask !== led && waitsFor(ask) && freeIn(ask).length).map(ask => extraAsk(v, ask)), tanksAsk(v),
-    ...v.asks.filter(ask => ask.kind === 'task').map(ask => taskAsk(v, ask)), ...v.carried.map(x => carriedAsk(v, x))].filter(Boolean);
+    ...v.asks.filter(ask => ask.kind === 'task').map(ask => taskAsk(v, ask)), ...v.carried.map(x => carriedAsk(v, x)), ...v.asks.filter(ask => ask.kind === 'extra').map(ask => givenAsk(v, ask, led))].filter(Boolean);
 
   // ── what has nothing to press ──
   const clockTime = ms => (ms ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: E.farmTimeZone(App.state.plan) }).toLowerCase() : 'an earlier day');
@@ -376,7 +384,7 @@
     const head = v.phone ? [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: offlineKey(v, true) }), P.phoneSides('water'), P.phoneTabs('Water page', TABS, 'This week', v.ctx.open)]
       : P.head('Water', { tabs: TABS, view: 'This week', open: v.ctx.open, keys: [h('span', weekWords(v)), undoKey(v), offlineKey(v)] });
     const foot = v.phone && weekWords(v) ? h('div.np-ww-end', h('p', weekWords(v)), undoKey(v)) : null;
-    if (!gardens.length) return [shades(), head, h('div.np-ww-bare', v.zones.length ? restLand(v) : startLand(v), asksOf(v), resting(v), records(v), notes), leakPressed(v) && !v.phone ? panel(v) : null, foot];
+    if (!gardens.length) return [shades(), head, h('div.np-ww-bare', v.zones.length ? restLand(v) : startLand(v), asksOf(v), resting(v), v.zones.length ? byHand(v) : null, records(v), notes), leakPressed(v) && !v.phone ? panel(v) : null, foot];
     const first = lead(v), asks = asksOf(v, first.ask);
     return [shades(), head, h('div.np-ww-body', h('div.np-ww-main', h('div.np-ww-top', { 'data-asks': Math.min(asks.length, 2) }, first.el, asks.slice(0, 2)), asks.length > 2 ? h('div.np-ww-rest', asks.slice(2)) : null, h('div.np-ww-cards', gardens.map(g => gardenCard(v, g)))),
       h('div.np-ww-side', v.phone ? null : panel(v), byHand(v)), h('div.np-ww-under', resting(v), records(v), notes)), foot];

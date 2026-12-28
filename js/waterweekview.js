@@ -98,7 +98,8 @@
     v.ctx.save(next, { approved: 'Approved an extra run: ', declined: 'Left as it is: ', open: 'Took back the extra run: ' }[fate] + who);
   }
   const outKey = (item, z) => item.cause + '|' + z.id;
-  const isOut = (item, z) => at.leftOut.has(outKey(item, z));
+  /** Left out of the group's yes. A zone with no other left to answer is out of nothing: the others can be answered on Today, on Clocks or on another device. */
+  const isOut = (item, z) => at.leftOut.has(outKey(item, z)) && item.zones.some(x => x.zoneId !== z.id && !x.answer && !x.blockedBy);
   /** Keeps a zone out of the group's yes, or puts it back. */
   function leaveOut(item, z) {
     if (!at.leftOut.delete(outKey(item, z))) at.leftOut.add(outKey(item, z));
