@@ -16,11 +16,9 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, history = root.history;
-  const Farm = root.LRFMapPage, Sow = root.LRFSowView, Garden = root.LRFGardenWaterView;
+  const Farm = root.LRFMapPage, Sow = root.LRFSowView;
   const LISTS = ['find', 'crops', 'garden'];   // what the Map's drawer shows without a bed having been pressed
 
-  const waterTabs = () => [...document.querySelectorAll('#waterView :is([aria-label="Water"], [aria-label="Water page"]) button')].filter(b => b.checkVisibility());
-  const pressed = button => button.getAttribute('aria-pressed') === 'true' || button.getAttribute('aria-current') === 'page';
   const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
   /**
@@ -44,17 +42,7 @@
     climate: { at: () => root.LRFClimateView.houseAt(), go: id => root.LRFClimateView.openAt(id), shut: () => root.LRFClimateView.closeHouse() },
     trays: { at: () => root.LRFTraysView.tab(), go: tab => root.LRFTraysView.setTab(tab) },
     assume: { at: () => (root.LRFCropView.state.table ? 'one' : 'assume'), go: tab => root.LRFCropView.goTo(tab) },
-    water: {
-      at: () => (Garden.isOpen() ? 'garden' : waterTabs().find(pressed)?.textContent),   // what one garden got has the whole page
-      go: words => {
-        if (Garden.isOpen()) {
-          Garden.shut();
-          root.LRFWaterView.render();
-        }
-        const tab = waterTabs().find(b => b.textContent === words);
-        if (tab && !pressed(tab)) tab.click();
-      }
-    }
+    water: { at: () => root.LRFWaterView.pageNow(), go: page => root.LRFWaterView.turnTo(page) }
   };
   inside.sow = { over: () => Parts.onPhone() && !!(Sow.where().open || Sow.where().pop), shut: escape };
 

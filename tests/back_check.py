@@ -116,6 +116,19 @@ with sync_playwright() as p:
     back(phone); until(phone, at("sow"), "and to Today")
     phone.locator('[data-act="open"]:visible').first.click(); phone.wait_for_function("!!LRFSowView.where().open"); rested(phone)
     back(phone); until(phone, f"{at('sow')} && !LRFSowView.where().open", "a job's card on a phone is closed by Back")
+    phone.context.close()
+
+    for size, where in (({"viewport": {"width": 1480, "height": 900}}, "on a computer"), ({"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}, "on a phone")):
+        water = opened(**size)
+        water.evaluate("document.body.classList.contains('phone') ? LRFSowView.openWater() : LRFApp.setView('water')"); rested(water)
+        water.locator('#waterView :is([aria-label="Water"], [aria-label="Water page"]) button:visible', has_text="Feed").click(); rested(water)
+        water.evaluate("LRFDosatronView.open('recipes'); LRFWaterView.render()"); water.keyboard.press("Shift")   # the made-up farm has no Dosatron, so no key to them
+        behind = "!!document.querySelector('#waterView .dv-pages') && LRFDosatronView.showing() === 'recipes'"
+        water.wait_for_function(behind); rested(water)
+        tanks = f"{at('water')} && LRFDosatronView.showing() === 'feed' && !document.querySelector('#waterView .dv-pages')"
+        back(water); until(water, tanks, f"Back goes from the recipes to the tanks {where}"); rested(water)
+        forward(water); until(water, behind, f"and Forward to the recipes {where}")
+        water.context.close()
     browser.close()
 
 check("no page error", not errors, errors[:3])

@@ -40,7 +40,7 @@ Rules to hold:
 - The photo stays on the device and is dropped after the count unless the grower keeps it with the lot.
 - Refusing is one press.
 
-**Try before building:** ten varieties of his from large to fine, each counted by hand, by photo, and by sample and scale, three times on his phone. Build the counting only for the sizes where it is right within 2 in 100 and quicker than pressing the picture. The seed count before January 18 does not wait for this.
+**Try before building:** ten varieties of his from large to fine, each counted by hand, by photo, and by sample and scale, three times on his phone. A close estimate is enough (`docs/PRODUCT.md`, "Seed packets and lots"): build the counting for the sizes where it is close and quicker than pressing the picture, and point to the scale for the rest. The seed count before January 18 does not wait for this.
 
 ## Harvest recording
 
