@@ -308,6 +308,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 [data-fruit="plum"] .np-house-fruit { fill: var(--np-fruit-5); }
 [data-fruit="mixed"] .np-house-fruit { fill: var(--np-fruit-10); }
 /* the tops of Climate and Orders, whose pages are still drawn from css/app.css */
+.np-orders-top { padding: var(--np-space-8) var(--np-space-24) 0; }
 .phone :is(.np-cl-top, .np-orders-top) { display: grid; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) 0; background: none; }
 .phone .np-orders-top { padding-bottom: var(--np-space-12); }
 .phone .np-cl-top #clRead { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
@@ -875,12 +876,6 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-fc-table[data-hill] thead .np-fc-total { z-index: 6; }
 .np-fc-table[data-hill] thead .np-fc-name { z-index: 7; }
 .np-fc-table thead th > b small { margin-left: var(--np-space-8); font-size: var(--np-type-13); font-weight: 400; color: var(--np-mut); }
-.np-fc-table .np-fc-worth td { position: sticky; top: 48px; z-index: 3; height: 24px; background-color: var(--np-sheet); line-height: 24px; }
-.np-fc-table .np-fc-worth td[data-odd] { background-color: var(--np-fc-odd); }
-.np-fc-table .np-fc-worth .np-fc-c { color: var(--np-ink); }
-.np-fc-table .np-fc-worth :is(.np-fc-name, .np-fc-total) { color: var(--np-mut); font-size: var(--np-type-13); }
-.np-fc-table .np-fc-worth .np-fc-total { padding-right: var(--np-space-32); text-align: right; }
-.np-fc-worth [data-peak] { font-weight: 600; }
 .np-fc-table thead th[data-first] { z-index: 4; }   /* a month's name runs over the weeks after its first */
 .np-fc-table[data-fit]:not([data-hill]) thead th:has(.np-fc-bar small) { z-index: 5; }   /* a bar's figure is wider than its week, and a month's name is written over both */
 .np-fc-table[data-fit]:not([data-hill]) thead th[data-first] { z-index: 6; }

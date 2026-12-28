@@ -43,6 +43,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 ## Recording a harvest
 
+**The pages under Harvest stand in the order Forecast, Harvest sheet, Orders:** what is coming, what to pick, who gets it. Their tabs stand beside the title on each of the three. On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.
+
 **The pounds are what counts.** Yield, Forecast, the restaurants' weeks and Inventory read the amounts recorded, and nothing else on a harvest moves them. A harvest can also say which rows it was picked from and how many feet along them; that only tells the next picker where the last one stopped.
 
 **A picking that comes to less than was asked for can be left at that.** "Leave at 17 lb" is kept on the harvest, so every device shows the crop as done and 3 lb short, and no longer as one to go on with. The amounts stay what was picked.
@@ -53,7 +55,7 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
 
-**The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379), first under Harvest: what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
+**The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
 
 - **Where restaurants order,** it lists what the approved orders of the next delivery ask for, and "All ready" beside it lists everything that can be picked. What is asked is shared over the gardens that have the crop, as they are walked, in whole heads or quarter pounds, and nobody is sent to another garden for the last tenth of an order. A garden left short passes the rest on to the next. An order is never filled from what is grown for personal use; that is a line of its own. A crop left short for one delivery is still to be picked for the next one of the week.
 - **A harvest counts for the orders of the week it is picked in.** The + beside a crop in Orders and Inventory opens the full window on that week and on what is grown for sale, and asks which planting it came from where several could give it.
