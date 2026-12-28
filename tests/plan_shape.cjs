@@ -830,23 +830,21 @@
     'lrfNext.waterFeed.probePlacements.*.marks.history[].kind': 'text',
     'lrfNext.waterFeed.probePlacements.*.marks.history[].reading': 'number',
     'lrfNext.waterFeed.probePlacements.*.marks.history[].at': 'text',
-    'plantings[].workflow.history[].before': 'object',   // the work recorded before it that has a say in `planned`: how it stood, what the day would be without it, and the job it is counted from. Absent where none has. A line is kept whole by the merge, so no part of it is joined alone
-    'plantings[].workflow.history[].before.from': 'text',
-    'plantings[].workflow.history[].before.gives': 'list',
-    'plantings[].workflow.history[].before.gives[]': 'object',
-    'plantings[].workflow.history[].before.gives[].days': 'number',
-    'plantings[].workflow.history[].before.gives[].jobs': 'list',
-    'plantings[].workflow.history[].before.gives[].jobs[]': 'text',
+    'plantings[].workflow.history[].before': 'object',   // the plan the job was recorded in: the day its planting was to go out without what late work had pushed it, and how that work was recorded then. Absent on a sowing and on older lines. A line is kept whole by the merge, so no part of it is joined alone
+    'plantings[].workflow.history[].before.date': 'text',
     'plantings[].workflow.history[].before.jobs': 'object',
     'plantings[].workflow.history[].before.jobs.field': 'object',
     'plantings[].workflow.history[].before.jobs.field.date': 'text',
     'plantings[].workflow.history[].before.jobs.field.push': 'number',
     'plantings[].workflow.history[].before.jobs.harden': 'object',
     'plantings[].workflow.history[].before.jobs.harden.date': 'text',
+    'plantings[].workflow.history[].before.jobs.harden.held': 'bool',   // its push was part of the plan's own day by then
     'plantings[].workflow.history[].before.jobs.harden.push': 'number',
     'plantings[].workflow.history[].before.jobs.sow': 'object',
     'plantings[].workflow.history[].before.jobs.sow.date': 'text',
+    'plantings[].workflow.history[].before.jobs.sow.held': 'bool',   // its push was part of the plan's own day by then
     'plantings[].workflow.history[].before.jobs.sow.push': 'number',
+    'plantings[].workflow.history[].before.sowOn': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.fromTopFt': 'null|number',    // feet from the top of its bed; null until the grower says

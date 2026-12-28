@@ -273,7 +273,7 @@
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
-      const kept = st.done && (st.kind !== 'sow' || r.rack) ? plannedWhenDone(p, st.kind) : null;
+      const kept = st.done && (st.kind !== 'sow' || r.rack) ? plannedWhenDone(engine, p, st.kind) : null;
       if (!st.done) {
         st.late = null;
       } else if (kept) {
@@ -341,52 +341,58 @@
   }
   /** The work whose record can move a job's own day: a late sowing or hardening pushes it, the day in the bed is counted from, and a crop's days go by the age it went out at. */
   const HELD_BY = { potup: ['sow', 'harden', 'field'], harden: ['sow', 'field'], field: ['sow', 'harden'], move: ['sow', 'harden', 'field'], out: ['sow', 'harden', 'field'] };
-  /** The one of them a job's own day may be counted from once it is recorded. */
-  const FROM = { potup: 'sow', harden: 'field', move: 'field', out: 'field' };
-  /** How a recorded job stands: its day, and the days it pushed its planting. */
-  const standing = (p, kind) => { const f = objectOr(lastRecord(p, kind), {}).follow; return { date: done(p, kind), push: validFollow(f) ? f.days : 0 }; };
-  /** The planting as it stands once that recorded job is taken back, with nothing said of its seed. */
-  function without(p, kind) {
-    const back = pushed(p, kind), dates = { ...p.done }, flow = objectOr(p.workflow, {}), dk = doneKind(kind);
-    delete dates[dk];
-    return { ...p, done: dates, ...(back ? { date: back.from, ...(back.sowOn ? { sowOn: back.sowOn } : {}) } : {}),
-      workflow: { ...flow, history: [...(Array.isArray(flow.history) ? flow.history : []), { action: 'clear-work', kind: dk }] } };
+  /** How a recorded job stands: its day, and the days it pushed its planting where it did; null where it is not recorded. */
+  function standing(p, kind) {
+    const f = objectOr(lastRecord(p, kind), {}).follow, date = done(p, kind);
+    return date ? { date, ...(validFollow(f) ? { push: f.days } : {}) } : null;
   }
   /**
-   * What a recording keeps of the plan it was made in: the plan's own day for the job, and where work that can move that day was recorded
-   * by then, `before`: how that work stood (`jobs`), how many days earlier the day would be with one or more of it taken back (`gives`;
-   * negative is later, and what changes nothing is left out), and the job the day is counted from (`from`), where it is counted from one.
+   * What a recording keeps of the plan it was made in: the plan's own day for the job, and `before`: the day its planting was to go out
+   * (`date`, and `sowOn` where the sowing had a day of its own) without what late work had pushed it, and how the work that can move this
+   * job was recorded then (`jobs`). `held` marks a push that a move since has made part of the plan: it is in `date`, and stays there.
    */
-  function planKept(engine, p, kind, own) {
-    const held = (HELD_BY[kind] || []).filter(k => done(p, k)), gives = [], less = q => { const st = step(engine, q, kind); return st ? dayDiff(own, st.own) : 0; };
-    for (let set = 1; set < 1 << held.length; set++) {
-      const jobs = held.filter((k, i) => set & (1 << i)), days = less(jobs.reduce((q, k) => without(q, k), p));
-      if (days) gives.push({ jobs, days });
+  function planKept(p, kind, own) {
+    const stack = pushStack(p), date = stack.length ? stack[0].follow.from : p.date, sowOn = stack.length ? stack.map(x => x.follow.sowOn).find(isDay) : p.sowOn, jobs = {};
+    for (const k of HELD_BY[kind] || []) {
+      const x = standing(p, k);
+      if (x) jobs[k] = x.push && !stack.some(y => y.kind === k) ? { ...x, held: true } : x;
     }
-    const first = held.find(k => k === FROM[kind]), from = first && less({ ...p, done: { ...p.done, [first]: d2s(addDays(s2d(done(p, first)), 1)) } }) ? first : null;
-    return { planned: d2s(own), ...(held.length ? { before: { jobs: Object.fromEntries(held.map(k => [k, standing(p, k)])), ...(gives.length ? { gives } : {}), ...(from ? { from } : {}) } } : {}) };
+    return { planned: d2s(own), before: { date, ...(isDay(sowOn) ? { sowOn } : {}), ...(Object.keys(jobs).length ? { jobs } : {}) } };
+  }
+  /** The plan's own day for a job in the plan it was recorded in, with the work before it as `jobs` has it: `pushed(kind, push)` days are put on for each late one, in the order of the work. */
+  function ownWith(engine, p, kind, before, jobs, pushed) {
+    let q = { ...p, date: before.date, sowOn: before.sowOn, done: {}, failed: null, workflow: { history: [] } };
+    for (const k of ['sow', 'harden', 'field']) {
+      const x = jobs[k];
+      if (!x || !isDay(x.date)) continue;
+      const days = x.push > 0 && !x.held ? pushed(k, x.push) : 0;
+      q = { ...q, done: { ...q.done, [doneKind(k)]: x.date }, ...(days ? { date: d2s(addDays(s2d(q.date), days)), sowOn: undefined } : {}) };
+    }
+    const st = step(engine, q, kind);
+    return st ? st.own : null;
   }
   /**
    * The day a recorded job was planned for when it was recorded (a Date), or null for a record that does not hold it. How late it
-   * was is counted from this day, so nothing moved afterwards changes it. Only a mistake in the work before it does: once that is
-   * taken back, the days it had put on this day come off again (#776). It is told by how that work stands now, not by the order of
-   * the history, which two devices' records joined do not keep.
+   * was is counted from this day, so nothing moved afterwards changes it. Only the work before it does, where that was recorded, put
+   * right or taken back since (#776): the day is then worked out again in the plan as it was. It is told by how that work stands now,
+   * not by the order of the history, which two devices' records joined do not keep.
    */
-  function plannedWhenDone(p, kind) {
+  function plannedWhenDone(engine, p, kind) {
     const line = lastRecord(p, kind);
     if (!line || !isDay(line.planned)) return null;
-    const before = objectOr(line.before, {}), jobs = objectOr(before.jobs, {}), gives = Array.isArray(before.gives) ? before.gives : [];
-    const changed = (HELD_BY[kind] || []).filter(k => { const was = objectOr(jobs[k], { date: null, push: 0 }), now = standing(p, k); return was.date !== now.date || was.push !== now.push; });
-    const given = list => { const x = gives.find(y => y && Array.isArray(y.jobs) && y.jobs.join() === list.join()); return x && Number.isInteger(x.days) ? x.days : 0; };
-    const from = FROM[kind] === before.from && jobs[before.from] && isDay(jobs[before.from].date) ? before.from : null, counted = !!from && !!done(p, from);
-    let off = given(changed.filter(k => jobs[k] && !(counted && k === from)));
-    if (counted) off += dayDiff(s2d(jobs[from].date), s2d(done(p, from)));   // the day it is counted from, where that was put right
-    // work recorded on another device before this job was known there: what it pushes counts, unless a later push still holds the day
-    else for (const k of changed) {
-      const { push } = standing(p, k), held = PUSHES.slice(PUSHES.indexOf(k) + 1).some(x => jobs[x] && !changed.includes(x) && standing(p, x).push);
-      if (push && !held && (MOVES.includes(kind) || (jobs[k] && jobs[k].push && given([k]) === jobs[k].push))) off -= push;
+    const planned = s2d(line.planned), before = objectOr(line.before, {}), was = objectOr(before.jobs, {}), now = {};
+    let same = true;
+    for (const k of HELD_BY[kind] || []) {
+      const then = objectOr(was[k], null), x = standing(p, k);
+      if (x && !then && AFTER[kind].includes(k)) continue;   // later work, recorded since, has no say in it
+      if ((then && then.date) !== (x && x.date) || (then && then.push) !== (x && x.push)) same = false;
+      now[k] = then && x && then.date === x.date && then.push === x.push ? then : x;
     }
-    return addDays(s2d(line.planned), -off);
+    if (same || !isDay(before.date)) return planned;
+    // a hardening pushes from where the sowing puts its day now: 2 days late, it pushes nothing once a sowing 3 days late is known
+    const from = (k, push) => { const x = plannedWhenDone(engine, p, k); return Math.max(0, push - (x ? dayDiff(x, s2d(lastRecord(p, k).planned)) : 0)); };
+    const a = ownWith(engine, p, kind, before, was, (k, push) => push), b = ownWith(engine, p, kind, before, now, from);
+    return a && b ? addDays(planned, dayDiff(b, a)) : planned;
   }
   function validFollow(f) {
     return !!(f && typeof f === 'object' && isDay(f.from) && isDay(f.to) && Number.isInteger(f.days) && f.days > 0 && d2s(addDays(s2d(f.from), f.days)) === f.to);
@@ -481,7 +487,7 @@
     if (st.seed) {
       result = SL.recordSowing(engine, inventory, p, input, ctx);
       const history = result.planting.workflow.history;
-      if (kind !== 'sow') history.push({ ...history.pop(), ...planKept(engine, p, kind, st.own) });   // a sowing's line has it from the seed library
+      if (kind !== 'sow') history.push({ ...history.pop(), ...planKept(p, kind, st.own) });   // a sowing's line has it from the seed library
     } else {
       if (kind === 'out' && st.done) {
         throw new Error(`This pull out is already recorded, on ${st.done}.`);
@@ -514,7 +520,7 @@
       const flow = objectOr(p.workflow, {}), history = flow.history;
       if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
       const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: dk, previousActual: null };
-      Object.assign(entry, planKept(engine, p, kind, st.own));   // the plan's own day, not the one a potting up was put off to: putting it off does not make it on time
+      Object.assign(entry, planKept(p, kind, st.own));   // the plan's own day, not the one a potting up was put off to: putting it off does not make it on time
       const planting = { ...p, done: dates, workflow: { ...flow, history: [...(history || []), entry] } };
       if (kind === 'sow' && typeof engine.traySlotFor === 'function') {
         const traySlot = engine.traySlotFor(planting, date);
