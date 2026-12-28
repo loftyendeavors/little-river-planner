@@ -7,10 +7,11 @@ last, one mend undone, and the map's day given back. By keyboard: a day, a spaci
 typed to Scout is tried and saved only on Keep. A window only reading has nothing to pull or type.
 A box emptied or under one, a press of the length grip and a pull that ends where it began save nothing. A day whose work is
 recorded has no press and no pull. Containers, equal shares of a bed, and an opening's variety and length are typed on the card.
+Record harvest on the card of a crop being picked opens the window on that planting, also where two in the bed read the same.
 Every subject is found on the plan the page was given.
 usage: python3 -I cropcard_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1707, STOP_AT_FAIL=1
 """
-import functools, http.server, json, os, sys, threading
+import datetime, functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,6 +51,61 @@ FIND = """const soil = S.plan.plantings.filter(p => {
 const tp = soil.filter(p => read(p).c.method === 'TP' && read(p).rows === 2);
 const best = tp.find(p => read(p).physicalLength < read(p).cap - 1) || soil.find(p => read(p).physicalLength < read(p).cap - 1) || tp[0] || soil[0];
 return best ? best.id : null;"""
+
+
+# two plantings of one crop, variety and start in one bed, on a day both are being picked: the pair a name alone can't tell apart
+TWINS = """const seen = new Map();
+for (const p of S.plan.plantings) {
+  const r = read(p);
+  if (!r || p.failed || !eng.isSoilBed(r.b) || (eng.removalOf(p, r) || {}).actual || !A.harvestProducts(p).length) continue;
+  const key = [p.cropId, p.varietyId, p.bedId, +r.field].join('|'), other = seen.get(key);
+  if (other) return { ids: [other, p.id], day: E.d2s(r.first) };
+  seen.set(key, p.id);
+}
+return null;"""
+
+
+def harvest_from_card(browser, twins, width):
+    """A picking recorded from the crop's card, on the day the twins are first picked."""
+    context = browser.new_context(viewport={"width": width, "height": 860}, reduced_motion="reduce", timezone_id="America/New_York")
+    page = context.new_page()
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    page.clock.install(time=datetime.datetime.fromisoformat(twins["day"] + "T17:00:00+00:00"))
+    page.goto(url)
+    page.wait_for_function("window.LRFApp && LRFApp.state.engine", timeout=60000)
+    full_planner(page)
+    js = lambda body, arg=None: page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
+    key, box = page.locator(f'{CARD} [data-hook="gc-pick"]'), page.locator("dialog.pick-sheet[open]")
+    entries = lambda: js("return A.harvestEntries().map(x => [x.plantingId, x.date, x.marketable])")
+    place, amount = box.get_by_label("Harvest planting"), box.get_by_label("Marketable quantity")
+
+    def card(ident):
+        js("A.setView('timeline'); A.select(null); A.select({ type: 'planting', id: arg }); if (LRFTimelineCard.more) LRFTimelineCard.more()", ident)
+        page.locator(CARD).first.wait_for()
+
+    one, other = twins["ids"]
+    for ident in (one, other):
+        card(ident)
+        key.click()
+        at = [place.input_value(), box.get_by_label("Harvest date").input_value()]
+        check(f"at {width} one press on the card opens the harvest on that planting, today", at == [ident, twins["day"]], [at, ident])
+        amount.fill("3")
+        box.locator('[data-hook="pick-save"]').click()
+        box.wait_for(state="detached")
+    check(f"at {width} two that read the same each keep their own harvest", entries() == [[one, twins["day"], 3], [other, twins["day"], 3]], entries())
+    js("A.undo()")
+    check(f"at {width} one Undo takes back the last of them alone", entries() == [[one, twins["day"], 3]], entries())
+    card(one)
+    key.click()
+    amount.fill("5")
+    place.select_option(other)
+    check(f"at {width} an amount typed for one planting is not carried to another", amount.input_value() == "" and box.locator('[data-hook="pick-save"]').is_disabled(), amount.input_value())
+    page.keyboard.press("Escape")
+    # a crop given up has nothing more to pick
+    js("A.markFailed(arg, E.d2s(E.addDays(E.s2d(A.today()), -1)))", other)
+    card(other)
+    check(f"at {width} a crop marked failed offers no harvest", key.count() == 0 and bool(js("return one(arg).failed", other)))
+    context.close()
 
 
 def run(pw):
@@ -579,6 +635,12 @@ def run(pw):
     check("at 390 px no figure is cut off", not seen["cut"], seen["cut"][:8])
     check("on a phone every press on the card is 44 px, the drip knobs aside", not seen["short"], seen["short"])
     page.screenshot(path=str(shots / "cropcard.png"))
+    # ── a harvest recorded from the card ──
+    twins = js(TWINS)
+    if twins:
+        for width in (1280, 390):
+            harvest_from_card(browser, twins, width)
+    check("the plan has two alike plantings to pick from", bool(twins), twins)
     check("no page error through all of it", not errors, errors[:4])
     browser.close()
 
