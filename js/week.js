@@ -357,6 +357,7 @@
       const x = standing(p, k);
       if (x) jobs[k] = x.push && !stack.some(y => y.kind === k) ? { ...x, held: true } : x;
     }
+    if (!HELD_BY[kind]) return { planned: d2s(own) };
     return { planned: d2s(own), before: { date, ...(isDay(sowOn) ? { sowOn } : {}), ...(Object.keys(jobs).length ? { jobs } : {}) } };
   }
   /** The plan's own day for a job in the plan it was recorded in, with the work before it as `jobs` has it. What pushed the planting then pushes it here, by the days it is late in this plan: a hardening carries a sowing's days too once that is taken back. */
