@@ -1,6 +1,6 @@
 # Seed by photo, a bin at a time, round 1 (December 28, 2026)
 
-Drawn, not kept. It waits in the review book ("A bin of seed in one photo"). Part of #1384. It takes over from the drawing of December 24, which had four packets a photo and a press on every packet.
+Answered "Change" (Dec 28, 2026, 11:48 am: "cool concept, needs more visual polish and thought"); round 2 follows. It was in the review book as "A bin of seed in one photo". Part of #1384. It takes over from the drawing of December 24, which had four packets a photo and a press on every packet.
 
 **The ask** (owner, Dec 28, 2026, 11:37 am): "id really like to use my meta glasses, take a whole crate or bin of seeds, spread them out on table and do them through visual photo ID as quickly as possible". And at 11:39 am: "we can weight if needed, would prefer close enough visual estimates".
 
