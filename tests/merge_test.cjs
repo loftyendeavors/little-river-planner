@@ -1616,6 +1616,14 @@ tryCase('next year’s own yields answered on both devices are taken whole, one 
   const r = M.merge(FARM, A, B), one = M.merge(FARM, A, setP(FARM, X2, { note: 't' }));
   return [ok(r) && [A, B].some(x => same(r.plan.settings.ownYields, x.settings.ownYields)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.ownYields, A.settings.ownYields) && !one.report.items.length, [r.why, r.ok && r.plan.settings.ownYields, r.report, one.why]];
 });
+tryCase('a yes to next year’s own yields on one device and the plan turned on the other: the yields are in use, and what was set by hand stands', () => {
+  const at = (plan, year, own, yields) => ({ ...plan, settings: { ...plan.settings, year, ...(own ? { ownYields: own } : {}) }, assumptions: { ...plan.assumptions, crops: { ...(plan.assumptions || {}).crops, zz: { field: { yield: yields } } } } });
+  const Y = 2026, yes = { year: Y, set: [{ kind: 'crops', id: 'zz', env: 'field', was: 1.2, to: 0.96 }] }, no = { year: Y, set: [] }, start = at(FARM, Y, null, 1.2), of = r => (r.ok ? r.plan.assumptions.crops.zz.field.yield : r.why);
+  const said = at(start, Y, yes, 1.2), turned = at(start, Y + 1, null, 1.2), used = at(start, Y + 1, yes, 0.96);
+  const got = [M.merge(start, said, turned), M.merge(start, turned, said), M.merge(start, said, at(start, Y + 1, null, 1.5)), M.merge(start, used, at(start, Y, no, 1.2)), M.merge(start, used, setP(start, X2, { note: 't' })),
+    M.merge(used, at(used, Y + 1, { year: Y + 1, set: [] }, 0.96), setP(used, X2, { note: 't' })), M.merge(used, at(used, Y, yes, 1.2), setP(used, X2, { note: 't' }))].map(of);
+  return [same(got, [0.96, 0.96, 1.5, 1.2, 0.96, 0.96, 1.2]), got];
+});
 tryCase('settings.cropTypeList is taken whole so added, removed and deleted cannot contradict', () => {
   const withTypes = (plan, ctl) => ({ ...plan, settings: { ...plan.settings, cropTypeList: ctl } });
   const s = withTypes(FARM, { v: 1, added: ['kale'], removed: ['corn'], deleted: [] });

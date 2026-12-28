@@ -2550,6 +2550,7 @@
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
   const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
+  const ownYields = () => root.LRFOwnYields || (typeof module === 'object' && module.exports ? require('./ownyields.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2620,7 +2621,8 @@
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       plan = settleUses(start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
-      return why ? { ok: false, why, report } : { ok: true, plan, report };
+      // held to its two sides first: the figures an answer brings in with the year may stand on neither
+      return why ? { ok: false, why, report } : { ok: true, plan: ownYields() ? ownYields().settle(mine, theirs, plan) : plan, report };
     } catch (error) {
       return { ok: false, why: (error && error.message) || 'The two plans could not be joined.', report };
     }

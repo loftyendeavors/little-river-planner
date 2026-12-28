@@ -407,12 +407,6 @@
         }
       });
     }
-    /** Put a yield on the list as it is, or with none take it away with the rows and spacing it was said for. A figure where none stood says neither. */
-    function putYield(next, kind, id, env, value) {
-      const had = next[kind]?.[id]?.[env]?.yield != null;
-      setCell(next, kind, id, env, 'yield', value);
-      if (value == null || !had) for (const field of ['rows', 'inRow']) setCell(next, kind, id, env, field, null);
-    }
     /**
      * Change a crop's line: `change` may hold unit, price, pattern, days, keep, share, turnover, until and young; a null goes back to the default.
      * Changing between a weekly figure and a total turns the crop's yields, and its varieties', into the other, so that each place it
@@ -997,7 +991,7 @@
       if (!Number.isInteger(year) || year < 2000 || year > 2100) return refuse('A year, such as ' + IO.seasonYear() + '.');
       if (farm === was.farm && year === planYear()) return false;
       // the grower's own yields agreed to at a season's end come into use as the plan is turned past it, and go again with it turned back
-      const from = planYear(), own = root.LRFOwnYields.turn(state.plan, from, year), figures = own.length ? listStep(next => { for (const x of own) putYield(next, x.kind, x.id, x.env, x.value); }) : null;
+      const from = planYear(), own = root.LRFOwnYields.turn(state.plan, from, year), figures = own.length ? listStep(next => root.LRFOwnYields.put(next, own)) : null;
       const label = year === planYear() ? `Rename the farm to ${farm}` : farm === was.farm ? `Set the plan’s year to ${year}` : `Name the farm ${farm}, ${year}`;
       if (!commit(label, [{ kind: 'settings', before: was, after: { ...was, farm, year } }, ...(figures || [])], { unchecked: true })) return false;
       setDate(state.date);

@@ -48,6 +48,12 @@ const early = read(eng, season(eng, 1).map(r => ({ ...r, date: E.d2s(E.addDays(E
 check('a season picked a week early is no other yield', !early.asked.length, early.asked);
 const start = [bean('a1', 'b1', '2027-05-18')], began = farm(start), slow = ['2027-07-06', '2027-07-13', '2027-07-20', '2027-07-27'].map((date, i) => ({ id: 's' + i, plantingId: 'a1', cropId: 'bean_bush', date, unit: 'lb', marketable: [18, 12, 12, 12][i], culls: 0 }));
 check('a bed that began a week early and gave its 54 lb over four weeks is on its forecast', (x => !x.asked.length && x.close === 1)(read(began, slow)), read(began, slow));
+const picky = { list: { sell: { bean_bush: { pattern: 'weekly' } } } }, wide = farm([bean('a1', 'b1', '2027-05-18', { hw: 42, harvestMode: 'window' })], picky), perWeek = read(wide, season(wide, 0.8)).asked[0];
+check('picked weekly for six weeks where the crop’s own figure is for three: 1 lb over 42 days is 0.167 a week, and 20% under reads 0.133', !!perWeek && perWeek.weekly && near(perWeek.value, 1 / 6) && perWeek.to === 0.133, perWeek);
+const twoSpans = farm([bean('a1', 'b1', '2027-05-18', { hw: 42, harvestMode: 'window' }), bean('a2', 'b2', '2027-05-18')], picky);
+check('two plantings made with two figures are not asked about as one', !read(twoSpans, season(twoSpans, 0.8)).asked.length);
+const copied = farm([bean('a1', 'b1', '2027-05-18', { growingDefaults: { v: 1, cropId: 'bean_bush', crop: { yield: { present: true, value: 2 } } } })], { list: {} }), from2 = read(copied, season(copied, 0.8)).asked[0];
+check('a planting forecast by a yield copied to it is held against that one: 2 reads 1.6, not 1 reads 0.8', !!from2 && from2.value === 2 && from2.to === 1.6, from2);
 const bags = farm(plan, { list: { crops: { bean_bush: { field: { yield: 1.2 } } }, sell: { bean_bush: { things: { bag: { id: 'bag', n: 1, name: 'Bag of beans', from: 'harvest', unit: 'bag', price: 5, share: 30, holds: 1, of: 'lb' } } } } } });
 check('a crop packed two ways is not asked about: neither line says what the bed gave', (x => !x.asked.length && !x.close && !x.few)(read(bags, season(bags, 0.6))));
 const typed = farm([bean('a1', 'b1', '2027-05-18', { yield: 60 }), bean('a2', 'b2', '2027-07-06')]);

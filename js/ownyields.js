@@ -46,6 +46,37 @@
     return said.set.filter(x => listed(plan, x) === (on ? x.was : x.to)).map(x => ({ kind: x.kind, id: x.id, env: x.env, value: on ? x.to : x.was }));
   }
 
+  /** Write such figures into a list of the grower's own, in place. A figure put where none stood, or taken away, says no rows and no spacing. */
+  function put(list, figures) {
+    for (const { kind, id, env, value } of figures) {
+      const of = list[kind] = { ...list[kind] }, places = { ...of[id] }, { yield: had, rows, inRow, ...rest } = places[env] || {};
+      if (value != null) places[env] = had != null ? { ...places[env], yield: value } : { ...rest, yield: value };
+      else if (Object.keys(rest).length) places[env] = rest;
+      else delete places[env];
+      if (Object.keys(places).length) of[id] = places;
+      else delete of[id];
+    }
+    return list;
+  }
+  /**
+   * Two devices' plans joined (js/merge.js): the figures follow the answer and the year that stand. One device may have said yes while the
+   * other turned the plan, or both answered differently and one had its own in use. A side that has turned the plan past its answer has the
+   * answer's figures on its list.
+   */
+  function settle(mine, theirs, plan) {
+    const yearOf = p => +(p.settings || {}).year || 0, inUse = p => (answerOf(p) && yearOf(p) > answerOf(p).year ? answerOf(p) : null);
+    const now = answerOf(plan), stands = inUse(plan), alike = (a, b) => JSON.stringify(a) === JSON.stringify(b), sides = [mine, theirs].map(inUse).filter(Boolean);
+    let out = plan;
+    const write = figures => {
+      if (!figures.length) return;
+      out = { ...out, assumptions: put({ v: 1, crops: {}, varieties: {}, ...out.assumptions }, figures) };
+    };
+    // an earlier season's answer stays in use when the next season's is given
+    for (const a of sides) if (!alike(a, stands) && ((now && now.year === a.year) || yearOf(plan) <= a.year)) write(a.set.filter(x => listed(out, x) === x.to).map(x => ({ ...x, value: x.was })));
+    if (stands && !sides.some(a => alike(a, stands))) write(stands.set.filter(x => listed(out, x) === x.was).map(x => ({ ...x, value: x.to })));
+    return out;
+  }
+
   /** How far from the forecast: the smaller of what the weeks with a forecast say and what every week with a record says, and none where they disagree. What came a week early is no other yield. */
   function offOf(parts) {
     const sum = (list, what) => list.reduce((n, w) => n + w[what], 0), by = list => (sum(list, 'forecast') > 1e-9 ? sum(list, 'picked') / sum(list, 'forecast') - 1 : 0);
@@ -71,9 +102,13 @@
       for (const x of row.plantings) {
         const at = Picked.cellOf(eng, x);
         if (!at) continue;
-        const key = [at.kind, at.id, at.env].join('|'), y = eng.yieldOf(x.p, x.r), cell = cells.get(key) || cells.set(key, { ...at, key, row, basis: y.basis, weekly: y.pattern === 'weekly', once: x.pattern === 'once', plantings: [], mixed: false }).get(key);
+        const key = [at.kind, at.id, at.env].join('|'), y = eng.yieldOf(x.p, x.r);
+        // the figure this planting's forecast was made with. Where none is on the list it can be its own: a week's share of the crop's total by the planting's own harvest days, or one copied to it
+        const figure = y.pattern === 'weekly' ? y.perWeek : y.per, cell = cells.get(key) || cells.set(key, { ...at, value: figure, key, row, basis: y.basis, weekly: y.pattern === 'weekly', once: x.pattern === 'once', plantings: [], mixed: false }).get(key);
         // packed two ways, or sold by two units: neither line alone says what the bed gave
         if (cell.row !== row || Picked.packedTwoWays(eng, x)) cell.mixed = true;
+        // no one figure on the list stands for plantings made with several
+        if (Math.abs(cell.value - figure) > 1e-6 * figure || !(figure > 0)) cell.mixed = true;
         cell.plantings.push(x);
       }
     }
@@ -107,7 +142,7 @@
   }
   /** The answer as it is kept. */
   const answer = (year, chosen) => ({ year, set: chosen.map(({ kind, id, env, was, to }) => ({ kind, id, env, was, to })) });
-  const api = { read, due, turn, answer, answerOf, HEARD };
+  const api = { read, due, turn, put, settle, answer, answerOf, HEARD };
   if (node) module.exports = api;
   else root.LRFOwnYields = api;
 })(typeof window === 'undefined' ? globalThis : window);
