@@ -1340,15 +1340,15 @@
     return null;
   }
   /* A bed crop's daily FAO-56 stage, Kc (Table 11/12, eq. 66), rooting depth (Table 22: 0.5 ft at planting to full depth
-     by end of development), TAW and RAW. Mid-season extends when planned removal is later than the table sum. trained: an
-     occupant's own (trainedUp). */
+     by end of development), TAW and RAW. A crop grows up in its own days from planting whatever day it comes out: only
+     mid-season extends, when planned removal is later than the table sum. trained: an occupant's own (trainedUp). */
   function bedCropStage(crop, ageDays, planted, out, usableWater, trained) {
     const spec = KC[crop];
     if (!spec) {
       return null;
     }
     const [a, b, m, l] = spec.stages;
-    const mid = midKc(spec, trained);
+    const mid = trained && finite(spec.trellisedMid) ? spec.trellisedMid : spec.mid;
     const total = a + b + m + l;
     let mEff = m;
     if (planted && out && out !== Infinity) {
@@ -4585,19 +4585,10 @@
   const windAt2m = (uzMs, heightM) => (Math.abs(heightM - 2) < 1e-6 ? uzMs : uzMs * 4.87 / Math.log(67.8 * heightM - 5.42));
   const isValidCalendarDate = raw => typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && E.validDate(E.s2d(raw));
   const hasValue = v => v !== undefined && v !== null;
-  const midKc = (k, trained) => (trained && finite(k.trellisedMid) ? k.trellisedMid : k.mid);
+  /* The crop coefficient on a day, by the one rule for how grown a crop is (bedCropStage). */
   function kcOn(crop, planted, out, date, trained) {
-    const k = KC[crop];
-    if (!k || !planted) return null;
-    const mid = midKc(k, trained);
-    const total = k.stages.reduce((a, b) => a + b, 0);
-    const length = out && out !== Infinity ? Math.max(daysBetween(planted, out), 1) : total;
-    const f = clamp(daysBetween(planted, date) / length, 0, 1);
-    const [a, b, c] = k.stages.map(x => x / total);
-    if (f <= a) return k.ini;
-    if (f <= a + b) return round(k.ini + (mid - k.ini) * (f - a) / b, 3);
-    if (f <= a + b + c) return mid;
-    return round(mid + (k.end - mid) * (f - a - b - c) / (1 - a - b - c), 3);
+    if (!KC[crop] || !planted) return null;
+    return round(bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained).kc, 3);
   }
   /* Solar geometry for a latitude and calendar date (FAO-56 eqs. 21-25, 34). */
   function solarGeometry(latDeg, date) {
