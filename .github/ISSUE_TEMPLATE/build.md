@@ -6,7 +6,7 @@ labels: []
 ---
 
 **Tier:** T1 Polish / T2 Contained / T3 Critical  <!-- AGENTS.md, section 1. Fits two? Take the stricter. -->
-**Effort:** high / xhigh  <!-- AGENTS.md, section 1 -->
+**Model and effort:** Opus high / Opus medium / Sonnet high  <!-- AGENTS.md, section 1 -->
 **Area:** map / nursery / seeds / successions / tasks / forecast / water / saving / shell
 
 ## What the grower gets
