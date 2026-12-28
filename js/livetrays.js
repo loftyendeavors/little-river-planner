@@ -398,7 +398,8 @@
   const Jobs = week => root.LRFSowView.tasks().filter(t => t.sow && t.line.kind === 'live' && T.monday(t.line.date) === week);
   let ticked = -1e9;
   function sowCard(m) {
-    const crops = toSow(m, m.now), jobs = Jobs(m.now);
+    // one job holds a crop's sowing for every kitchen, so a crop's ring counts them all, also with one kitchen on screen
+    const crops = toSow({ ...m, fig: figures() }, m.now).filter(c => m.crops.some(x => same(x, c)) || shown === 'all'), jobs = Jobs(m.now);
     const rows = crops.map(c => {
       const ids = new Set(c.batches.map(b => b.p.id)), mine = jobs.filter(t => t.line.members.some(x => ids.has(x.p.id))), open = mine.filter(t => t.state === 'open' || t.state === 'part').map(t => t.key), row = m.crops.find(x => same(x, c));
       const by = m.all.length > 1 ? m.all.map(p => [kitchenOf(p), c.batches.filter(b => b.planId === p.id).reduce((n, b) => n + b.trays, 0)]).filter(x => x[1]) : [];
@@ -410,7 +411,7 @@
         else Desk().record(open);
       };
       return h('li', h('button.np-lt-ring', { type: 'button', 'aria-pressed': String(c.sown), 'aria-label': `${c.name}, ${plural(c.trays, 'tray')} sown`, disabled: !mine.length, onclick: press }, P.icon('tick')),
-        row ? tileOf(row) : trayEl(c.color), h('p', h('b', c.name), h('small', by.length > 1 ? by.map(x => `${x[0]} ${num(x[1])}`).join(', ') : by.length ? by[0][0] : c.days.join(', '))), h('span', trayEl(c.color), `× ${num(c.trays)}`));
+        row ? tileOf(row) : P.tile({ cropId: c.cropId, color: c.color, label: c.name }), h('p', h('b', c.name), h('small', by.length > 1 ? by.map(x => `${x[0]} ${num(x[1])}`).join(', ') : by.length ? by[0][0] : c.days.join(', '))), h('span', trayEl(c.color), `× ${num(c.trays)}`));
     });
     return h('section.np-card.np-lt-list', { dataset: { hook: 'live-sow' } }, h('header', h('h3', `Sow ${day(d(m.now))}`), crops.length ? h('span', plural(crops.reduce((n, c) => n + c.trays, 0), 'tray')) : null), crops.length ? h('ul', rows) : h('p', 'No live trays to sow this week'));
   }

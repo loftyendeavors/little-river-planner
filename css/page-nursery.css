@@ -85,6 +85,7 @@
 .np-lt-list li p { flex: 1; min-width: 0; }
 .np-lt-list li b { font-size: var(--np-type-16); }
 .np-lt-list li small { display: block; overflow: hidden; color: var(--np-mut); font-size: var(--np-type-15); text-overflow: ellipsis; white-space: nowrap; }
+.np-lt-ring ~ p small { white-space: normal; }
 .np-lt-list li > span:last-child { display: flex; align-items: center; gap: var(--np-space-8); font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-lt-ring { flex: none; display: grid; place-items: center; width: var(--np-key); height: var(--np-key); margin: 0 calc(-1 * var(--np-space-8)); padding: 0; border: 0; background: none; color: transparent; }
 .np-lt-ring::before { content: ""; grid-area: 1 / 1; box-sizing: border-box; width: 32px; height: 32px; border: 2px solid var(--np-mut); border-radius: var(--np-corner-round); }
