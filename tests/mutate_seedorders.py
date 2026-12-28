@@ -50,7 +50,8 @@ POUR = [
  ("seed sown from an old lot elsewhere does not come off the packet", JN, "poured = partsOf(lots[j]).some(x => x.id === lots[i].id)", "poured = false"),
  ("what is counted at the pour is not a count of the lots", LB, "if (shares[i] !== held[i]) logged(lib, 'count', before, counted, 'Counted as it was poured', ctx);", ""),
  ("the packet does not hold what was poured in", LB, "quantity: shares[i] })) };", "quantity: held[i] })) };"),
- ("two different counts of one pour are not said", JN, "!(near(to.mine, to.theirs) && lots.some(", "!(lots.some("),
+ ("two different counts of one pour are not said", JN, "&& !near(group.m, group.t) ?", "&& false ?"),
+ ("the counts of one pour are settled lot by lot", JN, "if (group) { if (group.own && group.other)", "if (group) { if (own && theirsOnly.get(lot.id))"),
  ("two packets of the same lots don't even out", JN, "for (const { id } of partsOf(lots[i])) {", "for (const { id } of []) {"),
  ("seed that came back to an old lot elsewhere stays there", JN, "if (!from || !(from.q > 1e-6)) continue;", "continue;"),
 ]
