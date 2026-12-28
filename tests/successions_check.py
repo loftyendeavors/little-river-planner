@@ -101,7 +101,7 @@ with sync_playwright() as pw:
       } return null;""")
     check("the plan has a crop it already gives, sown in the nursery, and a field garden for a run to an amount a week of four whole beds or more, each with a bed", bool(sub), sub)
     if not sub: finish()
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", sub); wait(1800)
     page.select_option('[data-hook="succ-garden"]', sub["garden"]); wait(1200)
     if page.locator('[data-hook="succ-then-all"]').count(): page.locator('[data-hook="succ-then-all"]').click(); wait(600)   # every garden, those with no bed free on the first date too
     for g in sub["then"]: page.locator(f'[data-hook="succ-then-garden"][data-garden="{g}"]').click(); wait(600)
@@ -301,7 +301,7 @@ with sync_playwright() as pw:
     check("undoing every step leaves the plan as it was", js("return A.contentKey();") == plan0.get("key"), js("return state();"))
 
     # ── by beds, and the frost ──
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1500)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", sub); wait(1500)
     page.select_option('[data-hook="succ-garden"]', sub["garden"]); wait(900)
     page.locator('[data-hook="succ-plan-by"] [data-value="beds"]').click(); wait(900)
     page.locator('[data-hook="succ-dates-are-for"] [data-value="planting"]').click(); wait(900)
@@ -316,7 +316,7 @@ with sync_playwright() as pw:
         if (!r.error && r.sowings.some(x => x.frost)) return { crop: c.id, garden: g.garden.id, then: r.run.then, frost: r.sowings.filter(x => x.frost).map(x => x.n), sentences: new Set(r.sowings.filter(x => x.frost).map(x => LRFUI.plainDays(x.frost))).size }; } return null;""")
     check("the plan has a frost-tender crop a run into the fall places where the frost touches it", bool(frost), frost)
     if frost:
-        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.gardenId = arg.garden; D.then = arg.then; D.by = 'beds'; D.datesFor = 'planting'; D.every = 10; D.from = year + '-08-15'; D.to = year + '-09-30'; SU.render(); return 1;", frost); wait(2000)
+        js("void LRFSuccessions.page({ cropId: arg.crop }); D.gardenId = arg.garden; D.then = arg.then; D.by = 'beds'; D.datesFor = 'planting'; D.every = 10; D.from = year + '-08-15'; D.to = year + '-09-30'; SU.render(); return 1;", frost); wait(2000)
         fr = js("return { marked: qa('succ-bar').filter(r => r.dataset.frost === 'true').map(r => +r.dataset.n).sort((a, b) => a - b), said: qa('succ-frost-said').length, count: txt('succ-frost-count') };") or {}
         frost["frost"] = sorted(frost["frost"])
         check("a frost date stops no planting of a succession: each it touches is placed, marked “frost” on its line, and each sentence of the frost said once", fr.get("marked") == frost["frost"] and fr.get("said") == frost["sentences"] and "frost date" in fr.get("count", ""), [fr, frost])
@@ -324,7 +324,7 @@ with sync_playwright() as pw:
     # ── a yield nobody has checked ──
     open_crop = js("const c = S.candidates(eng, false).find(c => SU.plans(eng, c) && (eng.harvestFor(c.id).open || {}).yield); return c ? c.id : null;")
     if open_crop:
-        js("void A.openAhead({ mode: 'succession', cropId: arg, by: 'amount' }); return 1;", open_crop); wait(1800)
+        js("void LRFSuccessions.page({ cropId: arg, by: 'amount' }); return 1;", open_crop); wait(1800)
         if js("return D.by;") != "amount": page.locator('[data-hook="succ-plan-by"] [data-value="amount"]').click(); wait(1500)
         un = js("const el = q('succ-error'); return { said: el ? el.textContent : '', unchecked: el ? el.dataset.unchecked : null, add: !!q('succ-add') };") or {}
         check("a crop on a yield nobody has checked is refused to an amount, in words, with nothing to add", "nobody has checked" in un.get("said", "") and un.get("unchecked") == "1" and not un.get("add"), un)
@@ -333,7 +333,7 @@ with sync_playwright() as pw:
     # ── a variety sold in a unit of its own: the amount starts from, and the crop's line is said in, that unit ──
     vu = js("""const c = eng.crop(arg.crop), v = eng.varietiesOf(c.id)[0]; if (!v) return { none: true };
       const base = eng.unitOf(c), other = base === 'pint' ? 'quart' : 'pint', u0 = St.undo.length; await A.setSellV(v.id, { unit: other }, 'A unit of its own'); await new Promise(r => setTimeout(r, 400));
-      A.openAhead({ mode: 'succession', cropId: c.id, varietyId: v.id, by: 'amount' }); await new Promise(r => setTimeout(r, 1800));
+      LRFSuccessions.page({ cropId: c.id, varietyId: v.id, by: 'amount' }); await new Promise(r => setTimeout(r, 1800));
       const m = LRFHarvestView.model('commercial'), rowsOf = u => m.rows.filter(r => r.cropId === c.id && r.unit === u && !r.thing && r.total > 0);
       const avg = rows => { const s = LRFForecast.season(m, rows); return s ? rows.reduce((n, r) => n + LRFForecast.sum(r.days, s.i0, s.i1), 0) / Math.max(1, LRFForecast.periods(m, 'week', s.i0, s.i1).length) : null; };
       const round = n => (!(n > 0) ? 1 : n >= 20 ? Math.round(n / 5) * 5 : n >= 2 ? Math.round(n) : Math.max(0.1, Math.round(n * 10) / 10));
@@ -353,7 +353,7 @@ with sync_playwright() as pw:
         if (!r.error && r.started.beds === g.spaces && r.lanes.every(l => l.sowings.length >= 2)) return { crop: c.id, name: c.name, garden: g.garden.id, beds: g.spaces }; } return null;""")
     check("back to back: the plan has a crop and an empty field garden where every bed is planted twice or more", bool(bb), bb)
     if bb:
-        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", bb); wait(1500)
+        js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", bb); wait(1500)
         page.select_option('[data-hook="succ-garden"]', bb["garden"]); wait(900)
         # asked first, by name: with the choice missing, the press below would wait for it and stop the whole check with no line failed
         offered = js("return qa('succ-choice').filter(b => b.closest('[data-hook=\"succ-plan-by\"]')).map(b => b.dataset.value);") or []
@@ -459,7 +459,7 @@ with sync_playwright() as pw:
                 const sowing = extended.sowings?.find(x => x.cycle === 1 && +x.target === +next);
                 const outcome = !sowing ? '' : sowing.r.harvestDays > 0 ? 'harvest' : sowing.r.frostCut ? 'frost' : '';
                 if (!outcome || cases[outcome]) continue;
-                SU.open({ cropId: crop.id, gardenId: g.garden.id });
+                SU.page({ cropId: crop.id, gardenId: g.garden.id });
                 Object.assign(D, { by: 'refill', beds: '3', bedsHand: true, datesFor: input.datesFor, from: input.from, to: input.to, even: true });
                 SU.render();
                 cases[outcome] = { text: txt('succ-refill-short'), next: day(next), days: sowing.r.harvestDays };
@@ -548,20 +548,20 @@ with sync_playwright() as pw:
         check("one Undo takes the back to back run back whole", js("return { key: A.contentKey(), runs: A.runs().length };") == {"key": plan0.get("key"), "runs": 0})
 
     # ── Cancel ──
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1500)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", sub); wait(1500)
     n_before = js("return St.plan.plantings.length;")
     press("succ-cancel", 1000)
     check("Cancel leaves nothing being planned, and adds nothing", js("return { draft: !!document.querySelector('[data-hook=\"succ-run\"][data-run=\"draft\"]'), idle: !!q('succ-idle'), n: St.plan.plantings.length };") == {"draft": False, "idle": True, "n": n_before})
 
     # ── every way in opens the page filled in; the series tool is gone ──
-    ways = js("""const out = {}, open = () => St.view === 'succession' && !!q('succ-title');
+    ways = js("""const out = {}, open = () => St.view === 'map' && LRFMapPage.acts().mode() === 'succession';
       // a planting in a field bed whose garden is not the one the page would choose for its crop by itself, so that "that garden" is seen
       const own = c => { const gs = S.gardensFor(eng, c).filter(g => g.kind === 'bed'); return ((gs.find(g => g.planted && g.garden.type === 'field') || gs.find(g => g.planted) || gs[0] || {}).garden || {}).id; };
       const p = St.plan.plantings.find(p => { const r = eng.calc(p); return r && eng.spaceKind(r.b) === 'bed' && !eng.isRack(r.b) && SU.plans(eng, eng.crop(p.cropId)) && eng.gardenOf(r.b).type === 'field' && p.varietyId && own(eng.crop(p.cropId)) !== r.b.gardenId; });
       // a bed's panel
       A.setView('timeline'); A.select({ type: 'bed', id: p.bedId }); await new Promise(r => setTimeout(r, 500));
-      const bedBtn = q('bed-succession') || q('card-succession'); if (bedBtn) { bedBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
-      out.bed = { btn: !!bedBtn, open: open(), garden: D.gardenId === eng.bedOf(p.bedId).gardenId, dates: D.datesFor, from: D.from === E.d2s(St.date) };
+      const asked = E.d2s(St.date), bedBtn = q('bed-succession') || q('card-succession'); if (bedBtn) { bedBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
+      out.bed = { btn: !!bedBtn, open: open(), garden: D.gardenId === eng.bedOf(p.bedId).gardenId, dates: D.datesFor, from: D.from === asked };
       // a planting's panel
       A.setView('timeline'); A.select({ type: 'planting', id: p.id }); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 500));
       const pBtn = q('panel-succession'); if (pBtn) { pBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
@@ -584,8 +584,28 @@ with sync_playwright() as pw:
       const chip = document.querySelector('#inspectorBody .ah-fit'); if (chip) { chip.click(); await new Promise(r => setTimeout(r, 600)); }
       const btn = q('opening-succession'); if (!btn) return { btn: false };
       const day0 = (LRFAhead.state && LRFAhead.state.O && LRFAhead.state.O.pick) ? null : null; btn.click(); await new Promise(r => setTimeout(r, 1500));
-      return { btn: true, open: St.view === 'succession', garden: D.gardenId === o.garden.id, dates: D.datesFor };""")
+      return { btn: true, open: LRFMapPage.acts().mode() === 'succession', garden: D.gardenId === o.garden.id, dates: D.datesFor };""")
     check("from an opening: it opens on that crop in that garden, planting dates from the opening's day", op and op.get("btn") and op.get("open") and op.get("garden") and op.get("dates") == "planting", op)
+    # what the Map says it would plant is what goes into the plan, and one Undo takes all of it back
+    put = js("""const key = A.contentKey(), n0 = St.plan.plantings.length, had = new Set(St.plan.plantings.map(p => p.id)), rows = qa('su-sowing').length, add = q('su-add');
+      if (!add) return null; add.click(); await new Promise(r => setTimeout(r, 1500));
+      const now = St.plan.plantings.filter(p => !had.has(p.id)); A.undo(); await new Promise(r => setTimeout(r, 600));
+      return { rows, added: now.length, says: add.textContent, back: A.contentKey() === key && St.plan.plantings.length === n0 };""")
+    check("on the Map, the key adds the plantings the panel lists, and one Undo takes them all back", put and put["added"] > 0 and put["rows"] == put["added"] and put["back"], put)
+    # one kept on the Map: moved a few days as one step, and taken out as another, each taken back by one Undo
+    kept = js("""const wait = n => new Promise(r => setTimeout(r, n)), press = async (name, n = 1200) => { const el = q(name); if (el) { el.click(); await wait(n); } return !!el; }, key = A.contentKey();
+      const c = S.candidates(eng, true).find(c => SU.plans(eng, c) && S.gardensFor(eng, c).some(g => g.kind === 'bed'));
+      LRFSuccessions.open({ cropId: c.id, by: 'beds' }); await wait(2500);
+      if (!await press('su-add', 1500)) return { crop: c.name, add: false };
+      const added = A.contentKey(), dates = () => St.plan.plantings.map(p => p.date).join(), was = dates();
+      const edit = await press('su-edit'), more = document.querySelector('.np-su-panel .np-step button:last-of-type'); more?.click(); await wait(600);
+      const saved = await press('su-save', 1500), moved = dates() !== was; if (moved) A.undo(); await wait(600);
+      const back = A.contentKey() === added, n = St.plan.plantings.length;
+      LRFSuccessions.kept.onMap(St.plan.lrfNext.runs.at(-1).id); await wait(1500);
+      const gone = await press('su-remove', 1500), less = St.plan.plantings.length < n; if (less) A.undo(); await wait(600);
+      const again = A.contentKey() === added; A.undo(); await wait(400);
+      return { crop: c.name, add: true, edit, saved, moved, back, gone, less, again, clean: A.contentKey() === key };""") or {}
+    check("a succession kept on the Map is moved with Save and taken out with Remove it, and one Undo takes each back", all(kept.get(k) for k in ["add", "edit", "saved", "moved", "back", "gone", "less", "again", "clean"]), kept)
     fc = js("""A.setView('harvest'); await new Promise(r => setTimeout(r, 800));
       const rows = qa('fc-row'), market = LRFHarvestView.model('commercial');
       const period = (row, cell) => {
@@ -603,8 +623,8 @@ with sync_playwright() as pw:
       const typeTarget = n => { target.value=String(n); target.dispatchEvent(new Event('input')); };
       typeTarget(demand.have); const covered = btn.disabled;
       typeTarget(demand.have + 37); const enabled = !btn.disabled;
-      btn.click(); await new Promise(r => setTimeout(r, 650));
-      const exact = St.view === 'succession' && D.cropId === crop && !D.thing && D.by === 'amount' && D.datesFor === 'picking' &&
+      btn.click(); await new Promise(r => setTimeout(r, 1500));
+      const exact = LRFMapPage.acts().mode() === 'succession' && D.cropId === crop && !D.thing && D.by === 'amount' && D.datesFor === 'picking' &&
         D.from === demand.from && D.to === demand.to && Math.abs(+D.want - 37 * 7 / demand.days) < 1e-6;
       A.setView('harvest'); await new Promise(r => setTimeout(r, 700));
       const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"][data-zero]');
@@ -632,11 +652,11 @@ with sync_playwright() as pw:
     # and not passed over for having no place on the screen
     CTRL = """const ctrl = () => { const count = new Map(); return [...document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')].filter(el => !el.disabled).map(el => {
         const k = (el.dataset.hook || el.id || el.tagName) + ':' + (el.dataset.value || el.dataset.bed || el.dataset.garden || el.dataset.n || ''), i = count.get(k) || 0; count.set(k, i + 1); return { el, key: k + '#' + i }; }); };"""
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", sub); wait(1800)
     wide = js(CTRL + """const out = {}; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200)); out[mode] = ctrl().filter(c => c.el.getClientRects().length).map(c => c.key); } return out;""") or {}
     page.set_viewport_size({"width": 390, "height": 844}); wait(1500)
     full_planner(page); wait(1000)
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); return 1;", sub); wait(1800)
     narrow = js(CTRL + """const out = [], seen = { n: 0 }, wide = arg; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
         const drawn = new Set();
         for (const { el, key } of ctrl()) { if (!el.getClientRects().length) continue; drawn.add(key); seen.n++;
@@ -650,7 +670,7 @@ with sync_playwright() as pw:
           and all(any(k.startswith(h + ":") for k in wide.get(m) or []) for m in named for h in ("succ-crop", "succ-variety", "succ-choice", "succ-from", "succ-to", "succ-garden", "succ-bed-pick")), [named, narrow])
     page.set_viewport_size({"width": WIDTH, "height": 1000}); wait(800)
     # #486: typing in "Wanted a week" and clicking "Picked through" keeps focus on #suTo and takes what is typed
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.by = 'amount'; SU.render(); return 1;", sub); wait(500)
+    js("void LRFSuccessions.page({ cropId: arg.crop }); D.by = 'amount'; SU.render(); return 1;", sub); wait(500)
     page.locator("#suWant").click()
     page.keyboard.press("Control+a")
     page.keyboard.type("42")
@@ -670,7 +690,7 @@ with sync_playwright() as pw:
           {"focus": foc, "typed": typed_to, "outside": outside})
     # #613: Ctrl+Z clears the green Added line, a later change of something else leaves it, and Edit remaining plantings is off with none remaining
     def new613():   # the subject's own run, whatever the planning date has become on the pages visited above
-        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.by = 'amount'; D.want = String(arg.want); D.datesFor = 'picking'; D.gardenId = arg.garden; D.then = arg.then; D.from = year + '-08-02'; D.to = year + '-09-30'; SU.render(); return 1;", sub); wait(500)
+        js("void LRFSuccessions.page({ cropId: arg.crop }); D.by = 'amount'; D.want = String(arg.want); D.datesFor = 'picking'; D.gardenId = arg.garden; D.then = arg.then; D.from = year + '-08-02'; D.to = year + '-09-30'; SU.render(); return 1;", sub); wait(500)
     new613()
     added613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
@@ -712,7 +732,7 @@ with sync_playwright() as pw:
       const keepD = JSON.parse(JSON.stringify(D));
       const keepUI = { pick: SU.state.UI.pick, planning: SU.state.UI.planning };
       const readWin = (from, to) => {
-        A.openAhead({ mode: 'succession', cropId: 'kale', by: 'amount', want: 7, from, to, gardenId: house.id });
+        LRFSuccessions.page({ cropId: 'kale', by: 'amount', want: 7, from, to, gardenId: house.id });
         Object.assign(D, { margin: 0, datesFor: 'picking', from, to, gardenId: house.id, then: [], drop: [], out: [] });
         SU.render();
         const r = SU.current ? SU.current() : null;
@@ -755,7 +775,7 @@ with sync_playwright() as pw:
       const beforeRuns = A.runs().length;
       const from = year + '-09-20';
       const to = year + '-09-26';
-      A.openAhead({ mode: 'succession', cropId: 'cilantro', by: 'amount', want: 10, from, to, gardenId: ng.id });
+      LRFSuccessions.page({ cropId: 'cilantro', by: 'amount', want: 10, from, to, gardenId: ng.id });
       Object.assign(D, { margin: 0, datesFor: 'picking', from, to, gardenId: ng.id, then: [], drop: [], out: [] });
       SU.render();
       const closedDefault = !document.getElementById('suSizePanel') && !!q('succ-size-toggle') && q('succ-size-toggle').getAttribute('aria-expanded') === 'false';
@@ -824,7 +844,7 @@ with sync_playwright() as pw:
       };
       const availBefore = weekAvail();
       // 1. Without crop loss: opening Jun 21-27 in New Ground adds 0 lb and disables Add
-      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      LRFSuccessions.page({ by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
       Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
       SU.render();
       const fe0 = document.querySelector('[data-hook="succ-feasibility"]');
@@ -857,7 +877,7 @@ with sync_playwright() as pw:
         { id: JSON.stringify(['2027-06-21', 'basil|lb', 'name/lake cafe']), buyerId: 'name/lake cafe', buyer: 'Lake Cafe', week: '2027-06-21', product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount: req2 },
       ];
       A.commit('Save weekly buyer demand', [{ kind: 'own', key: 'buyerDemand', before: beforeDem, after: [...(beforeDem || []).filter(x => !(x.product === 'basil|lb' && x.week === '2027-06-21')), ...demRows] }]);
-      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      LRFSuccessions.page({ by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
       Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
       SU.render();
       const fe1 = document.querySelector('[data-hook="succ-feasibility"]');
@@ -914,13 +934,13 @@ with sync_playwright() as pw:
       const harv = (St.plan.lrfNext?.harvestEntries || []).find(x => x.id === 'test-766-harv');
       const demSum = (St.plan.lrfNext?.buyerDemand || []).filter(x => x.product === 'basil|lb' && x.week === '2027-06-21').reduce((n, x) => n + x.amount, 0);
       // 3. Feasible future week (Sep 6-12) still gets its contribution
-      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-09-06', to: '2027-09-12', want: 2, gardenId: ng.id });
+      LRFSuccessions.page({ by: 'amount', cropId: 'basil', from: '2027-09-06', to: '2027-09-12', want: 2, gardenId: ng.id });
       Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-09-06', to: '2027-09-12', gardenId: ng.id, then: [], drop: [], out: [] });
       SU.render();
       const feFut = document.querySelector('[data-hook="succ-feasibility"]');
       const fut = { state: feFut ? feFut.dataset.state : '', added: +(feFut ? feFut.dataset.added : 0), addDisabled: !!(document.querySelector('[data-hook="succ-add"]') || {}).disabled };
       // 4. Deliberate "Crop already started" entry allows earlier date without auto-marking done
-      A.openAhead({ mode: 'succession', by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
+      LRFSuccessions.page({ by: 'amount', cropId: 'basil', from: '2027-06-21', to: '2027-06-27', want: 2, gardenId: ng.id });
       Object.assign(D, { margin: 0, datesFor: 'picking', from: '2027-06-21', to: '2027-06-27', gardenId: ng.id, then: [], drop: [], out: [] });
       SU.render();
       const tick = document.querySelector('[data-hook="succ-already-started"]');

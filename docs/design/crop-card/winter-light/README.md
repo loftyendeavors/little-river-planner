@@ -8,6 +8,7 @@
 
 - **The bed's card on the Map:** one line under "Pick May 24 to Jun 6": "Likely from May 7 to 27, by winter light".
 - **All details:** the same days under First picking. A press says where they come from, how far the plan is from them, and that the plan stays as it is.
+- **On the Map's one card** (`docs/design/screen-review/round-1`, kept the same day, not built when this was drawn) there is one place for it, not two: under First pick, with the same press. The line under "Pick May 24 to Jun 6" goes with the short card.
 - **Nothing** on any other crop, on a tomato sown from April to September, or outside a heated house.
 - Tried and left out: a mark on the year's strip. It fell on the grip that pulls the last picking.
 
