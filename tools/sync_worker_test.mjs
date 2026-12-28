@@ -1400,9 +1400,9 @@ for (const wildcard of [true, false, 'throws']) {
   check('a helper takes back only what is their own', r.results[0].no === 'notyours', r);
   r = await press(maya.token, rec('undo', { of: sow.id })); const again = await press(sam.token, rec('done', { job: 'sow:p1:0' }));
   check('and once it is taken back, someone else can do the job', r.results[0].seq === 3 && again.results[0].seq === 4, again);
-  r = await press(maya.token, rec('walk', { data: { house: 'a' } }), rec('approve'), rec('done'), rec('done', { job: ['x'] }), rec('pick', { data: [1] }), rec('pick', { day: '2027-02-30' }), { ...rec('pick'), id: '../plan' }, { ...rec('pick'), id: ['record-00000099'] }, null, rec('job', { data: { title: 'x'.repeat(9000) } }), rec('pick', { data: { lb: 8.5 }, by: sam.id, name: 'Sam', seq: 900 }));
+  r = await press(maya.token, rec('walk', { data: { house: 'a' } }), rec('approve'), rec('done'), rec('done', { job: ['x'] }), rec('pick', { data: [1] }), rec('pick', { day: '2027-02-30' }), rec('pick', { day: { toString: 1 } }), { ...rec('pick'), id: '../plan' }, { ...rec('pick'), id: ['record-00000099'] }, null, rec('job', { data: { title: 'x'.repeat(9000) } }), rec('pick', { data: { lb: 8.5 }, by: sam.id, name: 'Sam', seq: 900 }));
   const last = (await boss('crew/log?since=4')).records;
-  check('a walk from someone who has no walk, a kind that is not on the list and a record that is not whole are refused, and the good one with them is kept, under the name of whoever sent it', r.results.filter(x => x.no === 'bad').length === 10 && r.results[10].seq === 5 && last.length === 1 && last[0].name === 'Maya' && last[0].by === maya.id && last[0].seq === 5, [r, last]);
+  check('a walk from someone who has no walk, a kind that is not on the list and a record that is not whole are refused, and the good one with them is kept, under the name of whoever sent it', r.results.filter(x => x.no === 'bad').length === 11 && r.results[11].seq === 5 && last.length === 1 && last[0].name === 'Maya' && last[0].by === maya.id && last[0].seq === 5, [r, last]);
   await press(sam.token, rec('walk', { data: { house: 'a', words: 'x'.repeat(20000) } }));
   check('a walk is not shown to someone who has only the jobs', !(await mine(maya.token, 'crew/my/log')).records.some(x => x.kind === 'walk') && (await mine(sam.token, 'crew/my/log?since=5')).records.map(x => x.kind).join() === 'walk');
   r = await press(maya.token, rec('pick', { at: '2030-01-01T00:00:00Z' }), rec('pick', { at: '1999-01-01T00:00:00Z' }), rec('pick', { at: { toString: 1 } }));
@@ -1432,7 +1432,7 @@ for (const wildcard of [true, false, 'throws']) {
 
   // limits, a new link, and being taken off
   let busy; for (let i = 0; i < 9; i++) busy = await press(sam.token, ...Array.from({ length: 60 }, () => rec('pick')));
-  check('one person\'s key cannot fill the record: 500 a day', busy.status === 429 && (await press(maya.token, rec('pick'))).status === 200, busy);
+  check('one person records 500 things a day at most', busy.status === 429 && (await press(maya.token, rec('pick'))).status === 200, busy);
   check('nor send more than sixty at once', (await press(maya.token, ...Array.from({ length: 61 }, () => rec('pick')))).status === 400);
   const fresh = await boss('crew/' + maya.id, 'PUT', { link: true }), token2 = `c1.${maya.id}.${fresh.key}`;
   check('a new link ends the old one', fresh.status === 200 && (await mine(maya.token)).status === 401 && (await mine(token2)).me.name === 'Maya');

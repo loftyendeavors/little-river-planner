@@ -2187,7 +2187,7 @@ async function crewOwner(request, bucket, origin, path, url, now) {
 
 /** One record as a phone sent it, held to its list of kinds and sizes. What it means is judged by the planner that takes it in. @returns the record, or null */
 function crewRecord(raw, person, now) {
-  if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || !realDay(raw.day)) return null;
+  if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || typeof raw.day !== 'string' || !realDay(raw.day)) return null;
   if (raw.kind === 'walk' && person.kind !== 'walk') return null;
   const needsJob = raw.kind === 'done' || raw.kind === 'cant';
   if (needsJob && !(typeof raw.job === 'string' && raw.job && raw.job.length <= 200)) return null;

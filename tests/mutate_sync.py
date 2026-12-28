@@ -78,7 +78,7 @@ NODE = [
   ("worker: crew: a copy of an older plan is stored for the crew", 'worker/lrf-plan-sync.js', "    if (!plan || plan.etag !== base) return json(412, { error: 'changed', plan: stamp(plan) }, origin);\n    // an older", "    // an older", 'worker'),
   ("worker: crew: an older planner's copy replaces a newer one's", 'worker/lrf-plan-sync.js', "    if (there && (metaOf(there).m || 0) > (meta.m || 0)) return fail(409, 'This device", "    if (false) return fail(409, 'This device", 'worker'),
   ("worker: crew: a record is dated by the phone's clock alone", 'worker/lrf-plan-sync.js', "const said = typeof raw.at === 'string' ? Date.parse(raw.at) : NaN, at = Math.min(now * 1000, Math.max(Date.parse(person.made), Number.isFinite(said) ? said : now * 1000));", "const said = Date.parse(raw.at), at = Number.isFinite(said) ? said : now * 1000;", 'worker'),
-  ("worker: crew: one key can fill the record", 'worker/lrf-plan-sync.js', "if (++today > CREW.aDay)", "if (false)", 'worker'),
+  ("worker: crew: one person records without end in a day", 'worker/lrf-plan-sync.js', "if (++today > CREW.aDay)", "if (false)", 'worker'),
   ("worker: crew: a record that can't be read shows what is in it", 'worker/lrf-plan-sync.js', "catch (_) { throw new Error('The crew’s record could not be read.'); }", "catch (e) { throw new Error(e.message + await (await bucket.get(key)).text()); }", 'worker'),
   ("client: a farm address loses its path, so a friend's sign-in lands on the owner's farm", 'js/sync.js', "return u.origin + u.pathname.replace(/\\/+$/, '');", "return u.origin;", 'client'),
   ('client: both changed, and it sends anyway', 'js/sync.js', "return dirty ? 'conflict' : 'newer';", "return dirty ? 'push' : 'newer';", 'client'),
