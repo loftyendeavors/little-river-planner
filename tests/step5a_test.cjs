@@ -2732,8 +2732,23 @@ if (eng.planting('p0001') && eng.planting('p0092')) {
   check('#1350: sown 3 days late and then hardened 2 days late and on time: 2 and 0, and 5 and 3 once the sowing is taken back, before a move or after it',
     after.every((x, i) => lateOf(x, 'harden') === [2, 0][i] && lateOf(move(x, 7), 'harden') === [2, 0][i] && [back(x), move(back(x), 7), back(move(x, 7)), reload(move(back(x), 7))].every(y => lateOf(y, 'harden') === [5, 3][i])),
     after.map(x => [x, back(x), move(back(x), 7), back(move(x, 7))].map(y => lateOf(y, 'harden'))));
-  const planted = rec(after[0], 'field', 1), unhard = put(planted, W.takeBack(planted.e, inv0, planted.p, 'harden', ctx()).planting);
-  check('#1350: planted out a day late after both, 3 days late once the hardening is taken back', lateOf(planted, 'field') === 1 && lateOf(unhard, 'field') === 3, [lateOf(planted, 'field'), lateOf(unhard, 'field')]);
+  // two late jobs before it: the hardening that still stands holds the day for the sowing beneath it, and gives all the days back when it goes too
+  const undo = (x, ...kinds) => kinds.reduce((y, kind) => put(y, W.takeBack(y.e, inv0, y.p, kind, ctx()).planting), x), planted = rec(after[0], 'field', 1);
+  const undone = x => [undo(x, 'sow'), undo(x, 'harden'), undo(x, 'sow', 'harden'), undo(x, 'harden', 'sow')].map(y => lateOf(y, 'field'));
+  check('#1350: planted out a day late after both: 1 with the sowing taken back, 3 with the hardening, 6 with both, in either order and moved since or not',
+    lateOf(planted, 'field') === 1 && [planted, move(planted, 7), reload(planted)].every(x => undone(x).join() === '1,3,6,6'), [lateOf(planted, 'field'), undone(planted), undone(move(planted, 7))]);
+  // the seed of the sowing put right afterwards (js/seedlib.js, correctSowing) is written as a taking back and a recording, and is neither
+  const sowLine = planted.p.workflow.history.find(x => x.kind === 'sow'), right = put(planted, { ...planted.p, workflow: { ...planted.p.workflow, history: [...planted.p.workflow.history, { action: 'clear-work', kind: 'sow', corrected: true }, { ...sowLine, corrected: true }] } });
+  check('#1350: seed of the late sowing put right afterwards leaves both as they were', lateOf(right, 'harden') === 2 && lateOf(right, 'field') === 1, [lateOf(right, 'harden'), lateOf(right, 'field')]);
+  // pulled out of a bed whose planting out was never recorded: its last day goes with the day the planting was pushed to
+  const pulled = P.filter(p => !p.done).map(p => at(plan, p.id)).filter(x => { const ks = W.steps(x.e, x.p).map(st => st.kind); return ks.includes('sow') && ks.includes('out') && ks.includes('harden'); }).map(x => rec(rec(x, 'sow', 3), 'out', 0))[0];
+  check('#1350: pulled out on its day after a sowing 3 days late, 3 days late once the sowing is taken back', !!pulled && lateOf(pulled, 'out') === 0 && lateOf(undo(pulled, 'sow'), 'out') === 3 && lateOf(move(undo(pulled, 'sow'), 7), 'out') === 3, pulled && [lateOf(pulled, 'out'), lateOf(undo(pulled, 'sow'), 'out')]);
+  // planted out 4 days late, pulled out 2 late, and then the planting put on its right day: the bed's days are counted from there
+  const inBed = pulled && rec(rec(at(plan, pulled.p.id), 'field', 4), 'out', 2), rightDay = inBed && rec(undo(inBed, 'field'), 'field', 1);
+  check('#1350: planting out recorded again 3 days earlier makes the pulling out 3 days later than it was', !!inBed && lateOf(inBed, 'out') === 2 && lateOf(rightDay, 'out') === 5, inBed && [lateOf(inBed, 'out'), lateOf(rightDay, 'out')]);
+  // potting up put off, and recorded after a late hardening with no sowing recorded (#782)
+  const unsown = rec(rec(pot, 'harden', 2), 'potup', 0);
+  check('#1350: potted up on its day after a hardening 2 days late, no sowing recorded: 2 days late once the hardening is taken back', lateOf(unsown, 'potup') === 0 && lateOf(undo(unsown, 'harden'), 'potup') === 2, [lateOf(unsown, 'potup'), lateOf(undo(unsown, 'harden'), 'potup')]);
 
   // a record made before the planned day was kept is counted from the plan as it stands, and nothing is written on it
   const older = put(hard, { ...hard.p, workflow: { ...hard.p.workflow, history: hard.p.workflow.history.map(({ planned, ...line }) => line) } });

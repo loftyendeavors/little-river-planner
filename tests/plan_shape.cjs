@@ -1309,9 +1309,11 @@
     'plantings[].workflow.history[].note': 'text',
     'plantings[].workflow.history[].planned': 'text',
     'plantings[].workflow.history[].previousActual': 'null|text',
-    'plantings[].workflow.history[].pushedBy': 'object',   // the days late work before it had put on `planned`, by the job that pushed. Absent where nothing had. A line is kept as it is.
-    'plantings[].workflow.history[].pushedBy.harden': 'number',
-    'plantings[].workflow.history[].pushedBy.sow': 'number',
+    'plantings[].workflow.history[].pushedBy': 'list',   // how many days earlier `planned` would be with jobs recorded before it taken back (negative: later): one entry for each set of them that changes it. Absent where none does. A line is kept whole by the merge, so no part of it is joined alone
+    'plantings[].workflow.history[].pushedBy[]': 'object',
+    'plantings[].workflow.history[].pushedBy[].days': 'number',
+    'plantings[].workflow.history[].pushedBy[].jobs': 'list',
+    'plantings[].workflow.history[].pushedBy[].jobs[]': 'text',
     'plantings[].workflow.history[].sowingReview': 'object',
     'plantings[].workflow.history[].sowingReview.batchId': 'text',
     'plantings[].workflow.history[].sowingReview.unit': 'text',
