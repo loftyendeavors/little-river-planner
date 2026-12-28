@@ -34,3 +34,9 @@ button.np-end-words { padding: 0; border: 0; border-radius: 0; background: none;
 .phone .np-end-two > .np-key { flex: 1; }
 .phone .np-end-short { flex-wrap: nowrap; padding: var(--np-space-12) 0; }
 .phone .np-end-short > .np-key { flex: none; min-width: 96px; }
+
+/* The "?" beside a page's name, and what "Show me" rings on the page */
+.np-help-key { width: 40px; height: 40px; min-height: 0; margin-left: var(--np-space-8); padding: 0; border-radius: var(--np-corner-round); vertical-align: middle; }
+.np-page-help svg:not(.np-icon) { flex: none; width: 36px; height: 36px; }
+.np-page-help .np-end-line > span { flex: 1; font-weight: 600; color: var(--np-ink); }
+.np .np-shown { outline: 3px solid var(--np-g4); outline-offset: 4px; border-radius: var(--np-corner-12); }
