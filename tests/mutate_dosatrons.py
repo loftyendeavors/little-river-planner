@@ -37,7 +37,7 @@ faults = {
         ("what the days say was left is written down as seen", "dosatrons.js", "Object.assign(row, { remainder: null, added: now.added })", "Object.assign(row, { added: now.added })", "what only the days say"),
         ("a guess is learned from", "dosatrons.js", "if (next.remainder == null || ", "if (", "a fill with nobody saying"),
         ("a tank tipped out for another mix is a tank used up", "dosatrons.js", "if (!was || !now || !alike(was, now)) return null;\n    const used", "const used", "a tank tipped out"),
-        ("a fill written down without its fertilizers is read as if it had them", "dosatrons.js", "if (!fill.items || !next.items) return null;", "", "written down without their fertilizers"),
+        ("a fill written down without its fertilizers is read as if it had them", "dosatrons.js", "if (!fill.items || !next.items) return null;", "", "fills written down without their fertilizers"),
         ("what goes in a tank marked empty is on top of a guess", "dosatrons.js", "if (ranOut) return { holds: put, left: 0 };", "", "10 gallons in a tank marked empty"),
         ("a part fill counts as a full one when it runs out", "dosatrons.js", "* (t.gallons / used)", "* 1", "a part fill that runs out"),
         ("only a tank marked empty says how long one lasts", "dosatrons.js", "next ? usedBy(next, f, held) : null", "null", "12 gallons used in 9 days"),
