@@ -839,10 +839,12 @@
     'plantings[].workflow.history[].before.jobs.harden': 'object',
     'plantings[].workflow.history[].before.jobs.harden.date': 'text',
     'plantings[].workflow.history[].before.jobs.harden.held': 'bool',   // its push was part of the plan's own day by then
+    'plantings[].workflow.history[].before.jobs.harden.late': 'number',   // the days its push held by then, a taken-back sowing's among them
     'plantings[].workflow.history[].before.jobs.harden.push': 'number',
     'plantings[].workflow.history[].before.jobs.sow': 'object',
     'plantings[].workflow.history[].before.jobs.sow.date': 'text',
     'plantings[].workflow.history[].before.jobs.sow.held': 'bool',   // its push was part of the plan's own day by then
+    'plantings[].workflow.history[].before.jobs.sow.late': 'number',
     'plantings[].workflow.history[].before.jobs.sow.push': 'number',
     'plantings[].workflow.history[].before.sowOn': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
