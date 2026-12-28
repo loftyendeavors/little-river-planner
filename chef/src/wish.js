@@ -18,10 +18,16 @@ export function monthsText(months) {
 }
 const ONE = {heads:'head',bunches:'bunch',pints:'pint',flats:'flat',trays:'tray',stems:'stem'}
 const MANY = Object.fromEntries(Object.entries(ONE).map(([many,one]) => [one,many]))
-export function wishText(wish) {
+const amountText = wish => {
   const n = Number(wish.amount)
-  const amount = n>0 ? n+' '+(n===1 && ONE[wish.unit] || wish.unit)+' a week' : ''
-  return [amount, monthsText(wish.months || []), (wish.varieties || []).join(', '), (wish.note || '').trim().replace(/\s+/g,' ')].filter(Boolean).join(' · ')
+  return n>0 ? n+' '+(n===1 && ONE[wish.unit] || wish.unit)+' a week' : ''
+}
+// On the page a run of months reads Jun to Jul. The farm's note keeps its dash, which is read back.
+export const monthsSaid = months => monthsText(months).replace(/ – /g,' to ')
+// A picked crop's card says its amount and its months, a line each.
+export const wishLines = wish => [amountText(wish), monthsSaid(wish.months || [])].filter(Boolean)
+export function wishText(wish) {
+  return [amountText(wish), monthsText(wish.months || []), (wish.varieties || []).join(', '), (wish.note || '').trim().replace(/\s+/g,' ')].filter(Boolean).join(' · ')
 }
 // A list sent before this page said "1 head" still counts as sent.
 const oneOf = text => text.replace(/(^|[^\d.])1 (heads|bunches|pints|flats|trays|stems) a week/g,(_,before,unit) => before+'1 '+ONE[unit]+' a week')
@@ -51,8 +57,11 @@ export function listNotes(list,crops) {
 }
 // The list as the farm holds it, read back from the chef's own notes, so a second phone or a laptop starts from what the
 // kitchen already sent. Null when the farm holds none, or only part of one.
+const listNote = n => n.side==='chef' && n.planning && /^Season planning · /.test(n.text)
+// When the farm last took a list in.
+export const listSentAt = notes => (notes || []).filter(listNote).at(-1)?.at || ''
 export function listFrom(notes,crops) {
-  const sent = (notes || []).filter(n => n.side==='chef' && n.planning && /^Season planning · /.test(n.text)).map(n => n.text)
+  const sent = (notes || []).filter(listNote).map(n => n.text)
   let texts
   for (let end = sent.length-1; end>=0 && !texts; end--) {
     const [,i,n] = /^[^\n]* · part (\d+) of (\d+)(?:\n|$)/.exec(sent[end]) || [0,1,1]

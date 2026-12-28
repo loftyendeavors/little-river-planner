@@ -4,7 +4,7 @@ import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import { chefName, chefNames, cropName, forChef, nameVarieties } from './names'
-import { blankWish, listFrom, listNotes, listWaiting, listWords, readList, startList, wished, wishText } from './wish'
+import { blankWish, listFrom, listNotes, listSentAt, listWaiting, listWords, monthsSaid, readList, startList, wished, wishLines, wishText } from './wish'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
@@ -1175,7 +1175,8 @@ function Coach(){
     const visible=(selector:string)=>[...document.querySelectorAll<HTMLElement>(selector)].find(e=>{
       const b=e.getBoundingClientRect()
       const roof=document.querySelector('.calendarKey,.mapSticky,.planTools')?.getBoundingClientRect()
-      const low=(document.querySelector('.unsentBar')&&!e.closest('.unsentBar')?document.querySelector('.unsentBar')!.getBoundingClientRect().top:innerHeight)
+      const foot=document.querySelector('.unsentBar,.sentBar')
+      const low=foot&&!foot.contains(e)?foot.getBoundingClientRect().top:innerHeight
       const fixed=!!e.closest('.calendarKey,.unsentBar')
       return b.width>0&&b.top>=(fixed?0:Math.max(0,roof&&roof.top<200?roof.bottom:0)-2)&&b.top+Math.min(b.height,40)<=low
     })
@@ -2069,7 +2070,7 @@ const sameShot:Record<string,string>={v_boldor:'beets',v_bolero:'cilantro',v_pan
 // The same food under two names in the seed library.
 const standIn:Record<string,string[]>={mini_cucumber:['v_katrina'],hakurei_turnip:['v_hakurei'],salanova_lettuce:['v_salanova_green_sweet_crisp'],rainbow_carrots_bunched:['v_glow_stix_sunrise_mix']}
 const wishKey=()=>'lrf-wish:'+(shelf.kitchen?.id||'')+':'+harvestYear()
-function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:Wish)=>void,close:()=>void}){
+function WishSheet({crop,wish,place,next,change,go,close}:{crop:WishCrop,wish:Wish,place:string,next?:WishCrop,change:(w:Wish)=>void,go:(c:WishCrop)=>void,close:()=>void}){
   const edit=(part:Partial<Wish>)=>change({...wish,...part,on:true})
   const flip=<T,>(list:T[],x:T)=>list.includes(x)?list.filter(y=>y!==x):[...list,x]
   // Varieties with a picture come first. A long list opens on six, and on every one already chosen.
@@ -2081,7 +2082,7 @@ function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:W
   const [noting,note]=useState(!!wish.note)
   const bump=(by:number)=>{const n=Number(wish.amount)||0,by1=n+(by<0?-.01:0)<10?1:n<50?5:10,to=by>0?(Math.floor(n/by1)+1)*by1:(Math.ceil(n/by1)-1)*by1;edit({amount:to>0?String(to):''})}
   const units=['lb','oz','bunches','heads','each','pints','flats','trays','stems']
-  return <Sheet title={crop.name} close={close} photo={crop.photo} desc={crop.scheduled?'Already on our '+harvestYear()+' plan':crop.group}>
+  return <Sheet title={crop.name} close={close} photo={crop.photo} desc={place||(crop.scheduled?'Already on our '+harvestYear()+' plan':crop.group)}>
     <div className="wishForm">
       {kinds.length===1&&<p className="oneVariety">Variety <b>{kinds[0].name}</b></p>}
       {kinds.length>1&&<fieldset><legend>Any favorites? <small>Optional</small></legend>
@@ -2092,21 +2093,21 @@ function WishSheet({crop,wish,change,close}:{crop:WishCrop,wish:Wish,change:(w:W
           {shown.length<kinds.length&&<button className="moreKinds" onClick={()=>showAll(true)}>{kinds.length-shown.length} more<ChevronDown size={16}/></button>}
         </div>}
       </fieldset>}
-      <fieldset><legend>When? <small>{wish.months.length?'':'Any time'}</small></legend><div className="requestMonths">
+      <fieldset><legend>When? <small>{monthsSaid(wish.months)||'Any time'}</small></legend><div className="requestMonths">
         {MON.map((m,i)=><button key={m} aria-label={MONTH[i]} aria-pressed={wish.months.includes(i)} onClick={()=>edit({months:flip(wish.months,i).sort((a,b)=>a-b)})}>{m}</button>)}
       </div></fieldset>
-      <fieldset><legend>About how much a week? <small>Optional</small></legend><div className="wishAmount">
+      <fieldset><legend>How much a week? <small>Optional</small></legend><div className="wishAmount">
         <button className="nudge" aria-label="Less" disabled={!Number(wish.amount)} onClick={()=>bump(-1)}><Minus size={22}/></button>
-        <input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={'Weekly amount of '+crop.food} placeholder="0" value={wish.amount}
+        <span className="wishFigure"><input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={'Weekly amount of '+crop.food} placeholder="0" value={wish.amount}
           onChange={e=>{const v=e.target.value.replace(',','.');if(/^\d{0,5}(\.\d?)?$/.test(v))edit({amount:v})}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
+          <span className="wishUnit">{wish.unit}<ChevronDown size={15}/><select aria-label="Unit" value={wish.unit} onChange={e=>edit({unit:e.target.value})}>{units.map(u=><option key={u}>{u}</option>)}</select></span></span>
         <button className="nudge" aria-label="More" onClick={()=>bump(1)}><Plus size={22}/></button>
-        <select aria-label="Unit" value={wish.unit} onChange={e=>edit({unit:e.target.value})}>{units.map(u=><option key={u}>{u}</option>)}</select>
       </div></fieldset>
       {!noting?<button className="textAction addNote" onClick={()=>note(true)}><MessageSquareText size={17}/>Add a note</button>:
       <label className="wishNote">Anything we should know? <input type="text" maxLength={160} placeholder="Size, use, a dish" value={wish.note} onChange={e=>edit({note:e.target.value})}/></label>}
       <div className="wishFoot">
         {wish.on&&<button className="btn" onClick={()=>{change({...wish,on:false});close()}}>Remove</button>}
-        <button className="btn main" onClick={()=>{if(!wish.on)change({...wish,on:true});close()}}>{wish.on?'Done':'Add to my list'}</button>
+        <button className="btn main" onClick={()=>{if(!wish.on)change({...wish,on:true});if(wish.on&&next)go(next);else close()}}>{!wish.on?'Add to my list':next?'Next: '+next.name:'Done'}</button>
       </div>
     </div>
   </Sheet>
@@ -2185,7 +2186,8 @@ function Planning(){
     }
     finally{busy(false);shelf.sending=false}
   }
-  const mine=wished(list,crops),sized=mine.filter(c=>Number(wishOf(c).amount)>0)
+  const sentAt=listSentAt(shelf.notes)
+  const mine=wished(list,crops),turn=crop?mine.findIndex(c=>c.key===crop.key):-1,sized=mine.filter(c=>Number(wishOf(c).amount)>0)
   const wanted=query.trim().toLowerCase()
   const match=(s:string)=>s.toLowerCase().includes(wanted)
   const groups=[...new Set(crops.map(c=>c.group))]
@@ -2214,18 +2216,14 @@ function Planning(){
           <div className="wishGrid">{mine.map(c=>{
             const w=wishOf(c)
             const found=!!wanted&&!match(c.food)&&c.varieties.find(match)
-            const detail=w.on?wishText(w):''
-            // A glance at what is inside: up to three varieties, never the crop's own picture again.
-            const peek=c.varieties.length>1?[...new Set(c.shots)].filter(id=>id&&id!==c.photo).slice(0,3):[]
+            const lines=wishLines(w)
             return <div key={c.key} className={'wish'+(w.on?' isOn':'')}>
               <button className="wishPick" aria-pressed={w.on} aria-label={c.food} onClick={()=>put(c,{...w,on:!w.on})}>
                 <span className="wishPhoto"><Pic id={c.photo}/><i>{w.on?<Check size={19} strokeWidth={3}/>:<Plus size={19} strokeWidth={2.4}/>}</i></span>
                 <b>{c.name}</b>{found&&<small>{found}</small>}
               </button>
-              {!!peek.length&&<button className="peek" aria-label={c.varieties.length+' kinds of '+c.food} onClick={()=>choose(c)}>
-                {peek.map(id=><i key={id}><Pic id={id}/></i>)}{c.varieties.length>peek.length&&<em>+{c.varieties.length-peek.length}</em>}</button>}
-              {w.on&&<button className="wishMore" aria-label={'Months and amount for '+c.food} onClick={()=>choose(c)}>
-                <span className="moreWords">{detail||'Add amount'}</span><ChevronRight size={15}/></button>}
+              {(w.on||c.varieties.length>1)&&<button className="wishMore" aria-label={w.on?'Months and amount for '+c.food:c.varieties.length+' kinds of '+c.food} onClick={()=>choose(c)}>
+                <span className="moreWords">{!w.on?c.varieties.length+' kinds':lines.length?lines.map(t=><span key={t}>{t}</span>):'Add amount'}</span><ChevronRight size={17}/></button>}
             </div>})}</div>
         </section>
       })}
@@ -2238,9 +2236,12 @@ function Planning(){
         {crops.some(c=>c.photo==='oxalis')&&<><br/><a href="https://flickr.com/photos/47439717@N05/9293783025" target="_blank" rel="noreferrer">Oxalis photo: Maja Dumat, CC BY 2.0</a></>}</p>
     </main>
     {waiting&&!crop&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
-      <button className="btn" onClick={()=>look(true)}>Review &amp; send</button></div>}
+      <button className="btn" onClick={()=>look(true)}>Review and send</button></div>}
+    {!waiting&&list.sent&&!!count&&!crop&&!review&&<div className="sentBar" role="status"><i><Check size={20} strokeWidth={3}/></i>
+      <span><b>Sent to the farm</b>{sentAt&&new Date(sentAt).toLocaleDateString('en-US',{month:'long',day:'numeric'})}</span>
+      <button className="btn" onClick={()=>look(true)}>See my list</button></div>}
     {review&&!crop&&<ListSheet {...{list,crops,set,send,pending,error,waiting}} open={choose} close={()=>look(false)}/>}
-    {crop&&<WishSheet crop={crop} wish={wishOf(crop)} change={w=>put(crop,w)} close={()=>choose(undefined)}/>}
+    {crop&&<WishSheet key={crop.key} crop={crop} wish={wishOf(crop)} place={turn<0?'':(turn+1)+' of your '+(count===1?'1 crop':count+' crops')} next={turn<0?undefined:mine[turn+1]} go={choose} change={w=>put(crop,w)} close={()=>choose(undefined)}/>}
   </div>
 }
 
