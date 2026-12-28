@@ -99,7 +99,7 @@
     'plantings[].bedLayout', 'plantings[].growingDefaults', 'plantings[].liveTray', 'varieties[].supplierPacks', 'varieties[].prices', 'varieties[].webImport',
     // a thing written in one act, or whose parts are read together: a job put off (from, to), a planting marked failed (on, at), what the planner noted of an edit (set, was),
     // a photo's file and its type, a crop's selling line (its price, yield and weight are by its unit), a demand plan (its editor checks it whole)
-    'plantings[].tasks.delay.*', 'plantings[].failed', 'plantings[].towerCycle', 'lrfNext.facts.*.*', 'lrfNext.waiting[].wait', 'varieties[].photo', 'varieties[].environmentDefaults',
+    'plantings[].tasks.delay.*', 'plantings[].failed', 'plantings[].towerCycle', 'plantings[].ports', 'plantings[].net', 'lrfNext.facts.*.*', 'lrfNext.waiting[].wait', 'varieties[].photo', 'varieties[].environmentDefaults',
     // #678: physical tray slot recorded with a sowing (from, to, rows, cols, cells, medium, shared, group): read as one
     'plantings[].workflow.history[].traySlot',
     // a run of successions (E4): its record is read as one (its dates, its amount and its spacing were worked out together), and a
@@ -137,7 +137,7 @@
     'plantings[].workflow.seedUse': 'by the sowing each line belongs to'
   };
   /** Where a planting is, and when: each is one value. */
-  const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat'], TIME = ['date', 'sowOn'];
+  const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat', 'ports', 'net'], TIME = ['date', 'sowOn'];
   // The demand editor changes these on unsown trays. Once sown, the batch keeps the figures it was sown with.
   const TRAY_DEMAND = ['cropId', 'varietyId', 'trays', 'dtm', 'price', 'yield', 'yieldBasis', 'growingDefaults', 'customerId', 'timingMode'];
   function sameTraySlot(a, b) {

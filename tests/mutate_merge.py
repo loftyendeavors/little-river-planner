@@ -32,7 +32,7 @@ NODE = [
   ('who saved a file is reported as a box changed on both sides', "    if (alike(pat).some(p => QUIET.has(p))) return t;\n", "", 'a plan as a file holds it'),
   ('a key named __proto__ is lost', "if (key === '__proto__') Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true }); else out[key] = value;", "out[key] = value;", 'a key of any name'),
   # a planting, its place and its day
-  ('a planting\'s place is joined box by box', "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat'], TIME", "const PLACE = [], TIME", 'a planting\'s place is one value'),
+  ('a planting\'s place is joined box by box', "const PLACE = ['bedId', 'ft', 'startFt', 'bedLayout', 'seat', 'ports', 'net'], TIME", "const PLACE = [], TIME", 'a planting\'s place is one value'),
   ('a sowing day set by hand is joined apart from the planting\'s day', "TIME = ['date', 'sowOn'];", "TIME = ['date'];", 'a sowing day set by hand'),
   ('a planting whose record of work cannot be read is joined as if it could', "    if (![s0, m, t].every(readable)) return joinObject(ctx, pat, path, s0, m, t);\n", "", 'cannot be read is joined by shape'),
   # a recording is one unit

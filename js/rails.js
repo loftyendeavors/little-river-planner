@@ -57,6 +57,12 @@
   const isFree = (rect, used) => !used.some(g => rect.a0 < g.a1 - EPS && g.a0 < rect.a1 - EPS && rect.x0 < g.x1 - EPS && g.x0 < rect.x1 - EPS);
 
   // ───────────────────────────── proposals ─────────────────────────────
+  /** Ports named one by one, or by section, that a tower of another size has not got: the planting then takes the whole of it. */
+  function portsMissing(eng, source, target) {
+    const { ports } = source, from = eng.bedOf(source.bedId);
+    if (!ports || (ports.scheme !== 'own' && ports.from == null && ports.to == null)) return false;   // a scheme for the whole tower fits any
+    return (eng.portsOf(source, from) || []).length !== (eng.portsOf({ ports }, target) || []).length;
+  }
   /** The planting a drop starts from: a new one for a library crop, or the moved (or copied) planting. */
   function baseDraft(eng, payload, source, bedId, date) {
     const iso = E.d2s(date);
@@ -67,12 +73,15 @@
     }
     const next = { ...source, bedId, date: iso };
     if (payload.copy) { next.id = newId(); delete next.done; delete next.workflow; delete next.flagReviews; delete next.planningSource; delete next.plantedIn; delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom; delete next.tapeLines; delete next.tapeLinesAt; delete next.tapeAt; }   // a copy is a later succession: it follows its crop (N2), and is in no run (E4)
+    // Nor does it share a tower or crates with what its source shares them with: it has the whole tower, and every square of its crates.
+    if (payload.copy) { delete next.ports; if (next.net) { if (next.net.per) next.net = { v: next.net.v, per: next.net.per }; else delete next.net; } }
     if (bedId !== source.bedId) {
       // Settings that describe the old space do not follow the planting to a different kind of space.
       const target = eng.bedOf(bedId);
       delete next.shelter; delete next.out;
       if (!eng.isTower(target)) { delete next.towerCycle; delete next.towerUsedSites; }
-      if (!eng.isCt(target)) delete next.perC;
+      if (!eng.isTower(target) || portsMissing(eng, source, target)) delete next.ports;
+      if (!eng.isCt(target)) { delete next.perC; delete next.net; }
     }
     return next;
   }
@@ -169,7 +178,7 @@
     if (!eng.isSoilBed(bed)) {
       const key = eng.isRack(bed) ? 'trays' : 'ft', cap = eng.capOf(bed), probe = plain(base), r0 = eng.evaluate(probe);
       if (!r0) return { state: 'blocked', why: 'crop', p: probe };
-      const room = eng.roomFor(bed, eng.occupancyFrom(probe, r0), eng.occupancyThrough(probe, r0), probe.id, null, 0);
+      const room = eng.roomFor(bed, eng.occupancyFrom(probe, r0), eng.occupancyThrough(probe, r0), probe.id, null, 0, probe);
       const own = source && +source[key] > 0 && (sameBed || eng.spaceKind(eng.bedOf(source.bedId)) === eng.spaceKind(bed)) ? Math.min(+source[key], cap) : null;
       const want = own || cap, n = Math.floor(Math.min(want, room) + 1e-9);
       if (n < 1) return done('ok', own ? { ...probe, [key]: own } : probe);

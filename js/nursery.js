@@ -314,7 +314,8 @@
       if (end > lot.to) lot.to = end;
       lots.set(key, lot);
     }
-    // crates filled this year: every planting in a crate takes fresh mix. Round pots that stand outside are not nursery work and are left out.
+    // crates filled this year: every planting in a crate takes fresh mix, and crates several flowers stand in are filled once for them all. Round pots that stand outside are not nursery work and are left out.
+    const mixes = new Map();
     for (const p of (eng.plan.plantings || [])) {
       const r = eng.calc(p);
       if (!r || !listed(p, r)) continue;
@@ -325,9 +326,14 @@
       // a crate planting marked failed before it went into its crate never filled one; one that failed in it leaves it that day
       const lost = eng.failedOn && eng.failedOn(p);
       if (lost && lost <= r.field && !(p.done && p.done.field)) continue;   // one recorded in its crate that day filled it
-      row.filled += r.len; row.plantings += 1;
       const last = r.out && r.out > r.field ? (r.last && r.last > r.out ? r.last : r.out) : (r.last && r.last > r.field ? r.last : r.field), to = plus(last, 1);
-      row.spans.push({ from: r.field, to: lost && lost < to ? lost : to, n: r.len });
+      const till = lost && lost < to ? lost : to, mix = eng.sharedCrates ? eng.sharedCrates(p) : null, had = mix && mixes.get(mix);
+      row.plantings += 1;
+      if (had) { if (till > had.to) had.to = till; continue; }
+      const span = { from: r.field, to: till, n: mix ? mix.n : r.len };
+      if (mix) mixes.set(mix, span);
+      row.filled += span.n;
+      row.spans.push(span);
       crates.set(id, row);
     }
     for (const lot of lots.values()) { const n = whole(lot.n); if (lot.wool) { sheets += n; woolCells = lot.cells; } else { const tr = trayRow(lot.cells, lot.name); tr.filled += n; tr.spans.push({ from: lot.from, to: lot.to, n }); } }

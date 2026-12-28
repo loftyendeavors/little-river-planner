@@ -175,6 +175,7 @@
     'crops[].mk': 'number',
     'crops[].n': 'number',
     'crops[].name': 'text',
+    'crops[].netPer': 'number',                 // plants to a square of the net over its crates: 0.5, 1, 2 (js/net.js)
     'crops[].note': 'text',
     'crops[].p': 'number',
     'crops[].carrierSize': 'number',             // explicit pot carrier size used on benches and in Supplies
@@ -1235,6 +1236,14 @@
     'plantings[].lrfTrellis.v': 'number',
     'plantings[].note': 'text',
     'plantings[].out': 'text',
+    'plantings[].net': 'object whole place',            // its squares of the net over its crates (js/net.js)
+    'plantings[].net.lines': 'list',
+    'plantings[].net.lines[]': 'number',
+    'plantings[].net.mix': 'text',
+    'plantings[].net.per': 'number',
+    'plantings[].net.turn': 'list',
+    'plantings[].net.turn[]': 'number',
+    'plantings[].net.v': 'number',
     'plantings[].perC': 'number',
     'plantings[].plantedIn': 'number',              // the year a stand was planted (E2c part 2): one value, by shape, as `gives`
     'plantings[].price': 'number recording',
@@ -1244,6 +1253,13 @@
     'plantings[].run.id': 'text',
     'plantings[].run.n': 'number',
     'plantings[].rowsPerBed': 'number|text',
+    'plantings[].ports': 'object whole place',          // the ports of its tower it stands in (js/towers.js)
+    'plantings[].ports.at': 'list',
+    'plantings[].ports.at[]': 'number',
+    'plantings[].ports.from': 'number',
+    'plantings[].ports.scheme': 'text',
+    'plantings[].ports.to': 'number',
+    'plantings[].ports.v': 'number',
     'plantings[].seat': 'number place',
     'plantings[].shelter': 'null|object',
     'plantings[].shelter.gardenId': 'text',

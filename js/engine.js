@@ -14,9 +14,9 @@
  * An engine is a snapshot: build a new one after the plan changes.
  */
 (function (root, factory) {
-  const node = typeof module === 'object' && module.exports, api = factory(node ? require('./sowing.js') : root.LRFSowing);
+  const node = typeof module === 'object' && module.exports, api = node ? factory(require('./sowing.js'), require('./towers.js'), require('./net.js')) : factory(root.LRFSowing, root.LRFTowers, root.LRFNet);
   if (node) module.exports = api; else root.LRFEngine = api;
-})(typeof self !== 'undefined' ? self : this, function (Sow) {
+})(typeof self !== 'undefined' ? self : this, function (Sow, Towers, Net) {
   'use strict';
 
   // ───────────────────────── calendar-day helpers ─────────────────────────
@@ -286,10 +286,25 @@
     const capOf = b => !b ? 0 : isTower(b) ? sites(b) : isRack(b) ? (b.liveTrayPool ? heatedTraySpaces() : nonNegative(b.trays)) : isCt(b) ? nonNegative(b.count) : nonNegative(b.l);
     const capUnit = b => isTower(b) ? 'sites' : isRack(b) ? 'trays' : isCt(b) ? 'containers' : 'ft';
     const lenOf = (p, b) => { if (isTower(b)) return 0; const cap = capOf(b), want = isRack(b) ? finite(p.trays) : finite(p.ft); return want > 0 ? want : cap; };
+    /** The ports a planting names on its tower (js/towers.js); null where it names none and holds the whole tower. */
+    const portsOf = (p, b) => (p && p.ports && isTower(b) ? Towers.portsIn(p.ports, sites(b)) : null);
     const usedSites = (p, b, c) => {
+      const ports = portsOf(p, b);
+      if (ports) return ports.length;
       const capacity = Math.floor(sites(b)), value = p && p.towerUsedSites != null && p.towerUsedSites !== '' ? p.towerUsedSites : c && c.towerUsedSites;
       return value == null || value === '' ? capacity : Math.min(capacity, Math.max(1, Math.round(positive(value, capacity))));
     };
+    /** The squares a planting stands in under the net over its crates (js/net.js); null where it says nothing of them. */
+    const netOf = (p, b) => (p && p.net && p.net.v === 1 && isCt(b) && ctOf(b).shape !== 'round' ? p.net : null);
+    const netBox = (b, n, seat) => { const [w, l] = ctDims(ctOf(b)); return { w: Net.inches(w), l: Net.inches(l), n: Math.round(n), seat, layout: b.potLayout }; };
+    /** How a planting fills its crates by the net, or null where they are counted at so many plants a crate. */
+    function underNet(p, b, c, n) {
+      if (ctOf(b).shape === 'round') return null;
+      const rec = netOf(p, b), crops = Net.perOf(c.netPer), per = rec ? Net.perOf(rec.per) || crops || 1 : positive(p.perC, 0) ? null : crops;
+      if (!per) return null;
+      const box = netBox(b, n, p.seat);
+      return Net.squares(box).list.length ? Net.count({ ...box, per, net: rec }) : null;   // a container too small for a square is not under a net
+    }
     const shelterValid = b => !!(b && b.shelter && b.shelter.gardenId && (b.shelter.gardenId === 'nursery' || gardenById.has(b.shelter.gardenId)));
     const plantingBed = p => { const b = bedOf(p.bedId); return b && own(p, 'shelter') ? { ...b, shelter: p.shelter } : b; };
     const fieldGardenFor = b => {
@@ -2031,7 +2046,7 @@
       const germ = clamp(positive(c.germ, positive(settings.germ, 85)), 0.1, 100) / 100, buffer = 1 + nonNegative(spareOf(c) != null ? spareOf(c) : settings.buffer) / 100;
       const tw = isTower(b), rack = isRack(b), ct = isCt(b), physicalLength = lenOf(p, b);
       const split = bedSplitGeometry(p, b), layout = split && !split.issue ? split : null, len = layout ? physicalLength * layout.fraction : physicalLength;
-      let rows = 1, plants, seeds, trays = 0, cells = 0, gh = null, seedG = 0, bulbs = 0;
+      let rows = 1, plants, seeds, trays = 0, cells = 0, gh = null, seedG = 0, bulbs = 0, net = null;
       // New day entries carry an exact interval. Legacy weeks retain their date, including fractional weeks.
       const nurseryDays = Number.isInteger(c.startDays) && c.startDays >= 0 && c.startDays / 7 === +c.gh ? c.startDays : 7 * c.gh;
       // A cell kept as one station needs no seed over for germination.
@@ -2042,7 +2057,8 @@
       if (rack && live && live.how === 'cells') { plants = len; seeds = Math.ceil(len * live.seeds - 1e-9); seedG = 0; }
       else if (rack) { plants = len; seedG = len * (c.seedG || 0); seeds = 0; }
       else if (ct) {
-        plants = len * positive(p.perC, positive(ctOf(b).plants, 1));
+        net = underNet(p, b, c, len);
+        plants = net ? net.plants : len * positive(p.perC, positive(ctOf(b).plants, 1));
         if (c.method === 'TP') { plugNeeds(); gh = c.gh > 0 ? addDays(planned, -nurseryDays) : null; } else seeds = Math.ceil(plants / germ);
       } else if (tw) {
         plants = usedSites(p, b, c); plugNeeds(); gh = c.ghDays > 0 ? addDays(planned, -c.ghDays) : null;
@@ -2096,7 +2112,7 @@
         planting: p, b, g, c, tw, rack, ct, kind: tw ? 'tower' : rack ? 'bench' : ct ? 'containers' : 'bed',
         established: p.established === true, layout, physicalLength, len, cap: capOf(b), partial: !tw && len < capOf(b),
         rows, totalRows: layout ? layout.totalRows : rows, inRow, rowSp, plants, seeds, seedG, bulbs, cells, trays,
-        usedSites: tw ? plants : null, totalSites: tw ? sites(b) : null,
+        usedSites: tw ? plants : null, totalSites: tw ? sites(b) : null, ...(net ? { net } : {}),
         planned, field, sow: gh, plannedSow: plannedGh, sowDefault, sowSet: !!sowOwn, start: gh || field, slip: dayDiff(field, planned),
         first, last, modeledLast: period.modeledLast, automaticEnd: period.automaticEnd, harvestMode: period.harvestMode,
         harvestDays, expectedHarvestDays: period.expectedDays, removal: period.removal, actualClear, ...(lost ? { failed: d2s(lost) } : {}),
@@ -2173,7 +2189,7 @@
       const next = plantingsIn(p.bedId).some(q => {
         if (q.id === p.id) return false;
         const x = calc(q);
-        return !!x && !neverInGround(q, x) && x.field >= r.last && occupancyFrom(q, x) <= until;
+        return !!x && !neverInGround(q, x) && x.field >= r.last && occupancyFrom(q, x) <= until && !standApart(r.b, p, q);
       });
       return next ? held : until;
     }
@@ -2216,7 +2232,7 @@
       const seen = new Set();
       const out = [];
       for (const x of matches) {
-        if (x.sameDayTower && x.occThrough < date && matches.some(y => y.p.id !== x.p.id && y.r.field >= x.r.last)) continue;
+        if (x.sameDayTower && x.occThrough < date && matches.some(y => y.p.id !== x.p.id && y.r.field >= x.r.last && !standApart(x.r.b, x.p, y.p))) continue;
         if (x.stand) {
           if (seen.has(x.stand)) continue;
           seen.add(x.stand);
@@ -2235,19 +2251,67 @@
       list = [];
       for (const q of plantingsIn(b.id)) {
         const r = calc(q);
-        if (r && !neverInGround(q, r)) list.push({ p: q, r, field: occupancyFrom(q, r), last: occupancyThrough(q, r), len: r.tw ? capOf(b) : r.len, key: standKey(q) });
+        if (r && !neverInGround(q, r)) list.push({ p: q, r, field: occupancyFrom(q, r), last: occupancyThrough(q, r), len: r.tw ? portsHeld(b, [q]) : r.len, key: standKey(q) });
       }
       heldCache.set(b.id, list);
       return list;
+    }
+
+    // ── several crops in one tower, or in the same crates ──
+    /** The ports taken by plantings that stand in a tower together: all of them, where one of them names none. */
+    const portsHeld = (b, list) => capOf(b) - Towers.openPorts(list.map(q => q.ports), sites(b)).length;
+    /** Do two plantings share a tower, or the same crates, and want no port or square of each other's? */
+    function standApart(b, p, q) {
+      if (!p || !q) return false;
+      if (isTower(b)) return !!p.ports && !!q.ports && !Towers.meet(p.ports, q.ports, sites(b));
+      const a = netOf(p, b), z = netOf(q, b);
+      if (!a || !z || !a.mix || a.mix !== z.mix || (Number.isInteger(p.seat) && Number.isInteger(q.seat) && p.seat !== q.seat)) return false;
+      return !Net.meet(a, z, netBox(b, Math.max(lenOf(p, b), lenOf(q, b)), Number.isInteger(p.seat) ? p.seat : q.seat));
+    }
+    const mixCache = new Map();
+    /**
+     * The crates of a group that several flowers stand in together: planting id -> { id, n, ids }, for the plantings that share theirs. Such
+     * crates are counted once, as many as the flower in the most of them. Two that want the same square, or are never there on the
+     * same day, stand in crates of their own.
+     */
+    function mixesIn(b) {
+      let out = mixCache.get(b.id);
+      if (out) return out;
+      out = new Map();
+      const groups = [];
+      for (const x of isCt(b) ? heldIn(b).filter(h => (netOf(h.p, b) || {}).mix) : []) {
+        const g = groups.find(list => list.every(y => standApart(b, x.p, y.p)) && list.some(y => x.field <= y.last && y.field <= x.last));
+        if (g) g.push(x); else groups.push([x]);
+      }
+      for (const g of groups) {
+        if (g.length < 2) continue;
+        const mix = { id: 'mix:' + g[0].p.id, n: Math.max(...g.map(x => x.len)), ids: g.map(x => x.p.id) };
+        for (const x of g) out.set(x.p.id, mix);
+      }
+      mixCache.set(b.id, out);
+      return out;
+    }
+    const sharedCrates = p => { const b = bedOf(p.bedId); return (b && mixesIn(b).get(p.id)) || null; };
+    /** How much of a space plantings take together, [{ p, len }]: crates that several flowers share are counted once. */
+    function lengthTogether(b, list) {
+      const mixes = mixesIn(b), most = new Map();
+      let sum = 0;
+      for (const x of list) {
+        const mix = x.p && mixes.get(x.p.id);
+        if (!mix) { sum += x.len || 0; continue; }
+        const had = most.get(mix) || 0;
+        if (x.len > had) { sum += x.len - had; most.set(mix, x.len); }
+      }
+      return sum;
     }
     function occupants(b, ignoreId, extra) {
       const ignore = plantingById.get(ignoreId), ignoreStand = ignore ? standKey(ignore) : null, byStand = new Map(), out = [];
       for (const held of heldIn(b)) {
         if (held.p.id === ignoreId || (ignoreStand && held.key === ignoreStand)) continue;
-        const x = { p: held.p, r: held.r, field: held.field, last: held.last, len: held.len }, key = held.key;
+        const x = { p: held.p, r: held.r, field: held.field, last: held.last, len: held.len, all: [held.p] }, key = held.key;
         if (key) {
           const prev = byStand.get(key);
-          if (prev) { prev.field = new Date(Math.min(prev.field, x.field)); prev.last = Math.max(prev.last, x.last); prev.len = Math.max(prev.len, x.len); }
+          if (prev) { prev.field = new Date(Math.min(prev.field, x.field)); prev.last = Math.max(prev.last, x.last); prev.len = Math.max(prev.len, x.len); prev.all.push(held.p); }
           else { byStand.set(key, x); out.push(x); }
         } else out.push(x);
       }
@@ -2257,13 +2321,13 @@
       for (const x of extra || []) if (x.bedId === b.id) out.push({ ...x, last: x.last === Infinity ? Infinity : addDays(x.last, turnoverFor(x)) });
       return out;
     }
-    /** Free capacity of a space over [from, to] (bed-feet, trays or containers), ignoring one planting. */
-    function roomFor(b, from, to, ignoreId, extra, candidateTurnover) {
+    /** Free capacity of a space over [from, to] (bed-feet, trays or containers), ignoring one planting. `who`: the planting that asks, where it is not in the plan as it stands. */
+    function roomFor(b, from, to, ignoreId, extra, candidateTurnover, who) {
       if (!b || !validDate(from) || (to !== Infinity && !validDate(to)) || to < from) return 0;
       const ignore = plantingById.get(ignoreId);
       const proposed = candidateTurnover == null ? turnoverFor(ignore) : Math.max(0, Math.round(finite(candidateTurnover)));
       const through = to === Infinity ? Infinity : addDays(to, proposed);
-      const oc = occupants(b, ignoreId, extra).filter(x => x.field <= through && x.last >= from);
+      const asks = who || ignore, oc = occupants(b, ignoreId, extra).filter(x => x.field <= through && x.last >= from && !(asks && x.all && x.all.every(q => standApart(b, asks, q))));
       if (isTower(b)) return oc.length ? 0 : capOf(b);
       const L = capOf(b);
       if (!oc.length) return L;
@@ -2276,7 +2340,7 @@
       // plantings in one group of crates this runs a million times.
       const n = oc.length, a = new Array(n), z = new Array(n), F = +from, T = +through;
       for (let i = 0; i < n; i++) { a[i] = +oc[i].field; z[i] = +oc[i].last; }
-      const heldAt = t => { let sum = 0; for (let i = 0; i < n; i++) if (a[i] <= t && z[i] >= t) sum += oc[i].len; return sum; };
+      const heldAt = mixesIn(b).size ? t => lengthTogether(b, oc.filter((x, i) => a[i] <= t && z[i] >= t)) : t => { let sum = 0; for (let i = 0; i < n; i++) if (a[i] <= t && z[i] >= t) sum += oc[i].len; return sum; };
       let min = Math.min(L, L - heldAt(F));
       for (let i = 0; i < n; i++) if (a[i] > F && a[i] <= T) min = Math.min(min, L - heldAt(a[i]));
       return min;
@@ -2285,7 +2349,7 @@
       if (p.bedId !== q.bedId || p.id === q.id || (standKey(p) && standKey(p) === standKey(q))) return false;
       const a = calc(p);
       const b = calc(q);
-      if (!a || !b || neverInGround(p, a) || neverInGround(q, b)) return false;
+      if (!a || !b || neverInGround(p, a) || neverInGround(q, b) || standApart(a.b, p, q)) return false;
       return occupancyFrom(p, a) <= occupancyThrough(q, b) && occupancyFrom(q, b) <= occupancyThrough(p, a);
     }
     function splitOverlaps(p, r) {
@@ -2379,7 +2443,7 @@
         if (r.tw) out.push({ k: 'overlap', t: 'Overlaps another planting in this tower.' });
         else if (r.layout && splitOverlaps(p, r).length) out.push({ k: 'overlap', t: 'Row/block allocations overlap in the bed.' });
         else {
-          const room = roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0);
+          const room = roomFor(r.b, occupancyFrom(p, r), occupancyThrough(p, r), p.id, null, 0, p);
           const u = capUnit(r.b);
           out.push({ k: 'overlap', t: room <= 0 || room >= r.len - 0.01 ? 'Overlaps another planting here (turnover days count).' : `Only ${Math.max(0, Math.floor(room))} ${u} free while these ${+r.len.toFixed(2)} ${u} are in use.` });
         }
@@ -2412,7 +2476,7 @@
     // A planting in a soil bed covers a rectangle:
     // feet along the bed and a share of its width. Two plantings collide when they
     // hold the same ground at the same time. Benches and container groups still
-    // share by count; a tower is held whole.
+    // share by count; a tower is held whole, or by the ports its plantings name.
     function footprint(p, r) {
       if (!r || !isSoilBed(r.b)) return null;
       if (r.layout) {
@@ -2453,11 +2517,11 @@
     function conflicts(p, r) {
       r = r || calc(p);
       if (!r || unbounded(p, r.b) || neverInGround(p, r)) return [];
-      const from = occupancyFrom(p, r), through = occupancyThrough(p, r), others = holders(r.b, from, through, p.id);
+      const from = occupancyFrom(p, r), through = occupancyThrough(p, r), others = holders(r.b, from, through, p.id).filter(o => o.rest || !standApart(r.b, p, o.p));
       if (!others.length || r.tw) return others;
       const mine = footprint(p, r);
       if (mine) return others.filter(o => rectsCross(mine, o.rect));
-      return roomFor(r.b, from, through, p.id, null, 0) >= r.len - 0.01 ? [] : others;
+      return roomFor(r.b, from, through, p.id, null, 0, p) >= r.len - 0.01 ? [] : others;
     }
     /** Work out a planting that is not in the plan (yet), without caching it. */
     const evaluate = draft => calcRaw(draft);
@@ -2471,7 +2535,7 @@
     /** Occupied length and free length of a space on one date. */
     function bedStatus(b, date) {
       const here = cropsAt(b.id, date), cap = capOf(b);
-      const used = isTower(b) ? (here.length ? cap : 0) : Math.min(cap, here.reduce((a, r) => a + (r.len || 0), 0));
+      const used = isTower(b) ? (here.length ? portsHeld(b, here.map(r => r.planting)) : 0) : Math.min(cap, lengthTogether(b, here.map(r => ({ p: r.planting, len: r.len }))));
       // Turnover days after the last harvest still hold the bed.
       const resting = !here.length && standingIn(b.id).some(x => x.from <= date && date <= x.occThrough);
       return { crops: here, cap, used, free: Math.max(0, cap - used), resting };
@@ -2549,20 +2613,27 @@
       const n = plan && plan.trays != null ? plan.trays : (r.trays || Math.ceil(r.cells / positive(c.tray, 72)));
       return { kind: r.tw ? 'rockwool' : 'tray', n, eq: plan && plan.eq != null ? plan.eq : n, ft2: plan && plan.ft2 != null ? plan.ft2 : n * TRAY_FT2 };
     }
+    /** The day a sheltered crate leaves the bench: when it moves out, the day it failed there, or the day after it was cleared. */
+    function underCoverTill(p) {
+      const r = calc(p), lost = failedOn(p), out = lost && lost < r.out ? lost : r.out;
+      return r.actualClear && r.actualClear < out ? addDays(r.actualClear, 1) : out;
+    }
     let benchItemsCache = null;
     /** Everything that stands on a heated bench at some time: live trays, seedlings, and crates sheltered until they move out. */
     function benchItems() {
       if (benchItemsCache) return benchItemsCache;
-      const items = [];
+      const items = [], counted = new Set();
       for (const p of S.plantings) {
         const r = calc(p);
         if (!r || offGround(p, r) || skippedStart(p, r)) continue;
         const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
-        if (r.ct && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
-          const lost = failedOn(p), out = lost && lost < r.out ? lost : r.out, to = r.actualClear && r.actualClear < out ? addDays(r.actualClear, 1) : out;   // a crate that failed under shelter leaves the bench that day
-          if (to > r.field) items.push({ p, r, kind: 'crate', from: r.field, to, n: r.len, eq: r.len * ctFt2(ctOf(r.b)) / TRAY_FT2, floor: !cratesOnBenches });
+        const mix = r.ct ? sharedCrates(p) : null;
+        if (r.ct && !counted.has(mix) && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
+          if (mix) counted.add(mix);
+          const n = mix ? mix.n : r.len, to = maxDate((mix ? mix.ids : [p.id]).map(id => underCoverTill(plantingById.get(id))));
+          if (to > r.field) items.push({ p, r, kind: 'crate', from: r.field, to, n, eq: n * ctFt2(ctOf(r.b)) / TRAY_FT2, floor: !cratesOnBenches });
         }
       }
       return (benchItemsCache = items);
@@ -3247,7 +3318,7 @@
       for (const q of plantingsIn(p.bedId)) {
         if (mates.has(q.id)) continue;
         const x = calc(q);
-        if (!x || neverInGround(q, x) || !shareGround(ground, footprint(q, x))) continue;
+        if (!x || neverInGround(q, x) || !shareGround(ground, footprint(q, x)) || standApart(r.b, p, q)) continue;
         out.push({ q, from: occupancyFrom(q, x), through: occupancyThrough(q, x) });
       }
       return out.sort((a, b) => a.from - b.from);
@@ -3264,7 +3335,7 @@
       sowingBatches, sowingOn, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
-      footprint, overflow, unbounded, holders, conflicts,
+      footprint, overflow, unbounded, holders, conflicts, portsOf, standApart, sharedCrates, lengthTogether,
       occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, removalOf, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, firstSoundDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }

@@ -126,7 +126,7 @@
     for (const p of engine.plantingsIn(id)) {
       const r = engine.calc(p);
       if (!r) continue;
-      const key = engine.standKey(p) || p.id, through = engine.occupancyThrough(p, r), had = stands.get(key);
+      const key = engine.standKey(p) || (engine.sharedCrates(p) || p).id, through = engine.occupancyThrough(p, r), had = stands.get(key);
       const from = E.dayDiff(engine.occupancyFrom(p, r), EPOCH), to = through === Infinity ? 1e9 : E.dayDiff(through, EPOCH), n = Math.max(1, Math.round(r.len)), pin = Number.isInteger(p.seat) ? p.seat : undefined;
       if (!had) stands.set(key, { id: key, ids: [p.id], from, to, n, crop: p.cropId, pin });
       else Object.assign(had, { ids: [...had.ids, p.id], from: Math.min(had.from, from), to: Math.max(had.to, to), n: Math.max(had.n, n), pin: had.pin === undefined ? pin : had.pin });   // one stand kept over several plantings takes one place
