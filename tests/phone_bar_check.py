@@ -61,7 +61,7 @@ with sync_playwright() as p:
         seen["harvest"] = press("harvest"); page.click('.np-sides [data-side="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
         check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, Field opens Water alone, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
               [seen[k]["view"] for k in ("map", "houses", "water", "field", "harvest", "orders")] == ["map", "climate", "water", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
-              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Pick", "Orders", "Forecast"] and seen["today"]["pages"] == seen["field"]["pages"] == [] and seen["more"]["more"], seen)
+              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == seen["field"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
@@ -69,7 +69,7 @@ with sync_playwright() as p:
         for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
-        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith(n if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
+        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith({"Climate": "Houses"}.get(n, n) if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
         press("harvest"); page.click('.np-sides [data-side="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)

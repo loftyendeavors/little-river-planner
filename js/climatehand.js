@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What is worked by hand in a greenhouse (#824, #1117): the doors and the shade cloth, marked by the grower on a house's own page (js/housepage.js) and
- * said in one line on All houses. Nothing here is sent to a controller, and no door is ever supposed to have moved.
+ * said in a line on the page of every house (js/housesview.js). Nothing here is sent to a controller, and no door is ever supposed to have moved.
  *
  * What an open door does to cooling, gas and damp, and what the cloth takes of the light, are js/farmcore.js's (#1118), all estimates.
  *
@@ -15,8 +15,7 @@
  * (LRFCore.clothMarks, the one reader of the marks). A mark that ticked a To do carries the day it was ticked on before ('' for none) as
  * `was`, for Undo. Scout's days are js/farmcore.js's clothDays(), from last season's record; they are kept nowhere.
  *
- * start(view): { doors(house), cloth(house), lines(house, host, go), open(house) }: what there is to say and to press, drawn by js/housepage.js, and the line
- * on All houses. view: App, saved() (plan.lrfNext.houses), write(houses, label),
+ * start(view): { doors(house), cloth(house), open(house) }: what there is to say and to press, drawn by js/housepage.js and js/housesview.js. view: App, saved() (plan.lrfNext.houses), write(houses, label),
  * record(id) (js/housecontrols.js), name(house), wind() ({ gust } or null), low() ({ v } or null), high() (today's high outside, or
  * null), ahead(ms) ({ high, low, gust } as they stand for that time), ask(path) (the greenhouse service), redraw().
  * And for the figures: live(id) (the house as read) and outside() (the outside now).
@@ -222,9 +221,6 @@
   const clock = ms => { const d = new Date(ms), h = d.getHours(), m = d.getMinutes(); return ((h + 11) % 12 + 1) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' am' : ' pm'); };
   const since = (d, now) => (!d.known ? 'not marked' : `${d.by === 'hand' ? 'you' : 'usual day'}, ${day(d.since) === day(now) ? clock(d.since) : MON[new Date(d.since).getMonth()] + ' ' + new Date(d.since).getDate()}`);
 
-  const ARCH = 'M3 20V10C5 6 8 4 12 3C16 4 19 6 21 10V20M3 20H21';
-  const eqIcon = open => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="cl-ico"><path d="${ARCH}${open ? 'M8 20V11H5.5M16 20V11H18.5' : 'M8 20V11H16V20M12 11V20'}"/></svg>`;
-  const clothIcon = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="cl-ico"><path d="${ARCH}H3"/><path d="M14 5.2C17 6.5 19 8.5 19.7 11.5" style="stroke-width:4"/></svg>`;
   /* the season line runs May 20 to September 25; a day outside it stands at its end */
   const AX = ['05-20', '09-25'], at = md => Math.max(0, Math.min(1, apart('2001-' + AX[0], '2001-' + md) / apart('2001-' + AX[0], '2001-' + AX[1])));
   /** A clear July day's light by the hour, and in gray what the cloth takes of it. */
@@ -286,15 +282,6 @@
       if (html) e.innerHTML = html;
       return e;
     };
-    const press = (cls, word, at, run) => {
-      const b = el('button', cls);
-      b.type = 'button';
-      b.textContent = word;
-      b.dataset.at = at;
-      b.addEventListener('click', run);
-      return b;
-    };
-
     const airNow = (id, s, out) => Core().doorAir({ doors: s.doors, wide: s.r.gear.doors.wide, high: s.r.gear.doors.high, windMph: out.windMph, windDir: out.windDir });
     const doorsAt = (id, row) => doorHour(view.record(id), logOf(id), row, now(), view.ahead(row.ms));
     /** A night on which the heater is on and the house stays near the outside air (LRFCore.heaterCheck), or null. */
@@ -457,36 +444,12 @@
           set: far => mark(id, d.end, far), undo: mine.has(d.id) ? () => takeBack(id, d.end, d.id) : null })) };
     }
 
-    /** One line on a house's card under All houses: how its doors and cloth are, and what to do if anything. Nothing where nothing is known. */
-    function lines(id, host, go) {
-      host.querySelectorAll('.hand, .do1').forEach(e => e.remove());
-      const s = seen(id), c = cloth(id), chips = [], todo = [];
-      const doors = s && !s.net && s.known;
-      if (doors) {
-        chips.push([eqIcon(s.open.length), words(s), !!s.open.length]);
-        const tip = advice(s, s.at);
-        if (tip) todo.push(tip.say);
-      }
-      if (c && (c.read.on || c.read.off)) chips.push([clothIcon, c.read.isOn ? 'Cloth on' : 'Cloth off', c.read.isOn]);
-      if (c && c.says.late) todo.push(c.says.say);
-      if (chips.length) {
-        const eq = host.appendChild(el('div', 'cl-eqs hand'));
-        for (const [pic, text, on] of chips) {
-          const b = eq.appendChild(el('button', 'cl-eq' + (on ? ' on' : ''), pic));
-          b.type = 'button';
-          b.append(text);
-          b.addEventListener('click', e => { e.stopPropagation(); go(); });
-        }
-      }
-      for (const say of todo) host.appendChild(el('p', 'cl-clash do1')).appendChild(press('cl-link', nb(say), 'do', e => { e.stopPropagation(); go(); }));
-    }
-
     /** The doors marked open, in words ("the north door"), for Close up the house: what it sends shuts none of them. */
     function open(id) {
       const s = seen(id);
       return s && !s.net && s.open.length ? names(s.open, s.doors.length) : '';
     }
-    return { doors: doorsOf, cloth: clothOf, lines, open, doorsAt, heater };
+    return { doors: doorsOf, cloth: clothOf, open, doorsAt, heater };
   }
 
   const api = { clothRead, clothEdit, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, readAt, doorHour, nightLow, advice, effect, words, pressed, picture, start, FAR, KEPT };

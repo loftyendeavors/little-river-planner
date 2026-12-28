@@ -375,7 +375,7 @@
     root.LRFSowView.openPage('towers');
     if (here()) draw();
   }
-  root.LRFTowersPage = { init, open, draw, now: () => m, waits: () => !!ui.lots, place, plural, change, setLot, setWay, addLot, removeLot, ways, goPorts: key => {
+  root.LRFTowersPage = { init, open, draw, now: () => m, inTower: () => phone() && ui.screen !== 'list', toList: () => goTo('list'), waits: () => !!ui.lots, place, plural, change, setLot, setWay, addLot, removeLot, ways, goPorts: key => {
     ui.lot = key;
     goTo('ports');
   } };

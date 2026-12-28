@@ -173,7 +173,7 @@ def run_reload_checks(browser, site_dir, errors):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"toast_abc: {e}"))
     navs = []
-    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    page.on("domcontentloaded", lambda opened: navs.append(opened.url))   # a page loaded; the planner's own steps for Back load nothing
     try:
         start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
         if still_a != "0.901" or bg_navs != 0:
@@ -220,7 +220,7 @@ def run_reload_checks(browser, site_dir, errors):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"changes_abc: {e}"))
     navs = []
-    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    page.on("domcontentloaded", lambda opened: navs.append(opened.url))   # a page loaded; the planner's own steps for Back load nothing
     try:
         start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
         if still_a != "0.901" or bg_navs != 0:
@@ -272,7 +272,7 @@ def run_reload_checks(browser, site_dir, errors):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"offline_reload: {e}"))
     navs = []
-    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    page.on("domcontentloaded", lambda opened: navs.append(opened.url))   # a page loaded; the planner's own steps for Back load nothing
     try:
         start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
         if still_a != "0.901" or bg_navs != 0:
@@ -325,7 +325,7 @@ def run_reload_checks(browser, site_dir, errors):
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"hung_update: {e}"))
     navs = []
-    page.on("framenavigated", lambda f: navs.append(f.url) if f == page.main_frame else None)
+    page.on("domcontentloaded", lambda opened: navs.append(opened.url))   # a page loaded; the planner's own steps for Back load nothing
     try:
         start_lbl, still_a, bg_navs = prime_a_then_b(page, url, state, navs)
         if still_a != "0.901" or bg_navs != 0:
