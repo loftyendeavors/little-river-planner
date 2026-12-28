@@ -13,11 +13,15 @@
  *   the day   the page's clock starts at 7:00 am on the day asked for. Work due before it is recorded, in the copy, on its own day.
  * If any of it can't be put in place the page stops there, says so, and opens no plan.
  *
+ * ?practice=july is a copy with its Water pages filled in: it opens on a Monday in July with made-up waterings, tank fills and readings
+ * in it, and clocks that answer out of memory (js/practicefarm.js). They are put in after the storage and the network are shut, so
+ * no made-up figure can reach the grower's plan and no press can reach a clock.
+ *
  * open({ day }) and leave() are the whole of it for whoever wants a copy. With no day it is today and nothing is recorded first.
  */
 (root => {
   'use strict';
-  const KEY = 'practice', PLAN = 'lrf-next:plan', SYNC = 'lrf-next:sync', HEARS = ['/say', '/hear', '/listen'];
+  const KEY = 'practice', JULY = 'july', PLAN = 'lrf-next:plan', SYNC = 'lrf-next:sync', HEARS = ['/say', '/hear', '/listen'];
   const doc = root.document, RealDate = root.Date;
   const here = new URL(root.location.href), on = here.searchParams.has(KEY);
   const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
@@ -56,12 +60,18 @@
   const dayName = day => new RealDate(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
   if (!on) {
-    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, practiceDay, ready: () => null, voice: () => null };
+    root.LRFPutAway = { on: false, filled: false, day: '', open, leave, canOpen, practiceDay, ready: () => null, voice: () => null };
     return;
   }
 
   // ── from here on: a copy ──
-  const asked = here.searchParams.get(KEY), day = isDay(asked) ? asked : real;
+  /** The Monday the filled week opens on: the second in July while it is to come, next year's once the season is over, and between the two today. */
+  function julyDay() {
+    const year = Number(real.slice(0, 4)), monday = new RealDate(`${real.slice(5) > '09' ? year + 1 : year}-07-08T12:00`);
+    monday.setDate(monday.getDate() + (8 - monday.getDay()) % 7);
+    return iso(monday) > real ? iso(monday) : real;
+  }
+  const asked = here.searchParams.get(KEY), filled = asked === JULY, day = filled ? julyDay() : isDay(asked) ? asked : real;
   const put = (thing, name, value) => {
     Object.defineProperty(thing, name, { value, configurable: false, enumerable: true, writable: false });
     if (thing[name] !== value) throw Error(name);
@@ -205,6 +215,13 @@
     if (shelf && drawn !== shelf) A.commit('Seed', [{ kind: 'inventory', before: drawn, after: shelf }], { quiet: true });
   }
 
+  /** The made-up month behind the day: lines of tape first, since the gallons of every watering are worked out from them. */
+  function fillIn() {
+    const A = root.LRFApp, F = root.LRFPracticeFarm, now = root.Date.now(), lines = F.lines(A.state.engine, now);
+    if (lines.length) A.commit('Lines of tape', lines, { quiet: true, unchecked: true });
+    A.saveWaterFeed(F.fill(A.state.engine, now), 'A week in July');
+  }
+
   const say = what => {                                // the band of Scout's tour, over every page
     const band = doc.getElementById('copyBand');
     band.querySelector('b').lastChild.data = what;
@@ -218,13 +235,14 @@
     Object.assign(root.LRFBackupUI, { openSync: away, openSnaps: away });
     doc.getElementById('copyLeave').addEventListener('click', leave);
     A.setView('sow');
-    if (day > real) {
+    if (day > real || filled) {
       work.inert = true;
       say(`. Getting ${dayName(day)} ready…`);
-      await A.loadInventory().catch(() => {});
+      for (let tries = 0; tries < 5 && A.stockBlock(); tries++) await A.loadInventory().catch(() => {});   // a read that a newer one overtook ends with the seed still unread, and then no sowing can be recorded
       await new Promise(done => root.setTimeout(done, 50));   // so that the words are on the screen while the work is done
       try {
-        catchUp();
+        if (day > real) catchUp();
+        if (filled) fillIn();
       } finally {
         work.inert = false;
       }
@@ -232,7 +250,7 @@
       A.state.last = null;
       doc.getElementById('toast').classList.remove('show');
     }
-    say(`, ${dayName(day)}.`);
+    say(`, ${dayName(day)}.${filled ? ' The water figures are made up.' : ''}`);
     A.setDate(new RealDate(day + 'T12:00'));
     A.emit('plan');
     doc.body.dataset.copy = 'ready';
@@ -256,5 +274,5 @@
   }
   doc.body.classList.add('practice');
   doc.title = 'Practice · ' + doc.title;
-  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, practiceDay, ready, photo, voice: () => service });
+  root.LRFPutAway = Object.freeze({ on: true, filled, day, open, leave, canOpen, practiceDay, ready, photo, voice: () => service });
 })(window);

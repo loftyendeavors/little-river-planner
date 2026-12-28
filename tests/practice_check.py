@@ -1,6 +1,7 @@
 """A practice copy (#1314, js/putaway.js): the grower's plan opened in memory on a day to come. Nothing of it is stored, synced or sent
 but Scout's words and his sound; "Practice" stands on every page and sheet; leaving gives back the plan as it was.
-usage: python3 -I practice_check.py <app> [pictures folder]"""
+A July week can be filled in too (js/practicefarm.js), and is held to the same.
+usage: python3 -I practice_check.py <app> [pictures folder]     env: ONLY=390, PART=july"""
 import functools
 import http.server
 import json
@@ -259,6 +260,83 @@ def run(p, width, mic, tone):
     browser.close()
 
 
+def july(p, width):
+    """The copy with a July week filled in: every Water page has something on it, the clocks answer, and none of it reaches the grower's plan or a clock."""
+    phone = width < 500
+    name = lambda text: f"{text}, {width} wide"
+    browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+    ctx = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=phone, has_touch=phone, timezone_id="America/New_York")
+    sent = []
+
+    def service(route):
+        sent.append((route.request.method, route.request.url))
+        route.fulfill(status=503, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body="{}")
+    ctx.route(SERVICE + "/**", service)
+    page = ctx.new_page()
+    page.set_default_timeout(30000)
+    page.on("pageerror", lambda e: errors.append([width, str(e)]))
+    ev, hook = page.evaluate, lambda h: page.locator(f'[data-hook="{h}"]:visible')
+    page.goto(HOME + "/index.html")
+    page.wait_for_function("window.LRFApp?.state.ready")
+    setup = (Path(__file__).resolve().parent / "practicefarm_setup.cjs").read_text(encoding="utf-8").split("module.exports = ")[1].rstrip().rstrip(";")
+    ev(f"LRFApp.saveWaterFeed(({setup})(LRFApp.state.plan, LRFWaterFeed, LRFDosatrons), 'Set up')")
+    ev("url => localStorage.setItem('lrf-next:sync', JSON.stringify({ url, token: 'farm-key', v: 5 }))", SERVICE)
+    ev("LRFApp.kept()")
+    page.wait_for_function("/^Saved/.test(document.querySelector('[data-hook=\"save-state\"]')?.textContent || '') && !LRFApp.pending()")
+    key = ev("LRFApp.contentKey()")
+    page.goto(HOME + "/manifest.webmanifest")
+    before = page.evaluate(DUMP)
+    sent.clear()
+
+    WATER = "JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)"
+    own = json.loads(json.loads(before)["local"]["lrf-next:plan"])
+    page.goto(HOME + "/index.html?practice=2027-05-03")
+    page.wait_for_function("document.body.dataset.copy === 'ready'")
+    plain = ev("LRFService.ask('/hw/status').then(() => 'answered', () => 'refused')")
+    check(name("a practice day that is not the July week has no made-up figure in it, and no clock that answers"),
+          ev("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.reports || {}).length") == 0 and plain == "refused" and "made up" not in page.locator("#copyBand p").inner_text(), [plain, len(own)])
+
+    page.goto(HOME + "/index.html?practice=july")
+    page.wait_for_function("document.body.dataset.copy === 'ready'")
+    day = ev("LRFApp.today()")
+    check(name("the July week opens on a Monday in July, says its figures are made up, with nothing late and nothing to undo"),
+          day[5:7] == "07" and ev("LRFScoutGuide.day().late") == 0 and ev("LRFApp.state.undo.length") == 0 and ev("d => new Date(d + 'T12:00').getDay()", day) == 1 and "made up" in page.locator("#copyBand p").inner_text(), day)
+    ev("LRFSowView.openWater()" if phone else "LRFApp.setView('water')")
+    tab = lambda t: page.locator("#waterView button:visible").get_by_text(t, exact=True).first.click()
+    zones = ev("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.zones).length")
+    page.locator("#waterView").get_by_text(f"{zones} zones").first.wait_for()
+    if shots:
+        page.screenshot(path=str(shots / f"july-week-{width}.png"))
+    tab("Feed")
+    page.wait_for_timeout(300)
+    unmarked = page.locator("#waterView").get_by_text("not marked").count()
+    if shots:
+        page.screenshot(path=str(shots / f"july-feed-{width}.png"))
+    tab("Clocks")
+    page.locator("#waterView").get_by_text("3 of 3").first.wait_for()
+    check(name("every zone has its minutes to approve, every tank its level, and every clock is on"), unmarked == 0, unmarked)
+    if shots:
+        page.screenshot(path=str(shots / f"july-clocks-{width}.png"))
+    OPEN = "LRFService.ask('/hw/status').then(s => s.controllers.map(c => c.zones.filter(z => z.running).length + (c.suspendedUntil ? 's' : '')).join())"
+    reads = [ev(OPEN)]
+    for body in ("{ action: 'stopall', controller: c[0].id }", "{ action: 'run', controller: c[0].id, zone: c[0].zones[0].id, seconds: 600 }",
+                 "{ action: 'suspendall', controller: c[1].id, until: Math.floor(Date.now() / 1000) + 86400 }"):
+        ev("LRFService.ask('/hw/status').then(({ controllers: c }) => LRFService.ask('/hw/command', { body: " + body + " }))")
+        reads.append(ev(OPEN))
+    check(name("a clock stopped, one zone watered now and another clock suspended are read back as pressed"), reads[:3] == ["1,1,1", "0,1,1", "1,1,1"] and "s" in reads[3].split(",")[1], reads)
+    ev("LRFApp.saveNow()")
+    page.wait_for_timeout(1200)                        # longer than a save waits
+    page.goto(HOME + "/manifest.webmanifest")
+    after = page.evaluate(DUMP)
+    check(name("no press on a clock and no made-up figure left the page"), not sent, sent[:5])
+    check(name("the grower's storage is the same after the July week, byte for byte"), before == after)
+    page.goto(HOME + "/index.html")
+    page.wait_for_function("window.LRFApp?.state.ready && !LRFPutAway.on")
+    check(name("the grower's own plan has none of the July week in it"), ev("LRFApp.contentKey()") == key and "practice:" not in ev(WATER) and ":practice" not in ev(WATER))
+    ctx.close()
+    browser.close()
+
+
 def refusals(p):
     """No plan, or a browser that won't let its storage be put aside: the page stops, says so, and opens nothing."""
     browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
@@ -281,10 +359,11 @@ def refusals(p):
 with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     mic, tone = sound(Path(d) / "mic.wav", 20, 0.5), Path(sound(Path(d) / "say.wav", 0.15, 0.2)).read_bytes()
     for width in map(int, os.environ.get("ONLY", "1280,390").split(",")):
-        try:
-            run(p, width, mic, tone)
-        except Exception as e:
-            check(f"the run reached its end, {width} wide", False, str(e)[:600])
+        for part in [f for n, f in (("day", lambda: run(p, width, mic, tone)), ("july", lambda: july(p, width))) if n in os.environ.get("PART", "day,july")]:
+            try:
+                part()
+            except Exception as e:
+                check(f"the run reached its end, {width} wide", False, str(e)[:600])
     if "ONLY" not in os.environ:
         refusals(p)
 check("no script failed", not errors, errors[:6])

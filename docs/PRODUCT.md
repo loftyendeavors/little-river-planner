@@ -254,6 +254,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **Dosatrons and soil meters are placed by the owner** on the map in Equipment once installed (Dec 18); nothing guesses their place.
 - Hunter clock "205": zones 1 and 2 are Berry Patch Large and Small, zone 3 the Hill Garden, zone 4 empty (Dec 16).
 - A Dosatron is always a hand job.
+- **A practice week in July** (Dec 28, 2026): a practice copy of the grower's own plan, opened in memory on a Monday in July with made-up waterings, tank fills and meter readings, and clocks that answer out of memory. Every page says that it is practice and that the water figures are made up. Nothing in it is saved, synced or sent to a clock or a greenhouse. No made-up figure is ever written in the grower's own plan.
 
 ## Scout, the planner's assistant
 
