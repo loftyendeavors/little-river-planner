@@ -165,6 +165,8 @@ check('a second fill the same day, and a tank that stood over the winter, say no
   && front(D.refill(once, 'd2', on('2028-03-01', { left: { a: 0 } }))).lasted.length === 0);
 const poured = D.refill(D.save(known, 'd2', { ...d2, ppm: 200 }), 'd2', on('2027-03-20', { left: { a: 0 } }));
 check('a tank tipped out for another mix says nothing about how long one lasts', front(poured).lasted.length === 1 && front(poured).days === 15, front(poured));
+const unweighed = b => ({ ...b, reports: Object.fromEntries(Object.entries(b.reports).map(([k, { items, ...r }]) => [k, r])) });
+check('fills written down without their fertilizers: the tank still says that it is full, and nothing is learned from them', front(unweighed(second)).state === 'full' && front(unweighed(second)).lasted.length === 0, front(second));
 check('a fill with nobody saying what was left says nothing about how long one lasts', front(D.refill(once, 'd2', on('2027-03-10'))).lasted.length === 0, front(D.refill(once, 'd2', on('2027-03-10'))));
 const halved = D.refill(dry(once, '2027-03-16'), 'd2', added('2027-03-16', 10, 0)), halfRow = Object.values(halved.reports).find(r => r.gallons === 10);
 check('10 gallons in a tank marked empty leave it half full, on nothing left, which was seen', halfRow?.remainder === 0 && !('added' in halfRow) && front(halved).share === 0.5 && front(halved).days === 8, [halfRow, front(halved)]);

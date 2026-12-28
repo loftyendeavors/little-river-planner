@@ -609,10 +609,12 @@
   /**
    * The gallons a fill had given by the next one, where that is known; null where it is not: where nobody said what was left, or the days
    * said it, which would prove those same days. A second fill within a day is a correction, and a tank that stood over the winter says
-   * nothing about summer. A tank that takes another mix may have been tipped out for it, and what was poured away was not used.
+   * nothing about summer. A tank that takes another mix may have been tipped out for it, and what was poured away was not used. The same
+   * holds where a fill was written down without its fertilizers, so that the two can't be compared.
    */
   function usedBy(next, fill, held) {
     if (next.remainder == null || !(time(next) - time(fill) >= DAY) || next.at.slice(0, 4) !== fill.at.slice(0, 4)) return null;
+    if (!fill.items || !next.items) return null;
     const was = stockOf(fill), now = stockOf(next);
     if (!was || !now || !alike(was, now)) return null;
     const used = held - next.remainder;
