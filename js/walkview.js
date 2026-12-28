@@ -199,6 +199,28 @@
       }
     },
     next: { word: 'Next walk', now: 'Walk now', due: 'This week’s, not walked yet' },
+    photos: {
+      key: 'Photo',
+      ask: 'Something you can’t name',
+      shots: [['Close up', 'Fill the frame.'], ['Whole leaf', 'Or the fruit, from an arm’s length.'], ['Underneath', 'Turn the leaf over.']],
+      take: n => 'Take photo ' + n,
+      again: 'Take it again',
+      enough: 'That’s all',
+      word: n => n + ' photos',
+      line: 'You can name it later, or leave it unknown.',
+      keep: 'Keep the photos',
+      today: { ask: 'Not named yet', word: 'Your photos', line: 'Press one to change it.', key: 'Take new photos' }
+    },
+    names: {
+      open: 'Name the photos',
+      own: 'Name it',
+      which: { ask: 'Not named yet', word: 'Which one?', line: 'Press the photo you can name.', key: 'Press a photo' },
+      ask: (day, where) => cap([where, 'found ' + day].filter(Boolean).join(', ')),
+      word: 'What is it?',
+      line: 'Press where you saw it.',
+      leave: 'Leave it unknown',
+      key: 'Name it that'
+    },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     lowered: {
       part: 'Lean and lower',
@@ -1299,10 +1321,13 @@
         const lead = !state.done && first;
         if (lead) first = false;
         const main = houseCrops(App.state.engine, stop.gardenId, day)[0];
+        const names = state.at ? '' : kit.namesAt?.(makeContext(stop));
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
           h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
-            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' })));
+            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
+            // Not on a house half walked: its own pages ask about the photos still to come.
+            names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
       });
       const names = outside.map(x => x.name);
       put(h('div.np-walk-page', { dataset: { kind: 'start' } },
