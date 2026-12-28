@@ -2059,6 +2059,13 @@ body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
 /* Climate fills the stage */
 body[data-view="farm"] .view-farm, body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest, body[data-view="pick"] .view-pick { display: block; min-height: 0; }
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
+/* The Forecast's table is some thousands of cells. Behind another page it stands out of sight as it is and is not taken apart, so that coming
+   back draws it and does not work it out again. A phone's Forecast is a short page. */
+@media screen {
+  @supports (content-visibility: hidden) {
+    body:not(.phone, [data-view="harvest"]) .view-harvest { display: block; position: absolute; inset: 0; clip-path: inset(100%); content-visibility: hidden; }
+  }
+}
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"], [data-view="pick"]) .stage { grid-template-rows: minmax(0, 1fr); }
 body.phone[data-view="harvest"] .view-harvest, body.phone[data-view="pick"] .view-pick { overflow-y: auto; overscroll-behavior: contain; }
