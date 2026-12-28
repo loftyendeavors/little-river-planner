@@ -345,7 +345,7 @@ try:
         weighs = lambda slot: {el.get_attribute('data-product'): float(el.locator('strong').evaluate('el => el.firstChild.textContent')) for el in on(tank(slot), 'tk-weight').all()}
         fills = lambda: page.evaluate(f"LRFWaterFeed.groups({BOOK}, 'refill').length")
         state = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFDosatrons.level({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot)).state", [did, slot])
-        put_in = lambda did, slot='a': [last_mix(did, slot)[k] for k in ('added', 'gallons', 'remainder')]   # the water, what the tank then holds, and what was seen in it
+        put_in = lambda did, slot='a': [last_mix(did, slot).get(k) for k in ('added', 'gallons', 'remainder')]   # the water, what the tank then holds, and what was seen in it
         last_mix = lambda did, slot='a': page.evaluate(f"([id, slot]) => LRFWaterFeed.lastMix({BOOK}, LRFDosatrons.tankOf({BOOK}, id, slot).id).chosen", [did, slot])
         used = lambda: page.evaluate(f"""() => {{ const all = {{}}; for (const g of LRFWaterFeed.groups({BOOK}, 'refill')) for (const [id, x] of Object.entries(g.chosen.items || {{}})) all[id] = Math.round(((all[id] || 0) + x.lb) * 1000) / 1000; return all; }}""")
 
