@@ -39,7 +39,7 @@
 .np-map-name { position: absolute; left: 0; top: 0; font: 400 var(--np-type-15)/16px var(--np-face); white-space: nowrap; will-change: transform; transition: opacity var(--speed-press) var(--ease); }
 .np-map-name b { font-size: var(--np-type-16); letter-spacing: -0.01em; }
 .np-map-name span { margin-left: 7px; color: var(--np-g4); }
-.np-map-name[data-aside] { opacity: 0; }
+.np-map-name:is([data-aside], [data-gave-way]) { opacity: 0; }
 .np-map-strip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: var(--np-space-8); height: 68px; pointer-events: auto; }
 .np-map[data-near] .np-map-strip { margin: 0; padding: 0 var(--np-space-12); background: linear-gradient(color-mix(in srgb, var(--np-sage) 0%, transparent), color-mix(in srgb, var(--np-sage) 90%, transparent) 26%, var(--np-sage) 60%); }
 .np-map-day { width: 80px; height: var(--np-key-bar); padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); text-align: center; }

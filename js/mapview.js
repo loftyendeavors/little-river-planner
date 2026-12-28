@@ -904,28 +904,40 @@
       for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr, near: this.beside(G.g, s) }, 8, (picture, box) => G.pair.warm(picture, box));
       return SMALL.ready(120).then(() => NEAR.ready(10));
     }
-    /** A garden's name, always over it, and its count where there is room before the next name on its line. */
+    /**
+     * A garden's name, always over it, and its count where there is room before the next name on its line. Where two gardens want the
+     * same room the larger one's name is written and the smaller one's gives way: a name cut to a few letters names nothing, and one
+     * laid over another garden reads as that garden's.
+     */
     name(s) {
-      const far = s < 2, scale = far ? this.home().s : s;
+      const far = s < 2, scale = far ? this.home().s : s, area = g => g.sheet[2] * g.sheet[3], done = new Set(), gone = new Set();
       let any = false;
-      for (const n of this.names.values()) {
+      for (const n of [...this.names.values()].sort((a, b) => area(b.g) - area(a.g))) {
         const q = n.g.sheet, line = q[1] - 15 / scale, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(g => Math.abs(g.sheet[1] - q[1]) < 9), [bold, thin] = [16, 15], size = t => Draw.width(t, bold, 600);
         const upTo = list => (list.length ? (Math.min(...list.map(g => g.sheet[0])) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)));
-        const across = after.filter(g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale);
-        let edge = upTo([...named, ...across]);
-        // a name with no room says less of itself (js/maplay.js), and only then is it cut
-        const says = this.lay.says(n.g), whole = () => says.find(t => size(t) <= edge);
-        let text = whole();
-        if (!text) {   // sooner over the foot of the garden above than cut to a letter; not over one that goes on beside it
-          edge = upTo([...named, ...across.filter(g => g.sheet[1] + g.sheet[3] > q[1])]);
-          text = whole() || n.g.name;
+        const covers = g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale, across = after.filter(covers);
+        // a name with no room says less of itself (js/maplay.js), then takes the room of a smaller neighbor's name
+        const says = this.lay.says(n.g), whole = room => says.find(t => size(t) <= room);
+        let room = [...named, ...across], edge = upTo(room), text = whole(edge);
+        if (!text && named.length) {
+          room = [...named.filter(g => done.has(g)), ...across];
+          edge = upTo(room);
+          text = whole(edge);
+          if (text) for (const g of named) if (!done.has(g) && (g.sheet[0] - q[0]) * scale - 10 < size(text)) gone.add(g);
         }
+        const under = this.lay.gardens.some(g => g !== n.g && area(g) > area(n.g) && g.sheet[0] <= q[0] && g.sheet[0] + g.sheet[2] > q[0] && covers(g));
+        // what stops it short: the nearest garden to its right. One already named is the larger of the two
+        const wall = room.reduce((a, g) => (a && a.sheet[0] <= g.sheet[0] ? a : g), null);
+        const way = gone.has(n.g) || under || (!text && done.has(wall));
+        done.add(n.g);
+        text = text || n.g.name;
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}`;
+        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}|${way}`;
         if (n.key === key) continue;
         any = true;
-        Object.assign(n, { key, text, w: size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
+        Object.assign(n, { key, text, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
         n.el.replaceChildren(h('b', text), ...(count ? [h('span', count)] : []));
+        n.el.toggleAttribute('data-gave-way', way);
       }
       if (any) this.put(!this.mode);
     }
