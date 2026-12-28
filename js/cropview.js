@@ -1220,6 +1220,14 @@
     const label = note && !ui.sources ? ['Hardening off', h('small.np-cr-origin', note)] : 'Hardening off';
     return line(label, field, daysWord(mine ?? farmDays));
   }
+  /** Days a picking stays fit to sell: Inventory offers what is getting old by it. */
+  function freshRow(m) {
+    const K = root.LRFKeeping, mine = K.own(m.c), from = K.daysOf(App.state.engine, m.id, { suggestion: true });
+    const field = box({ key: `fresh|${m.id}`, value: mine, mine, ph: String(from), whole: true, min: 1, max: K.MOST, label: 'Fresh after picking, days',
+      tip: 'Days a picking stays fit to sell.', reset: `Use ${plural(from, 'day')}`,
+      save: n => setRecord(m, { freshDays: n }, n == null ? `fresh for the suggested ${plural(from, 'day')}` : `fresh for ${plural(n, 'day')} after picking`) });
+    return line(mine == null && !ui.sources ? ['Fresh for', h('small.np-cr-origin', 'Suggested')] : 'Fresh for', field, daysWord(mine ?? from));
+  }
   /** The plug tray a crop is sown in, by its cells: of the farm's trays, or the one it has. */
   function trayPick(m) {
     const trays = root.LRFSowing.list(App.state.plan.nursery || {}).filter(x => x.active !== false && !x.sheet && x.cells > 1 && !x.invalid).map(x => x.cells), cells = +m.c.tray || 72;
@@ -1339,6 +1347,7 @@
     if (hc.pattern.value !== 'once') R.push(line('Harvest period', pick({ key: `span|${m.id}`, value: season ? 'season' : 'days', mine: hc.days.mine != null, label: 'Harvest period', options: [['season', 'The season'], ['days', 'Set days']], save: v => setSpan(m, v) })));
     if (hc.young) ['Yield, planting year', 'Yield, second year'].forEach((name, i) => { const y = hc.young[i]; R.push(line(name, box({ key: `young|${m.id}|${i}`, value: y.value, mine: y.mine, max: 100, ph: 'all of it', tip: y.source ? `Published: ${y.source}` : null, label: `${name}, percent of a full yield`, save: n => App.setSell(m.id, { young: hc.young.map((x, j) => (j === i ? n : x.mine)) }, words(m, null, `${name.toLowerCase()} ${n == null ? 'back to the default' : `${fig(n)}%`}`), { still: true }) }), y.value == null ? '' : '%')); });
     R.push(line('Keeps', box({ key: `keep|${m.id}`, value: hc.keep.value || null, mine: hc.keep.mine || null, max: 104, ph: 'none', label: 'Storage, weeks', save: n => App.setSell(m.id, { keep: n }, words(m, null, n ? `keeps ${fig(n)} week${n === 1 ? '' : 's'}` : 'does not keep'), { still: true }) }), hc.keep.value ? weeksWord(hc.keep.value) : ''));
+    R.push(freshRow(m));
     if (hc.house.farm) R.push(line('Personal use', box({ key: `home|${m.id}`, value: 100 - hc.house.sold, mine: hc.share.mine, max: 100, label: 'Personal use, percent', save: n => App.setSell(m.id, { share: n == null ? null : 100 - n }, words(m, null, n == null ? 'personal use back to the default' : `personal use ${fig(100 - hc.house.sold)} to ${fig(n)}%`), { still: true }) }), '%'));
     const unit = hc.unit.value, per = hc.basis === 'ft' ? 'per ft' : 'per plant', rates = hc.pattern.value === 'once' ? [] : otherWay(m);
     const about = !rates.length ? null : ['About ', rates.map(({ p, n }, i) => [i ? ', ' : '', h('b', `${fig(n)}${i ? '' : ` ${unitWord(unit, n)}`}`.trim()), i ? '' : ` ${per} ${hc.weekly ? 'in all' : 'each week'}`, rates.length > 1 ? ` ${IN[p.env]}` : '']), '.'];
