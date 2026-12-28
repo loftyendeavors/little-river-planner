@@ -78,6 +78,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
 | **#1306**, step 1 | Each house's own page, in the redesign's look; what #1015 listed stands on it | T2 | **Done** December 26 (#1502) |
+| **#1306**, step 2 | Every house side by side, with the fields | T2 | **Done** December 28 |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
 | **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
@@ -113,6 +114,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
 | #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | **#1306**, step 1 | A house's own page | nothing | **Done** December 26 (#1502) |
+| **#1306**, step 2 | Every house side by side | nothing | **Done** December 28 |
 | #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
 | #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |
