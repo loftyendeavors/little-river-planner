@@ -521,15 +521,15 @@
   /** One bed as the pages show it: its number, what stands in it, and that crop's tile. A bed of another garden is named by its garden. */
   /** A mark along a bed in words: "south", or "middle to south". */
   const stretchOf = parts => [...new Set([parts[0], parts.at(-1)])].map(spot => low(spotOf(spot))).join(' to ');
-  /** Saved places as marks: parts of a bed that touch are one stretch. */
-  function stretches(places) {
-    const out = [];
+  /** A find's places as marks on the beds: each stretch as it was marked, and whole parts of a bed that touch as one. */
+  function stretches(row) {
+    const places = K.marksOf(row), out = [];
     for (const { bedId, spot } of places.filter(x => x.spot).toSorted((a, b) => SPOT_ORDER.indexOf(a.spot) - SPOT_ORDER.indexOf(b.spot))) {
       const last = out.findLast(m => m.id === bedId);
       if (last && SPOT_ORDER.indexOf(last.parts.at(-1)) + 1 === SPOT_ORDER.indexOf(spot)) last.parts.push(spot);
       else if (!last?.parts.includes(spot)) out.push({ id: bedId, parts: [spot] });
     }
-    return out;
+    return [...out, ...places.filter(x => x.from !== undefined).map(({ bedId, from, to }) => ({ id: bedId, from, to, parts: K.spotsAlong(from, to) }))];
   }
 
   function bedRow(ctx, bedId) {
