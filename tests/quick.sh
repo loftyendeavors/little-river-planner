@@ -146,6 +146,7 @@ node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at 
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
 node $T/features_test.cjs $APP $PLAN | named "features"   # #342: which parts of the planner read on for a farm, a new plan's switches, and a switch joined from two devices
+node $T/leftout_test.cjs $APP $PLAN | named "a part left out"   # #1382: what goes with a part of the farm from a day on, what stays, and its day kept in the plan
 node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one record for each Dosatron set-up: its tanks, what it feeds, refills and empty marks, shaped, noted and joined
 node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#416 build 2): one record for a soil, tissue, plant sap or water test: legacy reconciliation, printed readings, no cross-method comparison, baseline renewal, shaped, noted, joined and backward compatible
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
@@ -154,12 +155,14 @@ node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk 
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out
+node $T/practicefarm_test.cjs $APP $PLAN | named "practice week"   # a made-up July week: what is filled in, what the grower entered that stays, no leak made up with it, and clocks that answer out of memory
 node $T/fertshelf_test.cjs $APP $PLAN | named "fertilizer shelf"   # the bags a weight makes, how many fills it holds, what to buy by which day, and what is written down
 node $T/gardentests_test.cjs $APP $PLAN | named "garden tests"   # low, good or high by the lab's own range, what it was before, and the pounds to feed
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
 node $T/scoutwords_test.cjs $APP | named "scout words"   # what Scout says out loud: whole sentences, short enough for her voice, every figure as given
+node $T/scoutmove_test.cjs $APP $PLAN | named "scout moves"   # #1159: a planting moved in words: what the words settle, the days shown are the days the plan then holds, what stays put
 node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement
 node $T/scoutneeds_test.cjs $APP $SHIP $OLD | named "scout needs, compact"
 node $T/store_test.cjs $APP | named "store"   # saving with two windows of one browser open: the count beside the plan, the one window that holds it

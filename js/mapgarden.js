@@ -16,7 +16,7 @@
   'use strict';
   const { Spring, LEN, still, later, drop, clamp, smooth, lerp, round3, move } = root.LRFSpring, { clearOut } = root.LRFMapView;
   const { h, s } = root.LRFUI, Lay = root.LRFMapLay, Draw = root.LRFMapDraw, { Cast } = root.LRFMapCast;
-  /** The room over an opened garden for its crops' names, and under it for its varieties and days. */
+  /** The room over an opened garden for its crops' names, and under it for its varieties and days: less where the page gives its lower part to something else (view.below). */
   const TOP = 52, BELOW = 130, KEPT = 4;
   const mixed = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 
@@ -69,7 +69,7 @@
 
     // ── how it lies ──
     room() {
-      return [Math.min(1640, this.view.w - 40), Math.max(150, this.view.h - this.view.foot - TOP - BELOW)];
+      return [Math.min(1640, this.view.w - 40), Math.max(150, this.view.h - this.view.foot - TOP - (this.view.below || BELOW))];
     }
     asRows(g) {
       return this.view.ask === 'next' && !this.view.front && g.kind !== 'crates';
@@ -275,7 +275,7 @@
       this.picked = null;
       this.studio.drop('opened');
       S.el.style.pointerEvents = 'none';
-      this.view.away(false);
+      this.view.away(false, plain || still() ? 0 : LEN.garden * 0.4);   // the farm comes once the garden is most of the way home, never under it at full size
       this.tell.closed(S);
       if (plain || still() || (!S.cast && !S.shown)) clearOut(S.el);
       else this.goHome(S);
@@ -428,7 +428,7 @@
       const S = this.now;
       if (!S || !S.pointer || !S.ok || this.view.front) return;
       const on = id ?? this.picked, picked = on != null && on === this.picked;
-      S.pointer.to(on ?? null, on == null ? [] : this.say.kin(on, this.view.day).filter(k => S.garden.beds.some(b => b.id === k)), picked);
+      S.pointer.to(on ?? null, on == null ? [] : this.say.kin(on, this.view.day).filter(k => S.garden.beds.some(b => b.id === k)), picked, this.picked);
     }
     /** A picked bed: the others step back, and the garden stands aside so that the card covers nothing of it. */
     pick(id, room = 0) {

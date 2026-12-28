@@ -79,9 +79,9 @@ with sync_playwright() as p:
         check(at + "the Forecast has the season's revenue, the crops with weeks of none and every crop, and scrolls to the last", fc["worth"] == fc["want"] and fc["crops"] == fc["all"] > 20 and fc["short"] > 2 and fc["last"] and not fc["side"], fc)
         page.locator('[data-hook="fc-short"]:has(.np-fc-why)').first.click()
         check(at + "a crop no open bed can fill says why, with the way to plan it and to leave the weeks empty", page.locator('[data-hook="fc-gap-why"]').is_visible() and page.locator('[data-hook="fc-gap-hide"]').is_visible())
-        page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFApp.state.view === 'succession'", timeout=10000)
-        check(at + "a press on it opens Successions in the full planner, and Phone comes back", not page.evaluate("document.body.classList.contains('phone')"))
-        page.click("#phoneBack"); press("harvest"); page.click('.np-sides [data-side="orders"]')
+        page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFMapPage.acts().mode() === 'succession'", timeout=10000)
+        check(at + "a press on it opens the succession on the phone's own Map", page.evaluate("document.body.classList.contains('phone')"))
+        press("harvest"); page.click('.np-sides [data-side="orders"]')
 
         # the Timeline, from More: a garden at a time, a planting's own card, and the full card in the full planner
         more(page, "more-timeline"); tl = frame()
@@ -116,6 +116,8 @@ with sync_playwright() as p:
         check(at + "Scout opens from More", card)
 
         # the whole planner and back; and a farm without houses, water and orders
+        # the change made above is saved in its own time, and what that save says would take the place of the words put in here
+        page.wait_for_function("!['pending', 'saving'].includes(document.getElementById('saveState').dataset.state)")
         full_planner(page); page.evaluate(SAY, ["Save failed · click to retry", "error"]); page.wait_for_timeout(150)
         whole = page.evaluate("({ bar: document.getElementById('phoneBar').getClientRects().length, words: !!document.querySelector('.np-acts > #saveState:not([hidden])') })")
         page.click("#phoneBack"); home = frame()

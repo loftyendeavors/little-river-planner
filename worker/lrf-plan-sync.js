@@ -32,6 +32,14 @@
  *   PUT    /file/<name>
  *   GET    /snaps            the snapshots kept here
  *   GET    /snap/<id>   PUT /snap/<id>   DELETE /snap/<id>
+ *   GET    /crew             who on the crew is let in, and the stamps of the plan's copies made for them; never a key
+ *   POST   /crew             { name, kind }  ->  { id, key }: let one person in; the key is told this once
+ *   PUT    /crew/<id>        { name?, kind?, link? }: rename, change what they may do, or give a new key in place of the old
+ *   DELETE /crew/<id>        shut that person's phone out
+ *   PUT    /crew/copy/<jobs or walk>   the plan as a helper may see it, made by the owner's device; refused unless made from the plan stored here
+ *   GET    /crew/log?since=… what the crew recorded, in the order it came in
+ *   GET    /crew/my   /crew/my/copy   /crew/my/log?since=…   /crew/my/file/<name>     a helper's own phone, with that person's key
+ *   POST   /crew/my/records  { records: [...] }: what a helper recorded
  *   GET    /fetch?url=…      a seed supplier's product page (or, with &kind=image, a product photo), for the seed library's reader
  *   POST   /place            { address }  ->  { found }: where a street address is, from the Census Bureau's free geocoder
  *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
@@ -54,6 +62,10 @@
  *   GET    /houses/settings?house=…   what a house's controller is set to now, and which of it may be changed from the planner
  *   POST   /houses/propose   { house, changes, reason, shut?, open? }: the greenhouse service writes the change out in words; nothing is sent
  *   POST   /houses/approve   { id, confirm }: send exactly that; or lock a house ("hold"), or allow changes again ("clear")
+ *
+ * A helper's key opens the /crew/my routes and nothing else: not the plan, its copies and photos of papers, the orders, Scout, the
+ * greenhouses or the clocks. It is never the passphrase and is not made from it, only its digest is kept, and it ends when the owner
+ * takes the person off. What a helper may not see is left out of the copy by the owner's device before it is sent here.
  *
  * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
  * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
@@ -1614,7 +1626,9 @@ async function orderBridge(request, env, bucket, origin, token) {
       return reply(412,{error:'Finish syncing and refresh orders.'});
     }
     const group = !token && input.action === 'reserve-group';
-    const selections = group ? input.orders : token || ['approve','reserve','reopen'].includes(input.action) ? [input] : [];
+    const selections = group ? input.orders : token || ['approve','reserve','reopen','offers','change'].includes(input.action) ? [input] : [];
+    // A change that adds no crop goes on without the link. The order service refuses the one that needs it: a raised amount.
+    const optional = !token && input.action === 'change' && !input.add?.length;
     if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
       return reply(400,{error:'Review between 2 and 90 orders together.'});
     }
@@ -1629,13 +1643,15 @@ async function orderBridge(request, env, bucket, origin, token) {
         if (!choice?.buyer || typeof choice.year !== 'string') return reply(400,{error:'Choose a current restaurant.'});
         const choices = entries.filter(e => e.customMetadata?.account === choice.buyer &&
           e.customMetadata?.year === choice.year && !e.customMetadata?.paused && !e.customMetadata?.withdrawn);
+        if (choices.length !== 1 && optional) break;
         if (choices.length !== 1) return reply(412,{error:'Check this restaurant link in Forecast.'});
         key = choices[0].key;
       }
       if (!published.has(key)) {
         const obj = await bucket.get(key);
+        const meta = obj?.customMetadata;
+        if (optional && (!obj || meta?.withdrawn || meta?.paused || meta?.base !== plan.etag)) break;
         if (!obj) return chefUnknown(origin);
-        const meta = obj.customMetadata;
         if (meta?.withdrawn || meta?.paused) return chefGone(origin);
         if (meta?.base !== plan.etag) return reply(412,{error:'The harvest changed. Refresh the link in a moment.'});
         const sheet = chefFood(await obj.json());
@@ -2057,6 +2073,210 @@ async function riverQuestion(request, env, bucket, origin, now) {
   }
 }
 
+// ── the crew's own phones (#482) ──
+// Each person has a key of their own. What is kept: crew/people (who is let in, with a digest of each key), crew/seen (when each phone
+// last asked), crew/copy-jobs and crew/copy-walk (the plan as each kind of helper may see it) and crew/log (what they recorded, numbered
+// in the order it came in). The plan itself is never read here and never written: the owner's device takes the records into it.
+const CREW = { people: 'crew/people', seen: 'crew/seen', log: 'crew/log', copy: kind => 'crew/copy-' + kind,
+  most: 20, gone: 30, body: 512 * 1024, batch: 60, record: 8 * 1024, walk: 128 * 1024, aDay: 500, logged: 3 * 1024 * 1024, keepDays: 21, seenEvery: 600 };
+const CREW_KINDS = ['jobs', 'walk'];
+const CREW_RECORDS = ['done', 'cant', 'pick', 'job', 'walk', 'undo'];
+const CREW_TOKEN = /^Bearer c1\.([a-z0-9]{8})\.([A-Za-z0-9_-]{43})$/;
+const crewHash = async (id, key) => b64url(await sha(`lrf-plan-sync crew key v1\n${id}\n${key}`));
+const crewName = value => (typeof value === 'string' ? value.replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 40).trim() : '');
+const crewId = value => typeof value === 'string' && /^[a-z0-9-]{12,48}$/.test(value);
+const isPlain = value => !!value && typeof value === 'object' && !Array.isArray(value);
+async function crewRead(bucket, key, none) {
+  const obj = await bucket.get(key);
+  if (!obj) return { value: none(), etag: null };
+  // one that can't be read stops here, and says nothing of what is in it: started again empty it would lose what the crew wrote
+  try { return { value: JSON.parse(await obj.text()), etag: obj.etag }; } catch (_) { throw new Error('The crew’s record could not be read.'); }
+}
+/** Store something of the crew's only over what was read (nothing, where there was nothing). Unlike putIf it never writes without that
+ *  condition: a write that fails is answered as an error, and the phone sends again. One phone's record would else replace another's. */
+const crewPut = (bucket, key, value, etag, options) => bucket.put(key, value, { ...options, onlyIf: etag ? { etagMatches: etag } : new Headers({ 'if-none-match': '*' }) });
+/** Change one record on what is there now: written only if nobody wrote in between, worked again on theirs if somebody did.
+ *  change(value) returns false to write nothing, or { n } to keep a number beside the record. @returns the record as it stands. */
+async function crewChange(bucket, key, none, change) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { value, etag } = await crewRead(bucket, key, none), done = change(value);
+    if (done === false) return value;
+    if (await crewPut(bucket, key, JSON.stringify(value), etag, { customMetadata: { m: JSON.stringify(done || {}) }, httpMetadata: { contentType: 'application/json' } })) return value;
+  }
+  throw new Error('The crew’s record is busy. Try again shortly.');
+}
+const crewPeople = () => ({ people: [] }), crewLog = () => ({ seq: 0, records: [] });
+const letIn = people => people.filter(p => !p.off);
+async function changePeople(bucket, change) {
+  return crewChange(bucket, CREW.people, crewPeople, all => {
+    if (change(all.people) === false) return false;
+    // someone taken off is remembered for a while, so that their phone is told so and clears itself
+    const gone = all.people.filter(p => p.off).sort((a, b) => (a.off < b.off ? 1 : -1)).slice(CREW.gone);
+    all.people = all.people.filter(p => !gone.includes(p));
+    return { n: letIn(all.people).length };
+  });
+}
+const since = url => Math.max(0, Math.floor(+url.searchParams.get('since')) || 0);
+/** The number up to which records are already in the plan both copies were made from: a phone needs only the later ones. The owner's
+ *  planner always sends both copies, whoever is let in, or the older one would hold this number back. */
+async function crewTaken(bucket) {
+  const copies = (await Promise.all(CREW_KINDS.map(kind => bucket.head(CREW.copy(kind))))).filter(Boolean);
+  return copies.length ? Math.min(...copies.map(c => metaOf(c).n || 0)) : 0;
+}
+
+/** The owner's side: who is let in, the copies made for them, and what they recorded. Reached with the owner's sign-in only. */
+async function crewOwner(request, bucket, origin, path, url, now) {
+  const method = request.method, at = new Date(now * 1000).toISOString();
+  const fail = (status, error) => json(status, { error }, origin);
+  const asked = async () => { const bytes = await body(request, 4096); try { const v = JSON.parse(new TextDecoder().decode(bytes)); return isPlain(v) ? v : null; } catch (_) { return null; } };
+  if (path === '/crew' && method === 'GET') {
+    const [{ value: { people } }, { value: seen }, log, ...copies] = await Promise.all([crewRead(bucket, CREW.people, crewPeople), crewRead(bucket, CREW.seen, () => ({})),
+      bucket.head(CREW.log), ...CREW_KINDS.map(kind => bucket.head(CREW.copy(kind)))]);
+    return json(200, { people: people.map(p => ({ id: p.id, name: p.name, kind: p.kind, made: p.made, off: p.off || null, seen: seen[p.id] || null })),
+      copies: Object.fromEntries(CREW_KINDS.map((kind, i) => [kind, stamp(copies[i])])), seq: (log && metaOf(log).n) || 0 }, origin);
+  }
+  if (path === '/crew/log' && method === 'GET') {
+    const { value } = await crewRead(bucket, CREW.log, crewLog), from = since(url);
+    return json(200, { seq: value.seq, records: value.records.filter(r => r.seq > from) }, origin);
+  }
+  let m = /^\/crew\/copy\/([a-z]+)$/.exec(path);
+  if (m && CREW_KINDS.includes(m[1]) && method === 'PUT') {
+    const meta = readMeta(request), base = request.headers.get('x-lrf-base') || '';
+    if (!meta || !base || !dayOf(meta.savedAt) || !Number.isInteger(meta.n) || meta.n < 0) return fail(400, 'The note sent with the crew’s copy could not be read.');
+    const bytes = await body(request, LIMITS.plan);
+    if (!bytes) return fail(413, 'The crew’s copy is empty or larger than this service stores.');
+    const [plan, there, people, log] = await Promise.all(['plan', CREW.copy(m[1]), CREW.people, CREW.log].map(key => bucket.head(key)));
+    if (!people || !metaOf(people).n) return fail(409, 'Nobody on the crew is let in.');
+    // a copy that claims records which never came in would hide the next ones from every phone
+    if (meta.n > ((log && metaOf(log).n) || 0)) return fail(400, 'The crew’s copy names records this service does not have.');
+    // a copy is only ever of the plan stored here, so an older one can't take the place of a newer one
+    if (!plan || plan.etag !== base) return json(412, { error: 'changed', plan: stamp(plan) }, origin);
+    // an older planner may leave less out than a newer one does
+    if (there && (metaOf(there).m || 0) > (meta.m || 0)) return fail(409, 'This device is running an older planner. Reload the page.');
+    // a helper's phone is told this much of the copy: not which of the owner's devices made it
+    const kept = { savedAt: meta.savedAt, n: meta.n, ...(meta.m ? { m: meta.m } : {}), ...(meta.enc ? { enc: meta.enc } : {}), at };
+    const put = await crewPut(bucket, CREW.copy(m[1]), bytes, there ? there.etag : null, { customMetadata: { m: JSON.stringify(kept) }, httpMetadata: { contentType: 'application/octet-stream' } });
+    return put ? json(200, { ok: true, copy: stamp(put) }, origin) : json(412, { error: 'changed', plan: stamp(plan) }, origin);
+  }
+  if (path === '/crew' && method === 'POST') {
+    const sent = await asked(), name = crewName(sent && sent.name);
+    if (!name || !CREW_KINDS.includes(sent.kind)) return fail(400, 'Send a name, and what they may do.');
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join(''), key = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const person = { id, name, kind: sent.kind, made: at, hash: await crewHash(id, key) };
+    let full = false;
+    await changePeople(bucket, people => { full = letIn(people).length >= CREW.most; return full ? false : void people.push(person); });
+    return full ? fail(409, `This service lets in ${CREW.most} people at a time. Take someone off first.`) : json(200, { id, key }, origin);
+  }
+  m = /^\/crew\/([a-z0-9]{8})$/.exec(path);
+  if (m && (method === 'PUT' || method === 'DELETE')) {
+    const sent = method === 'PUT' ? await asked() : {}, name = sent && 'name' in sent ? crewName(sent.name) : null;
+    if (!sent || name === '' || ('kind' in sent && !CREW_KINDS.includes(sent.kind))) return fail(400, 'Send a name, or what they may do.');
+    const key = sent.link === true ? b64url(crypto.getRandomValues(new Uint8Array(32))) : null, hash = key ? await crewHash(m[1], key) : null;
+    let found = false;
+    const { people } = await changePeople(bucket, all => {
+      const person = letIn(all).find(p => p.id === m[1]);
+      found = !!person;
+      if (!person) return false;
+      if (method === 'DELETE') person.off = at;
+      if (name) person.name = name;
+      if (sent.kind) person.kind = sent.kind;
+      if (hash) person.hash = hash;
+    });
+    if (!found) return fail(404, 'Nobody by that id is let in.');
+    if (!letIn(people).length) await bucket.delete(CREW_KINDS.map(CREW.copy));   // with nobody to read them, no copy is left lying here
+    return json(200, key ? { id: m[1], key } : { ok: true }, origin);
+  }
+  return fail(404, 'Nothing is served at that address.');
+}
+
+/** One record as a phone sent it, held to its list of kinds and sizes. What it means is judged by the planner that takes it in. @returns the record, or null */
+function crewRecord(raw, person, now) {
+  if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || typeof raw.day !== 'string' || !realDay(raw.day)) return null;
+  if (raw.kind === 'walk' && person.kind !== 'walk') return null;
+  const needsJob = raw.kind === 'done' || raw.kind === 'cant';
+  if (needsJob && !(typeof raw.job === 'string' && raw.job && raw.job.length <= 200)) return null;
+  if (raw.kind === 'undo' && !crewId(raw.of)) return null;
+  const data = raw.data === undefined ? {} : raw.data;
+  if (!isPlain(data) || JSON.stringify(data).length > (raw.kind === 'walk' ? CREW.walk : CREW.record)) return null;
+  // a phone's clock can be wrong: a record is never from before the person was let in, or from the future
+  const said = typeof raw.at === 'string' ? Date.parse(raw.at) : NaN, at = Math.min(now * 1000, Math.max(Date.parse(person.made), Number.isFinite(said) ? said : now * 1000));
+  return { id: raw.id, kind: raw.kind, day: raw.day, at: new Date(at).toISOString(), ...(needsJob ? { job: raw.job } : {}), ...(raw.kind === 'undo' ? { of: raw.of } : {}), data };
+}
+async function crewSend(request, bucket, person, origin, now) {
+  const bytes = await body(request, CREW.body);
+  if (!bytes) return json(413, { error: 'Too much was sent at once.' }, origin);
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(bytes)).records; } catch (_) { sent = null; }
+  if (!Array.isArray(sent) || !sent.length || sent.length > CREW.batch) return json(400, { error: 'Send the records.' }, origin);
+  const taken = await crewTaken(bucket), got = new Date(now * 1000).toISOString(), dayAgo = new Date((now - 86400) * 1000).toISOString(), old = new Date((now - CREW.keepDays * 86400) * 1000).toISOString();
+  let results, stop;
+  const log = await crewChange(bucket, CREW.log, crewLog, all => {
+    results = []; stop = null;
+    const before = all.seq;
+    // what is in the plan already is kept a while longer, for a phone that was away
+    all.records = all.records.filter(r => r.seq > taken || r.got > old);
+    let today = all.records.filter(r => r.by === person.id && r.got > dayAgo).length;
+    for (const raw of sent) {
+      const id = isPlain(raw) && typeof raw.id === 'string' ? raw.id.slice(0, 48) : null, record = crewRecord(raw, person, now);
+      if (!record) { results.push({ id, no: 'bad' }); continue; }
+      const again = all.records.find(r => r.id === record.id);
+      if (again) { results.push(again.by === person.id ? { id, seq: again.seq } : { id, no: 'bad' }); continue; }   // sent twice because the first answer was lost
+      const undone = new Set(all.records.filter(r => r.kind === 'undo').map(r => r.of));
+      if (record.kind === 'undo') {
+        const of = all.records.find(r => r.id === record.of);
+        if (!of || of.by !== person.id || of.kind === 'undo') { results.push({ id, no: 'notyours' }); continue; }
+      }
+      // the first to say a job is done has it; the next is told who. One already in the plan is judged there
+      const first = record.kind === 'done' && all.records.find(r => r.kind === 'done' && r.job === record.job && r.day === record.day && r.seq > taken && !undone.has(r.id));
+      if (first) { results.push({ id, no: 'held', by: first.name, at: first.at }); continue; }
+      if (++today > CREW.aDay) { stop = json(429, { error: 'That is more than one person records in a day.' }, origin); return false; }
+      all.seq += 1;
+      all.records.push({ seq: all.seq, ...record, by: person.id, name: person.name, got });
+      results.push({ id, seq: all.seq });
+    }
+    if (all.seq === before) return false;
+    // what is in the plan makes room, oldest first. What is not in it yet is on no other computer, and is never dropped
+    const size = value => enc.encode(JSON.stringify(value)).byteLength;
+    let over = size(all) - CREW.logged;
+    while (over > 0 && all.records.length && all.records[0].seq <= taken) over -= size(all.records.shift()) + 1;
+    if (over > 0) { stop = json(507, { error: 'The crew’s record is full until the owner’s planner is opened.' }, origin); return false; }
+    return { n: all.seq };
+  });
+  return stop || json(200, { seq: log.seq, results }, origin);
+}
+/** A helper's own phone. Everything a key like this may do is here; whatever is not named here is refused. */
+async function crewMine(request, bucket, origin, path, url, now) {
+  const m = CREW_TOKEN.exec(request.headers.get('authorization') || ''), method = request.method;
+  const { value: { people } } = await crewRead(bucket, CREW.people, crewPeople);
+  const person = m && people.find(p => p.id === m[1]);
+  if (!person || !(await same(person.hash, await crewHash(m[1], m[2])))) return json(401, { error: 'signin' }, origin);
+  if (person.off) return json(403, { error: 'off' }, origin);
+  if (path === '/crew/my' && method === 'GET') {
+    const at = new Date(now * 1000).toISOString();
+    try {
+      await crewChange(bucket, CREW.seen, () => ({}), seen => {
+        if (seen[person.id] && Date.parse(at) - Date.parse(seen[person.id]) < CREW.seenEvery * 1000) return false;
+        seen[person.id] = at;
+        for (const id of Object.keys(seen)) if (!people.some(p => p.id === id)) delete seen[id];
+      });
+    } catch (_) { /* only when they last looked: the page opens without it */ }
+    const [copied, log] = await Promise.all([bucket.head(CREW.copy(person.kind)), bucket.head(CREW.log)]);
+    return json(200, { me: { id: person.id, name: person.name, kind: person.kind }, copy: stamp(copied), seq: (log && metaOf(log).n) || 0, now: at }, origin);
+  }
+  if (path === '/crew/my/copy' && method === 'GET') { const obj = await bucket.get(CREW.copy(person.kind)); return obj ? send(obj, origin) : json(404, { error: 'The owner’s planner has not sent the jobs yet.' }, origin); }
+  if (path === '/crew/my/log' && method === 'GET') {
+    const { value } = await crewRead(bucket, CREW.log, crewLog), from = since(url);
+    return json(200, { seq: value.seq, records: value.records.filter(r => r.seq > from && (r.kind !== 'walk' || person.kind === 'walk')) }, origin);
+  }
+  if (path === '/crew/my/records' && method === 'POST') return crewSend(request, bucket, person, origin, now);
+  const file = /^\/crew\/my\/file\/([a-z]+)$/.exec(path);
+  if (file && Object.hasOwn(FILES, file[1]) && method === 'GET') {
+    const obj = await bucket.get('file/' + file[1]);
+    return obj ? send(obj, origin, { 'x-lrf-type': (obj.customMetadata && obj.customMetadata.type) || '' }) : json(404, { error: 'Not stored here.' }, origin);
+  }
+  return json(403, { error: 'That is not open to the crew.' }, origin);
+}
+
 async function route(request, env, bucket, origin, url, path, now, seen, scope) {
   const method = request.method;
   if (path === '/river' && url.pathname === '/river' && method === 'POST' && PLANNERS.includes(origin))
@@ -2084,11 +2304,13 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   }
   if (path === '/chef/requests' && method === 'GET' && !url.pathname.startsWith('/f/')) return chefRequests(request, bucket, origin);
   if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);
+  if (path === '/crew' || path.startsWith('/crew/')) return crewOwner(request, bucket, origin, path, url, now);
   if (path === '/state' && method === 'GET') {
-    const [plan, map, thumbs] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs')]);
+    const [plan, map, thumbs, crew] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs'), bucket.head(CREW.people)]);
+    const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
     return json(200, { v: VERSION, chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true } : {}),
-      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
@@ -2191,6 +2413,9 @@ export default {
       // the live line carries a ticket in place of the token, which a browser cannot send with a WebSocket
       if (url.pathname === '/hear' && request.method === 'GET' && PLANNERS.includes(origin) && /^websocket$/i.test(request.headers.get('upgrade') || ''))
         return await riverHear(request, env, bucket, scope, now);
+      // a helper's key is answered by the crew's own routes or not at all: it goes no further than here
+      if (scope.path === '/crew/my' || scope.path.startsWith('/crew/my/') || /^Bearer c1\./.test(request.headers.get('authorization') || ''))
+        return await crewMine(request, bucket, origin, scope.path, url, now);
       // the seed library's reader sends its token the way it sends a key to a fetch service of its own
       const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
       const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);

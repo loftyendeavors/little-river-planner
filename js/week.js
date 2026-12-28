@@ -343,7 +343,8 @@
     const history = Array.isArray(objectOr(p && p.workflow, {}).history) ? p.workflow.history : [];
     const stack = [];
     for (const x of history) {
-      if (!x || typeof x !== 'object' || !PUSHES.includes(x.kind)) continue;
+      // the two lines of a sowing whose seed was put right stand for the one before them, whose push still holds (js/seedlib.js, correctSowing)
+      if (!x || typeof x !== 'object' || x.corrected || !PUSHES.includes(x.kind)) continue;
       if (x.action === 'complete') {
         const f = x.follow;
         if (validFollow(f)) {

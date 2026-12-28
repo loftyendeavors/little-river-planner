@@ -571,6 +571,8 @@
     'lrfNext.waterFeed.walks.*.problems.*.places[]': 'object',
     'lrfNext.waterFeed.walks.*.problems.*.places[].bedId': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.places[].spot': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].from': 'number',
+    'lrfNext.waterFeed.walks.*.problems.*.places[].to': 'number',
     'lrfNext.waterFeed.walks.*.problems.*.spots': 'list',
     'lrfNext.waterFeed.walks.*.problems.*.spots[]': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.level': 'text',
@@ -1296,6 +1298,7 @@
     'plantings[].workflow.history[]': 'object',
     'plantings[].workflow.history[].action': 'text',
     'plantings[].workflow.history[].at': 'text',
+    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right: they stand for the one before. A line is kept as it is.
     'plantings[].workflow.history[].date': 'text',
     'plantings[].workflow.history[].follow': 'object',
     'plantings[].workflow.history[].follow.days': 'number',
@@ -1326,6 +1329,7 @@
     'plantings[].workflow.seedUse[]': 'object',
     'plantings[].workflow.seedUse[].batchId': 'text',
     'plantings[].workflow.seedUse[].date': 'text',
+    'plantings[].workflow.seedUse[].key': 'text',         // the variety the seed was counted from (v:…), for seed of no lot. Absent on older lines. A line is kept as it is.
     'plantings[].workflow.seedUse[].lotId': 'null|text',
     'plantings[].workflow.seedUse[].quantity': 'number',
     'plantings[].workflow.seedUse[].source': 'text',
@@ -1442,6 +1446,18 @@
     'settings.features.crates': 'bool',
     'settings.features.towers': 'bool',
     'settings.features.water': 'bool',
+    'settings.features.greenhouses': 'bool',   // #1382: rules only, until their switches are on the farm's page
+    'settings.features.nursery': 'bool',
+    'settings.features.pests': 'bool',
+    'settings.features.restaurants': 'bool',
+    'settings.features.climateOff': 'text',    // #1382: the day a part that is off was left out
+    'settings.features.cratesOff': 'text',
+    'settings.features.towersOff': 'text',
+    'settings.features.waterOff': 'text',
+    'settings.features.greenhousesOff': 'text',
+    'settings.features.nurseryOff': 'text',
+    'settings.features.pestsOff': 'text',
+    'settings.features.restaurantsOff': 'text',
     'settings.fertilityEnabled': 'bool',
     'settings.firstCoolField': 'text',
     'settings.firstWarmField': 'text',

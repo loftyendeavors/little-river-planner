@@ -715,7 +715,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 [data-phone] .np-line-card p :is(b, small) { display: block; }
 [data-phone] .np-line-card > div:has(> :nth-child(2)) { flex: 1 0 100%; }
 [data-phone] .np-line-card > div:has(> :nth-child(2)) { flex-wrap: wrap; }
-[data-phone] .np-line-card > div:has(> :nth-child(2)) > * { flex: 1; }
+[data-phone] .np-line-card > div > :not(:only-child) { flex: 1; }
 [data-phone] .np-group { padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 [data-phone] .np-group > p { margin: var(--np-space-8) 0; }
 /* a tray's card: its picture and name, then a line for each variety in it, named by the color it has in the picture */

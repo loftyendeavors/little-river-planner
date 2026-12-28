@@ -47,7 +47,7 @@ for n in "$@"; do
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390
-    clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #859, #874: Water Clocks tab and each clock's control page at 1440 and 390
+    clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #1377, #874: Clocks, a row a zone, and each clock's own page, at 1440 and 390
     water-week) python3 -I $T/water_week_check.py $APP 2>&1 | tally water-week ;;   # #858: Water, This week: the farm's week approved in one press, an extra run, a zone left out, Undo; WIDTH=390 for the phone
     meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # marking a soil meter: March To do and the scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
@@ -195,7 +195,7 @@ for n in "$@"; do
     map) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_check.py $APP $S/map 2>&1 | tally map ;;
     ground) WIDTHS=$(widths 1280) python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
     map-views) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
-    crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet (#269)
+    field-sheet) python3 -I $T/field_sheet_check.py $APP 2>&1 | tally field-sheet ;;   # the field's day on paper (#1310)
     map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     polish) python3 -I $T/polish_check.py $APP $S/polish 2>&1 | tally polish ;;   # the polish release (0.99): measured in the planner's own typefaces
     polish-site) python3 -I $T/polish_check.py $SITE $S/polish-site $ZIP 2>&1 | tally polish-site ;;

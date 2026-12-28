@@ -9,14 +9,7 @@
   const URL_ATTR = new Set(['href', 'src', 'xlink:href', 'formaction', 'action']);
   /** Allow relative URLs, http(s), blob downloads/photos, and raster data URIs; block javascript:, data:text/html, data:image/svg+xml, etc. */
   function safeUrl(value) {
-    let text = '';
-    for (const ch of String(value)) {
-      const code = ch.charCodeAt(0);
-      if (code > 31 && code !== 127) {
-        text += ch;
-      }
-    }
-    text = text.trim();
+    const text = String(value).replace(/\p{Cc}+/gu, '').trim();   // a photo is some 15,000 characters: never letter by letter
     if (!text) return true;
     if (/^data:/i.test(text)) return /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(text);
     if (/^(https?|blob):/i.test(text)) return true;
@@ -184,7 +177,7 @@
         if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
         // the page under the window may have been drawn again meanwhile: the same key then stands there anew
         const from = opener && opener.id && !opener.isConnected ? document.getElementById(opener.id) : opener;
-        let target = from && from.isConnected && !from.closest('[hidden]') && from.offsetParent !== null ? from : null;
+        let target = from && from.isConnected && !from.closest('[hidden]') && from.checkVisibility() ? from : null;
         if (top && (!target || !top.contains(target))) return;
         if (target && typeof target.focus === 'function') target.focus();
       };

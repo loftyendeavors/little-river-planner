@@ -200,7 +200,7 @@
   }
   /** What she asks when she can't tell which one is meant: the heading of the choices, as a question. */
   const which = heading => ({
-    'Which task?': 'Which job do you mean?', 'Which planting?': 'Which planting do you mean?', 'Which variety?': 'Which variety do you mean?', 'Which lot?': 'Which lot did you count?',
+    'Which task?': 'Which job do you mean?', 'Which planting?': 'Which planting do you mean?', 'Which variety?': 'Which variety do you mean?', 'Which lot?': 'Which lot did you count?', 'Which day?': 'Which day should it go in?',
     'Check the variety and unit': 'I couldn’t match that variety. Which one is it?'
   })[heading] || heading;
   const picked = ({ amount: qty, variety, product, where, day: on, warn }, today) =>
@@ -234,7 +234,14 @@
       : heading;
     return join(ended(said), ended(warn), 'Press Confirm if that’s right.');
   }
+  /** A planting shown on another day, before the press. from, to: the day it goes in, before and after; was, first: its first picking, before and after. */
+  function moves({ what, from, to, was, first, warn }, today) {
+    const on = d => when(d, today, { on: false });
+    const pick = !first ? '' : first === was ? `The first picking stays ${on(first)}.` : `The first picking moves to ${on(first)}.`;
+    return join(`That moves the ${what} from ${on(from)} to ${on(to)}.`, pick, ...String(warn || '').split('\n').map(ended), 'Press Move it if that’s right.');
+  }
   const saved = kind => ({
+    move: 'Moved.',
     harvest: 'Saved. It’s in the harvest log.', count: 'Saved. That’s your new seed count.', done: 'Got it, that one’s done.'
   })[kind] || 'Okay, that’s saved.';
 
@@ -278,5 +285,5 @@
     return clean(text).length <= LIMIT ? text : text.slice(0, LIMIT - REST.length - 20).replace(/([.?])\s[^.?]*$/, '$1') + REST;
   };
 
-  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, finished, changed, saved, clean };
+  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, finished, changed, moves, saved, clean };
 });

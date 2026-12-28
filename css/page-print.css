@@ -7,6 +7,7 @@
 .np-pr > header > .np-key { position: absolute; z-index: 1; top: var(--np-space-12); right: var(--np-space-16); margin: 0; background: var(--np-white); }
 .np-pr-side { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: 0; padding: 0 var(--np-space-24) var(--np-space-24); overflow-y: auto; }
 .np-pr-side > h3 { margin: var(--np-space-12) 0 calc(-1 * var(--np-space-4)); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-pr-side > h3:first-child { margin-top: 0; }
 .np-pr-side > .np-seg { background: var(--np-field); }
 .np-pr-side > .np-seg button { flex: 1; }
 .np-pr-time { display: flex; align-items: center; gap: var(--np-space-8); }
@@ -33,3 +34,52 @@
 .phone .np-pr-side > .np-seg button { padding: 0 var(--np-space-4); }
 .phone .np-pr-pages { flex: 1; order: 1; min-height: 0; padding: var(--np-space-16) var(--np-space-24); }
 .phone .np-pr-go { order: 2; margin-block: 0 calc(var(--np-space-12) + env(safe-area-inset-bottom, 0px)); }
+
+/* What is printed: a key a sheet, the one on screen green */
+.np-pr-what { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
+.np-pr-what > button { height: 48px; padding: 0 var(--np-space-4); border: 1px solid var(--np-line); border-radius: var(--np-corner-12); background: none; color: inherit; font: 500 var(--np-type-16)/20px var(--np-face); }
+.np-pr-what > button[aria-pressed="true"] { border-color: var(--np-g3); background: var(--np-g1); font-weight: 600; }
+.phone .np-pr-what { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
+/* The field's sheet (js/fieldsheet.js), in points: 38 the day, 16 the figures a bed is laid out by, 12.5 the job, 11 the least on the list */
+.np-pr-gardens { padding: 9pt 0 14pt; }
+.np-pr-row { display: grid; grid-template-columns: var(--np-pr-beds, 30pt) minmax(0, 1fr) 40pt; align-items: center; min-height: var(--np-pr-line, 30pt); border-top: 0.6pt solid #8c8c8c; font-size: 12.5pt; line-height: 16pt; white-space: nowrap; }
+.np-pr-row[data-cols="many"] { grid-template-columns: var(--np-pr-beds, 30pt) minmax(0, 1fr) calc(var(--np-pr-figure, 28pt) + 42pt) 26pt; }
+.np-pr-row[data-cols="rows"] { grid-template-columns: var(--np-pr-beds, 30pt) 95pt 71pt minmax(0, 1fr) calc(var(--np-pr-figure, 28pt) + 42pt) 26pt; }
+.np-pr-row[data-wide] > .np-pr-beds { grid-column: span 3; }
+.np-pr-row > :last-child { justify-self: end; }
+.np-pr-gap b { font-size: 16pt; line-height: 0; letter-spacing: -0.02em; }
+.np-pr-row .np-sheet-box { width: 15pt; height: 15pt; border-width: 1.1pt; }
+.np-pr-row[data-tight] .np-pr-no:not([data-long]) { width: 18pt; height: 18pt; font-size: 11.5pt; line-height: 18pt; }
+.np-pr-row[data-tight] .np-sheet-box { width: 14pt; height: 14pt; }
+.np-pr-job { min-width: 0; letter-spacing: -0.012em; }
+.np-pr-job[data-long] { font-size: 11pt; line-height: 11pt; white-space: normal; }
+.np-pr-many { display: grid; grid-template-columns: var(--np-pr-figure, 28pt) 1fr; gap: 4pt; align-items: baseline; }
+.np-pr-many b { font-size: 14pt; line-height: 0; text-align: right; }
+.np-pr-cols { min-height: 22pt; border: 0; font-size: 11pt; }
+.np-pr-cols .np-pr-many { display: block; }
+.np-pr .np-sheet .np-pr-garden, .np-pr-garden { display: flex; align-items: flex-end; height: 20pt; padding: 0; border-top: 1.2pt solid #000; }
+.np-pr-garden b { font-size: 14pt; line-height: 16pt; letter-spacing: -0.015em; }
+.np-pr-garden + .np-pr-row { border-top-color: transparent; }
+.np-pr-row[data-last] { border-bottom: 1.2pt solid #000; }
+.np-pr-beds { display: flex; flex-wrap: wrap; gap: 3.5pt; padding: 1pt 0; }
+.np-pr-no { flex: none; width: 20pt; height: 20pt; border-radius: var(--np-corner-round); background: #000; color: #fff; font-size: 12.5pt; font-weight: 700; line-height: 20pt; letter-spacing: -0.03em; text-align: center; }
+.np-pr-no[data-long] { width: auto; padding: 0 7pt; }
+.np-pr-blank { display: inline-block; width: 22pt; height: 12pt; border-bottom: 1pt solid #000; text-decoration: none; vertical-align: -1pt; }
+.np-sheet[data-form="field"] .np-sheet-body { position: relative; }
+.np-pr-cell, .np-pr-name, .np-pr-at { position: absolute; }
+.np-pr-cell > p { font-size: 12pt; line-height: 16pt; }
+.np-pr-near > p { white-space: nowrap; }
+.np-pr-cell > p:first-child { line-height: 20pt; }
+.np-pr-cell > p b { font-size: 14pt; letter-spacing: -0.02em; }
+.np-pr-cell > svg { margin-top: 14pt; }
+.np-pr-title { display: flex; align-items: center; gap: 8pt; height: 26pt; margin-top: 10pt; white-space: nowrap; }
+.np-pr-title > b { font-size: 20pt; letter-spacing: -0.03em; }
+.np-pr-title > span { margin-left: auto; font-size: 13pt; }
+.np-pr-name { display: flex; align-items: flex-start; gap: 6pt; }
+.np-pr-name > div { flex: 1; min-width: 0; }
+.np-pr-name :is(b, span) { display: block; }
+.np-pr-name b { font-size: 13pt; line-height: 17pt; letter-spacing: -0.025em; }
+.np-pr-name span { font-size: 11pt; line-height: 14pt; }
+.np-pr-name > .np-pr-tone { width: 11pt; height: 11pt; margin-top: 3pt; }
+.np-pr-name > :last-child { width: 15pt; height: 15pt; margin-top: 1pt; }

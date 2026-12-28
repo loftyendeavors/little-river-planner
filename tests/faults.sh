@@ -110,6 +110,7 @@ farmday
 climate
 equipment
 features
+leftout
 first-planting
 removal
 bedyear
@@ -120,6 +121,7 @@ pull-out
 map-place
 drills
 scoutneeds
+scoutmove
 practice
 "
 # the script of a set and what it is given; F is the folder its copies are made in
@@ -222,6 +224,7 @@ script() {
     climate) SCRIPT=$T/mutate_climate.py; ARGS="$APP $F $T" ;;   # #642: controller log DST fall-back/spring-forward and blank limits (js/climate.js)
     equipment) SCRIPT=$T/mutate_equipment.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #642: missing-gateway probe rows and blank probe-health limits (js/equipment.js)
     features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
+    leftout) SCRIPT=$T/mutate_leftout.py; ARGS="$APP $F $T $PLAN" ;;   # #1382: a part of the farm left out: what goes, what stays, its day (node)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
@@ -232,6 +235,7 @@ script() {
     map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
     scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
+    scoutmove) SCRIPT=$T/mutate_scoutmove.py; ARGS="$APP $F $T $PLAN" ;;   # #1159: a planting moved in words: what they settle, what is shown, what stays put (node), the press, Undo and the bed named (page)
     practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;
   esac

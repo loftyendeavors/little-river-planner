@@ -143,6 +143,8 @@
     const day = root.LRFPutAway.practiceDay();
     say(doors.practice.note, day ? `${UI.day(E.s2d(day))}, with Scout` : 'Today, with Scout');
     doors.practice.el.hidden = !root.LRFPutAway.canOpen();
+    say(doors.july.note, `${E.s2d(root.LRFPutAway.julyDay()).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}, with Water`);
+    doors.july.el.hidden = doors.practice.el.hidden || !Object.keys(App.state.plan.lrfNext?.waterFeed?.zones || {}).length;   // with no zone set up there is nothing to fill in
     doors.snaps.el.hidden = !App.snapshotsKept();
     const sync = App.syncInfo();
     const locked = sync.status === 'signin';
@@ -210,6 +212,7 @@
       photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
+      july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
     partsHost = h('div');
     partsCard = card('What your farm does', h('small', 'Off hides it, nothing is lost'), partsHost, 'farm-parts');

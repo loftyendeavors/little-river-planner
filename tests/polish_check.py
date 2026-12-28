@@ -335,17 +335,17 @@ def run(browser, open_pages, close_page):
     NOW = "const D = LRFSuccessions.state.D, eng = A.state.engine, g = LRFSuccession.runGardens(eng, eng.crop(D.cropId)).find(x => x.garden.id === D.gardenId && x.kind === D.kind); return { crop: D.cropId, garden: D.gardenId, kind: D.kind, planted: !!(g && g.planted) };"
     check("11. subjects: a garden of beds two crops can go in, and a garden of another kind the second cannot", bool(pair) and bool(cannot), [pair, cannot])
     if pair:
-        js("LRFSuccessions.open({ cropId: arg }); return 1;", pair["a"]); page.wait_for_timeout(600)
+        js("LRFSuccessions.page({ cropId: arg }); return 1;", pair["a"]); page.wait_for_timeout(600)
         picked = js(PICK, pair); page.wait_for_timeout(500)
         page.select_option('[data-hook="succ-crop"]', pair["b"]); page.wait_for_timeout(700)
         kept_g = js(NOW)
-        js("LRFSuccessions.open({ cropId: arg }); return 1;", pair["a"]); page.wait_for_timeout(600)
+        js("LRFSuccessions.page({ cropId: arg }); return 1;", pair["a"]); page.wait_for_timeout(600)
         page.select_option('[data-hook="succ-crop"]', pair["b"]); page.wait_for_timeout(700)
         fresh_g = js(NOW)
         check("11. a garden picked by hand is kept for the next crop where it can grow it; one nobody picked is the next crop's own", picked["cards"] == 3 and picked["D"] == pair["garden"] and kept_g["crop"] == pair["b"] and kept_g["garden"] == pair["garden"] and kept_g["kind"] == "bed" and fresh_g["planted"], [picked, kept_g, fresh_g, pair])
     else: check("11. a garden picked by hand is kept for the next crop where it can grow it; one nobody picked is the next crop's own", False, "no subject")
     if cannot:
-        js("LRFSuccessions.open({ cropId: arg }); return 1;", cannot["a"]); page.wait_for_timeout(600)
+        js("LRFSuccessions.page({ cropId: arg }); return 1;", cannot["a"]); page.wait_for_timeout(600)
         picked = js(PICK, cannot); page.wait_for_timeout(500)
         page.select_option('[data-hook="succ-crop"]', cannot["b"]); page.wait_for_timeout(700)
         swapped = js(NOW)
@@ -360,7 +360,7 @@ def run(browser, open_pages, close_page):
           if (there && oc && (oc.garden.id !== ob.garden.id || oc.kind !== ob.kind)) return { a: a.id, garden: ga.garden.id, kind: ga.kind, b: b.id, landed: ob.garden.id, c: c.id, own: oc.garden.id }; } }
       return null;""")
     if triple:
-        js("LRFSuccessions.open({ cropId: arg }); return 1;", triple["a"]); page.wait_for_timeout(600)
+        js("LRFSuccessions.page({ cropId: arg }); return 1;", triple["a"]); page.wait_for_timeout(600)
         js(PICK, triple); page.wait_for_timeout(500)
         page.select_option('[data-hook="succ-crop"]', triple["b"]); page.wait_for_timeout(600); second = js(NOW)
         page.select_option('[data-hook="succ-crop"]', triple["c"]); page.wait_for_timeout(600); third = js(NOW)
@@ -375,7 +375,7 @@ def run(browser, open_pages, close_page):
     past = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(new Date());
       for (const c of eng.crops().filter(c => SU.plans(eng, c) && c.method === 'TP')) {
         for (const g of LRFSuccession.runGardens(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
-          SU.open({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: day });
+          SU.page({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: day });
           const blockedByDefault = document.querySelectorAll('[data-hook="succ-sow"] > span[data-past="true"]').length === 0;
           const tick = document.querySelector('[data-hook="succ-already-started"]');
           if (!tick) continue;
@@ -392,7 +392,7 @@ def run(browser, open_pages, close_page):
     else: check("10. each planting due before the real day says past on its line, and one line says they have passed", False, "no subject")
     # The Map still shows today, including the time at which the page opened.
     today = js("""const SU = LRFSuccessions, eng = A.state.engine, E = LRFEngine, day = E.d2s(A.state.date), hour = A.state.date.getHours() + A.state.date.getMinutes();
-      for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b))) { if (!SU.canStartHere(eng, b)) continue; SU.open({ bedId: b.id, from: day });
+      for (const b of A.state.plan.beds.filter(b => eng.isSoilBed(b))) { if (!SU.canStartHere(eng, b)) continue; SU.page({ bedId: b.id, from: day });
         const line = [...document.querySelectorAll('[data-hook="succ-sow"] > span')].find(x => x.textContent === LRFUI.day(A.state.date));
         if (line) return { bed: b.id, day, hour, past: line.dataset.past, said: (document.querySelector('[data-hook="succ-past-said"]') || {}).textContent || '' }; }
       return null;""")
@@ -404,7 +404,7 @@ def run(browser, open_pages, close_page):
       if (!c || new Date().getFullYear() >= year) return null;
       A.setDate(new Date(year, 5, 15));   // a plan for a later year opens on its first sowing day now: the check stands on mid-June, as it did
       for (const g of LRFSuccession.gardensFor(eng, c).filter(g => g.kind === 'bed' && g.garden.type === 'field')) {
-        SU.open({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: year + '-05-01' });
+        SU.page({ cropId: c.id, by: 'beds', gardenId: g.garden.id, from: year + '-05-01' });
         const sows = [...document.querySelectorAll('[data-hook="succ-sow"] > span')];
         if (SU.current()?.sowings.some(x => x.sow < S.date && x.sow >= new Date()))
           return { n: sows.length, marked: sows.filter(x => x.dataset.past === 'true').length, said: !!document.querySelector('[data-hook="succ-past-said"]') };
@@ -416,7 +416,7 @@ def run(browser, open_pages, close_page):
 
     # ══ 9. a kept run says which numbers are missing, those after its last kept one too ══
     kept = js("""const SU = LRFSuccessions, eng = A.state.engine;
-      for (const c of eng.crops().filter(c => SU.plans(eng, c))) { SU.open({ cropId: c.id, by: 'beds' }); const bars = document.querySelectorAll('[data-hook="succ-bar"]'); if (bars.length >= 4 && !document.querySelector('[data-hook="succ-unplaced"]')) return { crop: c.id, n: bars.length }; }
+      for (const c of eng.crops().filter(c => SU.plans(eng, c))) { SU.page({ cropId: c.id, by: 'beds' }); const bars = document.querySelectorAll('[data-hook="succ-bar"]'); if (bars.length >= 4 && !document.querySelector('[data-hook="succ-unplaced"]')) return { crop: c.id, n: bars.length }; }
       return null;""")
     check("9. a subject: a succession of four plantings or more, every one placed", bool(kept), kept)
     if kept:

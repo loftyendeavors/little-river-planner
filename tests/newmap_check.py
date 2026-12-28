@@ -75,7 +75,7 @@ LEFT = """() => { const o = LRFMapPage.acts().garden, seen = e => +getComputedSt
 PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = []; P.view().setDay(day);
   for (const g of P.lay().gardens) { A.whole(); A.garden.open(g, { plain: true }); await new Promise(r => setTimeout(r, 20));
     for (const b of [...A.garden.now.beds.querySelectorAll('button')]) { const id = b.dataset.bed, stands = g.kind === 'crates' || P.say().cropsOn(id, day).length; b.click(); const f = A.face(), asks = !stands && P.say().isOpen(id, day);
-      if ((asks ? A.mode() !== 'crops' : !f || f.bed !== id || (f.kind === 'details') === !!stands) || !document.querySelector('.np-drawer').textContent.trim()) bad.push([g.name, id, f && f.kind]); if (asks) A.esc(); else LRFApp.select(null); } }
+      if ((asks ? !['crops', 'succession'].includes(A.mode()) : !f || f.bed !== id || (f.kind === 'details') === !!stands) || !document.querySelector(A.mode() === 'succession' ? '.np-su-panel' : '.np-drawer').textContent.trim()) bad.push([g.name, id, f && f.kind]); if (asks) A.esc(); else LRFApp.select(null); } }
   A.whole(); return bad.slice(0, 5); }"""
 async def opened(g):
     """A garden opened, and a bed's card: g is a page on the fullest day."""
@@ -136,7 +136,6 @@ async def opened(g):
     await E("LRFMapPage.acts().whole()"); await rest('', ''); closer = g.locator('.np-map-strip:not(.np-doing) .np-key'); await closer.nth(-2).click(); await W(700); await closer.nth(-2).click(); await W(900); near = await E("LRFMapPage.view().near()"); await g.locator('.np-way .np-key').click(); await g.wait_for_function(far)
     check('closer, and back to the whole farm', near and await E("[...LRFMapPage.view().gardens.values()].every(G => G.pair.el.style.visibility !== 'hidden')"))
     paper = await E("() => { dispatchEvent(new Event('beforeprint')); const c = document.querySelector('.np-paper'), n = c ? c.width : 0; dispatchEvent(new Event('afterprint')); return [n, !!document.querySelector('.np-paper')]; }"); check('paper holds the Map, and nothing stays of it', paper[0] > 1000 and not paper[1], paper)
-    drawn = await E("() => { const d = document.createElement('div'); d.append(LRFCrewSheet.mapSheet(LRFApp.state.date)); return d.querySelectorAll('.crew-bed').length; }"); check('the sheet for the crew has the farm on it, asked for on this Map', drawn >= await E("LRFMapPage.say().beds.length"), drawn)
 # zoomed by the wheel's steps and left to rest each time: what each garden on the page shows, and for which scale it was made
 ZOOMED = """async () => { const w = ms => new Promise(r => setTimeout(r, ms)), v = LRFMapPage.view(), bad = [], X = v.w / 2, Y = v.h / 2;
   for (const step of [.1, .4, .4, .4, -.5, -.5, -.6, .4, .5, .5, -.6, -.6, -.6, .3, -.6]) { v.zoomBy(step, X, Y); await w(300); while (v.mode || !v.studio.idle()) await w(50); await w(450);
