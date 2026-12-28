@@ -26,7 +26,8 @@
   let borrower = null;      // { open(): is it on screen, read(): there is something new }
   const lent = () => !!(App.state.ready && on() && borrower?.open());
   let once = 0;             // look-ups that wait for one reading of everything and draw nothing (readNow)
-  const whole = () => shown() || lent() || once > 0;   // the days are read, not only what a card stands on
+  const drawing = () => shown() || lent();
+  const whole = () => drawing() || once > 0;   // the days are read, not only what a card stands on
   const watched = () => (whole() || beside()) && !document.hidden;
   const phone = () => document.body.classList.contains('phone');
   let R = null;             // the page's own root element, null until it is first opened
@@ -1202,7 +1203,7 @@
     cancelAnimationFrame(raf);
     raf = 0;
     lastTs = 0;
-    if (!busy) return;
+    if (!busy || once > 0) return;   // a look-up still waits for the one under way
     /* a reading under way asks for nothing more, and is begun anew when the page is looked at again */
     asked += 1;
     busy = false;
@@ -1225,9 +1226,10 @@
       return;
     }
     // from one page to the other what is under way was asked for the page that is left
-    if (!watched() || full !== whole()) stop();
-    full = whole();
-    if (!watched()) return;
+    const open = (drawing() || beside()) && !document.hidden;   // a look-up is no page: it starts no clock, and what it reads is not counted as read for one
+    if (!open || full !== drawing()) stop();
+    full = drawing();
+    if (!open) return;
     if (shown() && !R) build();
     if (!tick) {
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
@@ -1326,13 +1328,18 @@
     once += 1;
     try {
       await load();
-      if (!live.at) await load();   // the one under way read only what Today's card stands on, or was left when the page changed
+      if (Date.now() - live.at >= EVERY) await load();   // the one under way read only what Today's card stands on, so the days are still as they were last read, or not read at all
     } finally {
       once -= 1;
     }
     if (live.status && live.status.configured !== true) return { gap: 'The greenhouse service is not joined to this farm yet.' };
     if (!live.now) return { gap: 'The greenhouse readings can’t be read right now.' };
-    const now = Date.now(), today = H.dateKey(now), source = (K.set(H.shape(records(), live, now), live.weather), K.wxSource()), byDay = new Map();
+    const now = Date.now(), today = H.dateKey(now), byDay = new Map();
+    if (!shown() || !K.S) {   // an open Climate page has just drawn them, with each house's settings on it: its keys stop working on houses without
+      K.set(H.shape(records(), live, now), live.weather);
+      drawn = NaN;   // no record equals it, so Climate draws them anew when it is opened
+    }
+    const source = K.wxSource();
     for (const r of WX.long) if (r.tempF !== null && r.ms >= now - HOUR / 2) byDay.set(H.dateKey(r.ms), [...(byDay.get(H.dateKey(r.ms)) || []), r]);
     const most = (rows, key) => rows.reduce((top, r) => (r[key] === null ? top : Math.max(top ?? r[key], r[key])), null), round = v => (v === null ? null : Math.round(v));
     const days = [...byDay].filter(([date, rows]) => date === today || rows.length >= 23).map(([date, rows]) => {

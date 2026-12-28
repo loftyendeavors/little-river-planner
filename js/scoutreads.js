@@ -300,7 +300,7 @@ window.LRFScoutReads = (() => {
       const rows = new Map();
       for (const x of mine.filter(x => x.date >= from && x.date <= to)) {
         const variety = name ? varietyOf(x)?.name || '' : '', key = JSON.stringify([x.name, variety, x.unit]);
-        if (!rows.has(key)) rows.set(key, { crop: LRFUI.cropName(x.name), variety, amount: 0, unit: x.unit, group: F.groupOf(eng.crop(x.cropId), x.unit) });
+        if (!rows.has(key)) rows.set(key, { crop: LRFUI.cropName(x.name), variety, amount: 0, unit: x.unit, group: F.groupOf(eng.crop(x.cropId), x.unit, eng.plan.lrfNext?.groups) });
         rows.get(key).amount += x.marketable;
       }
       const all = [...rows.values()].map(r => ({ ...r, amount: Math.round(r.amount * 1000) / 1000 })).sort((a, b) => a.crop.localeCompare(b.crop) || b.amount - a.amount), pounds = all.filter(r => r.unit === 'lb');
@@ -308,8 +308,9 @@ window.LRFScoutReads = (() => {
         pounds: pounds.length ? Math.round(pounds.reduce((n, r) => n + r.amount, 0) * 1000) / 1000 : null };
     };
     const its = sums(on, on), all = sums(E.d2s(monday), E.d2s(sunday)), last = mine.map(x => x.date).sort().at(-1);
+    const crops = [...new Set(mine.map(x => LRFUI.cropName(cropOf(x))))].sort();   // "tomatoes" is every crop of that name, and the total is all of theirs
     return tidy({
-      of: name ? (v ? v.name + ' (' + eng.crop(v.cropId)?.name + ')' : LRFUI.cropName(cropOf(mine[0]))) : 'everything',
+      of: !name ? 'everything' : v ? v.name + ' (' + eng.crop(v.cropId)?.name + ')' : (crops.slice(0, 3).join(', ') + (crops.length > 3 ? ' and more' : '')).slice(0, 80),
       day: named(day),
       kindsPickedThatDay: its.count,
       thatDay: its.rows,
@@ -342,7 +343,7 @@ window.LRFScoutReads = (() => {
       crops: [...new Set(beds.flatMap(b => eng.cropsAt(b.id, E.s2d(W.day))).map(c => LRFUI.cropName(c.c.name)))].slice(0, MOST.names),
       weekFrom: named(E.s2d(W.monday)),
       weekTo: named(E.s2d(sunday)),
-      approval: W.approved?.zoneIds.includes(r.zoneId) ? 'approved' : is.state === 'held' ? 'on hold, so it keeps last week’s minutes' : 'waiting for the grower’s approval',
+      approval: W.approved?.zoneIds.includes(r.zoneId) ? 'approved' : W.zoneIds.includes(r.zoneId) ? 'waiting for the grower’s approval' : 'on hold, so it keeps last week’s minutes',
       clock: is.state === 'no valve' ? 'none, it is run by hand' : is.state === 'draft' ? 'not on this account yet' : '',
       minutesADay: is.minutesADay,
       runsADay: is.runsADay,

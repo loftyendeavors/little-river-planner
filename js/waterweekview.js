@@ -544,7 +544,7 @@
   /** What this page reads of the week, for a garden's own page and for a look-up: its weather day by day, each zone's row, and what was approved. */
   const week = status => {
     const read = reading(status);
-    return { day: read.day, days: read.days, rows: read.week.rows, monday: read.week.monday, approved: read.week.approved };
+    return { day: read.day, days: read.days, rows: read.week.rows, monday: read.week.monday, approved: read.week.approved, zoneIds: read.week.zoneIds };
   };
   root.LRFWaterWeekView = { render, week, nameOf, placeOf, forToday, forClocks, settle, leave: shutSheet };
 })(window);

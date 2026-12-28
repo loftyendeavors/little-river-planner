@@ -10,6 +10,7 @@ NOW = datetime(2027, 6, 27, 12, tzinfo=EDT)
 MEAN = {"a": 72, "b": 75, "glass": 78}      # °F over a day, warmest at 2 pm and coldest at 2 am but for the hour a door stood open
 COLS = ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"]
 WET = "2027-06-28"                           # rain in the afternoon, 70% at most
+STATE = {"configured": True, "age": 5, "weather": True, "hour": 12, "changes": False, "calls": []}   # hour: how far June 27 has come; changes: set points can be sent
 
 
 def hour(house, day, h):
@@ -19,7 +20,7 @@ def hour(house, day, h):
 
 
 def hours(house, day):
-    end = 12 if day == "2027-06-27" else 24 if "2027-06-01" <= day < "2027-06-27" else 0
+    end = STATE["hour"] if day == "2027-06-27" else 24 if "2027-06-01" <= day < "2027-06-27" else 0
     return [hour(house, day, h) for h in range(end)]
 
 
@@ -38,7 +39,12 @@ def weather():
     return {"source": "National Weather Service", "madeAt": (NOW - timedelta(hours=1)).isoformat(), "cols": COLS, "hours": rows, "alerts": []}
 
 
-STATE = {"configured": True, "age": 5, "weather": True, "calls": []}
+def settings(house):
+    """What a house is set to, whole, as the service gives it where set points can be sent."""
+    vent = {"mode": "OFF", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99, "threshold": 1, "openTime": 90, "rainOR": 1, "wind1OR": 1, "wind2OR": 0}
+    held = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "OFF", "offset": 4}, "vent3": vent, "vent4": vent, "alarm1l": 33, "alarm1h": 95, "hc_delay": 5, "on2auto": 10}
+    held.update({f"c{i}": {"mode": "OFF", "offset": 24 + i} for i in range(1, 5)})
+    return {"house": house, "set": held, "can": ["h1"], "run": [], "guardF": 34, "runs": {}, "kept": {}}
 
 
 def answer(route):
@@ -46,14 +52,18 @@ def answer(route):
     ask = dict(x.split("=") for x in query.split("&") if x)
     STATE["calls"].append(path + ("?" + query if query else ""))
     if path == "/houses/status":
-        body = {"configured": STATE["configured"], "notices": [], "changes": False}
+        body = {"configured": STATE["configured"], "notices": [], "changes": STATE["changes"]}
     elif path == "/houses/now":
-        at = (NOW - timedelta(minutes=STATE["age"])).isoformat()
-        body = {h: {"name": h, "at": at, "readAt": at, "t": MEAN[h] + 9.6, "rh": 0 if h == "glass" else 71, "setF": 62, "heat1": False, "heat2": False, "vent": 40, "cool": [False], "alarm": "NONE"} for h in MEAN}
+        at = (NOW.replace(hour=STATE["hour"]) - timedelta(minutes=STATE["age"])).isoformat()
+        prog = {"dayst": "06:00", "daysp": 62, "nitst": "18:00", "nitsp": 58, "difst": "04:00", "difsp": 58}
+        body = {h: {"name": h, "at": at, "readAt": at, "t": MEAN[h] + 9.6, "rh": 0 if h == "glass" else 71, "setF": 62, "heat1": False, "heat2": False, "vent": 40, "cool": [False], "alarm": "NONE",
+                    "prog": prog, "writes": True} for h in MEAN}
     elif path == "/houses/hours":
         body = hours(ask["house"], ask["date"])
     elif path == "/houses/night":
         body = night(ask["house"], ask["date"])
+    elif path == "/houses/settings":
+        body = settings(ask["house"])
     elif path == "/houses/weather" and STATE["weather"]:
         body = weather()
     else:

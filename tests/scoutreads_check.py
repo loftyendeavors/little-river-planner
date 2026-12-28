@@ -43,10 +43,10 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     errors = []
 
-    def farm():
+    def farm(hour=12):
         page = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="America/New_York")
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+        page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, hour + 4, tzinfo=datetime.timezone.utc))
         service.stand_in(page)
         page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
         page.wait_for_function("window.LRFApp?.state.ready")
@@ -67,7 +67,13 @@ with sync_playwright() as pw:
         return " ".join(page.locator(selector).first.inner_text().split())
 
     before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
-    house, weather = read("house", "House A"), read("weather")
+    house = page.evaluate("""async () => {
+      const own = window.fetch;
+      const pages = ['crops', 'map', 'crops', 'map'];
+      window.fetch = async (...ask) => { const next = pages.shift(), got = await own(...ask); if (next) LRFApp.setView(next); return got; };   // the page is changed again and again while it is read
+      try { return await LRFScoutReads.read({ kind: 'house', name: 'House A' }); } finally { window.fetch = own; } }""")
+    reads.append(house)
+    weather = read("weather")
     asked = len(service.STATE["calls"])
     tuesday, week, zone = read("harvest", day="2027-06-22"), read("harvest", "tomatoes"), read("zone", "House A")
     check("a second question within five minutes asks the greenhouse service for nothing", service.STATE["calls"][asked:] == [], service.STATE["calls"][asked:])
@@ -82,7 +88,10 @@ with sync_playwright() as pw:
 
     # ── each figure is the one on its page ──
     night, now = house["night"], house["now"]
-    page.evaluate("LRFApp.setView('climate')")
+    drawn = "Tomorrow" in page.evaluate("() => { LRFApp.setView('climate'); return document.querySelector('#climateView').innerText; }")
+    check("Climate is drawn at once when it is opened after a question", drawn)
+    if not drawn:
+        page.evaluate("() => { LRFApp.setView('map'); LRFApp.setView('climate'); }")
     page.wait_for_function("/Tomorrow/.test(document.querySelector('#climateView').innerText)")
     seen = text("#climateView")
     days = weather["days"]
@@ -147,6 +156,40 @@ with sync_playwright() as pw:
     check("a farm with no greenhouse service has a gap", "not joined" in read("house", "House A", on=old).get("gap", ""), reads[-1])
     old.evaluate("['climate', 'water'].forEach(f => LRFApp.setFeature(f, false))")
     check("a page that is off is a gap", all("is off" in read(kind, "House A", on=old).get("gap", "") for kind in ("house", "weather", "zone")), reads[-3:])
+
+    # ── with Climate open, and hours later ──
+    service.STATE.update(age=5, weather=True, configured=True, changes=True, hour=8)
+    later = farm(8)
+    later.evaluate("LRFApp.setView('climate')")
+    later.wait_for_function("/Tomorrow/.test(document.querySelector('#climateView').innerText)")
+    later.evaluate("LRFClimateView.openAt('a')")
+    day = later.locator('[data-stage="day"]').first
+    day.locator("button:not([disabled])").last.wait_for()
+    early = read("house", "House A", on=later)
+    day.locator("button").last.click()
+    said = " ".join(day.inner_text().split())
+    check("a set point still moves on an open Climate page after a question", "63°" in said and "was 62°" in said, said)
+    later.evaluate("LRFApp.setView('water')")
+    read("zone", "House A", on=later)
+    later.evaluate("LRFApp.setView('climate')")
+    later.wait_for_timeout(200)
+    day.locator("button").last.click()
+    said = " ".join(day.inner_text().split())
+    check("and when Climate is opened again after one asked on Water", "64°" in said, said)
+    service.STATE["hour"] = 12
+    later.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    got = later.evaluate("() => { LRFApp.setView('sow'); return LRFScoutReads.read({ kind: 'house', name: 'House A' }); }")   # as Today starts its own few readings
+    reads.append(got)
+    check("a day read hours ago is read again, also while Today reads its own", early["highAt"] == "7 AM" and got["highAt"] == "11 AM" and got["now"]["readAt"].endswith("11:55 AM"), [early, got])
+    kinds = later.evaluate("""() => {
+      const A = LRFApp, eng = A.state.engine, p = eng.plan.plantings.find(p => eng.calc(p).c?.name === 'Tomato (Bush)'), sold = A.harvestProducts(p)[0];
+      return A.recordHarvests([{ id: 'bush', plantingId: p.id, thing: sold.thing, unit: sold.unit, date: '2027-06-23', marketable: 4, culls: 0 }]); }""")
+    both = read("harvest", "tomatoes", on=later)
+    check("a total of two crops is named by both", kinds and "Bush tomatoes" in both["of"] and "Tomatoes" in both["of"] and both["weekPounds"] == service.FACTS["week"]["tomato"] + 4, [kinds, both])
+    later.evaluate("""() => { const A = LRFApp, zones = structuredClone(A.state.plan.lrfNext.waterFeed.zones); zones.zm.controller = ''; zones.zm.station = null;
+      A.saveWaterFeed({ ...A.state.plan.lrfNext.waterFeed, zones }, 'Run by hand'); }""")
+    hand = read("zone", "North Field west", on=later)
+    check("a zone on hold that is run by hand says both, and waits for no approval", "on hold" in hand["approval"] and "by hand" in hand["clock"], hand)
 
     # ── what may leave the planner ──
     check("the service takes every record as the planner makes it", not (bad := page.evaluate("rs => rs.filter(r => !scoutList.reads([r]))", reads)), bad)
