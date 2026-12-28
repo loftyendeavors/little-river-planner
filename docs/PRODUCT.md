@@ -37,6 +37,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Leaned and lowered is asked once a walk, with a picture of a lowered row** (kept Dec 26, 2026; decisions of Dec 23 and 26). Three keys: Yes, all rows; Only some rows; Not today. In Only some rows each row of a bed is a strip of the picture that comes into color when it is touched, and only those rows are written down, with the day. The rows left stay on Today as Lean and lower until they are done or the next walk asks again. The job has no day and is never late: the planner doesn't know how high the vines are, so when to lower is the grower's call. It is asked for tomatoes in covered houses, full size and cherry, from six weeks after planting out (a starting value). Learning the grower's rhythm from the days written down comes later.
 
+**A problem marked on a bed keeps the stretch that was marked** (#1444). It is drawn again on the same plants, on any device. Words still say north, middle or south: a third is named once the stretch goes about two rows into it. A walk saved before this shows its thirds.
+
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
