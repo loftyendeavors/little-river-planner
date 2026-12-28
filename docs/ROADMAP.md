@@ -64,6 +64,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
 | Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
 | Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
+| Scout | #1612 | Scout answers how cold a house got, whether rain is coming, what was picked and what a zone gets this week | T3 | #1006 | none set |
 | Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. The first three are built | T2, T3 | #1153, then #1157 | none set |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | #1157, one another | none set |
 
@@ -85,7 +86,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 
 ### If time runs short
 
-- **Cut in this order:** Scout by voice, #1017, the Season and coming week screens, #856, #1016. If #695 slips, he types the approved minutes into Hydrawise himself.
+- **Cut in this order:** Scout by voice, #1017, the Season and coming week screens, #856. If #695 slips, he types the approved minutes into Hydrawise himself.
 - **Never cut:** #1011, #1012, #1013, #801, #702.
 
 Dates are the latest each piece can land and still be ready for House A, not forecasts.
