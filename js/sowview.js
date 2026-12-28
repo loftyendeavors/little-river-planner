@@ -1933,8 +1933,43 @@
     arrive = null;
     show(to.day, to.week);
   }
-  /** A line's place on the map. */
-  function showOnMap(m) { App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
+  // the job the Map was opened from, and how its page stood: one key on the Map goes back to it. Gone once the Map is left, whichever way
+  let away = null;
+  const planIs = () => `${(App.state.plan.settings || {}).farm || ''}|${App.planYear()}`;
+  /** A line's place on the map; `key` is its job. */
+  function showOnMap(m, key) {
+    const t = byKey(key), host = listHost(), list = $('tkRows');
+    away = t && { key, words: `Back to ${day(d(t.due))} · ${t.title}`, plan: planIs(), view: App.state.view, date: App.state.date, day: ui.day, week: ui.week, work: ui.work, open: ui.open === key,
+      rows: rowsShown(host).map(r => r.dataset.line), top: host.parentElement.scrollTop, listTop: list ? list.scrollTop : 0 };
+    App.setView('map');
+    App.setDate(m.r.field);
+    App.select({ type: 'planting', id: m.p.id });
+  }
+  /** What the Map's card offers: { words, go }, or null where it was not opened from a job of this plan. */
+  const wayBack = () => (away && away.plan === planIs() ? { words: away.words, go: comeBack } : null);
+  /** The page as it stood. A job done, moved or taken away meanwhile is not opened: the keyboard goes to the open job nearest to where it stood. */
+  function comeBack() {
+    const to = away;
+    if (!to) return;
+    App.setDate(to.date);
+    if (to.view === 'trays') place(to.day, to.week);
+    else arrive = { day: to.day, week: to.week };
+    App.setView(to.view, comeBack);
+    if (App.state.view !== to.view) {   // the Map asks first about something not saved
+      arrive = null;
+      return;
+    }
+    ui.work = to.work;
+    const at = to.rows.indexOf(to.key), key = [...to.rows.slice(at), ...to.rows.slice(0, Math.max(0, at)).reverse()].find(k => isOpen(byKey(k) || {}) && rowOf(k));
+    openJob(key === to.key && to.open ? key : null);
+    const row = key && rowOf(key), list = $('tkRows');
+    listHost().parentElement.scrollTop = to.top;
+    if (list) list.scrollTop = to.listTop;
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest' });
+    const on = (key === to.key && to.open && (cardOf() || row).querySelector('[data-act="map"]')) || row.querySelector('[data-act="open"]') || (row.matches('button') ? row : row.querySelector('button'));
+    if (on) on.focus({ preventScroll: true });
+  }
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
@@ -2072,7 +2107,7 @@
     calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
     /** The plantings a job is for, by place, for the way to the Map. */
     places: key => { const t = byKey(key); return t ? mapTargetsOf(t).map(m => ({ id: m.p.id, name: memberPlace(m) })) : []; },
-    toMap: (key, id) => { const t = byKey(key), all = t ? mapTargetsOf(t) : [], m = all.find(x => x.p.id === id) || all[0]; if (m) showOnMap(m); },
+    toMap: (key, id) => { const t = byKey(key), all = t ? mapTargetsOf(t) : [], m = all.find(x => x.p.id === id) || all[0]; if (m) showOnMap(m, key); },
     unsaid: () => { ui.said = null; } };
 
   // ── the To dos of the houses and fields. They are the plan's, so they stand here signed out or with Climate off ──
@@ -2242,7 +2277,7 @@
         const pick = row && row.querySelector('[data-map-pick]');
         const wanted = (pick && pick.value) || ui.mapPick[t.key];
         const target = targets.find(m => m.p.id === wanted) || targets[0] || t.line.members[0];
-        if (target) showOnMap(target);
+        if (target) showOnMap(target, key);
       }
     }
     else if (act === 'fold') {
@@ -2519,6 +2554,7 @@
       }
       placed = false;
     }
+    if (view !== 'map') away = null;
     if (view !== 'sow' && ui.pop) { ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; }
     lastView = view;
     render();
@@ -2593,7 +2629,7 @@
     const row = rowOf(t.key);
     if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   }
-  root.LRFSowView = { riverFlag: flagText, areaOf, point, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, toPhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);
