@@ -1,43 +1,14 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Climate page's weather: the bar of hours at the foot of the page, and the sheet with all of it (#505). The forecast is the
- * National Weather Service's, as the greenhouse service last read it (/houses/weather).
- * start(view) works in the page's own frame and gives back { bar, barAt, open }.
- * view: $ (find in the page), FOCUS, T (the hour: js/climateview.js), setOff, sceneMs, observe.
+/* The full forecast, in a sheet over the houses (#505). It is the National Weather Service's, as the greenhouse service last read it
+ * (/houses/weather). start(view) gives back { open }. view: observe(element, run) (js/climateview.js), which draws a chart again when its size changes.
  */
 (function (root) {
   'use strict';
   const K = root.LRFClimateKit,
     C = root.LRFClimateCharts;
-  const {
-    WX,
-    HOUR,
-    P1,
-    WXK,
-    clockOf,
-    clr,
-    dayStart,
-    dayWord,
-    el,
-    heatTonight,
-    hourText,
-    maxOf,
-    minOf,
-    num,
-    setText,
-    sv,
-    wxFlags,
-    wxGust,
-    wxNear,
-    wxPhase,
-    wxRowAt,
-    wxSkyWord,
-    wxSource,
-    wxSunTimes,
-    wxWind
-  } = K;
+  const { WX, HOUR, WXK, dayStart, dayWord, el, hourText, num, wxFlags, wxGust, wxNear, wxSource, wxSunTimes, wxWind } = K;
   const { drawWxStrip } = C;
   function start(view) {
-    const { $ } = view;
     /** A sheet over everything: the browser's own dialog, so that Tab, Escape and what lies behind are its to keep. */
     function openSheet(title, lead) {
       const sh = el('dialog', 'dialog cl-sheet');
@@ -171,7 +142,7 @@
             return;
           }
           WX.strip = drawWxStrip(box);
-          if (WX.strip) WX.strip.setPlayhead(view.sceneMs());
+          if (WX.strip) WX.strip.setPlayhead(Date.now());
         };
       wireScrub(box, () => WX.strip);
       requestAnimationFrame(draw);
@@ -180,7 +151,7 @@
         el(
           'p',
           'cl-cap',
-          'Shaded hours are night, sunset to sunrise. Wind bars are the steady wind; the marks above them are gusts. Blue bars are the chance of rain. Drag across to move the page to another hour.'
+          'Shaded hours are night, sunset to sunrise. Wind bars are the steady wind; the marks above them are gusts. Blue bars are the chance of rain. Slide across to read an hour.'
         )
       );
       /* flags */
@@ -224,271 +195,40 @@
         a.rel = 'noopener';
       }
     }
-    /* a chart dragged across moves the page's hour; a mouse over it shows the values there */
+    /** A finger slid across a chart, or a mouse over it, shows the values there; a finger's stay for a moment after it lifts. */
     function wireScrub(box, getApi) {
-      let r = null,
-        hideT = 0;
-      box.addEventListener('pointerdown', e => {
+      let held = false, hideT = 0;
+      const show = e => {
+        const api = getApi(), r = box.getBoundingClientRect();
+        if (api) api.hover(e.clientX - r.left, e.clientY - r.top);
+      };
+      const hide = () => {
         const api = getApi();
-        if (!api || e.button > 0) return;
-        r = box.getBoundingClientRect();
+        if (api) api.unhover();
+      };
+      box.addEventListener('pointerdown', e => {
+        if (e.button > 0) return;
+        held = true;
         box.setPointerCapture(e.pointerId);
-        view.T.drag = true;
         clearTimeout(hideT);
-        view.setOff((api.msAt(e.clientX - r.left) - Date.now()) / HOUR, true);
-        api.hover(e.clientX - r.left, e.clientY - r.top);
+        show(e);
       });
       box.addEventListener('pointermove', e => {
-        const api = getApi();
-        if (!api) return;
-        const rr = r || box.getBoundingClientRect();
-        if (r) view.setOff((api.msAt(e.clientX - r.left) - Date.now()) / HOUR, true);
-        if (r || e.pointerType === 'mouse') api.hover(e.clientX - rr.left, e.clientY - rr.top);
+        if (held || e.pointerType === 'mouse') show(e);
       });
       const end = e => {
-        if (!r) return;
-        r = null;
-        view.T.drag = false;
-        view.setOff(view.T.off, true);
-        const api = getApi();
-        if (api && e && e.pointerType !== 'mouse')
-          hideT = setTimeout(() => {
-            const a2 = getApi();
-            if (a2) a2.unhover();
-          }, 1400);
+        if (!held) return;
+        held = false;
+        if (e.pointerType !== 'mouse') hideT = setTimeout(hide, 1400);
       };
       box.addEventListener('pointerup', end);
       box.addEventListener('pointercancel', end);
       box.addEventListener('pointerleave', e => {
-        if (!r && e.pointerType === 'mouse') {
-          const api = getApi();
-          if (api) api.unhover();
-        }
+        if (!held && e.pointerType === 'mouse') hide();
       });
     }
 
-    /* ---------- the weather bar: now, then a tile every three hours. A press moves the whole page to that hour. ---------- */
-    const WT = { key: '', tiles: [], touch: 0 };
-    /* pressed or scrolled: for a moment the bar is not scrolled to the hour by itself */
-    for (const event of ['pointerdown', 'wheel', 'touchstart'])
-      $('#clHours').addEventListener(
-        event,
-        () => {
-          WT.touch = Date.now();
-        },
-        { passive: true }
-      );
-    function bar() {
-      const host = $('#clHours'),
-        W = K.W,
-        now = Date.now(),
-        rows = WX.rows.filter(r => r.ms >= now - 30 * 60000 && r.tempF != null),
-        on = !!W && rows.length > 1;
-      $('#clSky').hidden = $('#clSky2').hidden = !on;
-      host.hidden = !on;
-      if (!on) {
-        WT.key = '';
-        WT.tiles = [];
-        return;
-      }
-      const picks = rows.filter((r, i) => i === 0 || Math.round((r.ms - rows[0].ms) / HOUR) % 3 === 0),
-        h = K.S.houses[view.FOCUS.id],
-        warm = h ? heatTonight(h) : null;
-      const key = JSON.stringify([picks.map(r => [r.ms, r.tempF, r.skyPct, r.windMph]), WX.out && WX.out.v, (W.alerts || []).length, warm && warm.ms]);
-      if (key === WT.key) return;
-      WT.key = key;
-      clr(host);
-      WT.tiles = [];
-      let group = null,
-        day = null;
-      picks.forEach((r, i) => {
-        const end = picks[i + 1] ? picks[i + 1].ms : r.ms + 3 * HOUR,
-          block = rows.filter(q => q.ms >= r.ms && q.ms < end);
-        const low = minOf(block.map(q => q.tempF)),
-          gust = maxOf(block.map(q => q.gustMph || 0)),
-          rain = maxOf(block.map(q => q.popPct || 0)),
-          frost = low <= WXK.frostF;
-        const alert = (W.alerts || []).some(a => Date.parse(a.from) < end && Date.parse(a.to) > r.ms),
-          windy = alert || block.some(q => (q.gustMph || 0) >= WXK.gustMph || (q.windMph || 0) >= WXK.windMph);
-        if (dayStart(r.ms) !== day) {
-          day = dayStart(r.ms);
-          group = wtDay(host, day, now);
-        }
-        const b = group.appendChild(el('button', 'cl-hr' + (wxPhase(r.ms).isDay ? '' : ' night')));
-        b.type = 'button';
-        b.appendChild(el('span', null, i === 0 ? 'Now' : hourText(new Date(r.ms))));
-        wtIcon(b, r.ms, r, frost, rain);
-        const shows = Math.round(i === 0 && WX.out ? WX.out.v : frost ? low : r.tempF);
-        b.appendChild(el('b', null, shows + '°'));
-        const plain = r.windMph == null ? '' : r.windMph < 1 ? 'Calm' : 'Wind ' + Math.round(r.windMph);
-        const flag = frost ? 'Frost' : windy && gust >= 30 ? 'Gust ' + Math.round(gust) : rain >= 50 ? 'Rain ' + Math.round(rain) + '%' : '';
-        b.appendChild(el('span', flag ? (frost ? 'frost' : 'warn') : null, flag || plain));
-        const wind = r.windMph == null ? '' : ', wind ' + wxWind(r.windMph, r.windDir, r.gustMph);
-        b.setAttribute(
-          'aria-label',
-          clockOf(r.ms) +
-            ': ' +
-            shows +
-            '°F, ' +
-            wxSkyWord(r.skyPct).toLowerCase() +
-            wind +
-            (rain >= 10 ? ', rain ' + Math.round(rain) + '%' : '') +
-            (frost ? ', frost' : '') +
-            (alert ? ', weather alert' : '')
-        );
-        b.addEventListener('click', () => view.setOff(i === 0 ? 0 : (r.ms - Date.now()) / HOUR, true));
-        WT.tiles.push({ ms: r.ms, end, b });
-      });
-    }
-    /* the hour's icon: sun or moon by the hour, cloud by cover, rain at 50% or more, frost at 32°F */
-    function wtIcon(b, ms, r, frost, pop) {
-      const s = sv('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' }, b.appendChild(el('i'))),
-        sky = r && r.skyPct != null ? r.skyPct : 30,
-        day = wxPhase(ms).isDay;
-      const sun = (x, y, rr) => {
-        const g = sv('g', { stroke: '#e2a12e', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, s);
-        for (let k = 0; k < 8; k++) {
-          const a = (k * Math.PI) / 4;
-          sv(
-            'line',
-            {
-              x1: P1(x + Math.cos(a) * (rr + 2)),
-              y1: P1(y + Math.sin(a) * (rr + 2)),
-              x2: P1(x + Math.cos(a) * (rr + 4)),
-              y2: P1(y + Math.sin(a) * (rr + 4))
-            },
-            g
-          );
-        }
-        sv('circle', { cx: x, cy: y, r: rr, fill: '#f2b53c' }, s);
-      };
-      const moon = (x, y, k) =>
-        sv(
-          'path',
-          {
-            d:
-              'M' +
-              P1(x + 1.6 * k) +
-              ',' +
-              P1(y - 5.2 * k) +
-              ' A' +
-              P1(5.4 * k) +
-              ',' +
-              P1(5.4 * k) +
-              ' 0 1,0 ' +
-              P1(x + 5.2 * k) +
-              ',' +
-              P1(y + 1.6 * k) +
-              ' A' +
-              P1(4.2 * k) +
-              ',' +
-              P1(4.2 * k) +
-              ' 0 0,1 ' +
-              P1(x + 1.6 * k) +
-              ',' +
-              P1(y - 5.2 * k) +
-              ' Z',
-            fill: '#8a97a1'
-          },
-          s
-        );
-      const cloud = (dy, c) =>
-        sv('path', { d: 'M7 ' + (18 + dy) + 'h10.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6-1.2A3.9 3.9 0 0 0 7 ' + (18 + dy) + 'z', fill: c }, s);
-      if (frost) {
-        const g = sv('g', { stroke: '#4a82a3', 'stroke-width': 1.7, 'stroke-linecap': 'round' }, s);
-        [
-          [12, 4, 12, 20],
-          [5, 8, 19, 16],
-          [19, 8, 5, 16]
-        ].forEach(l => sv('line', { x1: l[0], y1: l[1], x2: l[2], y2: l[3] }, g));
-        return;
-      }
-      if (pop >= 50) {
-        cloud(-3, '#8f9ba4');
-        const g = sv('g', { stroke: '#4a82a3', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, s);
-        [
-          [9, 17],
-          [13, 18],
-          [17, 17]
-        ].forEach(p => sv('line', { x1: p[0], y1: p[1], x2: p[0] - 1.5, y2: p[1] + 4 }, g));
-        return;
-      }
-      if (sky <= 35) {
-        if (day) sun(12, 12, 4.5);
-        else moon(10, 12, 1.25);
-        return;
-      }
-      if (sky <= 75) {
-        if (day) {
-          sun(9, 9, 3.4);
-          cloud(1, '#b4bec6');
-        } else {
-          moon(9, 9, 0.85);
-          cloud(2, '#a3aeb6');
-        }
-        return;
-      }
-      cloud(0, '#9aa5ad');
-    }
-    /* a day's group: its name, high and low over the hours still ahead, and the one thing to watch */
-    function wtDay(host, d0, now) {
-      const g = host.appendChild(el('div', 'cl-hday')),
-        hd = g.appendChild(el('div', 'cl-hday-h')),
-        t0 = dayStart(now);
-      const rs = (WX.long || WX.rows).filter(q => dayStart(q.ms) === d0 && q.ms >= now - 30 * 60000 && q.tempF != null),
-        ts = rs.map(q => q.tempF);
-      hd.appendChild(
-        el('b', null, d0 === t0 ? 'Today' : d0 === dayStart(t0 + 36 * HOUR) ? 'Tomorrow' : new Date(d0).toLocaleDateString([], { weekday: 'long' }))
-      );
-      if (ts.length > 1)
-        hd.appendChild(el('span', null, 'High ' + Math.round(Math.max.apply(null, ts)) + '° · Low ' + Math.round(Math.min.apply(null, ts)) + '°'));
-      const al = ((K.W.alerts || [])).find(a => {
-        const f = Date.parse(a.from),
-          t = Date.parse(a.to);
-        return f && t && f < d0 + 864e5 && t > Math.max(d0, now);
-      });
-      const note = al
-        ? String(al.event || 'Alert').replace(/^High Wind Warning$/i, 'Wind warning')
-        : ts.some(v => v <= 32)
-          ? 'Frost'
-          : rs.some(q => (q.popPct || 0) >= 50)
-            ? 'Rain'
-            : '';
-      if (note) hd.appendChild(el('span', 'cl-watch', note));
-      return g.appendChild(el('div', 'cl-hday-r'));
-    }
-    /** The bar at an hour: the tile it falls in, and the read-out's line of weather. */
-    function barAt(ms) {
-      if (!WT.tiles.length) return;
-      const host = $('#clHours'),
-        atN = Math.abs(ms - Date.now()) < 3 * 60000;
-      let on = atN ? WT.tiles[0] : null;
-      if (!on)
-        WT.tiles.forEach(t => {
-          if (ms >= t.ms - 30 * 60000 && ms < t.end - 30 * 60000) on = t;
-        });
-      WT.tiles.forEach(t => {
-        const is = t === on;
-        if (t.b.classList.contains('on') !== is) {
-          t.b.classList.toggle('on', is);
-          if (is) t.b.setAttribute('aria-current', 'true');
-          else t.b.removeAttribute('aria-current');
-        }
-      });
-      if (on && Date.now() - WT.touch > 2500 && host.scrollTo && host.scrollWidth > host.clientWidth + 4)
-        host.scrollTo({
-          left: Math.max(0, on.b.getBoundingClientRect().left - host.getBoundingClientRect().left + host.scrollLeft - host.clientWidth / 2 + 40),
-          behavior: view.T.drag ? 'auto' : 'smooth'
-        });
-      /* the read-out's two lines of weather for the hour shown */
-      const r = wxRowAt(ms),
-        sn = wxSunTimes(ms),
-        nxt = sn.rise && ms < sn.rise ? 'sunrise ' + hourText(new Date(sn.rise)) : sn.set && ms < sn.set ? 'sunset ' + hourText(new Date(sn.set)) : '';
-      setText($('#clSky'), !r ? '' : [wxSkyWord(r.skyPct), r.windMph != null ? 'wind ' + wxWind(r.windMph, r.windDir, r.gustMph) : ''].filter(Boolean).join(', '));
-      setText($('#clSky2'), !r ? '' : [(r.popPct || 0) >= 10 ? 'rain ' + Math.round(r.popPct) + '%' : '', nxt].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()));
-    }
-
-    return { bar, barAt, open };
+    return { open };
   }
   root.LRFClimateWeather = { start };
 })(typeof window !== 'undefined' ? window : globalThis);
