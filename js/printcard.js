@@ -1,0 +1,149 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Print (#1381): the one window every Print key opens, on the sheet of the page it is pressed on. The controls stand at the left and the
+ * real pages at the right, as they come out of the printer; the green key says how many there are. A sheet says of itself what forms it
+ * has, which days it has something for, and draws its own pages (js/nurserysheet.js).
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, T = root.LRFTrays, Paper = root.LRFPaper;
+  const { h, num, day } = UI, d = iso => E.s2d(iso);
+  const KEPT = 'lrf-next:print-';   // the form last chosen, sheet by sheet
+  let box = null, from = null, now = null, sized = null;
+  const phone = () => document.body.classList.contains('phone');
+  const sheets = () => [root.LRFNurserySheet];
+
+  function kept(sheet) {
+    try {
+      return root.localStorage.getItem(KEPT + sheet.id);
+    } catch (_) {
+      return null;
+    }
+  }
+  function keep(sheet, form) {
+    try {
+      root.localStorage.setItem(KEPT + sheet.id, form);
+    } catch (_) { /* a browser that keeps nothing still prints */ }
+  }
+  const inTime = iso => (now.day ? iso === now.day : T.monday(iso) === now.week);
+  const daysOf = (form = now.form) => now.sheet.days(form).filter(inTime);
+
+  // ── the words ──
+  const sameMonth = (a, b) => a.slice(0, 7) === b.slice(0, 7);
+  const dayWords = iso => (sameMonth(iso, App.today()) ? `${UI.DAYS[d(iso).getDay()]} ${d(iso).getDate()}` : `${UI.DAYS[d(iso).getDay()]}, ${day(d(iso))}`);
+  function timeWords() {
+    if (now.day) return dayWords(now.day);
+    const end = T.add(now.week, 6);
+    return `${day(d(now.week))} to ${sameMonth(now.week, end) ? d(end).getDate() : day(d(end))}`;
+  }
+  const plural = n => `${num(n)} ${n === 1 ? 'page' : 'pages'}`;
+
+  // ── the window ──
+  /** The day, or its week where a whole week is on screen. */
+  function goTo(iso) {
+    if (now.day) now.day = iso;
+    now.week = T.monday(iso);
+    draw();
+  }
+  function move(by) {
+    if (now.day) goTo(T.add(now.day, by));
+    else goTo(T.add(now.week, by * 7));
+  }
+  function choose(form) {
+    now.form = form;
+    keep(now.sheet, form);
+    draw();
+  }
+  function span(whole) {
+    if (whole) now.day = null;
+    else if (!now.day) now.day = daysOf()[0] || (T.monday(App.today()) === now.week ? App.today() : now.week);
+    draw();
+  }
+  /** The next day the form has something for; past the last of them, that last one. None where the plan has none. */
+  function nextDay() {
+    const days = now.sheet.days(now.form);
+    return days.find(iso => iso > (now.day || T.add(now.week, 6))) || days[days.length - 1];
+  }
+  function controls(pages) {
+    const { sheet } = now, unit = now.day ? 'day' : 'week', next = pages ? null : nextDay();
+    const go = pages ? P.key(`Print ${plural(pages)}`, () => Paper.print(host => sheet.draw(host, now.form, daysOf())), { look: 'go', big: true, hook: 'print-go' })
+      : next ? P.key(`Go to ${dayWords(next)}`, () => goTo(next), { look: 'go', big: true, hook: 'print-next' }) : null;
+    return [
+      sheet.forms.length > 1 ? P.segment('How it is printed', sheet.forms, now.form, choose) : null,
+      h('h3', 'For when'),
+      P.segment('For when', [['day', 'Day'], ['week', 'Whole week']], unit, to => span(to === 'week')),
+      h('div.np-pr-time', P.key('', () => move(-1), { icon: 'left', label: `Back one ${unit}` }), h('output', timeWords()), P.key('', () => move(1), { icon: 'right', label: `Forward one ${unit}` })),
+      h('div.np-pr-go', go)];
+  }
+  /** The window as things stand. A control pressed keeps the keyboard, though the control is drawn afresh. */
+  function draw(stay) {
+    if (!box) return;
+    const side = box.querySelector('.np-pr-side'), pane = box.querySelector('.np-pr-pages'), days = daysOf();
+    const all = () => [...side.querySelectorAll('button')], at = all().indexOf(document.activeElement), top = pane.scrollTop;
+    const pages = days.length ? [...Paper.lay(host => now.sheet.draw(host, now.form, days)).children] : [];
+    side.replaceChildren(...controls(pages.length).filter(Boolean));
+    pane.replaceChildren(...(pages.length ? pages.map(p => h('div.np-pr-page', p)) : [h('p.np-pr-none', `${now.sheet.none[now.form]} ${now.day ? `on ${dayWords(now.day)}` : `in the week of ${day(d(now.week))}`}.`)]));
+    pane.scrollTop = stay ? top : 0;
+    fit();
+    if (at >= 0) (all()[at] || all().pop()).focus({ preventScroll: true });
+  }
+  /** Each page as large as the room beside the controls takes whole, and never larger than the paper. */
+  function fit() {
+    const pane = box && box.querySelector('.np-pr-pages'), page = pane && pane.querySelector('.np-sheet');
+    if (!page) return;
+    const { paddingLeft, paddingTop } = getComputedStyle(pane), w = pane.clientWidth - 2 * parseFloat(paddingLeft), tall = pane.clientHeight - 2 * parseFloat(paddingTop);
+    pane.style.setProperty('--np-pr-scale', String(Math.min(1, w / page.offsetWidth, phone() ? 1 : Math.max(tall / page.offsetHeight, 0.5))));
+  }
+
+  // ── open and close ──
+  const outside = e => {
+    if (!box) return;
+    const r = box.getBoundingClientRect(), on = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!on) close();
+  };
+  const onKey = e => {
+    if (e.key !== 'Escape' || !box || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopPropagation();
+    back();
+  };
+  /** Closed by hand: the keyboard is again on the key that opened the window, or on the one drawn in its place since. */
+  function back() {
+    const was = from;
+    close();
+    const key = was && (was.isConnected ? was : was.id && document.getElementById(was.id));
+    if (key) key.focus({ preventScroll: true });
+  }
+  function close() {
+    if (!box) return;
+    sized.disconnect();
+    box.close();
+    box.remove();
+    box = from = now = sized = null;
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', onKey, true);
+  }
+  /** Open on a sheet, for a day, or for the whole of a week where `day` is null. Without a form asked for it is the one last chosen, unless only another has something for then. */
+  function open(id, { day: on, week, form } = {}) {
+    close();
+    root.LRFLooseEnds.close();   // one card of the bar at a time
+    const at = document.activeElement, sheet = sheets().find(x => x.id === id), forms = sheet.forms.map(x => x[0]), last = kept(sheet);
+    from = at && at !== document.body ? at : null;
+    now = { sheet, day: on || null, week: on ? T.monday(on) : week, form: null };
+    const first = form || (forms.includes(last) ? last : forms[0]);
+    now.form = form || daysOf(first).length ? first : forms.find(x => daysOf(x).length) || first;
+    box = P.sheet('Print', { id: 'printCard', close: back, hook: 'print-card' }, h('div.np-pr-side'), h('div.np-pr-pages', { tabindex: '0', role: 'group', 'aria-label': 'The pages as they print' }));
+    box.classList.add('np-bar-card', 'np-pr');
+    document.body.append(box);
+    if (phone()) box.showModal();
+    else box.show();   // the page behind stays in sight and in use
+    draw();
+    const main = box.querySelector('.np-pr-go .np-key') || box.querySelector('.np-pr-side button');
+    main.focus({ preventScroll: true });
+    sized = new ResizeObserver(fit);
+    sized.observe(box.querySelector('.np-pr-pages'));
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', onKey, true);
+  }
+  App.on('plan', () => draw(true));
+  root.LRFPrint = { open, close };
+})(window);

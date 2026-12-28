@@ -1,6 +1,5 @@
-"""The crew's sheets (#269): the map sheet holds every bed with field work on the day (sow in the ground, transplant, harvest),
-each once with a numbered disc, and nothing else; past 18 the list carries on to a second page; ink only. The bench sheet holds
-the week, with today's rows marked. "Print for the crew" is in Find, "Print week list" on the Nursery page.
+"""The crew's sheet (#269): the map sheet holds every bed with field work on the day (sow in the ground, transplant, harvest),
+each once with a numbered disc, and nothing else; past 18 the list carries on to a second page; ink only. "Print for the crew" is in Find.
 usage: python3 -I crew_sheet_check.py <app-dir>
 """
 import functools
@@ -85,25 +84,6 @@ with sync_playwright() as pw:
           return { all, pages: pages.length, first: pages[0].querySelectorAll('.crew-list tbody tr').length, maps: pages[0].querySelectorAll('svg').length + (pages[1] ? pages[1].querySelectorAll('svg').length * 10 : 0),
             numbers: [...el.querySelectorAll('.crew-n')].map(td => +td.textContent) }; })()""")
         check("past the page's room the list carries on to a second page, numbered on, the map on the first only", split["all"] > 3 and split["pages"] == 2 and split["first"] == 3 and split["maps"] == 1 and split["numbers"] == list(range(1, split["all"] + 1)), split)
-
-        # the bench sheet: the week, today marked
-        page.evaluate("() => { const t = new Date(LRFApp.planYear(), 4, 12); LRFApp.today = () => LRFEngine.d2s(t); LRFApp.setDate(t); LRFApp.setView('trays'); }")
-        page.wait_for_timeout(400)
-        page.click("#nuPrint")
-        check("The list alone is under Print on the Nursery page", page.is_visible("[data-hook=crew-print-bench]"))
-        page.click("[data-hook=crew-print-bench]")
-        bench = page.evaluate("""(() => { const s = document.querySelector('#printSheet [data-hook=crew-bench-sheet]'); if (!s) return null;
-          const today = '2027-05-12'.replace('2027', String(LRFApp.planYear()));
-          const sowToday = LRFSowView.figures().list.filter(l => l.kind !== 'direct' && l.date === today && !l.skipped).length;
-          return { rows: s.querySelectorAll('.crew-week tbody tr').length, marked: s.querySelectorAll('tr.crew-today').length, sowToday, title: s.querySelector('h1').textContent }; })()""")
-        check("the bench sheet is the week of the day", bench and "May 10" in bench["title"], bench)
-        words = page.evaluate('''() => { const s = document.querySelector('#printSheet [data-hook=crew-bench-sheet]'), V = LRFSowView, days = new Set(), m = LRFTrays.monday(LRFApp.today());
-          for (let i = 0; i < 7; i++) days.add(LRFTrays.add(m, i));
-          const [sow, out] = [...s.querySelectorAll('.crew-week')].map(x => [...x.querySelectorAll('tbody tr')].map(r => r.textContent));
-          const own = V.figures().list.filter(l => l.kind !== 'direct' && days.has(l.date) && !l.skipped), bulbs = V.jobs().filter(j => j.section === 'plant' && days.has(j.date) && j.members.every(x => !x.r.plannedSow));
-          return { sow: sow.length, own: own.length, unsaid: own.filter(l => !sow.some(t => t.includes(l.name) && t.includes(V.handling(l)))).map(l => l.key), bulbs: bulbs.length, listed: bulbs.filter(j => out.some(t => t.includes(j.name))).map(j => j.name) }; }''')
-        check("it says how much of each sowing in the list's own words, and nothing that never stood on a bench", words["sow"] == words["own"] > 0 and not words["unsaid"] and not words["listed"], words)
-        check("today's rows are marked, and only today's", bench and bench["marked"] >= bench["sowToday"] and bench["marked"] < bench["rows"], bench)
 
         # #444: crew sheet lists one Pull out line per crop per bed on removalOf().out, keeps Clear X for clears-at-harvest,
         # includes LRFWeek.nextHere on soil beds, never says what is next on container groups, and never prints retired words.
@@ -214,24 +194,11 @@ with sync_playwright() as pw:
           const after = sowCount();
           A.undo();
           const back = sowCount();
-          // Also check bench sheet omits a recorded nursery sowing
-          const benchLine = V.figures().list.find(l => l.kind !== 'direct' && !l.skipped && l.state === 'open' && l.date <= now && V.seen(l));
-          let benchBefore = 0, benchAfter = 0, benchBack = 0;
-          if (benchLine) {
-            const bd = E.s2d(benchLine.date);
-            const countBench = () => CS.benchSheet(bd).querySelectorAll('.crew-week')[0].querySelectorAll('tbody tr').length;
-            benchBefore = countBench();
-            A.recordWork(benchLine.open.map(m => ({ id: m.p.id, kind: m.s.kind })), { date: benchLine.date, follow: false });
-            benchAfter = countBench();
-            A.undo();
-            benchBack = countBench();
-          }
-          return { found: true, iso, rec: !!rec, members: target.members.length, before, after, back, benchBefore, benchAfter, benchBack, clean: A.contentKey() === key0 };
+          return { found: true, iso, rec: !!rec, members: target.members.length, before, after, back, clean: A.contentKey() === key0 };
         }""")
         clk_ctx.close()
-        check("a direct sowing recorded done is left off the crew map sheet, and a recorded bench sowing off the bench sheet",
-              done_check["found"] and done_check["rec"] and done_check["after"] == done_check["before"] - done_check["members"] and done_check["back"] == done_check["before"]
-              and done_check["benchBefore"] > 0 and done_check["benchAfter"] == done_check["benchBefore"] - 1 and done_check["benchBack"] == done_check["benchBefore"] and done_check["clean"],
+        check("a direct sowing recorded done is left off the crew map sheet",
+              done_check["found"] and done_check["rec"] and done_check["after"] == done_check["before"] - done_check["members"] and done_check["back"] == done_check["before"] and done_check["clean"],
               done_check)
 
         garden_check = page.evaluate("""() => {

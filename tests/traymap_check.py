@@ -127,7 +127,7 @@ with sync_playwright() as p:
     page.click('[data-hook="tasks-ahead-no"]')
 
     # the printed sheet: both forms say the trays, the rows and the seeds the plan has and the list says; live trays counted; nothing cut
-    PAPER = r"""([form, days]) => { const n = LRFNurserySheet.prepare(form, days), el = document.querySelector('#printSheet > *').cloneNode(true); el.dataset.measure = 'true'; document.body.append(el);
+    PAPER = r"""([form, days]) => { const n = LRFPaper.prepare(host => LRFNurserySheet.draw(host, form, days)), el = document.querySelector('#printSheet > *').cloneNode(true); el.dataset.measure = 'true'; document.body.append(el);
       const all = (x, q) => [...x.querySelectorAll(q)], text = x => (x ? x.textContent.trim() : ''), page = form === 'page', pages = all(el, '[data-hook="nursery-sheet"]'), whole = t => +String(t).replace(/,/g, '');
       const label = l => { const at = l.children, says = text(l), rows = page ? text(at[2]).split('–') : (says.match(/Rows? (\d+)(?: to (\d+))?/) || []).slice(1);
         return { key: l.dataset.line, from: +rows[0], to: +(rows[1] || rows[0]), seeds: whole(page ? text(at[4]) : (text(at[2]).match(/^[\d,]+/) || [])[0]) }; };
@@ -186,22 +186,42 @@ with sync_playwright() as p:
         for (const form of ['drawn', 'page']) { paper([form, [day]]); out.push([over, /goes on in/i.test(document.querySelector('#printSheet').textContent)]); } } } finally { LRFNurseryWeek.dayOf = real; }
       return out; }''', [PAPER, pick["tray"]])
     check("trays drawn as one name a further tray only where there is one", all(over == said for over, said in runs), runs)
-    # Print at the head of the page prints what is on screen: each day of the week that has work, or the day picked
-    page.evaluate("window.print = () => {}")
+    # Print at the head of the page opens the window on what is on screen; it prints the pages it shows, and its key says how many
+    page.evaluate("() => { window.prints = 0; window.print = () => { window.prints += 1; }; }")
     busy = page.evaluate("(() => { const n = new Map(); for (const d of LRFTrayMap.days(LRFSowView.figures().list)) { const m = LRFTrays.monday(d); n.set(m, (n.get(m) || []).concat(d)); } return [...n.values()].find(x => x.length >= 2 && x.length <= 4); })()")
-    printed = "[...new Set([...document.querySelectorAll('#printSheet [data-hook=\"nursery-sheet\"]')].map(p => p.dataset.form + ' ' + p.dataset.day))]"
+    days_of = "q => [...document.querySelectorAll(q + ' [data-hook=\"nursery-sheet\"]')].map(p => p.dataset.form + ' ' + p.dataset.day)"
+
+    def printed():
+        """What the window shows, then what its green key prints."""
+        shown, says = page.evaluate(days_of, "#printCard"), page.inner_text('[data-hook="print-go"]')
+        page.click('[data-hook="print-go"]')
+        paper = page.evaluate(days_of, "#printSheet")
+        return shown, paper, says == f"Print {len(shown)} page{'' if len(shown) == 1 else 's'}"
+
+    side = lambda words: page.click(f'#printCard .np-seg button:text-is("{words}")')
     page.evaluate("d => LRFTraysView.openWeek(LRFTrays.monday(d))", busy[0])
     page.wait_for_timeout(300)
-    for hook, form in (("tray-map-print", "drawn"), ("nursery-page-print", "page")):
-        page.click("#nuPrint")
-        page.click(f'[data-hook="{hook}"]')
-        paper = page.evaluate(printed)
-        check(f"a week prints each of its days, each starting a page ({form})", paper[:1] == [f"{form} {busy[0]}"] and {f"{form} {d}" for d in busy} <= set(paper) and (form == "page" or len(paper) == len(busy)), paper)
+    page.click("#nuPrint")
+    for words, form in (("Trays drawn", "drawn"), ("One page", "page")):
+        side(words)
+        shown, paper, counted = printed()
+        check(f"a week prints each of its days, each starting a page, as the window shows them ({form})", shown == paper and counted and paper[:1] == [f"{form} {busy[0]}"] and {f"{form} {d}" for d in busy} <= set(paper) and (form == "page" or len(set(paper)) == len(busy)), [shown, paper])
+    page.keyboard.press("Escape")
+    check("Escape closes the window and gives the keyboard back to Print", page.evaluate("[!!document.getElementById('printCard'), document.activeElement.id, window.prints]") == [False, "nuPrint", 2])
     page.click(f'#nuDays [data-day="{busy[1]}"]')
     page.wait_for_timeout(300)
     page.click("#nuPrint")
-    page.click('[data-hook="tray-map-print"]')
-    check("a day picked prints that day alone", page.evaluate(printed) == [f"drawn {busy[1]}"])
+    check("the form last chosen is kept", page.evaluate("document.querySelector('#printCard .np-sheet').dataset.form") == "page")
+    side("Trays drawn")
+    shown, paper, counted = printed()
+    check("a day picked prints that day alone", shown == paper and counted and set(paper) == {f"drawn {busy[1]}"}, paper)
+    page.keyboard.press("Escape")
+    # a day with nothing to sow says so and its key goes to the next that has some; the page behind stays on its own day
+    none = page.evaluate("d => { const has = LRFNurserySheet.days('drawn'), next = has[has.indexOf(d) + 1]; let at = LRFTrays.add(next, -1); LRFPrint.open('nursery', { day: at, form: 'drawn' }); return { at, next, has: has.includes(at) }; }", page.evaluate("(() => { const has = LRFNurserySheet.days('drawn'); return has.find((d, i) => has[i + 1] && LRFTrays.add(d, 1) < has[i + 1]); })()"))
+    shut = page.evaluate("({ pages: document.querySelectorAll('#printCard .np-sheet').length, go: !!document.querySelector('[data-hook=\"print-go\"]') })")
+    page.click('[data-hook="print-next"]')
+    check("a day with nothing to sow has no page and no Print, and its key goes to the next day that has some", not none["has"] and shut == {"pages": 0, "go": False} and set(page.evaluate(days_of, "#printCard")) == {f"drawn {none['next']}"} and page.evaluate("LRFSowView.where().day") == busy[1], [none, shut])
+    page.keyboard.press("Escape")
     page.context.close()
 
     page = new_page()
@@ -1005,14 +1025,12 @@ with sync_playwright() as p:
           const nuRow = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(r => r.dataset.line === c.key);
           const nuGroup = nuRow && nuRow.closest('[data-hook="nursery-group"]');
           const readySeed = [...document.querySelectorAll('[data-hook="nursery-panel"] [data-seed]')].find(el => el.dataset.seed === c.name);
-          LRFNurserySheet.prepare('drawn', ['2027-03-29']);
+          LRFPaper.prepare(host => LRFNurserySheet.draw(host, 'drawn', ['2027-03-29']));
           const pReady = [...document.querySelectorAll('#printSheet .np-sheet-seeds [data-seed]')].find(el => el.dataset.seed === c.name);
           const pBand = [...document.querySelectorAll('#printSheet .np-sheet-label')].find(el => el.dataset.line === c.key);
           const wk = document.createElement('div');
           wk.append(LRFSowView.sheet());
           const wkRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(c.name) && tr.textContent.includes('Tower Line A'));
-          const bench = LRFCrewSheet.benchSheet(LRFEngine.s2d('2027-03-29'));
-          const benchRow = [...bench.querySelectorAll('tr')].find(tr => tr.textContent.includes(c.name));
           return {
             onHand: st.onHand || 0,
             state: line && line.state,
@@ -1029,7 +1047,6 @@ with sync_playwright() as p:
             printReadyAmt: pReady ? pReady.children[2].textContent : '',
             printBandText: pBand ? pBand.textContent : '',
             wkText: wkRow ? wkRow.textContent : '',
-            benchText: benchRow ? benchRow.textContent : '',
           };
         }"""
 
@@ -1075,8 +1092,7 @@ with sync_playwright() as p:
               and nu_a1["printReadyAmt"] == "49"
               and "rows 1 to 14" in nu_a1["nuWhere"].lower()
               and "Rows 1 to 14" in nu_a1["printBandText"] and "49 seeds left, 49 done" in nu_a1["printBandText"]
-              and "49 seeds left" in nu_a1["wkText"] and "Tower Line A 2" in nu_a1["wkText"] and "Tower Line A 1, 2" not in nu_a1["wkText"]
-              and "49 seeds left" in nu_a1["benchText"],
+              and "49 seeds left" in nu_a1["wkText"] and "Tower Line A 2" in nu_a1["wkText"] and "Tower Line A 1, 2" not in nu_a1["wkText"],
               nu_a1)
 
         # Finishing A2 (p0155) uses 49 more seeds leaving 2,402 and preserves 98 in completed history (including after reload)

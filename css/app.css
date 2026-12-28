@@ -784,7 +784,7 @@ body.phone .dialog .hv-var-btn { min-height: var(--control-phone); display: inli
 .dialog .hv-demand-row input[aria-invalid="true"] { border-color: var(--bad); }
 body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 #printSheet { display: none; }
-/* the crew's sheets (#269): ink on white, nothing carried by colour alone; landscape letter for the map, portrait for the benches */
+/* the crew's sheets (#269): ink on white, nothing carried by colour alone; landscape letter for the map */
 .crew-sheet { color: #000; font: 11pt/1.35 Georgia, "Times New Roman", serif; white-space: normal; }
 .crew-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5pt solid #000; margin-bottom: 8pt; }
 .crew-top h1 { font-size: 15pt; margin: 0; }
@@ -802,15 +802,9 @@ body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 .crew-n { width: 18pt; font: 700 10pt Arial, sans-serif; }
 .crew-where { width: 30%; }
 .crew-box { width: 16pt; text-align: center; font-size: 13pt; }
-.crew-today td { font-weight: 700; border-bottom: 1.2pt solid #000; }
-.crew-day { width: 44pt; white-space: nowrap; }
-.crew-side h2, .crew-week h2 { font-size: 12pt; margin: 0 0 4pt; }
-.crew-also h3, .crew-stand h3 { font-size: 10.5pt; margin: 8pt 0 2pt; }
-.crew-also ul, .crew-stand ul { margin: 0; padding-left: 14pt; font-size: 10pt; }
-.crew-stands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10pt; margin-bottom: 10pt; }
-.crew-stand li { display: flex; justify-content: space-between; gap: 6pt; }
-.crew-stand li b { white-space: nowrap; }
-.crew-week { margin-top: 10pt; }
+.crew-side h2 { font-size: 12pt; margin: 0 0 4pt; }
+.crew-also h3 { font-size: 10.5pt; margin: 8pt 0 2pt; }
+.crew-also ul { margin: 0; padding-left: 14pt; font-size: 10pt; }
 .crew-notes { margin-top: 12pt; font-size: 10pt; }
 .crew-page2 { break-before: page; }
 @page crewland { size: letter landscape; }

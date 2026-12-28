@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
- * Sheets for the crew (#269), printed by the browser over #printSheet as the week's sheet is (js/sowview.js), so "Save as
+ * The crew's sheet (#269), printed by the browser over #printSheet as the week's sheet is (js/sowview.js), so "Save as
  * PDF" in the print window gives a PDF too. Nothing here writes the plan: it reads the engine and the Tasks rows.
  *
  * The map sheet: one landscape letter page. The farm drawn in ink, a bed in use on the day light grey, a free bed white, no
@@ -8,13 +8,11 @@
  * beside the map says, by number, the bed, the job and the amount, with a box to tick. Past 18 jobs (fewer where long names
  * fill the room) the list carries on to a second page and the map stays on the first. Other jobs that day with a bed (moving containers out) are listed under "Also
  * today", without a disc, as is one line for the beds picked as on other days. Jobs with no bed stay on the Tasks sheet.
- * The bench sheet: the week, as the Tasks sheet is, with today's rows marked. What stands on the benches, heated, unheated
- * and hardening off; then what is sown and what leaves the benches this week, by day.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
-  const { h, s, num, day } = UI;
+  const { h, s, num } = UI;
   const $ = UI.$;
   const FIRST_PAGE = 18;   // jobs listed beside the map on page 1; the rest carry on to page 2
   const PAGE_ROOM = 39;   // the list beside the map has room for about 39 printed lines; a row takes at least two (the bed's name wraps)
@@ -208,38 +206,6 @@
   /** Was what is planted out raised on a bench? Bulbs, canes and bought-in plants never stood on one. */
   const fromBench = j => j.members.some(m => m.r.plannedSow && m.r.sowing);
 
-  /** The bench sheet for the week of a day: what stands on the benches, then what is sown and what leaves, by day, today marked. */
-  function benchSheet(date = App.state.date) {
-    const T = root.LRFWeek, monday = T ? T.monday(E.d2s(date)) : E.d2s(date), today = App.today ? App.today() : E.d2s(new Date());
-    const days = Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(monday), i)));
-    // the plan as drawn: with Towers or Crates and containers off (#355), their seedlings and crates are not on the sheet
-    const row = App.seenEngine().benchDay(E.s2d(monday));
-    const stand = (filter, title) => {
-      const items = row.items.filter(filter), byCrop = new Map();
-      for (const it of items) { const k = nameOf(it.r); byCrop.set(k, (byCrop.get(k) || 0) + it.eq); }
-      if (!byCrop.size) return null;
-      return h('div.crew-stand', h('h3', title), h('ul', [...byCrop].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('li', h('span', k), h('b', `${num(n, 1)} tray${n === 1 ? '' : 's'}`)))));
-    };
-    const Tasks = root.LRFSowView, sow = [], out = [];
-    // a sowing's trays in ink, its own rows black, as on the week's sheet (js/traymapview.js)
-    const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
-    if (Tasks) {
-      for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && l.state !== 'done' && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: Tasks.handling(l) });
-      for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && !j.passed && j.state !== 'done' && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
-        if (j.section === 'plant' && !fromBench(j)) continue;
-        const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
-        out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j, true), where].filter(Boolean).join(' · ') });
-      }
-    }
-    const list = (rows, title) => h('div.crew-week', h('h2', title), rows.length ? h('table.crew-list', h('tbody', rows.sort((a, b) => a.date.localeCompare(b.date)).map(r => h('tr' + (r.date === today ? '.crew-today' : ''), { dataset: r.date === today ? { today: '1' } : {} },
-      h('td.crew-day', `${UI.DAYS[E.s2d(r.date).getDay()]}${r.date === today ? ' ▶' : ''}`), h('td', trayInk(r), h('b', r.what), r.amount ? ` · ${r.amount}` : ''), h('td.crew-box', '☐'))))) : h('p', 'None this week.'));
-    return h('div.crew-sheet.crew-bench-sheet', { dataset: { hook: 'crew-bench-sheet' } },
-      h('header.crew-top', h('h1', `Nursery · week of ${day(E.s2d(monday))}`), h('p', `${num(row.total, 1)} of ${num(row.cap, 1)} heated tray spaces in use on Monday${row.harden ? ` · ${num(row.harden, 1)} hardening off` : ''}`)),
-      h('div.crew-stands', stand(it => !it.harden && !it.cool, 'Heated benches'), stand(it => it.cool && !it.harden, 'Unheated benches'), stand(it => it.harden, 'Hardening off')),
-      list(sow, 'Sow this week'), list(out, 'Off the benches this week'),
-      h('p.crew-notes', 'Tick what was done. Enter it in the planner afterwards.'));
-  }
-
   function print(sheet, landscape) {
     let host = $('printSheet');
     if (!host) { host = h('div', { id: 'printSheet' }); document.body.append(host); }
@@ -253,7 +219,6 @@
   }
   /** The crew's sheet for the day on the Map. A plan changed elsewhere is read first: until then the Map still has the day it had. */
   const printMap = async () => print(mapSheet(await root.LRFMapPage.whenReady() ? root.LRFMapPage.day() : App.state.date), true);
-  const printBench = () => print(benchSheet(App.state.date), false);
 
-  root.LRFCrewSheet = { fieldWork, mapSheet, benchSheet, fromBench, printMap, printBench, FIRST_PAGE };
+  root.LRFCrewSheet = { fieldWork, mapSheet, fromBench, printMap, FIRST_PAGE };
 })(window);

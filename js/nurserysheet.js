@@ -5,28 +5,24 @@
  * (LRFNurseryWeek.dayOf), so a tray's name, rows and seeds are This week's own; a tray's figures are worked out in one place (trayOf)
  * for both. Letter paper, black, three quarters of an inch clear at the left for holes.
  *
- * A page is filled block by block, measured off the screen: a block that does not fit goes whole to the next page, and a heading goes
- * with what stands under it. Each day starts a page of its own.
+ * Each day starts a page of its own; how a page is filled is js/paper.js's.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, TM = root.LRFTrayMap, T = root.LRFTrays;
-  const { h, s, num } = UI;
+  const App = root.LRFApp, UI = root.LRFUI, TM = root.LRFTrayMap, T = root.LRFTrays;
+  const { h, s, num } = UI, { box, heading, sign } = root.LRFPaper;
   const Week = () => root.LRFNurseryWeek, Desk = () => root.LRFSowView.desk;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
-  const fullDate = date => date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const PT = 0.75;   // points to a CSS pixel: a block is measured in pixels, paper is laid out in points
 
   // ── what a day says ──
   const fromBench = t => root.LRFCrewSheet.fromBench(t.line);
-  /** The days of the day or week on screen a form has something for: the drawn one those with a sowing, the one page those with any nursery work. */
+  /** Every day a form has something for: the drawn one those with a sowing, the one page those with any nursery work. */
   function days(form) {
-    const { day, week } = root.LRFSowView.where(), found = new Set();
+    const found = new Set();
     for (const t of root.LRFSowView.tasks()) {
-      const on = t.sow ? t.line.date : t.due;
-      if (!(day ? on === day : T.monday(on) === week)) continue;
-      if (t.half === 'nursery' ? t.sow || form === 'page' : form === 'page' && t.id === 'plant' && fromBench(t)) found.add(on);
+      if (t.half === 'nursery' ? t.sow || form === 'page' : form === 'page' && t.id === 'plant' && fromBench(t)) found.add(t.sow ? t.line.date : t.due);
     }
     return [...found].sort();
   }
@@ -71,45 +67,6 @@
     return { ...d, stock, seeds, known, stakes, trays: kind(false), sheets: kind(true), live, pots: d.groups.filter(g => g.kind === 'pots'), leaves: d.groups.filter(g => g.kind === 'potup' || g.kind === 'harden'), isOpen: W.isOpen };
   }
 
-  // ── pages ──
-  /** One report: its pages, all of one form, each filled until the next block would not fit. */
-  class Paper {
-    constructor(host, form) {
-      Object.assign(this, { host, form, farm: String((App.state.plan.settings || {}).farm || '').trim(), printed: new Date(), pages: [] });
-    }
-    page(iso) {
-      this.day = iso;
-      const date = E.s2d(iso), number = h('span.np-sheet-n'), body = h('div.np-sheet-body');
-      const el = h('section.np-sheet', { dataset: { hook: 'nursery-sheet', form: this.form, day: iso } },
-        h('header', h('p', h('b', this.form === 'page' ? 'Nursery' : 'Sow'), this.farm ? h('span.np-sheet-farm', sprig(), this.farm) : null, number), h('h1', h('b', date.toLocaleDateString('en-US', { weekday: 'long' })), ` ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`)),
-        body, h('footer', `For ${fullDate(date)}. Printed ${fullDate(this.printed)}, ${this.printed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`));
-      this.host.append(el);
-      this.pages.push({ number, body });
-      this.body = body;
-    }
-    fits() { return this.body.scrollHeight <= this.body.clientHeight + 0.5; }
-    /** Put a block on the page, or whole on the next. `settle` lays out what has to be measured first. `held`: it never starts a page alone. `under`: the heading said again where it goes over without it. */
-    add(el, { settle, held, under } = {}) {
-      this.body.append(el);
-      if (settle) settle();
-      if (this.fits() || this.body.children.length < 2) return;
-      const with_ = [el];
-      while (this.body.children.length > 1) {
-        const last = this.body.children[this.body.children.length - 1 - with_.length];
-        if (!last || !(last.classList.contains('np-sheet-head') || (held && with_.length === 1))) break;
-        with_.unshift(last);
-      }
-      if (with_.length === this.body.children.length) return;   // it is all the page holds: a new page would not have more room
-      for (const x of with_) x.remove();
-      this.page(this.day);
-      if (under && !with_[0].classList.contains('np-sheet-head')) this.body.append(heading(under, 'continued'));
-      this.body.append(...with_);
-    }
-    end() { this.pages.forEach((p, i) => { p.number.textContent = `Page ${i + 1} of ${this.pages.length}`; }); }
-  }
-  const sprig = () => s('svg', { viewBox: '0 0 20 20', 'aria-hidden': 'true' }, s('path', { d: 'M9.4 19.5V8h1.2v11.500ZM10 9.500C7 6.500 7.600 2.500 10 .5c2.400 2 3 6 0 9ZM10 14.500c-4 .3-6.600-1.500-7.200-4.500 3.200-.4 6.200 1 7.200 4.500ZM10 14.500c4 .3 6.600-1.500 7.200-4.500-3.200-.4-6.200 1-7.200 4.500Z' }));
-  const box = done => h('i.np-sheet-box', done ? s('svg', { viewBox: '0 0 12 12', 'aria-hidden': 'true' }, s('path', { d: 'M2.200 6.400l2.600 2.600 5-5.800' })) : null);
-  const heading = (words, small, end) => h('div.np-sheet-head', h('h2', words), small ? h('span', small) : null, end ? h('span.np-sheet-end', end) : null);
   const smallTrays = n => h('span.np-sheet-lots', Array.from({ length: Math.min(n, 24) }, () => h('i')), n > 24 ? h('span', `+${num(n - 24)}`) : null);
 
   // ── a tray, to its real proportions: 10 by 20 inches outside whatever its cells ──
@@ -264,7 +221,6 @@
     if (rows.length) paper.add(heading('Off the benches'));
     for (const r of rows) paper.add(r, { under: 'Off the benches' });
   }
-  const sign = who => h('div.np-sheet-sign', [who, 'Date', 'Time'].map((w, i) => [h('span', w), h('i', { 'data-wide': !i })]));
   const STOP = 'Stopped early? Draw a line where you stopped.';
   const grid = list => { const { t } = list[0]; return list.every(x => x.t.cells === t.cells && x.t.rows === t.rows) ? `${num(t.rows)} rows of ${num(t.cols)}` : ''; };
 
@@ -293,28 +249,11 @@
     paper.add(sign('Done by'), { held: true });
   }
 
-  /** The sheets of these days put into #printSheet, ready to print; gives back their number (0 where no day is asked for). */
-  function prepare(form, list) {
-    if (!list.length) return 0;
-    let host = root.document.getElementById('printSheet');
-    if (!host) { host = h('div', { id: 'printSheet' }); root.document.body.append(host); }
-    const pages = h('div.np-sheets', { 'data-measure': true });   // laid out off the page: #printSheet is not shown until it prints
-    root.document.body.append(pages);
-    const paper = new Paper(pages, form);
+  const draw = (host, form, list) => {
+    const paper = new root.LRFPaper.Paper(host, { hook: 'nursery-sheet', form, name: form === 'page' ? 'Nursery' : 'Sow' });
     for (const iso of list) (form === 'page' ? pagedDay : drawnDay)(paper, iso);
-    paper.end();
-    pages.removeAttribute('data-measure');
-    host.replaceChildren(pages);
-    return paper.pages.length;
-  }
-  function print(form, list) {
-    if (!prepare(form, list)) return;
-    const { classList } = root.document.body;
-    classList.add('printing');
-    const done = () => { classList.remove('printing'); root.removeEventListener('afterprint', done); };
-    root.addEventListener('afterprint', done);
-    try { root.print(); } catch (_) { UI.toast('Printing is not available in this view.'); }
-    setTimeout(done, 1500);
-  }
-  root.LRFNurserySheet = { days, prepare, print };
+    return paper.end();
+  };
+  root.LRFNurserySheet = { id: 'nursery', name: 'Nursery', forms: [['drawn', 'Trays drawn'], ['page', 'One page']], days, draw,
+    none: { drawn: 'No trays to sow', page: 'Nothing to do in the nursery' } };
 })(window);

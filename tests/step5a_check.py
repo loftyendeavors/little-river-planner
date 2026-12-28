@@ -160,8 +160,6 @@ with sync_playwright() as pw:
         check("every tray: opened, the row says which rows of which tray, inside the page's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
         sheet = js("return V.sheet().textContent;")
         check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])
-        bench = js("return LRFCrewSheet.benchSheet(E.s2d(A.today())).textContent;")
-        check("every tray: the bench sheet says them too", "trays 1–2 · shared with Flint Dawn" in bench and "into tray 2 to row 4" in bench, bench[:600])
         js(ROW + " el('p0002').querySelector('[data-hook=\"tasks-tick\"]').click(); return null;"); wait(900)
         after = js(ROW + " return { flint: of('p0002').state, marsh: of('p0001').state, sub: el('p0001').querySelector('.tk-sub').textContent };")
         check("every tray: ticking one variety leaves the other to do, its trays as before", after["flint"] == "done" and after["marsh"] == "open" and "trays 1–2 · shared with Flint Dawn" in after["sub"], after)

@@ -86,14 +86,13 @@ try:
         wool_day = page.evaluate("""(() => { const list = LRFSowView.figures().list, wool = new Set(list.filter(l => l.kind === 'rockwool').map(l => l.date));
           const both = list.filter(l => l.kind === 'plugs' && wool.has(l.date)).map(l => l.date);
           return both[0] || [...wool][0] || null; })()""")
-        # the week's bench sheet: its sowing rows, and how many of that week's sowings are only for a hidden space (by the engine's tests)
-        SHEET_ROWS = f"""(() => {{ const el = LRFCrewSheet.benchSheet(LRFEngine.s2d('{wool_day}')), part = [...el.querySelectorAll('.crew-week')].find(x => /^Sow/.test(x.querySelector('h2').textContent));
-          return part.querySelectorAll('tr').length; }})()"""
+        # the day's printed sheet: the sowings on it, and how many of that day's sowings are only for a hidden space (by the engine's tests)
+        SHEET_ROWS = f"""(() => {{ LRFPaper.prepare(host => LRFNurserySheet.draw(host, 'drawn', ['{wool_day}']));
+          return new Set([...document.querySelectorAll('#printSheet [data-line]')].map(x => x.dataset.line)).size; }})()"""
         sheet_on = page.evaluate(SHEET_ROWS)
-        sheet_hidden = page.evaluate(f"""(() => {{ const e = LRFApp.state.engine, monday = LRFWeek.monday('{wool_day}');
-          const days = new Set(Array.from({{ length: 7 }}, (_, i) => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(monday), i))));
+        sheet_hidden = page.evaluate(f"""(() => {{ const e = LRFApp.state.engine;
           const hid = m => {{ const b = m.p.bedId && e.bedOf(m.p.bedId); return !!b && (e.isTower(b) || e.isCt(b)); }};
-          return LRFSowView.figures().list.filter(l => l.kind !== 'direct' && !l.skipped && days.has(l.date) && l.members.every(hid)).length; }})()""")
+          return LRFSowView.figures().list.filter(l => l.kind !== 'direct' && !l.skipped && l.date === '{wool_day}' && l.members.every(hid)).length; }})()""")
         check('On a plan that holds no switch, Towers and Crates and containers read on, and the map draws every space',
               page.evaluate("LRFApp.feature('towers') && LRFApp.feature('crates')") is True and spaces_on > 0 and farm['hiddenBeds'] > 0,
               {'spaces': spaces_on, 'farm': farm})
@@ -302,13 +301,10 @@ try:
         check('Off, the benches drawn hold no tower seedlings or crates in a week they stand there', not seen, seen[:6])
         page.evaluate(f"LRFTraysView.open('week'); LRFSowView.show('{wool_day}')")
         seen = words('nursery sow ' + str(wool_day))
-        sheet_text = page.evaluate(f"""(() => {{ const el = LRFCrewSheet.benchSheet(LRFEngine.s2d('{wool_day}')); document.body.append(el);
-          const text = el.innerText; el.remove(); return text; }})()""")
-        seen += ['bench sheet: ' + line.strip()[:140] for line in sheet_text.split('\n') if said.search(line)]
-        paper_text = page.evaluate(f"['drawn', 'page'].map(form => {{ LRFNurserySheet.prepare(form, ['{wool_day}']); return [...document.querySelectorAll('#printSheet :is(b, span, small, h2, p)')].map(x => x.textContent).join('\\n'); }}).join('\\n')")
+        paper_text = page.evaluate(f"['drawn', 'page'].map(form => {{ LRFPaper.prepare(host => LRFNurserySheet.draw(host, form, ['{wool_day}'])); return [...document.querySelectorAll('#printSheet :is(b, span, small, h2, p)')].map(x => x.textContent).join('\\n'); }}).join('\\n')")
         seen += ['nursery sheet: ' + line.strip()[:140] for line in paper_text.split('\n') if said.search(line)]
         sheet_off = page.evaluate(SHEET_ROWS)
-        check('Off, the Nursery’s trays and the week’s bench sheet draw and count no rockwool sheet on a day that holds them',
+        check('Off, the Nursery’s trays and its printed sheet draw and count no rockwool sheet on a day that holds them',
               wool_day is not None and sheet_hidden > 0 and sheet_off == sheet_on - sheet_hidden and not seen,
               {'day': wool_day, 'sheet rows': [sheet_on, sheet_off, sheet_hidden], 'words': seen[:6]})
 

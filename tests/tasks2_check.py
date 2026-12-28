@@ -864,7 +864,6 @@ def run(pw):
           const wk = document.createElement('div');
           wk.append(V.sheet());
           const sheetRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(line.name) && tr.textContent.includes(arg.b.place) && /\\bplants?\\b/.test(tr.textContent));
-          const bench = LRFCrewSheet.benchSheet(E.s2d(arg.date));
           return {
             state: r && r.dataset.state,
             sub,
@@ -875,7 +874,6 @@ def run(pw):
             hasBInCrew: beds.includes(arg.b.bedId),
             bCrewText: JSON.stringify(bJobs),
             sheetText: sheetRow ? sheetRow.textContent : '',
-            benchText: bench.textContent || '',
           };""", pl)
         want_n = f"{pl['b']['plants']:,}"
         full_n = f"{pl['totalPlants']:,}"

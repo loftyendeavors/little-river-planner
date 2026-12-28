@@ -1,0 +1,35 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Print (js/printcard.js): the controls at the left, the pages as they print at the right on the page's own ground. On a phone the pages stand between them. */
+.np-pr { width: min(1040px, calc(100vw - 32px)); height: min(840px, calc(100dvh - 92px)); padding: 0; overflow: hidden; }
+.np-pr[open] { display: grid; grid-template: auto minmax(0, 1fr) / 340px minmax(0, 1fr); }
+.np-pr > header { position: static; padding: var(--np-space-24) var(--np-space-24) var(--np-space-16); }
+.np-pr > header h2 { font-size: var(--np-type-20); }
+.np-pr > header > .np-key { position: absolute; z-index: 1; top: var(--np-space-12); right: var(--np-space-16); margin: 0; background: var(--np-white); }
+.np-pr-side { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: 0; padding: 0 var(--np-space-24) var(--np-space-24); overflow-y: auto; }
+.np-pr-side > h3 { margin: var(--np-space-12) 0 calc(-1 * var(--np-space-4)); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-pr-side > .np-seg { background: var(--np-field); }
+.np-pr-side > .np-seg button { flex: 1; }
+.np-pr-time { display: flex; align-items: center; gap: var(--np-space-8); }
+.np-pr-time > output { flex: 1; font: 600 var(--np-type-16)/20px var(--np-face); text-align: center; }
+.np-pr-go { display: grid; margin-top: auto; }
+.np-pr-pages { grid-area: 1 / 2 / 3 / 3; display: grid; align-content: start; justify-items: center; gap: var(--np-space-24); padding: var(--np-space-24) 72px; overflow-y: auto; overscroll-behavior: contain; background: var(--np-sage); }
+.np-pr-pages:focus-visible { outline: 2px solid var(--np-g4); outline-offset: -2px; }
+/* a page is laid out at its printed size and drawn smaller whole, so what is seen is what prints */
+.np-pr-page { width: calc(8.5in * var(--np-pr-scale, 0.5)); height: calc(11in * var(--np-pr-scale, 0.5)); box-shadow: var(--shadow-float); }
+.np-pr-page > .np-sheet { transform: scale(var(--np-pr-scale, 0.5)); transform-origin: 0 0; }
+/* paper keeps its own ink and foot inside a window */
+.np-pr .np-sheet :is(p, small) { color: inherit; }
+.np-pr .np-sheet > footer { display: block; padding-top: 7pt; }
+.np-pr p.np-pr-none { align-self: center; max-width: 320px; font: 400 var(--np-type-16)/24px var(--np-face); text-align: center; }
+.np-pr-pages:has(> .np-pr-none) { align-content: center; }
+
+.phone .np-pr { height: calc(100dvh - 48px); padding: 0; }
+.phone .np-pr[open] { display: flex; flex-direction: column; gap: var(--np-space-12); }
+.phone .np-pr > header { padding: var(--np-space-16) var(--np-space-16) 0; }
+.phone .np-pr > header > .np-key { top: var(--np-space-8); right: var(--np-space-8); background: none; }
+.phone .np-pr-side { display: contents; }
+.phone .np-pr-side > * { margin-inline: var(--np-space-16); }
+.phone .np-pr-side > h3 { display: none; }
+.phone .np-pr-side > .np-seg button { padding: 0 var(--np-space-4); }
+.phone .np-pr-pages { flex: 1; order: 1; min-height: 0; padding: var(--np-space-16) var(--np-space-24); }
+.phone .np-pr-go { order: 2; margin-block: 0 calc(var(--np-space-12) + env(safe-area-inset-bottom, 0px)); }
