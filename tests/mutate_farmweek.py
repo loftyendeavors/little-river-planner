@@ -496,7 +496,7 @@ faults = {
         ("the days before the first known run are said to have had none", "farmweek.js", "for (let day = seen[0];", "for (let day = from;", "needsYou (#702): a zone whose first"),
         ("one zone with a wrong flow stops the farm's approval", "farmweek.js", "sizing.minutesADay > A.MAX_MINUTES ?", "sizing.minutesADay > Infinity ?", "weekWater (#702): a zone that would need"),
         ("a run longer than a day is asked for", "farmweek.js", "!ask || ask.minutes > A.MAX_MINUTES", "!ask", "weekWater (#702): a zone that would need"),
-        ("rain that did not come is not told from a hot day", "farmweek.js", "kind: rain ? 'rainMissed' : 'crossing'", "kind: 'crossing'", "needsYou (#702, July 2)"),
+        ("rain that did not come is not told from a hot day", "farmweek.js", "kind: reason.startsWith('missed-rain:') ? 'rainMissed' : 'crossing'", "kind: 'crossing'", "needsYou (#702, July 2)"),
         # #1429: the rain that fell, over the rain forecast
         ("the rain that fell is not read", "farmweek.js", "Array.isArray(weather.fell) ? weather.fell : []", "[]", "rain in the hourly forecast sizes"),
         ("a day still going on takes the rain so far for its whole rain", "farmweek.js", "got.date >= day || !finite(got.in)", "got.date > day || !finite(got.in)", "the rain that fell goes over"),
