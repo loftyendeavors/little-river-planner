@@ -69,5 +69,5 @@ body:not(.phone) .np-or-end[data-tab="bills"] > [data-go="qb"] { display: none; 
 .phone :is(.np-bi-paper, .np-bi-send) { padding: var(--np-space-16); }
 .phone .np-bi-paper { border-radius: var(--np-corner-18); }
 @media (max-width: 374px) {
-  .phone .np-orders-top [data-hook^="orders-in"] { min-width: 0; padding-inline: var(--np-space-4); }
+  .phone .np-orders-top .np-top .np-key:not([data-bare]) { min-width: 0; padding-inline: var(--np-space-4); }
 }

@@ -64,7 +64,7 @@
     function show(name) {
       page = name;
       paint();
-      box.querySelector(name==='days' ? '[data-hook="dd-first"]' : '.np-dd-wheel')?.focus({preventScroll:true});
+      box.querySelector(name==='days' ? '.np-dd-days button' : '.np-dd-wheel')?.focus({preventScroll:true});
     }
     const top = words => h('header',page==='days' ? null : P.key('',back,{icon:'left',look:'white',label:'Back'}),h('h2',words),
       page==='days' ? P.key('',shut,{icon:'close',look:'white',label:'Close'}) : null);
@@ -92,11 +92,11 @@
       el.rest = () => { el.scrollTop = chosen*lines[0].offsetHeight; };
       return el;
     }
-    const go = (words,press,on,hook) => P.key(words,press,{look:on ? 'go' : 'pale',big:true,shut:!on,hook});
+    const go = (words,press,on,more) => P.key(words,press,{look:on ? 'go' : 'pale',big:true,shut:!on,...more});
     function daysPage() {
       const s = state(draft,rule);
       return [top('Delivery days'),
-        h('div.np-dd-days',{role:'group','aria-label':'Days you deliver'},DAYS.map((d,i)=>h('button',{type:'button','aria-label':LONG[i],'aria-pressed':String(draft.days.includes(i+1)),dataset:i ? {} : {hook:'dd-first'},onclick:e=>{
+        h('div.np-dd-days',{role:'group','aria-label':'Days you deliver'},DAYS.map((d,i)=>h('button',{type:'button','aria-label':LONG[i],'aria-pressed':String(draft.days.includes(i+1)),onclick:e=>{
           draft.days = draft.days.includes(i+1) ? draft.days.filter(x=>x!==i+1) : [...draft.days,i+1].sort();
           failed = '';
           paint();
@@ -117,7 +117,7 @@
           show('close');
         }},'Orders close at ',h('b',`${hour(draft.by)}, ${ahead(draft.before)}`))),
         h('p.np-dd-note',{role:'status','data-bad':!!failed},failed || s.note),
-        h('footer',go('Save',keep,s.save && !busy,'dd-save'))];
+        h('footer',go('Save',keep,s.save && !busy,{hook:'dd-save'}))];
     }
     async function keep() {
       busy = true;
@@ -135,7 +135,7 @@
         draft.times = inOrder([...others,time]);
         failed = '';
         show('days');
-      },true,'dd-done');
+      },true,{hook:'dd-done'});
       const look = () => {
         const why = wrong(time,others);
         note.textContent = why;
@@ -164,7 +164,7 @@
           Object.assign(draft,close);
           failed = '';
           show('days');
-        },true,'dd-done'))];
+        },true,{hook:'dd-done'}))];
     }
     function paint() {
       box.replaceChildren(...(page==='time' ? timePage() : page==='close' ? closePage() : daysPage()));
