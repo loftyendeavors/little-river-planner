@@ -23,6 +23,29 @@ function context() {
     {method:'POST',headers,body,...settings}),env);
   return {sent,go,env};
 }
+const source = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
+const ordering = await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+// The page as its presses see it: a line is found by its place in the week's list, a key by its data-do and data-v.
+function ordersPage() {
+  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
+    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const press = (op,v,i) => host.onclick({target:{closest:()=>({dataset:{do:op,v},closest:()=>i==null?null:{dataset:{i:String(i)}}})}});
+  const card = i => host.innerHTML.match(new RegExp(`<article[^>]*data-i="${i}"[\\s\\S]*?<\\/article>`))[0];
+  const open = i => { if (!card(i).includes('co-body')) press('open',undefined,i); };
+  const action = op => press(op);
+  return {host,press,card,open,action,
+    click:(i,op)=>{ if (op!=='add') open(i); return press(op,undefined,i); },
+    pick:(i,id)=>{ open(i); return press('kind',id,i); },
+    type:(i,val,valid=true)=>host.onchange({target:{tagName:'INPUT',value:String(val),valueAsNumber:Number(val),
+      validity:{valid,badInput:false},closest:()=>({dataset:{i:String(i)}})}}),
+    // The basket as the review lists it.
+    basket:()=>{
+      action('review');
+      const html = host.innerHTML;
+      action('shop');
+      return html;
+    }};
+}
 test('orders and planning take separate paths and the relay passes only the intended body',async () => {
   const {sent,go} = context();
   const res = await go('/orders?extra=ignored',{headers:{...headers,cookie:'test=only',authorization:'ignored'}});
@@ -45,8 +68,7 @@ test('the chef relay accepts same-origin JSON posts only for order submission',a
 });
 
 test('the calendar opens the first current delivery date with a remaining share',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {firstDelivery} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {firstDelivery} = ordering;
   const offer={row:'leaf',min:1000,remaining:1000};
   const menu={weeks:[{week:'2027-08-09',items:[offer]}],dates:['2027-08-12','2027-08-13']};
   assert.deepEqual(firstDelivery(menu,'2027-08-09','leaf'),{day:'2027-08-12',offer});
@@ -60,8 +82,7 @@ test('the calendar opens the first current delivery date with a remaining share'
 });
 
 test('the chef sees their own stage and a changed total through packing and dispatch',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {orderProgress}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {orderProgress}=ordering;
   const o={state:'pending',lines:[{requested:12000}]};
   assert.equal(orderProgress(o).step,0);
   o.state='reserved';
@@ -78,8 +99,7 @@ test('the chef sees their own stage and a changed total through packing and disp
 });
 
 test('reopening a basket after a lost reply only resolves that link’s receipt',async t=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders,receiptKey}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {mountOrders,receiptKey}=ordering;
   const path = '/r/'+link;
   const scope = await receiptKey(path);
   assert.equal(scope.includes(link),false);
@@ -99,8 +119,7 @@ test('reopening a basket after a lost reply only resolves that link’s receipt'
   const payload = {action:'submit',id:crypto.randomUUID(),day,note:'For lunch',
     items:[{row:row.row,variant:'',amount:2000,unit:row.unit,cents:200}]};
   const menu = {dates:[day],weeks:[{week:'2027-08-09',items:[row]}],orders:[]};
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {host,action} = ordersPage();
   const reopen = () => mountOrders(host,async()=>menu,()=>null);
   const save = expires=>store.set(scope,JSON.stringify({request:payload,expires}));
   save(Date.now()+60000);
@@ -119,7 +138,7 @@ test('reopening a basket after a lost reply only resolves that link’s receipt'
     }
     return menu;
   },()=>null);
-  await host.onclick({target:{closest:()=>({dataset:{do:'submit'}})}});
+  await action('submit');
   assert.deepEqual(sent,payload);
   menu.orders = [{...payload,state:'pending',lines:[{...row,requested:2000}]}];
   await reopen();
@@ -154,25 +173,26 @@ test('a remembered address requires the invited browser and keeps ordering separ
 });
 
 test('denied produce remains on the kitchen receipt with its reason and no charge',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {receiptLines,orderProgress}=await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
-  const order={state:'reserved',lines:[
-    {requested:12000,approved:12000,cents:200},
-    {requested:2000,approved:0,cents:800,reservationReason:'Below quality standards'}
+  const {mountOrders,orderProgress}=ordering;
+  const order={id:'one',day:'2027-08-12',state:'reserved',note:'',lines:[
+    {name:'Leaf',unit:'lb',requested:12000,approved:12000,cents:200},
+    {name:'Beets',unit:'bunch',requested:2000,approved:0,cents:800,reservationReason:'Below quality standards'}
   ]};
-  const total=()=>receiptLines(order).reduce((sum,l)=>sum+(l.final??l.approved??l.requested)*l.cents/1000,0);
-  assert.equal(total(),2400);
-  assert.ok(orderProgress(order).changed);
-  assert.equal(receiptLines(order)[1].reservationReason,'Below quality standards');
+  const {host,action}=ordersPage();
+  await mountOrders(host,async()=>({restaurant:'Guest Kitchen',dates:[],weeks:[],orders:[order]}),()=>'');
+  await action('orders');
+  assert.match(host.innerHTML,/\$24\.00/);
+  assert.equal(orderProgress(order).changed,1);
+  assert.match(host.innerHTML,/Below quality standards, you asked for 2 bunches/);
+  // A declined order still lists what was asked, at no charge.
   order.state='declined';
-  assert.equal(total(),0);
-  assert.deepEqual(receiptLines(order).map(l=>l.requested),[12000,2000]);
-  assert.equal(order.lines[0].final,undefined);
+  await action('orders');
+  assert.doesNotMatch(host.innerHTML,/\$24\.00/);
+  assert.match(host.innerHTML,/you asked for 12 lb/);
 });
 
 test('named varieties follow their own limit, short minimum, zero state and price while Farm’s choice stays unchanged',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders,firstDelivery} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {mountOrders,firstDelivery} = ordering;
   const makeMenu = (overrides={}) => ({
     restaurant:'Wicked Oyster',
     dates:['2027-08-18'],
@@ -195,8 +215,7 @@ test('named varieties follow their own limit, short minimum, zero state and pric
   });
   let menu = makeMenu();
   const submitted = [];
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {host,card,pick,click,type,action,basket} = ordersPage();
   await mountOrders(host,async input=>{
     if (input.action==='submit') {
       submitted.push(input);
@@ -204,40 +223,35 @@ test('named varieties follow their own limit, short minimum, zero state and pric
     }
     return menu;
   },()=>'',undefined,undefined,undefined,async()=>{});
-  const card = i => host.innerHTML.match(new RegExp(`<article[^>]*data-i="${i}"[\\s\\S]*?<\\/article>`))[0];
-  const pick = (i,val) => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:String(i)}})}});
-  const click = (i,op) => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:String(i)}})})}});
-  const type = (i,val,valid=true) => host.onchange({target:{tagName:'INPUT',value:String(val),valueAsNumber:Number(val),validity:{valid,badInput:false},closest:()=>({dataset:{i:String(i)}})}});
-
   // Example 1: Lettuce Meadow Tide capped at 2 heads (crop has 114).
   pick(0,'meadow');
-  assert.match(card(0),/\$1\.75\/head/);
-  assert.match(card(0),/Up to 2 heads more this week/);
+  assert.match(card(0),/\$1\.75 a head/);
+  assert.match(card(0),/Up to 2 heads this week/);
   click(0,'more');
-  assert.match(card(0),/Up to 0 heads more this week/);
+  assert.match(card(0),/Up to 2 heads this week/);
   assert.match(card(0),/data-do="more"[^>]*disabled/);
   click(0,'more'); // cannot pass 2 heads even if triggered directly
-  assert.match(host.innerHTML,/2 heads × \$1\.75/);
+  assert.match(basket(),/Meadow Tide · 2 heads</);
 
   // Variety with its own $9.00 price: 30 heads is $270.00, not $52.50.
   pick(0,'fancy');
-  assert.match(card(0),/\$9\.00\/head/);
-  assert.match(card(0),/Up to 30 heads more this week/);
+  assert.match(card(0),/\$9\.00 a head/);
+  assert.match(card(0),/Up to 30 heads this week/);
   type(0,'30',true);
-  assert.match(host.innerHTML,/Fancy Crisp · 30 heads × \$9\.00/);
-  assert.match(host.innerHTML,/\$270\.00/);
+  assert.match(basket(),/Fancy Crisp · 30 heads</);
+  assert.match(basket(),/\$270\.00/);
 
   // Farm's choice stays at crop price ($1.75) and reflects what varieties already took from the crop (114 - 32 = 82).
   pick(0,'');
-  assert.match(card(0),/\$1\.75\/head/);
-  assert.match(card(0),/Up to 82 heads more this week/);
+  assert.match(card(0),/\$1\.75 a head/);
+  assert.match(card(0),/Up to 82 heads this week/);
   // Putting Farm's choice in the basket caps a variety that still has more of its own share left.
   pick(0,'fancy');
   type(0,'10',true);
   pick(0,'');
   type(0,'101',true); // 101 Farm's choice + 10 Fancy Crisp + 2 Meadow Tide = 113 of 114 crop heads
   pick(0,'fancy');
-  assert.match(card(0),/Up to 1 head more this week/);
+  assert.match(card(0),/Up to 11 heads this week/);
   pick(0,'');
   type(0,'0',true);
   pick(0,'fancy');
@@ -249,27 +263,27 @@ test('named varieties follow their own limit, short minimum, zero state and pric
   assert.match(card(0),/None left to order this week/);
   assert.match(card(0),/data-do="more"[^>]*disabled/);
   click(0,'more');
-  assert.doesNotMatch(host.innerHTML,/Sold Out ·/);
+  assert.doesNotMatch(basket(),/Sold Out ·/);
 
   // Example 2: Beets Pewter Rose is 1 bunch under usual minimum 2.
   pick(1,'pewter');
-  assert.match(card(1),/Up to 1 bunch more this week<\/small>/);
+  assert.match(card(1),/Up to 1 bunch this week<\/small>/);
   assert.doesNotMatch(card(1),/data-do="more"[^>]*disabled/);
   click(1,'more');
-  assert.match(host.innerHTML,/Pewter Rose · 1 bunch × \$3\.00/);
+  assert.match(basket(),/Pewter Rose · 1 bunch</);
 
   // Example 3: Asian eggplant Quill Bell is 0.5 lb under usual minimum 1 lb.
   pick(2,'quill');
-  assert.match(card(2),/Up to 0\.5 lb more this week<\/small>/);
+  assert.match(card(2),/Up to 0\.5 lb this week<\/small>/);
   assert.doesNotMatch(card(2),/data-do="more"[^>]*disabled/);
   click(2,'more');
-  assert.match(host.innerHTML,/Quill Bell · 0\.5 lb × \$4\.00/);
+  assert.match(basket(),/Quill Bell · 0\.5 lb</);
 
   // Refresh keeps a valid $9.00 variety basket intact, then submits variety prices and amounts accurately.
-  await host.onclick({target:{closest:()=>({dataset:{do:'reload'}})}});
-  assert.match(host.innerHTML,/Fancy Crisp · 30 heads × \$9\.00/);
-  host.onclick({target:{closest:()=>({dataset:{do:'review'}})}});
-  await host.onclick({target:{closest:()=>({dataset:{do:'submit'}})}});
+  await action('reload');
+  assert.match(basket(),/Fancy Crisp · 30 heads</);
+  action('review');
+  await action('submit');
   assert.equal(submitted.length,1);
   assert.deepEqual(submitted[0].items,[
     {row:'lettuce',unit:'head',cents:175,variant:'meadow',amount:2000},
@@ -278,17 +292,18 @@ test('named varieties follow their own limit, short minimum, zero state and pric
     {row:'eggplant',unit:'lb',cents:400,variant:'quill',amount:500}
   ]);
 
-  // Refresh clears basket when a variety's own price or remaining drops.
-  await host.onclick({target:{closest:()=>({dataset:{do:'shop'}})}});
+  // A price that moved is said, and the basket is kept at the new one.
+  await action('shop');
   pick(0,'fancy');
   type(0,'10',true);
   menu = makeMenu({lettuce:{varieties:[
     {id:'meadow',name:'Meadow Tide',photo:'',min:2000,cents:175,cap:2000,remaining:2000},
     {id:'fancy',name:'Fancy Crisp',photo:'',min:2000,cents:950,cap:30000,remaining:30000}
   ]}});
-  await host.onclick({target:{closest:()=>({dataset:{do:'reload'}})}});
-  assert.match(host.innerHTML,/The offer changed/);
-  assert.match(host.innerHTML,/Add produce with \+/);
+  await action('reload');
+  assert.match(host.innerHTML,/Fancy Crisp lettuce: now \$9\.50 a head/);
+  assert.match(basket(),/Fancy Crisp · 10 heads</);
+  assert.match(basket(),/\$95\.00/);
 
   // firstDelivery still opens a week when crop remaining is under crop min but a short variety can be ordered.
   const shortMenu = {dates:['2027-06-16'],weeks:[{week:'2027-06-14',items:[
@@ -300,8 +315,7 @@ test('named varieties follow their own limit, short minimum, zero state and pric
 });
 
 test('Ask for more puts one note in Chef inbox, once across double-press and lost reply, without moving basket or orders',async t=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders,askNote} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {mountOrders,askNote} = ordering;
   const store = new Map();
   globalThis.sessionStorage = {
     setItem:(k,v)=>store.set(k,v), getItem:k=>store.get(k), removeItem:k=>store.delete(k)
@@ -349,28 +363,25 @@ test('Ask for more puts one note in Chef inbox, once across double-press and los
     }
     return inbox;
   };
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {host,card:at,pick:choose,click:tap,type:put,basket} = ordersPage();
   const mount = () => mountOrders(host,async input=>{
     if (input.action==='submit') orderSubmits++;
     return menu;
   },()=>'',undefined,undefined,undefined,sendNote);
   await mount();
-  const card = () => host.innerHTML.match(/<article[^>]*data-i="0"[\s\S]*?<\/article>/)[0];
-  const pick = val => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:'0'}})}});
-  const click = op => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:'0'}})})}});
-  const type = (val,valid=false) => host.onchange({target:{tagName:'INPUT',value:String(val),valueAsNumber:Number(val),validity:{valid,badInput:false},closest:()=>({dataset:{i:'0'}})}});
+  const card = () => at(0);
+  const pick = id => choose(0,id);
+  const click = op => tap(0,op);
+  const type = (val,valid=false) => put(0,val,valid);
 
   // Choose Quirk, put 2 lb in basket, then type 20 lb (over 9 lb limit).
   pick('quirk');
   click('more');
   click('more');
-  assert.match(host.innerHTML,/Quirk · 1\.5 lb × \$4\.00/);
+  assert.match(card(),/value="1\.5"/);
   type('20',false);
   assert.match(card(),/That’s 11 lb more than we have\. You can ask\./);
   assert.match(card(),/Ask for 20 lb/);
-  // Basket stays at 1.5 lb.
-  assert.match(host.innerHTML,/Quirk · 1\.5 lb × \$4\.00/);
 
   // Pressing Ask for 20 lb twice while in flight fires only one note.
   const p1 = click('ask');
@@ -382,7 +393,8 @@ test('Ask for more puts one note in Chef inbox, once across double-press and los
   assert.equal(inbox.length,1);
   assert.equal(inbox[0].text,'Could we get 20 lb of Quirk cucumbers for the week of June 29? The page offers 9 lb.');
   assert.match(card(),/Asked\. The farm will answer\./);
-  assert.match(host.innerHTML,/Quirk · 1\.5 lb × \$4\.00/);
+  // The basket stays at 1.5 lb.
+  assert.match(basket(),/Quirk · 1\.5 lb</);
   assert.equal(orderSubmits,0);
 
   // Zero variety: lost reply on Ask for 5 lb, then retry in place reuses the same UUID -> still one note in inbox.
@@ -428,8 +440,7 @@ test('Ask for more puts one note in Chef inbox, once across double-press and los
 });
 
 test('old sheets without variety limits or prices keep working as before, and readPublished checks optional variety fields',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {mountOrders} = ordering;
   const {readPublished} = await import('../chef/src/harvest.ts');
   const oldMenu = {
     restaurant:'Wicked Oyster',
@@ -440,15 +451,14 @@ test('old sheets without variety limits or prices keep working as before, and re
     ]}],
     orders:[]
   };
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {host,pick,card,click,basket} = ordersPage();
   await mountOrders(host,async()=>oldMenu,()=>'');
-  host.onchange({target:{tagName:'SELECT',id:'',value:'old',closest:()=>({dataset:{i:'0'}})}});
-  assert.match(host.innerHTML,/\$1\.75\/head/);
-  assert.match(host.innerHTML,/Up to 10 heads more this week · min 2/);
+  pick(0,'old');
+  assert.match(card(0),/\$1\.75 a head/);
+  assert.match(card(0),/Up to 10 heads this week · at least 2/);
   assert.doesNotMatch(host.innerHTML,/Ask for more/);
-  host.onclick({target:{closest:()=>({dataset:{do:'more'},closest:()=>({dataset:{i:'0'}})})}});
-  assert.match(host.innerHTML,/Old Variety · 2 heads × \$1\.75/);
+  click(0,'more');
+  assert.match(basket(),/Old Variety · 2 heads</);
 
   const base = {
     v:1,updated:'2027-07-05',farm:{name:'Little River'},restaurant:{id:'a',name:'Kitchen'},
@@ -485,10 +495,8 @@ test('old sheets without variety limits or prices keep working as before, and re
 });
 
 test('refresh falls back when a selected variety disappears, in-flight ask keeps newer edits, and ask notes cite the menu offer',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {mountOrders} = ordering;
+  const {host,pick:choose,click:tap,type:put,action} = ordersPage();
 
   // 1. Selected variety removed on refresh with empty basket falls back to Farm's choice.
   let menu = {
@@ -499,12 +507,12 @@ test('refresh falls back when a selected variety disappears, in-flight ask keeps
     ]}]
   };
   await mountOrders(host,async()=>menu,()=>'');
-  host.onchange({target:{tagName:'SELECT',id:'',value:'meadow',closest:()=>({dataset:{i:'0'}})}});
-  assert.match(host.innerHTML,/Up to 2 heads more this week/);
+  choose(0,'meadow');
+  assert.match(host.innerHTML,/Up to 2 heads this week/);
   menu = structuredClone(menu);
   menu.weeks[0].items[0].varieties = [];
-  await host.onclick({target:{closest:()=>({dataset:{do:'reload'}})}});
-  assert.match(host.innerHTML,/Up to 114 heads more this week/);
+  await action('reload');
+  assert.match(host.innerHTML,/Up to 114 heads this week/);
   assert.doesNotMatch(host.innerHTML,/None left to order this week/);
   assert.doesNotMatch(host.innerHTML,/data-do="more"[^>]*disabled/);
 
@@ -527,14 +535,15 @@ test('refresh falls back when a selected variety disappears, in-flight ask keeps
       throw Error('Delivery unconfirmed.');
     }
   });
-  const pick = val => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:'0'}})}});
-  const type = (val,valid) => host.onchange({target:{tagName:'INPUT',value:String(val),valueAsNumber:Number(val),validity:{valid,badInput:false},closest:()=>({dataset:{i:'0'}})}});
-  const click = op => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:'0'}})})}});
+  const pick = id => choose(0,id);
+  const type = (val,valid) => put(0,val,valid);
+  const click = op => tap(0,op);
+  tap(0,'open');
 
   // Put 8 lb of Farm's choice in unsent basket, then ask for 20 lb of Quirk: note must cite menu offer (9 lb), not 2 lb.
   type('8',true);
   pick('quirk');
-  assert.match(host.innerHTML,/Up to 2 lb more this week/);
+  assert.match(host.innerHTML,/Up to 2 lb this week/);
   type('20',false);
   failNext = true;
   await click('ask');
@@ -562,8 +571,7 @@ test('refresh falls back when a selected variety disappears, in-flight ask keeps
 });
 
 test('a chef changes delivery day without emptying the basket when the week fits, while short weeks stay disabled and pending stays locked',async()=>{
-  const module = await readFile(new URL('../chef/src/ordering.js',import.meta.url),'utf8');
-  const {mountOrders} = await import('data:text/javascript;base64,'+Buffer.from(module).toString('base64'));
+  const {mountOrders} = ordering;
   const makeWeek = (week,lettuce={}) => ({
     week,
     items:[
@@ -614,8 +622,7 @@ test('a chef changes delivery day without emptying the basket when the week fits
   };
   const submitted = [];
   let dropOnce = false;
-  const host = {classList:{add(){}},ownerDocument:{},setAttribute(){},removeAttribute(){},
-    closest:()=>({scrollTop:0}),querySelectorAll:()=>[],querySelector:()=>null};
+  const {host,card,pick,click,press,action,basket} = ordersPage();
   await mountOrders(host,async input=>{
     if (input.action==='submit') {
       submitted.push(input);
@@ -627,11 +634,13 @@ test('a chef changes delivery day without emptying the basket when the week fits
     }
     return menu;
   },()=>'');
-  const pick = (i,val) => host.onchange({target:{tagName:'SELECT',id:'',value:val,closest:()=>({dataset:{i:String(i)}})}});
-  const pickDay = val => host.onchange({target:{tagName:'SELECT',id:'co-day',value:val}});
-  const click = (i,op) => host.onclick({target:{closest:()=>({dataset:{do:op},closest:()=>({dataset:{i:String(i)}})})}});
-  const action = op => host.onclick({target:{closest:()=>({dataset:{do:op}})}});
-  const dayOption = d => host.innerHTML.match(new RegExp(`<option value="${d}"[^>]*>`))[0];
+  const pickDay = d => press('day',d);
+  const dayKey = d => {
+    if (!host.innerHTML.includes('co-sheet')) action('days');
+    const key = host.innerHTML.match(new RegExp(`<button[^>]*data-v="${d}"[^>]*>`))[0];
+    action('shut');
+    return key;
+  };
 
   // Fill a basket on Thu Aug 12: 2 heads Meadow Tide + 2 heads Farm's choice lettuce (4 heads total) + 2 bunches beets.
   pick(0,'meadow');
@@ -644,32 +653,32 @@ test('a chef changes delivery day without emptying the basket when the week fits
   host.oninput({target:{tagName:'TEXTAREA',value:'Leave by back door'}});
   action('shop');
 
-  // The day picker stays enabled; same-week and fitting weeks are offered, short/price/min weeks are disabled.
-  assert.doesNotMatch(host.innerHTML,/<select id="co-day"[^>]*disabled/);
-  assert.match(dayOption('2027-08-12'),/selected/);
-  assert.doesNotMatch(dayOption('2027-08-13'),/disabled/);
-  assert.doesNotMatch(dayOption('2027-08-19'),/disabled/);
-  assert.match(dayOption('2027-08-26'),/disabled/);
-  assert.match(dayOption('2027-09-02'),/disabled/);
-  assert.match(dayOption('2027-09-09'),/disabled/);
-  assert.match(dayOption('2027-09-16'),/disabled/);
+  // Same-week and fitting weeks are offered, short/price/min weeks are disabled.
+  assert.match(dayKey('2027-08-12'),/aria-pressed="true"/);
+  assert.doesNotMatch(dayKey('2027-08-13'),/disabled/);
+  assert.doesNotMatch(dayKey('2027-08-19'),/disabled/);
+  assert.match(dayKey('2027-08-26'),/disabled/);
+  assert.match(dayKey('2027-09-02'),/disabled/);
+  assert.match(dayKey('2027-09-09'),/disabled/);
+  assert.match(dayKey('2027-09-16'),/disabled/);
 
-  // Move to another day in the same week: basket, varieties and selected dropdown stay intact.
+  // Move to another day in the same week: basket, varieties and amounts stay.
   pickDay('2027-08-13');
-  assert.match(dayOption('2027-08-13'),/selected/);
-  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
-  assert.match(host.innerHTML,/2 bunches × \$3\.00/);
+  assert.match(dayKey('2027-08-13'),/aria-pressed="true"/);
+  assert.match(basket(),/Meadow Tide · 2 heads</);
+  assert.match(basket(),/2 bunches</);
 
   // Attempting to switch to a short week is refused and leaves the day and basket untouched.
   pickDay('2027-08-26');
-  assert.match(dayOption('2027-08-13'),/selected/);
-  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
+  assert.match(dayKey('2027-08-13'),/aria-pressed="true"/);
+  assert.match(basket(),/Meadow Tide · 2 heads</);
 
   // Move to another week that fits: basket, varieties, amounts and note stay, and limits reflect the new week.
   pickDay('2027-08-19');
-  assert.match(dayOption('2027-08-19'),/selected/);
-  assert.match(host.innerHTML,/Meadow Tide · 2 heads × \$1\.75/);
-  assert.match(host.innerHTML,/Up to 0 heads more this week/);
+  assert.match(dayKey('2027-08-19'),/aria-pressed="true"/);
+  assert.match(basket(),/Meadow Tide · 2 heads</);
+  pick(0,'meadow');
+  assert.match(card(0),/Up to 2 heads this week/);
   action('review');
   assert.match(host.innerHTML,/Leave by back door/);
 
@@ -692,5 +701,63 @@ test('a chef changes delivery day without emptying the basket when the week fits
 
   // Once the basket is empty again, previously short weeks are offered again.
   action('shop');
-  assert.doesNotMatch(dayOption('2027-08-26'),/disabled/);
+  assert.doesNotMatch(dayKey('2027-08-26'),/disabled/);
+});
+
+test('last time’s order comes back as far as this week goes, and says what is short',async()=>{
+  const week = {week:'2027-08-09',items:[
+    {row:'beets',name:'Beets',unit:'bunch',min:2000,cents:350,remaining:6000,varieties:[]},
+    {row:'lettuce',name:'Lettuce',unit:'head',min:2000,cents:175,remaining:50000,varieties:[{id:'meadow',name:'Meadow Tide',min:2000,cents:175,remaining:20000}]}
+  ]};
+  const line = (name,unit,variety,requested,cents) => ({name,unit,variety,requested,cents});
+  const menu = {restaurant:'Guest Kitchen',dates:['2027-08-12'],weeks:[week],orders:[
+    {id:'no',day:'2027-08-06',state:'declined',note:'',lines:[line('Lettuce','head','',40000,175)]},
+    {id:'last',day:'2027-08-05',state:'final',dispatchedAt:1,note:'',lines:[
+      line('Beets','bunch','',10000,300),line('Lettuce','head','Meadow Tide',12000,175),line('Peas','lb','',3000,900)]}
+  ]};
+  const sent = [];
+  const {host,action,press} = ordersPage();
+  await ordering.mountOrders(host,async input=>{
+    if (input.action==='submit') sent.push(input);
+    return menu;
+  },()=>'');
+  assert.match(host.innerHTML,/Beets: 6 bunches this week, not 10/);
+  assert.match(host.innerHTML,/Peas: none this week/);
+  press('last');
+  action('review');
+  await action('submit');
+  assert.deepEqual(sent[0].items,[
+    {row:'beets',unit:'bunch',cents:350,variant:'',amount:6000},
+    {row:'lettuce',unit:'head',cents:175,variant:'meadow',amount:12000}
+  ]);
+});
+
+test('an order carries its time, and a day that closes keeps the basket and asks for another',async()=>{
+  const item = {row:'beets',name:'Beets',unit:'bunch',min:1000,cents:300,remaining:9000,varieties:[]};
+  const day = '2027-08-12', next = '2027-08-19';
+  const early = {from:'08:00',to:'10:00'}, late = {from:'11:00',to:'13:00'};
+  const menu = {restaurant:'Guest Kitchen',dates:[day,next],orders:[],times:[early,late],
+    cutoffs:{[day]:Date.parse('2027-08-11T16:00:00Z'),[next]:Date.parse('2027-08-18T16:00:00Z')},
+    weeks:[{week:'2027-08-09',items:[item]},{week:'2027-08-16',items:[item]}]};
+  let now = Date.parse('2027-08-10T12:00:00Z');
+  const sent = [];
+  const {host,action,press,click} = ordersPage();
+  await ordering.mountOrders(host,async input=>{
+    if (input.action==='menu') return menu;
+    sent.push(input);
+    if (input.day===day) throw Object.assign(Error('Ordering for that day has closed.'),{rejected:true});
+    return {...menu,orders:[{...input,state:'pending',lines:input.items.map(l=>({...l,name:'Beets',requested:l.amount}))}]};
+  },()=>'',undefined,undefined,undefined,undefined,{now:()=>now});
+  press('time','11:0013:00');
+  click(0,'more');
+  now = Date.parse('2027-08-11T17:00:00Z');
+  action('review');
+  await action('submit');
+  assert.deepEqual(sent[0].time,late);
+  assert.match(host.innerHTML,/Ordering for Thursday, August 12 has closed\. Your basket is kept\./);
+  await action('submit');
+  assert.equal(sent[1].day,next);
+  assert.deepEqual(sent[1].time,late);
+  assert.deepEqual(sent[1].items,sent[0].items);
+  assert.notEqual(sent[1].id,sent[0].id);
 });

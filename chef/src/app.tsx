@@ -1733,7 +1733,8 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     finally{setChecking(false)}
   }
   const open=(preferred?:{row:string,week:string,unit:string})=>openOrders(shelf.kitchen,SNAP.restaurant.name,preferred,menu?loadOffers:undefined,{
-    tidy:forChef,photo:orderPhoto,unit:(line:any,n:number)=>unitOf([...ROWS,...MIXES].find(r=>(line.row?r.id===line.row:r.name===line.name)&&r.unit===line.unit)||line,n),ask:shelf.sendNote})
+    tidy:forChef,photo:orderPhoto,unit:(line:any,n:number)=>unitOf([...ROWS,...MIXES].find(r=>(line.row?r.id===line.row:r.name===line.name)&&r.unit===line.unit)||line,n),ask:shelf.sendNote,
+    picked:(id:string)=>[...ROWS,...MIXES].some(r=>r.id===id&&selectedFor(r,data,'My picks')),phone:SNAP.farm.phone,farm:SNAP.farm.name})
   const [sheet,setSheet]=useState<''|'review'|'suggest'|'find'|'more'>('')
   const [suggestion,prefill]=useState('')
   const [jump,pointAt]=useState<{spot:string,i?:number}|null>(null)
