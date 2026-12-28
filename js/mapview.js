@@ -928,7 +928,8 @@
         const under = this.lay.gardens.some(g => g !== n.g && area(g) > area(n.g) && g.sheet[0] <= q[0] && g.sheet[0] + g.sheet[2] > q[0] && covers(g));
         // what stops it short: the nearest garden to its right. One already named is the larger of the two
         const wall = room.reduce((a, g) => (a && a.sheet[0] <= g.sheet[0] ? a : g), null);
-        const way = gone.has(n.g) || under || (!text && done.has(wall));
+        // under a larger garden only counts from far off: gardens that touch would otherwise hold the name back at every zoom
+        const way = gone.has(n.g) || (far && under) || (!text && done.has(wall));
         done.add(n.g);
         text = text || n.g.name;
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
