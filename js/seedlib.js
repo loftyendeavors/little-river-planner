@@ -400,7 +400,7 @@
     const keys = new Set(LOG_KEPT);
     if (before && after) {
       for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (k !== 'updatedAt' && JSON.stringify(before[k]) !== JSON.stringify(after[k])) keys.add(k);
+        if (k !== 'updatedAt' && k !== 'pouredFrom' && JSON.stringify(before[k]) !== JSON.stringify(after[k])) keys.add(k);
       }
     }
     const pick = x => (x && typeof x === 'object' ? Object.fromEntries([...keys].filter(k => k in x).map(k => [k, copy(x[k])])) : null);
@@ -525,26 +525,26 @@
   }
   /**
    * Packets of one variety poured into one. quantity: what is in it now, as the grower says. It is a new lot that names the lots in it; each
-   * of them is left at 0 and is no longer drawn from. Nothing but Undo parts them again. What the grower counts beside what the lots were
-   * said to hold is a recount of the lots, shared by what each held: so the packet always holds what was poured in, and two devices that
-   * pour the same lots and find the same count have counted once (js/merge.js).
+   * of them is left at 0 and is no longer drawn from. Nothing but Undo parts them again. Where the grower counts another amount than the lots
+   * were said to hold, that is a count of the new packet, with a line of its own in the log: two devices that pour the same lots have each
+   * found it, and it is to count once (js/merge.js pouredTwice).
    */
   function pourLots(inventory, ids, quantity, ctx) {
     const lib = readable(inventory), lots = [...new Set(ids)].map(id => findLot(lib, id)), [first] = lots;
     if (lots.length < 2) throw new Error('Choose two packets or more to pour into one.');
     if (lots.some(l => l.key !== first.key || l.unit !== first.unit)) throw new Error('Only packets of one variety, counted alike, can be poured into one.');
     if (lots.some(l => lifeOf(l) !== 'usable' || l.usable !== true || !(Number(l.quantity) > 0))) throw new Error('Only packets on hand with seed in them can be poured into one.');
-    const { germination, ...as } = pouredAs(lots), held = lots.map(l => Number(l.quantity)), marks = countMarks(lib, countId(lib, ctx.year));
-    const total = amountOf(quantity, first.unit, 'In it now'), sum = trim6(held.reduce((n, q) => n + q, 0)), shares = Math.abs(total - sum) < 1e-6 ? held : shareAmount(total, held, first.unit);
-    const lot = { quantity: total, ...as, ...(germination ? { germination } : {}), lotNumber: '', usable: true, note: '', key: first.key, unit: first.unit, status: 'usable',
-      id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, reviewedForYear: ctx.year, name: ctx.name || first.name || '', pouredFrom: lots.map((l, i) => ({ id: l.id, quantity: shares[i] })) };
+    const { germination, ...as } = pouredAs(lots), marks = countMarks(lib, countId(lib, ctx.year));
+    const lot = { quantity: amountOf(quantity, first.unit, 'In it now'), ...as, ...(germination ? { germination } : {}), lotNumber: '', usable: true, note: '', key: first.key, unit: first.unit, status: 'usable',
+      id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, reviewedForYear: ctx.year, name: ctx.name || first.name || '', pouredFrom: lots.map(l => ({ id: l.id, quantity: Number(l.quantity) })) };
     if (!(lot.quantity > 0)) throw new Error('In it now: enter what is in the packet, more than 0.');
-    lots.forEach((before, i) => {
-      const counted = { ...before, quantity: shares[i], updatedAt: ctx.now }, after = { ...counted, quantity: 0 };
-      if (shares[i] !== held[i]) logged(lib, 'count', before, counted, 'Counted as it was poured', ctx);
-      lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'pour', counted, after, `Poured into ${lot.id}`, ctx);
-    });
-    lib.lots.push(lot); logged(lib, 'pour', null, lot, 'Poured from ' + lots.map(l => l.id).join(', '), ctx);
+    for (const before of lots) {
+      const after = { ...before, quantity: 0, updatedAt: ctx.now };
+      lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'pour', before, after, `Poured into ${lot.id}`, ctx);
+    }
+    const held = lots.reduce((n, l) => n + Number(l.quantity), 0), full = { ...lot, quantity: lot.unit === 'g' ? trim6(held) : held };
+    lib.lots.push(lot); logged(lib, 'pour', null, full, 'Poured from ' + lots.map(l => l.id).join(', '), ctx);
+    if (Math.abs(full.quantity - lot.quantity) > 1e-6) logged(lib, 'count', full, lot, 'Counted as it was poured', ctx);
     // a count in hand that has been through all of them has been through this one
     if (lots.every(l => marks[l.id])) markCounted(lib, lot.id, trim6(lots.reduce((n, l) => n + (marks[l.id].was != null ? Number(marks[l.id].was) || 0 : Number(l.quantity)), 0)), ctx, !lot.year && lots.some(l => marks[l.id].noYear));
     return lib;

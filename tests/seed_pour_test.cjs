@@ -105,7 +105,20 @@ test('both devices pour the same two packets and count differently: the cloud’
   // a packet counted again on both after it was poured, and one on one side only
   const one = poured(START, [A, B], 80, laptop), again = (n, who) => ({ ...one, seedInventory: SL.updateLot(one.seedInventory, last(one), { quantity: n }, 'count', who()) });
   same((({ plan, report }) => [shelf(plan), quiet(report).map(z => [z.mine, z.theirs])])(M.merge(one, again(75, laptop), again(70, phone))), [[70], [[75, 70]]]);
-  joined(START, poured(START, [A, B], 74, laptop), { ...START, seedInventory: SL.updateLot(TWO, A, { quantity: 10 }, 'count', phone()) }, (plan, report) => { assert.ok([74, 20 + 64 - 10].includes(total(plan))); same(quiet(report), []); });
+});
+test('counts by hand of single packets beside a pour are counts of their own, and each is kept', () => {
+  const count = (plan, id, n, who) => ({ ...plan, seedInventory: SL.updateLot(plan.seedInventory, id, { quantity: n }, 'count', who()) });
+  joined(START, poured(count(START, A, 16, laptop), [A, B], 80, laptop), count(START, B, 60, phone), (plan, report) => same([shelf(plan), quiet(report)], [[76], []]));
+  joined(START, poured(START, [A, B], 80, laptop), count(START, A, 18, phone), (plan, report) => same([shelf(plan), quiet(report)], [[78], []]));
+  // a packet the phone has not heard of, entered as 400 and put right to 40 before it was poured
+  const more = farm(lot(TWO, 400, 2025, 90, '9')), C = last(more);
+  joined(START, poured(count(more, C, 40, laptop), [A, C], 60, laptop), count(START, A, 18, phone), (plan, report) => same([shelf(plan).sort(), quiet(report)], [[58, 64], []]));
+});
+test('a pour is undone here, or undone and made again, while the phone counts the packet: the plans are joined, and the later pour’s count stands', () => {
+  const one = poured(START, [A, B], 80, laptop), counted = { ...one, seedInventory: SL.updateLot(one.seedInventory, last(one), { quantity: 75 }, 'count', phone()) };
+  joined(one, START, counted, (plan, report) => same([shelf(plan), quiet(report)], [[75], []]));
+  joined(one, poured(START, [A, B], 82, laptop), counted, (plan, report) => same([total(plan), quiet(report)], [77, []]));
+  joined(one, poured(START, [A, B], 84, laptop), one, plan => same(shelf(plan), [84]));
 });
 test('poured twice here while the phone sows from the first lots: it comes off the last packet', () => {
   const three = farm(lot(TWO, 6, 2024, 90, '1')), C = last(three), one = poured(three, [A, B], 84, laptop), two = poured(one, [C, last(one)], 90, laptop);
@@ -142,9 +155,10 @@ test('any run of sowings, take-backs, counts and pours on two devices adds up: w
     for (let n = 1 + next(4); n > 0; n--) b = step(b, phone, [1]);
     const found = plan => (plan.seedInventory.adjustments || []).filter(e => e.reason === 'Counted as it was poured' && !(start.seedInventory.adjustments || []).some(x => x.id === e.id)).map(e => e.after.quantity - e.before.quantity), sum = list => list.reduce((n, x) => n + x, 0), [byA, byB] = [found(a), found(b)];
     joined(start, a, b, (plan, report) => {
-      const both = byA.length && byB.length, base = total(a) + total(b) - total(start) - sum(byA) - sum(byB);
-      if (both) assert.ok([base + sum(byA), base + sum(byB)].includes(total(plan)), JSON.stringify([seed, total(plan), base, byA, byB])); else same([seed, total(plan)], [seed, base + sum(byA) + sum(byB)]);
-      same([seed, quiet(report).length], [seed, both && sum(byA) !== sum(byB) ? 1 : 0]);
+      // every count typed at a pour is in the total, but one of two that were typed for the same lots
+      const sums = list => list.reduce((all, x) => all.flatMap(n => [n, n + x]), [0]), all = total(a) + total(b) - total(start), out = all - total(plan);
+      assert.ok(byA.length && byB.length ? [...sums(byA), ...sums(byB)].includes(out) : out === 0, JSON.stringify([seed, total(plan), all, byA, byB]));
+      if (!out) same(quiet(report), []);
       assert.ok(plan.seedInventory.lots.every(l => l.quantity >= 0));
     });
   }

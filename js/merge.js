@@ -500,6 +500,7 @@
    * other way round: the new lot says which lots are in it and what each brought (pourLots there).
    */
   const partsOf = lot => listOf(lot, 'pouredFrom').filter(x => usable(x.id));
+  const FOUND = 'Counted as it was poured', ONCE = 'Joined: poured on two devices, counted once';   // the first is js/seedlib.js pourLots
   function setApart(inv) {
     const out = new Map(), add = (id, n) => out.set(id, round6((out.get(id) || 0) + n));
     for (const lot of listOf(inv, 'lots')) if (usable(lot.splitFrom)) { add(lot.id, num(lot.splitQuantity)); add(lot.splitFrom, -num(lot.splitQuantity)); }
@@ -525,11 +526,33 @@
     return out;
   }
   /**
-   * The count each lot of the joined plan should hold: lot id -> { q, clash, mine, theirs, say }. `sowingStands(batch, lotId, s, m, t)`
+   * The same seed poured twice: a packet on each side that the other side does not have, with a lot in common. What each grower found
+   * beside what the lots were said to hold (84 in them, 80 counted) is one finding, so it counts once: the cloud's stands, unless only
+   * this device counted. Of a pour that was undone and one made in its place, the later one's stands.
+   * packet id -> { found, say }: what its count goes without, and what there is to say where the two found different amounts.
+   */
+  function pouredTwice(start, mine, theirs) {
+    const [iS, iM, iT] = [start, mine, theirs].map(stockOf), known = new Set(listOf(iS, 'lots').map(l => l.id)), out = new Map();
+    const alone = (side, other) => {
+      const there = new Set(listOf(other, 'lots').map(l => l.id));
+      return listOf(side, 'lots').filter(l => usable(l.id) && l.deleted !== true && !there.has(l.id) && partsOf(l).length).flatMap(l => {
+        const lines = listOf(side, 'adjustments').filter(e => e.lotId === l.id && e.kind === 'count' && (e.reason === FOUND || e.reason === ONCE)), typed = lines.find(e => e.reason === FOUND);
+        return [{ id: l.id, unit: l.unit, parts: new Set(partsOf(l).map(x => x.id)), found: round6(lines.reduce((n, e) => n + changeOf(e), 0)), typed: typed && isObj(typed.after) ? num(typed.after.quantity) : 0 }];
+      });
+    };
+    const cloud = alone(iT, iM);
+    for (const here of alone(iM, iT)) for (const there of cloud) {
+      if (here.unit !== there.unit || ![...here.parts].some(id => there.parts.has(id))) continue;
+      const undone = known.has(here.id) ? here : known.has(there.id) ? there : null, less = undone || here;
+      if (near(less.found, 0) || (!undone && near(there.found, 0)) || out.has(less.id)) continue;
+      out.set(less.id, { found: less.found, say: undone || near(here.found, there.found) ? null : { mine: here.typed, theirs: there.typed } });
+    }
+    return out;
+  }
+  /**
+   * The count each lot of the joined plan should hold: lot id -> { q, clash, mine, theirs, twice }. `sowingStands(batch, lotId, s, m, t)`
    * says what a sowing has taken from a lot in the joined plan, given what each side's log says it took.
    * A lot both sides hold starts from the cloud's count; one only this device holds, from this device's.
-   * Packets that were poured together are counted as one thing: seed found missing in the pour can't be laid on one of them. So where
-   * both sides counted among them, all of the cloud's counts stand and none of this device's. `say` is on the newest of them.
    */
   function counts(start, mine, theirs, plan, sowingStands) {
     const iS = stockOf(start), iM = stockOf(mine), iT = stockOf(theirs), out = new Map();
@@ -540,24 +563,14 @@
       fromTheirs.set(lotId, round6((fromTheirs.get(lotId) || 0) + stands - t)); fromMine.set(lotId, round6((fromMine.get(lotId) || 0) + stands - m));
     }
     const mineOnly = ownChanges(iM, iT, iS, false), theirsOnly = ownChanges(iT, iM, iS, false), apart = setApart(stockOf(plan)), apartM = setApart(iM), apartT = setApart(iT);
-    const all = [stockOf(plan), iS, iM, iT].flatMap(x => listOf(x, 'lots')), one = new Map(), groupOf = id => { let at = id; while (one.has(at)) at = one.get(at); return at; };
-    for (const lot of all) for (const x of partsOf(lot)) { const a = groupOf(lot.id), b = groupOf(x.id); if (a !== b) one.set(b, a); }
-    const newest = new Map(listOf(stockOf(plan), 'lots').map(l => [groupOf(l.id), l.id])), poured = new Set([...one].flat().map(groupOf)), groups = new Map();
-    for (const id of new Set(all.map(l => l.id))) {
-      const at = groupOf(id);
-      if (!poured.has(at)) continue;
-      const g = groups.get(at) || { m: 0, t: 0, own: false, other: false, mine: 0, theirs: 0 }, m = mineOnly.get(id) || 0, t = theirsOnly.get(id) || 0;
-      groups.set(at, { m: round6(g.m + m), t: round6(g.t + t), own: g.own || Boolean(m), other: g.other || Boolean(t), mine: round6(g.mine + num((lotsM.get(id) || {}).quantity)), theirs: round6(g.theirs + num((lotsT.get(id) || {}).quantity)) });
-    }
     for (const lot of listOf(stockOf(plan), 'lots')) {
-      const lt = lotsT.get(lot.id), lm = lotsM.get(lot.id), base = lt || lm, group = groups.get(groupOf(lot.id));
+      const lt = lotsT.get(lot.id), lm = lotsM.get(lot.id), base = lt || lm;
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
-      if (group) { if (group.own && group.other) { own = lt ? 0 : -(mineOnly.get(lot.id) || 0); clash = true; } }
-      else if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      const say = !clash ? null : !group ? { mine: lm.quantity, theirs: lt.quantity } : newest.get(groupOf(lot.id)) === lot.id && !near(group.m, group.t) ? { mine: group.mine, theirs: group.theirs } : null;   // the same found by both is one count
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt, say });
+      if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
     }
+    for (const [id, twice] of pouredTwice(start, mine, theirs)) { const to = out.get(id); if (to) Object.assign(to, { q: round6(to.q - twice.found), twice }); }
     return out;
   }
   /** A sowing neither side's planting spoke for in this merge (its planting was changed on one side only, or is gone): what only one side changed is that side's. */
@@ -629,10 +642,16 @@
     const clashed = new Set([...want].filter(([, to]) => to.clash).map(([lotId]) => lotId));
     let log = Array.isArray(inv.adjustments) ? inv.adjustments.filter(e => {
       if (!isObj(e)) return true;
-      const batch = batchIn(e), keep = batch != null ? ((sideOf.get(batch) || 't') === 'm' ? mineIds.has(e.id) : theirIds.has(e.id)) : e.kind === 'pour' || !(clashed.has(e.lotId) && mineIds.has(e.id) && !theirIds.has(e.id) && !startIds.has(e.id));
+      const batch = batchIn(e), keep = batch != null ? ((sideOf.get(batch) || 't') === 'm' ? mineIds.has(e.id) : theirIds.has(e.id)) : !(clashed.has(e.lotId) && mineIds.has(e.id) && !theirIds.has(e.id) && !startIds.has(e.id));
       if (!keep) ctx.report.dropped.push(e.id);   // the five tests are told, so that a line left out on purpose is not taken for one lost
       return keep;
     }) : inv.adjustments;
+    // A packet one side took back (an Undo) and the join keeps, because the other side had changed it, keeps its lines too: the Undo
+    // took them out, and without them its count would not follow the log.
+    if (Array.isArray(log)) for (const [side, other] of [[iT, iM], [iM, iT]]) {
+      const there = new Set(listOf(other, 'lots').map(l => l.id)), stays = new Set(listOf(side, 'lots').filter(l => !there.has(l.id) && here.has(l.id)).map(l => l.id)), has = new Set(log.map(e => isObj(e) && e.id));
+      log = [...log, ...listOf(side, 'adjustments').filter(e => stays.has(e.lotId) && batchIn(e) == null && !has.has(e.id))];
+    }
     // The two sides can draw on one order as different lots: all of it taken in on one, a packet of it on the other. A lot that is
     // drawn below zero then has its seed in the lots it is split from or into, and gets it back from them, by a change to how much
     // was split, before any of it is called short. So with packets poured into one here while the other device sowed from them: that
@@ -665,6 +684,13 @@
       }
       return got;
     };
+    // the count left out of one of two pours gets its line in the log, so that the packet's count still follows it
+    for (const lot of lots) {
+      const { found, say } = (isObj(lot) && want.get(lot.id) || {}).twice || {};
+      if (!found) continue;
+      if (Array.isArray(log)) log = [...log, { id: `seed_adjustment_joined_${lot.id}_twice_${Math.round(Math.abs(found) * 1e6)}`, lotId: lot.id, at: null, kind: 'count', reason: ONCE, before: { ...lot, quantity: Math.max(0, found) }, after: { ...lot, quantity: Math.max(0, -found) } }];
+      if (say) said(ctx, { kind: 'same-box', path: ['seedInventory', 'lots', '#' + lot.id, 'quantity'], ...say });
+    }
     for (let i = 0; i < lots.length; i++) { const to = isObj(lots[i]) ? want.get(lots[i].id) : null; if (to && to.q < -1e-6) to.q = round6(to.q + evenOut(i, -to.q, [])); }
     // Seed that came back to a lot on one device (a sowing taken back, a recount) while the other poured it into a packet goes on into
     // that packet, and from there into the one that was poured into. A packet deleted, or counted in another unit, takes none.
@@ -683,7 +709,7 @@
       const lot = lots[i], to = isObj(lot) ? want.get(lot.id) : null;
       if (!to) continue;
       let q = to.q;
-      if (to.say) said(ctx, { kind: 'same-box', path: ['seedInventory', 'lots', '#' + lot.id, 'quantity'], ...to.say });
+      if (to.clash) said(ctx, { kind: 'same-box', path: ['seedInventory', 'lots', '#' + lot.id, 'quantity'], mine: to.mine.quantity, theirs: to.theirs.quantity });
       if (q < -1e-6) {
         // more was drawn on two devices than the lot held. What this device's sowings took beyond it becomes seed used without a counted lot.
         let short = round6(-q);
