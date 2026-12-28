@@ -327,14 +327,17 @@
       const lost = eng.failedOn && eng.failedOn(p);
       if (lost && lost <= r.field && !(p.done && p.done.field)) continue;   // one recorded in its crate that day filled it
       const last = r.out && r.out > r.field ? (r.last && r.last > r.out ? r.last : r.out) : (r.last && r.last > r.field ? r.last : r.field), to = plus(last, 1);
-      const till = lost && lost < to ? lost : to, mix = eng.sharedCrates ? eng.sharedCrates(p) : null, had = mix && mixes.get(mix);
+      const till = lost && lost < to ? lost : to, mix = eng.sharedCrates ? eng.sharedCrates(p) : null, key = mix || p;
       row.plantings += 1;
-      if (had) { if (till > had.to) had.to = till; continue; }
-      const span = { from: r.field, to: till, n: mix ? mix.n : r.len };
-      if (mix) mixes.set(mix, span);
-      row.filled += span.n;
-      row.spans.push(span);
       crates.set(id, row);
+      if (!mixes.has(key)) mixes.set(key, { b: r.b, row, list: [] });
+      mixes.get(key).list.push({ p, from: r.field, to: till, len: r.len });
+    }
+    // crates that several flowers share are filled once, and are in use from the first of them that goes in until the last is out
+    for (const { b, row, list } of mixes.values()) {
+      const spans = list.length > 1 ? eng.cratesInUse(b, list) : list.map(({ from, to, len }) => ({ from, to, n: len }));
+      row.filled += Math.max(0, ...spans.map(x => x.n));
+      row.spans.push(...spans);
     }
     for (const lot of lots.values()) { const n = whole(lot.n); if (lot.wool) { sheets += n; woolCells = lot.cells; } else { const tr = trayRow(lot.cells, lot.name); tr.filled += n; tr.spans.push({ from: lot.from, to: lot.to, n }); } }
     for (const [cells, n] of liveCells) trayRow(cells).sold += n;

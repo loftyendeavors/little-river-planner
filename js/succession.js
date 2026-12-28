@@ -852,6 +852,7 @@
       // A kept sowing owns this many containers or trays, including when its original space was full.
       const key = kind === 'bench' ? 'trays' : 'ft', size = +w[key];
       if (kind !== 'tower' && size > eng.capOf(bed)) return { state: 'blocked', why: 'too-long' };
+      if (Rails.portsMissing(eng, { ...source, bedId: w.wait?.from }, bed)) delete source.ports;   // it left a tower of another size
       source.bedId = bed.id;
       if (kind === 'tower' && run?.kind) source.towerUsedSites = eng.capOf(bed);
       else if (size > 0) source[key] = size;

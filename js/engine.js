@@ -2266,43 +2266,64 @@
       if (isTower(b)) return !!p.ports && !!q.ports && !Towers.meet(p.ports, q.ports, sites(b));
       const a = netOf(p, b), z = netOf(q, b);
       if (!a || !z || !a.mix || a.mix !== z.mix || (Number.isInteger(p.seat) && Number.isInteger(q.seat) && p.seat !== q.seat)) return false;
-      return !Net.meet(a, z, netBox(b, Math.max(lenOf(p, b), lenOf(q, b)), Number.isInteger(p.seat) ? p.seat : q.seat));
+      const meets = () => Net.meet(a, z, netBox(b, Math.max(lenOf(p, b), lenOf(q, b)), Number.isInteger(p.seat) ? p.seat : q.seat));
+      if (plantingById.get(p.id) !== p || plantingById.get(q.id) !== q) return !meets();
+      const key = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id;   // two of the plan's own are asked about again on every day either stands there
+      if (!meetCache.has(key)) meetCache.set(key, meets());
+      return !meetCache.get(key);
     }
+    const meetCache = new Map();
+    const inMix = (p, b) => !!(p && (netOf(p, b) || {}).mix);
     const mixCache = new Map();
     /**
-     * The crates of a group that several flowers stand in together: planting id -> { id, n, ids }, for the plantings that share theirs. Such
-     * crates are counted once, as many as the flower in the most of them. Two that want the same square, or are never there on the
-     * same day, stand in crates of their own.
+     * The crates of a group that several flowers stand in together: planting id -> { id, n, ids }, for the plantings that share theirs.
+     * Two share crates that are there on the same day and want none of each other's squares; so one flower may follow another in the
+     * squares it left, while a third stands beside both. `n` is the most crates they are in on one day.
      */
     function mixesIn(b) {
       let out = mixCache.get(b.id);
       if (out) return out;
       out = new Map();
-      const groups = [];
-      for (const x of isCt(b) ? heldIn(b).filter(h => (netOf(h.p, b) || {}).mix) : []) {
-        const g = groups.find(list => list.every(y => standApart(b, x.p, y.p)) && list.some(y => x.field <= y.last && y.field <= x.last));
-        if (g) g.push(x); else groups.push([x]);
-      }
-      for (const g of groups) {
+      const all = isCt(b) ? heldIn(b).filter(h => inMix(h.p, b)) : [], groupOf = new Map(all.map(x => [x, [x]]));
+      all.forEach((x, i) => {
+        for (const y of all.slice(0, i)) {
+          const mine = groupOf.get(x), theirs = groupOf.get(y);
+          if (mine === theirs || x.field > y.last || y.field > x.last || !standApart(b, x.p, y.p)) continue;
+          for (const z of theirs) { mine.push(z); groupOf.set(z, mine); }
+        }
+      });
+      for (const g of new Set(groupOf.values())) {
         if (g.length < 2) continue;
-        const mix = { id: 'mix:' + g[0].p.id, n: Math.max(...g.map(x => x.len)), ids: g.map(x => x.p.id) };
+        const ids = g.map(x => x.p.id).sort(), mix = { id: 'mix:' + ids[0], n: Math.max(...g.map(x => lengthTogether(b, g.filter(y => y.field <= x.field && y.last >= x.field)))), ids };
         for (const x of g) out.set(x.p.id, mix);
       }
       mixCache.set(b.id, out);
       return out;
     }
     const sharedCrates = p => { const b = bedOf(p.bedId); return (b && mixesIn(b).get(p.id)) || null; };
-    /** How much of a space plantings take together, [{ p, len }]: crates that several flowers share are counted once. */
+    /** How much of a space plantings take that stand there on one day, [{ p, len }]: crates that several flowers share are counted once. */
     function lengthTogether(b, list) {
-      const mixes = mixesIn(b), most = new Map();
+      const lots = [];
       let sum = 0;
-      for (const x of list) {
-        const mix = x.p && mixes.get(x.p.id);
-        if (!mix) { sum += x.len || 0; continue; }
-        const had = most.get(mix) || 0;
-        if (x.len > had) { sum += x.len - had; most.set(mix, x.len); }
+      for (const x of list) if (!inMix(x.p, b)) sum += x.len || 0;
+      // the longest first, so that what they come to does not hang on the order the plan lists them in
+      for (const x of list.filter(y => inMix(y.p, b)).sort((a, z) => (z.len || 0) - (a.len || 0) || (a.p.id < z.p.id ? -1 : 1))) {
+        const lot = lots.find(l => l.every(y => standApart(b, x.p, y.p)));
+        if (lot) lot.push(x);
+        else { lots.push([x]); sum += x.len || 0; }
       }
       return sum;
+    }
+    /** The containers of a group that plantings are in through the season, [{ p, from, to, len }], as spans [{ from, to, n }]. `to` is the day after, theirs and here. */
+    function cratesInUse(b, list) {
+      const days = [...new Set(list.flatMap(x => [+x.from, +x.to]))].sort((a, z) => a - z), out = [];
+      days.slice(0, -1).forEach((d, i) => {
+        const n = lengthTogether(b, list.filter(x => +x.from <= d && +x.to > d)), last = out[out.length - 1];
+        if (!n) return;
+        if (last && last.n === n && +last.to === d) last.to = new Date(days[i + 1]);
+        else out.push({ from: new Date(d), to: new Date(days[i + 1]), n });
+      });
+      return out;
     }
     function occupants(b, ignoreId, extra) {
       const ignore = plantingById.get(ignoreId), ignoreStand = ignore ? standKey(ignore) : null, byStand = new Map(), out = [];
@@ -2629,11 +2650,11 @@
         const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
-        const mix = r.ct ? sharedCrates(p) : null;
-        if (r.ct && !counted.has(mix) && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
+        if (r.ct && r.b.shelter && r.b.shelter.gardenId === 'nursery' && r.out && r.out > r.field) {
+          const mix = sharedCrates(p), inside = q => { const x = calc(q); return x && !offGround(q, x) && !skippedStart(q, x) && x.out && x.out > x.field && underCoverTill(q) > x.field ? [{ p: q, from: x.field, to: underCoverTill(q), len: x.len }] : []; };
+          if (counted.has(mix)) continue;
           if (mix) counted.add(mix);
-          const n = mix ? mix.n : r.len, to = maxDate((mix ? mix.ids : [p.id]).map(id => underCoverTill(plantingById.get(id))));
-          if (to > r.field) items.push({ p, r, kind: 'crate', from: r.field, to, n, eq: n * ctFt2(ctOf(r.b)) / TRAY_FT2, floor: !cratesOnBenches });
+          for (const { from, to, n } of cratesInUse(r.b, (mix ? mix.ids.map(id => plantingById.get(id)) : [p]).flatMap(inside))) items.push({ p, r, kind: 'crate', from, to, n, eq: n * ctFt2(ctOf(r.b)) / TRAY_FT2, floor: !cratesOnBenches });
         }
       }
       return (benchItemsCache = items);
@@ -3335,7 +3356,7 @@
       sowingBatches, sowingOn, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
-      footprint, overflow, unbounded, holders, conflicts, portsOf, standApart, sharedCrates, lengthTogether,
+      footprint, overflow, unbounded, holders, conflicts, portsOf, standApart, sharedCrates, lengthTogether, cratesInUse,
       occupancyFrom, occupancyThrough, neverInGround, standsThrough, shownThrough, removalOf, failedOn, startedFrom, boughtInOf, turnoverFor, frostDates, firstFieldDate, firstSoundDate, fieldFrostOnly, lastFieldDate, standKey, seasonEndOf, openGround
     };
   }

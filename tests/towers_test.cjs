@@ -6,7 +6,7 @@
 process.env.TZ = 'America/New_York';
 const fs = require('node:fs'), path = require('node:path');
 const [appDir, planFile] = process.argv.slice(2), req = f => require(path.join(appDir, 'js', f));
-const T = req('towers.js'), N = req('net.js'), E = req('engine.js'), Lib = req('library.js'), IO = req('planio.js'), Rails = req('rails.js'), Merge = req('merge.js'), Nursery = req('nursery.js'), Week = req('week.js');
+const T = req('towers.js'), N = req('net.js'), E = req('engine.js'), Lib = req('library.js'), IO = req('planio.js'), Rails = req('rails.js'), Merge = req('merge.js'), Nursery = req('nursery.js'), Week = req('week.js'), Succession = req('succession.js');
 const results = [], fail = [];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), sum = list => list.reduce((a, b) => a + b, 0);
 const check = (name, ok, detail) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail !== undefined && (!ok || process.env.VERBOSE) ? ' ' + JSON.stringify(detail).slice(0, 700) : ''}`); if (!ok) fail.push(name); };
@@ -84,7 +84,18 @@ const ports = (from, to, scheme = 'all') => ({ v: 1, scheme, from, to });
   const big = core.beds.find(b => b.id !== tower.id && base.isTower(b) && base.sites(b) === 36), free = E.create({ ...planWith([p('a', { ports: ports(8, 10) }), p('w', { ports: { v: 1, scheme: 'twoUp' }, date: '2026-07-01' })]), plantings: [p('a', { ports: ports(8, 10) }), p('w', { ports: { v: 1, scheme: 'twoUp' }, date: '2026-07-01' })] }, Lib);
   const drop = (payload, bedId, date) => Rails.propose(free, payload, { bedId, date: E.s2d(date) });
   is('a copy has the whole tower', drop({ plantingId: 'a', copy: true }, tower.id, '2026-08-01').r.plants, 44);
+  {
+    const waits = more => ({ id: 'z', cropId: 'lettuce_head', date: '2026-05-06', ports: ports(6, 11), wait: { from: tower.id }, ...more }), land = w => Succession.landing(free, w, { bedId: big.id });
+    is('one that waits for a tower, placed on another size, takes the whole of it', land(waits()).r.plants, 36);
+    is('and back on its own size it has its ports', Succession.landing(free, waits(), { bedId: tower.id }).r.plants, 24);
+  }
   is('moved to a tower without all those sections it takes the whole of it; a scheme goes with it', [drop({ plantingId: 'a' }, big.id, '2026-05-06').r.plants, drop({ plantingId: 'w' }, big.id, '2026-07-01').r.plants], [36, 16]);
+}
+{
+  // two varieties in one tower, and a planting moved onto the ports of one of them: only that one trades places
+  const p = (id, more) => ({ id, cropId: 'lettuce_head', date: '2026-05-06', ...more }), [t2, t3] = core.beds.filter(b => b.id !== tower.id && base.isTower(b) && base.sites(b) === 36), e = E.create({ ...planWith([]), plantings: [p('x', { bedId: t2.id, ports: ports(1, 4) }), p('y', { bedId: t3.id, ports: ports(1, 4) }), p('z', { bedId: t3.id, ports: ports(5, 9) }), p('w', { bedId: t2.id, ports: ports(5, 9) })] }, Lib);
+  const traded = Rails.swap(e, { plantingId: 'x' }, { bedId: t3.id, date: E.s2d('2026-05-06') });
+  is('moved onto another variety’s ports it trades places with that one alone', [(traded || {}).state, ((traded || {}).traded || []).map(q => q.id)], ['swap', ['y']]);
 }
 {
   const flower = 'stock', p = (id, more) => ({ id, bedId: yard.id, cropId: flower, date: '2026-04-20', ft: 6, ...more }), nets = N.arrange('middle', 3);
@@ -109,10 +120,29 @@ const ports = (from, to, scheme = 'all') => ({ v: 1, scheme, from, to });
     const under = mix.map((m, i) => ({ ...m, date: '2026-03-01', out: '2026-04-20', ...(i ? {} : { failed: { on: '2026-03-20', at: '' } }) })), crates = day => sum(inside(under).benchItems().filter(x => x.kind === 'crate' && x.from <= E.s2d(day) && x.to > E.s2d(day)).map(x => x.n));
     is('sheltered crates that share flowers are counted once, and stay when one of them fails', ['2026-03-10', '2026-04-01', '2026-04-25'].map(crates), [6, 6, 0]);
   }
+  {
+    // one flower follows another in the same squares while a third still stands: the crates are the same six, whatever the order of the list
+    const net = lines => ({ v: 1, per: 1, mix: 'x', lines }), a = p('A', { date: '2026-04-01', dtm: 30, hw: 1, net: net([1, 2]) }), b = p('B', { date: '2026-04-01', dtm: 130, hw: 1, net: net([0, 3]) }), c = p('C', { date: '2026-07-01', dtm: 60, hw: 1, net: net([1, 2]) });
+    const lists = [[a, b, c], [a, c, b], [c, b, a], [b, a, c]], used = list => ['2026-04-25', '2026-06-15', '2026-08-01'].map(d => at(list).bedStatus(yard, E.s2d(d)).used);
+    is('a flower that follows another in shared crates stands in the same crates, in whatever order the plan lists them', lists.map(used), lists.map(() => [6, 6, 6]));
+    is('and the rest of the group has room for another crop', lists.map(list => at(list).roomFor(yard, E.s2d('2026-08-01'), E.s2d('2026-08-05'), null, null, 0)), lists.map(() => +yard.count - 6));
+    const four = p('four', { ft: 4, net: net([1, 2]) }), six = p('six', { net: net([0, 3]) });
+    is('a flower in four of the six crates another is in: six crates, whichever is listed first', [[four, six], [six, four]].map(list => { const e = at(list); return e.lengthTogether(yard, list.map(q => ({ p: e.planting(q.id), len: q.ft }))); }), [6, 6]);
+    const together = lists.map(list => (at(list).sharedCrates(a) || { ids: [] }).ids.slice().sort());
+    is('they are one set of crates', together, lists.map(() => ['A', 'B', 'C']));
+    const supplies = list => { const e = E.create({ ...planWith([]), plantings: list }, Lib), row = Nursery.supplies(e, 2026).rows.find(r => /^crate-/.test(r.id)); return [row.need, row.fills]; };
+    is('filled once for all three', lists.map(supplies), lists.map(() => [6, 6]));
+    const early = p('early', { date: '2026-03-01', out: '2026-04-20', net: net([1, 2]) }), late = p('late', { date: '2026-04-10', out: '2026-04-20', net: net([0, 3]) }), other = p('other', { date: '2026-03-01', dtm: 30, hw: 1 });
+    is('crates are in use from the first flower that goes into them, whichever is listed first', [[early, late, other], [late, early, other]].map(supplies), [[12, 12], [12, 12]]);
+    const inside = plantings => { const plan = planWith(plantings); return E.create({ ...plan, plantings, beds: plan.beds.map(x => (x.id === yard.id ? { ...x, shelter: { gardenId: 'nursery' } } : x)) }, Lib); };
+    const sheltered = list => ['2026-03-05', '2026-04-12', '2026-04-25'].map(d => sum(inside(list).benchItems().filter(x => x.kind === 'crate' && x.from <= E.s2d(d) && x.to > E.s2d(d)).map(x => x.n)));
+    is('and stand on the benches from that day', [[early, late], [late, early]].map(sheltered), [[6, 6, 0], [6, 6, 0]]);
+  }
   is('the compact plan keeps the ports, the squares and the flower’s plants to a square', (() => {
     const back = IO.unpack(JSON.parse(JSON.stringify(IO.pack({ ...core, ...perSquare(2), plantings: [mix[1], { id: 't', bedId: tower.id, cropId: 'lettuce_head', date: '2026-05-06', ports: ports(1, 9) }] }))));
     return [back.plantings.map(q => q.net || q.ports), back.crops.find(c => c.id === flower).netPer];
   })(), [[mix[1].net, ports(1, 9)], 2]);
+  is('a copy of one counted by the net, with its plants to a square not said, is counted by the net too', (() => { const e = at([p('q', { perC: 5, net: { v: 1, mix: 'x', lines: [1, 2] } })]), out = Rails.propose(e, { plantingId: 'q', copy: true }, { bedId: yard.id, date: E.s2d('2026-08-20') }); return [e.calc(e.planting('q')).plants, out.p.net, out.r.plants]; })(), [32, { v: 1 }, 64]);
   const copy = Rails.propose(eng, { plantingId: 'm0', copy: true }, { bedId: yard.id, date: E.s2d('2026-08-20') });
   is('a copy has every square of its crates, at as many plants to a square', [copy.p.net, copy.r.plants], [{ v: 1, per: 1 }, 64]);
   {
