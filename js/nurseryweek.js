@@ -500,6 +500,8 @@
     return { f, pots: mat.pots, mix, bag, bags, mixSays: `uses ${num(mix, mix < 10 ? 2 : 0)} cu ft of ${num(bag, 1)} a bag`, seeds: [...seeds.values()],
       unsaid: [mat.mixUnsaid ? `No mix figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.` : '', unsaid.size ? `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.` : ''] };
   }
+  /** Was what is planted out raised on a bench? Bulbs, canes and bought-in plants never stood on one. */
+  const fromBench = line => line.members.some(m => m.r.plannedSow && m.r.sowing);
   /** What there is of a kind of seed, where that is too little for it; '' where there is enough or stock is not read. */
   function shortSays({ t, wants }, stock) {
     const x = Desk().seed(t, stock);
@@ -655,7 +657,7 @@
   /** One day's nursery work: its groups, what they take, and what is planted out from the benches. */
   function dayOf(iso) {
     const all = root.LRFSowView.tasks().filter(t => (t.sow ? t.line.date : t.due) === iso), jobs = all.filter(t => t.half === 'nursery');
-    return { day: iso, groups: groupsOf(jobs), ready: readyOf(jobs), out: all.filter(t => t.id === 'plant' && root.LRFCrewSheet.fromBench(t.line)) };
+    return { day: iso, groups: groupsOf(jobs), ready: readyOf(jobs), out: all.filter(t => t.id === 'plant' && fromBench(t.line)) };
   }
 
   // ── the page ──
@@ -735,5 +737,5 @@
     show(null);
     return true;
   }
-  root.LRFNurseryWeek = { dayOf, says: { DOTS, isOpen, seedsACell, partSeeds, partsOf, rowsWord, whereOf, wordOf, shortSays }, draw, head, escape, printKey, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; typed = null; } };
+  root.LRFNurseryWeek = { dayOf, says: { DOTS, isOpen, seedsACell, partSeeds, partsOf, rowsWord, whereOf, wordOf, shortSays, fromBench }, draw, head, escape, printKey, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; typed = null; } };
 })(window);

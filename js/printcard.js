@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Print (#1381): the one window every Print key opens, on the sheet of the page it is pressed on. The controls stand at the left and the
  * real pages at the right, as they come out of the printer; the green key says how many there are. A sheet says of itself what forms it
- * has, which days it has something for, and draws its own pages (js/nurserysheet.js).
+ * has, which days it has something for, and draws its own pages (js/fieldsheet.js, js/nurserysheet.js).
  */
 (function (root) {
   'use strict';
@@ -10,7 +10,8 @@
   const KEPT = 'lrf-next:print-';   // the form last chosen, sheet by sheet
   let box = null, from = null, now = null, sized = null;
   const phone = () => document.body.classList.contains('phone');
-  const sheets = () => [root.LRFNurserySheet];
+  /** Those whose page is on: a part switched off in Features has no sheet (#355). */
+  const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
 
   function kept(sheet) {
     try {
@@ -48,6 +49,16 @@
     if (now.day) goTo(T.add(now.day, by));
     else goTo(T.add(now.week, by * 7));
   }
+  /** The form last chosen, unless only another has something for the time on screen. */
+  function firstForm() {
+    const forms = now.sheet.forms.map(x => x[0]), last = kept(now.sheet), first = forms.includes(last) ? last : forms[0];
+    return daysOf(first).length ? first : forms.find(x => daysOf(x).length) || first;
+  }
+  function change(sheet) {
+    now.sheet = sheet;
+    now.form = firstForm();
+    draw();
+  }
   function choose(form) {
     now.form = form;
     keep(now.sheet, form);
@@ -64,10 +75,12 @@
     return days.find(iso => iso > (now.day || T.add(now.week, 6))) || days[days.length - 1];
   }
   function controls(pages) {
-    const { sheet } = now, unit = now.day ? 'day' : 'week', next = pages ? null : nextDay();
+    const { sheet } = now, all = sheets(), unit = now.day ? 'day' : 'week', next = pages ? null : nextDay();
     const go = pages ? P.key(`Print ${plural(pages)}`, () => Paper.print(host => sheet.draw(host, now.form, daysOf())), { look: 'go', big: true, hook: 'print-go' })
       : next ? P.key(`Go to ${dayWords(next)}`, () => goTo(next), { look: 'go', big: true, hook: 'print-next' }) : null;
     return [
+      all.length > 1 ? h('h3', 'What') : null,
+      all.length > 1 ? h('div.np-pr-what', { role: 'group', 'aria-label': 'What' }, all.map(x => h('button', { type: 'button', 'aria-pressed': String(x === sheet), dataset: { sheet: x.id }, onclick: () => change(x) }, x.name))) : null,
       sheet.forms.length > 1 ? P.segment('How it is printed', sheet.forms, now.form, choose) : null,
       h('h3', 'For when'),
       P.segment('For when', [['day', 'Day'], ['week', 'Whole week']], unit, to => span(to === 'week')),
@@ -122,15 +135,14 @@
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   }
-  /** Open on a sheet, for a day, or for the whole of a week where `day` is null. Without a form asked for it is the one last chosen, unless only another has something for then. */
+  /** Open on a sheet, for a day, or for the whole of a week where `day` is null. Without a form asked for, firstForm. */
   function open(id, { day: on, week, form } = {}) {
     close();
     root.LRFLooseEnds.close();   // one card of the bar at a time
-    const at = document.activeElement, sheet = sheets().find(x => x.id === id), forms = sheet.forms.map(x => x[0]), last = kept(sheet);
+    const at = document.activeElement, sheet = sheets().find(x => x.id === id);
     from = at && at !== document.body ? at : null;
     now = { sheet, day: on || null, week: on ? T.monday(on) : week, form: null };
-    const first = form || (forms.includes(last) ? last : forms[0]);
-    now.form = form || daysOf(first).length ? first : forms.find(x => daysOf(x).length) || first;
+    now.form = form || firstForm();
     box = P.sheet('Print', { id: 'printCard', close: back, hook: 'print-card' }, h('div.np-pr-side'), h('div.np-pr-pages', { tabindex: '0', role: 'group', 'aria-label': 'The pages as they print' }));
     box.classList.add('np-bar-card', 'np-pr');
     document.body.append(box);
