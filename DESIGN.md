@@ -167,6 +167,10 @@ the one green key that records it, and one other key beside it (Only part, All b
 An amount nobody has weighed yet, the forecast, is gray in the box. Beds that lie level, towers and crates are strips under each other. On a phone the list and the garden take turns: the beds are strips, the rows run across, and the two keys stand at the foot.
 What the sheet has no line for (another day, culls, a planting that is not listed) is recorded in one window (`js/harvestform.js`), the same from every page.
 
+**Towers** (`js/towerspage.js`, `js/towersheets.js`, `js/towerpic.js`, `css/page-towers.css`) stand side by side as they do in the greenhouse, all to one scale, each a drawing with a plant in every port that is planted. Beside a tower a thin line runs along the sections of a variety, with its name and its count; whole towers come before those that are shared.
+The varieties are keys at the top with their count, each opening its window, and the one green key says how many plants it puts in the plan. Under the towers lie the rockwool sheets, 14 rows of 7, a row in the color of what is sown in it and an empty one in outline; a last sheet of three rows or fewer says so in red.
+On a phone one tower fills the page: its sections are numbered from the top and the next to plant stands in a green outline. A press on a section says it is planted down to there.
+
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
 The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
@@ -323,7 +327,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
   jobs of a kind stand each on a line, and three or more are one line that says what they add up to and opens. The field's jobs in it are headed by their areas. Late work stands on the day it was due,
   and what is late from before this week behind its total. A day with nothing has no card but today, what is done is one line at the end, and a job opens the same card as on the day. A week that is over is what was done, day by day.
 
-**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
+**Every house side by side** (`js/housesview.js`, `css/page-houses.css`) is the page Climate opens on.
+
+- **One line at the top of every page of Houses,** in the same place: All houses, then each house with its temperature, and beside them Now, Season and Set up (`bar` in `js/housepage.js`). A press on a house keeps the page it is on.
+- **A column a place, a row a question:** air, doors, water, feed, health, with the fields as the last place. A row's name opens that question for the whole farm; a cell opens its place.
+- **What needs a yes or a hand stands at the left,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top.
+- **An old reading shows no figure** and its place says since when. A part that is switched off takes its row with it.
+- **On a phone** it is the houses' temperatures, a card a place, and three keys at the foot: what waits, Tonight and Walk.
+
+**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from every house side by side and from Today, under the same line.
 
 - **Air first.** The dial, one sentence on how the house stands, and the set points under it. A house with no reading says since when, shows no figure on the dial, and sends nothing.
 - **What the grower moves stands apart from what the controller works.** Doors and the shade cloth are marked by hand; vents and heat are switches with Auto beside them.

@@ -39,6 +39,8 @@ node $T/benchfloor_test.cjs $REPO | named "bench floor"   # a day's load set out
 node $T/rockwool_test.cjs $APP $PLAN | named "rockwool"
 node $T/towers_test.cjs $APP $PLAN | named "towers and crates, backup"   # #1322: a tower's ports, varieties over towers, a crate's plants under its net, crates several flowers share
 node $T/towers_test.cjs $APP $SHIP | named "towers and crates, compact"
+node $T/towerjob_test.cjs $APP $PLAN | named "tower job, backup"   # #1322: a day's varieties laid over the towers, what that changes in the plan, and its rockwool sheets
+node $T/towerjob_test.cjs $APP $SHIP | named "tower job, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"

@@ -70,7 +70,6 @@
   }
   /** Successions with this crop and its empty weeks filled in: the variety, the bed's garden and the amount of the offer, or the crop's usual week. */
   function plan(gap) {
-    if (document.body.classList.contains('phone')) root.LRFSowView.leavePhone();   // Successions is a page of the full planner
     const { row, offer } = gap, want = offer ? offer.week : S.usualWeek(S.weeksOf(model(), row));
     App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '', varietyId: offer ? offer.varietyId : undefined, bedId: offer ? offer.bed.id : undefined,
       from: E.d2s(gap.from), to: E.d2s(gap.to), want: want > 0 ? Number(want.toFixed(2)) : undefined });

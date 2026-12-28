@@ -5,7 +5,7 @@
  * A place is what a grower would call "where I was": { view, at, over, word }
  *   view   the page (App.state.view)
  *   at     what is open within it: a garden on the Map, a house in Climate, a tab of the Nursery, Water or Crops
- *   over   something lies over that: a bed's card on the Map, a job's card on a phone. It is closed by going back, and not opened again:
+ *   over   something lies over that: a bed's card on the Map, a job's card or a tower on a phone. It is closed by going back, and not opened again:
  *          its entry becomes one of the page under it, and a press goes past two entries of one place
  *   word   the word of the bar Water was opened under
  * Each new place is one entry in the browser's history, which holds { place, before, n }: `before` is the place of the entry under it, and
@@ -44,6 +44,7 @@
     assume: { at: () => (root.LRFCropView.state.table ? 'one' : 'assume'), go: tab => root.LRFCropView.goTo(tab) },
     water: { at: () => root.LRFWaterView.pageNow(), go: page => root.LRFWaterView.turnTo(page) }
   };
+  inside.towers = { over: () => root.LRFTowersPage.inTower(), shut: () => root.LRFTowersPage.toList() };   // on a phone a tower stands over their list, and the next one takes its place
   inside.sow = { over: () => Parts.onPhone() && !!(Sow.where().open || Sow.where().pop), shut: escape };
 
   function placeNow() {

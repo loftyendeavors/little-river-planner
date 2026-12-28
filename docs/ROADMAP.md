@@ -64,6 +64,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
 | Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
 | Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
+| Scout | #1612 | Scout answers how cold a house got, whether rain is coming, what was picked and what a zone gets this week | T3 | #1006 | none set |
 | Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. The first three are built | T2, T3 | #1153, then #1157 | none set |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | #1157, one another | none set |
 
@@ -77,6 +78,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
 | **#1306**, step 1 | Each house's own page, in the redesign's look; what #1015 listed stands on it | T2 | **Done** December 26 (#1502) |
+| **#1306**, step 2 | Every house side by side, with the fields | T2 | **Done** December 28 |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
 | **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
@@ -85,7 +87,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 
 ### If time runs short
 
-- **Cut in this order:** Scout by voice, #1017, the Season and coming week screens, #856, #1016. If #695 slips, he types the approved minutes into Hydrawise himself.
+- **Cut in this order:** Scout by voice, #1017, the Season and coming week screens, #856. If #695 slips, he types the approved minutes into Hydrawise himself.
 - **Never cut:** #1011, #1012, #1013, #801, #702.
 
 Dates are the latest each piece can land and still be ready for House A, not forecasts.
@@ -112,6 +114,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
 | #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | **#1306**, step 1 | A house's own page | nothing | **Done** December 26 (#1502) |
+| **#1306**, step 2 | Every house side by side | nothing | **Done** December 28 |
 | #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
 | #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |

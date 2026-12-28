@@ -275,7 +275,7 @@ with sync_playwright() as pw:
     shot("list-to-send")
     page.keyboard.press("Escape"); wait(200)
     # a run to an amount a week (the Successions page, 0.84) counts what the plan gives to sell, and says so
-    page.evaluate("id => LRFApp.openAhead({ mode: 'succession', by: 'amount', cropId: id })", sub["cropId"]); wait(1800)
+    page.evaluate("id => LRFSuccessions.page({ by: 'amount', cropId: id })", sub["cropId"]); wait(1800)
     net = js("const el = document.querySelector('[data-hook=\"succ-have\"]'); return { text: el ? el.textContent : '', there: !!el, view: S.view }")
     check("a run to an amount a week says that plantings for personal use are not counted as giving any of what the plan gives", net["there"] and net["view"] == "succession" and "personal use are not counted" in net["text"], net)
     page.evaluate("LRFApp.select(null); LRFApp.setView('timeline')"); wait(400)

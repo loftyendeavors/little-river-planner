@@ -116,6 +116,9 @@ with sync_playwright() as p:
     back(phone); until(phone, at("sow"), "and to Today")
     phone.locator('[data-act="open"]:visible').first.click(); phone.wait_for_function("!!LRFSowView.where().open"); rested(phone)
     back(phone); until(phone, f"{at('sow')} && !LRFSowView.where().open", "a job's card on a phone is closed by Back")
+    phone.evaluate("LRFTowersPage.open()"); phone.wait_for_selector('.np-tw-line:visible'); rested(phone)
+    phone.locator('.np-tw-line:visible').first.click(); phone.wait_for_function("LRFTowersPage.inTower()"); rested(phone)
+    back(phone); until(phone, f"{at('towers')} && !LRFTowersPage.inTower()", "a tower on a phone goes back to the list of them")
     phone.context.close()
 
     for size, where in (({"viewport": {"width": 1480, "height": 900}}, "on a computer"), ({"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}, "on a phone")):

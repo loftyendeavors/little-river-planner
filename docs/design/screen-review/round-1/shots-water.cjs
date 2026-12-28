@@ -1,0 +1,10 @@
+const { run } = require('./lib.cjs'), s = +process.argv[2] || 1, only = process.argv[3];
+const go = (n, o, f) => (!only || only.split(',').includes(n)) && run(n, { scale: s, lay: ['common.js', 'w29.js', 'd29.css', 'd29.js'], ...o }, async ({ p, shot }) => { await f(p); await p.waitForTimeout(500); await shot(n); });
+(async () => { await Promise.all([
+  go('29-new', {}, async p => { await p.evaluate(() => { farm29(); LRFApp.setView('water'); }); await p.waitForTimeout(1200); await p.evaluate(s => { draw29(); if (s > 1) mark([[1, 653, 124], [2, 1070, 124], [3, 1070, 312], [4, 1672, 124]]); }, s); }),
+  go('29-other', { w: 1098, h: 240 }, async p => { await p.evaluate(() => { farm29(); LRFApp.setView('water'); }); await p.waitForTimeout(1200); await p.evaluate(() => other29()); }),
+  go('29-phone', { w: 390, h: 844 }, async p => { await p.evaluate(() => { farm29(); LRFSowView.openWater(); }); await p.waitForTimeout(1200); await p.evaluate(() => phone29()); }),
+  go('29-phone2', { w: 390, h: 844 }, async p => { await p.evaluate(() => { farm29(); LRFSowView.openWater(); }); await p.waitForTimeout(1200); await p.evaluate(() => { phone29(); const c = document.querySelectorAll('.w29.ph .g')[0]; c.scrollIntoView({ block: 'start' }); }); }),
+  go('29-none', {}, async p => { await p.evaluate(() => LRFApp.setView('water')); await p.waitForTimeout(1200); await p.evaluate(() => empty29(1)); }),
+  go('29-winter', { day: '2026-12-28' }, async p => { await p.evaluate(() => LRFApp.setView('water')); await p.waitForTimeout(1200); await p.evaluate(() => { const pl = LRFApp.state.plan, d = pl.plantings.filter(x => x.bedId && x.date > '2026-12-28' && G29.some(g => g[0] === (pl.gardens.find(q => q.id === LRFApp.state.engine.bedOf(x.bedId)?.gardenId) || {}).name)).sort((a, b) => a.date < b.date ? -1 : 1)[0]; window.FIRST29 = [new Date(d.date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' }), 'in ' + (pl.gardens.find(g => g.id === LRFApp.state.engine.bedOf(d.bedId)?.gardenId) || {}).name.replace(" ", "\u00a0")]; empty29(0); }); }),
+]); })();

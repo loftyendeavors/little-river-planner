@@ -11,6 +11,7 @@ Started December 23, 2026, on the owner's word that the designs feel "a bit outd
 | `rating-board-2/` | 47 still drawings of widgets and whole home pages, rated December 23, 2026; `ratings.md` is his answer |
 | `scout-guide-1/` | Scout taking him through the day's jobs, as a film. First drawing |
 | `scout-guide-2/`, `scout-guide-3/` | The same, kept: her rules and film, then her screen in pictures |
+| `scout-guide-4/` | Her large job, drawn again on today's Today page. Waits for a yes |
 | `home-page-4/` | The home page, newest drawing, with its movement as a film. `home-page-3/` holds its rules, a quiet day, a winter day and the empty states; `home-page-1/` and `home-page-2/` came before |
 
 ## How a round uses it
