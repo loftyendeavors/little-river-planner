@@ -245,8 +245,5 @@ window.LRFScoutReads = (() => {
     }
     return { kind, asked, ...tidy(got) };
   }
-  /** What was sent, in the grower's words, for the line under the answer. */
-  const told = r =>
-    ({ bed: r.place || r.asked, crop: r.name || r.asked, tasks: r.day ? 'jobs for ' + r.day : 'the day’s jobs', week: r.from ? 'jobs ' + r.from + ' to ' + r.to : 'the week’s jobs', guide: (r.crop || r.asked) + ' guide', stock: (r.variety || r.asked) + ' seed' })[r.kind];
-  return { read, told };
+  return { read };
 })();
