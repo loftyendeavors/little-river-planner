@@ -101,6 +101,15 @@ def harvest_from_card(browser, twins, width):
     place.select_option(other)
     check(f"at {width} an amount typed for one planting is not carried to another", amount.input_value() == "" and box.locator('[data-hook="pick-save"]').is_disabled(), amount.input_value())
     page.keyboard.press("Escape")
+    # still picked after its last planned day, while others are ready and stand first in the window's list
+    late = js("""const today = E.s2d(A.today()), rows = S.plan.plantings.map(p => [p, read(p)]).filter(([p, r]) => r && !p.failed && A.harvestProducts(p).length);
+      const old = rows.find(([p, r]) => eng.isSoilBed(r.b) && r.last < today && E.addDays(r.last, 14) >= today && !(eng.removalOf(p, r) || {}).actual);
+      return old && rows.some(([, r]) => r.first <= today && r.last >= today) ? old[0].id : null;""")
+    if late:
+        card(late)
+        key.click()
+    check(f"at {width} a crop past its last planned picking still opens on itself", bool(late) and place.input_value() == late, late)
+    page.keyboard.press("Escape")
     # a crop given up has nothing more to pick
     js("A.markFailed(arg, E.d2s(E.addDays(E.s2d(A.today()), -1)))", other)
     card(other)
