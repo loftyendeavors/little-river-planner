@@ -2758,6 +2758,8 @@ if (eng.planting('p0001') && eng.planting('p0092')) {
   // the sowing put right to another late day on one device: only the days it pushes now count
   const right1 = put(cleared, W.record(cleared.e, inv0, cleared.p, 'sow', { date: plus(sown.p.done.sow, -2) }, clock(4)).planting);
   const fixed = [both(sown, right1, after[1], 'harden'), both(sown, right1, rec(sown, 'field', 0), 'field')];
+  const unsaid = both(start, sown, rec(start, 'harden', 0), 'harden');
+  check('#1350: a sowing 3 days late recorded on one device, and the hardening on the day it had without it on the other: 3 days early', unsaid.join() === '-3,-3', unsaid);
   check('#1350: the sowing 3 days late put right to 1 day late on one device, hardened, or planted out, on its day on the other: 2 days late, both ways round', fixed.join() === '2,2,2,2', fixed);
   // on one device a sowing recorded again pushes nothing once the hardening is recorded, so its days are off
   check('#1350: the late sowing taken back and recorded again after the hardening no longer pushes it: 3 days late', lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden') === 3, lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden'));

@@ -353,9 +353,9 @@
       workflow: { ...flow, history: [...(Array.isArray(flow.history) ? flow.history : []), { action: 'clear-work', kind: dk }] } };
   }
   /**
-   * What a recording keeps of the plan it was made in: the plan's own day for the job, and where work recorded before it has a say in that
-   * day, `before`: how that work stood (`jobs`), how many days earlier the day would be with one or more of it taken back (`gives`; negative
-   * is later, and what changes nothing is left out), and the job the day is counted from (`from`), where it is counted from one.
+   * What a recording keeps of the plan it was made in: the plan's own day for the job, and where work that can move that day was recorded
+   * by then, `before`: how that work stood (`jobs`), how many days earlier the day would be with one or more of it taken back (`gives`;
+   * negative is later, and what changes nothing is left out), and the job the day is counted from (`from`), where it is counted from one.
    */
   function planKept(engine, p, kind, own) {
     const held = (HELD_BY[kind] || []).filter(k => done(p, k)), gives = [], less = q => { const st = step(engine, q, kind); return st ? dayDiff(own, st.own) : 0; };
@@ -364,7 +364,7 @@
       if (days) gives.push({ jobs, days });
     }
     const first = held.find(k => k === FROM[kind]), from = first && less({ ...p, done: { ...p.done, [first]: d2s(addDays(s2d(done(p, first)), 1)) } }) ? first : null;
-    return { planned: d2s(own), ...(gives.length || from ? { before: { jobs: Object.fromEntries(held.map(k => [k, standing(p, k)])), ...(gives.length ? { gives } : {}), ...(from ? { from } : {}) } } : {}) };
+    return { planned: d2s(own), ...(held.length ? { before: { jobs: Object.fromEntries(held.map(k => [k, standing(p, k)])), ...(gives.length ? { gives } : {}), ...(from ? { from } : {}) } } : {}) };
   }
   /**
    * The day a recorded job was planned for when it was recorded (a Date), or null for a record that does not hold it. How late it
@@ -376,15 +376,15 @@
     const line = lastRecord(p, kind);
     if (!line || !isDay(line.planned)) return null;
     const before = objectOr(line.before, {}), jobs = objectOr(before.jobs, {}), gives = Array.isArray(before.gives) ? before.gives : [];
-    const back = (HELD_BY[kind] || []).filter(k => { const was = objectOr(jobs[k], null), now = standing(p, k); return was && (was.date !== now.date || was.push !== now.push); });
+    const changed = (HELD_BY[kind] || []).filter(k => { const was = objectOr(jobs[k], { date: null, push: 0 }), now = standing(p, k); return was.date !== now.date || was.push !== now.push; });
     const given = list => { const x = gives.find(y => y && Array.isArray(y.jobs) && y.jobs.join() === list.join()); return x && Number.isInteger(x.days) ? x.days : 0; };
     const from = FROM[kind] === before.from && jobs[before.from] && isDay(jobs[before.from].date) ? before.from : null, counted = !!from && !!done(p, from);
-    let off = given(counted ? back.filter(k => k !== from) : back);
+    let off = given(changed.filter(k => jobs[k] && !(counted && k === from)));
     if (counted) off += dayDiff(s2d(jobs[from].date), s2d(done(p, from)));   // the day it is counted from, where that was put right
-    // one recorded again, on the other device, before this job was known there: what it pushes now counts, unless a later push still holds the day
-    else for (const k of back) {
-      const { push } = standing(p, k), held = PUSHES.slice(PUSHES.indexOf(k) + 1).some(x => jobs[x] && !back.includes(x) && standing(p, x).push);
-      if (push && !held && (MOVES.includes(kind) || given([k]) === jobs[k].push)) off -= push;
+    // work recorded on another device before this job was known there: what it pushes counts, unless a later push still holds the day
+    else for (const k of changed) {
+      const { push } = standing(p, k), held = PUSHES.slice(PUSHES.indexOf(k) + 1).some(x => jobs[x] && !changed.includes(x) && standing(p, x).push);
+      if (push && !held && (MOVES.includes(kind) || (jobs[k] && jobs[k].push && given([k]) === jobs[k].push))) off -= push;
     }
     return addDays(s2d(line.planned), -off);
   }
