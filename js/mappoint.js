@@ -6,10 +6,12 @@
  * hand moves among them, and flows over to the next group. A bed alone has none, only its line. Where the variety grows elsewhere, a fainter
  * tray comes once the hand rests. Nothing lies on a bed: its color and its words stay as they are.
  *
- * A picked bed keeps its color and its line; the others step back behind it while its card is open.
+ * A picked bed keeps its color and its line, a little stronger than the one under the hand; the others step back behind it while its card is
+ * open. While it is, only the line goes with the hand: nothing else on the page fades or moves, however many beds the hand goes over.
  *
  *   const pointer = new LRFMapPoint.Pointer(host, { place: id => [x, y, w, h], garden: id => its garden, bedsOf: garden => its beds, large })
- *   pointer.to(id, kin, pick)     kin: the other beds of the same variety. pick: its card is open. null: at none. large: in an opened garden
+ *   pointer.to(id, kin, pick, kept)   kin: the other beds of the same variety. pick: its card is open. null: at none. large: in an opened garden.
+ *                                 kept: the bed whose card is open, when the hand is elsewhere
  *   pointer.press(id), pointer.release()     the line gives a little under the finger, and comes back
  *   pointer.group(id, kin)  the ids that share its tray
  */
@@ -39,11 +41,12 @@
       this.asks = asks;
       this.tray = h('i.np-map-under');
       this.edges = [h('i.np-line-on'), h('i.np-line-on')];
+      this.chosen = h('i.np-line-on', { dataset: { pick: '' } });
       this.shades = [h('i.np-shade'), h('i.np-shade')];
-      this.el = h('div.np-pointer', { 'aria-hidden': 'true' }, this.shades, this.tray, this.edges);
+      this.el = h('div.np-pointer', { 'aria-hidden': 'true' }, this.shades, this.tray, this.edges, this.chosen);
       this.reach = asks.large ? LARGE : REACH;
       host.prepend(this.el);
-      Object.assign(this, { on: null, pick: false, shaded: false, key: null, at: 0, shade: 0, far: [], apart: [], gardens: [], bed: 20 });
+      Object.assign(this, { on: null, pick: false, kept: null, dimmed: null, shaded: false, key: null, at: 0, shade: 0, far: [], apart: [], gardens: [], bed: 20 });
       const redraw = () => this.soon();
       // l t r b: the tray's sides; p: how far it reaches past the beds; a: 1 for a bed alone; o: how much it shows
       this.sides = new Spring({ l: 0, t: 0, r: 0, b: 0, p: 0, a: 0 }, [redraw]);
@@ -93,14 +96,24 @@
         return x > box[0] && x < box[0] + box[2] && y > box[1] && y < box[1] + box[3];
       });
     }
-    to(id, kin = [], pick = false) {
-      if (this.on === id && this.pick === pick) return;
+    to(id, kin = [], pick = false, kept = pick ? id : null) {
+      if (this.on === id && this.pick === pick && this.kept === kept) return;
       this.on = id;
       this.pick = pick;
-      this.dim(pick ? id : null);
+      this.kept = kept;
+      this.dim(kept);
+      this.keep(kept);
       drop(this.leaves);
       drop(this.rests);
-      this.edge(id);
+      this.edge(kept != null && id === kept ? null : id);
+      if (kept != null) {
+        this.key = null;
+        this.shows.go({ o: 0 }, { d: 0.16 });
+        for (const f of this.apart) this.remove(f);
+        this.apart = [];
+        this.elsewhere([]);
+        return;
+      }
       if (id == null) {
         this.key = null;
         this.leaves = later(120, () => {
@@ -110,7 +123,7 @@
         });
         return;
       }
-      const G = pick ? { ids: [id], box: this.asks.place(id), apart: [] } : this.group(id, kin), key = `${G.ids.slice().sort()}|${G.box.map(Math.round)}`, garden = this.asks.garden(id), first = this.shows.v.o < 0.05 && !this.shows.run;
+      const G = this.group(id, kin), key = `${G.ids.slice().sort()}|${G.box.map(Math.round)}`, garden = this.asks.garden(id), first = this.shows.v.o < 0.05 && !this.shows.run;
       this.gardens = [...new Set([garden, ...this.gardens.slice(0, 1)])];
       if (this.key === key) return;
       this.key = key;
@@ -124,7 +137,7 @@
       for (const f of this.apart) this.remove(f);
       this.apart = G.apart.map(i => this.add(this.asks.place(i), garden, 1));
       this.elsewhere([]);
-      const others = pick ? [] : kin.filter(i => !G.ids.includes(i));
+      const others = kin.filter(i => !G.ids.includes(i));
       if (others.length) this.rests = later(150, () => (this.key === key ? this.elsewhere(this.groups(others)) : null));
     }
     /** Where else it grows: one tray for beds that lie together with no other between them. */
@@ -160,6 +173,17 @@
         else this.far.push(this.add(q, garden, 0.62));
       }
     }
+    /** The line at a bed's place, with the bed's own corner, a fifth of its width: a mark on a drawing (DESIGN.md). */
+    line(el, id) {
+      const q = this.asks.place(id);
+      el.style.cssText = `transform:translate3d(${q[0]}px,${q[1]}px,0);width:${q[2]}px;height:${q[3]}px;opacity:1`;
+      el.style.setProperty('border-radius', `${corner(q)}px`);
+    }
+    keep(id) {
+      for (const x of this.chosen.getAnimations()) x.cancel();
+      if (id == null) this.chosen.style.opacity = 0;
+      else this.line(this.chosen, id);
+    }
     /** On the bed at once, off the last one a little slower. */
     edge(id) {
       const a = this.edges[this.at], b = this.edges[this.at ^= 1], shown = +a.style.opacity || 0;
@@ -167,13 +191,13 @@
       a.style.opacity = 0;
       if (shown && !still()) a.animate([{ opacity: shown }, { opacity: 0 }], { duration: 170, easing: 'ease-out' });
       if (id == null) return;
-      const q = this.asks.place(id);
-      b.style.cssText = `transform:translate3d(${q[0]}px,${q[1]}px,0);width:${q[2]}px;height:${q[3]}px;opacity:1`;
-      b.style.setProperty('border-radius', `${corner(q)}px`);   // the bed's own corner, a fifth of its width: a mark on a drawing (DESIGN.md)
+      this.line(b, id);
       if (!still()) b.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 90, easing: 'ease-out' });
     }
     /** Two sheets of shade, each with one bed cut out: one goes as the other comes, so the others stay back when the next bed is picked. */
     dim(id) {
+      if (id === this.dimmed && this.shaded === (id != null)) return;   // the same bed again: a second sheet over the first would pulse
+      this.dimmed = id;
       if (id == null && !this.shaded) return;
       const show = (el, to) => {
         const from = +root.getComputedStyle(el).opacity;
@@ -193,11 +217,14 @@
       el.style.clipPath = `path(evenodd,"${rounded(0, 0, this.el.clientWidth, this.el.clientHeight, 16)}${rounded(q[0] - past, q[1] - past, q[2] + 2 * past, q[3] + 2 * past, corner(q) + past)}")`;
       show(el, SHADE);
     }
+    held() {
+      return this.kept != null && this.on === this.kept ? this.chosen : this.edges[this.at];
+    }
     press(id) {
-      if (this.on === id && !still()) this.edges[this.at].animate([{ scale: 1 }, { scale: 0.985 }], { duration: 100, easing: 'ease-out', fill: 'forwards' });
+      if (this.on === id && !still()) this.held().animate([{ scale: 1 }, { scale: 0.985 }], { duration: 100, easing: 'ease-out', fill: 'forwards' });
     }
     release() {
-      const el = this.edges[this.at];
+      const el = this.held();
       for (const a of el.getAnimations()) a.cancel();
       if (!still()) el.animate([{ scale: 0.985 }, { scale: 1 }], { duration: 200, easing: 'cubic-bezier(.2,1.5,.35,1)' });
     }

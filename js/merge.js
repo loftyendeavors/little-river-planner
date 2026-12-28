@@ -319,6 +319,12 @@
     for (let i = history.length - 1; i >= 0; i--) { const x = history[i]; if (kindOf(x) === kind) { line = x.action === 'complete' ? x : null; break; } }
     return { date, line };
   }
+  /**
+   * A job's lines without those written when a sowing's packet was put right (js/seedlib.js, correctSowing): they moved its seed and never
+   * the planting, whose place and day follow from the lines that are left. The last of these, where it recorded the job, is `lastOf`.
+   */
+  const told = lines => lines.filter(x => !(isObj(x) && x.corrected === true));
+  const lastOf = lines => { const x = told(lines).at(-1); return isObj(x) && x.action === 'complete' ? x : null; };
   const sameJob = (a, b) => (!a && !b) || (!!a && !!b && same(a.date, b.date) && same(a.line, b.line));
   /** Lines as a bag that can be taken from one at a time. */
   const bagOf = lines => { const bag = new Map(); for (const x of lines) { const k = canon(x); bag.set(k, (bag.get(k) || 0) + 1); } return bag; };
@@ -354,9 +360,10 @@
       if (mineSame || (sameJob(jm, jt) && same(km, kt))) who = 't';
       else if (theirsSame || (carriesOn(ks, kt) && begins(kt, km))) who = 'm';
       else if (!(carriesOn(ks, km) && begins(km, kt)) && !sameJob(jm, js)) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : null, theirs: jt ? jt.date : null });
-      // the same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen
-      const alike = sameJob(jm, jt) && same(km, kt);
-      side.set(kind, who); jobs.set(kind, { js, jm, jt, alike, mineMoved: !mineSame && !alike, theirsMoved: !theirsSame && !alike });
+      // The same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen.
+      // For the planting's place and day the stories are read without a packet put right: two that differ in that alone are the same.
+      const day = job => job && job.date, settled = same(day(jm), day(jt)) && same(told(km), told(kt));
+      side.set(kind, who); jobs.set(kind, { jm, jt, settled, theirsSame, last: jt ? lastOf(kt) : null });
     }
     // a failed mark and work recorded after its day, one on each side, are an order the planner refuses too (it takes no work
     // after a planting failed, nor a failure day before its last work): the cloud's stands and this device's is dropped, reported.
@@ -392,12 +399,13 @@
     const done = {};
     let mineStands = false, theirsRecorded = false;
     for (const kind of kinds) {
-      const { jm, jt, mineMoved, theirsMoved } = jobs.get(kind), who = side.get(kind), job = who === 'm' ? jm : jt;
+      const { jm, jt, settled, theirsSame } = jobs.get(kind), who = side.get(kind), job = who === 'm' ? jm : jt;
       if (job) done[kind] = job.date;
-      // a side whose story of a job stands, and differs from the start, has the planting's place and day: a job recorded there
-      // may have pushed the day, and one taken back there may have put it back
-      if (who === 'm' && mineMoved) mineStands = true;
-      if (who === 't' && theirsMoved) theirsRecorded = true;
+      // where the two stories differ, the side whose story stands has the planting's place and day: a job recorded there may have
+      // pushed the day, one taken back there may have put it back, and a story that goes takes the day it left with it. A cloud that
+      // did nothing to the job, and stands because this device's work came after its failed mark, has said nothing of either.
+      if (!settled && who === 'm') mineStands = true;
+      if (!settled && who === 't' && !theirsSame) theirsRecorded = true;
     }
     // which side's record of each sowing stands: the seed lines below follow it, and so do the lots (settleStock)
     const sowing = new Map();
@@ -434,7 +442,7 @@
     // side's day is measured from. (A sowing day set by hand goes when a recording pushes the planting, js/week.js.)
     // The last such push in the cloud's history is where the shared state left the day.
     let pushedTo = null;
-    const sharedLines = [...kinds].map(kind => jobs.get(kind)).filter(j => j.alike && j.jt && j.jt.line && !hs.some(x => same(x, j.jt.line))).map(j => j.jt.line);   // added since the start: a push the start holds is in the start's day already
+    const sharedLines = [...kinds].map(kind => jobs.get(kind)).filter(j => j.settled && j.last && !hs.some(x => same(x, j.last))).map(j => j.last);   // added since the start: a push the start holds is in the start's day already
     for (const x of ht) if (sharedLines.some(line => same(line, x)) && isObj(x.follow) && x.follow.to && !same(x.follow.from, x.follow.to)) pushedTo = x.follow.to;
     const shared = pushedTo ? { ...s0, date: pushedTo, sowOn: undefined } : s0;
     for (const [keys, what] of [[PLACE, 'place'], [TIME, 'day']]) {

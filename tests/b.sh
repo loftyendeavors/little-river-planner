@@ -47,7 +47,7 @@ for n in "$@"; do
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390
-    clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #859, #874: Water Clocks tab and each clock's control page at 1440 and 390
+    clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #1377, #874: Clocks, a row a zone, and each clock's own page, at 1440 and 390
     water-week) python3 -I $T/water_week_check.py $APP 2>&1 | tally water-week ;;   # #858: Water, This week: the farm's week approved in one press, an extra run, a zone left out, Undo; WIDTH=390 for the phone
     meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # marking a soil meter: March To do and the scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record

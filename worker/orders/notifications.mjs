@@ -3,7 +3,7 @@
 const events = {
   submit:'Order requested', reserve:'Reservation confirmed', approve:'Final order approved',
   decline:'Order declined', pack:'Packing confirmed', dispatch:'Order dispatched',
-  created:'Invoice confirmed', check:'Invoice needs review', reopen:'Order back in review'
+  created:'Invoice confirmed', check:'Invoice needs review', reopen:'Order back in review', change:'Order changed'
 };
 const mailbox = s => typeof s === 'string' && /^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s);
 const plain = s => String(s || '').replace(/[\r\n\t]+/g,' ').slice(0,120);
@@ -27,10 +27,11 @@ export function noticeStatus(env,book,now=Date.now()) {
   return {ready:online || provider(env),poll,configured:farmRelay(env) || mailbox(env.ORDER_NOTIFY_TO),pending:queue.length-review,
     review,accepted:book.mailAccepted || 0};
 }
+// A decision taken back can be made again, and an order changed more than once: each has its own notice.
+const noticeId = (order,kind) => order.key+'-'+kind+(order.reopened ? '-'+order.reopened : '')+(kind==='change' ? '-c'+order.changed : '');
 export function queueNotice(book,order,kind,trial=false) {
   if (!order || !Object.hasOwn(events,kind)) return;
-  // A decision taken back can be made again: each round has its own notice.
-  const id = order.key+'-'+kind+(order.reopened ? '-'+order.reopened : '');
+  const id = noticeId(order,kind);
   if ((order.notices || []).includes(kind)) return;
   const prefix = trial ? '[Ordering test] ' : '';
   const title = prefix+events[kind]+' · '+plain(order.name);
@@ -59,18 +60,26 @@ export function queueNotice(book,order,kind,trial=false) {
 // have left, or needs review, gets a short correction instead.
 function queueReopened(book,order,trial) {
   if (!order) return;
-  const answers = (order.notices || []).filter(k=>k==='reserve' || k==='decline');
-  const round = order.reopened ? '-'+order.reopened : '';
+  const answers = (order.notices || []).filter(k=>['reserve','decline','change'].includes(k));
   let told = false;
   for (const kind of answers) {
     const queue = book.outbox || [];
-    const waiting = queue.find(j=>j.id===order.key+'-'+kind+round && j.state==='pending');
+    const waiting = queue.find(j=>j.id===noticeId(order,kind) && j.state==='pending');
     if (waiting) book.outbox = queue.filter(j=>j!==waiting);
     else told = true;
   }
-  order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));
+  order.notices = (order.notices || []).filter(k=>!['reserve','decline','change','reopen'].includes(k));
   order.reopened = (order.reopened || 0)+1;
   if (told) queueNotice(book,order,'reopen',trial);
+}
+// A notice still waiting is written again with the new amounts. One that may have left is followed by another.
+function queueChanged(book,order,trial) {
+  const waiting = ['change','reserve'].find(kind=>(book.outbox || []).some(j=>j.id===noticeId(order,kind) && j.state==='pending'));
+  if (waiting) book.outbox = book.outbox.filter(j=>j.id!==noticeId(order,waiting));
+  else order.changed = (order.changed || 0)+1;
+  const kind = waiting || 'change';
+  order.notices = (order.notices || []).filter(k=>k!==kind);
+  queueNotice(book,order,kind,trial);
 }
 export function queueDecision(book,input,trial=false) {
   const kind = input.action;
@@ -78,6 +87,8 @@ export function queueDecision(book,input,trial=false) {
     for (const item of input.orders) queueDecision(book,{action:'reserve',key:item.key},trial);
   } else if (kind==='reopen') {
     queueReopened(book,book.orders.find(o=>o.key===input.key),trial);
+  } else if (kind==='change') {
+    queueChanged(book,book.orders.find(o=>o.key===input.key),trial);
   } else if (['reserve','approve','decline','pack','dispatch'].includes(kind)) {
     queueNotice(book,book.orders.find(o=>o.key===input.key),kind,trial);
   }

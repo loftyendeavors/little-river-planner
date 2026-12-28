@@ -922,6 +922,7 @@
         const runs = status.configured ? (await hwAsk('/hw/runs?since=' + encodeURIComponent(new Date(App.planYear(), 0, 1).toISOString()))).runs : [];
         if (hw.gen !== gen) return;
         Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
+        root.LRFWaterWeekView.settle(status, hw.runs);
       } catch (ex) {
         if (hw.gen !== gen) return;
         if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
@@ -1420,7 +1421,7 @@
       ['Feed', 'What to weigh for each tank and when the next ones run out. Recipes, the ppm chart, the pH tank and the fertilizer on the shelf open from Recipes and stock.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
-      ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
+      ['Clocks', 'Every zone on your irrigation clocks: whether it ran today, Water, and the next three days. A clock’s own page opens from its name.'],
       ['Turning off', 'Turn off Water and feed on the farm’s page (press the farm’s name). Nothing recorded is deleted.']
     ], { label: 'What the Water page holds' });
     return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', pages(), lens, x => { lens = x; }));
@@ -1513,7 +1514,8 @@
     }
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
-      root.LRFClocksView.render(host, { head: pageTitle() });
+      root.LRFClocksView.render(host, { head: pageTitle, page: document.getElementById('waterClocks'), tabs: pages().map(x => [x, x]), save, open: weekContext().open,
+        week: status => root.LRFWaterWeekView.forClocks({ ...weekContext(), status: status || hw.status }) });
       return;
     }
     if (root.LRFClocksView) {
