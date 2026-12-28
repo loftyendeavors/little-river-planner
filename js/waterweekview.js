@@ -505,6 +505,7 @@
       return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
     })) };
   }
+  const LATE_START = 10 * 60000;   // a clock that begins a run from the planner late does so within minutes
   const CLOCKS_APART = 5 * 60000;   // this device’s time and the service’s may differ by as much
   /**
    * The yeses that a Start on Clocks gave this week, put right by what the clocks' service saw, each time it is read: a zone's extra run stands for
@@ -520,10 +521,10 @@
       const going = status.controllers.some(c => (c.zones || []).some(z => isIts(c.name, z.relay) && (z.running || (status.open || []).some(o => o.c === c.id && o.zone === z.id))));
       const its = runs.filter(r => r.start && farmDay(r.start) === yes.on && isIts(r.cn, r.relay)), sent = its.filter(r => r.by === 'planner');
       if (going || !sent.some(r => Date.parse(r.start) > Date.parse(yes.at) - CLOCKS_APART)) return b;
-      // a run its clock began late is seen as one started at the clock, beside the planner's own that was never seen
-      const late = sent.some(r => r.confirmed === false && its.some(x => x.by === 'controller' && Date.parse(x.start) >= Date.parse(r.start)));
-      const gave = Math.round(sent.reduce((sum, r) => sum + (r.confirmed === false ? 0 : r.seconds), 0) / 60);
-      if (late || gave === Math.round(yes.minutes)) return b;
+      // a run its clock began late is listed twice: the planner's, never seen, and soon after it one started at the clock, which holds the water it gave
+      const begunLate = x => x.by === 'controller' && sent.some(r => r.confirmed === false && (wait => wait >= 0 && wait <= LATE_START)(Date.parse(x.start) - Date.parse(r.start)));
+      const gave = Math.round(its.filter(r => (r.by === 'planner' ? r.confirmed !== false : begunLate(r))).reduce((sum, r) => sum + r.seconds, 0) / 60);
+      if (gave === Math.round(yes.minutes)) return b;
       const { gardenId, name } = b.zones[yes.zoneId];
       said.push(`${name} got ${gave} min of extra water ${yes.on === day ? 'today' : `on ${weekday(yes.on)}`}`);
       return A.answerOneOff(b, gardenId, yes.on, { ...yes, fate: gave ? 'approved' : 'open', minutes: gave || yes.minutes, at: now() });

@@ -290,6 +290,21 @@ try:
         check('a run that came to its end keeps its yes, and a stop of the clock’s own run after it changes nothing', yes() == [['south', '2027-07-03', minutes]] and not ask(), [yes(), ask(), runs])
         page.close()
 
+        page = farm(SATURDAY)
+        given = page.evaluate("""() => {
+          const E = LRFEngine, A = LRFAdviceLog, day = '2027-07-03', at = m => new Date(Date.now() + m * 60000).toISOString(), was = LRFApp.state.plan.lrfNext.waterFeed;
+          const status = { configured: true, open: [], controllers: [{ id: 9, name: 'Fields', zones: [{ id: 91, relay: 1 }] }] };
+          const run = (from, minutes, by, confirmed) => ({ c: 9, cn: 'Fields', relay: 1, start: at(from), seconds: minutes * 60, planned: by === 'planner' ? 3600 : 0, by, confirmed });
+          const after = (...runs) => {
+            LRFApp.saveWaterFeed(A.answerOneOff(was, 'g-south-field', day, { zoneId: 'south', reason: 'dry-zone:south', on: day, fate: 'approved', minutes: 60, at: at(0) }), 'A yes for a check');
+            LRFWaterWeekView.settle(status, runs);
+            return A.oneOffsOf(LRFApp.state.plan.lrfNext.waterFeed, day).filter(a => a.zoneId === 'south').map(a => a.minutes)[0] || 0;
+          };
+          return [after(run(0, 2, 'planner', false), run(3, 60, 'controller', true)), after(run(0, 2, 'planner', false), run(3, 10, 'controller', true)), after(run(0, 2, 'planner', false), run(360, 5, 'controller', true))];
+        }""")
+        check('a run its clock began late counts for what it gave, and one started at the clock hours later is no part of it', given == [60, 10, 0], given)
+        page.close()
+
         # ── no forecast, and a window that only looks ──
         page = farm([MONDAY[0], None, None])
         check('with no forecast nothing asks, the page says why, and every zone keeps last week’s minutes', hook(page, 'ww-approve-week').count() == 0 and hook(page, 'ww-no-forecast').count() == 1
