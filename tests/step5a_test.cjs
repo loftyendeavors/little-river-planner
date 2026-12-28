@@ -2788,8 +2788,17 @@ if (eng.planting('p0001') && eng.planting('p0092')) {
   const dayOf = x => iso(W.step(x.e, x.p, 'harden').planned), weeks = start.e.calc(start.p).c.gh;
   const edited = [weeks + 1, weeks - 1].flatMap(n => [undo(nursery(after[1], n), 'sow'), nursery(undo(after[1], 'sow'), n), nursery(after[1], n)]).map(x => lateOf(x, 'harden'));
   check('#1350: sown 3 days late and hardened on its day, and the crop given a week more or less in the nursery: 3 once the sowing is taken back, 0 while it stands', dayOf(softer(start, 10)) !== dayOf(start) && edited.join() === '3,3,0,3,3,0', edited);
-  const kept2 = rec(rec(sown, 'harden', 2), 'field', 0), softened = [10, 3].flatMap(n => [undo(softer(kept2, n), 'harden'), undo(softer(kept2, n), 'sow'), undo(softer(kept2, n), 'sow', 'harden')]).map(x => lateOf(x, 'field'));
-  check('#1350: sown 3 and hardened 2 days late, planted out on its day, and the farm given other hardening days: 2 without the hardening, 0 without the sowing, 5 without both', softened.join() === '2,0,5,2,0,5', softened);
+  const kept2 = rec(rec(sown, 'harden', 2), 'field', 0), softened = [10, 3, 0].flatMap(n => [undo(softer(kept2, n), 'harden'), undo(softer(kept2, n), 'sow'), undo(softer(kept2, n), 'sow', 'harden')]).map(x => lateOf(x, 'field'));
+  check('#1350: sown 3 and hardened 2 days late, planted out on its day, and the farm given other hardening days: 2 without the hardening, 0 without the sowing, 5 without both', softened.join() === '2,0,5,2,0,5,2,0,5', softened);
+  const outside = x => at({ ...x.pl, crops: x.pl.crops.map(c => (c.id === x.p.cropId ? { ...c, raisedOutside: true } : c)) }, x.p.id);
+  check('#1350: sown 3 days late and hardened on its day, and the crop no longer hardened off: 3 once the sowing is taken back', lateOf(undo(outside(after[1]), 'sow'), 'harden') === 3 && lateOf(undo(softer(after[1], 0), 'sow'), 'harden') === 3, [lateOf(undo(outside(after[1]), 'sow'), 'harden'), lateOf(undo(softer(after[1], 0), 'sow'), 'harden')]);
+  const oldHard = undo(rec(softer(bareLines(after[0]), 10), 'field', 0), 'harden');
+  check('#1350: the same with a hardening recorded by an older version and other hardening days before the planting out: 2 late without the hardening', lateOf(oldHard, 'field') === 2, lateOf(oldHard, 'field'));
+  const setDay = undo(rec(rec(put(pot, { ...pot.p, sowOn: plus(iso(W.step(pot.e, pot.p, 'sow').planned), 5) }), 'harden', 2), 'potup', 0), 'harden');
+  check('#1350: a sowing day set by hand and never recorded, hardened 2 days late, which takes that day off, and potted up on its day: as late as the plan has it once the hardening is taken back', lateOf(setDay, 'potup') === E.dayDiff(E.s2d(setDay.p.done.potup), W.step(setDay.e, setDay.p, 'potup').planned) && lateOf(setDay, 'potup') !== 2, lateOf(setDay, 'potup'));
+  // one device has the late sowing and the planting out, the other the late hardening
+  const apart = both(start, rec(sown, 'field', 0), rec(start, 'harden', 5), 'field');
+  check('#1350: sown 3 days late and planted out on its day on one device, hardened 5 days late on the other without that sowing: planted out 2 days early', apart.join() === '-2,-2', apart);
   const potFirst = rec(rec(pot, 'potup', 0), 'sow', 3), regrown = [2, -2].map(n => lateOf(nursery(potFirst, pot.e.calc(pot.p).c.gh + n), 'potup'));
   check('#1350: potted up on its day, its sowing then recorded 3 days late, and the crop given other nursery days: still 3 days early', regrown.join() === '-3,-3', regrown);
   // both late jobs, each recorded on a device that had not seen the other: the sowing's 3 days hold the hardening's 2

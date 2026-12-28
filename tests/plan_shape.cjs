@@ -846,6 +846,7 @@
     'plantings[].workflow.history[].before.jobs.sow.held': 'bool',   // its push was part of the plan's own day by then
     'plantings[].workflow.history[].before.jobs.sow.late': 'number',
     'plantings[].workflow.history[].before.jobs.sow.push': 'number',
+    'plantings[].workflow.history[].before.sow': 'text',   // on a potting up, where no day was set by hand
     'plantings[].workflow.history[].before.sowOn': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
