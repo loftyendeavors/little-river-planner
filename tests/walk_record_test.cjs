@@ -789,6 +789,57 @@ check('#1173 places fit the plan shape and bad places are noted by the plan guar
   ];
 });
 
+// ── #1444: a find keeps the stretch of bed that was marked ──
+const findOf = (b, id) => b.walks[WALK_A_JUN28].problems[id];
+const markOf = (places, id = 'st') => findOf(K.problem(BARE, A1, JUNE28, { id, code: 'thrips', severity: 'few', places, at: atB(9) }), id);
+const like = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+check('#1444 example: 10 to 35 feet of a 100 foot bed comes back as 10 to 35 feet and still reads as north', () => {
+  const row = markOf([{ bedId: bedA2, from: 0.35, to: 0.1 }]);   // slid from the south end up
+  return [
+    like(K.marksOf(row), [{ bedId: bedA2, from: 0.1, to: 0.35 }]) && like(K.placesOf(row), [{ bedId: bedA2, spot: 'back' }]) && like(row.beds, [bedA2]),
+    { row, marks: K.marksOf(row) }
+  ];
+});
+
+check('#1444 a stretch counts in a third once it is two rows into it, and always in the one that holds most of it', () => {
+  const cases = [[0, 1, 'back middle door'], [0.1, 0.5, 'back middle'], [0.3, 0.7, 'middle'], [0.3, 0.36, 'back'], [0.32, 0.36, 'middle'], [0.45, 0.45, 'middle'], [0, 0, 'back'], [1, 1, 'door']];
+  const read = cases.map(([from, to]) => K.spotsAlong(from, to).join(' '));
+  return [cases.every(([, , words], i) => words === read[i]), read];
+});
+
+check('#1444 several stretches, a third with no pair and an older walk each come back as they were marked', () => {
+  const mixed = markOf([{ bedId: bedA4, spot: 'door' }, { bedId: bedA2, from: 0.7, to: 0.8 }, { bedId: bedA2, from: 0.1, to: 0.5 }, { bedId: bedA2, from: 0.12, to: 0.2 }, { bedId: bedA2, spot: 'back' }]);
+  const halfRead = { places: [{ bedId: bedA2, spot: 'door', from: 'x', to: 0.9 }, { bedId: bedA3, spot: 'back', from: 0.2 }, { bedId: bedA4, spot: 'middle', from: 0.4, to: 1.4 }] };
+  return [
+    like(K.marksOf(mixed).filter(x => x.bedId === bedA2).toSorted((a, b) => (a.from ?? -1) - (b.from ?? -1)), [{ bedId: bedA2, spot: 'back' }, { bedId: bedA2, from: 0.1, to: 0.5 }, { bedId: bedA2, from: 0.12, to: 0.2 }, { bedId: bedA2, from: 0.7, to: 0.8 }])
+    && like(K.marksOf(mixed).filter(x => x.bedId === bedA4), [{ bedId: bedA4, spot: 'door' }])
+    && like(K.placesOf(mixed).filter(x => x.bedId === bedA2).map(x => x.spot), ['door', 'middle', 'back'])
+    && [{ places: [{ bedId: bedA2, spot: 'back' }, { bedId: bedA4, spot: 'door' }] }, { beds: [bedA2], spots: ['door'] }, { bedId: bedA3 }, {}].every(old => like(K.marksOf(old), K.placesOf(old)))
+    && like(K.marksOf(halfRead), [{ bedId: bedA2, spot: 'door' }, { bedId: bedA3, spot: 'back' }, { bedId: bedA4, spot: 'middle' }]),
+    { mixed, marks: K.marksOf(mixed), half: K.marksOf(halfRead) }
+  ];
+});
+
+check('#1444 the stretch stays when the find is changed or named, and through a save and two phones, whichever synced first', () => {
+  const start = K.problem(BARE, A1, JUNE28, { id: 'st', code: 'unknown', severity: 'few', places: [{ bedId: bedA2, from: 0.1, to: 0.5 }], photos: ['p1'], at: atB(9) });
+  const worse = K.problem(start, A1, JUNE28, { id: 'st', code: 'unknown', severity: 'widespread', at: atB(9, 5) });
+  const named = K.name(start, A1, JUNE28, 'st', { code: 'thrips', at: atB(9, 10) });
+  const moved = K.problem(start, A1, JUNE28, { id: 'st', code: 'unknown', severity: 'few', places: [{ bedId: bedA3, from: 0.6, to: 0.72 }], at: atB(9, 7) });
+  const kept = (b, bedId, from, to) => like(K.marksOf(findOf(b, 'st')), [{ bedId, from, to }]);
+  const shape = [withBook(start), asFile(start)].map(p => SH.check(p));
+  return [
+    kept(worse, bedA2, 0.1, 0.5) && kept(named, bedA2, 0.1, 0.5) && kept(JSON.parse(JSON.stringify(start)), bedA2, 0.1, 0.5)
+    && [withBook, asFile].every(form => bothWays(start, moved, named, b => kept(b, bedA3, 0.6, 0.72) && findOf(b, 'st').code === 'thrips', form)[0])
+    && shape.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(start)).length,
+    { worse: findOf(worse, 'st'), named: findOf(named, 'st'), shape }
+  ];
+});
+
+check('#1444 refuses a stretch off the end of the bed, or with one end', () => {
+  const bad = [{ from: -0.1, to: 0.2 }, { from: 0.2, to: 1.1 }, { from: 0.2 }, { to: 0.2 }, { from: 'north', to: 0.2 }, { from: NaN, to: 0.2 }];
+  return [bad.every(pair => refused(() => markOf([{ bedId: bedA2, ...pair }]))), bad];
+});
+
 // ── #1089: last Monday's problems come back and keep gone, better, same or worse ──
 check('#1089 example: June 21 leaf mold answered Better June 28 and Gone July 5 closes by July 12, while Same keeps it open', () => {
   const jun21 = '2027-06-21';
