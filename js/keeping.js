@@ -13,8 +13,9 @@
   // [the crop's words, days, source]. The first line that a crop's name holds is its suggestion, so the narrower name comes first.
   // A line with no source is a starting value: no published figure was found for it.
   const DAYS = [
+    [['scape', 'green garlic'], 14, ''],
     [['garlic'], 180, 'maine'],
-    [['winter squash', 'pumpkin'], 30, 'maine'],
+    [['winter squash', 'squash winter', 'pumpkin', 'butternut', 'acorn', 'delicata', 'kabocha', 'spaghetti squash', 'hubbard'], 30, 'maine'],
     [['celeriac', 'shallot'], 30, ''],
     [['potato'], 120, 'maine'],
     [['scallion', 'green onion'], 21, 'maine'],
@@ -35,7 +36,7 @@
     [['pepper'], 14, 'maine'],
     [['eggplant'], 7, 'maine'],
     [['cucumber'], 10, 'maine'],
-    [['summer squash', 'zucchini', 'squash'], 4, 'utah'],
+    [['summer squash', 'squash summer', 'yellow squash', 'pattypan', 'zucchini'], 4, 'utah'],
     [['bean'], 7, 'maine'],
     [['pea'], 7, 'maine'],
     [['corn'], 5, 'maine'],
@@ -65,7 +66,7 @@
     const crop = eng.crop(cropId), mine = suggestion ? null : own(crop), stored = !mine && crop && eng.harvestFor ? eng.harvestFor(cropId) : null;
     const weeks = stored && stored.keep ? +stored.keep.value : 0;
     if (mine) return mine;
-    return weeks > 0 ? Math.round(weeks * 7) : suggested(crop).days;
+    return weeks > 0 ? Math.max(1, Math.round(weeks * 7)) : suggested(crop).days;
   }
 
   // Noon in UTC on both sides, so that no change of the clocks makes a day of 23 hours.
