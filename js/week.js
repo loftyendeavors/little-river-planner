@@ -359,17 +359,17 @@
     }
     return { planned: d2s(own), before: { date, ...(isDay(sowOn) ? { sowOn } : {}), ...(Object.keys(jobs).length ? { jobs } : {}) } };
   }
-  /** The plan's own day for a job in the plan it was recorded in, with the work before it as `jobs` has it: `pushed(kind, push)` days are put on for each late one, in the order of the work. */
-  function ownWith(engine, p, kind, before, jobs, pushed) {
+  /** The plan's own day for a job in the plan it was recorded in, with the work before it as `jobs` has it. What pushed the planting then pushes it here, by the days it is late in this plan: a hardening carries a sowing's days too once that is taken back. */
+  function ownWith(engine, p, kind, before, jobs) {
     let q = { ...p, date: before.date, sowOn: before.sowOn, done: {}, failed: null, workflow: { history: [] } };
+    const own = k => { const st = step(engine, q, k); return st ? st.own : null; };
     for (const k of ['sow', 'harden', 'field']) {
       const x = jobs[k];
       if (!x || !isDay(x.date)) continue;
-      const days = x.push > 0 && !x.held ? pushed(k, x.push) : 0;
+      const due = x.push > 0 && !x.held ? own(k) : null, days = due ? Math.max(0, dayDiff(s2d(x.date), due)) : 0;
       q = { ...q, done: { ...q.done, [doneKind(k)]: x.date }, ...(days ? { date: d2s(addDays(s2d(q.date), days)), sowOn: undefined } : {}) };
     }
-    const st = step(engine, q, kind);
-    return st ? st.own : null;
+    return own(kind);
   }
   /**
    * The day a recorded job was planned for when it was recorded (a Date), or null for a record that does not hold it. How late it
@@ -389,9 +389,7 @@
       now[k] = then && x && then.date === x.date && then.push === x.push ? then : x;
     }
     if (same || !isDay(before.date)) return planned;
-    // a hardening pushes from where the sowing puts its day now: 2 days late, it pushes nothing once a sowing 3 days late is known
-    const from = (k, push) => { const x = plannedWhenDone(engine, p, k); return Math.max(0, push - (x ? dayDiff(x, s2d(lastRecord(p, k).planned)) : 0)); };
-    const a = ownWith(engine, p, kind, before, was, (k, push) => push), b = ownWith(engine, p, kind, before, now, from);
+    const a = ownWith(engine, p, kind, before, was), b = ownWith(engine, p, kind, before, now);
     return a && b ? addDays(planned, dayDiff(b, a)) : planned;
   }
   function validFollow(f) {

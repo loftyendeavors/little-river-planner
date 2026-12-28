@@ -132,7 +132,7 @@ NODE = [
  ("a sowing recorded again that pushes nothing still counts as pushing (#1350)", "js/week.js", "|| (then && then.push) !== (x && x.push)) same = false;", ") same = false;"),
  ("a sowing recorded after the potting up has no say in its day (#1350)", "js/week.js", "if (x && !then && AFTER[kind].includes(k)) continue;", "if (x && !then) continue;"),
  ("a hardening recorded after the potting up moves the day it was due (#1350)", "js/week.js", "if (x && !then && AFTER[kind].includes(k)) continue;", ""),
- ("a hardening pushes all its days though a later sowing already holds them (#1350)", "js/week.js", "const x = plannedWhenDone(engine, p, k); return", "const x = null; return"),
+ ("a hardening pushes only the days it was given when it was recorded (#1350)", "js/week.js", "days = due ? Math.max(0, dayDiff(s2d(x.date), due)) : 0;", "days = due ? x.push : 0;"),
  ("a push made part of the plan by a move is put on again (#1350)", "js/week.js", "{ ...x, held: true } : x;", "x : x;"),
  ("the plan kept with a record already holds the late days before it (#1350)", "js/week.js", "const stack = pushStack(p), date = stack.length ? stack[0].follow.from : p.date", "const stack = pushStack(p), date = p.date"),
  ("a pull out forgets a late sowing before it (#1350)", "js/week.js", "out: ['sow', 'harden', 'field'] };", "out: [] };"),

@@ -2771,6 +2771,15 @@ if (eng.planting('p0001') && eng.planting('p0092')) {
   // a move between the sowing and the hardening, each on its own device: the hardening is counted from the plan it was made in
   const shifted = rec(move(sown, 5), 'harden', 2);
   check('#1350: sown 3 days late, moved 5 days and hardened 2 days late: 2, and still 2 once the sowing is recorded again', lateOf(shifted, 'harden') === 2 && lateOf(rec(undo(shifted, 'sow'), 'sow', 0), 'harden') === 2, [lateOf(shifted, 'harden'), lateOf(rec(undo(shifted, 'sow'), 'sow', 0), 'harden')]);
+  // the hardening carries the days of a sowing taken back before the planting out was recorded, kept by this version or an older one
+  const carried = rec(undo(after[0], 'sow'), 'field', 0), bareLines = x => put(x, { ...x.p, workflow: { ...x.p.workflow, history: x.p.workflow.history.map(({ before, planned, ...line }) => (line.kind === 'harden' ? line : { ...line, ...(planned ? { planned } : {}), ...(before ? { before } : {}) })) } });
+  const carries = [undo(carried, 'harden'), rec(carried, 'sow', 3), undo(rec(bareLines(after[0]), 'field', 0), 'sow')].map(x => lateOf(x, 'field'));
+  check('#1350: sown 3 and hardened 2 days late, the sowing taken back, planted out on its day: 5 late without the hardening, 0 with the sowing recorded again, and 0 where the hardening is an older record', lateOf(carried, 'field') === 0 && carries.join() === '5,0,0', [lateOf(carried, 'field'), carries]);
+  const potted = rec(rec(pot, 'sow', 3), 'potup', 0);
+  check('#1350: sown 3 days late and potted up on its day: 3 days late once the sowing is taken back', lateOf(potted, 'potup') === 0 && lateOf(undo(potted, 'sow'), 'potup') === 3, [lateOf(potted, 'potup'), lateOf(undo(potted, 'sow'), 'potup')]);
+  // moved on one device since the late sowing, which the other puts right: the move has already taken its days in
+  const later = rec(move(sown, 5), 'harden', 0), eased = both(sown, right1, later, 'harden');
+  check('#1350: a late sowing whose planting was moved since, put right to 1 day late on the other device, does not push the plan again', eased.join() === '0,0', eased);
   // both late jobs, each recorded on a device that had not seen the other: the sowing's 3 days hold the hardening's 2
   const bothLate = both(start, sown, rec(rec(start, 'harden', 2), 'field', 0), 'field');
   check('#1350: sown 3 days late on one device, hardened 2 days late and planted out on its day on the other: planted out 1 day early, both ways round', bothLate.join() === '-1,-1', bothLate);
