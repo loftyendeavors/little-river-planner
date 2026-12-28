@@ -292,6 +292,13 @@ with sync_playwright() as p:
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
 
+    # What is free goes on a kitchen's approved order as a change still to save
+    orders_page(); whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    lot("Lettuce"); shot("10a_offer"); page.locator(".np-iv-one [data-go=iv-who]", has_text="Harbor Café").click(); go("iv-add").click()
+    put = page.evaluate("() => [...document.querySelectorAll('.np-orders input')].map(i => i.value)")
+    check("the 4 heads left join the kitchen's 12, and nothing is saved yet", "16" in put and next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"][0]["approved"] == 12000, put)
+    shot("10b_added"); page.locator('[data-go="unchange-draft"]:visible').click()
+
     # An answer given by mistake is taken back
     orders_page(); openo(kept["key"])
     go("reopen").click(); settle(); go("deny-all").click(); go("refuse").click(); settle()
