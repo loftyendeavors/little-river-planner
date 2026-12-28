@@ -295,6 +295,8 @@
 .np-map-row em small { font-weight: 400; font-size: var(--np-type-15); color: var(--np-mut); }
 /* today's crop card in it (js/card.js draws it): the drawer is its frame */
 .np-drawer-card:has(> .np-details-card) { padding: var(--np-space-8) 0 0; }
+/* the way back to a job stands over its card, as the way back to a bed does over all details */
+.np-drawer-card > .np-key:first-child { align-self: flex-start; max-width: 100%; margin: calc(-1 * var(--np-space-8)) 0 var(--np-space-8) calc(-1 * var(--np-space-16)); background: none; overflow: hidden; text-overflow: ellipsis; }
 .np-drawer-card:has(> .np-details-card) > .np-key { align-self: flex-start; margin: 0 var(--np-space-8); background: none; }
 .np-details-card { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .np-details-card .lrf-card { position: static; width: auto; max-height: none; overflow: visible; border-radius: 0; box-shadow: none; background: none; animation: none; }

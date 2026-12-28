@@ -484,11 +484,16 @@
       else if (face.near) page.mark(face.bed);
       if (keyboard) drawer.el.focus({ preventScroll: true });
     }
+    /** Back to the job the Map was opened from (js/sowview.js), at the top of a card. */
+    function jobKey() {
+      const way = root.LRFSowView && root.LRFSowView.wayBack();
+      return way && Parts.key(way.words, way.go, { icon: 'left', hook: 'map-to-job' });
+    }
     /** A bed's card, or Adjust in its place while the grower sets its drip lines. */
     function showBed(card) {
       const adjust = drip.adjust(card), name = `${card.name}, ${card.sub}`;
       if (adjust) drawer.show(`drip ${face.bed}`, adjust, { name: `Drip lines, ${name}` });
-      else drawer.show(`${face.kind} ${face.bed}`, Cards.bed(card, { ...keysOf(), drip: drip.part(card) }), { name });
+      else drawer.show(`${face.kind} ${face.bed}`, [jobKey(), ...Cards.bed(card, { ...keysOf(), drip: drip.part(card) })], { name });
     }
     /** The bed of the card is marked in its garden, and its drip lines lie over its rows there as the card has them. */
     function pickFace() {
@@ -512,7 +517,7 @@
     function showDetails() {
       const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(card.name, () => {
         show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow() || card);
-      }, { icon: 'left' }) : null;
+      }, { icon: 'left' }) : jobKey();
       if (drawer.key === key && host.isConnected) {   // the same card, drawn again by js/card.js where it stands: the grower keeps the place in it
         const was = host.previousElementSibling, said = b => (b ? b.textContent : '');
         if (said(was) === said(wayBack)) return;
