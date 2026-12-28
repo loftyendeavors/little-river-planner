@@ -20,6 +20,7 @@ NODE = [
     ("a fraction is read by its last figure", RA, "const plain = !odd(raw) && ", "const plain = true || "),
     ("a word nobody knows is skipped", RA, "return answer(what, lost ? { lost } : {});", "return answer(what);"),
     ("moving a sowing is taken for moving the planting", RA, "const meant = what => !OTHER_WORK.test(what) && ", "const meant = what => "),
+    ("the day after tomorrow is tomorrow", RA, "if (/\\bday after tomorrow\\b/.test(t)) return f.add(A.today(), 2);", ""),
     # what is shown is what the plan then holds
     ("the days shown are those without the planner's own judgment", RA, "const next = A.judge([{ before: p, after: seen.p }], { ask: true })", "const next = { engine: E.create({ ...A.state.plan, plantings: A.state.plan.plantings.map(x => (x === p ? seen.p : x)) }, LRFLibrary) }"),
     ("ground held then is refused with no reason", RA, "return blocked(seen.text);", "return blocked('');"),
@@ -40,6 +41,10 @@ PAGE = [
     ("Undo stays after something else was done", RB, "moved.undo.hidden = A.state.undo.at(-1) !== moved.step;", "moved.undo.hidden = false;"),
     ("a take-back clears what Scout said", RB, " && !A.state.redo.length);", ");"),
     ("the bed named is not the one moved", RB, "return open || here.length === 1 ? { ...said, plant: (open || here[0]).p.id }", "return open || here.length ? { ...said, plant: (open || here[0]).p.id }"),
+    ("a day typed to a waiting job moves the planting", RB, "if (waiting) return null;", ""),
+    ("a press skips what is still in the box", RB, "if (isMove && box.value.trim()) return noteOnPending(", "if (false) return noteOnPending("),
+    ("with the name taken off, the card stays at Moved", RB, "      moved: opts.moved || null,\n    };", "    };"),
+    ("an Undo that took nothing back says it did", RB, "(moved.back() ? 'Put back.' : 'Another device has changed it since, so it stays.')", "'Put back.'"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE), "page": len(PAGE)}))

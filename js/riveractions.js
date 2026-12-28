@@ -302,9 +302,9 @@ window.LRFRiverActions = (() => {
       const d = Number(shift[1]) || numberWords[shift[1]];
       return d > 0 && d < 366 ? f.add(A.today(), d) : 'invalid';
     }
-    if (/\btomorrow\b/.test(t)) return f.add(A.today(), 1);
     if (/\bday before yesterday\b/.test(t)) return f.add(A.today(), -2);
     if (/\bday after tomorrow\b/.test(t)) return f.add(A.today(), 2);
+    if (/\btomorrow\b/.test(t)) return f.add(A.today(), 1);
     if (/\byesterday\b/.test(t)) return f.add(A.today(), -1);
     if (/\btoday\b/.test(t)) return A.today();
     const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -1207,7 +1207,7 @@ window.LRFRiverActions = (() => {
   // ── a planting moved to another day ──
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-  const NEAR = '(?:today|tomorrow|day after tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
+  const NEAR = '(?:today|tomorrow|(?:the )?day after tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
   const SPAN = `(\\d{1,3}|an?|${Object.keys(numberWords).join('|')}) (day|week)s?`;
   // How far and which day, as they end a request. Group 1 is what stands before them.
   const FAR = [new RegExp(`^(.*?)\\b(?:by )?${SPAN} (later|earlier|sooner)$`), new RegExp(`^(.*?)\\b(?:(later|earlier|sooner) )?(?:by |for )?${SPAN}$`)];

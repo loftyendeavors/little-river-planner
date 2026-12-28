@@ -72,7 +72,7 @@ farm(farmPlan);
     ['a week later', 7], ['two days earlier', -2], ['Move to May 3', '2027-05-03'], ['Move it a week later.', '7 (it)'], ['Scout, can you move it 10 days earlier please?', '-10 (it)'],
     ['move Front Field South 5 two weeks later', '14 (front field south 5)'], ['push the tomatoes in House A 2 back a week', '7 (the tomatoes in house a 2)'], ['and House A 3 a week later', '7 (house a 3)'],
     ['delay it by 3 days', '3 (it)'], ['put it off a week', '7 (it)'], ['move it to 3 May', '2027-05-03 (it)'], ['Move it to the 3rd of May', '2027-05-03 (it)'], ['shift this to September 14th', '2027-09-14 (this)'],
-    ['move it to 2027-05-03', '2027-05-03 (it)'], ['move it to May 3, 2028', '2028-05-03 (it)'], ['move it to tomorrow', '2027-01-06 (it)'], ['make it May 10', '2027-05-10 (it)'], ['one day later', 1]
+    ['move it to 2027-05-03', '2027-05-03 (it)'], ['move it to May 3, 2028', '2028-05-03 (it)'], ['move it to tomorrow', '2027-01-06 (it)'], ['move it to day after tomorrow', '2027-01-07 (it)'], ['Move it to the day after tomorrow', '2027-01-07 (it)'], ['make it May 10', '2027-05-10 (it)'], ['one day later', 1]
   ]);
   check('a request that settles a day is read, and a day with no year is the plan’s', !settled.length, settled);
   const asked = wrong([

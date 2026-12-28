@@ -698,7 +698,9 @@
   function readMoves() {
     for (const { moved } of turns) {
       if (!moved) continue;
-      moved.said.textContent = A.state.undo.includes(moved.step) ? 'Moved.' : 'Put back.';
+      // Another device's change to the same planting is kept by an Undo, so the day it stands on says whether it went back.
+      moved.end = A.state.undo.includes(moved.step) ? '' : moved.end || (moved.back() ? 'Put back.' : 'Another device has changed it since, so it stays.');
+      moved.said.textContent = moved.end || 'Moved.';
       moved.undo.hidden = A.state.undo.at(-1) !== moved.step;
     }
   }
@@ -804,6 +806,7 @@
       listenBtn: null,
       shut: false,
       kind: opts.kind || 'info',
+      moved: opts.moved || null,
     };
     turns.push(turn);
     if (turns.length > 4) turns = turns.slice(-4);
@@ -1095,6 +1098,7 @@
     // A move is shown again where it stood when anything changed since; pressed twice, the second press is nothing.
     const isMove = previous?.draft.kind === 'move';
     if (isMove && (previous.consumed || previous !== pending)) return;
+    if (isMove && box.value.trim()) return noteOnPending('There is more in the box. Press Enter to ask it, or clear it, then press Move it.');
     const again = () => (isMove ? review(previous.draft, stamp(), null, { ...opts, again: true }) : stale(null, opts));
     if (!previous || previous.consumed || previous !== pending || box.value.trim() || !fresh(previous)) {
       return again();
@@ -1133,11 +1137,12 @@
       lastStep = step;
       pending = null;
       if (isMove) {
-        const said = h('b', 'Moved.'), key = makeBtn('Undo', () => A.undo({ forStep: step, quiet: true }), { small: true });
+        const said = h('b', 'Moved.'), key = makeBtn('Undo', () => A.undo({ forStep: step, quiet: true }) && render(false), { small: true });
+        const back = () => A.state.engine.planting(draft.plant)?.date === step.ops[0].before.date;
         const unsaved = A.lastChange()?.stored === false;
         updateTurn([...moveNodes(info), h('div.sc-acts', said, key), unsaved && h('p.sc-d', 'Saving failed. Check the farm’s page before leaving.')], {
           kind: 'info',
-          moved: { step, said, undo: key },
+          moved: { step, said, undo: key, back },
           spoken: !!opts.spoken,
           speech: commitSpeech(draft, unsaved),
         });
@@ -1796,11 +1801,12 @@
 
   const THIS_ONE = /^(?:it|this|that|them|these|(?:this|that|the) (?:one|bed|crop|planting))?$/;
   /** A move asked for in words, with the planting it is about: the one at the top, or the one in a bed that is named. null: no such request. */
-  function moveDraft(text, spoken) {
+  function moveDraft(text, spoken, waiting) {
     const said = actions.moving(spoken ? spokenNumbers(text).replace(/[.!]+$/, '').trim() : text);
     if (!said) return null;
     const eng = A.seenEngine(), top = subj || seen(), wanted = said.what.replace(/^(?:the )?(?=bed \S+$)/, 'and ');
     if (THIS_ONE.test(said.what)) {
+      if (waiting) return null;   // "make it Friday" is about the job or the pick that waits for its answer, not the planting behind it
       if (top?.p) return { ...said, plant: top.p.id };
       return said.verb || top ? { none: top ? `${top.name} has no planting in this season.` : 'Open a planting first, or name its bed, such as “Move House A 2 a week later”.' } : null;
     }
@@ -1878,7 +1884,7 @@
       }
       const revised = fresh(previous) && revisePending(previous, text, spoken);
       if (revised) return review(revised, previous, text, { spoken });
-      previous = pending = null;
+      previous = null;   // the card and its press stand until there is an answer to put in their place
     }
     if (previous && !fresh(previous)) return stale(text, { spoken });
 
@@ -1927,7 +1933,7 @@
       });
     }
 
-    const move = moveDraft(text, spoken);
+    const move = moveDraft(text, spoken, !!previous);
     if (move?.none) return sayInfo(text, 'Which planting?', move.none, [], { spoken });
     if (move) return review(move, state, text, { spoken });
 

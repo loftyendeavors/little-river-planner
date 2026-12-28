@@ -6,6 +6,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 from playwright.sync_api import sync_playwright
@@ -1827,7 +1828,34 @@ def moves(browser, width):
     moved = says("Moved.") and ev("LRFApp.state.undo.at(-1).ops.map(o => o.after.id)")
     check(name("and the one picked is the one moved"), moved == sorted(pair["ids"], key=goes_in)[1:], moved)
     undo.click()
-    check(name("and the whole walk leaves the plan as it was"), ev("LRFApp.contentKey()") == key0)
+    # Words that answer another request are its answer, though a planting is open behind it.
+    ask("Remind me to check trellis in House A bed 2")
+    says("When is it due?")
+    ask("make it Friday")
+    check(name("a day typed to a waiting job is the job's, not the planting's"), body.get_by_role("button", name=re.compile("^Confirm")).count() == 1 and not move.count(), body.inner_text())
+    body.get_by_role("button", name="Cancel", exact=True).click()
+    # More typed and not sent: the press waits for it and says so.
+    ask(f"Move {two[0]['bed']} a week later")
+    page.fill("#pinput", "2 weeks later")
+    move.click()
+    check(name("a press with more typed in the box moves nothing, and says why"), says("There is more in the box") and goes_in(first) == was, body.inner_text())
+    page.fill("#pinput", "")
+    # The planting's name is taken off the card first: the move is still the one shown, and its Undo still says how it ended.
+    page.click("#psubjClear")
+    move.click()
+    says("Moved.")
+    undo.click()
+    check(name("with the name taken off, Undo still says it is put back"), says("Put back.") and goes_in(first) == was, body.inner_text())
+    # Another device moves the same planting on: Undo keeps that, and the card doesn't say it was put back.
+    ask("a week later")
+    move.click()
+    says("Moved.")
+    ev("""([id, date]) => {
+      const A = LRFApp, plan = { ...A.state.plan, plantings: A.state.plan.plantings.map(p => (p.id === id ? { ...p, date } : p)) };
+      Object.assign(A.state, { plan, engine: LRFEngine.create(plan, LRFLibrary) });
+    }""", [first, "2027-07-20"])
+    undo.click()
+    check(name("an Undo that took nothing back doesn't say it did"), says("Another device has changed it") and not undo.is_visible(), body.inner_text())
     page.close()
 
 
