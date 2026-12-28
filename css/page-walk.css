@@ -118,6 +118,19 @@
 .np-walk-figures label:focus-within, .np-walk-figures:not(:focus-within) label:first-child:has(:placeholder-shown) { background: var(--np-sheet); }
 .np-walk .np-walk-figures label:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
 .np-walk .np-walk-figures input:is(:hover, :focus-visible) { outline: 0; box-shadow: none; }
+/* the photos of what can't be named: the three to take, or those taken */
+.np-walk-shots { position: absolute; z-index: 2; left: 50%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-4); width: min(400px, calc(100% - 24px)); padding: var(--np-space-4); transform: translateX(-50%); border-radius: var(--np-corner-12); background: var(--np-g1); }
+.np-walk-shots button { min-width: 0; padding: var(--np-space-8); border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-ink); }
+.np-walk-shots button[aria-pressed="true"] { background: var(--np-white); }
+.np-walk-shots span { position: relative; display: block; height: 64px; overflow: hidden; border-radius: var(--np-corner-8); background: color-mix(in srgb, var(--np-g4) 14%, transparent); }
+.np-walk-shots img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-walk-shots svg { position: absolute; right: 4px; bottom: 4px; width: 24px; height: 24px; padding: var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.np-walk-shots b { display: block; margin-top: var(--np-space-4); overflow: hidden; font: 600 var(--np-type-15)/20px var(--np-face); text-overflow: ellipsis; white-space: nowrap; }
+.np-walk-shots[data-bare] { grid-template-columns: none; grid-auto-columns: 80px; grid-auto-flow: column; width: auto; }
+.np-walk-shots[data-bare] button { padding: var(--np-space-4); }
+.np-walk-groups { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--np-space-8); }
+.np-walk-groups > * { grid-column: span 2; min-width: 0; padding-inline: var(--np-space-4); }
+.np-walk-groups > :nth-child(n + 4) { grid-column: span 3; }
 .np-walk-reel { display: flex; height: 100%; transition: transform var(--speed-move) var(--ease); }
 .np-walk-reel img { flex: 0 0 100%; min-width: 0; height: 100%; object-fit: cover; object-position: 50% 34%; }
 .np-walk-evening { position: absolute; z-index: 2; right: 16px; width: max-content; min-width: 116px; }
@@ -285,6 +298,7 @@
   .np-walk-keys:has(> .np-walk-two) { flex-direction: column; }
   .np-walk-keys > .np-walk-two { padding: 0; }
   .np-walk-words h1, .np-walk-house h2 { min-height: 0; margin: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+  .np-walk-houses { grid-auto-rows: minmax(min-content, 1fr); overflow-y: auto; }
   .np-walk-outside { padding: var(--np-space-4) var(--np-space-4) var(--np-space-4) var(--np-space-16); }
   .np-walk-jobs { padding: var(--np-space-12); }
 }
@@ -310,7 +324,7 @@
 .phone .np-walk-page[data-kind="picture"] > .np-walk-see::after { content: ""; position: absolute; inset: auto 0 0; z-index: 1; height: calc(var(--np-say, 320px) + 92px); background: linear-gradient(transparent, color-mix(in srgb, var(--np-sage) 80%, transparent) 48px, var(--np-sage) 104px); pointer-events: none; }
 /* a photo ends just behind the words, so as much of it as can be shows above them */
 .phone :is(.np-walk-reel, .np-walk-find) { height: calc(100% - var(--np-say, 320px) + 72px); }
-.phone .np-walk-say .np-scale { margin-top: var(--np-space-16); }
+.phone .np-walk-say :is(.np-scale, .np-walk-groups) { margin-top: var(--np-space-16); }
 .phone .np-walk-page .np-walk-keys { flex-direction: row; gap: var(--np-space-12); margin-top: var(--np-space-12); }
 .phone .np-walk-keys > :last-child { flex: 1; min-width: 0; }
 /* three keys: a white one over the two that answer */

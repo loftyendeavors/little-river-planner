@@ -2021,6 +2021,92 @@ try:
               and [x[0] for x in last] == ['pale'] and not errors,
               [june, june_kept, own_photo, july, july_kept, last, errors])
 
+        # What the grower can't name is photographed on one Monday with the connection off, and named on the next. A photo that can't be kept saves nothing.
+        shots = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
+        shots.set_default_timeout(8000)
+        shots.add_init_script(SIDE_PANEL)
+        shots.on('pageerror', lambda err: errors.append(str(err)))
+        shots.goto(f'http://127.0.0.1:{server.server_port}/')
+        shots.wait_for_function('window.LRFApp?.state.ready && LRFThumbs.count() > 0')
+        shots.evaluate("LRFClimateView.walkDays = () => null; LRFApp.setView('water')")
+        shots_walk = shots.locator('[data-hook="walk"]')
+        shots_key = shots_walk.locator('[data-hook="walk-next"]')
+        def shots_tap(target):
+            shots.wait_for_timeout(320)   # a page takes no press while it moves in
+            target.click()
+        def shots_to(page_name):
+            """Walks House A to a page, answering "The same" to whatever is asked about on the way."""
+            for _ in range(20):
+                shots.wait_for_timeout(320)
+                at = shots.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || ''")
+                if at.startswith(page_name):
+                    return
+                if at.startswith('open:'):
+                    shots_walk.locator('[data-word="same"]').click()
+                shots_key.click()
+            raise AssertionError('The walk never reached ' + page_name)
+        def shots_open(day):
+            shots.clock.set_fixed_time(day + 'T13:00:00Z')
+            shots.evaluate('LRFWalkView.open()')
+            shots_tap(shots_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]'))
+        def shots_take(place, picture):
+            shots_walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / picture)
+            shots_walk.locator(f'[data-shot="{place}"] img').wait_for()
+        def shots_finds():
+            return shots.evaluate("""() => LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a').flatMap(w => Object.values(w.problems || {}).map(r =>
+                [w.date, r.code, r.severity, LRFWalkLog.placesOf(r).map(x => x.bedId + ' ' + x.spot), (r.photos || []).filter(id => LRFThumbs.get(id)).length, r.namedBy || '', Boolean(r.keptUnknown)]))""")
+        def shots_job():
+            return shots.evaluate("""() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.from?.key?.startsWith('name:')).map(t => [t.text, Boolean(t.done)])""")
+        def shots_keep(bed, spot):
+            shots_tap(shots_walk.locator('[data-hook="walk-shots-done"]'))
+            shots_tap(shots_key)
+            shots_tap(shots_walk.locator(f'[data-bed="{bed}"][data-spot="{spot}"]'))
+            shots_tap(shots_key)
+        shots_open('2027-06-28')
+        shots_to('new')
+        asked_out = []
+        shots.on('request', lambda request: asked_out.append(request.url) if request.url.startswith('http') else None)
+        shots.context.set_offline(True)
+        shots_tap(shots_walk.locator('[data-hook="walk-shots"]'))
+        shots_take(0, 'find-t-thrips.webp')
+        shots_take(1, 'find-t-thrips.webp')
+        shots.evaluate("window.keepThumb = LRFApp.keepThumb; LRFApp.keepThumb = async () => false")
+        shots_keep('house-a-2', 'middle')
+        shots_walk.locator('[role="alert"]:visible').wait_for()
+        not_kept = shots_finds()
+        shots.evaluate("LRFApp.keepThumb = window.keepThumb")
+        shots_tap(shots_key)
+        shots_walk.locator('[data-page="new"]').wait_for()
+        shots_first = [shots_finds(), list(asked_out)]
+        shots.context.set_offline(False)
+        shots_to('end')
+        shots_tap(shots_walk.locator('[data-hook="walk-close"]'))
+        shots_asked = shots_job()
+        shots_open('2027-07-05')
+        shots_to('open:')
+        shots_tap(shots_walk.locator('[data-hook="walk-name"]'))
+        shots_tap(shots_walk.locator('[data-group="fruit"]'))
+        shots_tap(shots_walk.locator('[data-problem="bactSpeck"]'))
+        shots_tap(shots_key)
+        shots_walk.locator('[data-page^="open:"]').wait_for()
+        shots_named = [shots_finds(), shots_job()]
+        shots.evaluate('LRFApp.undo()')
+        shots_undone = [shots_finds(), shots_job()]
+        shots_open('2027-07-05')
+        shots_to('open:')
+        shots_tap(shots_walk.locator('[data-hook="walk-name"]'))
+        shots_tap(shots_key)   # "Leave it unknown"
+        shots_walk.locator('[data-page^="open:"]').wait_for()
+        shots_left = [shots_finds(), shots_job()]
+        shots.close()
+        shot = lambda code='unknown', by='', left=False: [['2027-06-28', code, 'few', ['house-a-2 middle'], 2, by, left]]
+        name_job = lambda done: [['Name what’s in the photos', done]]
+        check('What the grower can\'t name is photographed with nothing asked of the network, saves nothing when a photo can\'t be kept, and the next Monday is named or left unknown with its day, place and photos',
+              not_kept == [] and shots_first == [shot(), []] and shots_asked == name_job(False)
+              and shots_named == [shot('bactSpeck', 'grower'), name_job(True)] and shots_undone == [shot(), name_job(False)]
+              and shots_left == [shot(by='grower', left=True), name_job(True)] and not errors,
+              [not_kept, shots_first, shots_asked, shots_named, shots_undone, shots_left, errors])
+
         # The walk's job pages over two Mondays on a small phone: the week's list, a job of the grower's own, and what got done.
         jobs = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
         jobs.set_default_timeout(8000)
