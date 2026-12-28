@@ -7,7 +7,7 @@ window.LRFScoutReads = (() => {
   const A = LRFApp,
     E = LRFEngine,
     G = LRFCropGuide;
-  const MOST = { plantings: 10, next: 6, jobs: 14, week: 24 };
+  const MOST = { plantings: 10, next: 6, jobs: 14, week: 24, picks: 16, names: 12 };
   const norm = s => LRFRiverActions.norm(s);
   const nice = d => (d && !isNaN(d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
   const single = s =>
@@ -228,7 +228,137 @@ window.LRFScoutReads = (() => {
     };
   }
 
-  const KINDS = { bed, crop, tasks: (_, d) => tasks(d), week: (_, d) => week(d), guide, stock };
+  // A day with its weekday, which nobody should have to work out: "Tuesday, Jun 29, 2027".
+  const named = d => d.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + nice(d);
+  const clock = ms => (ms ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '') : '');
+  const fits = s => (String(s || '').length <= 80 ? s : '');   // a longer line is left out whole, never cut in the middle
+  // "House A", "Production House A" and "greenhouse A" are one house.
+  const bare = s => norm(s).replace(/\b(?:the|production|green ?house|house|gh)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const offered = (said, names) => (near(said, names).length ? near(said, names) : names.slice(0, MOST.names));
+
+  /** A house as the controller last read it, the low and high of one day, and the night that ended on that day's morning. */
+  async function house(name, day) {
+    const got = await LRFClimateView.readNow();
+    if (got.gap) return got;
+    const eng = A.seenEngine(), H = LRFHouses, names = got.houses.map(LRFClimateKit.viewName), mine = got.houses.filter(h => bare(h.name) === bare(name));
+    if (mine.length !== 1) {
+      const planned = eng.plan.gardens.some(g => g.active !== false && bare(g.name) === bare(name));
+      return planned ? { gap: 'That place has no controller, so nothing reads it.' } : { gap: 'No house on the controllers has that name.', near: offered(name, names) };
+    }
+    const h = mine[0], on = E.d2s(day), today = H.dateKey(Date.now()), place = LRFClimateKit.viewName(h);
+    if (on > today) return { place, day: named(day), gap: 'A house is read up to now, not ahead.' };
+    const d = await LRFClimateView.houseDay(h.id, on), n = on === today ? h.now : null, w = d.night, whole = v => (Number.isFinite(v) ? Math.round(v) : null), state = H.state(h, Date.now());
+    if (!n && !d.day && !w) return { place, day: named(day), gap: 'No reading of that house is kept for that day.' };
+    return tidy({
+      place,
+      day: named(day),
+      now: n && tidy({ readAt: nice(new Date(n.at)) + ', ' + clock(Date.parse(n.at)), temperatureF: whole(n.tempF), humidityPct: whole(n.rh), setPointF: n.setF, heat: n.heatOn ? 'on' : 'off', ventsOpenPct: whole(n.ventPct), needsALook: state.level === 'ok' ? '' : state.word }),
+      soFar: d.day && on === today ? 'The day is not over.' : '',
+      lowF: whole(d.day?.minF),
+      lowAt: clock(d.low),
+      highF: whole(d.day?.maxF),
+      highAt: clock(d.high),
+      averageHumidityPct: whole(d.day?.rhMean),
+      night: w && tidy({ from: named(E.addDays(day, -1)), to: named(day), soFar: w.complete === false ? 'The night is not over.' : '', lowF: whole(w.lowF), lowAt: clock(d.nightLow), lowestOutsideF: whole(w.outLowF),
+        mainHeatRan: !Number.isFinite(w.heaterHours) ? '' : w.heaterHours > 0 ? H.hoursWord(w.heaterHours) : 'not at all' }),
+    });
+  }
+
+  /** The forecast, day by day, as Climate and Water have it. An amount of rain is there only where the forecast gives one. */
+  async function weather(day) {
+    const got = await LRFClimateView.readNow();
+    if (got.gap) return got;
+    const w = got.weather, on = E.d2s(day), today = LRFHouses.dateKey(Date.now());
+    if (on < today) return { day: named(day), gap: 'The forecast has the days ahead, not the weather that has been.' };
+    if (!w) return { gap: 'No forecast has come in.' };
+    const until = E.s2d(w.days.at(-1).date);
+    if (on > w.days.at(-1).date) return { day: named(day), until: named(until), gap: 'The forecast does not reach that day.' };
+    const inches = new Map((LRFFarmWeek.weekOpts(A.state.engine, today).forecast?.days || []).filter(d => Number.isFinite(d.rainIn)).map(d => [d.date, d.rainIn]));
+    return tidy({
+      madeAt: w.made ? nice(new Date(w.made)) + ', ' + clock(w.made) : '',
+      old: w.old ? 'The forecast is over 12 hours old.' : '',
+      outsideNowF: w.out,
+      tonightLowF: w.tonight?.v,
+      tonightLowAt: clock(w.tonight?.ms),
+      days: w.days.map(d => tidy({ day: named(E.s2d(d.date)), highF: d.highF, lowF: d.lowF, rainChancePct: d.rainPct, rainInches: inches.has(d.date) ? Math.round(inches.get(d.date) * 100) / 100 : null, gustMph: d.gustMph })),
+      watch: w.flags.filter(f => fits(f)).slice(0, 8),
+    });
+  }
+
+  /** What was recorded as picked on a day and in its week, Monday to Sunday as Harvest counts one: of a crop or a variety, or of everything. Amounts only. */
+  function harvest(name, day) {
+    if (!page('harvest')) return { gap: 'Harvest is off on this farm.' };
+    const eng = A.state.engine, F = LRFForecast, sh = A.shows(eng), on = E.d2s(day), monday = F.monday(day), sunday = E.addDays(monday, 6);
+    if (on > A.today()) return { day: named(day), gap: 'That day has not come yet.' };
+    const cropOf = x => eng.crop(x.cropId)?.name || x.name, varietyOf = x => eng.variety(eng.planting(x.plantingId)?.varietyId);
+    const seen = A.harvestEntries().filter(x => x.marketable > 0 && (!eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId))));
+    if (!seen.length) return { gap: 'No pick is recorded yet.' };
+    const q = single(name), { v, rest } = name ? meant(eng, name) : {}, said = c => [c, c.split(/ \(|, | · /)[0], LRFUI.cropName(c)].map(single);
+    const mine = !name ? seen : v ? seen.filter(x => varietyOf(x)?.id === v.id) : seen.filter(x => said(cropOf(x)).includes(q));
+    if (!mine.length) return { gap: 'No pick of that is recorded.', near: v ? [] : nearest(rest, name, [...new Set(seen.map(cropOf))]) };
+    const sums = (from, to) => {
+      const rows = new Map();
+      for (const x of mine.filter(x => x.date >= from && x.date <= to)) {
+        const variety = name ? varietyOf(x)?.name || '' : '', key = JSON.stringify([x.name, variety, x.unit]);
+        if (!rows.has(key)) rows.set(key, { crop: LRFUI.cropName(x.name), variety, amount: 0, unit: x.unit, group: F.groupOf(eng.crop(x.cropId), x.unit) });
+        rows.get(key).amount += x.marketable;
+      }
+      const all = [...rows.values()].map(r => ({ ...r, amount: Math.round(r.amount * 1000) / 1000 })).sort((a, b) => a.crop.localeCompare(b.crop) || b.amount - a.amount), pounds = all.filter(r => r.unit === 'lb');
+      return { count: all.length, rows: all.slice(0, MOST.picks).map(({ group, ...r }) => tidy({ ...r, unit: F.unitWord(r.amount, r.unit, group) || 'each' })),
+        pounds: pounds.length ? Math.round(pounds.reduce((n, r) => n + r.amount, 0) * 1000) / 1000 : null };
+    };
+    const its = sums(on, on), all = sums(E.d2s(monday), E.d2s(sunday)), last = mine.map(x => x.date).sort().at(-1);
+    return tidy({
+      of: name ? (v ? v.name + ' (' + eng.crop(v.cropId)?.name + ')' : LRFUI.cropName(cropOf(mine[0]))) : 'everything',
+      day: named(day),
+      kindsPickedThatDay: its.count,
+      thatDay: its.rows,
+      thatDayPounds: its.pounds,
+      weekFrom: named(monday),
+      weekTo: named(sunday),
+      kindsPickedInWeek: all.count,
+      week: all.rows,
+      weekPounds: all.pounds,
+      lastPicked: named(E.s2d(last)),
+      gap: all.count ? '' : 'Nothing is recorded as picked in that week.',
+    });
+  }
+
+  /** One water zone's week, as Water's This week has it. */
+  async function zone(name, day) {
+    if (!page('water')) return { gap: 'Water is off on this farm.' };
+    await LRFClimateView.readNow();   // the week rests on the forecast and the houses' days; with neither, its zones say so themselves
+    const V = LRFWaterWeekView, W = LRFWaterView.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
+    if (on < W.monday || on > sunday) return { gap: 'Only this week’s water is worked out.' };
+    const gardens = r => r.gardens.map(id => eng.plan.gardens.find(g => g.id === id)).filter(g => g && sh.garden(g));
+    const rows = W.rows.filter(r => gardens(r).length), title = r => V.nameOf({ name: r.name, gardenId: r.gardenId }), names = rows.map(title), q = norm(name);
+    const exact = rows.filter(r => [r.name, title(r), V.placeOf(r.gardenId) + ' ' + r.name].some(n => norm(n) === q)), mine = exact.length ? exact : rows.filter(r => gardens(r).some(g => bare(g.name) === bare(name)));
+    if (!rows.length) return { gap: 'No water zone is set up yet.' };
+    if (mine.length !== 1) return { gap: mine.length ? 'More than one water zone goes by that name.' : 'No water zone has that name.', near: (mine.length ? mine.map(title) : offered(name, names)).slice(0, MOST.names) };
+    const r = mine[0], is = r.thisWeek, was = r.lastWeek, beds = (A.state.plan.lrfNext?.waterFeed?.zones?.[r.zoneId]?.beds || []).map(id => eng.bedOf(id)).filter(Boolean), pct = v => (Number.isFinite(v) ? Math.round(v) : null);
+    return tidy({
+      zone: title(r).slice(0, 80),
+      beds: beds.slice(0, MOST.names).map(b => label(eng, b)),
+      crops: [...new Set(beds.flatMap(b => eng.cropsAt(b.id, E.s2d(W.day))).map(c => LRFUI.cropName(c.c.name)))].slice(0, MOST.names),
+      weekFrom: named(E.s2d(W.monday)),
+      weekTo: named(E.s2d(sunday)),
+      approval: W.approved?.zoneIds.includes(r.zoneId) ? 'approved' : is.state === 'held' ? 'on hold, so it keeps last week’s minutes' : 'waiting for the grower’s approval',
+      clock: is.state === 'no valve' ? 'none, it is run by hand' : is.state === 'draft' ? 'not on this account yet' : '',
+      minutesADay: is.minutesADay,
+      runsADay: is.runsADay,
+      minutesARun: is.minutesARun,
+      lastWeekMinutesADay: was?.minutesADay,
+      soilNow: r.now?.state,
+      usableWaterNowPct: pct(r.now?.level),
+      tooDryUnderPct: pct(r.refill),
+      why: fits(r.why[0]?.text),
+      days: r.days.filter(d => d.date >= W.monday).map(d => tidy({ day: named(E.s2d(d.date)), minutes: Number.isFinite(d.minutes) ? Math.round(d.minutes * 10) / 10 : null, rainInches: Number.isFinite(d.rain) ? Math.round(d.rain * 100) / 100 : null, usableWaterPct: pct(d.date === W.day ? r.now?.level : d.pctFull) })),
+      gap: is.minutesADay == null ? 'No minutes are set for that zone.' : '',
+    });
+  }
+
+  const KINDS = { bed, crop, tasks: (_, d) => tasks(d), week: (_, d) => week(d), guide, stock, house, weather: (_, d) => weather(d), harvest, zone };
+  const NAMELESS = ['tasks', 'week', 'weather', 'harvest'];   // these answer with no name said
   /** look: { kind, name, day }. Gives back { kind, asked, …the record } or { kind, asked, gap }. */
   async function read(look) {
     const kind = Object.hasOwn(KINDS, look?.kind) ? look.kind : null;
@@ -236,7 +366,7 @@ window.LRFScoutReads = (() => {
     const asked = String(look.name || '').trim().slice(0, 80);
     const day = /^\d{4}-\d\d-\d\d$/.test(look.day || '') && E.validDate(E.s2d(look.day)) ? E.s2d(look.day) : E.s2d(A.today());
     if (['bed', 'crop'].includes(kind) && !page('map')) return { kind, asked, gap: 'The map is off on this farm.' };
-    if (!asked && !['tasks', 'week'].includes(kind)) return { kind, asked, gap: 'Say which one.' };
+    if (!asked && !NAMELESS.includes(kind)) return { kind, asked, gap: 'Say which one.' };
     let got;
     try {
       got = await KINDS[kind](asked, day);

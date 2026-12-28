@@ -541,10 +541,10 @@
     if (said.length && App.saveWaterFeed(next, said.join('. '))) UI.toast(said.join('. '));
   }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
-  /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
+  /** What this page reads of the week, for a garden's own page and for a look-up: its weather day by day, each zone's row, and what was approved. */
   const week = status => {
     const read = reading(status);
-    return { days: read.days, rows: read.week.rows };
+    return { day: read.day, days: read.days, rows: read.week.rows, monday: read.week.monday, approved: read.week.approved };
   };
-  root.LRFWaterWeekView = { render, week, forToday, forClocks, settle, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, nameOf, placeOf, forToday, forClocks, settle, leave: shutSheet };
 })(window);

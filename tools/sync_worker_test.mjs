@@ -1679,6 +1679,12 @@ const SONNET = 'anthropic/claude-sonnet-5.6', OLDER = '@cf/openai/gpt-oss-120b';
 const CLAUDE = (said, stop_reason = 'end_turn') => ({ type:'message', role:'assistant', stop_reason, content:[{ type:'thinking', thinking:'{"not":"this"}', signature:'x' },
   { type:'text', text:typeof said === 'string' ? said : JSON.stringify(said) }] });
 const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun 27, 2027', plantings:[{ crop:'Tomato', variety:'Ember Field', place:'House A bed 2', plants:64, plantOut:'Apr 3, 2027', firstPick:'Jun 18, 2027', lastPick:'Jul 1, 2027' }] };
+// one record of each of the four that hold what was read, forecast, picked and watered; the planner's own are held to the same list in tests/scoutreads_check.py
+const HOUSE = { kind:'house', asked:'House A', place:'House A', day:'Sunday, Jun 27, 2027', now:{ readAt:'Jun 27, 2027, 11:55 AM', temperatureF:82, humidityPct:71, setPointF:62, heat:'off', ventsOpenPct:40 },
+  night:{ from:'Saturday, Jun 26, 2027', to:'Sunday, Jun 27, 2027', lowF:56, lowAt:'5 AM', lowestOutsideF:57, mainHeatRan:'1.5 hours' } };
+const WEATHER = { kind:'weather', asked:'', madeAt:'Jun 27, 2027, 11 AM', days:[{ day:'Monday, Jun 28, 2027', highF:81, lowF:61, rainChancePct:70, gustMph:14 }], watch:['Rain likely 1 pm to 6 pm Monday, 70% chance'] };
+const HARVEST = { kind:'harvest', asked:'', of:'everything', day:'Tuesday, Jun 22, 2027', kindsPickedThatDay:1, thatDay:[{ crop:'Tomatoes', amount:18.5, unit:'lb' }], thatDayPounds:18.5 };
+const ZONE = { kind:'zone', asked:'House A', zone:'House A tomatoes', beds:['House A bed 2'], crops:['Tomatoes'], approval:'approved', minutesADay:31, lastWeekMinutesADay:24, days:[{ day:'Monday, Jun 21, 2027', minutes:24, usableWaterPct:67 }] };
 {
   const s = make(), token = (await login(s)).token, calls = [];
   let response = SAYS('Which seedlings?', 'nursery');
@@ -1704,6 +1710,9 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     'a dollar figure inside a permitted field': [{ ...BED, plantings:[{ ...BED.plantings[0], variety:'Ember Field $4.00' }] }],
     'an email address inside a permitted field': [{ ...BED, place:'chef@example.com' }],
     'an order': [{ kind:'orders', asked:'this week' }], 'an invoice': [{ kind:'invoice', asked:'1001' }],
+    'a price on a pick': [{ ...HARVEST, thatDay:[{ ...HARVEST.thatDay[0], price:4 }] }], 'what a week of picks was worth': [{ ...HARVEST, weekDollars:74 }],
+    'whom a pick is for': [{ ...HARVEST, thatDay:[{ ...HARVEST.thatDay[0], buyer:'Wicked Oyster' }] }], 'a note on a house': [{ ...HOUSE, note:'door left open' }],
+    'a setting inside a house\'s reading': [{ ...HOUSE, now:{ ...HOUSE.now, serial:'HG-1' } }], 'where the farm is': [{ ...WEATHER, lat:41.9 }], 'a clock\'s own number': [{ ...ZONE, relay:1201 }],
     'a kind that is a property of every object': [{ kind:'constructor' }],
     'a long passage in a permitted field': [{ ...BED, place:'x'.repeat(81) }],
     'a fourth record': [BED, BED, BED, BED], 'the plan itself': [{ kind:'bed', asked:'all', plantings:Array(11).fill(BED.plantings[0]) }], 'something that is not a list': { 0:BED }
@@ -1737,6 +1746,17 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
     got = await (await with_([BED])).json();
     check('figures and dates that are in the records are passed on: ' + said, got.answer === said, got);
   }
+  for (const [said, records] of [['It got down to 56 degrees in House A at 5 this morning.', [HOUSE]], ['Yes, there\u2019s a 70 percent chance of rain on Monday, June 28.', [WEATHER]],
+    ['You picked 18.5 pounds that Tuesday, all of it tomatoes.', [HARVEST]], ['It gets thirty-one minutes a day, up from 24, and the week is approved.', [ZONE, HOUSE, WEATHER]]]) {
+    response = SAYS(said);
+    got = await (await with_(records)).json();
+    check('an answer from a house, the forecast, the picks or a zone is passed on: ' + said, got.answer === said, got);
+  }
+  response = SAYS('It got down to 48 degrees in House A.');
+  got = await (await with_([HOUSE])).json();
+  check('a temperature the house never had is not passed on', !/48/.test(got.answer), got);
+  response = LOOKS('house', 'House A', '2027-06-23');
+  check('the AI may ask for a house on a day', (await (await with_([])).json()).look?.kind === 'house');
   response = LOOKS('orders', 'this week');
   check('a look-up that is not on the list is refused', (await with_([])).status === 502);
   response = LOOKS('bed', 'House A bed 3');

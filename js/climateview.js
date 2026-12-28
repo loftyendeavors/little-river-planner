@@ -25,7 +25,8 @@
   /* another page that rests on the houses' days and the forecast while it is open, as Water's week does */
   let borrower = null;      // { open(): is it on screen, read(): there is something new }
   const lent = () => !!(App.state.ready && on() && borrower?.open());
-  const whole = () => shown() || lent();   // the days are read, not only what a card stands on
+  let once = 0;             // look-ups that wait for one reading of everything and draw nothing (readNow)
+  const whole = () => shown() || lent() || once > 0;   // the days are read, not only what a card stands on
   const watched = () => (whole() || beside()) && !document.hidden;
   const phone = () => document.body.classList.contains('phone');
   let R = null;             // the page's own root element, null until it is first opened
@@ -92,8 +93,10 @@
     if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
     await Promise.all(jobs);
   }
+  let under = null;         // the reading under way, for who waits for it
   /** Read the houses, at most every 5 minutes unless asked to (the "Read" pill); and again in 5 minutes while the page is watched. */
-  async function load(force) {
+  const load = force => (under = readAll(force));
+  async function readAll(force) {
     clearTimeout(timer);
     if (!watched()) return;
     const key = Service.signIn();
@@ -110,7 +113,7 @@
       return;
     }
     const full = whole(), last = full ? live.at : live.lookedAt, wait = last + EVERY - Date.now();
-    if (busy && !force) return;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
+    if (busy && !force) return under;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
     if (!force && last && wait > 0) {
       timer = setTimeout(load, wait);
       render();
@@ -1313,6 +1316,46 @@
     render();
     if (K.S && K.S.houses[id]) openHouse(id);
   }
+  /**
+   * The houses, their last seven days and the forecast, read now unless that was done in the last 5 minutes, for a look-up that draws nothing:
+   * { houses, weather } as this page has them, or { gap } with why there is nothing. weather: { made, old, out, tonight, days, flags },
+   * null with no forecast ahead. Today's high and low are the whole day's, read and forecast; a later day's are its hours'.
+   */
+  async function readNow() {
+    if (!on()) return { gap: 'Climate is off on this farm.' };
+    once += 1;
+    try {
+      await load();
+      if (!live.at) await load();   // the one under way read only what Today's card stands on, or was left when the page changed
+    } finally {
+      once -= 1;
+    }
+    if (live.status && live.status.configured !== true) return { gap: 'The greenhouse service is not joined to this farm yet.' };
+    if (!live.now) return { gap: 'The greenhouse readings can’t be read right now.' };
+    const now = Date.now(), today = H.dateKey(now), source = (K.set(H.shape(records(), live, now), live.weather), K.wxSource()), byDay = new Map();
+    for (const r of WX.long) if (r.tempF !== null && r.ms >= now - HOUR / 2) byDay.set(H.dateKey(r.ms), [...(byDay.get(H.dateKey(r.ms)) || []), r]);
+    const most = (rows, key) => rows.reduce((top, r) => (r[key] === null ? top : Math.max(top ?? r[key], r[key])), null), round = v => (v === null ? null : Math.round(v));
+    const days = [...byDay].filter(([date, rows]) => date === today || rows.length >= 23).map(([date, rows]) => {
+      const temps = date === today ? K.OUT.filter(p => H.dateKey(p.ms) === today).map(p => p.v) : rows.map(r => r.tempF);
+      return { date, highF: round(Math.max(...temps)), lowF: round(Math.min(...temps)), rainPct: round(most(rows, 'popPct')), gustMph: round(most(rows, 'gustMph')) };
+    });
+    return { houses: sortedHouses(), weather: !source?.ahead || !days.length ? null
+      : { made: Date.parse(live.weather.madeAt) || null, old: source.old, out: round(K.outAt(now)), tonight: lowTonight(now, true), days, flags: wxFlags(live.weather, WX.rows, now).map(f => f.text) } };
+  }
+  /**
+   * One house's day and the night that ended on its morning (5 pm to 7 am, as the greenhouse service counts a night): { day, low, high, night, nightLow },
+   * each null where the service has none. low, high and nightLow are the hours it was coldest and warmest, in ms. The last seven days are what this page
+   * holds; an earlier one is asked for.
+   */
+  async function houseDay(id, date) {
+    const noon = new Date(date + 'T12:00:00'), before = H.dateKey(noon.setDate(noon.getDate() - 1)), q = `?house=${encodeURIComponent(id)}&date=`;
+    const hoursOf = async d => (live.hours[id] || {})[d] || get('/houses/hours' + q + d);
+    const [hours, eve, night] = await Promise.all([hoursOf(date), hoursOf(before), (live.night[id] || {}).date === date ? live.night[id] : get('/houses/night' + q + date)]);
+    const inDay = (list, day, from, to) => (Array.isArray(list) ? list : []).filter(p => p && p.date === day && p.hour >= from && p.hour < to && Number.isFinite(p.t));
+    const at = (list, value, most) => list.length ? K.pointMs(...(p => [p.date, p.hour + ':00'])(list.reduce((a, b) => (most ? value(b) > value(a) : value(b) < value(a)) ? b : a))) : null;
+    const low = p => Math.min(p.t, p.tmin ?? p.t), high = p => Math.max(p.t, p.tmax ?? p.t), whole = inDay(hours, date, 0, 24), cold = night && Number.isFinite(night.lowF) ? night : null;
+    return { day: H.day(hours, date, null, Date.now()), low: at(whole, low), high: at(whole, high, true), night: cold, nightLow: cold && at([...inDay(eve, before, 17, 24), ...inDay(hours, date, 0, 7)], low) };
+  }
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
     borrower = page;
@@ -1320,5 +1363,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading, readNow, houseDay };
 })(window);

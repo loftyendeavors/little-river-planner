@@ -1,0 +1,157 @@
+"""Scout's look-ups about a house, the weather, harvests and a zone's week (js/scoutreads.js), on the made-up farm with a stand-in for the
+greenhouse service (tests/scout/service.py), on Sunday, June 27, 2027 at noon. Each figure is held to the one its own page shows, each
+record to the list the sync service keeps (worker/lrf-plan-sync.js, SCOUT), and what is not known has to say so.
+usage: python3 -I scoutreads_check.py <app folder>      ALL=1 prints what is sent for one question of each kind"""
+import datetime
+import functools
+import http.server
+import json
+import os
+import pathlib
+import re
+import sys
+import threading
+from playwright.sync_api import sync_playwright
+
+here = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(here / "scout"))
+import service  # noqa: E402
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=sys.argv[1]))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+# the service's own list of what a record may hold, run as it stands
+SCOUT = re.search(r"const SCOUT = \(\(\) => \{.*?\n\}\)\(\);", (here.parent / "worker" / "lrf-plan-sync.js").read_text(encoding="utf-8"), re.S).group(0)
+passed, failed = 0, []
+
+
+def check(name, ok, seen=None):
+    global passed
+    if ok:
+        passed += 1
+    else:
+        failed.append(name)
+        print("   ", name, "::", json.dumps(seen, ensure_ascii=False, default=str)[:700], file=sys.stderr)
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    errors = []
+
+    def farm():
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="America/New_York")
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+        service.stand_in(page)
+        page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+        page.wait_for_function("window.LRFApp?.state.ready")
+        service.set_up(page)
+        page.add_script_tag(content=SCOUT + "\nwindow.scoutList = SCOUT;")
+        return page
+
+    page = farm()
+    page.evaluate("LRFApp.setView('map')")   # no page that shows the houses is open
+    reads = []
+
+    def read(kind, name="", day="", on=None):
+        got = (on or page).evaluate("look => LRFScoutReads.read(look)", {"kind": kind, "name": name, "day": day})
+        reads.append(got)
+        return got
+
+    def text(selector):
+        return " ".join(page.locator(selector).first.inner_text().split())
+
+    before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+    house, weather = read("house", "House A"), read("weather")
+    asked = len(service.STATE["calls"])
+    tuesday, week, zone = read("harvest", day="2027-06-22"), read("harvest", "tomatoes"), read("zone", "House A")
+    check("a second question within five minutes asks the greenhouse service for nothing", service.STATE["calls"][asked:] == [], service.STATE["calls"][asked:])
+    whole = "night" in house and "days" in weather and "days" in zone
+    check("the houses and the forecast are read with no page open that shows them", whole, [house, weather, zone])
+    if not whole:   # nothing below has a figure to hold
+        print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed}, ensure_ascii=False))
+        sys.exit()
+    if os.environ.get("ALL"):
+        for ask, got in [("How cold did House A get last night?", house), ("Is it going to rain tomorrow?", weather), ("What did I pick last Tuesday?", tuesday), ("How much water does House A get this week?", zone)]:
+            print(ask + "\n" + json.dumps(got, ensure_ascii=False) + "\n")
+
+    # ── each figure is the one on its page ──
+    night, now = house["night"], house["now"]
+    page.evaluate("LRFApp.setView('climate')")
+    page.wait_for_function("/Tomorrow/.test(document.querySelector('#climateView').innerText)")
+    seen = text("#climateView")
+    days = weather["days"]
+    check("today's and tomorrow's high and low are the forecast's on Climate", f"Today High {days[0]['highF']}° · Low {days[0]['lowF']}°" in seen and f"Tomorrow High {days[1]['highF']}° · Low {days[1]['lowF']}°" in seen, [days[:2], seen[-900:]])
+    check("the chance of rain is the one on its tile, on its day alone", days[1]["rainChancePct"] == service.FACTS["rain"] and f"Rain {days[1]['rainChancePct']}%" in seen and max(d["rainChancePct"] for d in days if d != days[1]) < 50, days)
+    check("tonight's low and the air outside are Climate's", f"Low tonight {weather['tonightLowF']}°F" in seen and f"Outside {weather['outsideNowF']}°F" in seen, [weather, seen[:300]])
+    check("a day is sent whole or not at all, with its weekday", [d["day"] for d in days] == ["Sunday, Jun 27, 2027", "Monday, Jun 28, 2027", "Tuesday, Jun 29, 2027", "Wednesday, Jun 30, 2027", "Thursday, Jul 1, 2027", "Friday, Jul 2, 2027", "Saturday, Jul 3, 2027"], days)
+    page.evaluate("LRFClimateView.openAt('a')")
+    page.wait_for_function("/Low last night/.test(document.querySelector('#climateView').innerText)")
+    seen = text("#climateView")
+    check("last night's low is the house's own page's", f"Low last night {night['lowF']}°F, with {night['lowestOutsideF']}°F outside. The main heat ran {night['mainHeatRan']}." in seen and night["lowF"] == service.FACTS["lowA"], [night, seen[:900]])
+    check("the hour is the one it was coldest in, and the night is named by both its days", night["lowAt"] == "5 AM" and night["from"].startswith("Saturday, Jun 26") and night["to"].startswith("Sunday, Jun 27"), night)
+    check("the house now is its page's, with the time it was read", f"{now['temperatureF']}° inside now {now['humidityPct']}% humidity" in seen and now["readAt"] == "Jun 27, 2027, 11:55 AM" and "read at 11:55 am" in seen, [now, seen[:300]])
+    check("the day's high and low are its page's, and are said to be only so far", f"High today {house['highF']}° Low today {house['lowF']}°" in seen and "soFar" in house, [house, seen[:1500]])
+    page.evaluate("LRFApp.setView('water')")
+    page.locator('[data-hook="ww-row"][data-zone="za"]').first.click()
+    seen = text(".np-w-zone")
+    levels = " ".join(f"{d['usableWaterPct']}%" for d in zone["days"])
+    check("a zone's minutes, last week's, its days and its yes are Water's", f"{zone['minutesADay']} min a day, was {zone['lastWeekMinutesADay']}" in seen and zone["minutesADay"] == service.FACTS["minutesA"] and f"Mon Tue Wed Thu Fri Sat Sun {levels}" in seen and "Approved Monday" in seen and zone["approval"] == "approved", [zone, seen])
+    check("its beds and what grows there are the plan's", zone["beds"] == ["House A bed 2"] and zone["crops"] == ["Tomatoes"], zone)
+    entries = page.evaluate("LRFApp.harvestEntries().map(x => [x.date, x.name, x.marketable, x.unit])")
+    total = lambda day: sum(x[2] for x in entries if x[0] == day)
+    check("a day's picks add up to what was recorded, culls left out", tuesday["thatDayPounds"] == total("2027-06-22") == service.FACTS["tuesday"] and len(tuesday["thatDay"]) == 2, [tuesday, entries])
+    page.evaluate("LRFApp.setView('sow')")
+    page.wait_for_selector(".np-picking")
+    card = " ".join(page.locator(".np-picking").first.inner_text().split())
+    picked = week.get("week", [{}])[0]
+    check("a crop's week is Today's Picking card's, Monday to Sunday", picked.get("amount") == service.FACTS["week"]["tomato"] and f"Tomatoes {round(picked['amount'])} of" in card and week["weekFrom"] == "Monday, Jun 21, 2027", [week, card])
+    check("only the day asked is under that day", week["kindsPickedThatDay"] == 0 and "thatDay" not in week and week["lastPicked"] == "Thursday, Jun 24, 2027", week)
+
+    # ── what is not known says so ──
+    past = read("house", "greenhouse b", "2027-06-05")
+    check("a day before the seven held is asked for, by another name for the house", past.get("place") == "House B" and past.get("lowF") and "now" not in past, past)
+    for name, got in {
+        "a house nothing reads": read("house", "Shade House"), "a day with no reading": read("house", "House A", "2027-05-02"), "a house tomorrow": read("house", "House A", "2027-06-28"),
+        "a day past the forecast": read("weather", day="2027-08-01"), "weather that has been": read("weather", day="2027-06-20"), "a crop never picked": read("harvest", "kale"),
+        "a week with no pick": read("harvest", "tomatoes", "2027-06-09"), "another week's water": read("zone", "House A", "2027-06-13"), "a zone that is not there": read("zone", "South Field"),
+    }.items():
+        check(name + " is a gap, with no figure", bool(got.get("gap")) and not any(isinstance(v, (int, float)) and v for v in got.values()), got)
+    two = read("zone", "North Field")
+    check("a name two zones go by is asked back, with both", two.get("near") == ["North Field east", "North Field west"], two)
+    check("a misheard house is offered back", "House A" in read("house", "House Eh").get("near", []))
+    held = read("zone", "North Field west")
+    check("a zone on hold says so", "on hold" in held["approval"] and held["minutesADay"] == 30, held)
+    check("looking changed nothing in the plan", page.evaluate("JSON.stringify(LRFApp.state.plan)") == before)
+
+    # ── an old reading, a week that waits, and what is off ──
+    service.STATE["age"] = 200
+    old = farm()
+    old.evaluate("LRFApp.setView('sow')")   # Today is open, and is having its own card's few readings read
+    got = read("house", "House A", on=old)
+    check("an old reading says so, and from when", got["now"].get("needsALook") == "No signal" and got["now"]["readAt"] == "Jun 27, 2027, 8:40 AM" and got["night"]["lowF"] == night["lowF"], got)
+    old.evaluate("""() => { const A = LRFApp, days = Array.from({ length: 7 }, (_, i) => ({ date: '2027-06-' + (21 + i), et0In: 0.2, rainIn: 0, light: 'mixed' }));
+      LRFFarmWeek.weekOpts = () => ({ forecast: { sun: 0.6, days }, clocks: { controllers: [{ name: 'Farm' }] } });
+      A.saveWaterFeed(LRFAdviceLog.undoApproval(A.state.plan.lrfNext.waterFeed, '2027-06-27', { at: '2027-06-27T15:00:00.000Z' }), 'Taken back'); }""")
+    check("a week nobody approved is waiting", read("zone", "House A", on=old).get("approval") == "waiting for the grower’s approval", reads[-1])
+    service.STATE["weather"] = False
+    old.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'another', v: 1 })")
+    check("no forecast is a gap", bool(read("weather", on=old).get("gap")), reads[-1])
+    service.STATE["configured"] = False
+    old.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'a third', v: 1 })")
+    check("a farm with no greenhouse service has a gap", "not joined" in read("house", "House A", on=old).get("gap", ""), reads[-1])
+    old.evaluate("['climate', 'water'].forEach(f => LRFApp.setFeature(f, false))")
+    check("a page that is off is a gap", all("is off" in read(kind, "House A", on=old).get("gap", "") for kind in ("house", "weather", "zone")), reads[-3:])
+
+    # ── what may leave the planner ──
+    check("the service takes every record as the planner makes it", not (bad := page.evaluate("rs => rs.filter(r => !scoutList.reads([r]))", reads)), bad)
+    check("no record holds a price, a customer, an order, whom a pick is for, or a grower's note", not (found := re.findall(r"price|\$|customer|buyer|chef|order|commercial|personal|culls|note", json.dumps(reads), re.I)), found)
+    check("no page error", not errors, errors)
+    browser.close()
+server.shutdown()
+print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed}, ensure_ascii=False))

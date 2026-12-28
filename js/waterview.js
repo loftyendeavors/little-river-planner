@@ -1638,5 +1638,6 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow,
+    week: ()=>root.LRFWaterWeekView.week(hw.status)};
 })(window);
