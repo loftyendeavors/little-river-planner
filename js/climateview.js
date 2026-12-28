@@ -1311,7 +1311,7 @@
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    if (K.S && K.S.houses[id]) openHouse(id);
+    openHouse(id);
   }
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
