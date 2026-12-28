@@ -120,26 +120,12 @@
         rank: 0
       }));
     }
-    if (viewOpen('trays') && root.LRFTraysView && root.LRFCrewSheet) {
-      out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
-        detail: 'Benches, sowings and trays',
-        thumb: { sign: 'file' },
-        go: () => goNurseryPrint('nuPrintList'),
-        rank: 1
-      }));
-    }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFNurserySheet) {
-      out.push(thing('action', 'action:print-sowing-report', 'Print nursery sheet', ['sowing report', 'sow', 'trays', 'tray', 'day'], {
-        detail: 'What to get ready, and every tray drawn',
+      out.push(thing('action', 'action:print-sowing-report', 'Print nursery sheet', ['sowing report', 'crew sheet', 'sow', 'trays', 'tray', 'day', 'week list', 'bench', 'benches'], {
+        detail: 'Every tray drawn, or the day on one page',
         thumb: { sign: 'file' },
-        go: () => goNurseryPrint('nuPrintTrays'),
+        go: goNurseryPrint,
         rank: 2
-      }));
-      out.push(thing('action', 'action:print-nursery-page', 'Nursery sheet on one page', ['print', 'sowing report', 'sow', 'trays', 'tray', 'day'], {
-        detail: 'The same trays, small, and what leaves the benches',
-        thumb: { sign: 'file' },
-        go: () => goNurseryPrint('nuPrintPage'),
-        rank: 9   // after every other sheet: the list for "print" is short
       }));
     }
     if (viewOpen('sow') && !framed) {
@@ -512,20 +498,11 @@
     toMap();
     root.LRFCrewSheet.printMap();
   }
-  function goNurseryPrint(id) {
-    if (!root.LRFTraysView) return;
-    if (phone()) {   // This week has no Print on a phone: the press prints
-      root.LRFSowView.openPage('trays');
-      const form = id === 'nuPrintPage' ? 'page' : 'drawn', days = root.LRFNurserySheet.days(form);
-      if (id === 'nuPrintList') root.LRFCrewSheet.printBench();
-      else if (days.length) root.LRFNurserySheet.print(form, days);
-      else UI.toast(form === 'page' ? 'Nothing to do in the nursery in the week on screen.' : 'No trays to sow in the week on screen.');
-      return;
-    }
-    root.LRFTraysView.open('week');
-    root.LRFNurseryWeek.showPrint();
-    const found = document.getElementById(id), key = found && found.disabled ? document.getElementById('nuPrintList') : found;
-    if (key) key.focus({ preventScroll: true });
+  /** The Nursery behind it, on a phone too, where its page has no Print of its own. */
+  function goNurseryPrint() {
+    if (phone()) root.LRFSowView.openPage('trays');
+    else root.LRFTraysView.open('week');
+    root.LRFPrint.open('nursery', root.LRFSowView.where());
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
@@ -715,13 +692,14 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.np-seek, #looseList)');
+  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.np-seek, #looseList, #printCard)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
     if (!able()) return false;
     if (card && card.open) { box.select(); return true; }
     root.LRFLooseEnds.close();   // one card of the bar at a time
+    root.LRFPrint.close();
     const t0 = performance.now();
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -772,7 +750,7 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => /^(tasks|crop):/.test(String(id)) ||
-    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:pick', 'view:harvest', 'view:assume', 'view:seeds', 'view:climate', 'view:water', 'view:orders', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
+    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:pick', 'view:harvest', 'view:assume', 'view:seeds', 'view:climate', 'view:water', 'view:orders', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-sowing-report'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();

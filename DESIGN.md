@@ -77,7 +77,7 @@ is one press away.
 - **Three sizes of letters to a card:** 30 for the answer, 20 for a name or a figure, 15 for all the rest, and 13 in a chart. The other steps belong to the page: its lists, its bar and
   the one figure it may lead with.
 - **Everything starts on one left edge,** and gray words stand under the figure they explain.
-- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf. A crop with no photo shows a drawing of the crop in its place, and its first letter where it isn't drawn. A page with nothing to show has one drawing over its line of words.
+- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf.
 
 **The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses the row of houses stands over it. Then cards on a grid of
 12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
@@ -270,6 +270,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
 | Loose ends | `LRFLooseEnds`, with `.np-end` and `.np-end-line`; its rows come from `LRFPanels.looseEnds()` | The card its key in the bar opens, over the page at the right and from below on a phone. A thing to a row, with its picture, what is wrong and one key |
 | A card a key of the bar opens | `.np-bar-card`, on `LRFParts.sheet` | 600 wide under the bar at the right, with the page still in use beside it; a sheet from below on a phone |
+| Print | `LRFPrint.open(sheet, { day, week, form })`; a sheet is drawn with `LRFPaper` | The one window every Print key opens, 1040 wide: what and when at the left, the real pages at the right, and one green key that says how many. Nothing to print is one sentence and a key to the next day that has some. On a phone the pages stand between the controls and the key |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).

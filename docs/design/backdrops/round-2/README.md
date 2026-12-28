@@ -1,6 +1,6 @@
 # Backgrounds, quieter, and crop drawings, round 2
 
-Issue #1574. Approved on December 28, 2026: all three backgrounds, the pale one behind the other pages following the one picked for the Map, and the drawings for empty pages and for crops with no photo. On round 1 the answer was to keep the lily pads, the valley and the swell as looks, make them "even quieter and more universal", leave the woods out, and draw more useful art in this style.
+Issue #1574. Answered on December 28, 2026. Approved at 12:04 pm: all three backgrounds, and the pale one behind the other pages following the one picked for the Map. **The crop drawings are not approved** (12:06 pm, style, empty pages and letters each "Change it"): "this do needs lots of improvement and polish before they are used". They are drawn again before anything uses them. On round 1 the answer was to keep the lily pads, the valley and the swell as looks, make them "even quieter and more universal", leave the woods out, and draw more useful art in this style.
 
 ## The three backgrounds
 
