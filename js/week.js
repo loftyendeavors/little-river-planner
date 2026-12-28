@@ -375,12 +375,17 @@
   function plannedWhenDone(p, kind) {
     const line = lastRecord(p, kind);
     if (!line || !isDay(line.planned)) return null;
-    const before = objectOr(line.before, {}), jobs = objectOr(before.jobs, {});
+    const before = objectOr(line.before, {}), jobs = objectOr(before.jobs, {}), gives = Array.isArray(before.gives) ? before.gives : [];
     const back = (HELD_BY[kind] || []).filter(k => { const was = objectOr(jobs[k], null), now = standing(p, k); return was && (was.date !== now.date || was.push !== now.push); });
-    const given = (Array.isArray(before.gives) ? before.gives : []).find(x => x && Array.isArray(x.jobs) && x.jobs.join() === back.join());
-    let off = given && Number.isInteger(given.days) ? given.days : 0;
-    const again = FROM[kind] === before.from && back.includes(before.from) && done(p, before.from) ? plannedWhenDone(p, before.from) : null;   // recorded again, on another day
-    if (again) off -= dayDiff(s2d(done(p, before.from)), again);
+    const given = list => { const x = gives.find(y => y && Array.isArray(y.jobs) && y.jobs.join() === list.join()); return x && Number.isInteger(x.days) ? x.days : 0; };
+    const from = FROM[kind] === before.from && jobs[before.from] && isDay(jobs[before.from].date) ? before.from : null, counted = !!from && !!done(p, from);
+    let off = given(counted ? back.filter(k => k !== from) : back);
+    if (counted) off += dayDiff(s2d(jobs[from].date), s2d(done(p, from)));   // the day it is counted from, where that was put right
+    // one recorded again, on the other device, before this job was known there: what it pushes now counts, unless a later push still holds the day
+    else for (const k of back) {
+      const { push } = standing(p, k), held = PUSHES.slice(PUSHES.indexOf(k) + 1).some(x => jobs[x] && !back.includes(x) && standing(p, x).push);
+      if (push && !held && (MOVES.includes(kind) || given([k]) === jobs[k].push)) off -= push;
+    }
     return addDays(s2d(line.planned), -off);
   }
   function validFollow(f) {
