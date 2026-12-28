@@ -61,7 +61,8 @@
     }
     const fill = id === 'tray' || id === 'sheet' ? root.LRFSowView.fillFigures(rows) : null;
     const n = fill ? (id === 'tray' ? fill.trays : fill.sheets) : id === 'sun' ? new Set(rows.map(t => t.line.name)).size
-      : whole(sum(rows, t => ({ potsow: t.line.batch && t.line.batch.cells, pot: t.line.pots, plant: t.line.plants, move: t.line.containers }[id])));
+      : id === 'move' ? root.LRFCrateJob.together(App.state.engine, rows.flatMap(t => Desk().members(t)))   // two crops moved on one day can stand in the same crates
+      : whole(sum(rows, t => ({ potsow: t.line.batch && t.line.batch.cells, pot: t.line.pots, plant: t.line.plants }[id])));
     return n > 0 ? said(n, one, many) : said(rows.length, 'job', 'jobs');
   }
   const cropsOf = rows => [...new Set(rows.map(t => T.short(t.line.crop.name)))];
@@ -162,7 +163,7 @@
     const l = t.line, mine = Desk().members(t), of = (n, one, many) => [num(n), n === 1 ? one : many || one + 's'];
     if (t.id === 'live') return of(whole(l.trays), 'tray');
     if (t.id === 'direct') {
-      const ft = Math.round(sum(mine, m => (m.r.ct ? 0 : m.r.physicalLength))), crates = sum(mine, m => (m.r.ct ? m.r.len : 0));
+      const ft = Math.round(sum(mine, m => (m.r.ct ? 0 : m.r.physicalLength))), crates = root.LRFCrateJob.together(App.state.engine, mine);
       return ft ? [num(ft), 'ft'] : crates ? of(crates, 'container') : of(sum(mine, m => m.r.plants), 'plant');
     }
     if (t.sow) {

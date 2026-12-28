@@ -620,8 +620,13 @@
     if (!(cap > 0)) return;
     const held = new Float64Array(days);
     spaces.forEach((bed, k) => {
-      const L = feet[k], mine = new Float64Array(days);
-      for (const x of eng.holders(bed, yearStart(), yearEnd(), null)) {
+      const L = feet[k], mine = new Float64Array(days), there = eng.holders(bed, yearStart(), yearEnd(), null), shared = there.filter(x => x.p && eng.sharedCrates(x.p));
+      // crates that several flowers stand in are held once
+      for (const { from, to, n } of eng.cratesInUse(bed, shared.map(x => ({ p: x.p, from: clampDay(x.from), to: x.through === Infinity ? E.addDays(yearEnd(), 1) : E.addDays(clampDay(x.through), 1), len: x.len })))) {
+        for (let i = Math.max(0, idx(from)); i < Math.min(days, idx(to)); i++) mine[i] += n;
+      }
+      for (const x of there) {
+        if (shared.includes(x)) continue;
         const f = x.rect, i0 = Math.max(0, idx(clampDay(x.from))), i1 = x.through === Infinity ? days - 1 : Math.min(days - 1, idx(clampDay(x.through)));
         const ft = Math.min(L, f ? Math.max(0, f.a1 - f.a0) * Math.max(0, f.x1 - f.x0) : +x.len || L);
         for (let i = i0; i <= i1; i++) mine[i] += ft;
@@ -681,7 +686,7 @@
       for (const item of list) { const k = String(item.from) + (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : ''); if (!merged.has(k)) merged.set(k, { key: key + '|' + k, from: item.from, to: 0, list: [] }); const g = merged.get(k); g.list.push(item); g.to = Math.max(g.to, item.to); }
       const groups = [...merged.values()], lanes = lanesFor(groups), lane = laneEl(lanes);
       for (const g of groups) {
-        const n = g.list.length, holds = g.list.reduce((s, x) => s + (x.r.len || 0), 0), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
+        const n = g.list.length, holds = eng.lengthTogether(bed, g.list.map(x => ({ p: x.p, len: x.r.len }))), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
         const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [['', `${plural(n, 'planting')}, ${plural(holds, unit)}`], ['', plural(n, 'planting')], ['', `× ${num(n)}`]], pictured: null,
           title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
         if (el) lane.append(el);
