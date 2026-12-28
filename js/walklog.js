@@ -39,7 +39,7 @@
   const text = x => (given(x) ? String(x).trim() : '');
   const mapOf = x => (isObj(x) ? x : {});
   const SPOTS = ['door', 'middle', 'back'];
-  const DOWN_THE_BED = SPOTS.toReversed();   // a stretch is measured from the north end
+  const DOWN_THE_BED = [...SPOTS].reverse();   // a stretch is measured from the north end
   const INTO = 0.068;   // how far into a third a stretch goes before it counts: about two rows, as far as one touch lights
   const LEVELS = ['low', 'mid', 'top'];
   const MAX_PHOTOS = 3;
