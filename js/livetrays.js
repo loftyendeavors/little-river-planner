@@ -49,7 +49,11 @@
     const mine = shown === 'all' ? all : all.filter(p => p.id === shown), ids = new Set(mine.map(p => p.id));
     // a crop keeps its color whichever kitchen is on screen
     const order = [];
-    const toneOf = x => { let i = order.findIndex(o => same(o, x)); if (i < 0) i = order.push(x) - 1; return `var(--np-fruit-${i % 12 + 1})`; };
+    const toneOf = x => {
+      let i = order.findIndex(o => same(o, x));
+      if (i < 0) i = order.push(x) - 1;
+      return `var(--np-fruit-${i % 12 + 1})`;
+    };
     for (const p of all) p.rows.forEach(toneOf);
     const crops = [];
     for (const plan of mine) for (const row of plan.rows) {
@@ -68,9 +72,15 @@
   /** change: fields to set, or a function of the plan as it stands now (a box may be older than the plan it edits). */
   async function save(plan, change, label) {
     const current = (App.state.plan.liveTrayPlans || []).find(p => p.id === plan.id);
-    if (!current) { render(); return; }
+    if (!current) {
+      render();
+      return;
+    }
     const next = { ...clone(current), ...(typeof change === 'function' ? change(current) : change) }, before = figures().trays, done = await App.saveTrays(label, next);
-    if (!done) { render(); return; }
+    if (!done) {
+      render();
+      return;
+    }
     if (done.unchanged) return;
     const after = figures().trays;
     UI.toast(`${after === before ? label : `${label}: ${num(before)} → ${num(after)} trays this season`}${done.kept ? ` · ${num(done.kept)} sown batch${done.kept === 1 ? '' : 'es'} left as recorded` : ''}`, undo);
@@ -79,7 +89,10 @@
   const sownText = how => (!how.set ? 'no seed figure' : how.how === 'cells' ? `${num(how.cells)} cells × ${num(how.perCell, 1)} = ${num(how.seeds)} seeds a tray` : `${num(how.grams, 1)} g of seed a tray`);
   function setSown(crop, change) {
     const done = App.setLiveSow(crop.id, change);
-    if (!done) { render(); return; }
+    if (!done) {
+      render();
+      return;
+    }
     if (done.changed) UI.toast(`${done.name}: ${sownText(done.sow)}`, undo);
   }
   /** Where trays are wanted on Mondays, a first ready day inside a week opens on the Monday after it. */
@@ -103,18 +116,32 @@
   /** A number changed where it stands: kept on leaving the box, put back if it makes no sense. `empty`: it may be left without one. */
   function box_(value, { min = 0, max = 10000, step = 1, label, before, after, empty, shut: off, set }) {
     const input = h('input', { type: 'number', min, max, step, value: value == null ? '' : value, 'aria-label': label, placeholder: empty ? '—' : '', disabled: !!off, inputmode: step === 1 ? 'numeric' : 'decimal' });
-    const back = () => { input.value = value == null ? '' : value; size(); }, size = () => input.style.setProperty('--np-chars', String(Math.max(2, input.value.length)));
+    const back = () => {
+      input.value = value == null ? '' : value;
+      size();
+    }, size = () => input.style.setProperty('--np-chars', String(Math.max(2, input.value.length)));
     size();
     input.addEventListener('input', size);
     input.addEventListener('focus', () => input.select());
     input.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); back(); }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        back();
+      }
       if (e.key === 'Enter' || e.key === 'Escape') input.blur();
     });
     input.addEventListener('change', () => {
       const text = input.value.trim(), n = Number(text);
-      if (text === '' && empty && !input.validity.badInput) { set(''); return; }
-      if (text === '' || !Number.isFinite(n) || n < min || n > max || (step === 1 && !Number.isInteger(n))) { UI.toast(`${label}: ${step === 1 ? 'a whole number' : 'a number'} from ${num(min)} to ${num(max)}.`); back(); return; }
+      if (text === '' && empty && !input.validity.badInput) {
+        set('');
+        return;
+      }
+      if (text === '' || !Number.isFinite(n) || n < min || n > max || (step === 1 && !Number.isInteger(n))) {
+        UI.toast(`${label}: ${step === 1 ? 'a whole number' : 'a number'} from ${num(min)} to ${num(max)}.`);
+        back();
+        return;
+      }
       if (n !== value) set(n);
     });
     return h('label.np-lt-box', before || null, input, after || null);
@@ -126,14 +153,25 @@
   };
   /** A date in a white key: pressing it opens the calendar of the device. */
   function dateKey(plan, [key, , label], name) {
-    const value = plan[key], input = h('input', { type: 'date', value, 'aria-label': name ? `${name}, ${label.toLowerCase()}` : label, onclick: () => { try { input.showPicker(); } catch (_) { /* typed instead */ } } });
-    input.addEventListener('change', () => { if (input.value && input.value !== value) setDate(plan, key, input.value, label); else input.value = value; });
+    const value = plan[key], show = () => {
+      try {
+        input.showPicker();
+      } catch (_) { /* typed instead */ }
+    };
+    const input = h('input', { type: 'date', value, 'aria-label': name ? `${name}, ${label.toLowerCase()}` : label, onclick: show });
+    input.addEventListener('change', () => {
+      if (input.value && input.value !== value) setDate(plan, key, input.value, label);
+      else input.value = value;
+    });
     return h('span.np-lt-date', h('span', { 'aria-hidden': 'true' }, day(d(value)), P.icon('down')), input);
   }
   const trayEl = color => h('i.np-lt-tray', { 'aria-hidden': 'true', style: { background: color } });
   const tileOf = (c, big) => P.tile({ varietyId: (c.takes[0].row.varietyId) || undefined, cropId: c.cropId, color: c.color, label: c.name }, big);
   const howOf = c => (c.crop ? App.state.engine.liveSow(c.crop) : { set: false });
-  const howWords = c => { const how = howOf(c); return !how.set ? 'Say how' : how.how === 'cells' ? `${num(how.cells)} × ${num(how.perCell, 1)}` : `${num(how.grams, 1)} g`; };
+  const howWords = c => {
+    const how = howOf(c);
+    return !how.set ? 'Say how' : how.how === 'cells' ? `${num(how.cells)} × ${num(how.perCell, 1)}` : `${num(how.grams, 1)} g`;
+  };
 
   // ── the windows ──
   /** One window at a time. build() gives what it holds, and is asked again when the plan changes under it; null shuts it. */
@@ -142,7 +180,10 @@
     const body = h('div.np-lt-window'), small = h('small', note), el = P.sheet(title, { note: small, close: shut, hook }, body);
     box = { el, paint: () => {
       const had = body.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'), next = build();
-      if (!next) { shut(); return; }
+      if (!next) {
+        shut();
+        return;
+      }
       clear(body).append(...next.flat().filter(Boolean));
       const again = had && [...body.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === had);
       if (again) again.focus({ preventScroll: true });
@@ -160,7 +201,10 @@
   }
   const line = (words, ...els) => h('div.np-lt-line', h('span', words), els);
   function cropWindow(key) {
-    const find = () => { const m = model(); return m.crops.find(c => c.key === key || c.takes.some(t => t.row.id === key)); }, first = find();
+    const find = () => {
+      const m = model();
+      return m.crops.find(c => c.key === key || c.takes.some(t => t.row.id === key));
+    }, first = find();
     if (!first) return;
     open(first.name, { note: 'What each kitchen takes, and how a tray is sown', hook: 'live-crop' }, () => {
       const c = find();
@@ -188,11 +232,12 @@
   const kitchenWindow = id => open('This kitchen', { hook: 'live-kitchen' }, () => {
     const plan = plans().find(p => p.id === id);
     if (!plan) return null;
-    const name = h('input', { type: 'text', value: plan.name, 'aria-label': 'Plan name', onkeydown: e => { if (e.key === 'Enter') name.blur(); }, onchange: () => {
+    const name = h('input', { type: 'text', value: plan.name, 'aria-label': 'Plan name', onkeydown: e => e.key === 'Enter' && name.blur() });
+    name.addEventListener('change', () => {
       const text = name.value.trim();
       if (!text) name.value = plan.name;
       else if (text !== plan.name) save(plan, { name: text }, 'Renamed');
-    } });
+    });
     const who = customers(plan.customerId, () => save(plan, { customerId: who.value }, 'Customer changed'));
     return [line('Name', name), line('Customer', who), h('footer', P.key('Delete this kitchen', () => removeKitchen(plan), { hook: 'live-delete' }))];
   });
@@ -200,9 +245,17 @@
   function cropChoice(taken, pick) {
     const eng = App.state.engine, ownIds = new Set((App.state.plan.crops || []).map(c => c.id)), seen = new Set(), known = [];
     // where the farm and the planner both keep a crop of one name, the farm's own is used
-    for (const c of eng.crops().filter(x => x.micro).sort((a, b) => ownIds.has(b.id) - ownIds.has(a.id) || a.name.localeCompare(b.name))) if (!seen.has(T.norm(c.name)) && !taken.some(r => r.cropId === c.id || T.norm(r.name) === T.norm(c.name))) { seen.add(T.norm(c.name)); known.push(c); }
-    const input = h('input', { type: 'text', placeholder: 'Another crop', 'aria-label': 'Crop to add', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); go(); } } });
-    const go = () => { if (input.value.trim()) pick(input.value.trim(), known); else input.focus(); };
+    for (const c of eng.crops().filter(x => x.micro).sort((a, b) => ownIds.has(b.id) - ownIds.has(a.id) || a.name.localeCompare(b.name))) if (!seen.has(T.norm(c.name)) && !taken.some(r => r.cropId === c.id || T.norm(r.name) === T.norm(c.name))) {
+      seen.add(T.norm(c.name));
+      known.push(c);
+    }
+    const input = h('input', { type: 'text', placeholder: 'Another crop', 'aria-label': 'Crop to add' });
+    const go = () => (input.value.trim() ? pick(input.value.trim(), known) : input.focus());
+    input.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      go();
+    });
     return [known.length ? h('div.np-lt-crops', known.map(c => h('button', { type: 'button', dataset: { crop: c.id }, onclick: () => pick(c.name, known) }, P.tile({ cropId: c.id, color: eng.cropColor(c), label: T.short(c.name) }), h('b', T.short(c.name))))) : null,
       h('div.np-lt-new', input, P.key('Add', go, { hook: 'live-crop-add' }))];
   }
@@ -215,8 +268,14 @@
     open('Add a crop', { hook: 'live-add-crop' }, () => {
       const all = plans(), plan = all.find(p => p.id === to);
       if (!plan) return null;
-      return [shown === 'all' && all.length > 1 ? P.segment('For', all.map(p => [p.id, kitchenOf(p)]), to, id => { to = id; box.paint(); }) : null, ...cropChoice(plan.rows, async (text, known) => {
-        if (plan.rows.some(r => T.norm(r.name) === T.norm(text))) { UI.toast(`${T.short(text)} is already there.`); return; }
+      return [shown === 'all' && all.length > 1 ? P.segment('For', all.map(p => [p.id, kitchenOf(p)]), to, id => {
+        to = id;
+        box.paint();
+      }) : null, ...cropChoice(plan.rows, async (text, known) => {
+        if (plan.rows.some(r => T.norm(r.name) === T.norm(text))) {
+          UI.toast(`${T.short(text)} is already there.`);
+          return;
+        }
         const row = rowFor(text, known);
         shut();
         await save(plan, now => ({ rows: [...now.rows, row] }), `${row.name} added`);
@@ -227,7 +286,11 @@
   function addKitchen() {
     const year = App.planYear(), n = plans().length + 1, name = h('input', { type: 'text', value: `${year} live trays${n > 1 ? ` ${n}` : ''}`, 'aria-label': 'Plan name' }), who = customers('');
     open('Add a kitchen', { note: 'Its name, then the first crop it takes', hook: 'live-add-kitchen' }, () => [line('Name', name), line('Customer', who), ...cropChoice([], async (text, known) => {
-      if (!name.value.trim()) { UI.toast('Give the kitchen a name.'); name.focus(); return; }
+      if (!name.value.trim()) {
+        UI.toast('Give the kitchen a name.');
+        name.focus();
+        return;
+      }
       const first = T.draft(year), row = rowFor(text, known), was = new Set(plans().map(p => p.id)), input = { ...first, from: T.mondayOnOrAfter(first.from), name: name.value.trim(), customerId: who.value, rows: [row] };
       shut();
       if (!await App.saveTrays('Kitchen added', input)) return;
@@ -245,7 +308,9 @@
     if (m.orphans) out.push(h('p.np-lt-say', `${plural(m.orphans, 'tray batch', 'tray batches')} belong to a kitchen whose record is missing. They are counted here and can’t be changed. Loading the copy again brings the record back.`));
     for (const plan of m.mine) {
       let doubled = 0;
-      try { if (T.monday(plan.from) !== plan.from) doubled = T.schedule(plan).batches.filter(b => b.week === T.monday(plan.from)).reduce((n, b) => n + b.trays, 0); } catch (_) { /* dates that make no season have no first week */ }
+      try {
+        if (T.monday(plan.from) !== plan.from) doubled = T.schedule(plan).batches.filter(b => b.week === T.monday(plan.from)).reduce((n, b) => n + b.trays, 0);
+      } catch (_) { /* dates that make no season have no first week */ }
       if (!doubled) continue;
       const next = dayName(d(T.mondayOnOrAfter(plan.from)));
       out.push(h('div.np-lt-say', { dataset: { hook: 'live-midweek' } }, h('p', `${kitchenOf(plan)} opens on ${dayName(d(plan.from))}, mid-week: ${plural(doubled, 'tray')} are ready that day and a full week again on ${next}.`), P.key(`Open on ${next}`, toMonday)));
@@ -256,7 +321,13 @@
 
   // ── on a computer ──
   function cropTable(m) {
-    const spans = plan => { try { return { spring: [plan.from, E.addDays(d(plan.summer), -1)], summer: [plan.summer, E.addDays(d(plan.fall), -1)], fall: [plan.fall, d(plan.through)] }; } catch (_) { return null; } }, span = m.mine.length === 1 ? spans(m.mine[0]) : null;
+    const spans = plan => {
+      try {
+        return { spring: [plan.from, E.addDays(d(plan.summer), -1)], summer: [plan.summer, E.addDays(d(plan.fall), -1)], fall: [plan.fall, d(plan.through)] };
+      } catch (_) {
+        return null;
+      }
+    }, span = m.mine.length === 1 ? spans(m.mine[0]) : null;
     const th = (words, small, cls) => h('th' + (cls || ''), { scope: 'col' }, words, small ? [' ', h('span', small)] : null);
     const rows = m.crops.map(c => {
       const alone = c.takes.length === 1, take = c.takes[0], variety = App.state.engine.variety(take.row.varietyId), into = () => cropWindow(c.key);
@@ -269,7 +340,11 @@
         h('td', num(c.sum.trays)), h('td', money(c.sum.revenue, true)), h('td', h('button.np-lt-open', { type: 'button', 'data-ask': !howOf(c).set, 'aria-label': `${c.name}, how a tray is sown: ${howWords(c)}`, dataset: { hook: 'live-how' }, onclick: into }, howWords(c))),
         h('td', { dataset: { f: 'seed' } }, seedText(c.sum.seeds, c.sum.seedG)), h('td', P.key('', into, { icon: 'more', label: `More of ${c.name}`, hook: 'live-more' })));
     });
-    const week = key => num(m.crops.reduce((n, c) => n + c.takes.reduce((x, t) => x + (t.row[key] || 0), 0), 0)), season = ([k, words]) => { const el = th(words, 'a week'); if (span) el.title = `${day(d(span[k][0].getTime ? E.d2s(span[k][0]) : span[k][0]))} to ${day(span[k][1])}`; return el; };
+    const week = key => num(m.crops.reduce((n, c) => n + c.takes.reduce((x, t) => x + (t.row[key] || 0), 0), 0)), season = ([k, words]) => {
+      const el = th(words, 'a week');
+      if (span) el.title = `${day(d(span[k][0].getTime ? E.d2s(span[k][0]) : span[k][0]))} to ${day(span[k][1])}`;
+      return el;
+    };
     const table = h('table', h('thead', h('tr', th('Crop'), th('Days'), th('A tray'), SEASONS.map(season), th('Trays'), th('Projected'), th('Cells, seeds'), th('Seed'), h('td'))), h('tbody', rows),
       h('tfoot', h('tr', h('th', { scope: 'row' }, 'All crops'), h('td'), h('td'), SEASONS.map(([k]) => h('td', week(k))), h('td', num(m.crops.reduce((n, c) => n + c.sum.trays, 0))), h('td', money(m.crops.reduce((n, c) => n + c.sum.revenue, 0), true)), h('td'), h('td', { dataset: { f: 'seed' } }, seedText(m.fig.seeds, m.fig.seedG)), h('td'))));
     return h('section.np-card.np-lt-crops-card', { 'aria-label': 'What the kitchens take' }, notes(m), table,
@@ -286,7 +361,10 @@
       c.trays += b.trays;
       c.batches.push(b);
     }
-    for (const c of by) { c.sown = c.batches.every(b => b.sown); c.days = [...new Set(c.batches.map(b => UI.DAYS[d(b.sow).getDay()]))]; }
+    for (const c of by) {
+      c.sown = c.batches.every(b => b.sown);
+      c.days = [...new Set(c.batches.map(b => UI.DAYS[d(b.sow).getDay()]))];
+    }
     return by;
   }
   /** The most live trays on the benches on a day of each week: the farm's own reading, or one kitchen's part of it. */
@@ -325,7 +403,12 @@
       const ids = new Set(c.batches.map(b => b.p.id)), mine = jobs.filter(t => t.line.members.some(x => ids.has(x.p.id))), open = mine.filter(t => t.state === 'open' || t.state === 'part').map(t => t.key), row = m.crops.find(x => same(x, c));
       const by = m.all.length > 1 ? m.all.map(p => [kitchenOf(p), c.batches.filter(b => b.planId === p.id).reduce((n, b) => n + b.trays, 0)]).filter(x => x[1]) : [];
       // the list may move under the finger, so a second press within a moment is not taken
-      const press = e => { if (e.timeStamp - ticked < 700) return; ticked = e.timeStamp; if (c.sown || !open.length) Desk().takeBack(mine.map(t => t.key)); else Desk().record(open); };
+      const press = e => {
+        if (e.timeStamp - ticked < 700) return;
+        ticked = e.timeStamp;
+        if (c.sown || !open.length) Desk().takeBack(mine.map(t => t.key));
+        else Desk().record(open);
+      };
       return h('li', h('button.np-lt-ring', { type: 'button', 'aria-pressed': String(c.sown), 'aria-label': `${c.name}, ${plural(c.trays, 'tray')} sown`, disabled: !mine.length, onclick: press }, P.icon('tick')),
         row ? tileOf(row) : trayEl(c.color), h('p', h('b', c.name), h('small', by.length > 1 ? by.map(x => `${x[0]} ${num(x[1])}`).join(', ') : by.length ? by[0][0] : c.days.join(', '))), h('span', trayEl(c.color), `× ${num(c.trays)}`));
     });
@@ -336,7 +419,10 @@
     if (!ahead.length) return null;
     return h('section.np-card.np-lt-list', h('header', h('h3', 'Coming weeks'), h('span', 'on the benches')), h('ul', rows.map(w => h('li', { dataset: { week: w.week } }, h('button', { type: 'button', onclick: () => View().openWeek(w.week, 'live') },
       h('p', h('b', day(d(w.week))), h('small', [w.sow.length ? `Sow ${num(w.sow.reduce((n, c) => n + c.trays, 0))}` : '', w.ready ? `${num(w.ready)} ready` : '', w.revenue ? money(w.revenue, true) : ''].filter(Boolean).join(', '))), w.on ? h('div.np-lt-on', barOf(w), h('b', num(w.on))) : null)))),
-    ahead.length > rows.length ? P.key(`${num(ahead.length - rows.length)} more weeks`, () => { allWeeks = true; render(); }) : null);
+    ahead.length > rows.length ? P.key(`${num(ahead.length - rows.length)} more weeks`, () => {
+      allWeeks = true;
+      render();
+    }) : null);
   }
   const takesCard = m => h('section.np-card.np-lt-list', { dataset: { hook: 'live-takes' } }, h('header', h('h3', 'What they take'), h('span', 'spring, summer, fall')), h('ul', m.crops.map(c => h('li', { dataset: { row: c.key } }, h('button', { type: 'button', onclick: () => cropWindow(c.key) },
     tileOf(c), h('p', h('b', c.name), h('small', SEASONS.map(([k]) => num(c.takes.reduce((n, t) => n + (t.row[k] || 0), 0))).join(', ') + ' a week')), P.icon('right'))))),
@@ -345,7 +431,10 @@
   // ── the page ──
   const render = () => View().render();
   const noteOf = m => (m.all.length || m.fig.trays ? `${plural(m.fig.trays, 'tray')}, ${money(m.fig.revenue, true)} projected` : 'No kitchen yet');
-  const choice = m => (m.all.length > 1 ? P.segment('Kitchen', [['all', m.all.length === 2 ? 'Both kitchens' : 'All kitchens'], ...m.all.map(p => [p.id, kitchenOf(p)])], shown, to => { asked = to; render(); }) : null);
+  const choice = m => (m.all.length > 1 ? P.segment('Kitchen', [['all', m.all.length === 2 ? 'Both kitchens' : 'All kitchens'], ...m.all.map(p => [p.id, kitchenOf(p)])], shown, to => {
+    asked = to;
+    render();
+  }) : null);
   /** The head's note and keys on a computer. */
   function head() {
     const m = model();
@@ -365,9 +454,13 @@
     const weeks = page.querySelector('.np-lt-weeks > div'), now = weeks && weeks.querySelector('[data-now]');
     if (now) weeks.scrollTop = seen === m.now && at != null ? at : now.offsetTop - now.offsetHeight * 2;
     seen = m.now;
-    if (weeks) weeks.addEventListener('scroll', () => { at = weeks.scrollTop; }, { passive: true });
+    if (weeks) weeks.addEventListener('scroll', () => (at = weeks.scrollTop), { passive: true });
     if (box) box.paint();
   }
   let seen = null, at = null;
-  root.LRFLiveTrays = { draw, head, figures, forget: () => { shut(); at = seen = null; allWeeks = false; } };
+  root.LRFLiveTrays = { draw, head, figures, forget: () => {
+    shut();
+    at = seen = null;
+    allWeeks = false;
+  } };
 })(window);
