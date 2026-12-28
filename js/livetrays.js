@@ -137,9 +137,9 @@
 
   // ── the windows ──
   /** One window at a time. build() gives what it holds, and is asked again when the plan changes under it; null shuts it. */
-  function open(title, note, hook, build) {
+  function open(title, { note = '', hook }, build) {
     shut();
-    const body = h('div.np-lt-window'), small = h('small', note || ''), el = P.sheet(title, { note: small, close: shut, hook }, body);
+    const body = h('div.np-lt-window'), small = h('small', note), el = P.sheet(title, { note: small, close: shut, hook }, body);
     box = { el, paint: () => {
       const had = body.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'), next = build();
       if (!next) { shut(); return; }
@@ -162,7 +162,7 @@
   function cropWindow(key) {
     const find = () => { const m = model(); return m.crops.find(c => c.key === key || c.takes.some(t => t.row.id === key)); }, first = find();
     if (!first) return;
-    open(first.name, 'What each kitchen takes, and how a tray is sown', 'live-crop', () => {
+    open(first.name, { note: 'What each kitchen takes, and how a tray is sown', hook: 'live-crop' }, () => {
       const c = find();
       if (!c) return null;
       const own = c.crop && (App.state.plan.crops || []).some(x => x.id === c.crop.id), how = howOf(c), live = (c.crop && c.crop.liveSow && typeof c.crop.liveSow === 'object' ? c.crop.liveSow : {}), many = c.takes.length > 1;
@@ -180,12 +180,12 @@
           : h('div.np-lt-three', h('div', h('span', 'Seed a tray'), box_(c.crop.seedG > 0 ? c.crop.seedG : null, { max: 2000, step: 0.1, label: `${c.name}, grams of seed per tray`, after: 'g', empty: true, shut: !own, set: v => setSown(c.crop, { grams: v }) })))) : null];
     });
   }
-  const datesWindow = () => open('When the kitchens take trays', 'Trays are ready on Mondays', 'live-dates', () => {
+  const datesWindow = () => open('When the kitchens take trays', { note: 'Trays are ready on Mondays', hook: 'live-dates' }, () => {
     const m = model();
     return m.mine.map(plan => h('section', m.mine.length > 1 ? h('h3', kitchenOf(plan)) : null, DATES.map(x => line(x[1], dateKey(plan, x, m.mine.length > 1 ? kitchenOf(plan) : '')))));
   });
   const customers = (chosen, change) => h('select', { 'aria-label': 'Customer', onchange: change }, h('option', { value: '' }, 'No customer'), (App.state.plan.customers || []).map(c => h('option', { value: c.id, selected: c.id === chosen }, c.name || c.id)));
-  const kitchenWindow = id => open('This kitchen', '', 'live-kitchen', () => {
+  const kitchenWindow = id => open('This kitchen', { hook: 'live-kitchen' }, () => {
     const plan = plans().find(p => p.id === id);
     if (!plan) return null;
     const name = h('input', { type: 'text', value: plan.name, 'aria-label': 'Plan name', onkeydown: e => { if (e.key === 'Enter') name.blur(); }, onchange: () => {
@@ -212,7 +212,7 @@
   };
   function addCrop() {
     let to = shown === 'all' ? plans()[0].id : shown;
-    open('Add a crop', '', 'live-add-crop', () => {
+    open('Add a crop', { hook: 'live-add-crop' }, () => {
       const all = plans(), plan = all.find(p => p.id === to);
       if (!plan) return null;
       return [shown === 'all' && all.length > 1 ? P.segment('For', all.map(p => [p.id, kitchenOf(p)]), to, id => { to = id; box.paint(); }) : null, ...cropChoice(plan.rows, async (text, known) => {
@@ -226,7 +226,7 @@
   }
   function addKitchen() {
     const year = App.planYear(), n = plans().length + 1, name = h('input', { type: 'text', value: `${year} live trays${n > 1 ? ` ${n}` : ''}`, 'aria-label': 'Plan name' }), who = customers('');
-    open('Add a kitchen', 'Its name, then the first crop it takes', 'live-add-kitchen', () => [line('Name', name), line('Customer', who), ...cropChoice([], async (text, known) => {
+    open('Add a kitchen', { note: 'Its name, then the first crop it takes', hook: 'live-add-kitchen' }, () => [line('Name', name), line('Customer', who), ...cropChoice([], async (text, known) => {
       if (!name.value.trim()) { UI.toast('Give the kitchen a name.'); name.focus(); return; }
       const first = T.draft(year), row = rowFor(text, known), was = new Set(plans().map(p => p.id)), input = { ...first, from: T.mondayOnOrAfter(first.from), name: name.value.trim(), customerId: who.value, rows: [row] };
       shut();
