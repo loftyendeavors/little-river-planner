@@ -1980,6 +1980,19 @@ test('an amount lowered and raised again takes only the weekly share still left,
   await farm({...act(open,'reopen'),key:first});
   assert.equal(await left(),5000);
 });
+test('an amount lowered, then raised again, takes its weekly share back: not in season planning, and in full once the crop is no longer offered',async()=>{
+  const {farm,act,env,saved,change} = await approved();
+  const lower = await change({amounts:[12000,1000]});
+  assert.equal(lower.orders[0].lines[0].approved,12000);
+  const before = await saved();
+  const raise = async s => handle(env,'/farm',{input:act(await farm(),'change',{amounts:[20000,1000]}),harvest,sheet:s},now);
+  await assert.rejects(raise({...sheet('a'),planning:true}),{status:412,message:/not up to date/});
+  assert.deepEqual(await saved(),before);
+  const gone = {...sheet('a'),crops:[{...sheet('a').crops[0],weekly:[0]}]};
+  assert.equal((await raise(gone)).orders[0].lines[0].approved,20000);
+  const kitchen = await handle(env,'/kitchen',{input:{action:'menu'},sheet:{...sheet('a'),crops:[{...sheet('a').crops[0],weekly:[30]}]}},now);
+  assert.equal(kitchen.weeks[0].items.find(x=>x.row==='tom').remaining,10000);
+});
 test('a change is refused with another kitchen’s sheet',async()=>{
   const {farm,act,env,saved} = await approved();
   const before = await saved();
