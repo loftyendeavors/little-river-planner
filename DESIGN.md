@@ -324,7 +324,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
   jobs of a kind stand each on a line, and three or more are one line that says what they add up to and opens. The field's jobs in it are headed by their areas. Late work stands on the day it was due,
   and what is late from before this week behind its total. A day with nothing has no card but today, what is done is one line at the end, and a job opens the same card as on the day. A week that is over is what was done, day by day.
 
-**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
+**Every house side by side** (`js/housesview.js`, `css/page-houses.css`) is the page Climate opens on.
+
+- **One line at the top of every page of Houses,** in the same place: All houses, then each house with its temperature, and beside them Now, Season and Set up (`bar` in `js/housepage.js`). A press on a house keeps the page it is on.
+- **A column a place, a row a question:** air, doors, water, feed, health, with the fields as the last place. A row's name opens that question for the whole farm; a cell opens its place.
+- **What needs a yes or a hand stands at the left,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top.
+- **An old reading shows no figure** and its place says since when. A part that is switched off takes its row with it.
+- **On a phone** it is the houses' temperatures, a card a place, and three keys at the foot: what waits, Tonight and Walk.
+
+**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from every house side by side and from Today, under the same line.
 
 - **Air first.** The dial, one sentence on how the house stands, and the set points under it. A house with no reading says since when, shows no figure on the dial, and sends nothing.
 - **What the grower moves stands apart from what the controller works.** Doors and the shade cloth are marked by hand; vents and heat are switches with Auto beside them.
