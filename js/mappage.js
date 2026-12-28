@@ -58,7 +58,7 @@
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
-    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', 'Map'), h('small', own.dayWord = h('span'), Parts.icon('down')));
+    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', own.dayWord = h('span'), Parts.icon('down')), own.dayNote = h('small'));
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
@@ -193,7 +193,8 @@
   function dayIs(day) {
     const t = today();
     own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
-    own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
+    const note = own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
+    own.dayNote.textContent = note ? `Map, ${note.toLowerCase()}` : 'Map';
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
     own.openCount.textContent = say.open(day);
     own.weekCount.textContent = say.week(day);

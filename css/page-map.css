@@ -312,6 +312,7 @@
 .np-map-input input::placeholder { color: #6d7f75; font-weight: 400; }
 .np-map-input:focus-within { background: #fff; box-shadow: inset 0 0 0 1.5px var(--np-g4); }
 .np-map-list { flex: 1; min-height: 0; overflow: auto; margin: 0 calc(-1 * var(--np-space-16)); padding: 0 var(--np-space-8); overscroll-behavior: contain; scrollbar-width: thin; }
+.np-map-list h4 b { color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-map-list h4 { margin: 0; padding: var(--np-space-16) var(--np-space-8) var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
 .np-map-list > p { padding: var(--np-space-16) var(--np-space-8); color: var(--np-mut); }
 .np-map-row { position: relative; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: var(--np-space-4) var(--np-space-8); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); text-align: left; white-space: nowrap; }
@@ -486,8 +487,8 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map > .np-head > .np-keys .np-crest svg { width: 28px; height: 28px; }
 /* the page's name over the day the farm is shown on, which opens the season */
 .np-map-daykey { flex: none; margin-right: auto; height: var(--np-key); padding: 0; border: 0; background: none; color: var(--np-ink); text-align: left; white-space: nowrap; pointer-events: auto; }
-.np-map-daykey b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
-.np-map-daykey small { display: flex; align-items: center; gap: var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-map-daykey b { display: flex; align-items: center; gap: var(--np-space-4); font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.02em; }
+.np-map-daykey small { display: block; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
 .np-map-daykey .np-icon { width: 16px; height: 16px; }
 .phone > .np-map .np-turns, .phone > .np-map:not([data-open]) :is(.np-way, .np-map-where), .phone > .np-map[data-open] > .np-head > .np-keys { display: none; }
 .phone > .np-map .np-way { margin: 0; opacity: 1; visibility: visible; }
