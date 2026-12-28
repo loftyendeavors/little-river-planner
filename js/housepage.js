@@ -39,7 +39,7 @@
       return house && App.feature('water') && root.LRFWaterSeason ? root.LRFWaterSeason.resolveGarden(App.state.engine, house) : null;
     };
     const bare = () => root.LRFHousesData.filter(r => r.offController && garden(r.id));   // no controller: water and crops only
-    const nameOf = id => (view.houseOf(id) ? K.viewName(view.houseOf(id)) : garden(id).name);
+    const nameOf = id => (view.houseOf(id) ? K.viewName(view.houseOf(id)) : garden(id)?.name || root.LRFHousesData.find(r => r.id === id).name);
     const order = () => [...view.houses().map(x => x.id), ...bare().map(r => r.id)];
     const go = id => (id === 'all' ? close() : open(id));
     function placeRow(id) {
@@ -49,13 +49,19 @@
       return { id, name: nameOf(id), figure: old ? '' : deg(x.now.tempF), note: st.level === 'ok' ? '' : st.word, bad: st.level !== 'ok' };
     }
 
+    /** A press on the line brings another page with a line of its own: the key pressed is found again there, so the keyboard goes on from it. */
+    function stay(press, to, at) {
+      press(to);
+      if (!document.activeElement.offsetParent) [...document.querySelectorAll(`.np-hs-bar [data-at="${at}"]`)].find(b => b.offsetParent)?.focus({ preventScroll: true });
+    }
     const PAGES = [['now', 'Now'], ['season', 'Season'], ['setup', 'Set up']];
     /**
      * The line at the top of every page of Houses, in one place on all of them: which house, and what to show of it. which: a house, or 'all'; part: 'now',
      * 'season' or 'setup'; pick(id) and turnTo(part) are what a press does.
      */
     function bar(which, part, pick, turnTo) {
-      const rows = [{ id: 'all', name: 'All houses' }, ...order().map(placeRow)], names = P.places(rows, which, pick), pages = P.segment('What to show', PAGES, part, turnTo);
+      const here = order(), unmet = part === 'setup' ? root.LRFHousesData.filter(r => r.offController && !here.includes(r.id)).map(r => r.id) : [];   // a house with no controller and no garden in the plan has only its Set up
+      const rows = [{ id: 'all', name: 'All houses' }, ...[...here, ...unmet].map(placeRow)], names = P.places(rows, which, id => stay(pick, id, 'place.' + id)), pages = P.segment('What to show', PAGES, part, to => stay(turnTo, to, 'page.' + to));
       [...names.children].forEach((b, i) => named(b, 'place.' + rows[i].id));
       [...pages.children].forEach((b, i) => Object.assign(named(b, 'page.' + PAGES[i][0]).dataset, { hook: 'climate-page-' + PAGES[i][0] }));
       return h('div.np-hs-bar', names, pages);
@@ -399,6 +405,10 @@
         boardHost.replaceChildren(h('div.cl-scroll'));
         page.replaceChildren(...(phone() ? [] : [barHere()]), top('Controls', () => turn('starts'), 'What comes on when'), boardHost);
         BOARD.mount(boardHost.firstChild);
+      } else if (!phone()) {
+        const kept = document.activeElement.closest('.np-hs-bar') ? document.activeElement.dataset.at : '';
+        page.querySelector('.np-hs-bar').replaceWith(barHere());   // its temperatures are read again every minute, as on the other pages
+        if (kept) page.querySelector(`[data-at="${CSS.escape(kept)}"]`)?.focus({ preventScroll: true });
       }
       BOARD.board(x);
     }

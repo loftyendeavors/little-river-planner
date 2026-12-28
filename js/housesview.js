@@ -152,9 +152,9 @@
 
     // ── the fields' column ──
     function outCell() {
-      const out = view.out(), high = view.high(), low = view.night().low, yesterday = view.high(+E.addDays(new Date(), -1)), figure = (words, v) => (v == null ? null : h('p', h('small', words), h('b', deg(v))));
-      return h('div.np-ov-cell.np-ov-out', { dataset: { cell: 'air' } }, h('small', high === null ? 'Outside now' : 'Outside today'), h('strong', high === null ? (out ? deg(out.v) : '–') : deg(high)), h('small', high === null ? (out ? '' : 'No forecast') : 'the high'),
-        h('div', high === null ? null : figure('Now', out && out.v), figure('Tonight', low && low.v), figure('Yesterday', yesterday)), K.W ? named(P.key('Full forecast', view.weather), 'forecast', 'climate-weather') : null);
+      const out = view.out(), high = view.high(), low = view.night().low, yesterday = view.high(+E.addDays(new Date(), -1)), figure = (words, v) => (v == null ? null : h('p', h('small', words), h('b', deg(v)))), when = out && out.tag ? out.tag : 'now';   // a forecast and an old reading say what they are
+      return h('div.np-ov-cell.np-ov-out', { dataset: { cell: 'air' } }, h('small', high === null ? `Outside, ${when}` : 'Outside today'), h('strong', high === null ? (out ? deg(out.v) : '–') : deg(high)), h('small', high === null ? (out ? '' : 'No forecast') : 'the high'),
+        h('div', high === null ? null : figure(when[0].toUpperCase() + when.slice(1), out && out.v), figure('Tonight', low && low.v), figure('Yesterday', yesterday)), K.W ? named(P.key('Full forecast', view.weather), 'forecast', 'climate-weather') : null);
     }
     /** The outside zones: how many go too dry by Sunday, and the driest one's week, a bar a day over its dry line. */
     function fieldsWater(rows) {
@@ -186,21 +186,26 @@
       return h('div.np-ov-cols', { style: { '--cols': list.length, '--lines': lines.length } }, h('div.np-ov-corner', readKey()), lines.map(([key, words, press], i) => named(h('button.np-ov-line', { type: 'button', style: { gridRow: i + 2 }, onclick: press }, words, P.icon('right')), 'line.' + key)),
         list.map((p, i) => h('section.np-ov-col', { style: { gridColumn: i + 2 }, 'aria-label': p.name, dataset: { hook: 'climate-card', place: p.id } },
           named(h(p.press ? 'button.np-ov-name' : 'div.np-ov-name', p.press ? { type: 'button', onclick: p.press, 'aria-label': `Open ${p.name}` } : {}, h('span', h('b', p.name, p.press ? P.icon('right') : null), p.sub ? h('small', p.sub) : null), p.pic || null), 'name.' + p.id),
-          lines.map(([key]) => p.cells[key]))));
+          lines.map(([key]) => p.cells[key] && (p.cells[key].type === 'button' ? named(p.cells[key], `cell.${p.id}.${key}`) : p.cells[key])))));
     }
 
     // ── what matters most now, and what waits for the grower ──
+    /** The key that brings the headline back stands where the one that put it away was. */
+    function putAway(yes) {
+      view.dismiss(yes);
+      page.querySelector(`[data-at="${yes ? 'back' : 'away'}"]`)?.focus({ preventScroll: true });
+    }
     /** The headline on a card: green for a thing to do, orange red for trouble, white where all is well. */
     function lead() {
       const { said: s, away } = view.said(), { open } = view.needs();
       if (!s) return null;
-      if (away) return h('section.np-card.np-ov-away', { 'aria-label': 'Put away' }, h('p', s.short || 'The headline is put away until tomorrow'), named(P.key('Show', () => view.dismiss(false), { look: 'quiet' }), 'back', 'climate-headline-back'));
+      if (away) return h('section.np-card.np-ov-away', { 'aria-label': 'Put away' }, h('p', s.short || 'The headline is put away until tomorrow'), named(P.key('Show', () => putAway(false), { look: 'quiet' }), 'back', 'climate-headline-back'));
       const item = open.find(i => i.id === s.item && i.wx), id = s.takes.map(t => view.houses().find(x => t.startsWith(x.id + '-'))).find(Boolean)?.id;
       return h('section.np-ov-lead', { 'data-look': s.level, 'data-long': s.text.length > LONG, 'aria-label': 'What matters most now', dataset: { hook: 'climate-headline' } }, h('h2', { role: 'status' }, s.text), s.more ? h('p', s.more) : null,
         h('div.np-ov-keys', s.takes.includes('all-silent') ? named(P.key('Read again', view.read, { look: 'white' }), 'lead.read') : item ? named(P.key('Done', () => view.settle(item, 'done'), { look: 'white', label: `Done: ${item.title}` }), 'lead.done') : id ? named(P.key(`Open ${K.viewName(view.houses().find(x => x.id === id))}`, () => view.open(id), { look: 'white' }), 'lead.open') : null,
-          named(P.key('Not today', () => view.dismiss(true), { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.' }), 'away', 'climate-headline-away')));
+          named(P.key('Not today', () => putAway(true), { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.' }), 'away', 'climate-headline-away')));
     }
-    const yesRow = (title, words, key, press) => h('div.np-ov-row', { dataset: { hook: 'houses-yes' } }, h(press ? 'button' : 'p', press ? { type: 'button', onclick: press } : {}, h('b', title), words ? h('small', words) : null), key);
+    const yesRow = (title, words, key, press) => h('div.np-ov-row', { dataset: { hook: 'houses-yes' } }, h(press ? 'button' : 'p', press ? { type: 'button', onclick: press, dataset: { at: 'open.yes.water' } } : {}, h('b', title), words ? h('small', words) : null), key);
     /** What can be answered with one press: the water's extra run and its week, and what the rules would set in each house. Nothing is sent before. */
     function yeses() {
       const out = [], w = water() ? root.LRFWaterView.forToday() : null;
@@ -210,7 +215,7 @@
         const asked = isOld(x) ? null : of.asks(x);
         if (!asked) continue;
         const { list, still, press } = asked, [m] = list, moves = m.to !== undefined && m.from !== undefined ? `, ${deg(m.from)} to ${deg(m.to)}` : '';
-        out.push(h('div.np-ov-row', { dataset: { hook: 'climate-moves', house: x.id } }, h('button', { type: 'button', onclick: () => view.open(x.id) }, h('b', `${K.viewName(x)}: ${list.length > 1 ? plural(list.length, 'change') : m.title + moves}`), h('small', list.length > 1 ? list.map(q => q.title).join(', ') : `${m.why}.`)),
+        out.push(h('div.np-ov-row', { dataset: { hook: 'climate-moves', house: x.id } }, h('button', { type: 'button', onclick: () => view.open(x.id), dataset: { at: 'open.yes.' + x.id } }, h('b', `${K.viewName(x)}: ${list.length > 1 ? plural(list.length, 'change') : m.title + moves}`), h('small', list.length > 1 ? list.map(q => q.title).join(', ') : `${m.why}.`)),
           named(P.key('Leave', () => {
             asked.leave();
             draw();
@@ -224,7 +229,7 @@
       const { open } = view.needs(), { said: s, away } = view.said(), led = s && !away ? s.takes : [];
       const rows = open.filter(i => !led.includes(i.id)).map(i => {
         const x = i.house && view.houses().find(q => q.id === i.house), title = (x && !i.title.includes(K.viewName(x)) ? `${K.viewName(x)}: ` : '') + i.title;
-        return h('div.np-ov-row', { 'data-look': i.level === 'alert' ? 'hot' : null, dataset: { hook: 'climate-need' } }, ring(`Done: ${i.title}`, false, () => view.settle(i, 'done'), 'done.' + i.id), h('button', { type: 'button', onclick: () => view.press(i) }, h('b', title), h('small', i.text.split(/(?<=[.!?]) /)[0])),
+        return h('div.np-ov-row', { 'data-look': i.level === 'alert' ? 'hot' : null, dataset: { hook: 'climate-need' } }, ring(`Done: ${i.title}`, false, () => view.settle(i, 'done'), 'done.' + i.id), h(i.wx || i.house ? 'button' : 'p', i.wx || i.house ? { type: 'button', onclick: () => view.press(i), dataset: { at: 'open.' + i.id } } : {}, h('b', title), h('small', i.text.split(/(?<=[.!?]) /)[0])),
           named(P.key('Not today', () => view.settle(i, 'gone'), { look: 'quiet', label: `Not today: ${i.title}` }), 'gone.' + i.id));
       });
       const tanks = water() ? D.all(App.state.plan.lrfNext?.waterFeed || {}).filter(d => D.tanksOf(d).some(t => D.level(App.state.plan.lrfNext.waterFeed, t).state === 'empty')) : [];
@@ -258,12 +263,12 @@
         known.length ? h('small', 'The lowest inside, estimated from the forecast') : null);
     }
     /** What is changed in a house and not sent, with its Send: one bar a house, over the foot of the page. */
-    const bars = () => view.houses().map(x => {
+    const bars = () => h('div.np-ov-sends', view.houses().map(x => {
       const bar = h('section.np-hs-send', { 'aria-label': `${K.viewName(x)}: changed and not sent`, dataset: { hook: 'houses-send' } });
       if (!x.settings || !SET.offered() || !BOARD.send(x, bar)) return null;
       bar.prepend(h('b', K.viewName(x)));
       return bar;
-    }).filter(Boolean);
+    }).filter(Boolean));
 
     // ── the windows over the page: every house's day, and every door ──
     function airBody() {
@@ -341,7 +346,7 @@
     function phoneLine(p, x, rows) {
       const st = x && H.state(x, Date.now()), g = of.garden(p.id), mine = zonesIn(rows, p.id === 'fields' ? fields().map(f => f.id) : g ? [g.id] : []), tooDry = mine.filter(r => r.now?.state === 'Too dry' || r.ends?.state === 'Too dry').length, [z] = byNeed(mine), tip = x && HAND.doors(p.id), cloth = x && clothOf(p.id), hand = tip && tip.warn ? tip.say : cloth && cloth.late ? cloth.say : '';
       const soil = tooDry ? `${plural(tooDry, 'zone')} too dry by Sunday` : z && z.now ? (z.now.state === 'Ideal' ? 'Water is ideal' : `${zoneName(z)}: ${z.now.state.toLowerCase()}`) : '';
-      const words = [x ? (isOld(x) ? `No reading since ${of.readAt(x)}` : wordOf(x, st)) : '', hand || soil].filter(Boolean).join('. ') || p.sub;
+      const words = [x ? (isOld(x) ? (x.now ? `No reading since ${of.readAt(x)}` : 'No reading') : wordOf(x, st)) : '', hand || soil].filter(Boolean).join('. ') || p.sub;
       return named(h('button.np-hs-go', { type: 'button', onclick: p.press, 'data-look': st && st.level === 'alert' ? 'alert' : null, dataset: { hook: 'climate-card', place: p.id } }, h('span', h('b', p.name), h('small', { 'data-look': (st && st.level !== 'ok') || hand || tooDry ? 'hot' : null }, words)), P.icon('right')), 'name.' + p.id);
     }
     const goLine = (words, note, press, name, hook) => named(h('button.np-hs-go', { type: 'button', onclick: press }, h('span', h('b', words), h('small', note)), P.icon('right')), name, hook);

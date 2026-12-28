@@ -104,6 +104,11 @@ button.np-ov-cell:focus-visible, button.np-ov-name:focus-visible { outline-offse
 
 /* every house's day on one scale, and every door, in a window over the page */
 .np-dialog.np-ov-sheet { width: min(760px, calc(100vw - 32px)); }
+/* what is changed and not sent, a bar a house, one over the other at the foot */
+.np-ov-sends { position: sticky; bottom: 0; z-index: 3; display: grid; gap: var(--np-space-8); }
+.np-ov-sends:empty { display: none; }
+.np-ov-sends > .np-hs-send { position: static; }
+
 .np-ov-days { display: grid; gap: var(--np-space-16); }
 .np-ov-day { padding-top: var(--np-space-16); border-top: 1px solid var(--np-line); }
 .np-ov-day > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--np-space-16); }
