@@ -69,7 +69,7 @@ with sync_playwright() as p:
         for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
-        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith(n if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
+        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith({"Climate": "Houses"}.get(n, n) if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
         press("harvest"); page.click('.np-sides [data-side="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
