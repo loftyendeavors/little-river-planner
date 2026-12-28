@@ -733,7 +733,7 @@
     let sum = 0;
     let weight = 0;
     for (const o of F.occupants(eng, bedIds, date, link)) {
-      const kc = F.kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
+      const kc = F.kcOn(o.crop, addDays(date, -o.ageDays), o.out, date, o.trained);
       if (finite(kc) && kc > 0) {
         sum += kc * o.weight;
         weight += o.weight;
