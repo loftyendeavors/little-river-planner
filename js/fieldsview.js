@@ -41,7 +41,7 @@
     return m.waits ? [named(P.key(`Approve the week, ${plural(m.waits, 'zone')}`, m.approveWeek, { look: 'go', shut: m.shut, big: phone() }), 'week', 'fields-week')] : [];
   }
   function says(m) {
-    const known = m.zones.filter(z => z.state), dry = known.filter(isDry).length;
+    const known = m.zones.filter(z => z.state), dry = known.filter(z => z.ends === 'Too dry').length;
     const title = !known.length ? plural(m.zones.length, 'zone') : dry ? `${plural(dry, 'zone')} ${dry === 1 ? 'ends' : 'end'} the week too dry` : 'No zone ends the week too dry';
     const { extra } = m, why = extra ? `${extra.missed ? 'The rain did not come. ' : ''}One extra run, ${extra.on}.` : m.waits ? 'The week isn’t approved yet. It is the whole farm’s, the houses with it.' : m.approved ? `${m.approved}.` : '';
     return { title, why, dry };
