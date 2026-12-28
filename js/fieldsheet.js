@@ -54,6 +54,23 @@
     const fits = apart > 0 && (rows - 1) * apart < w, narrow = rows === 2 && w > 20 && /tomato/i.test(r.c.name) ? 20 : 0;
     return w > 0 ? { w, rows, gap: rows < 2 ? null : fits ? apart : narrow, inRow: r.inRow } : null;
   }
+  /** The rows a variety's plantings take: null for every row of the bed, { start, count } for the same few rows all along, 'mixed' where they differ from stretch to stretch. */
+  function partOf(jobs) {
+    const at = jobs.map(j => App.state.engine.footprint(j.p, j.r)), stretches = new Map();
+    for (const q of at) {
+      const key = q ? `${q.a0.toFixed(1)}|${q.a1.toFixed(1)}` : '';
+      stretches.set(key, (stretches.get(key) || 0) + (q && q.rows ? q.rows.count / q.rows.total : 1));
+    }
+    if ([...stretches.values()].every(share => share > 0.99)) return null;
+    const { rows } = at[0];
+    return rows && at.every(q => q.rows && q.rows.start === rows.start && q.rows.count === rows.count) ? { start: rows.start, count: rows.count } : 'mixed';
+  }
+  /** Which rows of a bed, seen from its 0 ft end. */
+  function sideWords(rows, part) {
+    if (!part || part.count >= rows) return rows === 2 ? 'Both rows' : rows > 2 ? 'All rows' : 'The full width';
+    if (rows === 2) return part.start ? 'Right row' : 'Left row';
+    return part.count > 1 ? `Rows ${part.start + 1} ${part.count > 2 ? 'to' : 'and'} ${part.start + part.count} from the left` : `Row ${part.start + 1} from the left`;
+  }
   const sameLay = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** The day's lines: a bed to a line, garden after garden. Beds of one garden to clear of one crop share a line, as nothing is measured there. */
   function lines(iso, jobs = work().get(iso) || []) {
@@ -81,11 +98,12 @@
           } else kinds.push({ c: j.r.c, lay, n: j.n || 0, unit: j.unit, jobs: [j] });
         }
         const measured = kinds.filter(k => k.lay);
+        for (const k of measured) k.part = partOf(k.jobs);
         if (measured.length > 1) {
           const same = measured.every(k => sameLay(k.lay, measured[0].lay)), unit = measured.every(k => k.unit === measured[0].unit) ? measured[0].unit : '';
           out.push(line(measured[0].jobs[0], { crop: '', name: `${num(measured.length)} varieties`, lay: same ? measured[0].lay : null, n: unit ? measured.reduce((n, k) => n + k.n, 0) : null, unit, several: measured }));
         }
-        for (const k of measured.length > 1 ? kinds.filter(x => !x.lay) : kinds) out.push(line(k.jobs[0], { did: tower && leaving.length && did === 'Plant' ? 'Pick and replant' : did, lay: k.lay, n: k.n, unit: k.unit }));
+        for (const k of measured.length > 1 ? kinds.filter(x => !x.lay) : kinds) out.push(line(k.jobs[0], { did: tower && leaving.length && did === 'Plant' ? 'Pick and replant' : did, lay: k.lay, n: k.n, unit: k.unit, part: k.part && k.part !== 'mixed' ? k.part : null, several: k.part === 'mixed' ? [k] : null }));
       }
     }
     for (const x of out) x.beds.sort((a, b) => inOrder(a.bed, b.bed));
@@ -180,9 +198,10 @@
   /** cols: 'rows' where a bed of the day is measured, 'many' where there is only an amount to say, '' where there is only a crop to clear. A bed with no rows has the room of all three columns. */
   function row(l, cols) {
     const page = l.several ? h('span.np-pr-ref') : null, wide = cols === 'rows' && !l.lay;
+    const rows = l.part ? l.part.count : l.lay ? l.lay.rows : 0;
     const el = h('p.np-pr-row', { 'data-cols': cols, 'data-wide': wide, dataset: { hook: 'field-line', beds: l.beds.map(b => b.id).join(' '), did: l.did } }, h('span.np-pr-beds', bedTags(l.beds)),
-      cols === 'rows' && l.lay ? [h('span.np-pr-gap', h('b', num(l.lay.rows)), l.lay.rows > 1 ? [' rows, ', l.lay.gap ? h('b', num(l.lay.gap, 1)) : blank(), h('b', ' in')] : ' row'), h('span.np-pr-gap', h('b', `${num(l.lay.inRow, 1)} in`))] : null,
-      h('span.np-pr-job', `${l.did} `, l.name ? [h('b', l.name), l.crop ? ` ${l.crop}` : ''] : h('b', l.crop), page), cols ? h('span.np-pr-many', amount(l)) : null, box());
+      cols === 'rows' && l.lay ? [h('span.np-pr-gap', h('b', num(rows)), rows > 1 ? [' rows, ', l.lay.gap ? h('b', num(l.lay.gap, 1)) : blank(), h('b', ' in')] : ' row'), h('span.np-pr-gap', h('b', `${num(l.lay.inRow, 1)} in`))] : null,
+      h('span.np-pr-job', `${l.did} `, l.name ? [h('b', l.name), l.crop ? ` ${l.crop}` : ''] : h('b', l.crop), l.part ? `, ${sideWords(l.lay.rows, l.part).toLowerCase()}` : null, page), cols ? h('span.np-pr-many', amount(l)) : null, box());
     return { el, page };
   }
   const columns = cols => h('p.np-pr-row.np-pr-cols', { 'data-cols': cols }, h('span', 'Bed'), cols === 'rows' ? [h('span', 'Rows'), h('span', 'Plants apart')] : null, h('span', 'Crop and job'), cols ? h('span.np-pr-many', 'How many') : null, h('span', 'Done'));
@@ -205,16 +224,16 @@
     return left ? `${ft} ft ${left} in` : `${ft} ft`;
   };
   let made = 0;
-  /** k: points to an inch; long: inches of bed shown. tones: each row's own, where the rows are different varieties. next: where the next variety starts, in inches. */
+  /** k: points to an inch; long: inches of bed shown. tones: each row's own, where the rows are different varieties; null for a row that is not planted that day, which is drawn empty. next: where the next variety starts, in inches. */
   function bedEnd(l, k, long, { tones = [], next, plants = 3 } = {}) {
     const W = l.w * k, H = long * k, gap = l.gap || (l.rows > 1 ? l.w / l.rows : 0), edge = (l.w - gap * (l.rows - 1)) / 2, xs = Array.from({ length: l.rows }, (_, i) => (edge + i * gap) * k);
     const band = Math.min(8, Math.max(3.2, (l.rows > 1 ? gap : 20) * 0.42), Math.max(1.8, 1.7 * edge)) * k, first = l.inRow / 2, y = i => H - (first + i * l.inRow) * k, id = `npf${++made}`, mid = W / 2;
     const shown = Math.max(1, Array.from({ length: plants }, (_, i) => i).filter(i => first + i * l.inRow < long - 1).length), dot = Math.min(3.4, Math.max(2.1, l.inRow * k * 0.16), band * 0.36);
     const marks = [s('defs', s('clipPath', { id }, s('rect', { width: f(W), height: f(H) }))),
-      s('g', { 'clip-path': `url(#${id})` }, xs.map((x, i) => s('rect', { x: f(x - band / 2), y: -9, width: f(band), height: f(H + 9 - Math.min(first * 0.4, 2) * k), rx: f(Math.min(band / 2, 6)), fill: tones[i] || GREY, stroke: INK, 'stroke-width': 0.45 }))),
+      s('g', { 'clip-path': `url(#${id})` }, xs.map((x, i) => s('rect', { x: f(x - band / 2), y: -9, width: f(band), height: f(H + 9 - Math.min(first * 0.4, 2) * k), rx: f(Math.min(band / 2, 6)), fill: tones[i] === null ? '#fff' : tones[i] || GREY, stroke: INK, 'stroke-width': 0.45, 'stroke-dasharray': tones[i] === null ? '3 3' : null }))),
       s('path', { d: `M0 0V${f(H)}H${f(W)}V0`, fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }),
       s('path', { d: `M-7 0H${f(mid - 5)}L${f(mid - 2)} -6L${f(mid + 2)} 6L${f(mid + 5)} 0H${f(W + 7)}`, fill: 'none', stroke: INK, 'stroke-width': 0.8 }),   // the bed goes on past here
-      xs.flatMap(x => Array.from({ length: shown }, (_, i) => s('circle', { cx: f(x), cy: f(y(i)), r: f(dot), fill: INK })))];
+      xs.filter((x, i) => tones[i] !== null).flatMap(x => Array.from({ length: shown }, (_, i) => s('circle', { cx: f(x), cy: f(y(i)), r: f(dot), fill: INK })))];
     if (next) marks.push(s('path', { d: `M0 ${f(H - next * k)}H${f(W)}`, stroke: INK, 'stroke-width': 1.5 }), text(feet(next), W + 9, H - next * k + 4, 11.5, { 'font-weight': 600 }));
     const room = Math.min(edge, l.rows > 1 ? gap : 99) * k >= 33, said = v => num(v, 1) + (room ? ' in' : ''), inside = Array.from({ length: l.rows - 1 }, () => (l.gap ? said(l.gap) : ''));
     marks.push(measure([0, ...xs, W], H + 13, [l.gap === 0 ? '' : said(edge), ...inside, l.gap === 0 ? '' : said(edge)]));
@@ -222,19 +241,29 @@
     marks.push(measure([H, ...Array.from({ length: steps + 1 }, (_, i) => y(i))].reverse(), W + 13, tight ? [along, ...Array.from({ length: steps }, () => null)] : [...Array.from({ length: steps }, () => along), `${num(first, 1)} in`], { down: true, size: l.inRow * k < 20 ? 12 : 14 }));
     return picture(marks.flat(3), W + 55, H + 34);
   }
-  const DEEP = 188;   // how much paper a bed's end takes, so that two stand over one another on a page folded in half
-  function spacingCell({ lay, crops, at }) {
-    const k = Math.min(4.05, 194 / lay.w), where = [...at].map(([garden, beds]) => `${garden} ${[...new Set(beds)].sort(inOrder).join(', ')}`).join('; ');
-    return h('div.np-pr-cell', { dataset: { hook: 'field-spacing' } }, h('p', h('b', cap(crops.join(', ')))), h('p', where), bedEnd(lay, k, DEEP / k));
+  const DEEP = 188;   // how much paper a bed's end takes under two lines of words, so that two stand over one another on a page folded in half
+  const twoPlants = inRow => 1.5 * inRow + 2;   // inches of bed that show two plants of a row, so that the figure between them is said
+  /** A spacing's words, the whole width of its half of the page, and under them the bed's end in the room they leave. */
+  function spacingCell({ lay, part, crops, at }) {
+    const where = [...at].map(([garden, beds]) => `${garden} ${[...new Set(beds)].sort(inOrder).join(', ')}`).join('; '), words = [h('p', h('b', cap(crops.join(', ')))), h('p', part ? `${sideWords(lay.rows, part)}: ${where}` : where)];
+    const el = h('div.np-pr-cell', { dataset: { hook: 'field-spacing' } }, words);
+    el.style.width = `${(WIDE - GAP) / 2}pt`;
+    return { el, draw() {
+      const deep = Math.max(90, DEEP + 36 - words.reduce((sum, p) => sum + p.offsetHeight, 0) * 0.75), k = Math.min(4.05, 194 / lay.w, deep / twoPlants(lay.inRow));
+      el.append(bedEnd(lay, k, deep / k, { tones: part ? tonesOf(lay.rows, [{ ...part, tone: GREY }]) : [] }));
+    } };
   }
+  /** A tone for each row of a bed, null for the ones none of the parts holds. */
+  const tonesOf = (rows, parts) => Array.from({ length: rows }, (_, i) => (parts.find(q => i >= q.start && i < q.start + q.count) || { tone: null }).tone);
   /** Two across and two down, so that the fold falls between them. */
   function spacingPages(paper, iso, cells, head) {
     for (let i = 0; i < cells.length; i += 4) {
       paper.page(iso);
-      cells.slice(i, i + 4).forEach((c, j) => {
-        c.style.left = `${j % 2 ? (WIDE + GAP) / 2 : 0}pt`;
-        c.style.top = `${j > 1 ? FOLD + 14 - head : 12}pt`;
-        paper.body.append(c);
+      cells.slice(i, i + 4).forEach(({ el, draw: drawEnd }, j) => {
+        el.style.left = `${j % 2 ? (WIDE + GAP) / 2 : 0}pt`;
+        el.style.top = `${j > 1 ? FOLD + 14 - head : 12}pt`;
+        paper.body.append(el);
+        drawEnd();
       });
     }
   }
@@ -258,14 +287,12 @@
       el.style.top = `${f(at)}pt`;
       paper.body.append(el);
     };
-    const tones = [];
     parts.forEach((m, i) => {
-      const gap = m.lay.gap || m.lay.w / m.lay.rows, edge = (m.lay.w - gap * (m.lay.rows - 1)) / 2, start = m.at.rows ? m.at.rows.start : 0, count = m.at.rows ? m.at.rows.count : m.lay.rows, band = Math.max(3, Math.min(9, gap * 0.42) * scale);
+      const gap = m.lay.gap || m.lay.w / m.lay.rows, edge = (m.lay.w - gap * (m.lay.rows - 1)) / 2, { start, count } = m.held = m.at.rows || { start: 0, count: m.lay.rows }, band = Math.max(3, Math.min(9, gap * 0.42) * scale);
       m.top = y(m.at.a1 * 12);
       m.end = y(m.at.a0 * 12);
       m.tone = two && i % 2 ? '#fff' : GREY;
       for (let c = start; c < start + count; c++) {
-        tones[c] = m.tone;
         marks.push(s('rect', { x: f(X + (edge + c * gap) * scale - band / 2), y: f(m.top + 4), width: f(band), height: f(Math.max(4, m.end - m.top - 8)), rx: f(band / 2), fill: m.tone, stroke: INK, 'stroke-width': 0.45 }));
       }
     });
@@ -286,12 +313,12 @@
     });
     for (let i = seats.length - 1, floor = H - least / 2; i >= 0; i--, floor = seats[i + 1] && seats[i + 1].mid - least) seats[i].mid = Math.min(seats[i].mid, floor);
     for (const { m, mid } of seats) {
-      const start = m.at.rows ? m.at.rows.start : 0, count = m.at.rows ? m.at.rows.count : 0, side = m.lay.rows === 2 ? (start ? 'Right row' : 'Left row') : count > 1 ? `Rows ${start + 1} ${count > 2 ? 'to' : 'and'} ${start + count} from the left` : `Row ${start + 1} from the left`;
+      const side = sideWords(m.lay.rows, m.held);
       const mine = l.did === 'Sow' ? amount({ n: m.n, unit: m.unit }) : [`${num(m.r.plants)} plants`, trayWords(m.p)];
       put(h('div.np-pr-name', { dataset: { line: m.p.id } }, two ? h('i.np-sheet-box.np-pr-tone', { style: { background: m.tone } }) : null, h('div', h('b', m.r.c.vname || cap(cropWords(m.r.c))), h('span', two ? side : cap(cropWords(m.r.c))), h('span', mine), l.lay ? null : h('span', layWords(m.lay))), box()), X + W + 20, top + mid - 23, 350 - 12 - X - W - 20);
     }
     if (!l.lay) return;   // each its own spacing: they stand on the page of spacings
-    const near = parts.find(m => m.at.a0 * 12 > 1), stretch = (parts[0].at.a1 - parts[0].at.a0) * 12, short = !two && near && stretch < 90, left = 350, long = short ? near.at.a0 * 12 + 10 : Math.min(72, tall);
+    const near = parts.find(m => m.at.a0 * 12 > 1), stretch = (parts[0].at.a1 - parts[0].at.a0) * 12, short = !two && near && stretch < 90, left = 350, long = short ? near.at.a0 * 12 + 10 : Math.min(Math.max(72, twoPlants(lay.inRow)), tall), tones = tonesOf(lay.rows, parts.filter(m => m.at.a0 === parts[0].at.a0).map(m => ({ ...m.held, tone: m.tone })));
     const end = bedEnd(lay, Math.min((WIDE - left - 56) / lay.w, (H - 60) / long), long, { tones, next: short ? near.at.a0 * 12 : null, plants: short ? Math.max(1, Math.floor(stretch / lay.inRow)) : 3 });
     put(h('div.np-pr-cell.np-pr-near', h('p', h('b', rowWords(lay))), h('p', h('b', `Plants ${num(lay.inRow, 1)} in`)), end), left, top);
   }
@@ -346,9 +373,9 @@
     paper.lines(els, { settle, under });
     // each spacing of the day once, with the beds it is for
     const spacings = new Map();
-    const each = list.flatMap(l => (l.several ? (l.lay ? [] : l.several.map(k => ({ ...l, lay: k.lay, crop: cropWords(k.c) }))) : l.lay ? [l] : []));
+    const each = list.flatMap(l => (l.several ? (l.lay ? [] : l.several.map(k => ({ ...l, lay: k.lay, part: k.part === 'mixed' ? null : k.part, crop: cropWords(k.c) }))) : l.lay ? [l] : []));
     for (const l of each) {
-      const key = JSON.stringify(l.lay), q = spacings.get(key) || { lay: l.lay, crops: [], at: new Map() };
+      const key = JSON.stringify([l.lay, l.part || null]), q = spacings.get(key) || { lay: l.lay, part: l.part, crops: [], at: new Map() };
       if (!q.crops.includes(l.crop)) q.crops.push(l.crop);
       q.at.set(l.garden.name, [...(q.at.get(l.garden.name) || []), ...l.beds.map(b => b.bed)]);
       spacings.set(key, q);

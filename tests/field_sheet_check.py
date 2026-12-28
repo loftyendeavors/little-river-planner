@@ -104,6 +104,32 @@ with sync_playwright() as pw:
               lays["ok"] and lays["fits"] == [[4, 12, 12]] and lays["tight"] == [[5, 0, 12]] and lays["tomato"] == [[2, 20, 12]], lays)
         check("one variety planned twice in a bed is one line to plant and one to pull out, and beds of one crop to pull out share it", lays["one"] == [[2, 24, 12]] and lays["out"] == 1 and lays["shares"] == ["fs-3", "fs-4"] and lays["undone"], lays)
 
+        # beds shared by rows: what stands in the other row is not planted over, and a planting across the bed is not called one row
+        sides = page.evaluate("""() => {
+          const A = LRFApp, eng = A.state.engine, y = A.planYear(), key0 = A.contentKey(), crops = eng.crops().filter(c => !c.micro), find = re => crops.find(c => re.test(c.name));
+          const one = find(/^lettuce/i), two = find(/^kale/i), three = find(/^(sweet )?pepper|^basil|^tomato/i), g = A.state.plan.gardens.find(g => g.active !== false && A.state.plan.beds.some(b => b.gardenId === g.id && eng.isSoilBed(b))), at = `${y}-06-03`;
+          const bed = n => ({ id: 'ss-' + n, gardenId: g.id, bed: String(80 + n), type: 'RB', l: 40, w: 4, active: true });
+          const plant = (id, crop, n, more, rows) => ({ id: 'ss-' + id, cropId: crop.id, bedId: 'ss-' + n, date: at, ft: 40, rowsPerBed: 2, rowSp: 24, inRow: 12, harvestEnd: `${y}-09-24`, turnover: 2, ...more, ...(rows ? { bedLayout: { v: 1, groupId: 'split:ss-' + n, rowStart: rows[0], rowCount: rows[1], startFt: rows[2] } } : {}) });
+          const beds = [1, 2, 3].map(bed), many = Array.from({ length: 16 }, (_, i) => bed(4 + i));
+          const ps = [plant('a', one, 1, {}, [1, 1, 0]), plant('b', one, 2, { ft: 20 }, [0, 1, 0]), plant('c', two, 2, { ft: 20 }, [1, 1, 0]), plant('d', three, 2, { ft: 20 }, [0, 2, 20]), plant('e', one, 3, { inRow: 36 }), ...many.map((b, i) => plant('m' + i, one, 4 + i, { inRow: 15 }))];
+          const ok = A.commit('Stage shared beds', [...beds, ...many].map(b => ({ kind: 'bed', before: null, after: b })).concat(ps.map(p => ({ before: null, after: p }))), { unchecked: true });
+          const day = LRFFieldSheet.days().find(d => LRFFieldSheet.lines(d).some(l => ['Plant', 'Sow'].includes(l.did) && l.beds.some(b => b.id === 'ss-1'))), res = { ok: !!ok, day };
+          LRFPaper.lay(h => { LRFFieldSheet.draw(h, 'field', LRFFieldSheet.days().filter(d => LRFFieldSheet.lines(d).some(l => l.lay && l.beds.some(b => b.id.startsWith('ss-')))));
+            const cells = [...h.querySelectorAll('[data-hook=field-spacing]')], text = n => [...h.querySelectorAll(`[data-hook=field-line][data-beds="ss-${n}"]`)].map(l => l.textContent).join(' ');
+            const of = n => cells.filter(c => new RegExp(`\\\\b${80 + n}\\\\b`).test(c.children[1].textContent));
+            res.right = [/right row/.test(text(1)), of(1).map(c => new Set([...c.querySelectorAll('circle')].map(o => o.getAttribute('cx'))).size)];
+            res.names = Object.fromEntries([...h.querySelectorAll('.np-pr-name')].filter(n => n.dataset.line.startsWith('ss-')).map(n => [n.dataset.line, n.textContent]));
+            res.wide = of(3).map(c => [...c.querySelectorAll('text')].some(x => x.textContent === '36 in'));
+            res.fits = cells.every(c => { const r = c.getBoundingClientRect(), foot = c.closest('.np-sheet').querySelector('footer').getBoundingClientRect().top, under = [...c.parentElement.querySelectorAll('[data-hook=field-spacing]')].filter(o => o !== c && o.offsetLeft === c.offsetLeft && o.offsetTop > c.offsetTop);
+              return r.bottom <= foot + 1 && under.every(o => r.bottom <= o.getBoundingClientRect().top + 1) && [...c.querySelectorAll('p')].every(p => p.scrollWidth <= p.clientWidth + 1); });
+            res.every = of(4).some(c => Array.from({ length: 16 }, (_, i) => String(84 + i)).every(n => c.children[1].textContent.includes(n))); });
+          A.undo(); res.undone = A.contentKey() === key0; return res; }""")
+        check("a planting in one row of two says which row, and its drawing plants that row alone", sides["ok"] and sides["right"][0] and sides["right"][1] == [1], sides)
+        names = sides["names"]
+        check("in a bed of several varieties each says its row, and one across the bed says both", "Left row" in names.get("ss-b", "") and "Right row" in names.get("ss-c", "") and "Both rows" in names.get("ss-d", ""), names)
+        check("plants 36 in apart are drawn with that figure between them", sides["wide"] == [True], sides["wide"])
+        check("a spacing for many beds names every one, inside its half of the page", sides["fits"] and sides["every"] and sides["undone"], sides)
+
         done = page.evaluate("""() => {
           const A = LRFApp, key0 = A.contentKey(), l = LRFSowView.figures().list.find(l => l.kind === 'direct' && !l.skipped && l.state === 'open' && l.date <= A.today()), ids = l.open.map(m => m.p.bedId);
           const on = () => LRFFieldSheet.lines(l.date).filter(x => x.did === 'Sow' && x.beds.some(b => ids.includes(b.id))).length, before = on();

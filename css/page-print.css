@@ -68,8 +68,9 @@
 .np-pr-blank { display: inline-block; width: 22pt; height: 12pt; border-bottom: 1pt solid #000; text-decoration: none; vertical-align: -1pt; }
 .np-sheet[data-form="field"] .np-sheet-body { position: relative; }
 .np-pr-cell, .np-pr-name, .np-pr-at { position: absolute; }
-.np-pr-cell > p { height: 16pt; overflow: hidden; font-size: 12pt; line-height: 16pt; text-overflow: ellipsis; white-space: nowrap; }
-.np-pr-cell > p:first-child { height: 20pt; line-height: 20pt; }
+.np-pr-cell > p { font-size: 12pt; line-height: 16pt; }
+.np-pr-near > p { white-space: nowrap; }
+.np-pr-cell > p:first-child { line-height: 20pt; }
 .np-pr-cell > p b { font-size: 14pt; letter-spacing: -0.02em; }
 .np-pr-cell > svg { margin-top: 14pt; }
 .np-pr-title { display: flex; align-items: center; gap: 8pt; height: 26pt; margin-top: 10pt; white-space: nowrap; }
