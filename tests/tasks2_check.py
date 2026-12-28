@@ -860,9 +860,6 @@ def run(pw):
           const line = V.jobs().find(l => l.key === arg.key);
           const planted = LRFFieldSheet.lines(arg.date).filter(l => /plant$/i.test(l.did)), beds = planted.flatMap(l => l.beds.map(b => b.id));
           const bJobs = planted.filter(l => l.beds.some(b => b.id === arg.b.bedId)).map(l => `${l.n} ${l.unit}`);
-          const wk = document.createElement('div');
-          wk.append(V.sheet());
-          const sheetRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(line.name) && tr.textContent.includes(arg.b.place) && /\\bplants?\\b/.test(tr.textContent));
           return {
             state: r && r.dataset.state,
             sub,
@@ -872,11 +869,10 @@ def run(pw):
             hasAInCrew: beds.includes(arg.a.bedId),
             hasBInCrew: beds.includes(arg.b.bedId),
             bCrewText: JSON.stringify(bJobs),
-            sheetText: sheetRow ? sheetRow.textContent : '',
           };""", pl)
         want_n = f"{pl['b']['plants']:,}"
         full_n = f"{pl['totalPlants']:,}"
-        check("#679: after recording only the first location, Tasks, printed week sheet and crew outputs show only remaining count and open location while keeping both in history",
+        check("#679: after recording only the first location, Tasks and the field sheet show only remaining count and open location while keeping both in history",
               part_state["state"] == "part"
               and part_state["plants"] == pl["b"]["plants"]
               and len(part_state["members"]) == 2
@@ -888,9 +884,7 @@ def run(pw):
               and "1 of 2 recorded" in part_state["sub"]
               and not part_state["hasAInCrew"]
               and part_state["hasBInCrew"]
-              and f"{want_n} plant" in part_state["bCrewText"]
-              and f"{want_n} plant" in part_state["sheetText"]
-              and f"{full_n} plant" not in part_state["sheetText"],
+              and f"{want_n} plant" in part_state["bCrewText"],
               part_state)
 
         # Expand remaining row: single open location (no picker), edit note -> leaves completed member intact, Map opens remaining member
@@ -1061,9 +1055,6 @@ def run(pw):
               const r = row(arg.key);
               const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
               const hand = l ? V.handling(l) : '';
-              const wk = document.createElement('div');
-              wk.append(V.sheet());
-              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bpots?\\b/.test(tr.textContent));
               const beds = l ? [...new Set(l.members.map(m => String(m.r.b.bed)))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : [];
               const gName = l && l.members[0] && l.members[0].r.g ? l.members[0].r.g.name : '';
               return {
@@ -1074,10 +1065,9 @@ def run(pw):
                 bothPlace: `${gName}${/\\d$/.test(gName) ? ':' : ''} ${beds.join(', ')}`,
                 sub,
                 hand,
-                sheetText: sheetRow ? sheetRow.textContent : '',
               };""", po)
             a_pots = f"{po['a']['pots']:,} pot"
-            check("#679 finished job: pot up with one member recorded and one passed by later work shows full pots and both beds on Tasks, handling, and printed week sheet",
+            check("#679 finished job: pot up with one member recorded and one passed by later work shows full pots and both beds on Tasks and handling",
                   po_pass["state"] == "done"
                   and not po_pass["passed"]
                   and po_pass["pots"] == po["totalPots"]
@@ -1087,9 +1077,7 @@ def run(pw):
                   and a_pots not in po_pass["sub"]
                   and po_pass["bothPlace"] in po_pass["sub"]
                   and full_pots in po_pass["hand"]
-                  and a_pots not in po_pass["hand"]
-                  and full_pots in po_pass["sheetText"]
-                  and po_pass["bothPlace"] in po_pass["sheetText"],
+                  and a_pots not in po_pass["hand"],
                   {"po_pass": po_pass, "full_pots": full_pots, "a_pots": a_pots})
             js(pp2, "A.undo(); A.undo(); return null;")
             settle(pp2)
@@ -1147,20 +1135,16 @@ def run(pw):
               const r = row(arg.pl.key);
               const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
               const hand = l ? V.handling(l) : '';
-              const wk = document.createElement('div');
-              wk.append(V.sheet());
-              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
               return {
                 state: l && l.state,
                 plants: l && l.plants,
                 sowDone: l ? l.members.map(m => Boolean(m.s && m.s.done)) : [],
                 sub,
                 hand,
-                sheetText: sheetRow ? sheetRow.textContent : '',
               };""", {"pl": pl})
             u = done_meta["unit"]
             both_place = done_meta["bothPlace"]
-            check("#679 finished job: both locations planted with only one sowing ticked shows full plants, 2 locations, and both beds on Tasks, handling, and printed week sheet",
+            check("#679 finished job: both locations planted with only one sowing ticked shows full plants, 2 locations, and both beds on Tasks and handling",
                   done_both_job["state"] == "done"
                   and done_both_job["plants"] == pl["totalPlants"]
                   and done_both_job["sowDone"].count(True) == 1
@@ -1170,10 +1154,7 @@ def run(pw):
                   and both_place in done_both_job["sub"]
                   and f"{full_n} plant" in done_both_job["hand"]
                   and f"2 {u}s" in done_both_job["hand"]
-                  and f"1 {u}" not in done_both_job["hand"]
-                  and f"{full_n} plant" in done_both_job["sheetText"]
-                  and f"2 {u}s" in done_both_job["sheetText"]
-                  and both_place in done_both_job["sheetText"],
+                  and f"1 {u}" not in done_both_job["hand"],
                   {"done_both_job": done_both_job, "both_place": both_place, "unit": u})
             js(pp2, "A.undo(); A.undo(); return null;")
             settle(pp2)
@@ -1191,9 +1172,6 @@ def run(pw):
               const r = row(arg.pl.key);
               const sub = r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';
               const hand = l ? V.handling(l) : '';
-              const wk = document.createElement('div');
-              wk.append(V.sheet());
-              const sheetRow = [...wk.querySelectorAll('tr')].find(tr => l && tr.textContent.includes(l.name) && /\\bplants?\\b/.test(tr.textContent));
               return {
                 state: l && l.state,
                 plants: l && l.plants,
@@ -1201,9 +1179,8 @@ def run(pw):
                 stepDone: l ? l.members.map(m => Boolean(m.st && m.st.done)) : [],
                 sub,
                 hand,
-                sheetText: sheetRow ? sheetRow.textContent : '',
               };""", {"pl": pl})
-            check("#679 finished job: both sowings ticked with one location planted and one skipped shows only recorded plants, 1 location, and recorded bed on Tasks, handling, and printed week sheet",
+            check("#679 finished job: both sowings ticked with one location planted and one skipped shows only recorded plants, 1 location, and recorded bed on Tasks and handling",
                   done_skip_job["state"] == "done"
                   and done_skip_job["plants"] == pl["a"]["plants"]
                   and done_skip_job["sowDone"] == [True, True]
@@ -1216,12 +1193,7 @@ def run(pw):
                   and pl["b"]["place"] not in done_skip_job["sub"]
                   and f"{want_a_n} plant" in done_skip_job["hand"]
                   and f"1 {u}" in done_skip_job["hand"]
-                  and f"2 {u}s" not in done_skip_job["hand"]
-                  and f"{want_a_n} plant" in done_skip_job["sheetText"]
-                  and f"1 {u}" in done_skip_job["sheetText"]
-                  and f"2 {u}s" not in done_skip_job["sheetText"]
-                  and pl["a"]["place"] in done_skip_job["sheetText"]
-                  and both_place not in done_skip_job["sheetText"],
+                  and f"2 {u}s" not in done_skip_job["hand"],
                   {"done_skip_job": done_skip_job, "both_place": both_place, "unit": u})
             js(pp2, "A.undo(); A.undo(); A.undo(); return null;")
             settle(pp2)

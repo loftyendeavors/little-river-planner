@@ -251,12 +251,6 @@
       String(a.p.id).localeCompare(String(b.p.id))
     );
   }
-  function sheetSeedText(l) {
-    if (!(l.amount > 0)) return '';
-    if (l.state === 'part') return l.openAmount > 0 ? `${amountText(l.openAmount, l.unit)} left` : '';
-    if (l.state === 'done') return amountText(l.doneAmount > 0 && l.doneAmount < l.amount ? l.doneAmount : l.amount, l.unit);
-    return amountText(l.estimate, l.unit);
-  }
   /** How the sowing is done: rows of a tray, a number of trays, or rows in the ground. */
   function howText(line) {
     const shown = shownMembers(line);
@@ -348,10 +342,8 @@
     const v = App.shows();   // a kind of space a part switched off hides is not counted in words (#355); the plants are all there
     return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
-  /** A job's figures as a printed sheet gives them: a hardening also says which rows of which trays, to find the plugs by. */
-  const jobSaid = line => [...jobHow(line), ...((carried(line) || {}).where || [])];
-  /** How much a line is to handle, said as its row says it; with `find`, a job's rows of trays too, as the week's sheet says them. */
-  const handling = (line, find) => (line.section ? (find ? jobSaid(line) : jobHow(line)) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
+  /** How much a line is to handle, said as its row says it. */
+  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     if (line.section === 'out') return [outPlace(line), outNext(line)].filter(Boolean).join(' · ');
@@ -2291,7 +2283,7 @@
     else if (act === 'go' || act === 'day') viewDay(el.dataset.day);
     else if (act === 'today') viewDay(now);
     else if (act === 'cal') openPop('go', null, el.id);
-    else if (act === 'print') printWeek(figures(), ui.week);
+    else if (act === 'print') root.LRFPrint.open('week', { week: ui.week });
     else if (act === 'area') { try { finishArea(JSON.parse(el.dataset.jobs)); } catch (_) { /* a list that cannot be read is left alone */ } }
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
     else if (act === 'upweek') { viewWeek(el.dataset.week); const top = host => host && host.parentElement && host.parentElement.scrollTo && host.parentElement.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); top($('swWrap')); }
@@ -2439,62 +2431,7 @@
   }
   const hint = nodes => { const el = $('tkHint'); if (el) { clear(el); add(el, nodes); } };
 
-  // ── the printed sheet: the week as a list to carry and tick by hand ──
-  const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
-  /** A sowing's trays in ink on the printed sheet, its own rows black: the same picture as on the page. */
-  const trayInk = l => (!l.section && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(l.key, { print: true }) : null);
-  /** The trays all of a sheet's hardening takes, each once however many varieties stand in it (#783). */
-  function carryRow(lines) {
-    const ids = { tray: new Set(), sheet: new Set() };
-    for (const l of lines.filter(x => x.section === 'harden' && x.state !== 'done')) {
-      const load = carried(l);
-      if (load) { for (const id of load.ids) ids[load.word].add(id); continue; }
-      // a row whose trays cannot be told one by one still takes its own count
-      const word = shownMembers(l).some(m => m.r.tw) ? 'sheet' : 'tray';
-      for (let i = 0; i < whole(l.trays || 0); i++) ids[word].add(`${l.key}|${i}`);
-    }
-    const said = [ids.tray.size ? plural(ids.tray.size, 'tray') : '', ids.sheet.size ? plural(ids.sheet.size, 'rockwool sheet') : ''].filter(Boolean).join(' and ');
-    return said ? h('tr.wkp-head.wkp-carry', h('th', { colSpan: 6 }, `${said} to carry in all`)) : null;
-  }
-  function sheetRows(title, lines, cells) {
-    if (!lines.length) return null;
-    return [h('tr.wkp-head', h('th', { colSpan: 6 }, title)), carryRow(lines), lines.map(l => { const c = cells(l), over = l.state === 'done'; return h('tr', h('td.wkp-box', over ? '☑' : '☐'), h('td.wkp-day', c[0]), h('td', h('b', l.name), l.sub ? h('span', ` ${l.sub}`) : null), h('td', trayInk(l), c[1]), h('td', c[2]), h('td.wkp-done', over && l.doneOn ? day(d(l.doneOn)) : '')); })];
-  }
-  function sheetTable(sow, other, withWeek) {
-    const when = l => { const x = d(l.date); return withWeek ? `${day(x)}` : `${UI.DAYS[x.getDay()]} ${x.getDate()}`; };
-    const body = [];
-    for (const [id, title, , kinds, jobKinds] of GROUPS) {
-      const rows = [
-        ...KINDS.filter(k => kinds.includes(k[0])).map(([kind, name]) => sheetRows(kind === 'direct' ? 'Sow in the ground' : `Sow: ${name.toLowerCase()}`, sow.filter(l => l.kind === kind && seen(l)), l => [when(l), [howText(l), howNote(l), sheetSeedText(l)].filter(Boolean).join(' · '), whereText(l)])),
-        ...JOBS.filter(k => jobKinds.includes(k[0])).map(([job, name]) => sheetRows(name, other.filter(l => l.section === job && !l.passed && seen(l)), l => [when(l), jobSaid(l).filter(Boolean).join(' · '), jobWhere(l)]))].filter(Boolean);
-      if (!rows.length) continue;
-      body.push(h('tr.wkp-half', { dataset: { half: id } }, h('th', { colSpan: 6 }, title)));
-      body.push(...rows);
-    }
-    return body.length ? h('table', h('thead', h('tr', h('th'), h('th', withWeek ? 'Planned' : 'Day'), h('th', 'What'), h('th', 'How much'), h('th', 'Where, or for'), h('th', 'Done on'))), h('tbody', body)) : null;
-  }
-  /** The week as a sheet of paper: every job with a box to tick and a place to write the day it was done. */
-  function sheet(fig, now, span = 1) {
-    const until = E.d2s(E.addDays(d(now), 7 * span - 1)), inSpan = l => l.week >= now && l.week <= until;
-    const sown = fig.list.filter(l => !l.skipped && seen(l)), all = jobs().filter(l => !l.skipped && seen(l)), week = sown.filter(inSpan), weekJobs = all.filter(inSpan), earlier = sown.filter(l => l.week < now && l.state !== 'done'), earlierJobs = all.filter(l => l.week < now && l.state !== 'done');
-    const last = d(until), half = '', from = UI.dayLong(d(now)).replace(/^\w+ /, '');
-    return h('div.wkp', { dataset: { scope: 'all' } },
-      h('h1', span === 1 ? `${half}${half ? 'week' : 'Week'} of ${from}` : `${half}${num(span)} weeks from ${from}`), h('p.wkp-sub', `Monday ${day(d(now))} to Sunday ${day(last)} · ${plural(week.length + weekJobs.filter(l => !l.passed).length, 'task')} · printed ${day(new Date())}`),
-      sheetTable(week, weekJobs, span > 1) || h('p', span === 1 ? 'Nothing is planned for this week.' : 'Nothing is planned for these weeks.'),
-      // what is late is printed with this week, where it is listed: a task is late by today's date, whatever week is looked at
-      now === T.monday(App.today()) && earlier.length + earlierJobs.length ? [h('h2', 'Not recorded from earlier weeks'), sheetTable(earlier, earlierJobs, true)] : null,
-      h('p.wkp-foot', 'Tick what was done and write the day. Enter it in the planner afterwards: a task done late moves what comes after it.'));
-  }
-  function printWeek(fig, now, span = 1) {
-    let host = $('printSheet');
-    if (!host) { host = h('div', { id: 'printSheet' }); document.body.append(host); }
-    clear(host); host.append(sheet(fig, now, span));
-    document.body.classList.add('printing');
-    const done = () => { document.body.classList.remove('printing'); root.removeEventListener('afterprint', done); };
-    root.addEventListener('afterprint', done);
-    try { root.print(); } catch (_) { UI.toast('Printing is not available in this view.'); }
-    setTimeout(done, 1500);
-  }
+  const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();   // a page shown inside another has no printing of its own
 
   // ── a phone: one page at a time, over the bar at its foot (js/phonebar.js) ──
   // Narrower than a small tablet, the planner opens on this view and has the Map, Climate, Water and Orders beside it: no library, no
@@ -2630,6 +2567,6 @@
     if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
-    sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
+    show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, toPhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

@@ -392,5 +392,5 @@
     for (const iso of list) drawDay(paper, iso, all.get(iso));
     return paper.end();
   }
-  root.LRFFieldSheet = { id: 'field', page: 'map', name: 'Field', forms: [['field', 'Field']], days, draw, lines, none: { field: 'No work in the field' } };
+  root.LRFFieldSheet = { id: 'field', page: 'map', name: 'Field', forms: [['field', 'Field']], days, draw, lines, work, cropWords, none: { field: 'No work in the field' } };
 })(window);

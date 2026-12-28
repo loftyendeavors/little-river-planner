@@ -138,9 +138,9 @@
     }
     if (viewOpen('sow') && !framed) {
       out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
-        detail: 'This week’s jobs, nursery and field',
+        detail: 'A row a day, nursery and field',
         thumb: { sign: 'file' },
-        go: () => goTasksPrint(),
+        go: goTasksPrint,
         rank: 3
       }));
     }
@@ -519,11 +519,10 @@
     else App.setView('pick');
     root.LRFHarvestPage.print();
   }
+  /** The week that Tasks is on, with Tasks behind it. */
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
-    else if (root.LRFSowView && root.LRFSowView.dirty) root.LRFSowView.render();
-    const btn = document.getElementById('wkPrint');
-    if (btn) btn.focus({ preventScroll: true });
+    root.LRFPrint.open('week', { week: root.LRFSowView.where().week });
   }
   function goSeedStock() {
     if (root.LRFSeeds && root.LRFSeeds.showFound) root.LRFSeeds.showFound({ query: '' });

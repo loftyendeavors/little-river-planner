@@ -265,7 +265,7 @@ try:
         kinds = {t['id'] for t in rows}
         check('Off, Tasks lists no tower seedlings, no crates moved out and no hidden place, week after week',
               not seen and 'rockwool' not in kinds and 'move' not in kinds and len(rows) < tasks_on, {'words': seen[:6], 'rows': [tasks_on, len(rows)]})
-        sheet_all = page.evaluate("""(() => { const el = LRFSowView.sheet(); document.body.append(el);
+        sheet_all = page.evaluate("""(() => { const el = LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [LRFSowView.where().week])); document.body.append(el);
           const text = el.innerText; el.remove(); return text; })()""")
         sheet_bad = ['tasks sheet: ' + line.strip()[:140] for line in sheet_all.split('\n') if said.search(line)]
         pick_seen, pick_bad = [], []

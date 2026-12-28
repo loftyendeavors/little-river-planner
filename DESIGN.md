@@ -377,6 +377,7 @@ closes with "Done". This week (`js/nurseryweek.js`) and Live trays (`js/livetray
   between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
 - **The pick sheet** (`js/picksheet.js`): a crop named once at 15, its gardens under it in the order they are walked, a line to write what came in, and each kitchen a soft column. Past four kitchens
   they are named under the crop. A kitchen's slip has its name at 30.
+- **The week's sheet** (`js/weeksheet.js`): a row a day, its date at 30, the nursery beside the field, the trays to fill drawn 19 wide with their cells under them. A crop is said once a day.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.
@@ -514,7 +515,7 @@ check on the day it no longer matches anything:
   grows with its tile.
 - **Sizes in points**: the printed sheets. Paper is not a screen.
 - **Space inside the parts listed under "Leave alone"**: the Forecast table, the bench chart and the supplies
-  table, the printed week. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
+  table. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,
   the flourish of a tick.
