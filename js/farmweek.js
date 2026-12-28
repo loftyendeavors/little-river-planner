@@ -2165,17 +2165,17 @@
   }
   /**
    * The forecast an approval was sized on, with the newest word on each day over it: a day nobody read since stays as it was counted.
-   * What has fallen so far today is not known, so today keeps the rain it was counted with, or what is still to come where that is more.
+   * What really falls today is not known until it has ended, so today keeps the rain it was counted with, or what it is now forecast where that is more.
    */
   function withNewest(planned, forecast) {
     const byDate = new Map((planned || []).map(d => [d.date, d]));
     for (const d of forecast?.days || []) {
       byDate.set(d.date, { ...byDate.get(d.date), ...d });
     }
-    const toCome = forecast?.rainToCome;
-    const today = planned && toCome && byDate.get(toCome.date);
-    if (today) {
-      byDate.set(toCome.date, { ...today, rainIn: Math.max(today.rainIn || 0, toCome.in) });
+    const today = forecast?.rainToday;
+    if (planned && today) {
+      const was = byDate.get(today.date);
+      byDate.set(today.date, { ...was, date: today.date, rainIn: Math.max(was?.rainIn || 0, today.in) });
     }
     return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -2445,9 +2445,10 @@
   /**
    * Rain that was counted when the week was approved and did not fall: { short, fellBy, came }. short is in inches. fellBy is what says so:
    * 'gauge', 'estimate' (the radar's), 'forecast' (nobody measured the day, and the last forecast that had it had dropped the rain), or null
-   * where nothing newer than the approval does. came: a figure put right since says it did fall, on a run that was approved without it.
+   * where nothing newer than the approval does. came: a figure put right since says it did fall, on a run that was approved without it. A week
+   * approved after that run (afresh) may have counted what was then known to have fallen, so there only more rain than it counted says so.
    */
-  function rainShort(reason, planned, forecast) {
+  function rainShort(reason, planned, forecast, afresh) {
     const day = reason.startsWith('missed-rain:') ? reason.slice('missed-rain:'.length) : null;
     const on = list => (list || []).find(d => d.date === day);
     const got = on(forecast?.days);
@@ -2455,9 +2456,10 @@
       return { short: null, fellBy: null, came: false };
     }
     const counted = on(planned)?.rainIn || 0;
-    const short = round(counted - got.rainIn, 2);
+    const short = counted - got.rainIn;
     const isShort = short > MISSED_RAIN_MIN_IN;
-    return { short: isShort ? short : null, fellBy: got.rainFrom || 'forecast', came: !isShort && counted > MISSED_RAIN_MIN_IN && Boolean(got.rainFrom) };
+    const came = !isShort && Boolean(got.rainFrom) && (afresh ? -short : counted) > MISSED_RAIN_MIN_IN;
+    return { short: isShort ? round(short, 2) : null, fellBy: got.rainFrom || 'forecast', came };
   }
   const CLEAR_FINISH = ['move', 'sample', 'soil', 'roots', 'set', 'drain'];   // jobs of a walk that end when they are done; the crops' weekly work and finds the next walk asks after are not among them
   /** Last week's asks nobody ticked, and those of the week before it, which have moved to To do. */
@@ -2485,7 +2487,7 @@
       const cause = reason + ':' + on;
       if (!items.has(cause)) {
         const rain = reason.startsWith('missed-rain:');
-        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, ...rainShort(reason, approval?.days, opts.forecast), push: true, zones: [] });
+        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, ...rainShort(reason, approval?.days, opts.forecast, Boolean(zone.answer) && Date.parse(approval?.at) > Date.parse(zone.answer.at)), push: true, zones: [] });
       }
       items.get(cause).zones.push(zone);
     };
@@ -2655,7 +2657,9 @@
     }
     const rows = weatherHoursOf(weather);
     const rainOf = list => (rains => (rains.length ? round(rains.reduce((sum, x) => sum + x, 0), 3) : null))(list.map(r => r.rainIn).filter(v => finite(v) && v >= 0));
-    let rainToCome = null;
+    // the rain the forecast had for the hours gone by, as the service keeps it: { date, in, hours }
+    const passed = (Array.isArray(weather.passed) ? weather.passed : []).filter(d => isRow(d) && L.validDate(d.date) && finite(d.in) && d.in >= 0);
+    let rainToday = null;
     if (rows.length) {
       const byDay = new Map();
       const seenMs = new Set();
@@ -2689,9 +2693,9 @@
           && farmDay(list[0].ms - HOUR_MS) === addDays(d, -1)
           && farmDay(list.at(-1).ms + HOUR_MS) === addDays(d, 1)
           && list.every((r, i) => i === 0 || r.ms - list[i - 1].ms === HOUR_MS);
-        // today's rows begin at the hour they were read, so their rain is not the day's total: it is what is still to come
+        // today's rows begin at the hour they were read, so their rain is what is still to come: the hours gone by are beside them
         if (d === day && !complete && rainOf(list) !== null) {
-          rainToCome = { date: d, in: rainOf(list) };
+          rainToday = { date: d, in: round(rainOf(list) + (passed.find(p => p.date === d)?.in || 0), 3) };
         }
         const mj = weather.light && finite(weather.light[d]) && weather.light[d] >= 0 ? weather.light[d] : null;
         const noon = list.filter(r => {
@@ -2737,6 +2741,13 @@
       }
       dayMap.set(prev.date, { ...prev });
     }
+    // a day nobody has measured has the rain its own hours were last forecast, where the service followed it from its start
+    for (const gone of passed) {
+      if (gone.date < weekStart || gone.date >= day || !(gone.hours >= 23) || dayMap.get(gone.date)?.rainFrom) {
+        continue;
+      }
+      dayMap.set(gone.date, { ...dayMap.get(gone.date), date: gone.date, rainIn: round(gone.in, 3) });
+    }
     // the rain that fell takes the place of the rain forecast, for the days that have ended
     for (const got of Array.isArray(weather.fell) ? weather.fell : []) {
       if (!isRow(got) || !L.validDate(got.date) || got.date < weekStart || got.date >= day || !finite(got.in) || got.in < 0) {
@@ -2769,7 +2780,7 @@
       ...(light ? { light } : {}),
       ...(highF !== null ? { highF } : {}),
       ...(dewRisk !== undefined ? { dewRisk } : {}),
-      ...(rainToCome ? { rainToCome } : {}),
+      ...(rainToday ? { rainToday } : {}),
       days
     };
   }
