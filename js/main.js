@@ -284,6 +284,7 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
   root.LRFFarmPage.init();
   root.LRFPhoneBar.init();
+  root.LRFBack.init();
 
   // Ctrl+S or Cmd+S saves the plan to its file, as it would in any program that has one.
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (App.state.ready) App.saveNow(); } });

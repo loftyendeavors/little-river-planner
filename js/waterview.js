@@ -1444,6 +1444,17 @@
       render();
     } };
   }
+  const BEHIND_FEED = ['recipes', 'setup'];
+  /** Which of the Water pages is on screen, and the way to one: 'garden' is what one garden got, 'recipes' and 'setup' stand behind Feed. */
+  const pageNow = () => (GV.isOpen() ? 'garden' : lens === 'Feed' && BEHIND_FEED.includes(V.showing()) ? V.showing() : lens);
+  function turnTo(page) {
+    if (page === 'garden') return;   // opened from its own garden, with what it was asked for
+    const behind = BEHIND_FEED.includes(page);
+    if (GV.isOpen()) GV.shut();
+    V.open(behind ? page : 'feed');
+    lens = behind ? 'Feed' : page;
+    render();
+  }
   /** Behind Feed: a Dosatron's recipe with the fertilizer on the shelf, or its set-up. */
   function dosatronsPage() {
     const head = Parts.onPhone() ? h('div.np.np-water-top', Parts.phoneHead('Recipes and stock')) : pageTitle();
@@ -1655,5 +1666,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,forFields,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);
