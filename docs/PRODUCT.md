@@ -16,6 +16,8 @@ One app that runs a market farm's season: what to grow where and when, what to s
 
 The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Until an approved order is packed, the grower can change its amounts, crops, day and time, sees the words to tell the kitchen before they go, and has one Undo. Planning requests still guide demand and successions.
 
+The grower sets the delivery days, the times and the order cut-off. With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
+
 ## The jobs that must be exactly right
 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
