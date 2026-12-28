@@ -363,6 +363,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 **The days along the top of Today and the Nursery** (kept Dec 28, 2026, 12:02 pm). On a computer they are seven keys over one landscape, whose ridge is as high as each day is busy. A key says its date, the day's name, photos of its crops and its jobs in one line; late work is one round badge, and the chosen day is the one green key. A phone keeps its week strip. Both are one shared part.
 
+**Back stays in the planner** (Dec 28, 2026). The browser's Back, and a phone's, goes to the page before, as on any site: from a bed's card to its garden, from the garden to the farm, from there to the page the grower came from. A tab of a page and a house in Climate are steps too. A window is closed first, and figures that wait for Save are asked about before the page goes. What the grower shut by hand is not opened again.
+
 **The Timeline's ground** (Dec 26, 2026). Every bed is a strip across the year: green while nothing freezes, blue in the frost months, and green all year in a house. The day the page is on is one thin green line that never breaks, lighter where it crosses a crop and always under the names. What has gone by is paler, fading over about two weeks around that day, with every name still dark. A crop's color deepens as its picking comes near. The shading of every other month stays.
 
 ## How the work runs
