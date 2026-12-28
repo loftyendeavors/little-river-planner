@@ -314,7 +314,8 @@
       if (end > lot.to) lot.to = end;
       lots.set(key, lot);
     }
-    // crates filled this year: every planting in a crate takes fresh mix. Round pots that stand outside are not nursery work and are left out.
+    // crates filled this year: every planting in a crate takes fresh mix, and crates several flowers stand in are filled once for them all. Round pots that stand outside are not nursery work and are left out.
+    const mixes = new Map();
     for (const p of (eng.plan.plantings || [])) {
       const r = eng.calc(p);
       if (!r || !listed(p, r)) continue;
@@ -325,10 +326,18 @@
       // a crate planting marked failed before it went into its crate never filled one; one that failed in it leaves it that day
       const lost = eng.failedOn && eng.failedOn(p);
       if (lost && lost <= r.field && !(p.done && p.done.field)) continue;   // one recorded in its crate that day filled it
-      row.filled += r.len; row.plantings += 1;
       const last = r.out && r.out > r.field ? (r.last && r.last > r.out ? r.last : r.out) : (r.last && r.last > r.field ? r.last : r.field), to = plus(last, 1);
-      row.spans.push({ from: r.field, to: lost && lost < to ? lost : to, n: r.len });
+      const till = lost && lost < to ? lost : to, mix = eng.sharedCrates ? eng.sharedCrates(p) : null, key = mix || p;
+      row.plantings += 1;
       crates.set(id, row);
+      if (!mixes.has(key)) mixes.set(key, { b: r.b, row, list: [] });
+      mixes.get(key).list.push({ p, from: r.field, to: till, len: r.len });
+    }
+    // crates that several flowers share are filled once, and are in use from the first of them that goes in until the last is out
+    for (const { b, row, list } of mixes.values()) {
+      const spans = list.length > 1 ? eng.cratesInUse(b, list) : list.map(({ from, to, len }) => ({ from, to, n: len }));
+      row.filled += Math.max(0, ...spans.map(x => x.n));
+      row.spans.push(...spans);
     }
     for (const lot of lots.values()) { const n = whole(lot.n); if (lot.wool) { sheets += n; woolCells = lot.cells; } else { const tr = trayRow(lot.cells, lot.name); tr.filled += n; tr.spans.push({ from: lot.from, to: lot.to, n }); } }
     for (const [cells, n] of liveCells) trayRow(cells).sold += n;
