@@ -525,7 +525,7 @@
     return out;
   }
   /**
-   * The count each lot of the joined plan should hold: lot id -> { q, clash, mine, theirs }. `sowingStands(batch, lotId, s, m, t)`
+   * The count each lot of the joined plan should hold: lot id -> { q, clash, mine, theirs }; where both counted it, what each has it at before any was poured on or set apart. `sowingStands(batch, lotId, s, m, t)`
    * says what a sowing has taken from a lot in the joined plan, given what each side's log says it took.
    * A lot both sides hold starts from the cloud's count; one only this device holds, from this device's.
    */
@@ -543,7 +543,7 @@
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
       if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: clash ? round6(num(lm.quantity) - apartM(lot.id)) : null, theirs: clash ? round6(num(lt.quantity) - apartT(lot.id)) : null });
     }
     return out;
   }
@@ -623,7 +623,7 @@
     // The two sides can draw on one order as different lots: all of it taken in on one, a packet of it on the other. A lot that is
     // drawn below zero then has its seed in the lots it is split from or into, and gets it back from them, by a change to how much
     // was split, before any of it is called short. So with packets poured into one here while the other device sowed from them: that
-    // packet has as much less in it, down to all that the lot brought. And where both poured the same lots, each into a packet of its
+    // packet has as much less in it. And where both poured the same lots, each into a packet of its
     // own, the seed is in one of the two: a packet drawn below zero gets it back out of the other, by way of the lots in both.
     const brought = (lot, id, n) => ({ ...lot, pouredFrom: lot.pouredFrom.map(x => (isObj(x) && x.id === id ? { ...x, quantity: round6(num(x.quantity) + n) } : x)) });
     const evenOut = (i, short, via) => {
@@ -632,10 +632,10 @@
       for (let j = 0; j < lots.length && short - got > 1e-6; j++) {
         if (met.includes(j) || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
         const part = usable(lots[j].splitFrom) && lots[j].splitFrom === lots[i].id, whole = usable(lots[i].splitFrom) && lots[i].splitFrom === lots[j].id, to = want.get(lots[j].id);
-        const poured = partsOf(lots[j]).find(x => x.id === lots[i].id), asked = poured ? Math.min(short - got, num(poured.quantity)) : short - got;
-        if (!(part || whole || poured) || !to || !(asked > 1e-6)) continue;
-        if (to.q < asked) to.q = round6(to.q + evenOut(j, asked - to.q, met));
-        const n = Math.min(Math.max(0, to.q), asked), k = part ? j : i;
+        const poured = partsOf(lots[j]).some(x => x.id === lots[i].id);
+        if (!(part || whole || poured) || !to) continue;
+        if (to.q < short - got) to.q = round6(to.q + evenOut(j, short - got - to.q, met));
+        const n = Math.min(Math.max(0, to.q), short - got), k = part ? j : i;
         if (!(n > 1e-6)) continue;
         to.q = round6(to.q - n); got = round6(got + n);
         if (poured) lots[j] = brought(lots[j], lots[i].id, -n);
@@ -670,7 +670,8 @@
       const lot = lots[i], to = isObj(lot) ? want.get(lot.id) : null;
       if (!to) continue;
       let q = to.q;
-      if (to.clash) said(ctx, { kind: 'same-box', path: ['seedInventory', 'lots', '#' + lot.id, 'quantity'], mine: to.mine.quantity, theirs: to.theirs.quantity });
+      // one count of packets that both devices poured is one count, and there is nothing to settle
+      if (to.clash && !(near(to.mine, to.theirs) && lots.some(l => isObj(l) && partsOf(l).some(x => x.id === lot.id)))) said(ctx, { kind: 'same-box', path: ['seedInventory', 'lots', '#' + lot.id, 'quantity'], mine: to.mine, theirs: to.theirs });
       if (q < -1e-6) {
         // more was drawn on two devices than the lot held. What this device's sowings took beyond it becomes seed used without a counted lot.
         let short = round6(-q);

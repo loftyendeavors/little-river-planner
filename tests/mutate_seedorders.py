@@ -47,8 +47,10 @@ POUR = [
  ("a packet with one lot not counted yet is counted", LB, "if (lots.every(l => marks[l.id]))", "if (lots.some(l => marks[l.id]))"),
  ("a pour is a change to the old lot's count", JN, "e.kind !== 'pour' && ", ""),
  ("a join does not know what was poured", JN, "for (const x of partsOf(lot)) { add(lot.id, num(x.quantity)); add(x.id, -num(x.quantity)); }", ""),
- ("seed sown from an old lot elsewhere does not come off the packet", JN, "poured = partsOf(lots[j]).find(x => x.id === lots[i].id)", "poured = null"),
- ("one lot's shortage takes more than the lot brought", JN, "Math.min(short - got, num(poured.quantity))", "short - got"),
+ ("seed sown from an old lot elsewhere does not come off the packet", JN, "poured = partsOf(lots[j]).some(x => x.id === lots[i].id)", "poured = false"),
+ ("what is counted at the pour is not a count of the lots", LB, "if (shares[i] !== held[i]) logged(lib, 'count', before, counted, 'Counted as it was poured', ctx);", ""),
+ ("the packet does not hold what was poured in", LB, "quantity: shares[i] })) };", "quantity: held[i] })) };"),
+ ("two different counts of one pour are not said", JN, "!(near(to.mine, to.theirs) && lots.some(", "!(lots.some("),
  ("two packets of the same lots don't even out", JN, "for (const { id } of partsOf(lots[i])) {", "for (const { id } of []) {"),
  ("seed that came back to an old lot elsewhere stays there", JN, "if (!from || !(from.q > 1e-6)) continue;", "continue;"),
 ]
