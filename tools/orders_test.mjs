@@ -273,9 +273,13 @@ test('planner session and restaurant link reach different actions, paused or wit
   await put({base:'old'});
   const lower = await to(await less.json(),[10000]);
   assert.equal(lower.status,200);
-  // With the live link, an amount raised again takes back the weekly share that is still left.
+  // An amount raised again takes back the weekly share that is still left, so it waits for the live link.
+  const low = await lower.json();
+  assert.equal((await to(low,[12000])).status,412);
   await put();
-  const raised = await (await to(await lower.json(),[12000])).json();
+  const back12 = await to(low,[12000]);
+  assert.equal(back12.status,200);
+  const raised = await back12.json();
   assert.equal(raised.orders[0].lines[0].share,undefined);
   assert.equal((await to(raised,[12000],{add:[pea]})).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
@@ -1975,6 +1979,12 @@ test('an amount lowered and raised again takes only the weekly share still left,
   const open = await farm();
   await farm({...act(open,'reopen'),key:first});
   assert.equal(await left(),5000);
+});
+test('a change is refused with another kitchen’s sheet',async()=>{
+  const {farm,act,env,saved} = await approved();
+  const before = await saved();
+  await assert.rejects(handle(env,'/farm',{input:act(await farm(),'change',{amounts:[12000,1000]}),harvest,sheet:sheet('b')},now),{status:412});
+  assert.deepEqual(await saved(),before);
 });
 test('a variety raised again takes only what is left of its own share',async()=>{
   const t = setup(), s = sheet('a');

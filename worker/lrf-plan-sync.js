@@ -1615,7 +1615,7 @@ async function orderBridge(request, env, bucket, origin, token) {
     }
     const group = !token && input.action === 'reserve-group';
     const selections = group ? input.orders : token || ['approve','reserve','reopen','offers','change'].includes(input.action) ? [input] : [];
-    // A change that adds no crop can be saved without the link: the link only tells what is left of the kitchen's weekly share.
+    // A change that adds no crop goes on without the link. The order service refuses the one that needs it: a raised amount.
     const optional = !token && input.action === 'change' && !input.add?.length;
     if (group && (!Array.isArray(selections) || selections.length < 2 || selections.length > 90)) {
       return reply(400,{error:'Review between 2 and 90 orders together.'});

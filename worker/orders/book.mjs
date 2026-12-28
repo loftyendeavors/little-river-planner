@@ -268,6 +268,7 @@ function change(book, o, input, harvest, today, sheet) {
   const { amounts, day = o.day, time = o.time, add = [] } = input;
   check(Array.isArray(amounts) && amounts.length === o.lines.length && Array.isArray(add) && o.lines.length + add.length <= 48,
     'Check every line.');
+  check(!sheet || sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before changing this order.',412);
   const week = monday(day);
   if (day !== o.day) check(day >= today && Date.parse(day) < Date.parse(today) + 14 * dayMs, 'Choose one of the next 14 days.');
   const same = t => t.from === time?.from && t.to === time?.to;
@@ -277,13 +278,16 @@ function change(book, o, input, harvest, today, sheet) {
   const lines = o.lines.map((l,i) => {
     const n = quantity(amounts[i],l.unit);
     check(!n || lineCents(l,n) > 0, 'Check the amount.');
+    // Raised without the link, it would take no share, and the kitchen would be offered that share again.
+    check(sheet || l.added || Math.min(l.requested,n) <= Math.min(l.requested,l.approved ?? l.requested),
+      'The restaurant link is not up to date. Raise this amount once it is.',412);
     const { reservationReason, ...rest } = l;
     const line = {...rest,approved:n,...(n ? {} : {reservationReason:reservationReason || 'Taken off'})};
     took.set(line,used(o,l));
     return line;
   }).filter(l => l.approved || !l.added);
   if (add.length) {
-    check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before adding a crop.',412);
+    check(sheet, 'Refresh the restaurant link before adding a crop.',412);
     const catalog = offers(book,sheet,week);
     for (const item of add) {
       const row = catalog.find(r => r.row === item?.row && r.unit === item.unit);

@@ -115,6 +115,8 @@ faults = [
     ("notifications.mjs", "if (waiting) book.outbox = book.outbox.filter(j=>j.id!==noticeId(order,waiting));", "if (false) book.outbox = [];"),
     ("lrf-plan-sync.js", "'reopen','offers','change']", "'reopen','offers']"),
     ("lrf-plan-sync.js", "if (choices.length !== 1 && optional) break;", ""),
+    ("book.mjs", "check(sheet || l.added || Math.min(l.requested,n)", "check(true || Math.min(l.requested,n)"),
+    ("book.mjs", "check(!sheet || sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season,", "check(true,"),
     ("lrf-plan-sync.js", "if (optional && (!obj ||", "if (false && (!obj ||"),
     ("book.mjs", "Math.min(line.requested,line.share ?? line.requested,", "Math.min(line.requested,"),
     ("book.mjs", "l.share = Math.min(wants(l),l.share + (left ?? 0));", "l.share = l.share;"),
