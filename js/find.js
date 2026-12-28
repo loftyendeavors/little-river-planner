@@ -112,11 +112,11 @@
         rank: 0
       }));
     }
-    if (viewOpen('map') && root.LRFCrewSheet) {
-      out.push(thing('action', 'action:print-crew', 'Print for the crew', ['crew sheet', 'field', 'map', 'sheet'], {
-        detail: 'The field’s sheet for the Map’s day',
+    if (viewOpen('map') && root.LRFFieldSheet) {
+      out.push(thing('action', 'action:print-crew', 'Print field sheet', ['crew sheet', 'print for the crew', 'map', 'beds', 'spacing'], {
+        detail: 'Today’s beds, their rows and spacing',
         thumb: { sign: 'file' },
-        go: () => goMapPrint(),
+        go: goFieldPrint,
         rank: 0
       }));
     }
@@ -494,9 +494,11 @@
     btn.focus({ preventScroll: true });
     btn.click();
   }
-  function goMapPrint() {
+  /** For the Map's day, with the Map behind it. A plan changed elsewhere is read first: until then the Map still has the day it had. */
+  async function goFieldPrint() {
     toMap();
-    root.LRFCrewSheet.printMap();
+    const iso = E.d2s(await root.LRFMapPage.whenReady() ? root.LRFMapPage.day() : App.state.date);
+    root.LRFPrint.open('field', { day: iso });
   }
   /** The Nursery behind it, on a phone too, where its page has no Print of its own. */
   function goNurseryPrint() {

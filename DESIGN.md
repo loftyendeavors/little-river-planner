@@ -132,7 +132,8 @@ Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 
 Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
 with something to settle while Loose ends are walked.
 
-**A bed's drip lines** (`js/mapdrip.js`): the card draws the bed from above to scale, its rows left to right, and the Map lays the same lines over that bed's rows (`draw.tape`).
+**A bed from above is one drawing** (`js/mapdrip.js`): a bed's card draws it to scale, its rows left to right, and All details (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+The Map lays the same drip lines over that bed's rows (`draw.tape`).
 Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
 
 **The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
@@ -221,9 +222,8 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
-- **Colour**: the page is a soft sage (`--look-ground`), never cream; what is drawn on it is a warm off-white (`--raised`, `--np-sheet`), and a key or the bar a little lighter (`--np-white`). Pure white over a whole page glares: it is for paper and for the Map's own sheets. Soil is `#e4ddd1`, darker
-  at a bed's two shoulders, `#cdc3b2`, and a drip line is one plain black line, `#0d1410`: in the picture of a bed only, never a panel, a control or a
-  chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
+- **Colour**: the page is a soft sage (`--look-ground`), never cream; what is drawn on it is a warm off-white (`--raised`, `--np-sheet`), and a key or the bar a little lighter (`--np-white`). Pure white over a whole page glares: it is for paper and for the Map's own sheets. A drip line is one plain black
+  line, `#0d1410`: in the picture of a bed only, never a panel, a control or a chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
   button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
@@ -266,11 +266,11 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Timeline's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
-| A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and soil from above. It keeps its height whatever it shows |
+| A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and green from above, as on a bed's card on the Map. It keeps its height whatever it shows |
 | A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
 | Loose ends | `LRFLooseEnds`, with `.np-end` and `.np-end-line`; its rows come from `LRFPanels.looseEnds()` | The card its key in the bar opens, over the page at the right and from below on a phone. A thing to a row, with its picture, what is wrong and one key |
 | A card a key of the bar opens | `.np-bar-card`, on `LRFParts.sheet` | 600 wide under the bar at the right, with the page still in use beside it; a sheet from below on a phone |
-| Print | `LRFPrint.open(sheet, { day, week, form })`; a sheet is drawn with `LRFPaper` | The one window every Print key opens, 1040 wide: what and when at the left, the real pages at the right, and one green key that says how many. Nothing to print is one sentence and a key to the next day that has some. On a phone the pages stand between the controls and the key |
+| Print | `LRFPrint.open(sheet, { day, week, form })`; a sheet is drawn with `LRFPaper` | The one window every Print key opens, 1040 wide: what (a key a sheet, the one on screen green) and when at the left, the real pages at the right, and one green key that says how many. Nothing to print is one sentence and a key to the next day that has some. On a phone the pages stand between the controls and the key |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).
@@ -360,6 +360,8 @@ closes with "Done". Only This week is built again (`js/nurseryweek.js`); the oth
 - **On paper it is the nursery sheet** (`js/nurserysheet.js`), in two forms laid out from the same groups: every tray drawn, or the day on one page. Letter, black, 0.75 in clear at the
   left, nothing under 9 pt: 38 the day, 15 a name, 11 the rest. Varieties are told apart by light grey, a slanted line, dots and level lines; white is always empty. A block that doesn't fit goes whole
   to the next page, a heading with it. Three or more full trays of one variety are drawn once, with a small tray to tick for each.
+- **The field's sheet** (`js/fieldsheet.js`): a line a bed, all of one height, its figures at 16 and nothing on the list under 11. The gardens stand level over it, today's beds black. Page one folds
+  between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.

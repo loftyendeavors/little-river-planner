@@ -1,0 +1,37 @@
+[
+ [
+  "x0",
+  "sow",
+  null
+ ],
+ [
+  "a-nursery",
+  "trays",
+  "pads",
+  [
+   22,
+   45
+  ],
+  "(()=>{const s=document.querySelector('.np-empty');const c=VEG('seedlings',260,devicePixelRatio);c.style.cssText='width:260px;height:260px;margin:-16px 0 -28px';s.style.gap='20px';s.style.padding='32px 24px 40px';s.prepend(c)})()"
+ ],
+ [
+  "c-seed-none",
+  "seeds",
+  "valley",
+  [
+   15,
+   45
+  ],
+  "(async()=>{const i=[...document.querySelectorAll('input')].find(x=>/variety/i.test(x.placeholder||'')&&x.offsetWidth);i.value='zzzz';i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,700));const s=document.querySelector('.np-sd-none,.np-sp-none');s.querySelector('p')?(s.querySelector('p').textContent='Nothing is short: there is enough seed for everything still to sow.'):(s.textContent='Nothing is short.');i.value='';const c=VEG('peas',280,devicePixelRatio);c.style.cssText='width:280px;height:280px;margin:-30px auto -40px;display:block';s.prepend(c)})()"
+ ],
+ [
+  "b-crops",
+  "seeds",
+  "swell",
+  [
+   15,
+   45
+  ],
+  "(async()=>{for(const b of document.querySelectorAll('button'))if(b.innerText.trim()==='Vegetables'&&b.offsetWidth){b.click();break}await new Promise(r=>setTimeout(r,900));const k=[[/tomato/i,'tomato'],[/cucumber/i,'cucumber'],[/beet/i,'beet'],[/carrot/i,'carrot'],[/onion|shallot/i,'onion'],[/lettuce/i,'lettuce'],[/pepper/i,'pepper'],[/radish/i,'radish'],[/pea\\b|peas/i,'peas'],[/kale/i,'kale'],[/bean/i,'beans'],[/dahlia/i,'dahlia']];const seen={};for(const n of document.querySelectorAll('.np-seeds *,.view *')){if(n.children.length||!n.offsetWidth)continue;const m=k.find(x=>x[0].test(n.textContent));if(!m||n.textContent.length>24)continue;let r=n;for(let i=0;i<4&&r;i++){r=r.parentElement;if(!r)break;const t=[...r.querySelectorAll('*')].find(x=>{const b=x.getBoundingClientRect();return b.width>=36&&b.width<=50&&Math.abs(b.width-b.height)<2&&b.left<n.getBoundingClientRect().left&&!x.closest('[data-swapped]')});if(t){if(Math.abs(t.getBoundingClientRect().top-n.getBoundingClientRect().top)<50){const w=t.getBoundingClientRect().width,c=VEG(m[1],w,2,'#e3ede0');c.style.cssText='width:100%;height:100%;display:block;border-radius:inherit';t.dataset.swapped=1;t.style.background='none';t.replaceChildren(c);if(t.tagName==='IMG'||t.tagName==='CANVAS'){c.style.cssText=`width:${w}px;height:${w}px;border-radius:8px;flex:none`;c.dataset.swapped=1;t.replaceWith(c)}}break}}}})()"
+ ]
+]

@@ -1,7 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the crop card's second picture (#1123): the bed as it lies in the field, its rows running along it
  * from its end at the left, to one scale both ways, so every plant stands at its true spacing; its drip lines, each with its
- * inches from the row beside it; who else has which feet of it. A tower shows its sites and containers stand on the same plate.
+ * inches from the row beside it; who else has which feet of it. Ground, rows and plants are drawn as on a bed's card
+ * (js/mapdrip.js), so one bed looks the same in both places. A tower shows its sites and containers stand on the same plate.
  * Where the rows and the lines lie is js/bedlines.js's.
  */
 (function (root) {
@@ -58,17 +59,14 @@
 
   function defs(m) {
     const stop = (offset, attributes) => S('stop', { offset, ...attributes });
+    const D = root.LRFMapDrip;
     return S('defs', {},
-      S('linearGradient', { id: m.id + 's', x1: 0, x2: 0, y1: 0, y2: 1 }, stop(0, { class: 'soil-edge' }), stop(0.16, { class: 'soil' }), stop(0.84, { class: 'soil' }), stop(1, { class: 'soil-edge' })),
+      S('linearGradient', { id: m.id + 's', x1: 0, x2: 1, y1: 0, y2: 1 }, stop(0, { 'stop-color': '#f0f6ef' }), stop(0.5, { 'stop-color': '#e4eee4' }), stop(1, { 'stop-color': '#d6e8d9' })),
+      D.band(m.id + 'b'), D.glyph(m.id + 'p', m.R.n > 2),
       S('linearGradient', { id: m.id + 'f', gradientUnits: 'userSpaceOnUse', x1: m.end - 36, x2: m.end, y1: 0, y2: 0 }, stop(0, { 'stop-color': '#fff' }), stop(1, { 'stop-color': '#000' })),
       S('mask', { id: m.id + 'm', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: m.wide, height: PLAN.h }, S('rect', { width: m.fades ? m.end : m.wide, height: PLAN.h, fill: m.fades ? `url(#${m.id}f)` : '#fff' })));
   }
 
-  /** How near the usual lines come to a row, in the drawing: the dots are kept clear of them. */
-  function nearestLine(m) {
-    if (!m.T.n) return 1e3 * m.k;
-    return Math.min(1e3, ...m.T.usual.map(v => Math.abs(v - BL.beside(v, m.R))).filter(v => v > 0.1)) * m.k;
-  }
   /** The planting that stands on row i: this one, or a mate that has part of the bed's width. */
   function onRow(x, mates, m, i) {
     if (i >= m.R.from && i < m.R.from + m.R.count) return x;
@@ -78,22 +76,20 @@
       return f.x0 <= c && f.x1 >= c && f.x1 - f.x0 < 0.99;
     });
   }
-  /** The plants as dots, row by row. `mine` says where this planting's first stands, its step and its size. */
+  /** The plants, row by row. `mine` says where this planting's first stands in its first row, its step and its size. */
   function plants(x, mates, m) {
-    const g = S('g', { class: 'crop' }), gap = m.R.gap || m.R.W, near = nearestLine(m), mine = { first: m.x0, step: 1, size: 2 };
+    const D = root.LRFMapDrip, g = S('g', { class: 'crop', mask: `url(#${m.id}m)` }), gap = m.R.gap || m.R.W, close = m.R.n > 2, mine = { first: m.x0, step: 1, size: 2 };
+    let placed = false;
     m.R.at.forEach((v, i) => {
       const o = onRow(x, mates, m, i);
       if (!o) return;
-      const tone = K.seen(K.toneOf(o.r), 2.9), step = Math.max(0.6, o.r.inRow * m.k), own = Math.min(o.r.inRow, gap) * m.k, tight = own < 14;
-      const r = Math.max(1.5, Math.min(own * 0.37, 15, Math.max(near - (tight ? 1.6 : 3.5), own * (tight ? 0.26 : 0.16))));
-      const from = m.x0 + Math.max(r + 6, step / 2), row = S('g', { opacity: o === x ? 1 : 0.4 });
-      if (o === x) Object.assign(mine, { first: from, step, size: r });
-      row.append(S('line', { x1: m.x0 + 5, x2: m.end, y1: m.Y(v), y2: m.Y(v), stroke: tone, 'stroke-width': 1, opacity: 0.45, mask: `url(#${m.id}m)` }));
-      const skip = Math.max(1, Math.ceil(1.5 / step));   // plants closer than a pixel and a half are a line, not a thousand dots
-      for (let q = from; q < m.end - (m.fades ? r : r / 2); q += step * skip) {
-        const fade = m.fades ? K.clamp((m.end - q - r) / 52, 0.12, 1) : 1;
-        row.append(S('circle', { cx: +q.toFixed(1), cy: +m.Y(v).toFixed(1), r: +r.toFixed(1), fill: tone, ...(fade < 1 ? { 'fill-opacity': +fade.toFixed(2) } : {}) }));
+      const dia = D.span(o.r.inRow, gap), r = dia * m.k / 2, step = Math.max(o.r.inRow, dia) * m.k;
+      const from = m.x0 + Math.max(r + 2, step / 2) + (close ? (i % 2) * step / 2 : 0), row = S('g', { class: 'np-plants', opacity: o === x ? 1 : 0.4 });
+      if (o === x && !placed) {
+        Object.assign(mine, { first: from, step, size: r });
+        placed = true;
       }
+      for (let q = from, n = 0; q < m.end - r / 2; q += step, n++) row.append(S('use', { href: `#${m.id}p`, transform: `translate(${q.toFixed(1)} ${m.Y(v).toFixed(1)}) rotate(${n * 13 + i * 29}) scale(${r.toFixed(1)})` }));
       g.append(row);
     });
     return { g, mine };
@@ -180,7 +176,9 @@
     const m = measuresOf(t, x, mates, places);
     const g = S('svg', { width: m.wide, height: PLAN.h, viewBox: `0 0 ${m.wide} ${PLAN.h}`, role: 'group', 'aria-label': `${m.R.n} rows ${K.inch(x.r.rowSp)} apart, ${m.T.n ? K.plural(m.T.n, 'drip line') : 'no drip lines set'}` });
     g.append(defs(m));
-    g.append(S('rect', { x: m.x0, y: m.Y0, width: (m.runs ? m.wide + 20 : m.bedEnd) - m.x0, height: m.H - m.Y0, rx: 8, class: 'ground', fill: `url(#${m.id}s)` }));
+    const length = (m.runs ? m.wide + 20 : m.bedEnd) - m.x0, band = Math.min(10.7, (m.R.gap || m.R.W) * 0.86) * m.k;
+    g.append(S('rect', { x: m.x0, y: m.Y0, width: length, height: m.H - m.Y0, rx: 12, class: 'ground', fill: `url(#${m.id}s)` }),
+      S('g', { mask: `url(#${m.id}m)` }, m.R.at.map(v => S('rect', { class: 'band', x: m.x0, y: m.Y(v) - band / 2, width: length, height: band, fill: `url(#${m.id}b)` }))));
     const tapes = S('g', { mask: `url(#${m.id}m)` });
     m.T.at.forEach((v, i) => tapes.append(S('line', { x1: m.x0 - 12, x2: m.end, y1: m.Y(v), y2: m.Y(v), class: 'tape', 'data-of': i })));
     const crop = plants(x, mates, m);
