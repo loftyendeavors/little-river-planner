@@ -1447,6 +1447,18 @@
     'settings.features.crates': 'bool',
     'settings.features.towers': 'bool',
     'settings.features.water': 'bool',
+    'settings.features.greenhouses': 'bool',   // #1382: rules only, until their switches are on the farm's page
+    'settings.features.nursery': 'bool',
+    'settings.features.pests': 'bool',
+    'settings.features.restaurants': 'bool',
+    'settings.features.climateOff': 'text',    // #1382: the day a part that is off was left out
+    'settings.features.cratesOff': 'text',
+    'settings.features.towersOff': 'text',
+    'settings.features.waterOff': 'text',
+    'settings.features.greenhousesOff': 'text',
+    'settings.features.nurseryOff': 'text',
+    'settings.features.pestsOff': 'text',
+    'settings.features.restaurantsOff': 'text',
     'settings.fertilityEnabled': 'bool',
     'settings.firstCoolField': 'text',
     'settings.firstWarmField': 'text',

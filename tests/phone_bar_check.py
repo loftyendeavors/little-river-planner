@@ -69,7 +69,7 @@ with sync_playwright() as p:
         for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
-        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith(n if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
+        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith({"Climate": "Houses"}.get(n, n) if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
         press("harvest"); page.click('.np-sides [data-side="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
@@ -79,9 +79,9 @@ with sync_playwright() as p:
         check(at + "the Forecast has the season's revenue, the crops with weeks of none and every crop, and scrolls to the last", fc["worth"] == fc["want"] and fc["crops"] == fc["all"] > 20 and fc["short"] > 2 and fc["last"] and not fc["side"], fc)
         page.locator('[data-hook="fc-short"]:has(.np-fc-why)').first.click()
         check(at + "a crop no open bed can fill says why, with the way to plan it and to leave the weeks empty", page.locator('[data-hook="fc-gap-why"]').is_visible() and page.locator('[data-hook="fc-gap-hide"]').is_visible())
-        page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFApp.state.view === 'succession'", timeout=10000)
-        check(at + "a press on it opens Successions in the full planner, and Phone comes back", not page.evaluate("document.body.classList.contains('phone')"))
-        page.click("#phoneBack"); press("harvest"); page.click('.np-sides [data-side="orders"]')
+        page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFMapPage.acts().mode() === 'succession'", timeout=10000)
+        check(at + "a press on it opens the succession on the phone's own Map", page.evaluate("document.body.classList.contains('phone')"))
+        press("harvest"); page.click('.np-sides [data-side="orders"]')
 
         # the Timeline, from More: a garden at a time, a planting's own card, and the full card in the full planner
         more(page, "more-timeline"); tl = frame()

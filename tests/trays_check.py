@@ -95,7 +95,8 @@ with sync_playwright() as pw:
             tab(name)
             if name == "benches":
                 out["Season"] = js("document.querySelector('[data-hook=\"bench-reading\"]').textContent")
-            out.update(js("Object.fromEntries([...document.querySelectorAll('#trWrap .tr-stat')].map(el => [el.querySelector('span').textContent, [el.querySelector('strong').textContent, (el.querySelector('small') || {}).textContent || '']]))"))
+            else:
+                out.update(js("(() => { const said = (document.getElementById('ltNote') || {}).textContent || '', seed = document.querySelector('.np-lt tfoot [data-f=seed]'); return { trays: (said.match(/^[\\d,]+/) || [''])[0], revenue: (said.match(/\\$[\\d,]+/) || [''])[0], seed: seed ? seed.textContent : '—' }; })()"))
         tab(was)
         return out
 
@@ -105,6 +106,15 @@ with sync_playwright() as pw:
         page.fill(selector, str(value))
         page.dispatch_event(selector, "change")
         wait_until(f"S.undo.length !== {before_undo} || ((document.querySelector('#toast span') || {{}}).textContent || '') !== {json.dumps(before_toast)}", timeout=5000)
+        settle()
+
+    def window(row, hook):   # a crop's own window, from its line
+        page.click(f'.np-lt tbody tr[data-row="{row}"] [data-hook="{hook}"]')
+        page.wait_for_selector('dialog[data-hook="live-crop"][open]')
+
+    def shut():
+        page.click('dialog.np-dialog[open] header button')
+        wait_until("!document.querySelector('dialog.np-dialog[open]')", timeout=3000)
         settle()
 
     def undo_one():
@@ -128,8 +138,8 @@ with sync_playwright() as pw:
     tab("benches")
     shown = js("({cols: document.querySelectorAll('.bn-weeks .bn-col').length, season: LRFBench.figures().weeks.length, bars: document.querySelectorAll('.bn-col .bn-cell i').length, cap: document.querySelector('.bn-kind-day[data-pool=heated]').textContent, library: getComputedStyle(document.querySelector('.library')).display})")
     tab("live")
-    shown.update(js("({rows: document.querySelectorAll('.tr-demand tbody tr').length, name: (document.querySelector('.tr-plan .tr-name') || {}).value, weeks: document.querySelectorAll('.tr-week tbody tr').length, foot: [...document.querySelectorAll('.tr-demand tfoot td')].map(e => e.textContent), thumbs: document.querySelectorAll('.tr-demand .thumb').length})"))
-    check("the Live trays tab shows the saved demand plan and its season totals", truth["plans"] >= 1 and shown["rows"] == truth["rows"] and shown["name"] == truth["plan"] and st["Trays this season"][0] == f"{truth['trays']:,}" and st["Expected"][0] == "$" + f"{round(truth['revenue']):,}" and f"{truth['batches']} batches" in st["Trays this season"][1] and shown["library"] == "none" and shown["thumbs"] == truth["rows"], {"stats": st, "shown": {k: shown[k] for k in ("rows", "name", "foot")}, "truth": truth})
+    shown.update(js("({rows: document.querySelectorAll('.np-lt-crops-card tbody tr').length, weeks: document.querySelectorAll('.np-lt-weeks tbody tr').length, foot: [...document.querySelectorAll('.np-lt-crops-card tfoot td')].map(e => e.textContent)})"))
+    check("the Live trays tab shows the saved demand plan and its season totals", truth["plans"] >= 1 and shown["rows"] == truth["rows"] and shown["weeks"] > 0 and st["trays"] == f"{truth['trays']:,}" and st["revenue"] == "$" + f"{round(truth['revenue']):,}" and shown["library"] == "none", {"stats": st, "shown": {k: shown[k] for k in ("rows", "weeks", "foot")}, "truth": truth})
     bench = js("(() => { let worst = null; for (let d = new Date(A.planYear(), 0, 1); d.getFullYear() === A.planYear(); d = E.addDays(d, 1)) { const r = eng.benchDay(d); if (!worst || r.total - r.cap > worst.total - worst.cap) worst = r; } return {total: worst.total, cap: worst.cap, over: worst.over, date: E.d2s(worst.date), spaces: eng.heatedTraySpaces()}; })()")
     fullest = st["Season"]
     check("the season on the benches has a column a week, says the room the benches hold, and names the fullest day", shown["cols"] == shown["season"] >= 20 and shown["bars"] >= 20 and f"of {bench['spaces']}" in shown["cap"] and f"{round(bench['total'])} of {bench['cap']}" in fullest and (bench["over"] <= 0.05 or "Over" in fullest), {"shown": {k: shown[k] for k in ("cols", "season", "bars", "cap")}, "bench": bench, "stat": fullest})
@@ -156,52 +166,58 @@ with sync_playwright() as pw:
     tab("live")
     first_row = js("S.plan.liveTrayPlans[0].rows[0]")
     weeks_summer = js("(() => { const m = T.schedule(S.plan.liveTrayPlans[0]); return m.weeks.filter(w => w.season === 'summer').length; })()")
-    sel = f'.tr-demand tr[data-row="{first_row["id"]}"] input[aria-label$="summer trays a week"]'
+    sel = f'.np-lt tr[data-row="{first_row["id"]}"] input[aria-label$="summer trays a week"]'
     typed(sel, first_row["summer"] + 2)
     after = js("(() => { const list = T.batches(eng, E); return {trays: list.reduce((n, b) => n + b.trays, 0), batches: list.length, plantings: S.plan.plantings.length, row: S.plan.liveTrayPlans[0].rows[0].summer, undo: S.undo.length, focus: document.activeElement && document.activeElement.getAttribute('aria-label')}; })()")
     t = toast()
-    check("two more trays a week in summer adds exactly those trays, as one step with Undo", after["trays"] == truth["trays"] + 2 * weeks_summer and after["row"] == first_row["summer"] + 2 and stats()["Trays this season"][0] == f"{after['trays']:,}" and t["action"] == "Undo" and "→" in t["text"], {"after": after, "weeks": weeks_summer, "toast": t})
+    check("two more trays a week in summer adds exactly those trays, as one step with Undo", after["trays"] == truth["trays"] + 2 * weeks_summer and after["row"] == first_row["summer"] + 2 and stats()["trays"] == f"{after['trays']:,}" and t["action"] == "Undo" and "→" in t["text"], {"after": after, "weeks": weeks_summer, "toast": t})
     sameBatches = js("(() => { const m = T.schedule(S.plan.liveTrayPlans[0]), have = S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price].join('|')).sort(), want = m.batches.map(b => [b.key, b.sow, b.trays, b.price].join('|')).sort(); return JSON.stringify(have) === JSON.stringify(want); })()")
     check("the plantings are the batches the edited demand asks for", sameBatches)
     undo_one()
-    check("undo restores the demand and every batch", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and stats()["Trays this season"][0] == f"{truth['trays']:,}")
+    check("undo restores the demand and every batch", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and stats()["trays"] == f"{truth['trays']:,}")
     typed(sel, "2.5")
     check("a number that makes no sense is refused and put back", js("S.plan.liveTrayPlans[0].rows[0].summer") == first_row["summer"] and page.input_value(sel) == str(first_row["summer"]) and "whole number" in toast()["text"], toast())
 
     # seed per tray: the one figure the plan was missing for seed
-    seed_sel = f'.tr-demand tr[data-row="{first_row["id"]}"] input[aria-label$="grams of seed per tray"]'
+    seed_sel = f'dialog[data-hook="live-crop"] input[aria-label$="grams of seed per tray"]'
     row_trays = js(f"T.batches(eng, E).filter(b => b.p.liveTray && b.p.liveTray.rowId === '{first_row['id']}').reduce((n, b) => n + b.trays, 0)")
     # since 0.28 a tray crop with no weight is taken as sown in cells: this one is said to be broadcast in an open tray first
     before_undo = js("S.undo.length")
-    page.select_option(f'.tr-demand tr[data-row="{first_row["id"]}"] .tr-how', "open")
+    window(first_row["id"], "live-how")
+    page.click("dialog[data-hook='live-crop'] .np-seg button:text-is('Open tray')")
     wait_until(f"S.undo.length > {before_undo}", timeout=5000)
     settle()
     typed(seed_sel, 12)
+    shut()
     seeded = js(f"(() => {{ const c = eng.crop('{first_row['cropId']}'), need = LRFSeedLib.required(eng).rows.find(r => r.crop && r.crop.id === c.id && r.unit === 'g'); return {{seedG: c.seedG, total: need && need.total, saved: (S.plan.crops.find(x => x.id === c.id) || {{}}).seedG}}; }})()")
-    check("grams of seed per tray is saved on the crop, and the seed list counts it", seeded["saved"] == 12 and seeded["total"] == row_trays * 12 and stats()["Seed for the season"][0] != "—", {"seeded": seeded, "trays": row_trays, "stat": stats()["Seed for the season"]})
+    check("grams of seed per tray is saved on the crop, and the seed list counts it", seeded["saved"] == 12 and seeded["total"] == row_trays * 12 and stats()["seed"] != "—", {"seeded": seeded, "trays": row_trays, "stat": stats()["seed"]})
     undo_one()
     undo_one()
 
     # add a crop the planner already knows, give it demand, take it out again
     crops_before = js("S.plan.crops.length")
     before_undo = js("S.undo.length")
-    page.fill(".tr-plan .tr-add", "Pea shoots")
-    page.locator(".tr-plan .tr-addwrap .btn").click()
+    page.click('[data-hook="live-crop-new"]')
+    page.fill('dialog[data-hook="live-add-crop"] input[aria-label="Crop to add"]', "Pea shoots")
+    page.click('[data-hook="live-crop-add"]')
     wait_until(f"S.undo.length > {before_undo}", timeout=5000)
     settle()
     added = js("(() => { const rows = S.plan.liveTrayPlans[0].rows, r = rows[rows.length - 1]; return {n: rows.length, name: r.name, cropId: r.cropId, days: r.days, price: r.price, crops: S.plan.crops.length, known: !!eng.crop(r.cropId), id: r.id}; })()")
     check("a crop the planner already keeps is added without making a second copy of it", added["n"] == truth["rows"] + 1 and added["known"] and added["crops"] == crops_before and added["days"] >= 1, added)
-    typed(f'.tr-demand tr[data-row="{added["id"]}"] input[aria-label$="spring trays a week"]', 3)
+    page.wait_for_selector('dialog[data-hook="live-crop"][open]')   # its figures are asked for next
+    typed('dialog[data-hook="live-crop"] input[aria-label$="spring trays a week"]', 3)
+    shut()
     grown = js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').length")
     check("its weekly trays become batches", grown > 0 and js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').every(p => p.cropId === '{added['cropId']}' && p.trays === 3)"), {"batches": grown})
     before_undo = js("S.undo.length")
-    page.locator(f'.tr-demand tr[data-row="{added["id"]}"] .tr-x').click()
+    window(added["id"], "live-more")
+    page.click('[data-hook="live-take-out"]')
     wait_until(f"S.undo.length > {before_undo}", timeout=5000)
     settle()
     check("taking a crop out removes its batches", js(f"S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{added['id']}').length") == 0 and js("S.plan.liveTrayPlans[0].rows.length") == truth["rows"])
     # a shorter season
     through = js("S.plan.liveTrayPlans[0].through")
-    typed('.tr-plan input[aria-label="Last week of"]', js("T.add(S.plan.liveTrayPlans[0].through, -28)"))
+    typed('.np-lt input[aria-label="Last week"]', js("T.add(S.plan.liveTrayPlans[0].through, -28)"))
     check("an earlier last week drops the batches after it", js("T.batches(eng, E).length") < truth["batches"] and js("S.plan.liveTrayPlans[0].through") != through)
     for _ in range(12):
         if js("S.undo.length") == 0:
@@ -228,7 +244,7 @@ with sync_playwright() as pw:
     # trays open on a Monday
     tab("live")
     opened = js("({from: S.plan.liveTrayPlans[0].from, rule: S.plan.lrfNext.trayStart || null})")
-    from_sel = '.tr-plan input[aria-label="First ready date"]'
+    from_sel = '.np-lt input[aria-label="First ready date"]'
     if opened["rule"] == "monday":
         sat = js("T.add(T.monday(S.plan.liveTrayPlans[0].from), 5)")
         typed(from_sel, sat)
@@ -238,13 +254,13 @@ with sync_playwright() as pw:
         settle()
     sat = js("T.add(T.monday(S.plan.liveTrayPlans[0].from), -2)")
     typed(from_sel, sat)
-    callout = js("({from: S.plan.liveTrayPlans[0].from, text: (document.querySelector('.tr-callout span') || {}).textContent, button: (document.querySelector('.tr-callout .btn') || {}).textContent})")
+    callout = js("({from: S.plan.liveTrayPlans[0].from, text: (document.querySelector('[data-hook=\"live-midweek\"] p') || {}).textContent, button: (document.querySelector('[data-hook=\"live-midweek\"] button') || {}).textContent})")
     check("without that rule a mid-week opening is kept, and the page says what it doubles", callout["from"] == sat and callout["text"] and "mid-week" in callout["text"] and callout["button"] and callout["button"].startswith("Open on Mon"), callout)
     before_undo = js("S.undo.length")
-    page.locator(".tr-callout .btn").click()
+    page.click('[data-hook="live-midweek"] button')
     wait_until(f"S.undo.length > {before_undo}", timeout=5000)
     settle()
-    fixed = js("({from: S.plan.liveTrayPlans[0].from, rule: S.plan.lrfNext.trayStart, callout: !!document.querySelector('.tr-callout'), monday: new Date(S.plan.liveTrayPlans[0].from + 'T12:00:00').getDay(), batchesOk: S.plan.plantings.filter(p => p.liveTray).every(p => p.liveTray.ready >= S.plan.liveTrayPlans[0].from)})")
+    fixed = js("({from: S.plan.liveTrayPlans[0].from, rule: S.plan.lrfNext.trayStart, callout: !!document.querySelector('[data-hook=live-midweek]'), monday: new Date(S.plan.liveTrayPlans[0].from + 'T12:00:00').getDay(), batchesOk: S.plan.plantings.filter(p => p.liveTray).every(p => p.liveTray.ready >= S.plan.liveTrayPlans[0].from)})")
     check("one click opens it on the Monday and makes that the rule here", fixed["from"] == js(f"T.mondayOnOrAfter('{sat}')") and fixed["rule"] == "monday" and not fixed["callout"] and fixed["monday"] == 1 and fixed["batchesOk"], fixed)
     for _ in range(6):
         if js("S.undo.length") == 0:
@@ -256,18 +272,19 @@ with sync_playwright() as pw:
     js(f"A.recordSowing('{batch['id']}', {{date: A.today(), quantity: 0}})")
     settle()
     typed(sel, first_row["summer"] + 1)
-    typed(f'.tr-demand tr[data-row="{first_row["id"]}"] input[aria-label$="spring trays a week"]', first_row["spring"] + 3)
-    held = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'), others = S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{first_row['id']}' && p.id !== '{batch['id']}'); return {{trays: p.trays, date: p.date, sown: !!(p.done && p.done.sow), spring: S.plan.liveTrayPlans[0].rows[0].spring, moved: others.filter(q => q.trays === {first_row['spring'] + 3}).length, note: (document.querySelector('.tr-plan .tr-note') || {{}}).textContent, inputs: document.querySelectorAll('.tr-demand input:disabled').length, sownChips: document.querySelectorAll('.tr-chip.done').length}}; }})()")
+    typed(f'.np-lt tr[data-row="{first_row["id"]}"] input[aria-label$="spring trays a week"]', first_row["spring"] + 3)
+    held = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'), others = S.plan.plantings.filter(p => p.liveTray && p.liveTray.rowId === '{first_row['id']}' && p.id !== '{batch['id']}'); return {{trays: p.trays, date: p.date, sown: !!(p.done && p.done.sow), spring: S.plan.liveTrayPlans[0].rows[0].spring, moved: others.filter(q => q.trays === {first_row['spring'] + 3}).length, note: (document.querySelector('[data-hook=live-sown]') || {{}}).textContent, inputs: document.querySelectorAll('.np-lt input:disabled').length, sownChips: document.querySelectorAll('.np-lt-sow[data-sown]').length}}; }})()")
     t = toast()
     check("a sown batch keeps its trays and date while the others take the new number, and nothing is locked", held["sown"] and held["trays"] == batch["trays"] and held["date"] == batch["date"] and held["spring"] == first_row["spring"] + 3 and held["moved"] > 0 and "left as recorded" in t["text"] and "already sown" in held["note"] and held["sownChips"] == 1, {"held": held, "toast": t})
-    page.locator(".tr-plan .btn.danger").click()
+    page.click('[data-hook="live-kitchen-open"]')
+    page.click('[data-hook="live-delete"]')
     page.wait_for_selector("dialog.dialog")
     said = page.locator("dialog.dialog p").inner_text()
     before_undo = js("S.undo.length")
     page.locator("dialog.dialog .btn.danger").click()
     wait_until(f"S.undo.length > {before_undo}", timeout=5000)
     settle()
-    gone = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'); return {{plans: (S.plan.liveTrayPlans || []).length, planned: S.plan.plantings.filter(p => p.liveTray).length, kept: !!p && !p.liveTray && !!(p.done && p.done.sow), batches: T.batches(eng, E).length, empty: !!document.querySelector('.tr-empty')}}; }})()")
+    gone = js(f"(() => {{ const p = S.plan.plantings.find(p => p.id === '{batch['id']}'); return {{plans: (S.plan.liveTrayPlans || []).length, planned: S.plan.plantings.filter(p => p.liveTray).length, kept: !!p && !p.liveTray && !!(p.done && p.done.sow), batches: T.batches(eng, E).length, empty: !!document.querySelector('[data-hook=live-start]')}}; }})()")
     check("deleting the plan takes its unsown batches and leaves the sown one on the benches", gone["plans"] == truth["plans"] - 1 and gone["planned"] == 0 and gone["kept"] and gone["batches"] == 1 and "already sown stay" in said, {"gone": gone, "said": said})
     for _ in range(8):
         if js("S.undo.length") == 0:
@@ -276,15 +293,14 @@ with sync_playwright() as pw:
     check("every one of those steps undoes, the sowing included", js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})") == original and not js(f"!!(S.plan.plantings.find(p => p.id === '{batch['id']}').done)"))
 
     # week by week: a week pressed opens it on Week, and is the one marked on the way back
-    js("document.querySelector('.tr-weeks').scrollIntoView({block: 'start'})")
-    wk = js("(() => { const rows = [...document.querySelectorAll('.tr-week tbody tr')], mid = rows[Math.floor(rows.length / 2)]; return {n: rows.length, week: mid.dataset.week, chips: document.querySelectorAll('.tr-week .tr-chip').length, batches: T.batches(eng, E).length}; })()")
-    page.locator(f'.tr-week tbody tr[data-week="{wk["week"]}"] [data-hook="live-week-open"]').click()
+    wk = js("(() => { const rows = [...document.querySelectorAll('.np-lt-weeks tbody tr')], mid = rows[Math.floor(rows.length / 2)]; return {n: rows.length, week: mid.dataset.week, chips: [...document.querySelectorAll('.np-lt-sow')].reduce((n, e) => n + Number(e.dataset.trays), 0), batches: T.batches(eng, E).reduce((n, b) => n + b.trays, 0)}; })()")
+    page.locator(f'.np-lt-weeks tbody tr[data-week="{wk["week"]}"] [data-hook="live-week-open"]').click()
     wait_until("LRFTraysView.tab() === 'week'", timeout=3000)
     settle()
     opened = js("[LRFTraysView.tab(), LRFSowView.where().week]")
     tab("live")
-    now = js("({date: E.d2s(S.date), marked: (document.querySelector('.tr-week tr.now') || {dataset: {}}).dataset.week, stat: [...document.querySelectorAll('.tr-stat span')].map(e => e.textContent).find(t => t.startsWith('Week of'))})")
-    check("every batch is on the weekly sheet under the week it is sown, and a week pressed opens it on This week", wk["chips"] == wk["batches"] and now["date"] == wk["week"] and now["marked"] == wk["week"] and opened == ["week", wk["week"]], {"wk": wk, "now": now})
+    now = js("({date: E.d2s(S.date), marked: (document.querySelector('.np-lt-weeks tr[data-now]') || {dataset: {}}).dataset.week})")
+    check("every tray to sow is in the weeks under the week it is sown, and a week pressed opens it on This week", wk["chips"] == wk["batches"] and now["date"] == wk["week"] and now["marked"] == wk["week"] and opened == ["week", wk["week"]], {"wk": wk, "now": now})
     page.screenshot(path=str(shots / "t3-weeks.png"))
     page.screenshot(path=str(shots / "t4-trays-full.png"), full_page=False)
 

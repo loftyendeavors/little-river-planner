@@ -35,7 +35,9 @@
   // the Timeline as ghosts, after "See them on the Timeline", until it is added, cancelled or opened here again.
   // by: 'beds' (Days apart), 'amount' (Weekly amount) or 'refill' (Back to back: `beds` of them, first planted `gap` days apart unless `even`)
   // out: the beds of the garden the grower left out (sent as the garden's other beds, bedIds); cleared when the garden changes
-  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], out: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '', alreadyStarted: false, askedWindow: null };
+  const D = { cropId: '', varietyId: '', thing: '', by: 'amount', want: '', margin: 0, every: 14, datesFor: 'picking', from: '', to: '', gardenId: '', kind: 'bed', sourceId: '', then: [], drop: [], out: [], fresh: true, beds: '', bedsHand: false, even: true, gap: '', alreadyStarted: false, askedWindow: null,
+    // on the Map: first is the bed it was begun from, taken before the others; moved gives plantings, by number, a bed and a day of their own; less counts what the plan already gives of the crop
+    first: '', moved: {}, less: false };
   // planning: a succession is being planned (the page opened on one, or New succession); after Add or Cancel none is, until New succession.
   // menu: the number of the planting whose bar was pressed, its one choice open; allGardens: every garden listed under "If it runs out of room"
   const UI_STATE = { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' };
@@ -85,16 +87,20 @@
     const allowed = new Set(bedGardens(eng, crop).filter(g => g.kind === D.kind).map(g => g.garden.id));
     D.then = D.then.filter(id => id !== D.gardenId && allowed.has(id));
     D.out = [];   // the beds left out were of the garden before
+    D.first = '';
     if (D.kind === 'bench' || (D.kind !== 'bed' && D.by === 'refill')) D.by = 'beds';
     D.bedsHand = false;   // the number of beds Back to back starts from follows the garden until it is typed
   }
   /** The spaces of the garden chosen that this crop can go in, in the order the solver takes them. */
   const gardenSpaces = (eng, crop) => D.gardenId && crop ? S.spaces(eng, crop, [D.gardenId]).filter(b => eng.spaceKind(b) === D.kind) : [];
-  /** The garden's beds less those left out, in their order; none while none is left out (the garden is then sent whole). */
+  /**
+   * The garden's beds less those left out, in their order; none while none is left out (the garden is then sent whole). One begun from a bed
+   * takes that bed first, then the beds after it, then the ones before. A bed left out of a garden it would go on to names that garden's beds too.
+   */
   function bedIdsAsked() {
-    if (!D.out.length) return [];
-    const eng = App.seenEngine();
-    return gardenSpaces(eng, eng.crop(D.cropId)).filter(b => !D.out.includes(b.id)).map(b => b.id);
+    if (!D.out.length && !D.first) return [];
+    const eng = App.seenEngine(), crop = eng.crop(D.cropId), beds = gardenSpaces(eng, crop), at = Math.max(0, beds.findIndex(b => b.id === D.first)), on = crop ? D.then.flatMap(id => S.spaces(eng, crop, [id]).filter(b => eng.spaceKind(b) === D.kind)) : [];
+    return [...beds.slice(at), ...beds.slice(0, at), ...(on.some(b => D.out.includes(b.id)) ? on : [])].filter(b => !D.out.includes(b.id)).map(b => b.id);
   }
   /** Calendar day used to guard unsown replacements on the Successions page. */
   const draftToday = () => (App.today ? App.today() : E.d2s(new Date()));
@@ -120,9 +126,80 @@
     const eng = App.seenEngine();
     if (!eng.crop(D.cropId)) return null;
     settle(eng);
-    const input = ask(), key = JSON.stringify(input);
-    if (memo.eng !== eng || memo.key !== key) memo = { eng, key, result: S.planRun(eng, input), spaced: undefined };
-    return memo.result;
+    const input = ask(), key = JSON.stringify([input, D.less]);
+    if (memo.eng !== eng || memo.key !== key) memo = { eng, key, result: withPlanned(eng, input), spaced: undefined, moved: '', set: null };
+    const moved = JSON.stringify([D.moved, D.out]);
+    if (!Object.keys(D.moved).length) return memo.result;
+    if (memo.moved !== moved) Object.assign(memo, { moved, set: byHand(eng, memo.result) });
+    return memo.set;
+  }
+  /** What the plan already gives of the crop counts toward the weekly amount, where the grower asks for that: only the rest is planned. */
+  function withPlanned(eng, input) {
+    const all = S.planRun(eng, input), have = D.less && input.by === 'amount' && all.average ? all.average.have : 0;
+    if (!(have > 1e-9)) return all;
+    const rest = input.want - have / S.weeklyTarget(1, input.margin);
+    return rest > 1e-6 ? S.planRun(eng, { ...input, want: rest }) : { error: 'What is already planned gives that much. Ask for more, or do not count it.', given: true };
+  }
+  /** One planting of the crop in one bed, set out on one day: { sowing }, or { why } where it can't stand there. */
+  function single(eng, bedId, date) {
+    const x = S.planRun(eng, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, ...(D.by === 'amount' && D.thing ? { thing: D.thing, by: 'amount', want: 1 } : { by: 'beds' }), every: 366, datesFor: 'planting', from: date, to: date, reach: 'spacing', wholeBeds: true, gardenIds: [], bedIds: [bedId], then: [], drop: [], today: draftToday(), alreadyStarted: !!D.alreadyStarted });
+    const off = !x.error && !x.sowings.length && x.unplaced[0];
+    return x.error ? { why: x.error } : x.sowings.length ? { sowing: x.sowings[0] } : { why: off && off.pastSow ? 'It would have to be sown before today.' : (off && off.why) || 'It can’t stand there on that day.' };
+  }
+  /** Only so many feet of its bed, for a planting set to that by hand. */
+  function cut(eng, x, ft) {
+    if (!(ft > 0) || !(ft < eng.capOf(x.bed) - 0.01)) return x;
+    const p = { ...x.p, ft }, r = eng.calc(p);
+    return r ? { ...x, p, r, units: x.units * ft / eng.capOf(x.bed) } : x;
+  }
+  const together = (a, b) => a.bed.id === b.bed.id && a.plant <= b.through && b.plant <= a.through;
+  /** What the draft would come to planned another way. The draft stays as it is. */
+  function peek(change) {
+    const was = { ...D }, eng = App.seenEngine();
+    try {
+      Object.assign(D, change);
+      settle(eng);
+      return withPlanned(eng, ask());
+    } finally {
+      Object.assign(D, was);
+    }
+  }
+  /**
+   * The succession with the plantings the grower has given a bed and a day by hand. They are held against each other where they end up, so that
+   * one may take the ground another has left. One that can't stand there any more, or whose bed is left out, stays where the spacing puts it.
+   */
+  function byHand(eng, result) {
+    if (!result || result.error) return result;
+    const placed = new Map();
+    for (const x of result.sowings) {
+      const to = D.moved[x.n], { sowing } = to && !D.out.includes(to.bedId) ? single(eng, to.bedId, to.date) : {};
+      if (sowing) placed.set(x.n, cut(eng, { ...x, ...sowing, n: x.n, p: { ...sowing.p, id: x.p.id, run: x.p.run } }, to.ft));
+    }
+    const standing = () => result.sowings.map(x => placed.get(x.n) || x);
+    for (let off = true; off;) {
+      const all = standing();
+      off = all.find(x => placed.has(x.n) && all.some(y => y !== x && together(x, y)));
+      if (off) placed.delete(off.n);
+    }
+    const sowings = standing();
+    const lanes = [];
+    for (const x of sowings) {
+      const lane = lanes.find(l => l.bed.id === x.bed.id);
+      if (lane) lane.sowings.push(x);
+      else lanes.push({ bed: x.bed, garden: x.garden, then: x.then, sowings: [x] });
+    }
+    return { ...result, sowings, lanes };
+  }
+  /** A planting of the draft given another bed, another day or fewer feet. '' when it stands there; else why not, in words. */
+  function setByHand(n, { bedId, date, ft }) {
+    const eng = App.seenEngine(), result = current(), x = result && !result.error && result.sowings.find(q => q.n === n);
+    if (!x) return 'It is not in the succession any more.';
+    const had = D.moved[n] || {}, to = { bedId: bedId || x.bed.id, date: date || iso(x.plant), ft: ft || (bedId ? 0 : had.ft) || 0 }, { sowing, why } = single(eng, to.bedId, to.date);
+    if (!sowing) return why;
+    const other = result.sowings.find(q => q !== x && together(q, sowing));
+    if (other) return `Planting ${num(other.n)} of this succession stands there then.`;
+    D.moved = { ...D.moved, [n]: to };
+    return '';
   }
   /** Days apart with dates no bed takes: the closest spacing, from the one typed, at which every date finds one (the solver's; null where none to 366 does). Kept with the result. */
   function spacedOut() {
@@ -171,7 +248,7 @@
       const inGarden = c => ok(c) && (!focus.gardenId || bedGardens(eng, c).some(g => g.garden.id === focus.gardenId));
       crop = [eng.crop(D.cropId), list.find(c => used.has(c.id) && inGarden(c)), list.find(inGarden)].find(inGarden) || list.find(ok);
     }
-    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null });
+    Object.assign(D, { cropId: crop ? crop.id : '', varietyId: '', thing: '', by: focus.by === 'beds' ? 'beds' : 'amount', drop: [], out: [], then: [], fresh: false, gardenHand: false, first: '', moved: {}, alreadyStarted: false, askedWindow: null });
     if (!crop) return;
     if (source && source.varietyId) D.varietyId = source.varietyId;
     else if (focus.varietyId && eng.varietiesOf(crop.id).some(v => v.id === focus.varietyId)) D.varietyId = focus.varietyId;
@@ -230,7 +307,7 @@
     const eng = App.seenEngine(), crop = eng.crop(id);
     if (!crop) return;
     const keep = { by: D.by, datesFor: D.datesFor, from: D.from, to: D.to, every: D.every, gardenId: D.gardenId, kind: D.kind, then: D.then };
-    Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [], alreadyStarted: false, askedWindow: null });
+    Object.assign(D, { cropId: id, varietyId: '', thing: '', drop: [], moved: {}, alreadyStarted: false, askedWindow: null });
     const gardens = bedGardens(eng, crop), was = gardens.find(g => g.garden.id === keep.gardenId && g.kind === keep.kind);
     // a garden picked by hand stays wherever its kind of space can grow the new crop; one nobody picked is chosen afresh for it
     const suits = was && D.gardenHand;
@@ -241,12 +318,38 @@
   }
 
   // ── opening the page ──
-  /** Open the page on a new run, filled in from what it was opened on (see seed). A crop the page cannot plan is said so. */
+  /**
+   * Plan a succession, filled in from what it was opened on (see seed). One of whole beds is planned on the Map, over its garden
+   * (js/mapsuccession.js); towers, containers and bench trays have no picture of their own there, and are planned on this page.
+   */
   function open(focus) {
-    if (!App.state.ready) return;
+    if (!App.state.ready || !begin(focus)) return;
+    if (D.kind === 'bed' && D.cropId && root.LRFMapPage && roomOnMap() && focus && (focus.cropId || focus.sourceId || focus.bedId)) onMap(acts => acts.succession(focus)).then(ok => ok || !onScreen() || show());
+    else show();
+  }
+  /** Whether a garden, its weeks and the panel stand beside each other: on a phone they are pages of their own, in a narrow window of the full planner they don't fit. */
+  const roomOnMap = () => document.body.classList.contains('phone') || root.innerWidth >= 760;
+  /** Whether the Map is still the page in sight: a grower who has gone on to another page meanwhile is not brought back. */
+  const onScreen = () => $('mapPage').getClientRects().length > 0;
+  /** The Map opened, and something done on it once every garden stands. On a phone it is one of the phone's own pages. */
+  async function onMap(act) {
+    if (document.body.classList.contains('phone')) root.LRFSowView.openPage('map');
+    else App.setView('map');
+    return await root.LRFMapPage.whenReady() && onScreen() && act(root.LRFMapPage.acts());
+  }
+  /** A new draft from what was pressed. False, and said, for a crop that no succession can be planned of. */
+  function begin(focus) {
     const f = focus || {}, eng = App.seenEngine(), from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
-    if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return; }
+    if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return false; }
     startDraft(asked || from || f.bedId || f.gardenId ? f : null);
+    return true;
+  }
+  /** The successions the plan keeps, on the Map. */
+  const seeOnMap = id => onMap(acts => acts.successions(id));
+  /** This page, on a new draft. */
+  function page(focus) { if (App.state.ready && begin(focus)) show(); }
+  function show() {
+    if (document.body.classList.contains('phone')) root.LRFSowView.leavePhone();   // it is a page of the full planner
     App.setView('succession');
     render();
     const view = $('suWrap') && $('suWrap').parentElement;
@@ -848,26 +951,29 @@
     });
     render();
   }
+  /** The draft added to the plan, as one step. Its id, or '' when the plan refused it. */
   function addIt() {
     memo = { eng: null, key: '', result: null };
     const eng = App.seenEngine(), result = current(), crop = eng.crop(D.cropId);
-    if (!result || result.error || !result.sowings.length) { render(); return; }
+    if (!result || result.error || !result.sowings.length) { render(); return ''; }
     const n = result.sowings.length;
-    if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`, { allowPast: !!D.alreadyStarted })) { render(); return; }
+    if (!App.addRun(result, `Add a succession of ${lower(crop)}: ${plural(n, 'planting')}`, { allowPast: !!D.alreadyStarted })) { render(); return ''; }
     Object.assign(UI_STATE, { pick: result.run.id, shown: false, removeAll: false, planning: false, menu: null, sizeOpen: false, sizePick: null, answer: { kind: 'added', id: result.run.id, text: `Added ${plural(n, 'planting')} of ${lower(crop)}, as one succession.`, step: App.state.undo[App.state.undo.length - 1] } });
     render();
+    return result.run.id;
   }
   function cancel() {
     Object.assign(UI_STATE, { shown: false, answer: null, planning: false, menu: null });
     Object.assign(UI_STATE, { sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
-    Object.assign(D, { drop: [], out: [], fresh: true, alreadyStarted: false, askedWindow: null });
+    Object.assign(D, { drop: [], out: [], first: '', moved: {}, less: false, fresh: true, alreadyStarted: false, askedWindow: null });
     App.emit('ghost');
     render();
   }
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
-  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null }); }
+  function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], first: '', moved: {}, fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null }); }
   function startDraft(focus) {
     D.margin = App.weeklyOverplanting() ?? 0;
+    D.less = false;
     if (focus) seed(focus); else blank();
     Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
   }
@@ -885,6 +991,19 @@
     if (run.reach === 'refill') return `${backToBack(+run.beds || 0, run.kind)} · ${dates}`;
     return run.by === 'amount' && run.want > 0 ? `${num(run.want, 1)} ${word(run.want, crop, unit)} a week${run.every ? `, a ${noun} every ${plural(run.every, 'day')}` : ''} · ${dates}` : `1 ${noun} every ${plural(run.every || 0, 'day')} · ${dates}`;
   }
+  /**
+   * The numbers missing from a kept succession (1, 2, 3, 5). The plan does not keep whether a planting found no bed, was left out or was taken
+   * out later. How many it was drafted with: by days apart, from its own record as the solver lays it out (from its first date to its last,
+   * every so many days); back to back, the last number it laid, which its record keeps (placedSlots, never more than the solver lays at a
+   * time). So a number missing after the last one kept is said too. A succession whose record has no such number says only those below its last.
+   */
+  function missing(run, list, held) {
+    const have = new Set([...list.map(x => x.p.run.n), ...held.map(w => w.run.n)]), from = E.s2d(run.from), to = E.s2d(run.to);
+    const spaced = E.validDate(from) && E.validDate(to) && +run.every > 0 ? Math.floor(E.dayDiff(to, from) / +run.every) + 1 : 0;
+    const placed = Number.isInteger(run.placedSlots) && run.placedSlots > 0 && run.placedSlots <= S.LIMIT ? run.placedSlots : 0, gaps = [];
+    for (let k = 1; k <= Math.max(run.reach === 'refill' ? placed : spaced, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
+    return gaps;
+  }
   /** The main part for a succession the plan keeps: one row a bed, its plantings solid, each opening the planting; and Remove succession. */
   function keptView(host, eng, run) {
     const sh = App.shows(eng);
@@ -900,18 +1019,7 @@
     add(out, h('p.frame-figs', { dataset: { hook: 'succ-kept-figs' } }, h('span', h('b', num(list.length)), list.length === 1 ? ' planting in the plan' : ' plantings in the plan'),
       h('span', 'original request from ', h('b', day(E.s2d(run.from))), ' to ', h('b', day(E.s2d(run.to)))), run.datesFor === 'picking' ? h('span', 'dates for picking') : h('span', 'dates for planting')));
     add(out, run.by === 'amount' ? weeklyOverplantingLine(crop, unitFor(eng, crop, run.thing, run.varietyId), run.want, run.margin ?? 0) : null);
-    // a number missing from the succession (1, 2, 3, 5) is said once, above the rows: the plan does not keep whether a planting found no
-    // bed, was left out or was taken out later, so the line names the three (back to back, the two: every number it laid had its bed)
-    const held0 = App.waiting().filter(w => w.run && w.run.id === run.id && sh.planting(w)), have = new Set([...list.map(x => x.p.run.n), ...held0.map(w => w.run.n)]);
-    // how many plantings it was drafted with: by days apart, from its own record as the solver lays it out (from its first date to its
-    // last, every so many days); back to back, the last number it laid, which its record keeps (placedSlots, never more than the solver
-    // lays at a time). So a number missing after the last one kept is said too. A succession added before the record kept that number
-    // says only the numbers missing below its last kept one.
-    const refill = run.reach === 'refill';
-    const spaced = E.validDate(E.s2d(run.from)) && E.validDate(E.s2d(run.to)) && +run.every > 0 ? Math.floor(E.dayDiff(E.s2d(run.to), E.s2d(run.from)) / +run.every) + 1 : 0;
-    const placed = Number.isInteger(run.placedSlots) && run.placedSlots > 0 && run.placedSlots <= S.LIMIT ? run.placedSlots : 0;
-    const span = refill ? placed : spaced;
-    const gaps = []; for (let k = 1; k <= Math.max(span, Math.max(0, ...have) - 1); k++) if (!have.has(k)) gaps.push(k);
+    const refill = run.reach === 'refill', gaps = missing(run, list, held.filter(sh.planting));
     if (gaps.length) {
       const one = gaps.length === 1;
       const noun = spaceName(run.kind);
@@ -1091,7 +1199,7 @@
     const main = h('div.su-main');
     const run = UI_STATE.pick !== 'draft' ? kept.find(r => r.id === UI_STATE.pick) : null;
     add(clear(host),
-      h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn,
+      h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn, root.LRFMapPage && roomOnMap() ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-on-map' }, title: 'The successions in the plan, on their beds and week by week', onclick: () => seeOnMap() }, 'On the Map') : null,
         h('p.frame-figs', { dataset: { hook: 'succ-figs' } }, h('span', h('b', num(kept.length)), kept.length === 1 ? ' succession in the plan' : ' successions in the plan'), h('span', h('b', num(inRuns)), inRuns === 1 ? ' planting in them' : ' plantings in them'))),
       answerLine(),
       h('div.su-body', runsList(eng), main));
@@ -1108,7 +1216,7 @@
   }
   function init() {
     App.on('plan', () => { memo = { eng: null, key: '', result: null }; render(); });
-    App.on('view', () => { if (App.state.view === 'succession') { if (UI_STATE.shown) { UI_STATE.shown = false; App.emit('ghost'); } render(); } else if (dirty) { /* drawn when it is opened */ } });
+    App.on('view', () => { if (App.state.view === 'succession') { if (UI_STATE.shown) { UI_STATE.shown = false; App.emit('ghost'); } Object.assign(D, { moved: {}, less: false }); render(); } else if (dirty) { /* drawn when it is opened */ } });
     App.on('date', () => { if (App.state.view === 'succession') render(); });
     const clearPending = () => {
       setTimeout(() => { pendingFocus = null; }, 0);
@@ -1142,5 +1250,9 @@
     document.addEventListener('pointerup', clearPending, true);
     document.addEventListener('pointercancel', clearPending, true);
   }
-  root.LRFSuccessions = { init, open, ghosts, plans, canStartHere, render, current, state: { D, UI: UI_STATE } };
+  root.LRFSuccessions = { init, open, page, ghosts, plans, canStartHere, render, current, state: { D, UI: UI_STATE },
+    // what js/mapsuccession.js and js/sulines.js plan with on the Map
+    roomOnMap,
+    draft: { start: startDraft, begin, add: addIt, cancel, changeCrop, setByHand, peek, selectGarden, gardens: bedGardens, spaces: gardenSpaces, free: freeByGarden, crops, things: thingsFor, word, unit: unitFor, usual: (eng, crop) => String(round(wantedFor(eng, crop))), spacedOut, today: draftToday },
+    kept: { shown: runShown, line: runLine, missing, onMap: seeOnMap } };
 })(window);

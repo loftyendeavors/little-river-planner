@@ -58,6 +58,7 @@
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
+  root.LRFTowersPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
@@ -87,6 +88,7 @@
     ...(!waterTab.hidden && Water.wordsNow().includes(word.dataset.word) ? ['water'] : [])];
   /** The word a page is open under, with the page's own tab. */
   const placeOf = view => {
+    if (view === 'towers') return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; it is part of the plan and has no tab of its own
     const tab = nav.querySelector(`[data-view-btn="${view}"]`);
     return tab && { tab, word: view === 'water' ? nav.querySelector(`[data-word="${Water.wordNow()}"]`) : tab.closest('.np-word') };
   };
@@ -95,7 +97,7 @@
     const view = App.state.view, now = placeOf(view), was = shown;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
-      const pages = pagesOf(word), on = !!now && word === now.word, own = on && !document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      const pages = pagesOf(word), on = !!now && word === now.word, own = on && (!now.tab || (!document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`))), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-many', many);
       word.toggleAttribute('data-open', open);
@@ -108,7 +110,7 @@
       for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(on && tab === now.tab));
     }
     if (now && was && now.word === was.word) {
-      if (now.tab !== was.tab) Glide.slide(was.tab, now.tab);
+      if (now.tab !== was.tab && now.tab && was.tab) Glide.slide(was.tab, now.tab);
     } else if (now) Glide.glide(nav, was && keyOf(was.word), keyOf(now.word));
     if (!now) Glide.glide(nav);   // the farm's own page stands under no word
     shown = now;
