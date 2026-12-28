@@ -11,8 +11,9 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 | Today and Nursery: the days along the top | `today-days.webp` | `d20.css`, `d20.js` | **Kept** Dec 28, 12:02 pm, its third drawing |
 | Map: the foot of This week | `map-week-foot.webp`, `map-week-foot-one.webp` | `d15.css`, `d15.js` | **Kept** Dec 28, 12:02 pm, its second drawing |
 | Map: one bed card, and a bed with two plantings | `bed-card.webp`, `bed-card-two.webp`, `bed-card-halves-phone.webp` | `d6.css`, `d6.js` | **Kept** Dec 28, 12:02 pm |
-| Map: houses that look like buildings | `houses.webp`, `houses-now-new.webp`, `houses-opened.webp` | `houses-and-in-use.diff` | Waits for a word |
-| Map: how strong the background is | `background.webp`, `background-quiet.webp` | `d18.css`, `d18.js` | Waits for a word |
+| Map: houses that look like buildings | `houses-dark.webp`, `houses.webp`, `houses-now-new.webp`, `houses-opened.webp` | `houses-and-in-use.diff` | Its second drawing waits for a word. The first was sent back on Dec 28 for a serious improvement in its looks |
+| Map: how strong the background is | `background.webp`, `background-quiet.webp` | `d18.css`, `d18.js` | **Kept** Dec 28, 12:04 pm |
+| Water: This Week, in one piece with Feed and Clocks | `water.webp`, `water-phone.webp`, `water-winter.webp`, `water-first-zone.webp` | `w29.js`, `d29.css`, `d29.js` | Sent back Dec 28: "charts need to look better or look for other widget options". A second drawing is owed |
 
 ## What each says
 
@@ -29,9 +30,13 @@ The `.css` and `.js` files are laid over the running planner on the made-up farm
 - *Made up:* how many drip lines there are and how far each lies from its row. The planner already resolves both (`js/bedlines.js`) and draws them (`js/mapdrip.js`). A bed whose lines were never set shows none, as today: the third fact then asks "Say How Many" in place of a made-up count.
 - *Not drawn:* a tower, a crate, an open bed. They keep the card they have.
 
-**Houses.** A greenhouse, a tunnel or a shade house has a clear roof, a ridge, its hoops, a white frame and a wall under it. Open gardens don't change. Opened, a house keeps only the feet of its hoops, so nothing runs behind the words. It goes with the pale houses in `docs/design/towers-crates/`.
+**Houses.** A house stands up from the land. A glasshouse has a pitched roof with a lit and a shaded side, a tunnel a round one, a shade house cloth hung between posts. Each has a front wall at its foot, and the glass ones a door. The floor is the gardens' own green and the beds are the same as in every garden, so words keep their colors. The bars run behind the beds. Opened, they keep to the sides. A house reaches about 10 px below its sheet, and its name stands 5 px higher.
+- *Only for the still:* a tunnel and a shade house are told by their names in `mapsay.js`. The plan holds `tunnel` and `greenhouse`, and no word for a shade house.
 
 **The background's strength.** A key beside the zoom opens a small card: the strength slides along the picture itself, the Map changes with it, and the other backgrounds are one press away. "All choices" opens today's window, Behind the Map. The pictures are those of #1574.
+
+**Water, This Week.** What needs the grower first, then each garden with its water and its feed on one card, then the pressed garden in full. With nothing growing the page says the day watering starts and folds the zones. With no zones it offers the first one.
+- *Real:* the zones' minutes, extra runs and levels come from the planner's own reckoning. *Made up:* the zones and readings (`w29.js`), and in `d29.js` the feed lines, tank days and the resting zones' counts.
 
 ## Words
 

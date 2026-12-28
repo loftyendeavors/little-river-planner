@@ -6,6 +6,7 @@ exports.run = async (name, opts, fn) => {
   const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, hasTouch: w < 700, isMobile: w < 700, timezoneId: 'America/New_York', reducedMotion: 'reduce', bypassCSP: true });
   const p = await c.newPage();
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
+  if (opts.init) await p.addInitScript(opts.init);
   await p.clock.setFixedTime(`${day}T${at}:00-04:00`);
   await p.goto(`${opts.url || 'http://localhost:8101'}/index.html`);
   await p.waitForFunction('window.LRFApp && LRFApp.state.ready', null, { timeout: 30000 });

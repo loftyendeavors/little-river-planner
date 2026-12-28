@@ -1,5 +1,6 @@
---- js/mapdraw.js
-+++ js/mapdraw.js
+diff -ru app/js/mapdraw.js app2/js/mapdraw.js
+--- app/js/mapdraw.js
++++ app2/js/mapdraw.js
 @@ -391,12 +391,19 @@
        const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
        const pieces = segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
@@ -32,94 +33,108 @@
          if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
          const under = ends.find(p => p.to > X + W * 0.5);
          if (t) text(g, t, q[0] + X, q[1] + H / 2 + z * 0.355, z, 600, own ? own.ink : under && under.what === 'done' ? C.mut : C.on);
-@@ -787,8 +796,57 @@
+@@ -787,9 +796,76 @@
      const KINDS = { beds, towers, crates };
      function garden(g, spec, o) {
        const G = set(spec, o);
 -      sheet(g, G);
-+      const was = dressed, how = !FLAT && typeof spec.house === 'string' && spec.house;
-+      if (how === 'clear') K = dressed = CLEAR[was === GROUNDS['glass-dark'] || was === GROUNDS['soil-dark'] ? 'dark' : 'light'];
++      const how = !FLAT && typeof spec.house === 'string' && spec.house;
 +      if (how) roofed(g, G, how); else sheet(g, G);
        KINDS[spec.kind](g, G);
-+      if (how) hoops(g, G, how, true);
-+      K = dressed = was;
-+    }
-+    const PALE = { ink: '#13241c', mut: '#38543f', go: '#1f6b41', ring: '#1f6b41', card: '#c4d9cd', land: '#a9ccb8' };
-+    const CLEAR = {
-+      light: { ...PALE, under: ['12,50,32', 0.22], bloom: [['255,255,255', 0.9, 5], ['240,255,248', 0.8, 26]], ground: [[0, '206,229,224', 0.95], [0.5, '172,204,198', 0.94], [1, '139,177,170', 0.94]], inner: ['255,255,255', 0.55], rim: [[0, '255,255,255', 1], [0.5, '255,255,255', 1], [1, '240,250,245', 1]] },
-+      dark: { ...PALE, under: ['2,20,12', 0.4], bloom: [['214,250,230', 0.5, 6], ['130,224,170', 0.4, 28]], ground: [[0, '192,219,212', 0.93], [0.5, '156,190,183', 0.92], [1, '124,163,154', 0.92]], inner: ['255,255,255', 0.45], rim: [[0, '255,255,255', 1], [0.5, '246,255,250', 1], [1, '226,244,235', 1]] }
-+    };
-+    const ridgeUp = G => G.up !== undefined ? G.up : !G.beds.length ? G.sheet[3] >= G.sheet[2] : !G.beds[0].level;
-+    /** Where a house's frame stands: a little past its floor. */
-+    const frame = G => { const [x, y, w, h] = G.sheet, e = 2 + 1.8 * G.k; return [x - e, y - e * 0.8, w + 2 * e, h + 1.8 * e]; };
-+    /** A house: a floor under a pitched roof, one slope in the light and one in the shade, in a white frame with a wall below it. */
-+    function roofed(g, G, how) {
-+      const k = G.k, q = frame(G), r = Math.min(4 + 2.5 * k, G.corner), up = ridgeUp(G), clear = how === 'clear', wall = 2 + 3.4 * k, tall = [q[0], q[1], q[2], q[3] + wall], path = outline(g, tall, r);
-+      g.save();
-+      g.beginPath(); g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400); g.roundRect(tall[0], tall[1], tall[2], tall[3], r); g.clip('evenodd');
-+      shadow(g, path, 'rgba(12,46,30,.3)', 16 + 10 * k, 7 + 9 * k);
-+      shadow(g, path, 'rgba(12,46,30,.3)', 3 + 3 * k, 1 + 2 * k);
-+      g.restore();
-+      const face = g.createLinearGradient(0, q[1] + q[3] - r, 0, tall[1] + tall[3]);
-+      face.addColorStop(0, '#ffffff'); face.addColorStop(0.55, '#d3e4db'); face.addColorStop(1, '#9dbcac');
-+      g.fillStyle = face; box(g, tall, r); g.fill();
-+      sheet(g, { ...G, sheet: q, corner: r, near: [...(G.near || []), tall] });
-+      const l = up ? g.createLinearGradient(q[0], 0, q[0] + q[2], 0) : g.createLinearGradient(0, q[1], 0, q[1] + q[3]), hi = G.lift ? 0.34 : clear ? 0.5 : 0.26, lo = G.lift ? 0.07 : 0.17;
-+      l.addColorStop(0, `rgba(255,255,255,${hi * 0.2})`); l.addColorStop(0.498, `rgba(255,255,255,${hi})`); l.addColorStop(0.502, `rgba(14,70,54,${lo})`); l.addColorStop(1, 'rgba(14,70,54,0)');
-+      g.fillStyle = l; box(g, q, r); g.fill();
-+      if (G.lift) { g.fillStyle = 'rgba(236,247,242,.42)'; box(g, q, r); g.fill(); }
-+      g.save();
-+      box(g, q, r); g.clip();
-+      const d = Math.min(q[2], q[3]), glint = g.createLinearGradient(q[0], q[1], q[0] + d, q[1] + d);
-+      for (const [at, a] of [[0, 0], [0.24, 0], [0.25, 0.34], [0.4, 0.2], [0.41, 0], [0.46, 0], [0.47, 0.22], [0.52, 0.16], [0.53, 0], [1, 0]]) glint.addColorStop(at, `rgba(255,255,255,${a})`);
-+      g.fillStyle = glint; g.fillRect(...q);
-+      g.restore();
-+      hoops(g, G, how, false);
-+      g.strokeStyle = '#fff'; g.lineWidth = 1.7 + 1.1 * k; box(g, [q[0] + 0.8, q[1] + 0.8, q[2] - 1.6, q[3] - 1.6], r - 0.6); g.stroke();
-+    }
-+    /** Its hoops and the ridge along its middle; over the beds, the faintest sign of the hoops. */
-+    function hoops(g, G, how, over) {
-+      const k = G.k, q = frame(G), up = ridgeUp(G), L = up ? q[3] : q[2], a0 = up ? q[1] : q[0], n = Math.max(4, Math.round(L / (13 + 9 * k))), b0 = up ? q[0] : q[1], B = up ? q[2] : q[3];
-+      const line = (a, b, c, d) => { g.beginPath(); up ? (g.moveTo(b, a), g.lineTo(d, c)) : (g.moveTo(a, b), g.lineTo(c, d)); g.stroke(); };
-+      g.save();
-+      g.strokeStyle = over ? 'rgba(255,255,255,.14)' : how === 'clear' ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.45)';
-+      g.lineWidth = over ? 1 : 1 + 0.4 * k;
-+      const foot = G.lift ? 13 : B / 2;   // an opened house keeps its hoops' feet alone, so that nothing runs behind the words
-+      for (let i = 1; i < n; i++) { const a = Math.round(a0 + L * i / n) + 0.5; line(a, b0, a, b0 + foot); line(a, b0 + B - foot, a, b0 + B); }
-+      if (!over) { g.lineWidth = 1.5 + k; g.strokeStyle = '#fff'; if (G.lift) { g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.75)'; } line(a0, b0 + B / 2, a0 + L, b0 + B / 2); }
-+      g.restore();
      }
++    /** A house from above and a little in front: a far gable, its sides, and its front wall at the foot. Pitched for a glasshouse, round for a tunnel. */
++    function shell(G, how) {
++      const k = G.lift ? 1.6 : 0.55 + 0.45 * G.k, [x, y, w, h] = G.sheet, e = 2.5 * k, L = x - e, R = x + w + e, bays = how !== 'glass' || G.lift ? 1 : Math.max(1, Math.round(w / (230 * G.k)));
++      const rise = G.lift ? 14 : Math.min(17 * k, Math.max(9 * k, (R - L) / bays * 0.115)), shade = how === 'shade', top = shade ? y - 1 * k : y + (G.lift ? 12 : 7.5 * k), foot = G.lift ? y + h : y + h + 10 * k + (shade ? 0 : rise * 0.4), eave = foot - (G.lift ? 9 : shade ? 12 * k : 5.5 * k);
++      const over = (g, yy, back) => {   // one line over the roof, from side to side
++        const B = (R - L) / bays, at = back ? [...Array(bays).keys()].reverse() : [...Array(bays).keys()];
++        for (const n of at) {
++          const a = back ? L + B * (n + 1) : L + B * n, b = back ? a - B : a + B;
++          if (shade) g.bezierCurveTo(a + (b - a) * 0.25, yy + rise * 0.5, b - (b - a) * 0.25, yy + rise * 0.5, b, yy);
++          else if (how === 'tunnel') g.bezierCurveTo(a + (b - a) * 0.16, yy - rise * 1.3, b - (b - a) * 0.16, yy - rise * 1.3, b, yy);
++          else { g.lineTo((a + b) / 2, yy - rise); g.lineTo(b, yy); }
++        }
++      };
++      return { k, L, R, top, eave, foot, rise, bays, over };
++    }
++    function roofed(g, G, how) {
++      const S = shell(G, how), { k, L, R, top, eave, foot, rise, bays, over } = S, W = R - L, all = new Path2D(), roof = new Path2D(), wall = new Path2D();
++      all.moveTo(L, top); over(all, top); all.lineTo(R, foot - 2 * k); all.quadraticCurveTo(R, foot, R - 2 * k, foot); all.lineTo(L + 2 * k, foot); all.quadraticCurveTo(L, foot, L, foot - 2 * k); all.closePath();
++      roof.moveTo(L, top); over(roof, top); roof.lineTo(R, eave); over(roof, eave, true); roof.closePath();
++      wall.moveTo(L, eave); over(wall, eave); wall.lineTo(R, foot); wall.lineTo(L, foot); wall.closePath();
++      const D = pixels(g), lift = G.lift ? 1.5 : 1;
++      const cast = (color, blur, dy) => { g.save(); g.shadowColor = color; g.shadowBlur = blur * D * lift; g.shadowOffsetY = dy * D * lift; g.fillStyle = '#2f6b52'; g.fill(all); g.restore(); };
++      cast('rgba(6,38,24,.34)', 18 * k, 9 * k); cast('rgba(6,38,24,.30)', 4 * k, 2 * k);
++      // the floor, in the gardens' own green, lit through the roof
++      const f = g.createLinearGradient(L, 0, R, 0), B = 1 / bays;
++      const shade = how === 'shade';
++      if (shade) for (const [a, c] of [[0, '#2f6b55'], [0.5, '#4b876e'], [1, '#2a624d']]) f.addColorStop(a, c);
++      else if (how === 'tunnel') for (const [a, c] of [[0, '#235a46'], [0.16, '#3d7c63'], [0.36, '#6ba78c'], [0.52, '#5c997e'], [0.8, '#34705a'], [1, '#1d4f3d']]) f.addColorStop(a, c);
++      else for (let n = 0; n < bays; n++) for (const [a, c] of G.lift ? [[0, '#2f6f57'], [0.499, '#427e65'], [0.501, '#2a634d'], [1, '#205441']] : [[0, '#3f7f66'], [0.499, '#74ad94'], [0.501, '#2c6750'], [1, '#235745']]) f.addColorStop(Math.min(1, (n + a) * B), c);
++      g.fillStyle = f; g.fill(roof);
++      g.save(); g.clip(roof);
++      const d = g.createLinearGradient(0, top - rise, 0, eave);
++      d.addColorStop(0, 'rgba(226,250,238,.34)'); d.addColorStop(0.3, 'rgba(226,250,238,.06)'); d.addColorStop(1, 'rgba(4,34,24,.16)');
++      g.fillStyle = d; g.fillRect(L, top - rise * 1.2, W, eave - top + rise * 1.2);
++      // bows or sash bars, following the roof
++      const edge = c => { if (!G.lift) return c; const l = g.createLinearGradient(L, 0, R, 0), none = c.replace(/[\d.]+\)$/, '0)'); l.addColorStop(0, c); l.addColorStop(0.028, none); l.addColorStop(0.972, none); l.addColorStop(1, c); return l; };
++      const n = Math.max(4, Math.round((eave - top) / (G.lift ? 46 : 17 * k)));
++      for (let i = 1; i < n; i++) {
++        const y = top + (eave - top) * i / n;
++        g.beginPath(); g.moveTo(L, y + 1.1); over(g, y + 1.1); g.strokeStyle = edge('rgba(5,40,28,.20)'); g.lineWidth = 1.2 * k; g.stroke();
++        g.beginPath(); g.moveTo(L, y); over(g, y); g.strokeStyle = edge(`rgba(232,252,242,${G.lift ? 0.8 : shade ? 0.16 : 0.42})`); g.lineWidth = 0.9 * k; g.stroke();
++      }
++      if (shade) {   // woven cloth, laced along both sides
++        g.lineWidth = 0.6; g.strokeStyle = 'rgba(228,250,238,.13)'; g.beginPath();
++        for (let x = L; x < R; x += 3) { g.moveTo(x, top); g.lineTo(x, eave + 9); }
++        for (let y = top; y < eave + 9; y += 3) { g.moveTo(L, y); g.lineTo(R, y); }
++        g.stroke();
++      }
++      if (how === 'glass') for (let b = 0; b < bays; b++) { const x = L + W * B * (b + 0.5); g.beginPath(); g.moveTo(x, top - rise); g.lineTo(x, eave - rise); g.strokeStyle = 'rgba(240,253,246,.7)'; g.lineWidth = 1.4 * k; g.stroke(); }
++      g.restore();
++      // the front wall: pale glass between posts, and a door
++      const v = g.createLinearGradient(0, eave - rise, 0, foot);
++      v.addColorStop(0, '#f4fdf8'); v.addColorStop(0.55, '#c3e2d4'); v.addColorStop(1, '#8fbda8');
++      g.fillStyle = v; g.fill(wall);
++      g.save(); g.clip(wall);
++      if (shade) { const o = g.createLinearGradient(0, eave, 0, foot); o.addColorStop(0, '#0f3a2b'); o.addColorStop(1, '#3c7a61'); g.fillStyle = o; g.fill(wall); }
++      const posts = shade ? 4 : Math.max(6, Math.round(W / (G.lift ? 44 : 13 * k)) >> 1 << 1);
++      g.strokeStyle = shade ? '#fff' : 'rgba(38,104,78,.34)'; g.lineWidth = (shade ? 1.6 : 0.8) * k;
++      for (let i = 1; i < posts; i++) { const x = L + W * i / posts; g.beginPath(); g.moveTo(x, eave - rise); g.lineTo(x, foot); g.stroke(); }
++      if (!shade) for (let b = 0; b < bays; b++) { const x = L + W * B * (b + 0.5), dw = Math.min(W * B * 0.16, 15 * k), dh = foot - eave + rise * 0.42; g.fillStyle = '#2b6b52'; g.beginPath(); g.roundRect(x - dw / 2, foot - dh, dw, dh + 3, [1.6 * k, 1.6 * k, 0, 0]); g.fill(); g.strokeStyle = 'rgba(240,253,246,.75)'; g.lineWidth = 0.8 * k; g.beginPath(); g.moveTo(x, foot - dh); g.lineTo(x, foot); g.stroke(); }
++      g.restore();
++      // the frame
++      g.lineJoin = 'round';
++      g.beginPath(); g.moveTo(L, eave); over(g, eave); g.strokeStyle = '#fff'; g.lineWidth = 1.9 * k; g.stroke();
++      g.strokeStyle = 'rgba(255,255,255,.96)'; g.lineWidth = 1.7 * k; g.stroke(all);
++    }
      function one(g, G, id, q) {
        const b = G.beds.find(x => x.id === id);
-@@ -806,7 +864,15 @@
+       if (b) bed(g, q, b);
+@@ -806,7 +882,7 @@
      };
      /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
      const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
 -    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
-+    /** What is drawn in a house stands on its clear floor: draw() is called with that floor's own word colors on. */
-+    function housed(g, G, draw) {
-+      const was = dressed;
-+      K = dressed = CLEAR[was === GROUNDS['glass-dark'] || was === GROUNDS['soil-dark'] ? 'dark' : 'light'];
-+      if (G) roofed(g, { beds: [], ...G }, 'clear');
-+      draw();
-+      K = dressed = was;
-+    }
-+    const kit = { housed, mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
++    const kit = { roofed, mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
      return { COLORS, kit, crateBoxes, flat: on => {
        FLAT = on;
        K = on || !dressed ? C : dressed;
---- js/mapopen.js
-+++ js/mapopen.js
-@@ -238,6 +238,7 @@
+diff -ru app/js/mapopen.js app2/js/mapopen.js
+--- app/js/mapopen.js
++++ app2/js/mapopen.js
+@@ -238,7 +238,7 @@
      const KINDS = { beds, towers, crates };
      /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
      function opened(g, spec, L, o) {
-+      if (typeof spec.house === 'string') return draw.kit.housed(g, !o.noCard && { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, up: true, lift: true }, () => KINDS[spec.kind](g, spec, L, o));
-       if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
+-      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
++      if (!o.noCard) (typeof spec.house === 'string' ? draw.kit.roofed : sheet)(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true }, spec.house);
        KINDS[spec.kind](g, spec, L, o);
      }
---- js/mapsay.js
-+++ js/mapsay.js
+ 
+diff -ru app/js/mapsay.js app2/js/mapsay.js
+--- app/js/mapsay.js
++++ app2/js/mapsay.js
 @@ -143,7 +143,7 @@
      const percent = share => `${Math.round(share * 100)}%`;
      function figured(b, ask) {
@@ -143,7 +158,7 @@
      const same = b => [b.lit ? '+' : '', b.show ? 's' : '', b.tier || '', b.on ? 'on' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
      function garden(g, day, question, front) {
 -      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
-+      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (window.HOUSE || 'clear'), thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
++      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (/tunnel|caterpillar|hoop/i.test(g.name) ? 'tunnel' : /shade/i.test(g.name) ? 'shade' : 'glass'), thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
        if (g.kind === 'crates') {
          spec.lines = crateLines().map(l => l.map(c => crateSays(c, day, ask)));
          return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };
@@ -160,7 +175,7 @@
      }
      function opened(g, day, question, front) {
 -      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, front: !!front, beds: [] };
-+      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (window.HOUSE || 'clear'), front: !!front, beds: [] };
++      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house && (/tunnel|caterpillar|hoop/i.test(g.name) ? 'tunnel' : /shade/i.test(g.name) ? 'shade' : 'glass'), front: !!front, beds: [] };
        if (g.kind === 'crates') spec.rows = crateCrops().map(c => openedCrates(c, day, ask));
        else {
          const rest = restOf(g, day);
