@@ -411,13 +411,13 @@
 .np-walk-minis > div { display: grid; justify-items: center; gap: var(--np-space-4); color: var(--np-mut); }
 .np-walk-minis b { font: 400 var(--np-type-13)/16px var(--np-face); }
 .np-walk-minis > [data-on] b { color: var(--np-ink); font-weight: 600; }
-.np-walk-minis span { display: grid; grid-template-columns: repeat(2, 7px); gap: 3px 4px; padding: 4px; border-radius: var(--np-corner-8); background: linear-gradient(#edf5ee, #cfe4d4); }
-.np-walk-minis i { width: 7px; height: 7px; border-radius: var(--np-corner-round); background: #a9cfb2; }
+.np-walk-minis span { display: grid; grid-template-columns: repeat(2, 6px); gap: var(--np-space-4); padding: var(--np-space-4); border-radius: var(--np-corner-8); background: linear-gradient(#edf5ee, #cfe4d4); }
+.np-walk-minis i { width: 6px; height: 6px; border-radius: var(--np-corner-round); background: #a9cfb2; }
 .np-walk-minis i[data-on] { background: var(--np-hot); }
 @media (max-height: 640px) { .np-walk-minis { display: none; } .np-walk-found { padding-bottom: 0; } }
 @media (min-width: 1000px) {
   .np-walk-found { padding: 0 var(--np-space-16) var(--np-space-16); }
   .np-walk-minis { gap: var(--np-space-12); }
-  .np-walk-minis span { grid-template-columns: repeat(2, 9px); gap: 4px 5px; padding: 6px; }
+  .np-walk-minis span { grid-template-columns: repeat(2, 9px); padding: var(--np-space-8); }
   .np-walk-minis i { width: 9px; height: 9px; }
 }
