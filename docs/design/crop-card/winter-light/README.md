@@ -1,6 +1,6 @@
 # A first pick counted by winter light, round 1 (December 28, 2026)
 
-**Waits for the owner's answer in the review book.** Nothing is built. #351.
+**Answered:** "Yes to this but still needs more visual polish" (review book, Dec 28, 2026, 3:37 pm). The estimate and its rules stand; its look is drawn again in `round-2/`, which waits for an answer. Nothing is built. #351.
 
 **The ask** (review book, Dec 28, 2026): the crop clock's estimate beside the planned date (12:03 pm), and, once the clock was found to repeat the planned date for any new sowing, "A new estimate that counts winter light" (12:13 pm). It moves no planned date, no forecast and no chef's offer.
 
