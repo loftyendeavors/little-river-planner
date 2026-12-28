@@ -173,7 +173,7 @@
       const mine = engine.footprint ? engine.footprint(p, calc) : null;
       const crosses = (a, b) => !a || !b || (a.a0 < b.a1 - 1e-9 && b.a0 < a.a1 - 1e-9 && a.x0 < b.x1 - 1e-9 && b.x0 < a.x1 - 1e-9);
       const holders = engine.holders ? engine.holders(calc.b, rem.out, clean, p.id) : [];
-      const other = holders.find(o => !o.rest && o.p && (!stand || engine.standKey(o.p) !== stand) && crosses(mine, o.rect) && o.from < clean && o.through >= clean);
+      const other = holders.find(o => !o.rest && o.p && (!stand || engine.standKey(o.p) !== stand) && !(engine.standApart && engine.standApart(calc.b, p, o.p)) && crosses(mine, o.rect) && o.from < clean && o.through >= clean);
       if (other && other.r && other.r.c) {
         return `${cropName(other.r.c.name)} is already in ${space}`;
       }
@@ -343,7 +343,8 @@
     const history = Array.isArray(objectOr(p && p.workflow, {}).history) ? p.workflow.history : [];
     const stack = [];
     for (const x of history) {
-      if (!x || typeof x !== 'object' || !PUSHES.includes(x.kind)) continue;
+      // the two lines of a sowing whose seed was put right stand for the one before them, whose push still holds (js/seedlib.js, correctSowing)
+      if (!x || typeof x !== 'object' || x.corrected || !PUSHES.includes(x.kind)) continue;
       if (x.action === 'complete') {
         const f = x.follow;
         if (validFollow(f)) {
@@ -611,8 +612,8 @@
   const nameOf = o => (o.rest ? 'rest' : o.p.id);
   /** What stands in a space on a day, and whether `len` more of it fits. */
   function roomOn(engine, b, day, id, len) {
-    const here = engine.holders(b, day, day, id);
-    return { here, fits: !here.length || here.reduce((sum, o) => sum + o.len, 0) + len <= engine.capOf(b) + 0.01 };
+    const p = engine.planting(id), here = engine.holders(b, day, day, id).filter(o => o.rest || !engine.standApart(b, p, o.p));
+    return { here, fits: !here.length || engine.lengthTogether(b, here) + len <= engine.capOf(b) + 0.01 };
   }
   /**
    * What stands in the way of planting `id` in the plan `after` that did not in `before`, or for fewer days: null, or { crops, need(o) }, the crop to

@@ -56,7 +56,7 @@
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { look: 'go' })] });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
     own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', 'Map'), h('small', own.dayWord = h('span'), Parts.icon('down')));
     own.dayKey.setAttribute('aria-expanded', 'false');
@@ -231,31 +231,42 @@
     const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')] }[ask];
     own.ask.replaceChildren(...words, Parts.icon('down'));
   }
-  /** One real bed answers each question in the menu: growing, with a crop or open ground after it; in winter, the fullest day's. */
-  function sampleBed(day) {
-    const fits = say.beds.filter(b => !lay.bed(b.id).garden.house).map(b => ({ b, parts: say.partsOf(b, day) })).filter(({ parts }) => parts.length === 1 && !parts[0].pick && parts[0].next && root.LRFThumbs.get(parts[0].photos[0]) && parts[0].name.length <= 8);
-    const worth = x => (say.followOf(x.b, x.parts, day).then ? 1 : 0) + (say.followOf(x.b, x.parts, day).then?.open ? 1 : 0);
-    return fits.map(x => ({ ...x, n: worth(x), day })).sort((a, b) => b.n - a.n)[0];
+  /** The day the menu's beds are drawn on: the page's; in winter, when too few beds are planted, the fullest. */
+  function sampleBeds() {
+    const now = { day: view.day, beds: say.sample(view.day) };
+    if (now.beds.length === 3 || say.fullest == null) return now;
+    const full = { day: say.fullest, beds: say.sample(say.fullest) };
+    return full.beds.length > now.beds.length ? full : now;
   }
-  function sample(key, x) {
-    if (!x) return null;
-    const { parts: [part], b, day } = x, photo = root.LRFThumbs.get(part.photos[0]), chip = (words, tone) => h('span.np-sample', { style: { background: Draw.fill(tone), color: tone.ink || '' } }, h('img', { src: photo, alt: '' }), words);
-    const crop = Draw.tones.crop(part);
-    if (key === 'name') return chip(part.name, crop);
-    if (key === 'date') return chip(`Pick ${say.said(part.next.on)}`, crop);
-    if (key === 'next') {
-      const then = say.followOf(b, x.parts, day).then;
-      return then ? h('span.np-sample', { 'data-two': '', style: { '--np-first': Draw.fill(crop) } }, h('i', h('img', { src: photo, alt: '' })), then.open ? `Open ${then.day}` : then.day) : chip(part.name, crop);
+  const ROW = 108, BED = 28, ROUND = 12 / 5.4;   // a line of the menu and one bed in it; how much larger than a unit of the Map it is drawn, for a garden's corner of 12
+  /** Its beds, drawn by the Map's own painter, as each question has them. */
+  function drawBeds(x, wide) {
+    const tall = x.beds.length * BED + 6, dpr = root.devicePixelRatio || 1;
+    Draw.dress(studio.ground);
+    for (const c of own.menu.querySelectorAll('canvas')) {
+      c.width = wide * dpr;
+      c.height = tall * dpr;
+      c.style.width = `${wide}px`;
+      c.style.height = `${tall}px`;
+      const g = c.getContext('2d');
+      g.scale(dpr, dpr);
+      Draw.garden(g, say.sampled(x.beds, x.day, c.closest('button').dataset.ask, [0, 0, wide / ROUND, tall / ROUND]), { S: ROUND, dpr });
     }
-    const f = say.figured(b, key);
-    return chip(f.word[0], Draw.tones.more(f.more));
   }
-  function drawMenu() {
-    const x = sampleBed(view.day) || (say.fullest == null ? null : sampleBed(say.fullest));
+  async function drawMenu() {
+    const phone = Parts.onPhone(), figure = { money: `${say.total()} this season`, use: `${say.use()} across the farm` };
     // a phone's lines give every bed its next date, whatever is asked
-    const list = Say.QUESTIONS.filter(q => q[0] !== 'date' || !Parts.onPhone());
-    clear(own.menu).append(h('p', 'Each bed says'), ...list.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) }, sample(key, x), h('span', h('b', name), h('small', what)))));
+    const list = Say.QUESTIONS.filter(q => q[0] !== 'date' || !phone), x = sampleBeds();
+    if (own.over.offsetHeight < list.length * ROW + 72) x.beds = x.beds.slice(0, 2);   // a low window: a bed less, and every question is still in sight
+    clear(own.menu).append(h('p', 'Each bed says', x.beds.length && x.day !== view.day ? h('span', `, on ${say.said(say.dateOf[x.day])}`) : null), ...list.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) },
+      x.beds.length ? h('canvas', { 'aria-hidden': 'true' }) : null, h('span', h('b', name), h('small', what), figure[key] ? h('small', figure[key]) : null), key === ask ? hill() : null)));
+    if (!x.beds.length) return;
+    const wide = phone ? 160 : 210, reader = say;
+    drawBeds(x, wide);
+    // the page itself may not have these pictures yet: a phone has none, a computer keeps them once its first farm stands
+    if (await pictures(x.beds.flatMap(b => reader.partsOf(b, x.day).concat(reader.followOf(b, reader.partsOf(b, x.day), x.day).then || [])).flatMap(p => p.photos || [])) && menuOpen && say === reader) drawBeds(x, wide);
   }
+  const hill = () => s('svg', { viewBox: '0 0 240 60', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path', { d: 'M0 44C40 26 78 22 122 34s78 6 118-14v40H0z' }), s('path', { d: 'M0 56C50 40 96 40 140 48s66 0 100-16v28H0z' }));
   function menu(on) {
     if (on === menuOpen || !say) return;
     menuOpen = on;
@@ -314,18 +325,18 @@
     });
   }
   function sayOf(b, first) {
-    const tool = acts.tool(), { number, name, rest } = (tool && { number: b.number, ...tool.pointed(b.id) }) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
+    const tool = acts.tool(), { name, rest, label } = (tool && tool.pointed(b.id)) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
     if (view.front) pointer.to(null);   // what comes forward is what a press means now
-    else pointer.to(b.id, kin);
-    const mine = onBed ? pointer.group(b.id, kin).ids : [b.id], others = kin.filter(id => !mine.includes(id)), gardens = [...new Set(others.map(id => lay.bed(id).garden.name))];
-    const more = [mine.length > 1 ? `${mine.length} beds` : '', others.length ? `${others.length} more in ${gardens.length === 1 ? gardens[0] : `${gardens.length} gardens`}` : ''].filter(Boolean).join(', ');
-    own.said.replaceChildren(...(number ? [h('i', number)] : []), h('b', name), ...(rest ? [h('span', rest)] : []), ...(more ? [h('em', more)] : []));
+    else pointer.to(b.id, kin, false, marked);
+    const [what, when] = label || [name, rest];
+    own.said.replaceChildren(h('b', what), ...(when ? [h('span', when.charAt(0).toUpperCase() + when.slice(1))] : []));
     own.said.toggleAttribute('data-first', first);
-    const w = own.said.offsetWidth, q = view.screen(b.garden.sheet), r = view.place(b.id), line = q[1] - 32, x = Math.round(clamp(q[0] + 1, 12, Math.max(12, view.w - w - 12)));
-    const y = Math.round(line > -3 && line < view.h - FOOT - 40 ? line : r[1] > 56 ? r[1] - 34 : r[1] + r[3] + 8);
+    // beside the bed: after it, or before it where the page ends
+    const w = own.said.offsetWidth, tall = own.said.offsetHeight, r = view.place(b.id), after = r[0] + r[2] + 10;
+    const x = Math.round(after + w <= view.w - 8 ? after : Math.max(8, r[0] - w - 10)), y = Math.round(clamp(r[1] + (r[3] - tall) / 2, 4, Math.max(4, view.h - FOOT - tall - 8)));
     own.said.style.transform = `translate(${x}px,${y}px)`;
     own.said.dataset.on = '';
-    aside([x - 8, y, w + 16, 30]);
+    aside([x, y, w, tall]);
   }
   function aside(box) {
     for (const n of view.names.values()) {
@@ -536,12 +547,18 @@
     if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
     const list = say.photos().filter(id => root.LRFThumbs.get(id));
     photosFrom = { all, say };
-    const blobs = await Promise.all(list.map(async id => {
-      const uri = root.LRFThumbs.get(id);
-      if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
-      return [id, kept.get(uri)];
-    }));
-    return studio.photos(new Map(blobs));
+    return studio.photos(new Map(await blobs(list)));
+  }
+  const blobs = list => Promise.all(list.map(async id => {
+    const uri = root.LRFThumbs.get(id);
+    if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
+    return [id, kept.get(uri)];
+  }));
+  /** These varieties' pictures for what the page draws itself. True: some were not there before. */
+  async function pictures(ids) {
+    const list = [...new Set(ids)].filter(id => root.LRFThumbs.get(id) && !(id in studio.here));
+    if (list.length) await studio.take(await blobs(list));
+    return list.length > 0;
   }
   const kept = new Map();
   /** Another plan: read ahead a little at a time between frames; the last picture stays until the reading is done. */

@@ -1,8 +1,10 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Record a harvest in full (#1379): the window for what the harvest sheet has no line for, that is another day, culls, or a planting that is not
- * listed. It also shows what a day has recorded and takes an entry back. Every page opens this one window (Today, Orders, Find, the harvest sheet).
+ * listed. It also shows what a day has recorded and takes an entry back. Every page opens this one window (Today, Orders, Find, the harvest sheet,
+ * a crop's card).
  *
- *   LRFHarvestForm.open({ date, product, amount, week, saved })
+ *   LRFHarvestForm.open({ date, planting, product, amount, week, saved })
+ *      planting: the id of the one it opens on; another can still be chosen
  *      product: { cropId, unit, thing }: only plantings that give it are offered. amount: written in the box to begin with. saved(): after a save
  *      week: the Monday of the orders it is for. They are filled from what is picked in that week and grown for sale, so no other day or planting is
  *      offered, and which of several plantings it came from is asked rather than taken for granted.
@@ -11,7 +13,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, F = root.LRFForecast, { h, clear, add, num, day } = UI;
 
-  function open({ date: from, product: wanted, amount: given, week, saved } = {}) {
+  function open({ date: from, planting: first, product: wanted, amount: given, week, saved } = {}) {
     const eng = App.state.engine, today = App.today(), end = week ? E.d2s(E.addDays(E.s2d(week), 6)) : '', newest = () => (end && end < App.today() ? end : App.today());
     const date = h('input', { type: 'date', value: from && from <= today ? from : newest() < today ? '' : today, min: week || null, max: newest(), 'aria-label': 'Harvest date' });
     const search = h('input', { type: 'search', placeholder: 'Crop, variety, or bed', 'aria-label': 'Find planting' });
@@ -67,7 +69,7 @@
       quantities();
     }
     function list() {
-      const old = place.value || (shown && shown.id), q = search.value.trim().toLowerCase(), at = date.value ? E.s2d(date.value) : null, ready = r => !!at && r.first <= at && r.last >= at;
+      const old = place.value || (shown && shown.id) || first, q = search.value.trim().toLowerCase(), at = date.value ? E.s2d(date.value) : null, ready = r => !!at && r.first <= at && r.last >= at;
       const choices = plantings.filter(x => x.label.toLowerCase().includes(q)).sort((a, b) => Number(ready(b.r)) - Number(ready(a.r)) || a.sort.localeCompare(b.sort));
       const ripe = choices.filter(x => ready(x.r)), only = ripe.length ? ripe : choices, ask = !!week && only.length > 1;
       clear(place);

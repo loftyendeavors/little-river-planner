@@ -580,9 +580,13 @@ t('FAO-56 Kc follows the crop from the day it went in to its day out: initial, r
   assert.strictEqual(k('2027-04-01'), F.KC.tomato.ini);
   assert.strictEqual(k('2027-09-01'), F.KC.tomato.mid);
   assert.strictEqual(k('2027-12-31'), F.KC.tomato.end);
-  assert.ok(k('2027-06-15') > F.KC.tomato.ini && k('2027-06-15') < F.KC.tomato.mid);
+  assert.ok(k('2027-05-20') > F.KC.tomato.ini && k('2027-05-20') < F.KC.tomato.mid);
+  assert.deepStrictEqual([k('2027-05-01'), k('2027-06-10'), k('2027-12-06')], [F.KC.tomato.ini, F.KC.tomato.mid, F.KC.tomato.mid], 'young 30 days and full grown at 70, however long it stays');
+  assert.strictEqual(F.kcOn('tomato', '2027-04-01', '2027-07-10', '2027-07-10'), F.KC.tomato.mid, 'pulled at its height it never falls');
   assert.ok(F.kcOn('tomato', '2027-04-01', '2027-10-01', '2027-09-25') < k('2027-09-25'), 'an earlier day out brings the late-season fall forward');
   assert.strictEqual(F.kcOn('basil', '2027-04-01', null, '2027-05-01'), null);
+  const tall = d => F.kcOn('tomato', '2027-04-01', '2027-12-31', d, true);
+  assert.deepStrictEqual([tall('2027-04-01'), tall('2027-09-01'), tall('2027-12-31')], [F.KC.tomato.ini, 1.2, F.KC.tomato.end], 'trained up, only the mid-season figure is another');
 });
 t('a zone\'s water use for the day comes from the crops standing in it, weighted by their ground; an empty bed gives none', () => {
   const beds = F.units(eng, A, DATE).climate.occupants.map(o => o.bedId);
@@ -2338,8 +2342,8 @@ t('from 96% of usable water it is Too wet on the chart, on the walk and in the w
 // ── #799: per-bed soil water balance and valveConsensus ──
 const W799 = req('waterfeed.js');
 const TORO_034 = W799.BUILT_IN.tapes.find(x => x.gpm === 0.34).id;
-const ffPlan = (gardenId, bedCount, plantingSpecs, cropDefaults = {}, extraWater = {}) => {
-  const garden = { id: gardenId, name: gardenId, type: 'field', active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 0 };
+const ffPlan = (gardenId, bedCount, plantingSpecs, cropDefaults = {}, extraWater = {}, type = 'field') => {
+  const garden = { id: gardenId, name: gardenId, type, active: true, order: 99, dtmFactor: 1, frost: true, frostOffset: 0 };
   const beds = Array.from({ length: bedCount }, (_, i) => ({
     id: `${gardenId}-b${i + 1}`,
     bed: String(i + 1),
@@ -2356,6 +2360,8 @@ const ffPlan = (gardenId, bedCount, plantingSpecs, cropDefaults = {}, extraWater
     cropId: s.cropId,
     date: s.date,
     ...(s.method ? { method: s.method } : {}),
+    ...(s.out ? { out: s.out } : {}),
+    ...(s.trellis ? { lrfTrellis: { v: 1, type: s.trellis } } : {}),
     ...(s.tapeLines != null ? { tapeLines: s.tapeLines, tapeLinesAt: '2027-06-20T12:00:00.000Z' } : {})
   }));
   const baseCrops = (plan.crops || []).slice();
@@ -2400,6 +2406,37 @@ t('valveConsensus (#799 Done when 1): one-crop valve gives the same minutes as t
   assert.strictEqual(c.inTune, true);
   assert.strictEqual(c.capped, false);
   assert.ok(c.beds.every(b => b.assumed === false));
+});
+t('tall plants on strings (#1428): under cover a full grown pepper bed loses 0.17 in on a 0.15 in day and its 40 minutes are 44; outside, or marked not trellised, nothing moves', () => {
+  const day = '2027-07-02';
+  const bedWith = (type, spec = {}) => {
+    const { eng: e, book, beds } = ffPlan(`g-tall-${type}`, 1, [{ bed: 1, cropId: 'pepper', date: '2027-04-10', method: 'tp', tapeLines: 4, ...spec }], {}, {}, type);
+    const zone = { id: 'z-tall', gardenId: `g-tall-${type}`, name: 'Peppers', beds: beds.map(b => b.id) };
+    const at = et0In => F.valveConsensus(e, book, zone, day, { et0In, days: [{ date: '2027-07-01', et0In, appliedIn: 0 }] }).beds[0];
+    const forty = 0.15 * 40 / at(0.15).wantMin;
+    return { lost: Math.round(at(0.15).etcIn * 100) / 100, kc: at(0.15).kc, at, forty, sky: F.etcDay(e, zone.beds, '2027-09-10', { tmaxF: 85, tminF: 62 }, { covered: type !== 'field' }).kc };
+  };
+  const flat = bedWith('greenhouse', { trellis: 'none' });
+  assert.deepStrictEqual([flat.lost, flat.kc, flat.sky], [0.16, 1.05, 1.05]);
+  for (const type of ['greenhouse', 'tunnel']) {
+    const tall = bedWith(type);
+    assert.deepStrictEqual([tall.lost, tall.kc, tall.sky], [0.17, 1.15, 1.15], type);
+    assert.strictEqual(Math.round(tall.at(flat.forty).wantMin), 44);
+    assert.ok(tall.at(0.15).level < flat.at(0.15).level, 'the soil account falls faster too');
+  }
+  assert.deepStrictEqual([bedWith('field').lost, bedWith('field', { trellis: 'vertical' }).kc], [0.16, 1.05]);
+});
+t('how grown a crop is, is one figure (#1567): the week\'s minutes and a day\'s use agree on every day it stands', () => {
+  const planted = '2027-04-01', day = n => E.d2s(E.addDays(E.s2d(planted), n));
+  for (const [cropId, crop, stands] of [['tomato', 'tomato', 195], ['pepper', 'pepper', 90], ['lettuce_head', 'lettuce', 45]]) {
+    const { eng: e, book, beds } = ffPlan(`g-grown-${crop}`, 1, [{ bed: 1, cropId, date: planted, method: 'tp', out: day(stands), tapeLines: 4 }], {}, {}, 'greenhouse');
+    const zone = { id: 'z-grown', gardenId: `g-grown-${crop}`, name: crop, beds: beds.map(b => b.id) };
+    for (let n = 1; n < stands; n += 8) {
+      const week = F.valveConsensus(e, book, zone, day(n), { et0In: 0.15 }).beds[0].kc;
+      const [{ out, trained }] = F.occupants(e, zone.beds, day(n));
+      assert.ok(Math.abs(week - F.kcOn(crop, planted, out, day(n), trained)) < 0.001, `${crop}, day ${n}: ${week}`);
+    }
+  }
 });
 t('valveConsensus (#799 Done when 2): a valve with one unset bed is sized and marks that bed assumed', () => {
   const { eng: e2, book, beds } = ffPlan('g-unset-799', 2, [

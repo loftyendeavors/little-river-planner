@@ -48,7 +48,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 - **The farm's name**, at the left, opens the farm's page:
   - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map. **Behind the Map** chooses what you see there.
   - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
-  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (a file, or the plan folder), **Photos**, **What’s new** and a **Practice day**.
+  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (a file, or the plan folder), **Photos**, **What’s new**, a **Practice day**, and a **Practice week**: a copy of your farm in July with made-up water figures, to press anything in. Nothing in either is saved or sent.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting, and says what a crop gives in the season and when a planting is picked. **Ask Scout**, under the list, takes your words to Scout.
 - **Loose ends** names what needs you, such as a planting with no bed or ground booked twice, each with a key that goes there. Its number counts only those. Under them stands what can wait, such as whether a crop is out yet.
 - **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map every garden is a tile, and the list under them is **This week** or **Open**. Press a garden for its beds, each with its next date; the keys at the foot lead to the gardens beside it. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Crops, Seed, the farm's page, Scout and the full planner.
@@ -132,6 +132,10 @@ Before a new date is applied, the window says which harvests and yields would ch
 - **Putting a job off** moves the planting and what follows it. Potting up and moving out only change their own day.
 - **Skipping a sowing** means it was not sown. Its seed, trays, bench room and later jobs go too. Its bed and its harvest stay in the plan.
 - Work can't be recorded on a day that hasn't come yet.
+
+**On paper.** **Print** shows the day's or the week's sheet as it will come out: every tray drawn cell for cell, or the day on one page with what leaves the benches. On a phone, find it with **Find**: "print nursery sheet".
+
+**The field's sheet** is in the same window, under **Field**, or in **Find**: "print field sheet". Its first page has the gardens with the day's beds in black, then a line a bed: rows, how far apart, the crop, how many, and a box to tick. After it stands each spacing drawn from the bed's end with its measures, and a page for each bed that takes several varieties. Where the plan's rows do not fit the bed, the sheet leaves a line to write on. Picking is not on it.
 
 **Benches.** Seedlings stand under heat until hardening off starts, then on the unheated benches while there is room, then outside. The planner shows when the benches are fullest. It doesn't stop you from going over.
 
