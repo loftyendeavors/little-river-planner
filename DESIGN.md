@@ -135,11 +135,11 @@ Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 
 Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
 with something to settle while Loose ends are walked.
 
-**A bed from above is one drawing** (`js/mapdrip.js`): a bed's card draws it to scale, its rows left to right, and All details (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+**A bed from above is one drawing** (`js/mapdrip.js`): a bed's card (`js/mapbed.js`) draws it to scale, its rows left to right, each planting on its own part, and the crop card on the Timeline (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
 The Map lays the same drip lines over that bed's rows (`draw.tape`).
 Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
 
-**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
+**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details of a tower or a crate, Find. It is as tall as what it holds, at most the page; the farm is never
 drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
 on white, with little ink.
 

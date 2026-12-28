@@ -1,7 +1,7 @@
 """The card, part 1 (redesign build 5), in a real browser: on by default since #170, its tick "Floating card".
 Off (as the page opens with nothing kept): nothing of the card is drawn, the side panel holds a bed and a planting as before.
 The tick is in the Timeline's "?", and the browser keeps it across a reload. On: the side panel leaves; a bed or a planting picked
-opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map the same card is All details, newmap_check.py.) Every change made
+opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map a bed has a card of its own, newmap_check.py.) Every change made
 through the card gives the planting the panel's own control gives it, for a date, a variety, a share of the bed and "Grown for sale",
 and its Undo gives the plan back. A drop is answered on the card, not in a toast. The menu (the card's "..." and a right-click), the
 calendar and the hint on a bar. What the card does not hold stands in the side panel. To place's two lines, in his words of Nov 17.

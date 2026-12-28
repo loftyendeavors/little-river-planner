@@ -211,8 +211,9 @@
       if (turn || rows || plain || still()) {
         view.away(true);
         this.redraw(false, () => {
-          if (still() || plain) S.spring.set({ x: 0, y: 0, s: 1, o: 1 });
-          else S.spring.go({ x: 0, y: 0, s: 1, o: 1 }, { from: turn ? { x: 0, y: 0, s: 1, o: 0 } : { ...this.home(S), o: 0 }, d: LEN.garden * 0.8, wait: turn ? 0.64 : 0 });
+          const x = -(S.aside || 0);   // a bed picked before the picture is there has moved the garden aside for its card already
+          if (still() || plain) S.spring.set({ x, y: 0, s: 1, o: 1 });
+          else S.spring.go({ x, y: 0, s: 1, o: 1 }, { from: turn ? { x: 0, y: 0, s: 1, o: 0 } : { ...this.home(S), o: 0 }, d: LEN.garden * 0.8, wait: turn ? 0.64 : 0 });
         });
         later(plain || still() ? 0 : turn ? 1000 : LEN.garden * 800, ok);
         return;
@@ -466,8 +467,8 @@
       if (!S) return;
       const box = id != null && !S.rows && S.laid.boxes.find(b => b[0] === id), D = this.view.dpr;
       const past = box ? Math.max(0, S.at[0] + box[1][0] + box[1][2] + 26 - (this.view.w - room)) : 0;
-      S.aside = past;
-      S.spring.go({ x: -Math.round(past * D) / D, y: 0, s: 1, o: S.ok ? 1 : S.spring.v.o }, { d: LEN.dusk });
+      S.aside = Math.round(past * D) / D;
+      S.spring.go({ x: -S.aside, y: 0, s: 1, o: S.ok ? 1 : S.spring.v.o }, { d: LEN.dusk });
     }
   }
   root.LRFMapGarden = { Opened };
