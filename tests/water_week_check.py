@@ -1,6 +1,6 @@
 """Water, This week (#858), pressed as a grower does, on the made-up farm in the week of June 28, 2027: on Monday every zone's week is approved
 in one press and taken back; on Friday, when rain that was counted did not come, a zone is left out, the rest approved, and one left alone
-stays quiet; a job from last week is ticked; the extra runs are answered from Today; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
+stays quiet; a job from last week is ticked; the extra runs are answered from Today and from Fields; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
 no key works; an extra run started on Clocks is no longer asked for here. Nothing but that run is sent, and it goes to a stand-in.
 usage: python3 water_week_check.py <app-dir>      WIDTH=390 for the phone
 """
@@ -166,6 +166,15 @@ try:
             page.evaluate("LRFApp.undo()")
             hook(page, 'today-water-leave').click()
             check('and Leave lets every one of them be', kept()['one'] == {z: 'declined' for z in asks} and hook(page, 'today-water-approve').count() == 0, kept())
+        page.close()
+
+        # ── the same Friday from Fields ──
+        page = farm(FRIDAY)
+        page.evaluate("document.body.classList.contains('phone') ? LRFSowView.openPage('fields') : LRFApp.setView('fields')")
+        outside = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items[0].zones.filter(z => !z.blockedBy && !LRFCore.houseIds(LRFApp.state.engine).includes(LRFApp.state.plan.lrfNext.waterFeed.zones[z.zoneId].gardenId)).map(z => z.zoneId).sort()")
+        hook(page, 'fields-approve').click()
+        kept = page.evaluate(KEPT, FRIDAY[0])
+        check('Approve on Fields keeps the extra run of the zones outside, and of no house', outside and kept['one'] == {z: 'approved' for z in outside}, [outside, kept])
         page.close()
 
         # ── the same week on Clocks: one ask, wherever it is answered ──

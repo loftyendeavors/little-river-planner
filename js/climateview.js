@@ -847,7 +847,24 @@
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    if (K.S && K.S.houses[id]) openHouse(id);
+    if (K.S) openHouse(id);
+  }
+  /**
+   * The houses for Equipment (js/equipmentview.js), or null with Climate off: { id, name, at, old, bare, backupF, setup }. at is when the controller was last
+   * read, bare a house that has none, backupF where the heat begins that needs no controller, and setup opens what the house has.
+   */
+  function equipment() {
+    if (!on() || !App.state.ready) return null;
+    const read = has() && !!signIn && signIn === Service.signIn(), eng = App.state.engine;
+    if (read) K.set(H.shape(records(), live, Date.now()), live.weather);
+    const setup = id => () => {
+      if (phone()) root.LRFSowView.openPage('climate');
+      else App.setView('climate');
+      if (R) turnPage('setup', id);
+    };
+    const houses = (read ? sortedHouses() : []).map(h => ({ id: h.id, name: viewName(h), at: h.now ? Date.parse(h.now.at) : null, old: !h.now || H.isOld(h, Date.now()), backupF: K.otherHeat(h)?.atF ?? null, setup: setup(h.id) }));
+    const bare = root.LRFHousesData.filter(r => r.offController).map(r => [r, root.LRFWaterSeason.resolveGarden(eng, r)]).filter(([, g]) => g).map(([r, g]) => ({ id: r.id, name: H.short(g), bare: true, setup: setup(r.id) }));
+    return { houses: [...houses, ...bare] };
   }
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
@@ -856,5 +873,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt, equipment, lend, reading };
 })(window);

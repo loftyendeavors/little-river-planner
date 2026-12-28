@@ -6,12 +6,12 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['pick', 'orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water', 'equipment'], field: ['fields', 'water', 'equipment'], harvest: ['pick', 'orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
-  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (view !== 'water' || root.LRFWaterView.wordsNow().includes(place)));
-  const isAt = place => (place === 'map' && App.state.view === 'towers') || pagesOf(place).includes(App.state.view) && (App.state.view !== 'water' || root.LRFWaterView.wordNow() === place);
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)));
+  const isAt = place => (place === 'map' && App.state.view === 'towers') || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
