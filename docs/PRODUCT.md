@@ -304,6 +304,14 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
 
+**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches.
+
+- **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
+- **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
+- **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
+- **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
+- **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
+
 ## The look
 
 Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
