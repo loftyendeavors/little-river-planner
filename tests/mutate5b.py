@@ -132,7 +132,7 @@ PAGE = [
  # benches is a step of the plan, and the Tasks page redraws on every step of the plan, so taking that listener out changes nothing there.
  ("the Seed list is built whole on every change", "js/seedpage.js", "if (was && was.sign === now && was.v === v) { tally.kept++; return was.node; }", ""),
  ("a line of the Seed list is kept though its variety changed", "js/seedpage.js", "was.sign === now && was.v === v", "was.sign === now"),
- ("supplies ignore the shelf on the page", "js/bench.js", "sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);", "sup = N.supplies(eng, App.planYear(), null, fig);"),
+ ("supplies ignore the shelf on the page", "js/supplypage.js", "App.planYear(), own(), Bench.figures());", "App.planYear(), null, Bench.figures());"),
  ('how a tray is sown is not kept on the crop', 'js/appwork.js', '    after.liveSow = live;   // once he has touched it', "    if (live.how === 'cells') after.liveSow = live; else delete after.liveSow;   // once he has touched it"),
  ("the bench outside is never said to be full", "js/bench.js", "else if (t.cap - t.used < 0.05) { state = 'full';", "else if (false) { state = 'full';"),
  ("a bench edit is not marked as made here", "js/appwork.js", "const after = { ...changed, lrfEdited: true };", "const after = { ...changed };"),

@@ -359,7 +359,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **On a phone** the picture stands over a list of the numbers, for one part of the day at a time.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
-closes with "Done". This week (`js/nurseryweek.js`), Benches (`js/benchpage.js`) and Live trays (`js/livetrays.js`) are built again, for a computer and a phone; Supplies keeps the old look under the new head, and is for a computer.
+closes with "Done". All four are built again (`js/nurseryweek.js`, `js/benchpage.js`, `js/livetrays.js`, `js/supplypage.js`), for a computer and a phone.
 
 - **This week is by the tray that is filled.** Each day is a heading and its trays, a tray's varieties in the order they go in it, each with its rows, its cells and
   its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray 1 sown".

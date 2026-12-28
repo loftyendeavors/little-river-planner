@@ -22,7 +22,7 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
-PRE = "const A = LRFApp, S = A.state, N = LRFNursery, $ = id => document.getElementById(id), row = id => document.querySelector(`#bnSupplies tr[data-supply=\"${id}\"]`), sup = () => N.supplies(S.engine, A.planYear(), (S.plan.lrfNext || {}).supplies || null);"
+PRE = "const A = LRFApp, S = A.state, N = LRFNursery, $ = id => document.getElementById(id), row = id => document.querySelector(`#bnSupplies [data-supply=\"${id}\"]`), cells = id => row(id) ? ['name', 'need', 'how', 'have', 'buy', 'each', 'mix', 'cases'].map(k => (row(id).querySelector(`[data-is=\"${k}\"]`) || {}).textContent || '') : null, sup = () => N.supplies(S.engine, A.planYear(), (S.plan.lrfNext || {}).supplies || null);"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
@@ -46,34 +46,34 @@ with sync_playwright() as pw:
     text = js("return ($('bnSupplies') || {}).textContent || ''") or ""
     low = text.lower()
     check("no quarts anywhere in Supplies", " qt" not in low and "quart" not in low, low[:200])
-    check("mix is headed in cubic feet", "Mix each, cu ft" in text and "Mix, cu ft" in text)
-    check("the notes say what is used once and what comes back", "used once" in text and "come back" in text and "type your own over it" in text)
+    check("mix is headed in cubic feet", "Mix each" in text and "Mix, cu ft" in text)
+    check("the page says whether trays are used once, and has a key to change it", "used once" in js("return document.querySelector('[data-hook=supply-reuse]').textContent"))
 
-    plug = js("return sup().rows.filter(r => /^tray-/.test(r.id)).map(r => ({ id: r.id, need: r.need, fills: r.fills, buy: r.buy, pack: r.pack, cells: row(r.id) ? [...row(r.id).cells].map(c => c.textContent) : null }))") or []
+    plug = js("return sup().rows.filter(r => /^tray-/.test(r.id)).map(r => ({ id: r.id, need: r.need, fills: r.fills, buy: r.buy, pack: r.pack, cells: cells(r.id) }))") or []
     check("there are plug trays to look at", len(plug) > 0)
     check("a plug tray is used once: needed is every tray filled, and the page shows that figure", bool(plug) and all(p["cells"] and p["need"] == p["fills"] and p["cells"][1].replace(",", "") == str(p["need"]) and "at once" not in p["cells"][2] and "thrown out" in p["cells"][2] for p in plug), plug[:2])
-    check("plug trays are bought by the case of 50, rounded up", bool(plug) and all(p["pack"] and p["pack"]["size"] == 50 and p["pack"]["n"] == -(-p["buy"] // 50) and (f'{p["pack"]["n"]} case' in p["cells"][4]) and "of 50" in p["cells"][4] for p in plug), plug[:2])
-    wool = js("const r = sup().rows.find(r => r.id === 'rockwool'); return r ? { pack: r.pack, buy: r.buy, cell: row('rockwool') ? row('rockwool').cells[4].textContent : '' } : null")
+    check("plug trays are bought by the case of 50, rounded up", bool(plug) and all(p["pack"] and p["pack"]["size"] == 50 and p["pack"]["n"] == -(-p["buy"] // 50) and (f'{p["pack"]["n"]} case' in p["cells"][7]) and "of 50" in p["cells"][7] for p in plug), plug[:2])
+    wool = js("const r = sup().rows.find(r => r.id === 'rockwool'); return r ? { pack: r.pack, buy: r.buy, cell: (cells('rockwool') || [])[7] } : null")
     check("rockwool is bought by the case of 30", bool(wool) and wool["pack"]["size"] == 30 and wool["pack"]["n"] == -(-wool["buy"] // 30) and "of 30" in wool["cell"], wool)
 
     first = plug[0]["id"] if plug else "tray-50"
-    each = js(f"const i = row('{first}') && row('{first}').querySelector('[data-f=mix]'), r = sup().rows.find(r => r.id === '{first}'); return i ? {{ value: i.value, placeholder: i.placeholder, round: r.mixDefault, own: r.mixOwn, bag: row('{first}').querySelector('.bn-bag') ? row('{first}').querySelector('.bn-bag').textContent : '' }} : null")
+    each = js(f"const i = row('{first}') && row('{first}').querySelector('[data-f=mix]'), r = sup().rows.find(r => r.id === '{first}'); return i ? {{ value: i.value, placeholder: i.placeholder, round: r.mixDefault, own: r.mixOwn, bag: i.title }} : null")
     check("a tray starts from a round figure, shown in grey and not as his", bool(each) and each["value"] == "" and each["own"] is False and each["round"] and float(each["placeholder"]) == each["round"], each)
-    check("beside the figure is about how many a bag fills", bool(each) and each["bag"].startswith("about ") and each["bag"].endswith(" a bag"), each)
+    check("the box says about how many a bag fills", bool(each) and "One bag fills about " in each["bag"], each)
     m0 = js("return sup().mix")
-    mixtext = js("return row('mix') ? [...row('mix').cells].map(c => c.textContent) : null")
-    check("mix is added up in cubic feet and in bags of 2.8, rounded up", bool(mixtext) and m0["counted"] > 0 and m0["bags"] == -(-m0["need"] // 2.8) and "cu ft" in mixtext[1] and f'{m0["bags"]} bags of 2.8 cu ft' in mixtext[2] and f'{m0["buy"]} bag' in mixtext[4], mixtext)
-    check("the mix row says how many crates were counted", m0["crates"]["n"] > 0 and bool(mixtext) and f'{m0["crates"]["n"]} crates counted' in mixtext[2], mixtext)
+    mixtext = js("return cells('mix')")
+    check("mix is added up in cubic feet and in bags of 2.8, rounded up", bool(mixtext) and m0["counted"] > 0 and m0["bags"] == -(-m0["need"] // 2.8) and "cu ft" in mixtext[1] and js("return document.querySelector('[data-hook=supply-bag-size]').placeholder") == "2.8" and f'{m0["buy"]} bag' in mixtext[4], mixtext)
+    check("the mix says how much of it is for crates", m0["crates"]["n"] > 0 and bool(mixtext) and f'{round(m0["crates"]["cuFt"])} of it is for crates' in js("return row('mix').textContent"), mixtext)
     page.screenshot(path=str(shots / f"supplies-{WIDTH}.png"), full_page=False)
-    fit = js("const t = document.querySelector('#bnSupplies .tr-scroll'), tb = t && t.querySelector('table'); if (!tb) return null; const out = { scroll: t.scrollWidth, client: t.clientWidth, clipped: [] }; for (const el of tb.querySelectorAll('th, td b, small, span')) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible') out.clipped.push(el.textContent.slice(0, 30)); const r = tb.getBoundingClientRect(), w = document.querySelector('.tr-wrap').getBoundingClientRect(); out.left = r.left - w.left; out.right = w.right - r.right; return out;")
+    fit = js("const t = document.querySelector('.np-sup-table'), tb = t && t.querySelector('table'); if (!tb) return null; const out = { scroll: t.scrollWidth, client: t.clientWidth, clipped: [] }; for (const el of tb.querySelectorAll('th, td b, small, span')) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible') out.clipped.push(el.textContent.slice(0, 30)); const r = tb.getBoundingClientRect(), w = document.querySelector('.tr-wrap').getBoundingClientRect(); out.left = r.left - w.left; out.right = w.right - r.right; return out;")
     check("the table fits its place: nothing scrolls sideways and no label is clipped", bool(fit) and fit["scroll"] <= fit["client"] + 1 and not fit["clipped"], fit)
     check("looking has changed nothing", js("return A.contentKey()") == key0)
 
     # the grower's own figure over the round one
-    ok = typed(f'#bnSupplies tr[data-supply="{first}"] [data-f=mix]', "0.25")
+    ok = typed(f'#bnSupplies [data-supply="{first}"] [data-f=mix]', "0.25")
     a = js(f"const r = sup().rows.find(r => r.id === '{first}'); return {{ each: r.mixEach, own: r.mixOwn, cuft: r.mixCuFt, fills: r.fills, need: sup().mix.need, shown: row('{first}').querySelector('[data-f=mix]').value, toast: (document.querySelector('.toast') || {{}}).textContent || '' }}")
     check("his own figure is taken over the round one, and said", ok and a["own"] is True and a["each"] == 0.25 and abs(a["cuft"] - a["fills"] * 0.25) < 1e-9 and a["shown"] == "0.25" and abs(a["need"] - (m0["need"] + a["fills"] * (0.25 - each["round"]))) < 1e-6 and "0.25 cu ft of mix each" in a["toast"], a)
-    ok = typed(f'#bnSupplies tr[data-supply="{first}"] [data-f=mix]', "")
+    ok = typed(f'#bnSupplies [data-supply="{first}"] [data-f=mix]', "")
     b = js(f"const r = sup().rows.find(r => r.id === '{first}'); return {{ each: r.mixEach, own: r.mixOwn, need: sup().mix.need }}")
     check("clearing it goes back to the round figure", ok and b["own"] is False and b["each"] == each["round"] and abs(b["need"] - m0["need"]) < 1e-9, b)
     undo(); undo()
@@ -81,12 +81,12 @@ with sync_playwright() as pw:
     crate = js("const r = sup().rows.find(r => r.crates); return r ? { id: r.id, name: r.name, cuft: r.mixCuFt, fills: r.fills, need: r.need } : null")
     check("there is a crate row to look at", bool(crate))
     if crate:
-        ok = typed(f'#bnSupplies tr[data-supply="{crate["id"]}"] [data-f=mix]', "0")
+        ok = typed(f'#bnSupplies [data-supply="{crate["id"]}"] [data-f=mix]', "0")
         c = js(f"const r = sup().rows.find(r => r.id === '{crate['id']}'), m = sup().mix; return {{ each: r.mixEach, cuft: r.mixCuFt, need: m.need, bags: m.bags, crates: m.crates, missing: m.missing }}")
         check("a crate said to take no mix is counted at nothing, and is not listed as wanting a figure", ok and c["each"] == 0 and c["cuft"] == 0 and abs(c["need"] - (m0["need"] - crate["cuft"])) < 1e-6 and c["bags"] < m0["bags"] and c["missing"] == m0["missing"] and crate.get("name") not in c["missing"], c)   # the list of what waits for a figure is as it was: the crate is not on it
         undo()
-    ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "10")
-    d = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, bags: m.bags, own: (S.plan.lrfNext || {}).supplies, cell: row('mix').cells[4].textContent }")
+    ok = typed('#bnSupplies [data-supply="mix"] [data-f=have]', "10")
+    d = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, bags: m.bags, own: (S.plan.lrfNext || {}).supplies, cell: cells('mix')[4] }")
     check("bags on hand come off the bags to buy", ok and d["have"] == 10 and d["haveCuFt"] == 28 and d["buy"] == m0["bags"] - 10 and d["own"] == {"have": {"mixCuFt": 28}} and f'{d["buy"]} bag' in d["cell"], d)
     undo()
 
@@ -112,34 +112,34 @@ with sync_playwright() as pw:
     steps_base = 0
     bare_ids = js("return sup().rows.filter(r => r.fills > 0 && r.mixDefault == null).map(r => r.id)") or []
     for bid in bare_ids:
-        if typed(f'#bnSupplies tr[data-supply="{bid}"] [data-f=mix]', "0.10"):
+        if typed(f'#bnSupplies [data-supply="{bid}"] [data-f=mix]', "0.10"):
             steps_base += 1
     adj_info = js("""const s = sup(), diff = s.mix.need - 238.63;
       if (Math.abs(diff) <= 1e-6) return null;
       const r = s.rows.find(x => x.fills > 0 && x.mixEach != null && x.mixCuFt >= diff && Math.abs(Math.round((x.mixEach - diff / x.fills) * 1000) / 1000 * x.fills - (x.mixCuFt - diff)) < 1e-6);
       return r ? { id: r.id, val: String(Math.round((r.mixEach - diff / r.fills) * 1000) / 1000) } : null;""")
     if adj_info:
-        if typed(f'#bnSupplies tr[data-supply="{adj_info["id"]}"] [data-f=mix]', adj_info["val"]):
+        if typed(f'#bnSupplies [data-supply="{adj_info["id"]}"] [data-f=mix]', adj_info["val"]):
             steps_base += 1
     inputs_meta = js(f"""const mixIn = row('mix').querySelector('[data-f=have]'), otherIn = row('{first}').querySelector('[data-f=have]');
       return {{ mixStep: mixIn.getAttribute('step'), mixMode: mixIn.inputMode, otherStep: otherIn.getAttribute('step'), otherMode: otherIn.inputMode, need: sup().mix.need }};""")
     check("#785: potting mix on-hand accepts fractional bags (step any) while other supplies stay whole numbers",
       abs(inputs_meta["need"] - 238.63) < 1e-6 and inputs_meta["mixStep"] == "any" and inputs_meta["mixMode"] == "decimal" and inputs_meta["otherStep"] == "1" and inputs_meta["otherMode"] == "numeric", inputs_meta)
 
-    ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "0.5")
+    ok = typed('#bnSupplies [data-supply="mix"] [data-f=have]', "0.5")
     half = js("""const m = sup().mix, i = row('mix').querySelector('[data-f=have]');
-      return { valid: i.checkValidity(), shown: i.value, have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: row('mix').cells[4].textContent, own: (S.plan.lrfNext || {}).supplies.have };""")
+      return { valid: i.checkValidity(), shown: i.value, have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: cells('mix')[4], own: (S.plan.lrfNext || {}).supplies.have };""")
     check("#785: half a bag of 2.8 cu ft (1.4 cu ft) buys 85 bags on 238.63 cu ft, not 86",
       ok and half["valid"] and half["shown"] == "0.5" and half["have"] == 0.5 and half["haveCuFt"] == 1.4 and half["own"] == {"mixCuFt": 1.4} and half["buy"] == 85 and half["cell"] == "85 bags", half)
 
-    ok = typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "10")
-    ten = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: row('mix').cells[4].textContent };")
+    ok = typed('#bnSupplies [data-supply="mix"] [data-f=have]', "10")
+    ten = js("const m = sup().mix; return { have: m.have, haveCuFt: m.haveCuFt, buy: m.buy, cell: cells('mix')[4] };")
     check("#785: 10 bags of 2.8 cu ft (28 cu ft) buys 76 bags",
       ok and ten["have"] == 10 and ten["haveCuFt"] == 28 and ten["buy"] == 76 and ten["cell"] == "76 bags", ten)
 
     ok = typed('[data-hook="supply-bag-size"]', "3.8")
     kept = js("""const m = sup().mix, line = document.querySelector('[data-hook="supply-bag-kept"]'), link = document.querySelector('[data-hook="supply-bag-reinterpret"]'), i = row('mix').querySelector('[data-f=have]');
-      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, shown: i.value, cell: row('mix').cells[4].textContent, line: line ? line.textContent : '', link: link ? link.textContent : '', own: (S.plan.lrfNext || {}).supplies };""")
+      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, shown: i.value, cell: cells('mix')[4], line: line ? line.textContent : '', link: link ? link.textContent : '', own: (S.plan.lrfNext || {}).supplies };""")
     check("#785: changing bag size to 3.8 keeps 28 cu ft on hand (7.37 bags), buys 56, and shows the inline correction link",
       ok and kept["bag"] == 3.8 and kept["haveCuFt"] == 28 and kept["have"] == 7.37 and kept["shown"] == "7.37" and kept["buy"] == 56 and kept["cell"] == "56 bags"
       and kept["own"]["have"] == {"mixCuFt": 28} and "10 bags on hand kept as 28 cu ft" in kept["line"] and kept["link"] == "They are 3.8 cu ft bags too", kept)
@@ -178,7 +178,7 @@ with sync_playwright() as pw:
     undo()
     typed('[data-hook="supply-bag-size"]', "3.8")
     had_line_before = js('return !!document.querySelector(\'[data-hook="supply-bag-kept"]\')')
-    typed('#bnSupplies .bn-bag-name', "Other blend")
+    typed('[data-hook=supply-blend]', "Other blend")
     gone_after_edit = js('return !document.querySelector(\'[data-hook="supply-bag-kept"]\')')
     undo()
     check("#785: the inline correction line disappears on the next render after another edit", had_line_before and gone_after_edit, {"before": had_line_before, "gone": gone_after_edit})
@@ -196,7 +196,7 @@ with sync_playwright() as pw:
     if clicked_fix:
         link_loc.click(); wait()
     fixed = js("""const m = sup().mix;
-      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, cell: row('mix').cells[4].textContent,
+      return { have: m.have, haveCuFt: m.haveCuFt, bag: m.bag, buy: m.buy, cell: cells('mix')[4],
         kept: !!document.querySelector('[data-hook="supply-bag-kept"]'),
         toast: (document.querySelector('.toast') || {}).textContent || '',
         own: (S.plan.lrfNext || {}).supplies };""")
@@ -212,30 +212,30 @@ with sync_playwright() as pw:
       and r_fix["haveCuFt"] == 38 and r_fix["bag"] == 3.8 and r_fix["buy"] == 53, {"undo": u_fix, "redo": r_fix})
 
     # Reuse plug trays & pots on still counts every fill in potting mix
-    page.locator('#bnSupplies .bn-sup-check input').click(); wait()
+    page.locator('#bnSupplies [data-hook=supply-reuse] button').click(); wait()
     reused_mix = js("const s = sup(); return { reuse: !!s.reuseTrays, need: s.mix.need, buy: s.mix.buy };")
     check("#785: Reuse plug trays & pots on keeps potting mix need and bags to buy unchanged",
       reused_mix["reuse"] and abs(reused_mix["need"] - 238.63) < 1e-6 and reused_mix["buy"] == 53, reused_mix)
     undo()
 
-    # On hand above need shows "—"
-    typed('#bnSupplies tr[data-supply="mix"] [data-f=have]', "100")
-    excess = js("const m = sup().mix; return { buy: m.buy, cell: row('mix').cells[4].textContent };")
-    check("#785: on hand above need shows a dash in To buy", excess["buy"] == 0 and excess["cell"] == "—", excess)
+    # On hand above need leaves none to buy
+    typed('#bnSupplies [data-supply="mix"] [data-f=have]', "100")
+    excess = js("const m = sup().mix; return { buy: m.buy, cell: cells('mix')[4] };")
+    check("#785: on hand above need leaves none to buy", excess["buy"] == 0 and excess["cell"] == "None to buy", excess)
 
     # Small need (0.40 cu ft and < 0.1 cu ft) uses cuft() precision instead of rounding to 0 cu ft
     clear_undo()
     all_mix_ids = js("return sup().rows.filter(r => r.fills > 0).map(r => r.id)") or []
     for rid in all_mix_ids:
-        typed(f'#bnSupplies tr[data-supply="{rid}"] [data-f=mix]', "0.10" if rid in bare_ids else "0")
-    small_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: [...row('mix').cells].map(c => c.textContent) };")
+        typed(f'#bnSupplies [data-supply="{rid}"] [data-f=mix]', "0.10" if rid in bare_ids else "0")
+    small_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: cells('mix') };")
     check("#785: small need of 0.40 cu ft buys 1 bag and shows 0.4 cu ft, never 0 cu ft",
-      abs(small_row["need"] - 0.4) < 1e-6 and small_row["buy"] == 1 and small_row["cells"][1] == "0.4 cu ft" and small_row["cells"][1] != "0 cu ft" and small_row["cells"][4] == "1 bag" and small_row["cells"][6] == "0.4", small_row)
+      abs(small_row["need"] - 0.4) < 1e-6 and small_row["buy"] == 1 and small_row["cells"][1] == "0.4 cu ft" and small_row["cells"][1] != "0 cu ft" and small_row["cells"][4] == "1 bag", small_row)
     if bare_ids:
-        typed(f'#bnSupplies tr[data-supply="{bare_ids[0]}"] [data-f=mix]', "0.011")
-        tiny_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: [...row('mix').cells].map(c => c.textContent) };")
+        typed(f'#bnSupplies [data-supply="{bare_ids[0]}"] [data-f=mix]', "0.011")
+        tiny_row = js("const m = sup().mix; return { need: m.need, buy: m.buy, cells: cells('mix') };")
         check("#785: very small need under 0.1 cu ft shows 3 decimals",
-          abs(tiny_row["need"] - 0.044) < 1e-6 and tiny_row["buy"] == 1 and tiny_row["cells"][1] == "0.044 cu ft" and tiny_row["cells"][6] == "0.044", tiny_row)
+          abs(tiny_row["need"] - 0.044) < 1e-6 and tiny_row["buy"] == 1 and tiny_row["cells"][1] == "0.044 cu ft", tiny_row)
     clear_undo()
 
     car = js("const r = sup().rows.find(r => r.id === 'carrier'); return r ? { need: r.need, pockets: r.pockets, link: !!row('carrier').querySelector('[data-hook=supply-carrier-setting]') } : null")
@@ -308,7 +308,7 @@ with sync_playwright() as pw:
           LRFTraysView.setTab('supplies');
           return { detail, peak, task: potLine ? { date: potLine.date, pots: potLine.pots } : null };""")
         dpage.wait_for_timeout(350)
-        sup_del = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+        sup_del = djs("""const r = id => cells(id);
           return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
         check("#781: delayed potting keeps May 3 bench in plug trays, moves peak and carriers to May 7, and keeps 21 pots",
           mid_ui["task"] == {"date": delay_day, "pots": 21}
@@ -334,10 +334,10 @@ with sync_playwright() as pw:
           LRFTraysView.setTab('supplies');
           return {{ detail, midPot: midBench.pot, midTray: midBench.tray, task: potLine ? {{ date: potLine.date, pots: potLine.pots }} : null }};""")
         dpage.wait_for_timeout(350)
-        sup_fail = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+        sup_fail = djs("""const r = id => cells(id);
           return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
-        dpage.locator('#bnSupplies .bn-sup-check input').click(); dpage.wait_for_timeout(350)
-        sup_reuse = djs("""const r = id => row(id) ? [...row(id).cells].map(c => c.textContent) : null;
+        dpage.locator('#bnSupplies [data-hook=supply-reuse] button').click(); dpage.wait_for_timeout(350)
+        sup_reuse = djs("""const r = id => cells(id);
           return { tray: r('tray-50'), pot: r('pot-4.5'), car: r('carrier'), mix: r('mix') };""")
         check("#781: after bed 1 fails May 3 and reloads, Tasks, May 7 bench details, and single-use/reused Supplies show 10 pots (0.2 cu ft), 1 carrier (May 7), 1 tray (0.2 cu ft), and 0.4 cu ft total mix",
           fail_ui["task"] == {"date": delay_day, "pots": 10}
@@ -368,16 +368,16 @@ with sync_playwright() as pw:
           }}
           A.revise('potted up May 5', ops);""")
         dpage.wait_for_timeout(350)
-        rec_alt = djs("return { car: row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null, pot: row('pot-4.5') ? row('pot-4.5').cells[1].textContent : null };")
+        rec_alt = djs("return { car: cells('carrier'), pot: (cells('pot-4.5') || [])[1] };")
         djs("A.undo();")   # undo actual May 5 recording -> back to May 7 delay
         dpage.wait_for_timeout(300)
-        after_undo_rec = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        after_undo_rec = djs("return cells('carrier');")
         djs(f"A.delayWork(S.plan.plantings.map(x => ({{ id: x.id, kind: 'potup' }})), {json.dumps(orig_pot)});")
         dpage.wait_for_timeout(300)
-        after_remove = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        after_remove = djs("return cells('carrier');")
         djs("A.undo();")   # undo removing delay -> back to May 7
         dpage.wait_for_timeout(300)
-        after_undo_rm = djs("return row('carrier') ? [...row('carrier').cells].map(c => c.textContent) : null;")
+        after_undo_rm = djs("return cells('carrier');")
         dctx.close()
         check("#781: recording actual May 5, removing the delay, and Undo update Supplies carriers cleanly",
           rec_alt["pot"] == "21" and rec_alt["car"] and "May 5" in rec_alt["car"][2]

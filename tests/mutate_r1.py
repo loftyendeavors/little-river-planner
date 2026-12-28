@@ -39,7 +39,7 @@ PAGE = [
  ("the list is never held where the click put it", PN, "    cleanupOpen = true; holdSettle = true;\n", "    cleanupOpen = true;\n"),
  ("the list is still held after the panel is scrolled by hand", PN, "for (const kind of ['wheel', 'touchmove', 'keydown']) host.addEventListener(kind, () => { holdSettle = false; }, { passive: true });", ""),
  ("the Nursery opens on Live trays", TV, "let tab = 'week', drawn = null;", "let tab = 'live', drawn = null;"),
- ("the Supplies tab is missing", TV, "    ['supplies', 'Supplies', 'What the season uses of trays, rockwool, pots and mix, less what is on the shelf.'],\n", ""),
+ ("the Supplies tab is missing", TV, ", ['supplies', 'Supplies']", ""),
  ("the tabs move down on Live trays", TV, "    host.append(el);\n", "    if (tab === 'live') host.append(h('p', lead));\n    host.append(el);\n"),
  ("the season's reading is not its fullest day", BP, "pool.cap ? `, ${num(t.used, 0)} of", "pool.cap ? `, ${num(t.used - 5, 0)} of"),
  ("the Nursery's This week lists the field's jobs as well", SV, "const now = App.today(), s = onScreen('nursery'), end", "const now = App.today(), own = onScreen('nursery'), s = { ...own, open: own.open.concat(onScreen('field').open) }, end"),
