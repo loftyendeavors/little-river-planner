@@ -41,6 +41,17 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
+## The crew's own phones
+
+A helper works from their own phone, on the planner's own pages with less on them (#482; drawn in `docs/design/crew/round-1/`, kept December 28, 2026).
+
+- **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
+- **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
+- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
+- **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked.
+- **Anyone can add a job,** and records what they pick.
+- **Every record says who and when.** Only that person or the owner takes it back.
+
 ## Recording a harvest
 
 **The pounds are what counts.** Yield, Forecast, the restaurants' weeks and Inventory read the amounts recorded, and nothing else on a harvest moves them. A harvest can also say which rows it was picked from and how many feet along them; that only tells the next picker where the last one stopped.
@@ -215,6 +226,16 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **A farm nobody has arranged yet** (the drawing kept Dec 26, 2026; "gardens may stand closer together than on the ground"; #1414). Its gardens keep their order and their side, close up until only a name's room lies between them, and all upright beds are made longer or shorter by one same share until the farm is as high as the page: a third longer at most, never under 0.6 of their length. A garden with more beds side by side than the page has room for is laid in rows, like lines of writing: a row ends at a full ten, a wider path follows every ten, a press opens the ten that was pressed and the arrows go to the next. It stays one garden, with one name and one count of beds. On a laptop 120 beds are 3 rows of 40; on a phone the field is one tile and opens whole. What the grower set down by hand never moves, and nothing of this is saved until the first garden is set down. **Settled while building** (Claude's choice, Dec 27, not drawn): beds that run west to east are laid the same way in columns; beside other gardens a big field always has a laptop's rows, whatever the window, so that it never comes to lie over a neighbor; a garden set down by hand in one row stays in one, and one set down in rows stands in one row where they would lie over a neighbor.
 - **A garden's settings open from its name** (Dec 24, 2026, 8:31 pm: "being able to set parameter of garden itself easily in the garden view page on map"; the drawing kept Dec 26, 9:06 am; #1415). Name, kind, days open and days of frost held off are set there (the kind on Crop data too); under them stand its beds, its clocks and the way to its soil test and floor. Nothing is written before **Save**: the card first says how many plantings pick on other days and by how much, the last pick before and after, which are no longer picked at all, how many are sown already and keep their day, which no longer fit the days it is open (each with its reason; they stay where they are), and projected revenue. Save is one step with one Undo. Set on two devices at once, the days open are taken whole from one of them, and so is the kind with its frost; the other is reported. A kind brings its own days of frost: an open field 0, an unheated tunnel 21, a heated greenhouse none, frost being kept out. The last-pick days follow the days of frost, and no sowing day is moved. **Left out** (Claude's choice, Dec 27): the garden's compost and its notes, which no page reads.
 - **Layers place things on top, several at once:** irrigation zones, valves, Dosatrons, sensors with their latest readings, the houses with their climate state, and walk observations. The same layers serve the first setup (draw a zone, place a Dosatron or a sensor) and daily reading (which zone is running, what a probe says). Nothing of this is on the map yet.
+
+## Towers and crates
+
+- **A tower is its sections and ports.** The owner's hold 44: 11 sections of 4. The count of ports is what a plan keeps, so a tower saved as "42 Site" reads as it always did.
+- **A planting may name its ports:** every port, two a section, two a section with the lowest left empty, or ports picked one by one. Its plants, plugs, seed and yield follow from them. One that names none holds the whole tower, as every planting did before.
+- **Several varieties on one tower are several plantings,** each with its own ports, so each is counted, sown and harvested by its own name. Over several towers a variety fills whole towers first, and only what is left over shares one.
+- **A crate's plants are counted by the squares of the net over the row** (6 inch squares, a plant in the middle of each), not crate by crate. How many plants stand in a square is said once for each flower. Crates of 16 by 24 inches that touch hold 12, 8 and 12 by turns; 2 inches apart, 12 each.
+- **Several flowers in the same crates** each have their own squares, and the crates are counted once.
+- **The tower maker's figures are suggestions,** shown with their source beside the grower's own and never in their place. No nutrient or pH readings here.
+- **Rockwool:** where a sowing within three days would fill a part-used sheet, the planner says so.
 
 ## Water and feed
 
