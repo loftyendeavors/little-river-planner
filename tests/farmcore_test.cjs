@@ -1891,6 +1891,11 @@ t('leak draw learns on fill six and names a shared house only once until a meter
   assert.equal(items[0].draw.measured, false);
   assert.equal(F.digest(F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, readings })).needsYou.filter(v => v === items[0].text).length, 1);
 });
+t('a leak is never read from a tank whose last fill went on top of a guess', () => {
+  const x = drip([2.1]);
+  Object.assign(x.book.reports.fill0, { added: 6.6, remainder: null });
+  assert.deepEqual(x.read().items, []);
+});
 t('leak limits widen with scatter and a dismissal, while a blockage and high current have their own jobs', () => {
   assert.equal(drip([0.8, 1.2, 1, 0.8, 1.2, 1.4]).read().items.length, 0);
   assert.equal(drip([1.6]).read().items[0].verdict, 'Possible');

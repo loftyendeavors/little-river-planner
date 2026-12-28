@@ -28,12 +28,12 @@ const G = 'g-north-field', DAY = '2027-07-22', at = (day, hour = 12) => `${day}T
 const { core } = IO.split(JSON.parse(fs.readFileSync(planFile, 'utf8'))), plan = { ...core, lrfNext: { ...core.lrfNext, waterFeed: {} } }, eng = E.create(plan, req('library.js'));
 let made = 0;
 const uid = () => `r${++made}`, feed = W.product('p17', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 }), hand = W.product('fea', { name: 'Feather meal', bag: 50, n: 13, p: 0, k: 0 });
-/** One tank on a garden whose fill takes 19.6 lb, filled on the days given. */
+/** One tank on a garden whose fill takes 19.6 lb, filled on the days given with nothing left in it. */
 const tankOf = (days, { gallons = 20, garden = G, more = {} } = {}) => {
   let b = [feed, hand].reduce((q, p) => W.put(q, 'products', p), {});
   b = D.save(b, 'd1', { name: 'Front fields', ratio: 200, tanks: { a: { gallons } }, productId: 'p17', ppm: 19.6 / W.stockWeight(1, 17, gallons, 200), ...more });
   if (garden) b = D.feedPlace(b, 'garden', garden, 'd1');
-  return days.reduce((q, day) => D.refill(q, 'd1', { at: at(day), entered: at(day), id: uid, plan }), b);
+  return days.reduce((q, day) => D.refill(q, 'd1', { at: at(day), entered: at(day), id: uid, plan, left: { a: 0 } }), b);
 };
 const counted = (b, lb, product = feed, when = at('2027-07-21')) => W.put(b, 'reports', S.stockRow(b, product, 'count', { bags: '', loose: lb }, { id: uid(), at: when, now: when }));
 const shelf = (b, day = DAY, year = 2027) => S.shelf(eng, b, day, year), kind = (b, id = 'p17', ...rest) => shelf(b, ...rest).kinds.find(k => k.id === id);
