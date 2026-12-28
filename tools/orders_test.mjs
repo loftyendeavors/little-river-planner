@@ -260,7 +260,17 @@ test('planner session and restaurant link reach different actions, paused or wit
   const again = await reopened.json();
   assert.equal(again.orders[0].state,'pending');
   assert.equal((await chef({action:'reopen',key:back.input.key})).status,400);
-  assert.equal((await post('orders',{...decision,input:{...decision.input,revision:again.revision}},owner)).status,200);
+  const held = await (await post('orders',{...decision,input:{...decision.input,revision:again.revision}},owner)).json();
+  // Less, or another day, needs no link. A crop added is priced from the live one.
+  const change = {...decision.input,action:'change',revision:held.revision,amounts:[11000]};
+  const pea = {row:'micro_pea',unit:'tray',variant:'',amount:1000,cents:800};
+  await put({paused:'1'});
+  assert.equal((await post('orders',{input:{...change,add:[pea]},harvest:stock},owner)).status,412);
+  assert.equal((await post('orders',{input:{...change,action:'offers',day:today},harvest:stock},owner)).status,412);
+  const less = await post('orders',{input:change,harvest:stock},owner);
+  assert.equal(less.status,200);
+  await put();
+  assert.equal((await post('orders',{input:{...change,amounts:[12000],add:[pea],revision:(await less.json()).revision},harvest:stock},owner)).status,200);
   const state = await worker.fetch(new Request('https://sync/state',{headers:owner}),env);
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
@@ -1822,4 +1832,109 @@ test('an order keeps its time through setting changes, both views, the email and
   await run();await run();
   assert.equal(posts.length,2);
   assert.deepEqual(v.orders.map(o=>[o.state,o.time]),[['final',undefined],['final',morning]]);
+});
+
+// Tomatoes 20 lb asked and approved, 24 lb picked: what the grower changes goes back to what is free and off the harvest sheet.
+async function approved(ask=[item(20000),{row:'micro_pea',unit:'tray',amount:1000,variant:'',cents:800}],more={}) {
+  const t = setup(), s = {...sheet('a'),crops:[{...sheet('a').crops[0],weekly:[30]}]};
+  const chef = input => handle(t.env,'/kitchen',{input,sheet:s},now);
+  const farm = (input={action:'list'},h=harvest) => handle(t.env,'/farm',{input,harvest:h,sheet:s},now);
+  await chef(cart(...ask));
+  const v = await farm();
+  const amounts = v.orders[0].lines.map(l=>l.requested);
+  await farm(t.act(v,'reserve',{amounts,decisions:amounts.map(()=>'approve'),...more}));
+  const change = async (extra,h) => farm(t.act(await farm(),'change',extra),h);
+  return {...t,chef,farm,change};
+}
+const tom = view => view.stock.find(x=>x.row==='tom');
+test('20 lb of tomatoes become 12: 8 are free to sell, or 8 come off the harvest sheet, and the same press the other way undoes it',async()=>{
+  const {farm,change,chef,act,saved} = await approved();
+  assert.equal((await farm()).change,true);
+  assert.equal(tom(await farm()).free,4000);
+  const less = await change({amounts:[12000,1000]});
+  assert.equal(tom(less).free,12000);
+  assert.deepEqual([less.orders[0].lines[0].requested,less.orders[0].lines[0].approved],[20000,12000]);
+  assert.equal((await chef({action:'menu'})).orders[0].lines[0].approved,12000);
+  assert.equal(tom(await change({amounts:[20000,1000]})).free,4000);
+  const unpicked = await farm({action:'list'},[]);
+  assert.equal(tom(unpicked).needed,20000);
+  assert.equal(tom(await change({amounts:[12000,1000]},[])).needed,12000);
+  await farm(act(await farm(),'pack',{packed:[{amount:12000},{amount:1000}]}));
+  assert.equal((await saved()).orders[0].invoice.total,3200);
+});
+test('a grower can give more than was asked, take a crop off and put it back, but never take everything off or change a packed order',async()=>{
+  const {farm,change,act,saved,chef} = await approved();
+  const more = await change({amounts:[22000,0]});
+  assert.deepEqual(more.orders[0].lines.map(l=>l.approved),[22000,0]);
+  assert.equal(more.orders[0].lines[1].reservationReason,'Taken off');
+  const back = await change({amounts:[22000,1000]});
+  assert.equal('reservationReason' in back.orders[0].lines[1],false);
+  const before = await saved();
+  for (const amounts of [[0,0],[22000],[22000,1500],[-1,1000],undefined]) await assert.rejects(change({amounts}),{status:400});
+  await assert.rejects(farm(act(await farm(),'change',{amounts:[1000,1000],revision:0})),{status:409});
+  await assert.rejects(chef({action:'change',key:before.orders[0].key,amounts:[1000,1000]}));
+  assert.deepEqual(await saved(),before);
+  await farm(act(await farm(),'pack',{packed:[{amount:22000},{amount:1000}]}));
+  await assert.rejects(change({amounts:[1000,1000]}),{status:409});
+  await chef(cart(item(2000)));
+  await assert.rejects(change({amounts:[1000]}),{status:409});
+});
+test('an order moves to another day and time, and its produce with it',async()=>{
+  const {farm,change} = await approved();
+  await farm({action:'delivery-save',revision:(await farm()).revision,delivery:rule});
+  const amounts = [20000,1000], next = '2027-08-16';
+  const moved = (await change({amounts,day:next,time:{from:'08:00',to:'10:00'}}));
+  const o = moved.orders[0];
+  assert.deepEqual([o.day,o.week,o.time],[next,next,{from:'08:00',to:'10:00'}]);
+  assert.equal(moved.stock.find(x=>x.row==='tom' && x.week===week).free,24000);
+  assert.equal(moved.stock.find(x=>x.row==='tom' && x.week===next).needed,20000);
+  await farm({action:'delivery-save',revision:moved.revision,delivery:null});
+  assert.deepEqual((await change({amounts:[12000,1000]})).orders[0].time,{from:'08:00',to:'10:00'});
+  for (const bad of [{day:'2027-08-09'},{day:'2027-08-24'},{day:'soon'}]) await assert.rejects(change({amounts,...bad}),{status:400});
+  await assert.rejects(change({amounts,time:{from:'09:00',to:'10:00'}}),{status:409});
+});
+test('a crop is added at the kitchen’s own price, and goes again when the order goes back to review',async()=>{
+  const {farm,change,act} = await approved([item(20000)]);
+  const pea = {row:'micro_pea',unit:'tray',variant:'',amount:2000,cents:800};
+  const list = await farm(act(await farm(),'offers',{day}));
+  assert.deepEqual(list.offers.map(x=>[x.row,x.cents]),[['tom',200],['micro_pea',800]]);
+  for (const [bad,status] of [[{cents:700},412],[{row:'fig'},412],[{amount:500},400],[{amount:0},400],[{row:'tom',unit:'lb',cents:200},400]]) {
+    await assert.rejects(change({amounts:[20000],add:[{...pea,...bad}]}),{status});
+  }
+  const o = (await change({amounts:[20000],add:[pea]})).orders[0];
+  assert.deepEqual([o.lines[1].name,o.lines[1].approved,o.lines[1].requested,o.lines[1].cents],['Pea',2000,2000,800]);
+  assert.equal((await change({amounts:[20000,0]})).orders[0].lines.length,1);
+  await change({amounts:[20000],add:[pea]});
+  const again = await farm(act(await farm(),'reopen'));
+  assert.deepEqual(again.orders[0].lines.map(l=>l.name),['Tomato']);
+});
+test('a share held from a short harvest grows only by what is picked and free',async()=>{
+  const {change} = await approved([item(20000)],{fixed:true});
+  await assert.rejects(change({amounts:[25000]}),{status:409});
+  assert.equal(tom(await change({amounts:[24000]})).free,0);
+  await assert.rejects(change({amounts:[24000],day:'2027-08-16'}),{status:409});
+  assert.equal(tom(await change({amounts:[12000]})).free,12000);
+});
+test('a change is told to the farm once: in the notice still waiting, or in one of its own',async()=>{
+  const {change,saved,env,farm,act} = await approved();
+  const mine = async kind => (await saved()).outbox.filter(j=>j.subject.includes(kind));
+  await change({amounts:[12000,1000]});
+  assert.equal((await mine('Order changed')).length,0);
+  assert.match((await mine('Reservation confirmed'))[0].text,/12 lb \(requested 20 lb\)/);
+  const book = await saved();
+  book.outbox = [];
+  await env.BOOK.put('orders/v1',JSON.stringify(book));
+  await change({amounts:[11000,1000]});
+  await change({amounts:[10000,1000]});
+  const told = await mine('Order changed');
+  assert.equal(told.length,1);
+  assert.match(told[0].text,/10 lb/);
+  const held = await saved();
+  held.outbox[0].state = 'check';
+  await env.BOOK.put('orders/v1',JSON.stringify(held));
+  await change({amounts:[9000,1000]});
+  const both = await mine('Order changed');
+  assert.deepEqual([both.length,new Set(both.map(j=>j.id)).size],[2,2]);
+  await farm(act(await farm(),'reopen'));
+  assert.equal((await mine('Order changed')).filter(j=>j.state==='pending').length,0);
 });

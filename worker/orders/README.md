@@ -21,6 +21,10 @@ The grower saves `{action:'delivery-save', revision, delivery:{days:[1..7], time
 
 While it is set, the chef menu's `dates` holds only delivery days still open, with `times` and `cutoffs` (date to instant, milliseconds). A request may carry `time:{from,to}` from that list; one without a time is still taken. The cut-off is New York clock time on the calendar day `before` days ahead; with 0, a time that has started is refused, and the day closes when its last time starts. An order keeps its time, and changing the setting never touches orders already sent. With no setting everything works as before and a `time` is refused.
 
+## Changing an approved order
+
+Until it is packed, the grower may change an approved order: `{action:'change', key, buyer, year, revision, amounts:[…], day?, time?, add?:[{row,variant,unit,amount,cents}]}`. `amounts` has one entry a line, in thousandths, and may be more or less than was asked; 0 takes the crop off and is told to the chef as "Taken off". `requested` never changes, so the page can show both. The kitchen's weekly share binds the kitchen, not the grower. Less goes back to free stock or off the harvest sheet at once. A share held from a short harvest (`fixed`) grows only by what is picked and free. The day is any of the next 14, the time one the farm offers or the order's own. `{action:'offers', key, buyer, year, day}` lists what that kitchen can be given on a day at its own prices; an added crop needs its live link and goes again when the order goes back to review. The same action with the earlier amounts, day and time undoes a change. The farm view says `change:true` where the service can do this.
+
 ## Farm notices
 
 The grower sets one private ORDER_NOTIFY_TO on the service. No restaurant, form or billing record can select a recipient. Request, reservation, decline, final approval, packing, dispatch and invoice notices enter the same conditional save as the order. Scheduler retries never create new notices. Check sender acceptance separately from inbox delivery. For uncertain replies, review the sender history before any manual resend.
