@@ -1946,4 +1946,43 @@ t('#1012 weekForecast and weekOpts: keep earlier days of the week, reject stale 
   }
   assert.strictEqual(bareRes.weeks[HA].move.kind, 'move');
 });
+/** An hour of a summer day on the farm's clock, four hours behind UTC. */
+const farmHour = (day, hour) => Date.parse(at(day, '00:00')) + (hour + 4) * 3600000;
+/** The weather as the greenhouse service hands it on: a row an hour from 6 am of a day on, rain on Thursday from noon to 6 pm, and the rain that fell. */
+const hourly = (day, { wet = 0.1, fell } = {}) => {
+  const from = farmHour(day, 6), hours = Array.from({ length: 168 }, (_, i) => {
+    const ms = from + i * 3600000, h = (6 + i) % 24, raining = ms >= farmHour(W26[3], 12) && ms < farmHour(W26[3], 18);
+    return [new Date(ms).toISOString(), Math.round(68 + 12 * Math.sin((h - 9) / 12 * Math.PI)), 60, 40, 0, raining ? wet : 0];
+  });
+  return { madeAt: new Date(from).toISOString(), cols: ['t', 'tempF', 'dewF', 'skyPct', 'popPct', 'rainIn'], hours, ...(fell ? { fell } : {}) };
+};
+const hourlyOpts = (weather, day) => ({ ...onDay(null), ...FW.weekOpts(bare, day, { climate: null, weather, earlierDays: [], now: farmHour(day, 6.5) }) });
+t('rain in the hourly forecast sizes an outside zone’s week and says so; when Thursday ends with none, Friday asks once for every zone that counted on it (#1429)', () => {
+  const mondays = hourlyOpts(hourly(JUN28), JUN28), dry = hourlyOpts(hourly(JUN28, { wet: 0 }), JUN28);
+  assert.strictEqual(mondays.forecast.days.find(d => d.date === W26[3]).rainIn, 0.6);
+  const water = farmWater(monday28(), JUN28, mondays), without = farmWater(monday28(), JUN28, dry), south = rowOf(water, 'o1'), house = rowOf(water, 'a1');
+  // 0.6 in of rain at the zone's 0.45 in an hour is 80 minutes less in the week, 11 or 12 a day
+  const saved = rowOf(without, 'o1').thisWeek.minutesADay - south.thisWeek.minutesADay;
+  assert.ok(saved === 11 || saved === 12, `${saved} minutes a day less`);
+  assert.ok(south.why.some(w => w.kind === 'rain'), JSON.stringify(south.why));
+  assert.deepStrictEqual([house.thisWeek, house.why.some(w => w.kind === 'rain')], [rowOf(without, 'a1').thisWeek, false], 'no rain is counted under cover');
+  const book = yes28(monday28(), water), list = water.rows.filter(r => r.thisWeek.minutesARun).map(r => [r.zoneId, r.thisWeek.minutesARun, r.thisWeek.runsADay]);
+  const ran = { ...book, reports: { ...book.reports, ...ranOn(W26.slice(0, 4), list) } };
+  const missed = fell => needs(ran, JUL2, hourlyOpts(hourly(JUL2, { fell }), JUL2)).items.filter(i => i.kind === 'rainMissed');
+  assert.deepStrictEqual(missed([{ date: W26[3], in: 0.58, from: 'estimate' }]), [], 'it came');
+  assert.deepStrictEqual(missed(undefined), [], 'nothing is said of rain nobody has measured');
+  const [ask, ...more] = missed([{ date: W26[3], in: 0, from: 'estimate' }]);
+  assert.deepStrictEqual([more, ask.short, ask.estimated], [[], 0.6, true]);
+  assert.ok(ask.zones.length > 0 && ask.zones.every(z => z.gardenId === SOUTH) && ask.zones.some(z => z.zoneId === 'o1'), JSON.stringify(ask.zones.map(z => z.zoneId)));
+  assert.strictEqual(missed([{ date: W26[3], in: 0, from: 'gauge' }])[0].estimated, false);
+});
+t('the rain that fell goes over what was forecast for the days that have ended, and never over today or a day that is still to come (#1429)', () => {
+  const read = (fell, earlierDays) => FW.weekForecast({ ...hourly(JUL2), fell }, JUL2, { now: Date.parse(at(JUL2)), timeZone: 'America/New_York', earlierDays }).days;
+  const rainOn = (days, date) => days.find(d => d.date === date)?.rainIn;
+  const said = [{ date: W26[3], light: 'dull', highF: 71, rainIn: 0.6 }];
+  assert.deepStrictEqual(read([{ date: W26[3], in: 0.123456, from: 'estimate' }], said).find(d => d.date === W26[3]), { date: W26[3], light: 'dull', highF: 71, rainIn: 0.123, rainFrom: 'estimate' });
+  assert.deepStrictEqual(read([{ date: W26[2], in: 0.4, from: 'gauge' }], []).find(d => d.date === W26[2]), { date: W26[2], rainIn: 0.4, rainFrom: 'gauge' }, 'a day this page never saw the forecast of');
+  const never = read([{ date: JUL2, in: 9 }, { date: JUL3, in: 9 }, { date: JUN21_27[6], in: 9 }, { date: W26[3], in: -1 }, { date: W26[2], in: null }, { date: 'soon', in: 1 }, null], said);
+  assert.deepStrictEqual([rainOn(never, JUL2), rainOn(never, JUL3), rainOn(never, JUN21_27[6]), rainOn(never, W26[3]), rainOn(never, W26[2])], [undefined, 0, undefined, 0.6, undefined]);
+});
 finished = true;

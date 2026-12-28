@@ -2432,11 +2432,11 @@
     return { reason, on: ask.day, zone: { zoneId: line.zoneId, name: line.name, gardenId: line.gardenId, minutes: ask.minutes, runs: ask.runs, atMax: ask.capped ? { wanted: ask.wanted } : null,
       left: { level: account.sim.level, state: account.sim.state }, ends: ask.endsSunday, days: withRun.sim.daily.map(d => evening(d, account.refill)), answer: null, ...(ask.blockedBy ? { blockedBy: ask.blockedBy } : {}) } };
   }
-  /** Rain that was counted when the week was approved and did not fall, in inches. */
+  /** Rain that was counted when the week was approved and did not fall: short, in inches, and whether what fell is an estimate and not a gauge's reading. */
   function rainShort(reason, planned, days) {
-    const rained = (list, day) => (list || []).find(d => d.date === day)?.rainIn || 0;
+    const on = (list, day) => (list || []).find(d => d.date === day);
     const day = reason.startsWith('missed-rain:') ? reason.slice('missed-rain:'.length) : null;
-    return day ? round(rained(planned, day) - rained(days, day), 2) : null;
+    return day ? { short: round((on(planned, day)?.rainIn || 0) - (on(days, day)?.rainIn || 0), 2), estimated: on(days, day)?.rainFrom === 'estimate' } : { short: null };
   }
   const CLEAR_FINISH = ['move', 'sample', 'soil', 'roots', 'set', 'drain'];   // jobs of a walk that end when they are done; the crops' weekly work and finds the next walk asks after are not among them
   /** Last week's asks nobody ticked, and those of the week before it, which have moved to To do. */
@@ -2451,8 +2451,8 @@
     return { carried: within(addDays(monday, -7), monday), toTodo: within(addDays(monday, -14), addDays(monday, -7)) };
   }
   /**
-   * What waits for a yes between Mondays, one item for one cause, each zone its own press: { cause, reason, kind, on, short, push,
-   * zones }. kind is rainMissed or crossing (a zone going under its refill point); a zone's days are its week with the run in it.
+   * What waits for a yes between Mondays, one item for one cause, each zone its own press: { cause, reason, kind, on, short,
+   * estimated, push, zones }. kind is rainMissed or crossing (a zone going under its refill point); a zone's days are its week with the run in it.
    * A yes stays on its row until its day has passed; one left alone does not come back in the week for the same reason. Beside
    * them last week's asks not done yet (carried), and the older ones that have moved to To do (toTodo).
    */
@@ -2464,7 +2464,7 @@
       const cause = reason + ':' + on;
       if (!items.has(cause)) {
         const rain = reason.startsWith('missed-rain:');
-        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, short: rainShort(reason, approval?.days, withNewest(approval?.days, opts.forecast?.days)), push: true, zones: [] });
+        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, ...rainShort(reason, approval?.days, withNewest(approval?.days, opts.forecast?.days)), push: true, zones: [] });
       }
       items.get(cause).zones.push(zone);
     };
@@ -2710,6 +2710,13 @@
         continue;
       }
       dayMap.set(prev.date, { ...prev });
+    }
+    // the rain that fell takes the place of the rain forecast, for the days that have ended
+    for (const got of Array.isArray(weather.fell) ? weather.fell : []) {
+      if (!isRow(got) || !L.validDate(got.date) || got.date < weekStart || got.date >= day || !finite(got.in) || got.in < 0) {
+        continue;
+      }
+      dayMap.set(got.date, { ...dayMap.get(got.date), date: got.date, rainIn: round(got.in, 3), rainFrom: got.from === 'gauge' ? 'gauge' : 'estimate' });
     }
     const days = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
     const coming = days.filter(d => d.date >= day);

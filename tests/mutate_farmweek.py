@@ -497,6 +497,11 @@ faults = {
         ("one zone with a wrong flow stops the farm's approval", "farmweek.js", "sizing.minutesADay > A.MAX_MINUTES ?", "sizing.minutesADay > Infinity ?", "weekWater (#702): a zone that would need"),
         ("a run longer than a day is asked for", "farmweek.js", "!ask || ask.minutes > A.MAX_MINUTES", "!ask", "weekWater (#702): a zone that would need"),
         ("rain that did not come is not told from a hot day", "farmweek.js", "kind: rain ? 'rainMissed' : 'crossing'", "kind: 'crossing'", "needsYou (#702, July 2)"),
+        # #1429: the rain that fell, over the rain forecast
+        ("the rain that fell is not read", "farmweek.js", "Array.isArray(weather.fell) ? weather.fell : []", "[]", "rain in the hourly forecast sizes"),
+        ("a day still going on takes the rain so far for its whole rain", "farmweek.js", "got.date >= day || !finite(got.in)", "got.date > day || !finite(got.in)", "the rain that fell goes over"),
+        ("a day's sky is lost with its rain", "farmweek.js", "dayMap.set(got.date, { ...dayMap.get(got.date), date: got.date,", "dayMap.set(got.date, { date: got.date,", "the rain that fell goes over"),
+        ("a gauge's reading is called an estimate", "farmweek.js", "got.from === 'gauge' ? 'gauge' : 'estimate'", "'estimate'", "rain in the hourly forecast sizes"),
         ("a zone with no known schedule is asked for", "farmweek.js", "!(tawIn > 0) || !finite(minutesADay)) {", "!(tawIn > 0)) {", "needsYou (#702): a zone that keeps"),
         ("the rest of today's runs are left out", "farmweek.js", "got && (d.date < date || got.runs >= runsADay) ? got : null", "got || null", "needsYou (#702): a zone that keeps"),
         ("a week asked for on Friday starts from Friday's soil", "farmweek.js", "(day === mondayOf(day) ? consensus : null)", "consensus", "weekWater (#702): asked on Friday"),
