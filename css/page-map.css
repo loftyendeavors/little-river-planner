@@ -310,6 +310,13 @@ body:has(> .np-map[data-busy]:not([hidden])) .toast { inset: 76px 20px auto auto
 body > .np-map { grid-row: 4; }
 .practice > .np-map { grid-row: 5; }
 .np-map:not([hidden]) + .work { display: none; }
+/* A computer keeps the Forecast's table as it was: .work stands out of sight with that alone in it, and is not taken apart (css/app.css). */
+@media screen {
+  @supports (content-visibility: hidden) {
+    body:not(.phone) > .np-map:not([hidden]) + .work { display: grid; position: absolute; inset: 0; clip-path: inset(100%); content-visibility: hidden; }
+    body:not(.phone) > .np-map:not([hidden]) + .work :is(.library, .view-map) { display: none; }
+  }
+}
 body:has(> .np-map:not([hidden])) { background: #e4ebe7; }   /* --np-map-ground: the land's picture is laid over it, and is mixed for it */
 /* a farm with no bed yet */
 .np-map[data-none] .np-keys, .np-map[data-none] .np-way { visibility: hidden; }
