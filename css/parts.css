@@ -929,10 +929,17 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-fc-c[data-same], .np-fc-c[data-over] { color: transparent; }
 .np-fc-row > .np-fc-c { cursor: pointer; }
 @media (hover: hover) {
-  .np-fc-table tbody .np-fc-row > .np-fc-c:hover { z-index: 1; color: var(--np-ink); font-weight: 600; }
+  .np-fc-table tbody .np-fc-c:not([data-over]):hover { color: var(--np-ink); }
+  .np-fc-table tbody .np-fc-row > .np-fc-c:hover { z-index: 1; font-weight: 600; }
   .np-fc-table tbody .np-fc-row > .np-fc-c:hover::before { content: ""; position: absolute; z-index: -1; inset: 2px 1px; border: 0; border-radius: var(--np-corner-8); background: var(--np-white); box-shadow: inset 0 0 0 2px var(--np-g4); }
   .np-fc-c[data-half]:hover > span { right: 0; }
   .np-fc-c[data-half]:has(+ .np-fc-c:hover) { color: transparent; }
+  /* a narrow week is no wider than its figure: the ring stands over the weeks beside it, and a figure in the middle of them goes */
+  @media (max-width: 1279px) {
+    .np-fc-table tbody .np-fc-row > .np-fc-c:not([data-over], [data-zero]):hover::before { inset: 2px -8px 2px -4px; }
+    .np-fc-table tbody .np-fc-row > .np-fc-c[data-long]:not([data-over], [data-zero]):hover::before { inset: 2px -6px; }
+    .np-fc-c[data-long]:has(+ .np-fc-c:hover), .np-fc-table tbody .np-fc-c:hover + .np-fc-c[data-long] { z-index: 0; color: transparent; }
+  }
 }
 .hint.tip.np-tag { display: flex; align-items: center; gap: var(--np-space-8); height: 36px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-ink); color: #fff; font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
 .np-tag small { color: #cfe0d5; font: 400 var(--np-type-13)/20px var(--np-face); }

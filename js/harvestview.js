@@ -1154,7 +1154,7 @@
    * The weeks of one line. each: [{ text, own }], a week a column, `own` a figure written whatever the one before it is; of(column, k) gives { part, kind, press, title, dataset }. Weeks that follow
    * each other are one bar, `part` how near each is to the crop's fullest week, 0 to 1. The color of a week runs into the next one's; with `steps` it changes at the week's edge, where a color says what
    * kind of week it is and not how much. A figure stands once, in the middle of the weeks it holds for, and in each of them for a reader and for the pointer. `monthly` starts it again with each month:
-   * day by day the table scrolls sideways, and the middle of a long stretch can be out of sight.
+   * where the table scrolls sideways the middle of a long stretch can be out of sight, and a month's figure must not read as the sum of several.
    */
   function weekCells(cols, each, of, { steps = false, monthly = false } = {}) {
     const { first } = monthsOf(cols), all = cols.map(of), like = k => k > 0 && k < cols.length && !!each[k].text && !each[k - 1].own && !each[k].own && !(monthly && first[k]) && each[k - 1].text === each[k].text;
@@ -1207,7 +1207,7 @@
         const press = gap ? () => planGap(gap) : gaps && !text ? () => planGap(gaps[0]) : row && row.key ? () => sources(row, c, part) : null;
         return { part: peak > 0 ? Math.max(0, v / peak) : 0, kind: text && row !== null ? g : null, press, dataset: row && row.key ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end), ...(gap ? { gap: E.d2s(gap.from) } : {}) } : null,
           title: gap ? `No ${row.name.toLowerCase()}, ${UI.span(gap.from, gap.to)}: press to plan it` : name ? `${name}, ${colTitle(c)}: ${full}` : text ? `${colTitle(c)}: ${full}` : null };
-      }, { monthly: grain === 'day' && !fit }));
+      }, { monthly: !fit }));
     };
     const sumCell = (inside, more = {}) => h('td.np-fc-total', more, inside);
     const VARIETY = {};   // a line in color that opens nothing of its own
