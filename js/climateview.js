@@ -551,7 +551,8 @@
       week.push({ rec, setting });
       per = rec.lossPerF;
     }
-    return { rate, days, per, setting: F.backupSetting(gear, today), lighting: F.backupLighting(week), yesterday: days[dates[dates.length - 2]] || null };
+    const unknown = dates.filter(date => !days[date] || days[date].kind === 'cant');   // days with no count: they may have burned gas, so they are never read as none
+    return { rate, days, unknown, per, setting: F.backupSetting(gear, today), lighting: F.backupLighting(week), yesterday: days[dates[dates.length - 2]] || null };
   }
   /** Burner hours of the backup in the words of the card: dollars where the price is known, else hours. */
   const backupCost = (b, hours) => (b.rate.dollars === null ? num(hours, 1) + ' h' : hours * b.rate.dollars < 0.5 ? 'under $1' : money(hours * b.rate.dollars));
@@ -1019,11 +1020,11 @@
   /** A house's gas in words: { title, today, says }, the week's main heat and the backup's estimate. */
   function gasOf(h) {
     const days = H.dates(Date.now()).map(d => (K.S.days[h.id] || {})[d] || null), priced = !!(h.gas && h.gas.dollarsPerTherm), key = priced ? 'usd' : 'heaterHours', today = days[days.length - 1], b = h.backup;
-    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + d[key], 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
+    const read = days.filter(Boolean), dates = H.dates(Date.now()), blind = !!b && days.some((d, i) => d && b.unknown.includes(dates[i])), sum = read.reduce((x, d) => x + d[key], 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
     const week = sum ? `${say(sum)}${read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings.` : ' over 7 days.'}` : '';
-    const about = b ? `Solid bar: main heater${priced ? ', at ' + h.gas.thermsPerHour + ' therms an hour' : ''}. Light part: backup, estimated. ${backupSays(b)}${b.lighting === null ? '' : ` The backup is lighting near ${b.lighting}°F. Is it still set at ${b.setting}?`}`
+    const about = b ? `Solid bar: main heater${priced ? ', at ' + h.gas.thermsPerHour + ' therms an hour' : ''}. Light part: backup, estimated.${blind ? ' Dashed: no count of the backup that day, so its gas is not known.' : ''} ${backupSays(b)}${b.lighting === null ? '' : ` The backup is lighting near ${b.lighting}°F. Is it still set at ${b.setting}?`}`
       : priced ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : h.gas ? 'Cost: Not said. The price of this heater’s fuel is not known.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.';
-    return { title: priced ? 'Gas' : 'Heater hours', today: !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`, says: [b && week ? 'Main heater: ' + week : week, about].filter(Boolean).join(' ') };
+    return { title: priced ? 'Gas' : 'Heater hours', today: !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}${b ? ', main heater' : ''}`, says: [b && week ? 'Main heater: ' + week : b && read.length ? 'The main heater did not run on the days with readings.' : week, about].filter(Boolean).join(' ') };
   }
   /** What tonight's open doors let out of a house, by the forecast; '' with none marked open. */
   function doorsTonight(h) {

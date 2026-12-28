@@ -569,6 +569,7 @@
     one.textContent = words.slice(cut);
     T(s, x, y - 16, words.slice(0, cut).trim(), 11, INK2, 600, 'middle').dataset.hook = 'climate-backup-figure';
   }
+  const UNCOUNTED = 15;   // the height of the dashed part that stands for a backup nobody counted
   function drawGas(box, h) {
     const Wd = box.clientWidth;
     if (!Wd) return;
@@ -582,8 +583,9 @@
         return e.kind === 'about' ? [e.hours * each, e.hours * each] : [e.low * each, e.high * each];
       },
       est = days.map(estimate),
+      blind = days.map(d => !!each && !!h.backup && d.v != null && h.backup.unknown.includes(dateKey(new Date(d.t + 12 * HOUR)))),   // read, but its backup not counted
       have = days.filter((d, i) => d.v != null || est[i][1]),
-      beside = est.some(e => e[1]),   // the backup's own figure needs room of its own over its part
+      beside = est.some(e => e[1]) || blind.includes(true),   // the backup's own figure needs room of its own over its part
       Hh = beside ? 158 : 124,
       room = 78;
     if (!have.length) {
@@ -591,7 +593,7 @@
       return;
     }
     const tops = days.map((d, i) => (d.v || 0) + est[i][1]);
-    if (!maxOf(tops)) {
+    if (!maxOf(tops) && !blind.includes(true)) {
       box.appendChild(el('p', 'cl-none', `Under ${gk ? '$1' : '0.1 h'} ${have.length === 1 ? 'on the one day' : `on each of the ${have.length} days`} with readings.`));
       return;
     }
@@ -606,7 +608,8 @@
         bh = d.v == null ? 0 : Math.max(3, px(d.v)),
         [low, high] = est[i];
       let top = Hh - 22 - bh, figure = null, lift = 0;
-      if (d.v != null) {
+      const none = blind[i] && d.v < (gk ? 0.5 : 0.05);   // no main heat and a backup nobody counted is not a day without gas: a $0 is never drawn for it
+      if (d.v != null && !none) {
         const r = sv('rect', { x: P1(x), y: P1(top), width: P1(w), height: P1(bh), rx: 5, fill: HEATC }, s);
         if (!d.today) r.setAttribute('opacity', '.62');
         figure = T(s, x + w / 2, Hh - 28 - bh, say(d.v), 11, INK, 700, 'middle');
@@ -615,8 +618,9 @@
         if (beside && bh >= 18 && figure.getComputedTextLength() <= w) {
           figure.setAttribute('y', P1(top + 13));
           if (d.today) figure.setAttribute('fill', '#fff');
-        } else if (high) lift = 16;
-      } else if (!high) T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
+        } else if (high || blind[i]) lift = 16;
+      } else if (none) top = Hh - 22;
+      else if (!high) T(s, x + w / 2, Hh - 28, '–', 11, MUTED, 500, 'middle');
       top -= lift;
       // the low end of the estimate, then the rest of a range fainter still
       for (const [v, opacity] of [[low, '.32'], [high - low, '.14']]) {
@@ -625,11 +629,16 @@
         const part = sv('rect', { x: P1(x), y: P1(top), width: P1(w), height: P1(px(v)), rx: 3, fill: HEATC, opacity }, s);
         part.dataset.hook = 'climate-backup-bar';
       }
-      if (high) backupFigure(s, x + w / 2, top - 4, bw - 3, estimateWords(low, high, gk));
+      if (blind[i]) {
+        top -= UNCOUNTED;
+        const part = sv('rect', { x: P1(x + 0.5), y: P1(top + 0.5), width: P1(w - 1), height: UNCOUNTED - 3, rx: 3, fill: 'none', stroke: HEATC, 'stroke-dasharray': '3 3' }, s);
+        part.dataset.hook = 'climate-backup-uncounted';
+      }
+      if (high || blind[i]) backupFigure(s, x + w / 2, top - 4, bw - 3, blind[i] ? 'no count' : estimateWords(low, high, gk));
       T(s, x + w / 2, Hh - 5, d.today ? 'Today' : d.day, 11, d.today ? INK : MUTED, d.today ? 700 : 500, 'middle');
     });
-    s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + days.map((d, i) => [d, est[i]]).filter(([d, e]) => d.v != null || e[1])
-      .map(([d, e]) => d.day + (d.v != null ? ' ' + say(d.v) : '') + (e[1] ? `, backup estimated ${say(e[0])}${e[1] > e[0] ? ' to ' + say(e[1]) : ''}` : '')).join('; ') + '.');
+    s.setAttribute('aria-label', (gk ? 'Gas by day: ' : 'Heater hours by day: ') + days.map((d, i) => [d, est[i], blind[i]]).filter(([d, e]) => d.v != null || e[1])
+      .map(([d, e, no]) => d.day + (d.v != null ? ' ' + say(d.v) : '') + (no ? ', backup not counted' : e[1] ? `, backup estimated ${say(e[0])}${e[1] > e[0] ? ' to ' + say(e[1]) : ''}` : '')).join('; ') + '.');
   }
   /** One scale for every house's card, so that the three can be read against each other: the air inside and outside over the last day. A set
    * point far under all of it would press the lines flat: it is left out of the scale, and said at the foot. */
