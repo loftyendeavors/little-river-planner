@@ -288,6 +288,12 @@
     if (K.readOnly()) for (const n of panel.querySelectorAll('button, input, select')) n.disabled = true;
     return panel;
   }
+  /** A picking recorded from the card, from the first picking until the planting is out; only on a day the window would take (App.pickRefusal). */
+  function pickKey(x) {
+    const { p, r } = x, today = App.today();
+    if (K.readOnly() || !App.harvestProducts(p).length || !(E.d2s(r.first) <= today) || App.pickRefusal(p.id, today) || (K.eng().removalOf(p, r) || {}).actual) return null;
+    return h('button.gc-act', { type: 'button', dataset: { hook: 'gc-pick' }, onclick: () => root.LRFHarvestForm.open({ planting: p.id }) }, 'Record harvest');
+  }
   /** The rows it takes, or several varieties side by side, opened from a figure or from ⋯. */
   function extra(x) {
     const p = x.p, e = K.eng(), P = root.LRFPanels;
@@ -464,7 +470,7 @@
     const foot = root.LRFCardScout.make({ C, H, live: (y, places) => env.live(y, '', null, places), keep, keepPlaces }, x);
     C.over = null;
     return shell([header(x), lensLine(x.r.b), failedPart(p), bubble, lead,
-      h('div.gc-time', year.box, when), h('div.gc-lie', bed.box, lie), extra(x), jobs(x), foot], p.cropId);
+      h('div.gc-time', year.box, when), h('div.gc-lie', bed.box, lie), pickKey(x), extra(x), jobs(x), foot], p.cropId);
   }
 
   // ── open ground: the same pictures, and what fits as a table ──

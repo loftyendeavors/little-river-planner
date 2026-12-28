@@ -30,7 +30,7 @@
 .np-sd-scroll { container: np-sd-list / inline-size; flex: 1; min-height: 0; padding: 0 var(--np-space-16) var(--np-space-8); overflow: auto; scrollbar-width: thin; }
 .np-sd-r { --np-sd-cols: 40px minmax(160px, 1.4fr) 104px minmax(200px, 330px) minmax(176px, 1fr) minmax(120px, 0.8fr) minmax(168px, 0.8fr) 80px 20px; position: relative; display: grid; grid-template-columns: var(--np-sd-cols); align-items: center; column-gap: var(--np-space-16); min-height: 56px; border-top: 1px solid var(--np-line); }
 .np-sd-scroll[data-form="tight"] .np-sd-r { --np-sd-cols: 40px minmax(0, 1fr) 128px; column-gap: var(--np-space-12); }
-.np-sd-r:not(.np-sd-hd) { cursor: pointer; }
+.np-sd-r:not(.np-sd-hd) { cursor: pointer; content-visibility: auto; contain-intrinsic-block-size: auto 56px; }   /* a line off the page is not laid out until it is scrolled to */
 .np-sd-hd { position: sticky; z-index: 2; top: 0; min-height: var(--np-key-bar); border: 0; background: var(--np-sheet); color: var(--np-mut); }
 .np-sd-hd > .c-name { grid-column: 1 / 3; }
 .np-sd-hd > .c-pic { display: none; }
