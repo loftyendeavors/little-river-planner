@@ -550,11 +550,11 @@
       const lines = [...rows.map(y => `${y.name}: ${num(y.from, 1)} → ${qty(y.to, s.stockUnit)} on hand`), rows.length ? '' : 'The seed on hand stays as it is.',
         x.lost ? `${qty(x.lost, s.stockUnit)} can’t go back: that packet was deleted.` : '', x.untracked ? `${qty(x.untracked, s.stockUnit)} of it not from a counted lot: ${name} has no more on hand.` : ''].filter(Boolean);
       const yes = h('button.btn.small', { type: 'button', dataset: { hook: 'sow-correct-yes' }, onclick: () => { if (App.correctSowing(p.id)) toast(`${App.cropLabel(p)}: ${qty(x.quantity, s.stockUnit)} now counted from ${name}`, { label: 'Undo', run: App.undo }); } }, `Count from ${name}`);
-      const no = h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'sow-correct-no' }, onclick: () => { part.replaceChildren(...kids); part.querySelector('[data-hook="sow-correct"]').focus(); } }, 'Cancel');
+      const no = h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'sow-correct-no' }, onclick: () => { part.replaceChildren(...kids); part.querySelector('[data-sow="correct"]').focus(); } }, 'Cancel');
       part.replaceChildren(h('p.sow-done.sow-ask', { dataset: { hook: 'sow-correct-says' } }, h('strong', `Was it ${name} that was opened?`), lines.map(l => h('span', l))), h('div.sow-keys', yes, no));
       yes.focus({ preventScroll: true });
     };
-    return h('button.btn.small', { type: 'button', dataset: { hook: 'sow-correct' }, onclick: open }, 'Correct sowing');
+    return h('button.btn.small', { type: 'button', dataset: { sow: 'correct', hook: 'sow-correct' }, onclick: open }, 'Correct sowing');
   }
   /**
    * The sowing of one planting: a date and the seed used, recorded in one step, or what was recorded and a way to

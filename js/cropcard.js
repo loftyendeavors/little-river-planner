@@ -108,7 +108,7 @@
     C.H.say(said, [{ label: 'Undo', run: App.undo }, { label: 'Correct sowing', run: () => {
       C.open = 'work';
       C.H.draw();
-      const key = C.box.querySelector('[data-hook="sow-correct"]');
+      const key = C.box.querySelector('[data-sow="correct"]');
       if (!key) return;
       key.click();
       C.box.querySelector('.card-sow').scrollIntoView({ block: 'center' });

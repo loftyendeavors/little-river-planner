@@ -448,7 +448,7 @@
     const seed = s.unit === 'seeds' || s.unit === 'g', act = s.kind === 'sow' || seed ? 'Sown' : 'Planted', word = s.unit === 'g' ? 'g of seed' : s.unit;
     const part = h('div.card-sow', { dataset: { hook: 'card-sow', state: s.done ? 'done' : s.sown ? 'later' : 'open' } }, h('h3', s.kind === 'sow' || s.unit === 'seeds' ? 'Sowing' : 'Planting'));
     if (s.done) return add(part, h('p.sow-done', h('b', `✓ ${act} ${dayY(E.s2d(s.done))}`), h('span', root.LRFPanels.sownText(s))),
-      h('div.sow-keys', root.LRFPanels.correctKey(p, part), h('button.btn.small', { type: 'button', dataset: { hook: 'card-sow-back' }, onclick: () => {
+      h('div.sow-keys', root.LRFPanels.correctKey(p, part), h('button.btn.small', { type: 'button', dataset: { sow: 'back', hook: 'card-sow-back' }, onclick: () => {
         const x = App.takeBackSowing(p.id);
         if (x) UI.toast(`${App.cropLabel(p)}: sowing taken back${x.returned ? ` · ${qty(x.returned, x.stockUnit)} returned to stock` : ''}${x.lost ? ` · ${qty(x.lost, x.stockUnit)} could not go back: that lot is gone` : ''}${x.restored ? ' · back on the day first planned' : ''}`, { label: 'Undo', run: App.undo });
       } }, 'Take it back')));
@@ -542,7 +542,7 @@
     requestAnimationFrame(() => {
       const find = q => card && card.querySelector(q);
       if (!why) return find('.card-date, [data-cell="plant"]')?.click();
-      const back = find('.gc-failed .gc-act') || find('.card-work li.done[data-job="field"] .job-tick') || find('.card-sow[data-state="done"] [data-hook="card-sow-back"], .card-work li.done .job-tick');
+      const back = find('.gc-failed .gc-act') || find('.card-work li.done[data-job="field"] .job-tick') || find('.card-sow[data-state="done"] [data-sow="back"], .card-work li.done .job-tick');
       if (!back) return null;
       back.scrollIntoView({ block: 'center' });
       return back.focus({ preventScroll: true });
