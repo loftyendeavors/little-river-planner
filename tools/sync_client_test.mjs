@@ -1019,11 +1019,12 @@ function crewing(b) {
   b.host.idle = () => !b.busy;
   b.host.crew = {
     upTo: () => b.plan.lrfNext?.crew?.upTo || 0,
+    since: () => b.plan.lrfNext?.crew?.undoFrom ?? b.host.crew.upTo(),
     take: (records, seq) => {
       b.taken++;
       const fresh = records.filter(r => !ids(b.plan).includes('crew-' + r.id)).map(r => ({ id: 'crew-' + r.id, who: r.name }));
       const upTo = b.stopsAt || seq;
-      if (!fresh.length && upTo === b.host.crew.upTo()) return false;
+      if (!fresh.length && upTo === b.host.crew.upTo() && b.host.crew.since() === upTo) return false;
       b.plan = { ...b.plan, plantings: [...b.plan.plantings, ...fresh], lrfNext: { ...b.plan.lrfNext, crew: { upTo, open: {} } } };
       return true;
     }
@@ -1111,6 +1112,10 @@ for (const joins of [false, true]) {
   check('a list that can\'t be read stops no sync: it is noted, and asked for again', i.status === 'in-step' && i.crewNote === 'The record could not be read.', [i.status, i.crewNote]);
   wj.fetch = real; i = await ja.sync.run('poll');
   check('and read at the next look', i.crewNote === '' && ja.host.crew.upTo() === 2, [i.crewNote, ja.host.crew.upTo()]);
+  const joined = { ...ja.plan, lrfNext: { crew: { upTo: 2, undoFrom: 1, open: {} } } };
+  ja.plan = joined; ja.sync.touch(); wj.calls.length = 0; await ja.tick(); await ja.sync.run('poll');
+  const once = wj.calls.filter(c => c.includes('/crew/log')); await ja.sync.run('poll');
+  check('after two devices were joined it is read again from where the one behind had come to, once', once.join() === 'GET /crew/log?since=1' && !('undoFrom' in ja.plan.lrfNext.crew) && wj.calls.filter(c => c.includes('/crew/log')).length === 1, [once, ja.plan.lrfNext.crew]);
   ja.plan = { ...ja.plan, lrfNext: { crew: { upTo: 90, open: {} } } }; ja.sync.touch(); wj.calls.length = 0; await ja.tick();
   check('a list that has not come as far as the plan has is read from its start', wj.calls.includes('GET /crew/log?since=0') && ja.host.crew.upTo() === 2, wj.calls.filter(c => c.includes('crew')));
 }

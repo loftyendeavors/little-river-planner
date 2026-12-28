@@ -69,8 +69,9 @@
  *                   { ok: false, why } when the plans could not be joined (the page then asks), with `stop: true` when the
  *                   joined plan could not be saved here (nothing else happens).
  *   taken({ from, savedAt, taken, report, same })   say what was taken in
- *   crew: { upTo(), take(records, seq) }   what the crew recorded on their own phones (js/crewtake.js): the number of the last record the plan
- *                   here holds, and those since put in it at once; true when that changed the plan. Left out: the crew's records are not asked for.
+ *   crew: { upTo(), since(), take(records, seq) }   what the crew recorded on their own phones (js/crewtake.js): the number of the last record the plan
+ *                   here holds, the number they are asked for from (a lower one after a join), and those since put in it at once; true when that
+ *                   changed the plan. Left out: the crew's records are not asked for.
  */
 (function (root) {
   'use strict';
@@ -518,13 +519,13 @@
       const settled = () => st.status === 'in-step' && host.mode() === 'plan' && !behind && !quiet() && host.key() === cfg.key && host.loads() === st.loads;
       if (!host.crew || !st.crew || !settled()) return;
       const upTo = host.crew.upTo();
-      if (st.crew.seq === upTo) return;
+      if (st.crew.seq === upTo && host.crew.since() === upTo) return;
       if (busy()) {
         schedule('crew', timing.idle);
         return;
       }
       try {
-        const got = await call('GET', `/crew/log?since=${st.crew.seq < upTo ? 0 : upTo}`);
+        const got = await call('GET', `/crew/log?since=${st.crew.seq < upTo ? 0 : host.crew.since()}`);
         if (!settled()) return;
         if (busy()) {
           schedule('crew', timing.idle);

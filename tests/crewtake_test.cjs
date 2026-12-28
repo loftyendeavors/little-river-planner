@@ -170,6 +170,11 @@ check('a pick, an added job and a “Can’t do it” are taken back too', () =>
   const list = [pick(), rec('job', { data: { text: 'Mend the door' } }), cant()], back = take(take(FARM, list).plan, list.map(r => rec('undo', { of: r.id }))).plan;
   return [!back.lrfNext.harvestEntries.length && !Object.keys(back.lrfNext.waterFeed.tasks).length && !Object.keys(crewOf(back).open).length, back.lrfNext];
 });
+check('a bed pulled out by a helper says who, and is standing again when they take it back', () => {
+  const p = FARM.plantings.find(x => !x.done && !eng.failedOn(x) && W.step(eng, x, 'out') && E.d2s(eng.occupancyFrom(x, eng.calc(x))) < TODAY), out = rec('done', { job: `out|${p.id}`, day: TODAY, data: { name: 'Pull out', items: [{ id: p.id, kind: 'out' }] } });
+  const plan = take(FARM, [out]).plan, back = take(plan, [rec('undo', { of: out.id, day: TODAY })]).plan, isOut = x => W.step(make(x), planting(x, p.id), 'out').done, who = T.who(planting(plan, p.id), 'out');
+  return [isOut(plan) === TODAY && !!who && who.who === 'Maya' && !isOut(back) && !W.lastRecord(planting(back, p.id), 'out'), isOut(plan), who, planting(back, p.id).done, crewOf(back)];
+});
 check('taking back does not touch a job the owner has since recorded again', () => {
   const r = job(LEAF, 'sow'), plan = take(FARM, [r]).plan, e = make(plan);
   let n = 0;
@@ -277,6 +282,17 @@ check('an added job that was ticked, unticked and then taken back stays gone, on
   });
   const tick = rec('done', { job: `task:${id}`, data: { task: id } }), own = take(BASE, [add, tick, rec('undo', { of: add.id })]).plan, sam = take(BASE, [add, { ...tick, name: 'Sam' }, rec('undo', { of: add.id })]).plan;
   return [got.every(([on, there, joined]) => on && !there && !joined.some(Boolean)) && !tasks(own)[id] && tasks(sam)[id].tick.on === due, got, tasks(own)[id], tasks(sam)[id]];
+});
+check('a job one device had recorded and the other only kept waiting is taken back on both, once its taking back is read again', () => {
+  const r = job(LEAF, 'sow', { day: E.d2s(E.addDays(SOWN.planned, 4)) }), more = pick(), undo = rec('undo', { of: r.id }), log = [r, more, undo], laptop = take(BASE, [r]).plan;
+  const ahead = take({ ...BASE, plantings: BASE.plantings.filter(p => p.id !== LEAF.id) }, log).plan, phone = { ...ahead, lrfNext: { ...ahead.lrfNext, harvestEntries: [] } }, both = bothWays(BASE, laptop, phone);
+  const told = both.map(x => { if (!x.ok) return x.why; const got = take(x.plan, log).plan, p = planting(got, LEAF.id); return [T.since(x.plan), !!planting(x.plan, LEAF.id).done, !!p.done, p.date, drawn(got) === drawn(BASE), got.lrfNext.harvestEntries.length, T.since(got), 'undoFrom' in crewOf(got), T.open(got, make(got)).length]; });
+  const unread = take({ ...both[0].plan, seedInventory: undefined }, log);
+  return [!planting(ahead, LEAF.id) && told.every(x => same(x, [r.seq, true, false, LEAF.date, true, 0, undo.seq, false, 0])) && unread.stopped === 'seed' && T.since(unread.plan) === r.seq, told, unread.stopped];
+});
+check('one the grower has answered stays answered after a join, though another planting of the same job is on record', () => {
+  const r = rec('done', { job: 'sow|two', data: { name: 'Sow two', items: [{ id: LEAF.id, kind: 'sow' }, { id: 'nothing-here', kind: 'sow' }] } }), laptop = take(BASE, [r]).plan, phone = { ...laptop, lrfNext: { ...laptop.lrfNext, crew: T.answered(laptop, r.id) } }, both = bothWays(BASE, laptop, phone);
+  return [T.open(laptop, make(laptop)).length === 1 && both.every(x => x.ok && planting(x.plan, LEAF.id).done && !Object.keys(crewOf(x.plan).open).length), both.map(x => [x.ok, x.why, x.plan && crewOf(x.plan)])];
 });
 check('everything written has its place in the plan’s shape', () => {
   const plan = take(FARM, [...ALL, rec('done', { job: 'sow|x', data: { items: [{ id: 'nothing-here', kind: 'sow' }] } }), pick({}, { plantingId: 'nothing-here' }), cant({ data: { task: 'x', name: 'To do' } })]).plan, was = SH.check(FARM, '', { attic: IO.CORE_KEYS }), now = SH.check(plan, '', { attic: IO.CORE_KEYS });

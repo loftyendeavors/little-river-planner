@@ -9,6 +9,7 @@
  *       stopped: 'seed' (a sowing waits for the seed on hand to be read) or 'newer' (a kind this planner does not know): that record and
  *       those after it wait for the next look, so none is passed over
  *   LRFCrewTake.upTo(plan)            the number of the last record this plan holds
+ *   LRFCrewTake.since(plan)           the number the service's list is asked for from: the same, or a lower one where two devices were joined
  *   LRFCrewTake.open(plan, engine)    what still waits for the owner, oldest first: [{ id, ...as kept }]
  *   LRFCrewTake.answered(plan, id)    the plan's `crew` with that one answered
  *   LRFCrewTake.who(planting, kind)   { who, at } of a job a helper recorded, null for the owner's own
@@ -39,8 +40,9 @@
   const openOf = plan => (isObj(crewOf(plan).open) ? crewOf(plan).open : {});
   const historyOf = p => (isObj(p.workflow) && Array.isArray(p.workflow.history) ? p.workflow.history : []);
   const upTo = plan => (Number.isInteger(crewOf(plan).upTo) ? crewOf(plan).upTo : 0);
+  /** Where the service's list is read from: after two devices are joined (js/merge.js, joinCrew), from where the one behind had come to. */
+  const since = plan => (Number.isInteger(crewOf(plan).undoFrom) ? Math.min(crewOf(plan).undoFrom, upTo(plan)) : upTo(plan));
   const own = (plan, key, value) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), [key]: value } });
-  const lastOf = (p, kind) => historyOf(p).filter(x => isObj(x) && x.kind === kind).pop() || null;
   const recorded = plan => plan.plantings.some(p => isObj(p.done) && Object.keys(p.done).length);
 
   const itemsOf = data => listOf(data.items).filter(i => isObj(i) && typeof i.id === 'string' && Week.ORDER.includes(i.kind)).map(i => ({ id: i.id, kind: i.kind }));
@@ -59,17 +61,25 @@
       return engine;
     };
     // a list that has not come as far as the plan has is a new one (another service, or its record begun again): it is read from its start
-    let last = o.seq < upTo(plan) ? 0 : upTo(plan);
-    for (const r of records.filter(x => x.seq > last).sort((a, b) => a.seq - b.seq)) {
+    const had = o.seq < upTo(plan) ? 0 : upTo(plan);
+    const from = Math.min(since(plan), had);
+    const { undoFrom, ...crew } = crewOf(plan);
+    let last = had;
+    let again = {};   // the numbers still to be read a second time, should this stop among them
+    for (const r of records.filter(x => x.seq > from).sort((a, b) => a.seq - b.seq)) {
+      // read a second time after a join, for what was taken back alone: what else the plan lacks of these, the grower took out
+      const second = r.seq <= had;
+      if (second && r.kind !== 'undo') continue;
       if (!Object.hasOwn(KINDS, r.kind)) {
         stopped = 'newer';
         break;
       }
-      if (!known.has(r.id)) {
+      if (second || !known.has(r.id)) {
         const at = { plan: now, eng, r, o, day: dayOf(r, o.today), data: isObj(r.data) ? r.data : {} };
         const got = worked(at);
         if (got.wait) {
           stopped = got.wait;
+          if (second) again = { undoFrom: from };
           break;
         }
         if (!before && !recorded(now) && recorded(got.plan)) before = now;
@@ -77,12 +87,12 @@
         now = got.plan;
         if (r.kind !== 'undo') known.add(r.id);
       }
-      last = r.seq;
+      last = Math.max(last, r.seq);
     }
     if (!stopped && Number.isInteger(o.seq)) last = o.seq;
-    if (last === upTo(plan) && now === plan) return { plan, before, stopped };
+    if (last === upTo(plan) && now === plan && undoFrom === again.undoFrom) return { plan, before, stopped };
     const waiting = Object.fromEntries(Object.entries(openOf(now)).filter(([, x]) => waits(eng(), now, x)));
-    return { plan: own(now, 'crew', { ...crewOf(now), upTo: last, open: waiting }), before, stopped };
+    return { plan: own(now, 'crew', { ...crew, upTo: last, open: waiting, ...again }), before, stopped };
   }
   /** The ids of the records a plan already holds, wherever each kind leaves its mark. */
   function knownIn(plan) {
@@ -249,8 +259,8 @@
   }
   /** Is this planting's job on record by that record, and not taken back or recorded again since? */
   function stands(p, kind, id) {
-    const x = lastOf(p, kind);
-    return !!x && x.action === 'complete' && x.rec === id;
+    const x = Week.lastRecord(p, kind);
+    return !!x && x.rec === id;
   }
   /** A helper takes back what they recorded: only what still stands as they left it. What was changed since is the owner's. */
   function undo(at) {
@@ -303,11 +313,12 @@
   /**
    * `side` as it is joined with the other device's plan: without what a helper recorded that the other had taken in too (its number has come
    * as far) and no longer holds. Its helper took it back, or the grower took it out, and `side` has not heard. What the plan both began from
-   * (`start`) already held is joined as any other record is, and so is a job of a planting, whose history tells the rest.
+   * (`start`) already held is joined as any other record is, and so is a job of a planting: its history says whether it was taken back, and
+   * where the other device only kept it waiting, its taking back is read a second time (`since`).
    */
   function heard(start, side, other) {
     const saved = p => (isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : undefined);   // a plan as it is saved keeps all this there
-    const stood = id => other.plantings.some(p => Week.ORDER.some(kind => stands(p, kind, id)));
+    const stood = (id, x) => listOf(x.items).some(i => stands(other.plantings.find(p => p.id === i.id) || {}, i.kind, id));
     const next = heardIn(start.lrfNext, side.lrfNext, other.lrfNext, stood);
     const kept = heardIn(saved(start), saved(side), saved(other), stood);
     let out = side;
@@ -326,7 +337,7 @@
     let out = side;
 
     const known = new Set([start, other].flatMap(picksOf).map(x => x.id));
-    const waits = x => listOf((waitOf(other)[x.rec] || {}).picks).some(y => y.plantingId === x.plantingId);
+    const waits = x => listOf((waitOf(other)[x.rec] || {}).picks).some(y => y.plantingId === x.plantingId && y.unit === x.unit);
     const picks = picksOf(side).filter(x => !come(x) || known.has(x.id) || waits(x));
     if (picks.length < picksOf(side).length) out = { ...out, harvestEntries: picks };
 
@@ -339,14 +350,14 @@
     const tasks = without(tasksOf, t => asSent(t) && (!isDone(t) || come(t.tick)));
     if (tasks) out = { ...out, waterFeed: { ...side.waterFeed, tasks } };
     // a job the other has on record goes on waiting here: should the join let that go (the planting failed first), the grower is still told
-    const open = without(waitOf, (x, id) => !stood(id));
+    const open = without(waitOf, (x, id) => !stood(id, x));
     if (open) out = { ...out, crew: { ...side.crew, open } };
     return out;
   }
   function who(p, kind) {
-    const x = lastOf(p, kind);
-    return x && x.action === 'complete' && x.who ? { who: x.who, at: x.at } : null;
+    const x = Week.lastRecord(p, kind);
+    return x && x.who ? { who: x.who, at: x.at } : null;
   }
 
-  return { take, upTo, open, answered, who, heard };
+  return { take, upTo, since, open, answered, who, heard };
 });

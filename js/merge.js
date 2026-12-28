@@ -2354,6 +2354,16 @@
     }
     return out;
   }
+  /**
+   * What the crew recorded (#482), where one device has come further down the service's list than the other. A job one of them worked may only
+   * have waited on the other, and be taken back there with nothing left to say so. So whatever was taken back since the lower number is read
+   * once more (js/crewtake.js, take), from there.
+   */
+  function joinCrew(ctx, pat, path, s, m, t) {
+    const out = joinKept(ctx, pat, path, s, m, t);
+    const [low, high] = [m, t].map(x => (isObj(x) && x.upTo) || 0).sort((a, b) => a - b);
+    return isObj(out) && low < high ? { ...out, undoFrom: Math.min(low, out.undoFrom ?? low) } : out;
+  }
   const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
 
   // ───────────────────────────── the merge ─────────────────────────────
@@ -2370,8 +2380,9 @@
     // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
     'lrfNext.houses.*.log': joinMissing,
     'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
-    // #482: each side holds every record up to its number, so the two joined hold every one up to the higher (what one of them had taken
-    // back since is let go before they are joined: js/crewtake.js, heard)
+    // #482: each side holds every record up to its number, so the two joined hold every one up to the higher
+    'lrfNext.crew': joinCrew,
+    'lrfNext.crew.undoFrom': (ctx, pat, path, s, m, t) => (m == null || (t != null && t < m) ? t : m),
     'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? m : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,

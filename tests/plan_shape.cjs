@@ -994,8 +994,9 @@
     'lrfNext.backup': 'null|text quiet',
     'lrfNext.crates': 'text',
     // #482: what the crew recorded on their own phones: the number of the last record taken in (js/crewtake.js), and what waits for the owner's answer
-    'lrfNext.crew': 'object',
+    'lrfNext.crew': 'object rule',
     'lrfNext.crew.upTo': 'number rule',
+    'lrfNext.crew.undoFrom': 'number rule',   // after two devices were joined: what was taken back since that number is read once more
     'lrfNext.crew.open': 'map',
     'lrfNext.crew.open.*': 'object whole',
     'lrfNext.crew.open.*.kind': 'text',
