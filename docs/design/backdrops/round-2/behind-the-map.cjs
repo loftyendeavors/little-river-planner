@@ -7,7 +7,7 @@ const looks=JSON.parse(process.argv[2]),dpr=+process.argv[3]||1,W=+process.argv[
 await p.addInitScript(`(${START})()`);const url=`http://127.0.0.1:${srv.address().port}/`;
 const open=async()=>{await p.goto(url);await p.waitForFunction('window.LRFApp&&LRFApp.state.ready');await p.evaluate("LRFApp.setView('map')");await p.waitForFunction(SETTLED);await p.waitForFunction("document.querySelector('.np-map').dataset.land")};
 await open();await p.evaluate("LRFApp.setPlace({lat:40,lon:-100,name:'Example'})");await p.evaluate("localStorage.setItem('lrf-next:behind-map',JSON.stringify({look:'terraces'}))");await open();await p.waitForTimeout(400);
-await p.addScriptTag({path:path.join(__dirname,'art.js')});)}
+await p.addScriptTag({path:path.join(__dirname,'art.js')});
 for(const [file,fn,opt,strength,dim] of looks){
  const worst=await p.evaluate(async([fn,opt,strength,dim,W,H,dpr,WORDS])=>{
   const c=window.eval(fn)(W,H,dpr,opt),el=document.querySelector('.np-behind'),mk=()=>{const k=document.createElement('canvas');k.width=c.width;k.height=c.height;return k};
