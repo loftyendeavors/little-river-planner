@@ -65,7 +65,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
 | Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
 | Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
-| Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. The first two are built | T2, T3 | #1153, then #1157 | none set |
+| Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. The first three are built | T2, T3 | #1153, then #1157 | none set |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | #1157, one another | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on his phone in House A, before planting.
