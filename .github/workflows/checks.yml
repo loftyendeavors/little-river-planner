@@ -12,6 +12,10 @@
 # is not full names its last job "Fast checks", so no fast run can ever satisfy "All checks". A dispatched run on main says
 # "All checks" as a commit status too ("counted"). Each part keeps what its checks ran and how long they took; the rollup lists the ten slowest.
 # How to run the same thing on your own computer: tests/README.md.
+# On the farm's own server (the repository variable LRF_RUNNER names its runner label; tools/runner/README.md) the machines are few
+# and shared, so two things change: main is checked on a timer (and by hand) instead of after every merge, and a push to a ready
+# pull request gets the fast tier; marking it ready again (to draft and back) starts the full run. With LRF_RUNNER unset neither
+# applies and every job runs on GitHub's machines.
 name: Checks
 on:
   push:
@@ -19,6 +23,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  # about 11 pm, 5 am, 11 am and 4 pm in Massachusetts in winter; runs only on the farm's server (see the plan job's "if")
+  schedule:
+    - cron: '0 4,10,16,21 * * *'
 permissions:
   contents: read
 # One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
@@ -37,14 +44,22 @@ jobs:
   # and runs nothing of any branch.
   plan:
     name: plan
-    runs-on: ubuntu-24.04
+    # skipped, the whole run is: a push to main on the farm's server (the timer checks it), and the timer anywhere else.
+    # A skipped run is not a passed one, so Pages never publishes from it.
+    if: >-
+      ${{ (github.event_name == 'schedule' && vars.LRF_RUNNER != '') ||
+          (github.event_name == 'push' && (github.ref != 'refs/heads/main' || !vars.LRF_RUNNER)) ||
+          (github.event_name != 'schedule' && github.event_name != 'push') }}
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       pull-requests: read
+      actions: read
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       parts: ${{ steps.plan.outputs.parts }}
       note: ${{ steps.plan.outputs.note }}
+      base: ${{ steps.plan.outputs.base }}
     steps:
       - name: Fast, full, or nothing more
         id: plan
@@ -55,13 +70,19 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           PR: ${{ github.event.pull_request.number }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          ACTION: ${{ github.event.action }}
+          RUNNER: ${{ vars.LRF_RUNNER }}
         run: |
           note=""
+          base=""
           case "$EVENT" in
             pull_request)
               if [ "$DRAFT" = true ]; then
                 mode=fast
                 note="a draft pull request: the full checks wait until it is marked ready"
+              elif [ -n "$RUNNER" ] && [ "$ACTION" = synchronize ]; then
+                mode=fast
+                note="a push to a ready pull request: for the full checks, turn it to draft and mark it ready again"
               else mode=full
               fi ;;
             workflow_dispatch) mode=full ;;
@@ -128,8 +149,12 @@ jobs:
             fi
             echo "$note"
           fi
+          # a timed or hand-started run of main compares with the last main that passed (a push compares with the one before it)
+          if [ -n "$RUNNER" ] && [ "$REF" = refs/heads/main ] && [ "$EVENT" != push ]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)
+          fi
           echo "$EVENT on $REF: $mode ($parts)"
-          { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; } >> "$GITHUB_OUTPUT"
+          { echo "mode=$mode"; echo "parts=$parts"; echo "note=$note"; echo "base=$base"; } >> "$GITHUB_OUTPUT"
   # What this run's commit changes, against where it left main (on main, the commit before the push). Gives one of three answers:
   #   notes       every file is a note about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/,
   #               tools/, worker/, .github/, .agents/ or .claude/): the parts and lint are skipped and Parts and lint says so.
@@ -146,7 +171,7 @@ jobs:
     name: scope
     needs: plan
     if: ${{ needs.plan.outputs.mode != 'none' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
@@ -193,7 +218,7 @@ jobs:
     name: ${{ matrix.part || 'parts' }}
     needs: [plan, scope]
     if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.scope != 'notes' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -202,7 +227,7 @@ jobs:
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
       # on main the build before is what main was before this push; on a branch setup.sh finds where the branch left main
-      LRF_BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || '' }}
+      LRF_BASE: ${{ github.ref == 'refs/heads/main' && (github.event.before || needs.plan.outputs.base) || '' }}
     steps:
       - id: code
         uses: actions/checkout@v4
@@ -261,7 +286,7 @@ jobs:
           name: ran-${{ matrix.part }}
           path: ${{ runner.temp }}/ran
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
       - name: Keep the pictures of the screens that changed
         if: always() && matrix.part == 'screens'
         uses: actions/upload-artifact@v4
@@ -277,14 +302,14 @@ jobs:
           name: shots-${{ matrix.part }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
   # The linter reads the scripts and runs none of them: seconds, in every run but a push to a branch that has a pull request open (the pull request's own run has it). Its rules, and how to run it by hand, are in
   # tools/eslint.config.mjs. The versions are said outright, as the browser's driver is above.
   lint:
     name: lint
     needs: [plan, scope]
     if: ${{ needs.plan.outputs.mode != 'none' && needs.scope.outputs.scope != 'notes' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 12
     steps:
       - id: code
@@ -307,9 +332,9 @@ jobs:
         run: npx eslint -c tools/eslint.config.mjs js worker
   all:
     name: ${{ needs.plan.outputs.mode != 'full' && 'Fast checks' || (github.ref == 'refs/heads/main' && 'All checks' || 'Parts and lint') }}
-    if: always()
+    if: ${{ always() && needs.plan.result != 'skipped' }}
     needs: [plan, scope, part, lint]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     steps:
       - name: Every part passed
         env:
@@ -378,7 +403,7 @@ jobs:
            (github.event_name == 'pull_request' &&
             github.event.pull_request.head.repo.full_name == github.repository)) }}
     needs: [plan, all]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 8
     permissions:
       contents: read
@@ -429,7 +454,7 @@ jobs:
     name: All checks, as a status
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     needs: all
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       statuses: write

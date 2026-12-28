@@ -29,7 +29,7 @@ jobs:
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        contains(github.event.comment.body, '@claude review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     outputs:
       ok: ${{ steps.pr.outputs.ok }}
       sha: ${{ steps.pr.outputs.sha }}
@@ -45,7 +45,7 @@ jobs:
   review:
     needs: gate
     if: needs.gate.outputs.ok == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     concurrency:
       # One reading per head at a time; a second request for the same head waits rather than cancelling the first.

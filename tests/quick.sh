@@ -25,6 +25,7 @@ node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/published_test.cjs $REPO | named "published files"   # the live site holds every file the page asks for, and no working folder
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file

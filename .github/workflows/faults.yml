@@ -18,7 +18,7 @@ permissions:
 jobs:
   pieces:
     name: What to run
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.cut.outputs.matrix }}
@@ -79,7 +79,7 @@ jobs:
   faults:
     name: ${{ matrix.set }} ${{ matrix.mode }} ${{ matrix.part }}
     needs: pieces
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
@@ -119,7 +119,7 @@ jobs:
     name: All faults caught
     if: always()
     needs: [pieces, faults]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     steps:
       - name: Every piece caught every fault
         run: test "${{ needs.pieces.result }}" = "success" && test "${{ needs.faults.result }}" = "success"

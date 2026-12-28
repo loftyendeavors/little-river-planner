@@ -14,7 +14,7 @@ concurrency:
 jobs:
   a11y:
     name: Accessibility (axe-core)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
@@ -53,7 +53,7 @@ jobs:
 
   webkit:
     name: Safari engine (WebKit)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
