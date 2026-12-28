@@ -23,6 +23,8 @@ PAGE = [
     ("an open Climate page loses its houses' settings", CV, "if (!shown() || !K.S) {", "if (true) {"),
     ("Climate opens after a question on houses without their settings", CV, "      drawn = NaN;", ""),
     ("days read hours ago pass for today's", CV, "if (Date.now() - live.at >= EVERY) await load();", "if (!live.at) await load();"),
+    ("a day last read before it was over is given whole", CV, "(!hoursWanted(id, d, today) && (live.hours[id] || {})[d])", "(live.hours[id] || {})[d]"),
+    ("old readings pass while the window is hidden", CV, "if (!live.now || Date.now() - live.at >= EVERY) return", "if (!live.now) return"),
     ("a total of two crops goes by the first one's name", SR, ".sort();   // \"tomatoes\"", ".sort().slice(0, 1);   // \"tomatoes\""),
     ("a zone on hold and run by hand waits for a yes", SR, "W.zoneIds.includes(r.zoneId) ?", "is.state !== 'held' ?"),
     ("weather that has been is answered with the forecast", SR, "if (on < today) return", "if (false) return"),

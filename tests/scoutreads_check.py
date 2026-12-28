@@ -184,16 +184,27 @@ with sync_playwright() as pw:
     later.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
     got = later.evaluate("() => { LRFApp.setView('sow'); return LRFScoutReads.read({ kind: 'house', name: 'House A' }); }")   # as Today starts its own few readings
     reads.append(got)
-    check("a day read hours ago is read again, also while Today reads its own", early["highAt"] == "7 AM" and got["highAt"] == "11 AM" and got["now"]["readAt"].endswith("11:55 AM"), [early, got])
+    check("a day read hours ago is read again, also while Today reads its own", early.get("highAt") == "7 AM" and got.get("highAt") == "11 AM" and got.get("now", {}).get("readAt", "").endswith("11:55 AM"), [early, got])
     kinds = later.evaluate("""() => {
       const A = LRFApp, eng = A.state.engine, p = eng.plan.plantings.find(p => eng.calc(p).c?.name === 'Tomato (Bush)'), sold = A.harvestProducts(p)[0];
       return A.recordHarvests([{ id: 'bush', plantingId: p.id, thing: sold.thing, unit: sold.unit, date: '2027-06-23', marketable: 4, culls: 0 }]); }""")
     both = read("harvest", "tomatoes", on=later)
-    check("a total of two crops is named by both", kinds and "Bush tomatoes" in both["of"] and "Tomatoes" in both["of"] and both["weekPounds"] == service.FACTS["week"]["tomato"] + 4, [kinds, both])
+    check("a total of two crops is named by both", kinds and "Bush tomatoes" in both["of"] and "Tomatoes" in both["of"] and both.get("weekPounds") == service.FACTS["week"]["tomato"] + 4, [kinds, both])
     later.evaluate("""() => { const A = LRFApp, zones = structuredClone(A.state.plan.lrfNext.waterFeed.zones); zones.zm.controller = ''; zones.zm.station = null;
       A.saveWaterFeed({ ...A.state.plan.lrfNext.waterFeed, zones }, 'Run by hand'); }""")
     hand = read("zone", "North Field west", on=later)
-    check("a zone on hold that is run by hand says both, and waits for no approval", "on hold" in hand["approval"] and "by hand" in hand["clock"], hand)
+    check("a zone on hold that is run by hand says both, and waits for no approval", "on hold" in hand.get("approval", "") and "by hand" in hand.get("clock", ""), hand)
+
+    # ── the next morning, with one request that fails, and with the window hidden ──
+    later.clock.set_fixed_time(datetime.datetime(2027, 6, 28, 12, tzinfo=datetime.timezone.utc))
+    later.evaluate("() => { const own = window.fetch; window.fetch = (...ask) => (/hours.*2027-06-27/.test(String(ask[0]?.url || ask[0])) ? Promise.reject(new TypeError('no answer')) : own(...ask)); }")
+    half = read("house", "House A", "2027-06-27", on=later)
+    check("a day last read at its noon is not given as the whole day's", "gap" in half and "highF" not in half, half)
+    now = read("house", "House A", on=later)
+    later.clock.set_fixed_time(datetime.datetime(2027, 6, 28, 14, tzinfo=datetime.timezone.utc))
+    later.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }")
+    hidden = read("house", "House A", on=later)
+    check("readings two hours old are not given as now's while the window is hidden", "now" in now and "gap" in hidden and "now" not in hidden, [now, hidden])
 
     # ── what may leave the planner ──
     check("the service takes every record as the planner makes it", not (bad := page.evaluate("rs => rs.filter(r => !scoutList.reads([r]))", reads)), bad)

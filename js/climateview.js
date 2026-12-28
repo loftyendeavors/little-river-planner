@@ -52,8 +52,10 @@
     over.setDate(over.getDate() + 1);
     return at < over.getTime() + STATUS_EVERY;
   }
-  /** After a change has gone out. With the window hidden it waits, and is then the first thing done. */
+  /** After a change has gone out. With the window hidden it waits, and is then the first thing done: one under way, asked for before the change, is not taken. */
   function rereadAfter() {
+    asked += 1;
+    busy = false;
     live.at = 0;
     load(true);
   }
@@ -869,7 +871,7 @@
       once -= 1;
     }
     if (live.status && live.status.configured !== true) return { gap: 'The greenhouse service is not joined to this farm yet.' };
-    if (!live.now) return { gap: 'The greenhouse readings can’t be read right now.' };
+    if (!live.now || Date.now() - live.at >= EVERY) return { gap: 'The greenhouse readings can’t be read right now.' };   // the days stay old where the window was hidden while they were asked for
     const now = Date.now(), today = H.dateKey(now), byDay = new Map();
     if (!shown() || !K.S) {   // an open Climate page has just drawn them, with each house's settings on it: its keys stop working on houses without
       K.set(H.shape(records(), live, now), live.weather);
@@ -888,16 +890,16 @@
   /**
    * One house's day and the night that ended on its morning (5 pm to 7 am, as the greenhouse service counts a night): { day, low, high, night, nightLow },
    * each null where the service has none. low, high and nightLow are the hours it was coldest and warmest, in ms. The last seven days are what this page
-   * holds; an earlier one is asked for.
+   * holds; an earlier one is asked for, and so is one last read before it was over.
    */
   async function houseDay(id, date) {
-    const noon = new Date(date + 'T12:00:00'), before = H.dateKey(noon.setDate(noon.getDate() - 1)), q = `?house=${encodeURIComponent(id)}&date=`;
-    const hoursOf = async d => (live.hours[id] || {})[d] || get('/houses/hours' + q + d);
-    const [hours, eve, night] = await Promise.all([hoursOf(date), hoursOf(before), (live.night[id] || {}).date === date ? live.night[id] : get('/houses/night' + q + date)]);
+    const noon = new Date(date + 'T12:00:00'), before = H.dateKey(noon.setDate(noon.getDate() - 1)), q = `?house=${encodeURIComponent(id)}&date=`, today = H.dateKey(Date.now());
+    const hoursOf = async d => (!hoursWanted(id, d, today) && (live.hours[id] || {})[d]) || get('/houses/hours' + q + d);
+    const [hours, eve, night] = await Promise.all([hoursOf(date), hoursOf(before).catch(() => null), (live.night[id] || {}).date === date ? live.night[id] : get('/houses/night' + q + date)]);   // without the evening's hours the night's low has no hour
     const inDay = (list, day, from, to) => (Array.isArray(list) ? list : []).filter(p => p && p.date === day && p.hour >= from && p.hour < to && Number.isFinite(p.t));
     const at = (list, value, most) => list.length ? K.pointMs(...(p => [p.date, p.hour + ':00'])(list.reduce((a, b) => (most ? value(b) > value(a) : value(b) < value(a)) ? b : a))) : null;
     const low = p => Math.min(p.t, p.tmin ?? p.t), high = p => Math.max(p.t, p.tmax ?? p.t), whole = inDay(hours, date, 0, 24), cold = night && Number.isFinite(night.lowF) ? night : null;
-    return { day: H.day(hours, date, null, Date.now()), low: at(whole, low), high: at(whole, high, true), night: cold, nightLow: cold && at([...inDay(eve, before, 17, 24), ...inDay(hours, date, 0, 7)], low) };
+    return { day: H.day(hours, date, null, Date.now()), low: at(whole, low), high: at(whole, high, true), night: cold, nightLow: cold && eve && at([...inDay(eve, before, 17, 24), ...inDay(hours, date, 0, 7)], low) };
   }
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
