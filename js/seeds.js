@@ -594,11 +594,13 @@
   /** What the page's figures stand on: the plan, the stock, and the day, which moves what is still to sow and what is short soon. */
   const standsOn = () => [App.state.engine, App.state.plan.seedInventory || App.state.inventoryBase, App.today()];
   let drawnOn = [];
+  /** A stock that could not be read is asked for again each time the page is drawn or comes back. */
+  const readStock = () => { App.loadInventory().then(found => { if (found) redraw(); }).catch(() => {}); };
   function render() {
     if (!App.state.ready || App.state.view !== 'seeds') { ui.dirty = true; return; }
     ui.dirty = false;
     drawnOn = standsOn();
-    App.loadInventory().then(found => { if (found) redraw(); }).catch(() => {});
+    readStock();
     root.LRFSeedPage.draw(model());
   }
   /**
@@ -942,6 +944,7 @@
       if (App.state.view === 'seeds') {
         // the list, its place and its card stand as they were left: with nothing changed since, they are not worked out again
         if (ui.dirty || !App.state.ready || standsOn().some((x, i) => x !== drawnOn[i])) schedule();
+        else readStock();
       } else {
         if (ui.orders || P.onPhone()) ui.dirty = true;   // the orders are put away, and are not to be there on the way back
         shutOrders();
@@ -949,7 +952,8 @@
       }
     });
     // a phone and the full planner each have a drawing of their own of this page: the one that comes up shows the plan as it is now
-    App.on('phone', () => { if (App.state.view === 'seeds') schedule(); });
+    App.on('phone', () => { if (App.state.view === 'seeds') schedule(); else ui.dirty = true; });
+    App.on('photos', () => { ui.dirty = true; });   // the lines carry the varieties' pictures
   }
   /** For js/seedpage.js, which draws the page. */
   const page = { ui, schedule, sheetOf, orderSaid, saveOrder, copyText, printText, markOrdered, framed, redraw, select, supplierShort, noStart, daysText, stockDisplay, cropName, toStart, openVariety, openImporter, openOrder, shutOrders, showQuick, receiveAll, refile, unitChoice, cardKit, setStart, download: () => download(model()), BASIS_TEXT, serviceReady };
