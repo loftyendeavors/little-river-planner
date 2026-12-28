@@ -55,7 +55,6 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .np-key[data-look="quiet"] { background: none; color: var(--np-mut); font-weight: 400; }
 .np-key:disabled { opacity: 0.45; cursor: default; }
 @media (hover: hover) {
-  .np-week button:not([data-lit]):hover,
   .np-key:not(:disabled):hover { background: color-mix(in srgb, var(--np-field) 94%, var(--np-ink)); }
   .np-key[data-look="go"]:not(:disabled):hover { background: color-mix(in srgb, var(--np-g4) 92%, #fff); }
   .np-key:is([data-look="pale"], [aria-pressed="true"]):not(:disabled):hover { background: color-mix(in srgb, var(--np-g1) 94%, var(--np-ink)); }
@@ -505,17 +504,37 @@ b.np-hot, small.np-hot { font-weight: 600; }
 .np-pop { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; display: grid; gap: var(--np-space-8); width: 320px; padding: var(--np-space-12); border-radius: var(--np-corner-18); background: var(--np-sheet); box-shadow: 0 0 0 1px var(--np-line), 0 16px 40px rgba(19, 36, 28, 0.18); }
 .np-pop > button { display: grid; min-height: var(--np-key-big); padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-pop > button:disabled { opacity: 0.45; }
-/* the days of a week, one line each: what each holds, in words */
+/* the days of a week, a key each over one ground: its hills stand as high as each day is busy (js/parts.js, ridge) */
 .np-week { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--np-space-12); touch-action: pan-y; }
-.np-week button { container-type: inline-size; display: flex; align-items: center; gap: var(--np-space-4); height: var(--np-key); min-width: 0; padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-white); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
-.np-week small { margin-left: auto; overflow: hidden; font-weight: 400; text-overflow: ellipsis; }
-.np-week button[data-none] { background: var(--np-field); color: var(--np-mut); font-weight: 400; }
-.np-week button[data-none] b { font-weight: 400; }
-.np-week button[data-late] small { color: var(--np-hot-ink); font-weight: 600; }
-.np-week button[aria-current] { color: var(--np-ink); box-shadow: inset 0 0 0 2px var(--np-g4); }
-.np-week button[data-lit], .np-week button[data-lit] :is(b, small) { background: var(--np-g4); color: #fff; font-weight: 600; }
+.np-week button { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; min-width: 0; border: 0; color: var(--np-ink); white-space: nowrap; }
+body:not(.phone) .np-week button { display: grid; grid-template: 36px 24px / minmax(0, 1fr) auto; align-content: center; align-items: center; row-gap: var(--np-space-4); height: 92px; padding: 0 var(--np-space-12) 0 var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-white); box-shadow: 0 1px 2px rgba(19, 36, 28, 0.09), 0 8px 18px rgba(27, 58, 42, 0.08); font: 400 var(--np-type-15)/24px var(--np-face); text-align: left; transition: translate var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
+.np-week svg { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
+.np-week path { fill: #e6f2e6; }
+.np-week path + path { fill: #d3e8d6; }
+.np-week button > span:not(.np-stack) { display: flex; align-items: baseline; gap: var(--np-space-8); }
+.np-week button > span > b { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.035em; }
+.np-week em { color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-week i { font-style: normal; }
-@container (max-width: 190px) { .np-week i { display: none; } }
+.np-week .np-tile > * { --thumb: 32px !important; box-shadow: 0 0 0 2px var(--np-white); }
+.np-week small { grid-column: 1 / -1; overflow: hidden; font: inherit; color: inherit; text-overflow: ellipsis; }
+.np-week small > span + span { display: none; }
+.np-week button[data-none] small { color: var(--np-mut); }
+.np-week button[data-late] small { color: var(--np-hot-ink); font-weight: 600; }
+.np-week button[aria-current] { box-shadow: inset 0 0 0 2px var(--np-g4); }
+body:not(.phone) .np-week button[data-lit] { background: linear-gradient(165deg, #2a7f50, #17553a); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6), 0 10px 26px rgba(31, 107, 65, 0.42); }
+.np-week button[data-lit], .np-week button[data-lit] :is(em, small) { color: #fff; }
+.np-week button[data-lit] path { fill: rgba(255, 255, 255, 0.1); }
+.np-week button[data-lit] .np-tile > * { box-shadow: 0 0 0 2px #2a7f50; }
+@media (hover: hover) { body:not(.phone) .np-week button:not([data-lit]):hover { translate: 0 -3px; box-shadow: 0 2px 4px rgba(19, 36, 28, 0.08), 0 16px 30px rgba(27, 58, 42, 0.2); } }
+@media (prefers-reduced-motion: reduce) { .np-week button { transition: none !important; } }
+/* a key too narrow for all of it: the short name, the day's jobs as one figure, then fewer photos */
+@container (max-width: 198px) {
+  .np-week em i, .np-week small > span:first-child { display: none; }
+  .np-week small > span + span { display: inline; }
+}
+@container (max-width: 150px) { .np-week .np-tile:nth-child(3) { display: none; } }
+@container (max-width: 118px) { .np-week .np-tile:nth-child(2) { display: none; } }
+@container (max-width: 106px) { .np-week .np-stack { display: none; } }
 /* the lines over the list: one fact, one key */
 .np-lines { display: grid; gap: var(--np-space-12); }
 .np-line-card { display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
@@ -704,11 +723,13 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-nursery[data-phone] > h2 { margin: var(--np-space-8) var(--np-space-4) 0; font: 600 var(--np-type-16)/20px var(--np-face); }
 /* the seven days: the day and its number. What a day holds is in its name for a reader; late is told by its color */
 [data-phone] .np-week { gap: var(--np-space-8); }
-[data-phone] .np-week button { position: relative; flex-direction: column; justify-content: center; gap: 0; height: 64px; padding: 0; font-weight: 400; }
+[data-phone] .np-week button { overflow: visible; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 64px; padding: 0; border-radius: var(--np-corner-12); background: var(--np-white); }
+[data-phone] .np-week button[data-none] { background: var(--np-field); color: var(--np-mut); }
+[data-phone] .np-week button[aria-current] { color: var(--np-ink); }
+[data-phone] .np-week button[data-lit] { background: var(--np-g4); color: #fff; }
 [data-phone] .np-week button::after { content: ""; position: absolute; inset: 0 -4px; }   /* each day is pressed up to the middle of the gap, 52 wide at 390 */
-[data-phone] .np-week b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
-[data-phone] .np-week span { font: 400 var(--np-type-13)/20px var(--np-face); }
-[data-phone] .np-week small { display: none; }
+[data-phone] .np-week button > b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
+[data-phone] .np-week button > span { font: 400 var(--np-type-13)/20px var(--np-face); }
 [data-phone] .np-week button[data-late]:not([data-lit]) { color: var(--np-hot-ink); }
 [data-phone] .np-line-card { flex-wrap: wrap; padding: var(--np-space-16); }
 [data-phone] .np-line-card p :is(b, small) { display: block; }

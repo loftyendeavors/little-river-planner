@@ -289,7 +289,8 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 
 **Today** (`js/today.js`) fills the window and draws what `LRFSowView.desk.page()` gives it; it works out no figure of its own.
 
-- **The week, three totals, one list.** The strip says what each day holds in words. The totals add up the list under them, and one pressed shows only its own jobs. What does
+- **The week, three totals, one list.** On a computer the days are seven keys over one landscape, whose hills stand as high as each day is busy: the date, the day's name,
+  up to three of its crops, and its jobs by kind, or what is late. A narrow key says its jobs as one figure. The Nursery has the same keys (`LRFParts.week`); a phone keeps its short strip. The totals add up the list under them, and one pressed shows only its own jobs. What does
   not fit in three is one total, "more jobs", with its kinds named.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
