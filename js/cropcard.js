@@ -18,7 +18,9 @@
 
   // ── saving ──
   const keep = (p, change, label) => {
-    if (K.same(p, change) || !App.updatePlanting(p.id, change, label)) C.H.draw();
+    if (!K.same(p, change) && App.updatePlanting(p.id, change, label)) return true;
+    C.H.draw();
+    return false;
   };
   const keepPlaces = (T, at, label) => {
     if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();
@@ -103,7 +105,7 @@
   function packetKept(id) {
     const said = root.LRFPanels.stillFrom(K.eng().planting(id));
     if (!said) return;
-    UI.toast(said, [{ label: 'Undo', run: App.undo }, { label: 'Correct sowing', run: () => {
+    C.H.say(said, [{ label: 'Undo', run: App.undo }, { label: 'Correct sowing', run: () => {
       C.open = 'work';
       C.H.draw();
       const key = C.box.querySelector('[data-hook="sow-correct"]');
@@ -120,9 +122,7 @@
       onclick: () => {
         shutPop();
         const edit = root.LRFPanels.edit.variety(v ? v.id : '');
-        if (!edit) return;
-        keep(p, ...edit);
-        packetKept(p.id);
+        if (edit && keep(p, ...edit)) packetKept(p.id);
       } },
       v ? root.LRFThumbs.el({ varietyId: v.id, cropId: p.cropId, color: e.cropColor(e.crop(p.cropId)), label: v.name, size: 40 }) : h('i.gc-none'), h('span', v ? v.name : 'No variety chosen'));
     pop = h('div.gc-pop', { role: 'menu', 'aria-label': 'Variety', style: { left: at.left - 8 + 'px', top: at.bottom + 4 + 'px' } }, list.map(row), row(null));

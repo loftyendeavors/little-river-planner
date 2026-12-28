@@ -619,7 +619,7 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
     // 4. Deleted lot: soft-deleted lot still naming its variety uses that variety; missing/unkeyed lot, untracked or old record stays on present variety
     const usedLotId = rec.used[0].lotId;
     const softDeletedInv = SL.deleteLot(renamedPlan.seedInventory, usedLotId, mkCtx(sowDay));
-    const reqSoftDel = SL.required(E.create({ ...soloBase, plantings: [{ ...rec.planting, varietyId: vB.id }], seedInventory: softDeletedInv }, Lib), { today: sowDay });
+    const reqSoftDel = SL.required(E.create({ ...soloBase, plantings: [{ ...unnamed(rec.planting), varietyId: vB.id }], seedInventory: softDeletedInv }, Lib), { today: sowDay });
     const purgedInv = { ...softDeletedInv, lots: softDeletedInv.lots.filter(l => l.id !== usedLotId) };
     const reqPurged = SL.required(E.create({ ...soloBase, plantings: [{ ...unnamed(rec.planting), varietyId: vB.id }], seedInventory: purgedInv }, Lib), { today: sowDay });
     const oldOnlyP = { ...x.p, varietyId: vB.id, done: { [x.s.kind]: sowDay } };

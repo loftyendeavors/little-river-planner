@@ -1142,6 +1142,8 @@
       App.setView('seeds');
       if (variety) root.LRFSeeds.openVariety(variety);
     },
+    /** An answer to a press in one of the card's menus, which stand outside it: said on the card, as any press on it is. */
+    say: (text, actions) => { mark(); UI.toast(text, actions); },
     justPlanted: () => !!said && said.key === keyOf(App.state.sel) && Date.now() - said.at < SAID_FOR && /^Plant /.test((App.lastChange() || {}).label || ''),
   };
   function partsOf(what) {

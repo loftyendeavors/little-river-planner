@@ -1290,9 +1290,9 @@
    * where nothing says. Empty where the record says no seed. Seed sown again since is not in it.
    */
   function sownFrom(engine, inventory, p) {
-    const s = sowing(engine, p), lines = s && s.done ? (seedUsedLines(p, s.unit) || []).filter(u => !isAgain(u)) : [], keys = lotKeys(inventory), rows = new Map();
+    const s = sowing(engine, p), lines = s && s.done ? (seedUsedLines(p, s.unit) || []).filter(u => !isAgain(u)) : [], lots = (inventory && inventory.lots) || [], keys = lotKeys(inventory), rows = new Map();
     for (const u of lines) {
-      const key = sownKey(u, keys), lot = u.lotId ? inventory.lots.find(l => l && l.id === u.lotId) : null, variety = key.startsWith('v:') ? engine.variety(key.slice(2)) || null : null;
+      const key = sownKey(u, keys), lot = u.lotId ? lots.find(l => l && l.id === u.lotId) : null, variety = key.startsWith('v:') ? engine.variety(key.slice(2)) || null : null;
       const row = rows.get(key) || { key, variety, crop: engine.crop(variety ? variety.cropId : key.slice(2)) || s.crop, quantity: 0, lots: [] };
       row.quantity = trim6(row.quantity + Number(u.quantity));
       if (lot && !row.lots.includes(lot)) row.lots.push(lot);

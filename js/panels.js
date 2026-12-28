@@ -515,7 +515,6 @@
       : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
         : `Only ${qty(onHand, s.stockUnit)} on hand: this records the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} as used without a counted lot.`;
   }
-  /** What a recorded sowing took, in words, from the planting's own record. */
   // the packets a sowing was sown from, in words: its variety, and what stands on the packet
   const packetWords = lot => [lot.year ? `packed for ${lot.year}` : '', lot.lotNumber ? `lot ${lot.lotNumber}` : ''].filter(Boolean).join(', ');
   const packetsIn = lots => { const said = [...new Set(lots.map(packetWords).filter(Boolean))]; return said.length ? ` (${said.join('; ')})` : ''; };
@@ -552,7 +551,7 @@
         x.lost ? `${qty(x.lost, s.stockUnit)} can’t go back: that packet was deleted.` : '', x.untracked ? `${qty(x.untracked, s.stockUnit)} of it not from a counted lot: ${name} has no more on hand.` : ''].filter(Boolean);
       const yes = h('button.btn.small', { type: 'button', dataset: { hook: 'sow-correct-yes' }, onclick: () => { if (App.correctSowing(p.id)) toast(`${App.cropLabel(p)}: ${qty(x.quantity, s.stockUnit)} now counted from ${name}`, { label: 'Undo', run: App.undo }); } }, `Count from ${name}`);
       const no = h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'sow-correct-no' }, onclick: () => { part.replaceChildren(...kids); part.querySelector('[data-hook="sow-correct"]').focus(); } }, 'Cancel');
-      part.replaceChildren(h('p.sow-done', { dataset: { hook: 'sow-correct-says' } }, h('b', `Was it ${name} that was opened?`), lines.map(l => h('span', l))), h('div.sow-keys', yes, no));
+      part.replaceChildren(h('p.sow-done.sow-ask', { dataset: { hook: 'sow-correct-says' } }, h('strong', `Was it ${name} that was opened?`), lines.map(l => h('span', l))), h('div.sow-keys', yes, no));
       yes.focus({ preventScroll: true });
     };
     return h('button.btn.small', { type: 'button', dataset: { hook: 'sow-correct' }, onclick: open }, 'Correct sowing');
