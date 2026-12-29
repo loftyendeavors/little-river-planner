@@ -613,4 +613,78 @@ async function mintTokens(nowMs) {
     threwOnCorruptState && stateStillThere, { threwOnCorruptState, stateStillThere });
 }
 
+// ── 7. House A's canopy: air and leaf sensors on the gateway that carries the soil meters ──
+{
+  const isCanopy = key => /^(temp_and_humidity|leaf)_ch/.test(key);
+  /** One night on one gateway: a soil meter that sends nothing between 4:00 and 5:00, and, with canopy, two air probes and a leaf sensor that go on sending. */
+  const night = async canopy => {
+    const h = makeHarness({ startMs: Date.UTC(2027, 3, 10, 8, 0, 0), gateways: [{ id: 'house-a', label: 'House A', mac: MAC_1 }] });
+    const { ownerToken } = await mintTokens(h.nowMs());
+    const start = Math.floor(h.nowMs() / 1000);
+    const air = (sec, f, rh) => ({ temperature: { time: sec, unit: '℉', value: f }, humidity: { time: sec, unit: '%', value: rh }, dew_point: { time: sec, unit: '℉', value: '58' } });
+    h.w.realTime.set(MAC_1, () => {
+      const sec = Math.floor(h.nowMs() / 1000);
+      return {
+        code: 0,
+        data: {
+          indoor: air(sec, '70', '40'),
+          outdoor: air(sec, '45', '80'),
+          soil_moisture_ec_ch1: { soilmoisture: { time: sec, unit: '%', value: '31' }, temperature: { time: sec, unit: '℉', value: '62' }, ec: { time: sec, unit: 'ms/cm', value: '1.2' } },
+          ...(canopy ? { temp_and_humidity_ch1: air(sec, '61.2', '93'), temp_and_humidity_ch2: air(sec, '60.8', '95'), temp_and_humidity_ch9: air(sec, '1', '1'), leaf_ch1: { leaf_wetness: { time: sec, unit: '%', value: '0' } } } : {}),
+          battery: {
+            soilmoisture_ec_sensor_ch1: { time: sec, unit: 'V', value: '1.5' },
+            ...(canopy ? { temp_humidity_sensor_ch1: { time: sec, unit: '', value: '0' }, temp_humidity_sensor_ch2: { time: sec, unit: '', value: '1' }, leaf_wetness_sensor_ch1: { time: sec, unit: 'V', value: '1.6' } } : {})
+          }
+        }
+      };
+    });
+    h.w.history.set(MAC_1, q => {
+      const from = secOf(q.start_date.replace(' ', 'T') + 'Z'), to = secOf(q.end_date.replace(' ', 'T') + 'Z'), asked = q.call_back.split(',');
+      const list = value => Object.fromEntries(Array.from({ length: Math.floor((to - from) / 300) + 1 }, (_, i) => [from + i * 300, value]));
+      const data = {};
+      for (const key of asked.filter(isCanopy)) data[key] = key.startsWith('leaf') ? { leaf_wetness: { unit: '%', list: list('35') } } : { temperature: { unit: '℉', list: list('60') }, humidity: { unit: '%', list: list('96') } };
+      return { code: 0, data: Object.keys(data).length ? data : [] };
+    });
+    await h.worker.scheduled({}, h.env, null);
+    h.advance(3600);
+    await h.worker.scheduled({}, h.env, null);
+    const span = `since=${encodeURIComponent(isoOf(start - 600))}&until=${encodeURIComponent(isoOf(start + 4000))}`;
+    const read = async (more = '') => (await h.ask(`soil/readings?${span}${more}`, { token: ownerToken })).json();
+    return { h, start, all: await read(), leaf: await read('&channel=leaf_ch1') };
+  };
+  const bare = await night(false), full = await night(true);
+  const at4 = channel => Object.fromEntries(full.all.observations.filter(o => o.channel === channel && o.observedAt === isoOf(full.start)).map(o => [o.metric, `${o.value} ${o.unit} ${o.capture}`]));
+  const channels = full.all.gateways[0].channels;
+  check('at 4 am each canopy probe keeps its own temperature and humidity, and the leaf sensor its wetness, a dry leaf as 0',
+    JSON.stringify([at4('temp_and_humidity_ch1'), at4('temp_and_humidity_ch2'), at4('leaf_ch1')]) === JSON.stringify([
+      { humidity: '93 % live', temperature: '61.2 °F live' }, { humidity: '95 % live', temperature: '60.8 °F live' }, { leaf_wetness: '0 % live' }]),
+    full.all.observations.filter(o => o.observedAt === isoOf(full.start)));
+  check('each canopy sensor carries its own battery and the time it was last heard',
+    channels.temp_and_humidity_ch1?.battery?.value === 0 && channels.temp_and_humidity_ch2?.battery?.value === 1
+    && channels.leaf_ch1?.battery?.value === 1.6 && channels.leaf_ch1?.battery?.unit === 'V'
+    && channels.leaf_ch1?.lastLiveObservedAt === isoOf(full.start + 3600), channels);
+  check('the gateway\'s own indoor and outdoor air, dew points and a ninth air channel are not kept',
+    Object.keys(channels).sort().join() === 'leaf_ch1,soil_moisture_ec_ch1,temp_and_humidity_ch1,temp_and_humidity_ch2'
+    && !full.all.observations.some(o => o.metric === 'dew_point'), Object.keys(channels));
+  const filled = full.all.observations.filter(o => o.capture === 'backfill');
+  check('a missed hour of canopy readings is filled from Ecowitt\'s history',
+    ['temp_and_humidity_ch1|humidity|96', 'temp_and_humidity_ch2|temperature|60', 'leaf_ch1|leaf_wetness|35'].every(want => filled.filter(o => [o.channel, o.metric, o.value].join('|') === want).length >= 11), filled.length);
+  check('one canopy sensor can be asked for by its channel',
+    full.leaf.observations?.length > 0 && full.leaf.observations.every(o => o.channel === 'leaf_ch1'), full.leaf);
+  const soilOf = r => JSON.stringify([r.all.observations.filter(o => o.channel.startsWith('soil')), r.all.gateways[0].channels.soil_moisture_ec_ch1, r.all.gaps]);
+  check('a soil meter\'s readings, battery and missing hour are the same with canopy sensors on its gateway as without',
+    bare.all.gaps.length === 1 && soilOf(bare) === soilOf(full), [bare.all.gaps, full.all.gaps]);
+
+  const alone = makeHarness({ gateways: [{ id: 'canopy', mac: MAC_2, channels: ['temp_and_humidity_ch1', 'leaf_ch8'] }] });
+  const { ownerToken } = await mintTokens(alone.nowMs());
+  alone.w.realTime.set(MAC_2, () => ({ code: 0, data: { leaf_ch8: { leaf_wetness: { time: Math.floor(alone.nowMs() / 1000), unit: '%', value: '12' } } } }));
+  const first = alone.nowMs();
+  await alone.worker.scheduled({}, alone.env, null);
+  alone.advance(3600);
+  await alone.worker.scheduled({}, alone.env, null);
+  const aloneStatus = await (await alone.ask('soil/status', { token: ownerToken })).json();
+  check('a gateway with canopy sensors only is read, and says exactly which hour it is missing',
+    aloneStatus.gateways[0]?.channels.leaf_ch8?.metrics.leaf_wetness?.value === 12 && aloneStatus.gateways[0].gaps.map(g => [g.startAt, g.endAt].join()).join(';') === [first, first + 3600000].map(ms => new Date(ms).toISOString()).join(), aloneStatus);
+}
+
 Date.now = realDateNow;

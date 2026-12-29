@@ -22,7 +22,7 @@ FAULTS = [
   ('backfill re-stamps observedAt to collection time', "observedAt: new Date(sec * 1000).toISOString(),\n          collectedAt,\n          capture: 'backfill'", "observedAt: collectedAt,\n          collectedAt,\n          capture: 'backfill'"),
   ('stale live poll re-stamps observedAt to collection time', "observedAt: new Date(sec * 1000).toISOString(),\n        collectedAt,\n        capture: 'live'", "observedAt: collectedAt,\n        collectedAt,\n        capture: 'live'"),
   ('backfill moves lastLiveObservedAt', "gwState.channels[obs.channel] = {\n      ...prev,\n      lastObservedAt: maxObsAt,\n      metrics\n    };", "gwState.channels[obs.channel] = {\n      ...prev,\n      lastObservedAt: maxObsAt,\n      lastLiveObservedAt: obs.observedAt,\n      metrics\n    };"),
-  ('moisture-only channel invents extended metrics', "    const metrics = info.extended ? ['soilmoisture', 'temperature', 'ec'] : ['soilmoisture'];\n    for (const metric of metrics) {\n      const item = fields[metric];", "    const metrics = ['soilmoisture', 'temperature', 'ec'];\n    for (const metric of metrics) {\n      const item = fields[metric];"),
+  ('moisture-only channel invents extended metrics', "return info.extended ? ['soilmoisture', 'temperature', 'ec'] : ['soilmoisture'];", "return ['soilmoisture', 'temperature', 'ec'];"),
   ('history request asks for all instead of soil callbacks', "call_back: callbacks.join(',')", "call_back: 'all'"),
   ('second gateway overwrites first gateway day shard', "const dayKey = (gatewayId, date) => `${PREFIX}days/${gatewayId}/${date}.json`;", "const dayKey = (gatewayId, date) => `${PREFIX}days/${date}.json`;"),
   ('HTTP 429 backoff window is ignored', "if (Number.isFinite(state.backoffUntil) && startMs < state.backoffUntil) {", "if (false && startMs < state.backoffUntil) {"),
@@ -43,6 +43,11 @@ FAULTS = [
   ('true zero moisture reading is dropped', "if (!Number.isFinite(raw)) return null;", "if (!raw || !Number.isFinite(raw)) return null;"),
   ('Celsius temperature is not converted to Fahrenheit', "const value = unit.endsWith('c') ? raw * 9 / 5 + 32 : raw;", "const value = raw;"),
   ('microsiemens EC is not divided to mS/cm', "const value = unit === 'us/cm' ? raw / 1000 : raw;", "const value = raw;"),
+  ('canopy air probes are dropped', "const AIR_RE = /^temp_and_humidity_ch([1-8])$/;", "const AIR_RE = /^never$/;"),
+  ('a leaf sensor is read as an air probe', "extended: false, canopy: 'leaf' };", "extended: false, canopy: 'air' };"),
+  ('a canopy probe takes the soil meter battery', "? ['temp_humidity_sensor_ch']", "? ['soilmoisture_ec_sensor_ch']"),
+  ('canopy sensors hide the missing hours of a soil meter', "const obsSecs = readingsForGaps(gwState, storedInWin).map(", "const obsSecs = storedInWin.map("),
+  ('a gateway with canopy sensors only calls the hours it did hear missing', "return Object.keys(gwState.channels).some(isSoil) ? observations.filter(o => isSoil(o.channel)) : observations;", "return observations.filter(o => isSoil(o.channel));"),
   ('inverted reading time span is accepted', "if (sinceMs > untilMs) return json(400, { error: 'The start time must be before the end time.' }, origin);", "if (false) return json(400, { error: 'The start time must be before the end time.' }, origin);"),
 ]
 
