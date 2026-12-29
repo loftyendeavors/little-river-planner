@@ -32,7 +32,7 @@ const make = plan => E.create(plan, Lib), say = { crop: p => p.id, bed: b => Str
 const eng = make(FARM), KEY = 'a made-up passphrase', URL_ = 'https://sync.example', PAGE = 'https://loftyendeavors.github.io/little-river-planner/';
 // two sowings of one day, far enough into the season that everything recorded is on or before the test's today
 const sown = FARM.plantings.filter(p => !p.done && !p.liveTray).map(p => ({ p, s: SL.sowing(eng, p) })).filter(({ s }) => s && s.kind === 'sow').sort((a, b) => a.s.planned - b.s.planned);
-const [ONE, TWO, THREE] = sown.map(x => x.p), DAY = E.d2s(sown[2].s.planned), TODAY = E.d2s(E.addDays(sown[2].s.planned, 5));
+const [ONE, TWO, THREE, FOUR] = sown.map(x => x.p), DAY = E.d2s(sown[2].s.planned), TODAY = E.d2s(E.addDays(sown[2].s.planned, 5));
 const isDone = (plan, p) => {
   const e = make(plan), step = W.step(e, e.planting(p.id), 'sow');
   return !!step.done;
@@ -130,6 +130,7 @@ const enters = (phone, person, sure) => phone.enter(Phone.read(new URL(linkFor(p
   w.down = false;
   await later.look();
   check('with a signal it is sent once and no longer kept on the phone alone', (await w.log()).records.map(r => r.id).join() === id && !later.here(id) && later.state().waiting === 0 && isDone(later.view().plan, ONE) && !later.state().offline, later.state());
+  check('a record that counts goes in with nobody told', later.told.length === 0, later.told);
   enters(other, sam);
   await other.look();
   check('another helper’s phone shows it done, and by whom', isDone(other.view().plan, ONE) && whoDid(other.view().plan, ONE).who === 'Maya' && !other.mine(id), whoDid(other.view().plan, ONE));
@@ -149,6 +150,20 @@ const enters = (phone, person, sure) => phone.enter(Phone.read(new URL(linkFor(p
   await other.look();
   await later.look();
   check('of two who did one job the first to be heard has it, and the other is told who', whoDid(later.view().plan, TWO).who === 'Sam' && same(later.told.map(x => [x.kind, x.by, x.name]), [['held', 'Sam', `Sow ${TWO.id}`]]) && later.state().waiting === 0, [later.told, whoDid(later.view().plan, TWO)]);
+
+  // the farm has the first one's already when the second phone comes back to a signal
+  w.down = true;
+  const late = later.did(FOUR);
+  w.down = false;
+  other.did(FOUR);
+  await other.look();
+  await w.sends();
+  later.told.length = 0;
+  await later.look();
+  check('who was first is told also where the farm has theirs already', same(later.told.map(x => [x.kind, x.by, x.name]), [['held', 'Sam', `Sow ${FOUR.id}`]]) && whoDid(later.view().plan, FOUR).who === 'Sam' && !later.here(late), [later.told, whoDid(later.view().plan, FOUR)]);
+  await w.sends();
+  await later.look();
+  check('and is told once', later.told.length === 1, later.told);
 
   // one of them takes theirs back, after a try that came to nothing and before hearing that it was not first
   w.full = true;
