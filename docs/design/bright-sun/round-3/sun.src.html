@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2b36">
+<title>Outdoors: the planner in bright sun</title>
+<meta name="claude:search" content="A working drawing of a farm planner's phone view for bright sun, wet hands and gloves. One job fills the screen: the crop, the garden and bed, the amount, and one large green key that saves it. It has a number pad, an undo, the day's list and a list of jobs. The farm in it is made up and nothing is saved.">
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("FONT") format("woff2"); font-weight: 400 700; }
+/* White is to read, the one solid green is to press, deep bay is the frame. No tint says anything: tints are the first thing sunlight takes. */
+:root { --ink: #071a14; --white: #fcfdfa; --go: #0b4030; --bay: #0a2b36; --bay-2: #17505e; --far: #3c7a62; --short: #a83206; --ease: cubic-bezier(.2,.7,.2,1); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: #cddcd2; color: var(--ink); font: 600 20px/24px "Instrument Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+button { border: 0; font: inherit; color: inherit; background: none; padding: 0; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 4px solid var(--bay-2); outline-offset: 3px; }
+.band button:focus-visible, .pad button:focus-visible, .slab:focus-visible { outline-color: var(--white); outline-offset: -8px; }
+svg { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--white); overflow: hidden; }
+.band { flex: none; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 14px; background: var(--bay); color: var(--white); }
+.band > div { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.band button { display: flex; align-items: center; gap: 12px; height: 56px; min-width: 56px; }
+.band .close { justify-content: end; padding-left: 24px; }
+.band .tabs { gap: 24px; justify-content: start; }
+.band .tabs button { font-size: 30px; letter-spacing: -.01em; box-shadow: inset 0 0 var(--bay); }
+.band .tabs button[aria-pressed="true"] { box-shadow: inset 0 -6px var(--white); }
+.band .tabs + .close { margin-left: auto; }
+.band.top { padding-bottom: 8px; }
+/* how far along the day is */
+.band .gone { height: 8px; margin-top: 8px; border-radius: 99px; overflow: hidden; background: var(--bay-2); }
+.gone i { display: block; height: 100%; background: var(--white); transition: width 240ms var(--ease); }
+.band p { margin-top: 12px; }
+
+.job { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 24px 16px 0; }
+h1 { margin-left: -2px; font-size: 48px; line-height: 48px; letter-spacing: -.03em; font-weight: 600; }
+h2 { margin-top: 8px; font-size: 30px; line-height: 32px; letter-spacing: -.015em; font-weight: 600; }
+.amount { display: flex; align-items: center; width: 100%; flex: none; height: 88px; margin-top: auto; text-align: left; }
+/* the one large figure on the page; three digits and the longest unit still fit beside the pen */
+.amount b, .plain b { margin-left: -5px; font-size: 96px; line-height: 88px; font-weight: 600; letter-spacing: -.05em; }
+.typed b { margin-left: -3px; font-size: 64px; line-height: 64px; font-weight: 600; letter-spacing: -.04em; }
+.amount span, .plain span { margin-left: 12px; font-size: 30px; letter-spacing: -.015em; }
+.amount b + span, .plain b + span { padding-top: 38px; }
+.typed b + span { padding-top: 16px; }
+.amount span { min-width: 0; }
+.amount em { display: grid; place-items: center; flex: none; width: 64px; height: 64px; margin-left: auto; border-radius: 50%; background: var(--bay); color: var(--white); }
+.amount svg { width: 32px; height: 32px; }
+.amount.guess span { margin: 0 12px 0 0; line-height: 32px; }
+.amount:active em { background: var(--bay-2); }
+.plain { flex: none; margin-top: auto; }
+.plain div { display: flex; align-items: center; height: 88px; }
+.plain p { margin-top: 8px; }
+
+.second { flex: none; display: grid; grid-template-columns: 5fr 8fr; gap: 12px; margin: 20px 16px; }
+.second button { min-height: 60px; padding: 4px; line-height: 22px; border: 2px solid var(--ink); border-radius: 18px; }
+.second button:active { background: var(--ink); color: var(--white); }
+.second button:disabled { visibility: hidden; }
+/* the key is the ground the page stands on: its top edge is the land's, one low rise behind another */
+.slab { position: relative; z-index: 0; flex: none; height: 34%; min-height: 104px; margin-top: 28px; display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--go); color: var(--white); font-size: 48px; line-height: 50px; letter-spacing: -.03em; transition: background-color 120ms; }
+.slab::before, .slab::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 56px; background: inherit; -webkit-mask: var(--rise) 0 0 / 100% 100% no-repeat; mask: var(--rise) 0 0 / 100% 100% no-repeat; pointer-events: none; }
+.slab::before { --rise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 33' preserveAspectRatio='none'%3E%3Cpath d='M0 33V20C70 6 130 8 205 19S330 34 390 26V33Z'/%3E%3C/svg%3E"); }
+.slab::after { --rise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 33' preserveAspectRatio='none'%3E%3Cpath d='M0 33V27C90 29 150 25 220 13S340 0 390 6V33Z'/%3E%3C/svg%3E"); z-index: -1; background: var(--far); }
+.slab svg { width: 56px; height: 56px; stroke-width: 3; }
+.slab:active, .slab.said { background-color: var(--ink); }
+.slab.said path { stroke-dasharray: 24; animation: tick 240ms var(--ease) backwards; }
+@keyframes tick { from { stroke-dashoffset: 24; } }
+.slab:disabled:not(.said) { background: var(--bay); font-size: 30px; letter-spacing: -.015em; }
+.second + .slab { margin-top: 40px; }
+.in { animation: in 240ms var(--ease); }
+@keyframes in { from { opacity: 0; } }
+
+.way-in { display: flex; align-items: center; gap: 12px; width: 100%; height: 56px; margin-top: 20px; padding: 0 16px; border-radius: 12px; background: var(--bay); color: var(--white); }
+.way-in span { margin-left: auto; font-size: 15px; }
+
+/* the amount */
+.typed { flex: none; padding: 20px 16px; }
+.typed div { display: flex; align-items: center; height: 64px; margin-top: 4px; }
+.typed b { min-width: 4px; }
+.typed span { margin-left: 12px; font-size: 30px; letter-spacing: -.015em; }
+.pad { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; min-height: 0; padding: 8px 8px 36px; background: var(--bay); }
+.pad button { display: grid; place-items: center; min-height: 64px; border-radius: 18px; color: var(--white); font-size: 48px; letter-spacing: -.02em; }
+.pad button:active { background: var(--white); color: var(--bay); }
+.pad button:empty { pointer-events: none; }
+.pad svg { width: 40px; height: 40px; }
+.pad + .slab { height: 20%; min-height: 96px; margin-top: 0; }
+
+.ask { flex: 1; min-height: 0; padding: 24px 16px 0; }
+.ask h1 { color: var(--short); }
+.ask p { margin-top: 8px; font-size: 30px; line-height: 32px; letter-spacing: -.015em; }
+.ask + .second { grid-template-columns: 1fr; }
+.ask + .second button { min-height: 80px; font-size: 30px; letter-spacing: -.015em; }
+
+/* the list */
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.list h3 { position: sticky; top: 0; z-index: 1; padding: 8px 16px; background: var(--bay-2); color: var(--white); font-size: 20px; line-height: 24px; font-weight: 600; }
+.list button { position: relative; display: flex; align-items: center; width: 100%; min-height: 84px; padding: 8px 16px; text-align: left; }
+.list button + button::before { content: ""; position: absolute; top: -1px; left: 16px; right: 16px; height: 2px; background: var(--ink); }
+.list button:active { background: var(--ink); color: var(--white); }
+.list b { font-size: 30px; line-height: 32px; font-weight: 600; letter-spacing: -.015em; }
+.list small { display: block; margin-top: 2px; font-size: 20px; line-height: 24px; }
+.list .n { flex: none; margin-left: auto; padding-left: 12px; text-align: right; }
+.list svg { width: 48px; height: 48px; stroke-width: 3; margin: 0 -6px 0 auto; color: var(--go); }
+.list button:active svg { color: inherit; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* a low phone, or a browser with its own bars */
+@media (max-height: 720px) { body:not(.wide) { & .slab { height: 26%; } & .pad + .slab { height: 17%; } & .pad { padding-bottom: 20px; } & .pad button { min-height: 60px; }  & .job, & .ask { padding-top: 16px; } & .second { margin: 12px 16px; } & .second + .slab { margin-top: 24px; } & .slab::before, & .slab::after { height: 36px; } & .second button { min-height: 56px; } & .typed { padding: 12px 16px; } } }
+@media (max-height: 660px) { body:not(.wide) { & .slab { height: 21%; } } }
+@media (max-height: 600px) { body:not(.wide) { & .slab { height: 23%; } & .pad { padding: 4px 8px; } & .pad button { min-height: 56px; } & .pad + .slab { height: 80px; min-height: 80px; } & .typed { padding: 8px 16px; } & .typed div { margin-top: 0; } & .gone { margin-top: 0; } & .band { padding-bottom: 8px; } & .pad + .slab::before, & .pad + .slab::after { display: none; } & .pad + .slab { border-top: 2px solid var(--white); } } }
+@media (max-width: 350px) { h1 { font-size: 30px; line-height: 32px; } .slab { font-size: 30px; } .amount b, .plain b { font-size: 64px; line-height: 64px; } .amount b + span, .plain b + span { padding-top: 16px; } .list b { font-size: 20px; line-height: 24px; } .second { grid-template-columns: 1fr 1fr; } }
+.wide { padding: 32px; }
+.wide main { display: grid; grid-template-columns: repeat(auto-fill, 390px); gap: 32px; }
+.wide figure { width: 390px; }
+.wide figcaption { padding-bottom: 12px; }
+.wide .app { height: 844px; border-radius: 18px; }
+</style>
+</head>
+<body>
+<script>
+'use strict';
+const PICKS = [
+  ['Long Rows', 5, 'Cherry tomato', '2', 4.5, 'lb'], ['North Field', 12, 'Lettuce', '4 to 6', 73, 'heads'], ['North Field', 12, 'Scallion', '9', 13, 'bunches'], ['North Field', 12, 'Carrots', '10', 17, 'bunches'],
+  ['South Field', 16, 'Kale', '2 and 6', 50, 'bunches'], ['South Field', 16, 'Cabbage', '3', 4, 'heads'], ['South Field', 16, 'Lettuce', '5', 32, 'heads'], ['South Field', 16, 'Carrots', '7', 8, 'bunches'], ['South Field', 16, 'Radish', '10', 36, 'bunches'], ['South Field', 16, 'Beets', '13', 12, 'bunches', 1],
+  ['East Strip', 8, 'Fennel', '3', 16, 'heads'], ['East Strip', 8, 'Kale', '4', 38, 'bunches'], ['East Strip', 8, 'Carrots', '5', 14, 'bunches'], ['East Strip', 8, 'Cabbage', '6', 20, 'heads'], ['East Strip', 8, 'Spinach', '7', 4.5, 'lb'], ['East Strip', 8, 'Bush bean', '8', 6, 'lb'],
+  ['Kitchen Garden', 8, 'Parsley', '5', 23, 'bunches'], ['Berry Rows', 5, 'Broccoli', '4', 27, 'lb'], ['Flower Block', 10, 'Zinnia', '5', 238, 'stems'], ['Flower Block', 10, 'Statice', '9', 14, 'stems'],
+  ['Shade House', 6, 'Statice', '1', 2, 'stems'], ['Shade House', 6, 'Basil', '4', 1, 'lb'], ['Shade House', 6, 'Parsley', '4', 16, 'bunches'], ['Shade House', 6, 'Swiss chard', '5', 17, 'bunches'],
+  ['House A', 4, 'Tomato', '3', 10, 'lb'], ['House A', 4, 'Cherry tomato', '4', 10, 'lb'], ['House B', 3, 'Pepper', '2', 8.5, 'lb'], ['House B', 3, 'Basil', '3', 7.5, 'lb'], ['Caterpillar Tunnel', 3, 'Cucumber', '1', 64, 'lb'],
+  ['Flower Crates', 0, 'Crocosmia', '', 17, 'stems'], ['Flower Crates', 0, 'Snapdragon', '', 18, 'stems'], ['Flower Crates', 0, 'Anemone', '', 5, 'stems'], ['Herb Crates', 0, 'Swiss chard', '', 9, 'bunches'],
+];
+const JOBS = [
+  ['North Field', 12, 'Plant out lettuce', '2', 180, 'plants', 0, '3 rows, 10 inches apart'], ['South Field', 16, 'Clear out radish', '10', 0, '', 0, 'The whole bed, after picking'],
+  ['South Field', 16, 'Sow carrots', '14', 3, 'rows', 0, 'Straight into the bed'], ['House A', 4, 'Lean and lower', '3', 0, '', 0, 'All rows'], ['Flower Crates', 0, 'Plant out snapdragon', '', 18, 'plants', 0, 'One to a square'],
+];
+const SIGN = {
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4',
+  list: 'M4 6h16M4 12h16M4 18h16', tick: 'M4.5 12.5 10 18 19.5 6.5', back: 'M14.5 5 7.5 12l7 7', pen: 'M5 19l1-4.5L16.5 4a2 2 0 0 1 3 3L9 17.5Z', rub: 'M9 6h11v12H9l-6-6ZM12 9.5l5 5M17 9.5l-5 5',
+};
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k === 'on') e.onclick = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
+const sign = n => { const t = document.createElement('i'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGN[n]}"/></svg>`; return t.firstChild; };
+const place = x => x.bed ? `${x.garden}, ${/ /.test(x.bed) ? 'beds' : 'bed'} ${x.bed}` : `${x.garden}`;
+
+function mount(root, start = {}) {
+  const make = (rows, kind) => rows.map(([garden, of, name, bed, n, unit, guess, note]) => ({ kind, garden, of, name, bed, n, unit, guess, note, done: null }));
+  const sets = { pick: make(PICKS, 'pick'), job: make(JOBS, 'job') };
+  let calm = 0, tab = 'pick', at = 0, page = 'one', typed = '', got = 0, last = null, still = false, signal = true;
+  const set = () => sets[tab], x = () => set()[at], left = () => set().filter(j => j.done == null).length;
+  const next = () => { const s = set(); for (let i = 1; i <= s.length; i++) { const k = (at + i) % s.length; if (s[k].done == null) return k; } return -1; };
+  start.set?.({ sets, go: o => { if ('tab' in o) tab = o.tab; if ('at' in o) at = o.at; if ('page' in o) page = o.page; if ('typed' in o) typed = o.typed; if ('got' in o) got = o.got; if ('last' in o) last = o.last; if ('signal' in o) signal = o.signal; if ('still' in o) still = o.still; } });
+
+  function finish(amount, key) {
+    if (still) return;
+    still = true; x().done = amount; last = at;                    // while it says so, no press counts: a wet glove presses twice
+    key.className = 'slab said'; key.replaceChildren(sign('tick'), x().kind === 'pick' ? 'Saved' : 'Done');
+    const all = set().length, n = all - left(); root.querySelector('.gone i').style.width = `${100 * n / all}%`; if (page === 'one') root.querySelector('.band button').lastChild.data = tally();
+    setTimeout(() => { still = false; const n = next(); if (n < 0) page = 'end'; else { at = n; page = 'one'; } draw(true); }, 900);
+  }
+  const undo = () => { if (last == null || still) return; at = last; x().done = null; last = null; page = 'one'; draw(true); };
+  const later = () => { if (still) return; const s = set(), [j] = s.splice(at, 1); s.push(j); last = null; const n = s.findIndex((q, i) => i >= at && q.done == null); at = n < 0 ? s.findIndex(q => q.done == null) : n; draw(true); };
+  const go = p => () => { if (!still) { if (p === 'one' && left() === 0) p = 'end'; page = p; draw(true); } };
+
+  const sun = () => el('button', { class: 'close', 'aria-label': 'Close Outdoors', on: go('shut') }, 'Close');
+  function band(leftKey) {
+    const all = set().length, n = all - left();
+    return el('div', { class: 'band' }, el('div', {}, leftKey, sun()), el('div', { class: 'gone', style: 'display:block' }, el('i', { style: `width:${100 * n / all}%` })), signal ? null : el('p', {}, `No signal. ${n} kept on this phone.`));
+  }
+  const tally = () => `${tab === 'pick' ? 'Picked' : 'Done'} ${set().length - left()} of ${set().length}`;
+  const listKey = () => el('button', { on: go('list') }, sign('list'), tally());
+  const backKey = words => el('button', { on: go('one') }, sign('back'), words);
+  const head = j => [el('h1', {}, j.name), el('h2', {}, place(j))];
+
+  const pages = {
+    one() {
+      const j = x(), said = j.done != null, before = last == null ? null : set()[last];
+      const amount = j.kind === 'job' ? el('div', { class: 'plain' }, j.n ? el('div', {}, el('b', {}, `${j.n}`), el('span', {}, j.unit)) : null, el('p', {}, j.note))
+        : el('button', { class: j.guess ? 'amount guess' : 'amount', on: go('pad'), 'aria-label': `${j.n} ${j.unit}, change the amount` }, j.guess ? el('span', {}, `About ${j.n} ${j.unit}`) : [el('b', {}, `${j.n}`), el('span', {}, j.unit)], el('em', {}, sign('pen')));
+      const slab = said ? el('button', { class: 'slab said' }, sign('tick'), j.kind === 'pick' ? 'Saved' : 'Done') : j.guess ? el('button', { class: 'slab', on: go('pad') }, 'Type amount')
+        : el('button', { class: 'slab', on: e => finish(j.n || true, e.currentTarget) }, j.kind === 'pick' ? `Save ${j.n}` : 'Mark done');
+      return [band(listKey()), el('div', { class: 'job in' }, head(j), amount), el('div', { class: 'second' }, el('button', { on: later, disabled: left() < 2 }, 'Not now'), el('button', { on: undo, disabled: !before }, before && before.kind === 'pick' ? `Undo ${before.name.toLowerCase()}` : 'Undo last')), slab];
+    },
+    pad() {
+      const j = x(), n = parseFloat(typed), show = el('b', {}, typed), slab = el('button', { class: 'slab' });
+      const say = () => { const v = parseFloat(typed); show.textContent = typed; slab.disabled = !(v > 0); slab.textContent = v > 0 ? `Save ${v}` : 'Type what you picked'; };
+      slab.onclick = () => { const v = parseFloat(typed); if (!j.guess && v < j.n) { got = v; page = 'short'; draw(true); } else { typed = ''; finish(v, slab); } };
+      const press = c => () => { if (c === 'rub') typed = typed.slice(0, -1); else if (typed.replace('.', '').length < 4 && !(c === '.' && typed.includes('.'))) typed = (typed === '0' && c !== '.' ? '' : typed) + c; say(); };
+      const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', j.unit === 'lb' ? '.' : '', '0', 'rub'].map(c => el('button', { on: press(c), 'aria-label': c === 'rub' ? 'Rub out' : c || null, tabindex: c ? null : -1 }, c === 'rub' ? sign('rub') : c));
+      say();
+      return [band(backKey(j.name)), el('div', { class: 'typed' }, el('p', {}, j.guess ? `About ${j.n} ${j.unit} expected` : `${j.n} ${j.unit} asked for`), el('div', {}, show, el('span', {}, j.unit))), el('div', { class: 'pad' }, keys), slab];
+    },
+    short() {
+      const j = x(), miss = Math.round((j.n - got) * 100) / 100, slab = el('button', { class: 'slab', on: e => { typed = ''; finish(got, e.currentTarget); } }, `Leave at ${got}`);
+      return [band(backKey(j.name)), el('div', { class: 'ask in' }, el('h1', {}, `${miss} ${j.unit} short`), el('p', {}, `You picked ${got} of ${j.n}.`)), el('div', { class: 'second' }, el('button', { on: () => { j.n = miss; typed = ''; page = 'one'; draw(true); } }, `Pick ${miss} more`)), slab];
+    },
+    list() {
+      const s = set(), rows = []; let g = null;
+      s.forEach((j, i) => { if (j.garden !== g) rows.push(el('h3', {}, g = j.garden)); rows.push(el('button', { on: () => { if (j.done == null) { at = i; page = 'one'; draw(true); } } }, el('span', {}, el('b', {}, j.name), j.bed || j.note ? el('small', {}, j.bed ? `${/ /.test(j.bed) ? 'Beds' : 'Bed'} ${j.bed}` : j.note) : null), j.done != null ? sign('tick') : j.n ? el('span', { class: 'n' }, el('b', {}, `${j.guess ? 'About ' : ''}${j.n}`), el('small', {}, j.unit)) : null)); });
+      const t = (k, w) => el('button', { 'aria-pressed': `${tab === k}`, on: () => { tab = k; at = Math.max(0, set().findIndex(j => j.done == null)); last = null; draw(); } }, w);
+      return [el('div', { class: 'band top' }, el('div', {}, el('div', { class: 'tabs', style: 'display:flex' }, t('pick', `Pick ${sets.pick.filter(j => j.done == null).length}`), t('job', `Jobs ${sets.job.filter(j => j.done == null).length}`)), sun())), el('div', { class: 'list in' }, rows)];
+    },
+    end() {
+      const other = tab === 'pick' ? 'job' : 'pick', n = sets[other].filter(j => j.done == null).length;
+      return [band(listKey()), el('div', { class: 'job in' }, el('h1', {}, tab === 'pick' ? 'All picked' : 'All jobs done'), el('h2', {}, n ? `${n} ${tab === 'pick' ? 'jobs' : 'crops to pick'} still to do.` : 'Nothing left for today.')), el('div', { class: 'second' }, el('button', { on: undo, disabled: last == null }, 'Undo last')),
+        n ? el('button', { class: 'slab', on: () => { tab = other; at = sets[tab].findIndex(j => j.done == null); last = null; page = 'one'; draw(true); } }, other === 'job' ? 'Start jobs' : 'Start picking') : el('button', { class: 'slab', on: go('shut') }, 'Close')];
+    },
+    shut() {   // stands in for the planner's own Today, which the drawing doesn't hold
+      return [el('div', { class: 'job' }, el('h1', {}, 'Today'), el('button', { class: 'way-in', on: go('one') }, sign('sun'), 'Outdoors', el('span', {}, `${sets.pick.filter(j => j.done == null).length} to pick, ${sets.job.filter(j => j.done == null).length} jobs`)))];
+    },
+  };
+  // a page that has just come up doesn't hear the second press of a wet glove
+  root.addEventListener('click', e => { if (performance.now() < calm && e.target.closest('.slab, .second, .close')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  function draw(focus) { if (focus) calm = performance.now() + 500; root.replaceChildren(...pages[page]()); if (focus && !start.still) root.querySelector('.slab, .list button')?.focus({ preventScroll: true, focusVisible: false }); }
+  draw();
+}
+const doneTo = n => s => { for (let i = 0; i < n; i++) s.sets.pick[i].done = s.sets.pick[i].n; };
+const STATES = {
+  pick: ['Recording a harvest', s => { doneTo(6)(s); s.go({ at: 6, last: 5 }); }],
+  said: ['Just pressed', s => { doneTo(7)(s); s.go({ at: 6, last: 5, still: true }); }],
+  pad: ['Another amount', s => { doneTo(6)(s); s.go({ at: 6, page: 'pad', typed: '28' }); }],
+  short: ['Less than was asked for', s => { doneTo(6)(s); s.go({ at: 6, page: 'short', got: 28 }); }],
+  beds: ['More than one bed', s => { doneTo(1)(s); s.go({ at: 1, last: 0 }); }],
+  guess: ['Nobody ordered it: only the forecast', s => { doneTo(9)(s); s.go({ at: 9, last: 8 }); }],
+  job: ['A job to mark done', s => { s.go({ tab: 'job' }); }],
+  list: ["The day's list", s => { doneTo(2)(s); s.go({ page: 'list' }); }],
+  nosignal: ['No signal', s => { doneTo(6)(s); s.go({ at: 6, last: 5, signal: false }); }],
+  end: ['The last crop is in', s => { doneTo(33)(s); s.go({ page: 'end', last: 32 }); }],
+};
+const want = location.hash.slice(1);
+if (innerWidth < 700) { const a = el('div', { class: 'app' }); document.body.append(a); mount(a, STATES[want] ? { set: STATES[want][1], still: true } : {}); }
+else { document.body.className = 'wide'; const m = el('main'); document.body.append(m); for (const [k, [t, set]] of Object.entries(STATES)) { const a = el('div', { class: 'app' }); m.append(el('figure', { id: k }, el('figcaption', {}, t), a)); mount(a, { set, still: true }); } }
+</script>
+</body>
+</html>
