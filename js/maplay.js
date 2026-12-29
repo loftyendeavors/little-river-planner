@@ -108,6 +108,13 @@
     });
   }
 
+  /** What a garden's roof is: 'glass', 'tunnel' or 'shade'; false for open ground. The plan knows greenhouses and tunnels; a shade house is told by its name. */
+  function houseOf(garden) {
+    if (!/greenhouse|tunnel/.test(garden.type)) return false;
+    return /\bshade/i.test(garden.name || '') ? 'shade' : garden.type === 'tunnel' || /tunnel|caterpillar|hoop/i.test(garden.name || '') ? 'tunnel' : 'glass';
+  }
+  const FRONT = 26;   // how far a house's front wall stands below its beds, in the Map's units
+
   function read(eng, shows, several, page) {
     const plan = eng.plan, ftPerPx = +(plan.map || {}).ftPerPx || eng.lib?.blankFeetPerPx || 0.25, cards = [], towers = [], crates = [];
     const isCrates = b => eng.isCt(b) && eng.ctOf(b).shape !== 'round', drawn = b => eng.isTower(b) || eng.isSoilBed(b) || eng.isCt(b);
@@ -121,7 +128,7 @@
       if (boxes.length) crates.push({ garden, list: boxes });
       if (!beds.length) continue;
       const place = placeOf(garden.id), up = place.up !== place.turned, list = trueBeds(eng, beds, ftPerPx, up), set = bedsOf(list, place, !up);
-      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), turned: place.turned, fold: place.fold, long: place.long, turns: place.turns, size: set.size, at: [place.x, place.y],
+      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: houseOf(garden), turned: place.turned, fold: place.fold, long: place.long, turns: place.turns, size: set.size, at: [place.x, place.y],
         beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], at: set.order ? set.order.indexOf(b) : i, long: b.long, level: !place.up, flip: b.flip, line: 0, ...named(b.bed) })) });
     }
     // crates and towers in a garden that also holds beds have no place of their own there: they stand under the farm
@@ -162,7 +169,7 @@
     }
     const rooms = gardens.flatMap(g => g.tens || [g]), forms = shorter(gardens.map(g => g.name)), called = new Map(gardens.map((g, i) => [g.id, forms[i]]));
     return {
-      gardens, rooms, says: g => called.get(g.id) || [g.name], box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
+      gardens, rooms, says: g => called.get(g.id) || [g.name], box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3), ...gardens.filter(g => g.house).map(g => g.sheet[1] + g.sheet[3] + FRONT))] : null, bed: id => where.get(id),
       room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => !g.tens && String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
     };
   }

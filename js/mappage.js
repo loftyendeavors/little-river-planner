@@ -342,7 +342,7 @@
   }
   function aside(box) {
     for (const n of view.names.values()) {
-      const q = box && n.text && view.screen(n.g.sheet), hit = !!q && q[0] + 1 < box[0] + box[2] && q[0] + 1 + n.w > box[0] && q[1] - 23 < box[1] + box[3] && q[1] - 7 > box[1];
+      const q = box && n.text && view.screen(n.g.sheet), left = q ? q[0] + 1 + (n.aside || 0) : 0, hit = !!q && left < box[0] + box[2] && left + n.w > box[0] && q[1] - 23 < box[1] + box[3] && q[1] - 7 > box[1];
       n.el.toggleAttribute('data-aside', hit);
     }
   }

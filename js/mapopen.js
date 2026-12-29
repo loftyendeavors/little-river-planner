@@ -18,7 +18,7 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, filled, crateEnds, CORNER } = draw.kit;
+    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, roofed, picture, pictured, plus, cropTone, openTone, filled, crateEnds, CORNER } = draw.kit;
     let on = C;   // the colors of the words beside the garden's ground; draw.kit.on() are those of the words on it
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
@@ -239,7 +239,9 @@
     const KINDS = { beds, towers, crates };
     /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
     function opened(g, spec, L, o) {
-      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
+      const card = { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true };
+      if (!o.noCard && spec.house && K() !== C) roofed(g, card, spec.house);
+      else if (!o.noCard) sheet(g, card);
       KINDS[spec.kind](g, spec, L, o);
     }
 

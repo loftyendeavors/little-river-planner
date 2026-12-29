@@ -44,7 +44,7 @@ LINK = """async () => { const A = LRFApp, S = A.state, w = ms => new Promise(r =
   const at = S.plan.gardens.find(x => x.id === g.id).onMap || {}, out = { asked, waited, clean, moved: at.x === 40 && at.y === 900 && at.name === 'Moved', named: S.plan.varieties.find(x => x.id === v.id).short === 'Shorty', else: rest() === before[0], kept: (await A.snapshots()).rows.length > kept };
   A.undo(); return { ...out, undone: marks() === before[1] && rest() === before[0] }; }"""
 def clock(day): return "{const D=Date,at=+new D('%sT12:00:00'),t0=performance.now();globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(at+performance.now()-t0)}static now(){return at+performance.now()-t0}}}" % day
-NAMES = """() => { const v = LRFMapPage.view(), out = [], boxes = [...v.names.values()].filter(n => n.text).map(n => { const q = v.screen(n.g.sheet); return { t: n.text, x: q[0] + 1, y: q[1] - 23, w: n.w, h: 16, q }; });
+NAMES = """() => { const v = LRFMapPage.view(), out = [], boxes = [...v.names.values()].filter(n => n.text).map(n => { const q = v.screen(n.g.sheet); return { t: n.text, x: q[0] + 1 + (n.aside || 0), y: q[1] - (n.g.house ? 29 : 23), w: n.w, h: 16, q }; });
   boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i === j) return; if (i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.push(a.t + ' over ' + b.t);
     if (a.x < b.q[0] + b.q[2] && b.q[0] < a.x + a.w && a.y + 3 < b.q[1] + b.q[3] && b.q[1] < a.y + a.h - 3) out.push(a.t + ' under the card of ' + b.t); })); return out; }"""
 # a bed's state on a day the long way round: from the engine's own list of what stands there, and the planner's openings

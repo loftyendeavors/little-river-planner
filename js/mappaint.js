@@ -19,7 +19,7 @@
   'use strict';
   function make(draw, open) {
     'use strict';
-    const MARGIN = 34, LARGEST = 6144;   // points along a picture's longer side: a long garden, near, on a screen with small points
+    const MARGIN = 34, FRONT = 20, LARGEST = 6144;   // points along a picture's longer side: a long garden, near, on a screen with small points
     // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
     const pen = c => c.getContext('2d', { willReadFrequently: true });
     function canvas(w, h) {
@@ -33,7 +33,8 @@
     /** A garden and the light round it. job: { spec, S, dpr, near: the sheets it may shine on, run: { was: the spec before, ids } }. */
     function garden({ spec, S, dpr, run, near }) {
       const q = spec.sheet, K = S * dpr, pad = Math.ceil(MARGIN * dpr), L = Math.floor(q[0] * K) - pad, T = Math.floor(q[1] * K) - pad;
-      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad - T, f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K, near };
+      const W = Math.ceil((q[0] + q[2]) * K) + pad - L, H = Math.ceil((q[1] + q[3]) * K) + pad + (spec.house ? Math.ceil(FRONT * dpr) : 0) - T,   // a house's front wall and its shadow lie below its beds
+         f = Math.min(1, LARGEST / Math.max(W, H)), o = { S, ox: L / K, oy: T / K, near };
       const c = canvas(W * f, H * f), g = pen(c), box = [L / K, T / K, W / K, H / K];
       g.scale(f * dpr, f * dpr);
       draw.garden(g, spec, o);

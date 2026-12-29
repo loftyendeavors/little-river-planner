@@ -628,7 +628,7 @@
       this.world.style.transform = `translate3d(${x.toFixed(3)}px,${y.toFixed(3)}px,0) scale(${s.toFixed(6)})`;
       for (const n of this.names.values()) {
         if (!n.text) continue;
-        const [dx, dy] = n.off || [0, 0], X = (n.g.sheet[0] + dx) * s + x + 1, Y = (n.g.sheet[1] + dy) * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
+        const [dx, dy] = n.off || [0, 0], X = (n.g.sheet[0] + dx) * s + x + 1 + (n.aside || 0), Y = (n.g.sheet[1] + dy) * s + y - (n.g.house ? 29 : 23), seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
         if (seen) n.el.style.transform = `translate3d(${standing ? whole(X) : X.toFixed(2)}px,${standing ? whole(Y) : Y.toFixed(2)}px,0)`;
         else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
         n.seen = seen;
@@ -918,7 +918,18 @@
         const covers = g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale, across = after.filter(covers);
         // a name with no room says less of itself (js/maplay.js), then takes the room of a smaller neighbor's name
         const says = this.lay.says(n.g), whole = room => says.find(t => size(t) <= room);
-        let room = [...named, ...across], edge = upTo(room), text = whole(edge);
+        let room = [...named, ...across], edge = upTo(room), text = whole(edge), aside = 0;
+        // a name wider than its house stands over its middle, or as near to that as the free ground on both sides lets it
+        if (n.g.house) {
+          const W = q[2] * scale, beside = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] <= q[0] && (covers(g) || Math.abs(g.sheet[1] - q[1]) < 9));
+          const by = g => this.names.get(g.id), starts = g => g.sheet[0] * scale;
+          // where the garden to the left and its name end; one not yet named keeps room for its shortest name
+          const ends = g => Math.max(starts(g) + (covers(g) ? g.sheet[2] * scale : 0), done.has(g) && by(g) ? starts(g) + (by(g).aside || 0) + by(g).w : Math.min(starts(n.g) - 8, starts(g) + size(this.lay.says(g).at(-1))));
+          const from = Math.max(this.home().x * scale - this.w / 2 + 2, ...beside.map(ends));
+          const left = from + 8 - q[0] * scale, place = t => (size(t) <= W ? 0 : Math.min(0, Math.max(left, Math.min((W - size(t)) / 2, edge - size(t)))));
+          const fits = says.find(t => place(t) + size(t) <= edge && (size(t) <= W || (place(t) >= left && place(t) + size(t) >= W)));
+          if (fits) [text, aside] = [fits, Math.floor(place(fits))];
+        }
         if (!text && named.length) {
           room = [...named.filter(g => done.has(g)), ...across];
           edge = upTo(room);
@@ -932,11 +943,11 @@
         const way = gone.has(n.g) || (far && under) || (!text && done.has(wall));
         done.add(n.g);
         text = text || n.g.name;
-        while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}|${way}`;
+        while (text.length > 2 && aside + size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
+        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}|${way}|${aside}`;
         if (n.key === key) continue;
         any = true;
-        Object.assign(n, { key, text, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
+        Object.assign(n, { key, text, aside, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
         n.el.replaceChildren(h('b', text), ...(count ? [h('span', count)] : []));
         n.el.toggleAttribute('data-gave-way', way);
       }
