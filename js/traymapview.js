@@ -66,7 +66,7 @@
     root.LRFTraysView.open('week');
   }
 
-  // ── the same trays wherever a sowing is shown: Tasks' rows, the planting card, the week's sheet ──
+  // ── the same trays wherever a sowing is shown: Tasks' rows, the planting card ──
   /** The trays one sowing fills on its day, with that day's colours; null where it is not drawn (pots, part rows, live trays, the ground). */
   function traysOf(key) {
     const m = model(), line = m.byKey.get(key);
@@ -76,20 +76,17 @@
   }
   /**
    * One tray as a small picture: every sowing's rows in its colour as the tray map draws them, sown rows solid. With `key`, that
-   * sowing's rows stand out and the others are faint. On paper, ink: that sowing's rows black, the others grey, empty rows white.
+   * sowing's rows stand out and the others are faint.
    */
-  function miniTray(t, dm, key, o) {
-    const W = o.print ? 10 : 20, H = o.print ? 18 : 36, pad = o.print ? 1.5 : 2.5, inner = H - pad * 2;
+  function miniTray(t, dm, key) {
+    const W = 20, H = 36, pad = 2.5, inner = H - pad * 2;
     const svg = s('svg.tm-mini-svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-    svg.append(s('rect', o.print ? { x: 0.4, y: 0.4, width: W - 0.8, height: H - 0.8, rx: 2, fill: '#ffffff', stroke: '#111111', 'stroke-width': 0.8 } : { width: W, height: H, rx: 3, fill: '#2e3d35' }));
+    svg.append(s('rect', { width: W, height: H, rx: 3, fill: '#2e3d35' }));
     for (const p of t.parts) {
       const mine = !key || p.key === key;
       const r = s('rect', { x: pad, y: pad + (p.from - 1) * inner / t.rows + 0.3, width: W - pad * 2, height: Math.max(0.8, (p.to - p.from + 1) * inner / t.rows - 0.6), rx: 1 });
-      if (o.print) r.setAttribute('fill', mine ? '#111111' : '#bdbdbd');
-      else {
-        r.style.fill = dm.colour.get(p.key);
-        r.setAttribute('fill-opacity', !mine ? 0.3 : p.state === 'done' ? 1 : 0.8);
-      }
+      r.style.fill = dm.colour.get(p.key);
+      r.setAttribute('fill-opacity', !mine ? 0.3 : p.state === 'done' ? 1 : 0.8);
       svg.append(r);
     }
     return svg;
@@ -99,14 +96,13 @@
   const whereText = (key, trays) => trays.map(t => { const p = t.parts.find(x => x.key === key); return `${cap(trayWord(t))} ${t.at}, ${rowsText(p).toLowerCase()}`; }).join('; ');
   /**
    * The trays one sowing fills, as small pictures: a button to its tray in the Nursery. `still` draws them with no button (a
-   * phone), `print` in ink for paper, `words` with "Tray 2, rows 3–5" beside.
+   * phone), `words` with "Tray 2, rows 3–5" beside.
    */
   function lineTrays(key, o = {}) {
     const f = TM && traysOf(key);
     if (!f) return o.live ? livePics(key) : null;
-    const { dm, trays } = f, said = whereText(key, trays), pics = trays.map(t => miniTray(t, dm, key, o));
+    const { dm, trays } = f, said = whereText(key, trays), pics = trays.map(t => miniTray(t, dm, key));
     const words = o.words ? h('span.tm-mini-words', said) : null;
-    if (o.print) return h('span.tm-mini.print', pics);
     if (o.still || onPhone()) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
     return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: show its tray map`, 'aria-label': `${said}. Show its tray map`,
       onclick: e => { e.stopPropagation(); open(root.LRFSowView.figures().list.find(l => l.key === key)); } }, pics, words);
@@ -150,7 +146,7 @@
   function livePics(key) {
     const line = root.LRFSowView.figures().list.find(l => l.key === key), t = line && liveTray(line);
     if (!t) return null;
-    const dm = { colour: liveColour(line) }, pics = Array.from({ length: t.same > 6 ? 1 : t.same }, () => miniTray(t, dm, key, {}));
+    const dm = { colour: liveColour(line) }, pics = Array.from({ length: t.same > 6 ? 1 : t.same }, () => miniTray(t, dm, key));
     return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: 'Show its tray map', 'aria-label': `${plural(t.same, 'tray')} of ${num(t.cells)} cells. Show its tray map`, onclick: e => { e.stopPropagation(); open(line); } }, pics);
   }
   /** The trays a planting is sown in (the planting card): its sowing's line, found by the planting. */

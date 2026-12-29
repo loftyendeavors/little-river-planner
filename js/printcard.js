@@ -1,7 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Print (#1381): the one window every Print key opens, on the sheet of the page it is pressed on. The controls stand at the left and the
  * real pages at the right, as they come out of the printer; the green key says how many there are. A sheet says of itself what forms it
- * has, which days it has something for, and draws its own pages (js/fieldsheet.js, js/nurserysheet.js, js/picksheet.js).
+ * has, which days it has something for, and draws its own pages (js/fieldsheet.js, js/nurserysheet.js, js/picksheet.js,
+ * js/weeksheet.js).
  */
 (function (root) {
   'use strict';
@@ -11,7 +12,7 @@
   let box = null, from = null, now = null, sized = null;
   const phone = () => document.body.classList.contains('phone');
   /** Those whose page is on: a part switched off in Features has no sheet (#355). */
-  const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet, root.LRFPickSheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
+  const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet, root.LRFPickSheet, root.LRFWeekSheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
 
   function kept(sheet) {
     try {
@@ -25,9 +26,11 @@
       root.localStorage.setItem(KEPT + sheet.id, form);
     } catch (_) { /* a browser that keeps nothing still prints */ }
   }
+  /** The day on screen; none for a whole week, which is all that a sheet of weeks has. */
+  const oneDay = () => (now.sheet.whole ? null : now.day);
   /** The days on screen that the form has something for. */
   function daysOf(form = now.form) {
-    const [from, to] = now.day ? [now.day, now.day] : [now.week, T.add(now.week, 6)];
+    const one = oneDay(), [from, to] = one ? [one, one] : [now.week, T.add(now.week, 6)];
     return now.sheet.days(form, from, to).filter(iso => iso >= from && iso <= to);
   }
 
@@ -35,7 +38,7 @@
   const sameMonth = (a, b) => a.slice(0, 7) === b.slice(0, 7);
   const dayWords = iso => (sameMonth(iso, App.today()) ? `${UI.DAYS[d(iso).getDay()]} ${d(iso).getDate()}` : `${UI.DAYS[d(iso).getDay()]}, ${day(d(iso))}`);
   function timeWords() {
-    if (now.day) return dayWords(now.day);
+    if (oneDay()) return dayWords(now.day);
     const end = T.add(now.week, 6);
     return `${day(d(now.week))} to ${sameMonth(now.week, end) ? d(end).getDate() : day(d(end))}`;
   }
@@ -49,7 +52,7 @@
     draw();
   }
   function move(by) {
-    if (now.day) goTo(T.add(now.day, by));
+    if (oneDay()) goTo(T.add(now.day, by));
     else goTo(T.add(now.week, by * 7));
   }
   /** The form last chosen, unless only another has something for the time on screen. */
@@ -85,21 +88,21 @@
   }
   /** The next day the form has something for; past the last of them, that last one. None where the plan has none. */
   function nextDay() {
-    const after = now.day || T.add(now.week, 6);
+    const after = oneDay() || T.add(now.week, 6);
     if (now.sheet.next) return now.sheet.next(now.form, after);
     const days = now.sheet.days(now.form);
     return days.find(iso => iso > after) || days[days.length - 1];
   }
   function controls(pages) {
-    const { sheet } = now, all = sheets(), unit = now.day ? 'day' : 'week', next = pages ? null : nextDay();
+    const { sheet } = now, all = sheets(), unit = oneDay() ? 'day' : 'week', next = pages ? null : nextDay();
     const go = pages ? P.key(`Print ${plural(pages)}`, () => Paper.print(host => sheet.draw(host, now.form, daysOf())), { look: 'go', big: true, hook: 'print-go' })
-      : next ? P.key(`Go to ${dayWords(next)}`, () => goTo(next), { look: 'go', big: true, hook: 'print-next' }) : null;
+      : next ? P.key(`Go to ${sheet.whole ? `the week of ${day(d(T.monday(next)))}` : dayWords(next)}`, () => goTo(next), { look: 'go', big: true, hook: 'print-next' }) : null;
     return [
       all.length > 1 ? h('h3', 'What') : null,
       all.length > 1 ? h('div.np-pr-what', { role: 'group', 'aria-label': 'What' }, all.map(x => h('button', { type: 'button', 'aria-pressed': String(x === sheet), dataset: { sheet: x.id }, onclick: () => change(x) }, x.name))) : null,
       sheet.forms.length > 1 ? P.segment('How it is printed', sheet.forms, now.form, choose) : null,
       h('h3', 'For when'),
-      P.segment('For when', [['day', 'Day'], ['week', 'Whole week']], unit, to => span(to === 'week')),
+      sheet.whole ? null : P.segment('For when', [['day', 'Day'], ['week', 'Whole week']], unit, to => span(to === 'week')),
       h('div.np-pr-time', P.key('', () => move(-1), { icon: 'left', label: `Back one ${unit}` }), h('output', timeWords()), P.key('', () => move(1), { icon: 'right', label: `Forward one ${unit}` })),
       h('div.np-pr-go', go)];
   }
@@ -110,7 +113,7 @@
     const all = () => [...side.querySelectorAll('button')], at = all().indexOf(document.activeElement), top = pane.scrollTop;
     const pages = days.length ? [...Paper.lay(host => now.sheet.draw(host, now.form, days)).children] : [];
     side.replaceChildren(...controls(pages.length).filter(Boolean));
-    pane.replaceChildren(...(pages.length ? pages.map(p => h('div.np-pr-page', p)) : [h('p.np-pr-none', `${now.sheet.none[now.form]} ${now.day ? `on ${dayWords(now.day)}` : `in the week of ${day(d(now.week))}`}.`)]));
+    pane.replaceChildren(...(pages.length ? pages.map(p => h('div.np-pr-page', p)) : [h('p.np-pr-none', `${now.sheet.none[now.form]} ${oneDay() ? `on ${dayWords(now.day)}` : `in the week of ${day(d(now.week))}`}.`)]));
     pane.scrollTop = stay ? top : 0;
     fit();
     if (at >= 0) (all()[at] || all().pop()).focus({ preventScroll: true });

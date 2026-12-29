@@ -945,8 +945,8 @@ def run_actions(page):
     pr_rows = find(page, "print")
     pr_ids = [r["id"] for r in pr_rows if r["kind"] == "action"]
     pr_week_go = enter_on(page, "action", "action:print-week", 250)
-    pr_week = page.evaluate("""(() => { const b = document.getElementById('wkPrint');
-      return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    pr_week = page.evaluate("""(() => { const b = document.getElementById('printCard');
+      return { view: LRFApp.state.view, visible: !!b && b.querySelector('[data-sheet][aria-pressed=true]').dataset.sheet === 'week', focus: !!b && b.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
     pr_sow = page.evaluate("""(() => { const b = document.getElementById('printCard');

@@ -16,18 +16,18 @@
   const heading = (words, small, end) => h('div.np-sheet-head', h('h2', words), small ? h('span', small) : null, end ? h('span.np-sheet-end', end) : null);
   const sign = who => h('div.np-sheet-sign', [who, 'Date', 'Time'].map((w, i) => [h('span', w), h('i', { 'data-wide': !i })]));
 
-  /** One report: its pages, all of one form, each filled until the next block would not fit. name: what the sheet is, over the day. */
+  /** One report: its pages, all of one form, each filled until the next block would not fit. name: what the sheet is, over the day. title(iso): what stands in place of the day, for a sheet of more than one. */
   class Paper {
-    constructor(host, { hook, form, name }) {
-      Object.assign(this, { host, hook, form, name, farm: String((App.state.plan.settings || {}).farm || '').trim(), printed: new Date(), pages: [] });
+    constructor(host, { hook, form, name, title }) {
+      Object.assign(this, { host, hook, form, name, title, farm: String((App.state.plan.settings || {}).farm || '').trim(), printed: new Date(), pages: [] });
     }
     /** A page for a day. It has a number from the start, as the line it stands on is part of what is measured; end() says the real one. */
     page(iso) {
       this.day = iso;
       const date = E.s2d(iso), number = h('span.np-sheet-n', 'Page 1'), body = h('div.np-sheet-body');
       const el = h('section.np-sheet', { dataset: { hook: this.hook, form: this.form, day: iso } },
-        h('header', h('p', h('b', this.name), this.farm ? h('span.np-sheet-farm', sprig(), this.farm) : null, number), h('h1', h('b', date.toLocaleDateString('en-US', { weekday: 'long' })), ` ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`)),
-        body, h('footer', `For ${fullDate(date)}. Printed ${fullDate(this.printed)}, ${this.printed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`));
+        h('header', h('p', h('b', this.name), this.farm ? h('span.np-sheet-farm', sprig(), this.farm) : null, number), h('h1', this.title ? h('b', this.title(iso)) : [h('b', date.toLocaleDateString('en-US', { weekday: 'long' })), ` ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`])),
+        body, h('footer', `${this.title ? '' : `For ${fullDate(date)}. `}Printed ${fullDate(this.printed)}, ${this.printed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`));
       this.host.append(el);
       this.pages.push({ number, body });
       this.body = body;
