@@ -122,7 +122,7 @@ def group(page):
     press("tasks-card-done"); page.wait_for_timeout(700)
     check("one counted short leaves the other a full stand", js("return ['p0148', 'p0155'].map(went);") == [None, 30], js("return ['p0148', 'p0155'].map(went);"))
 
-def scout(page):
+def asked(page):
     """Scout asks about the one bed left to plant out; what the grower says is handed to her ear, and her voice is a list."""
     js, hook, press, line, today, unfold, slide = tools(page)
     catch_up(js)
@@ -138,7 +138,15 @@ def scout(page):
         page.evaluate("t => { const l = _ears.at(-1); l.off = true; l.on.ended(undefined, true); l.on.heard(t, false); }", words)
         page.wait_for_function("n => _said.length > n", arg=n); page.wait_for_timeout(100)
         return hook("guide-ask").inner_text()
-    bed = lambda: page.locator(".np-asked:not([data-leaving])").inner_text()
+    return js, hook, tell, lambda: page.locator(".np-asked:not([data-leaving])").inner_text()
+
+def scout_full(page):
+    js, hook, tell, bed = asked(page)
+    tell("Only 40 went in yesterday"); tell("No, sixty"); tell("Yes, all 60"); tell("Yes")
+    check("put right to all of them, yes saves a full stand on that day", js("return [went('p0001'), P('p0001').done?.field];") == [None, "2027-04-13"], js("return [went('p0001'), P('p0001').done?.field];"))
+
+def scout(page):
+    js, hook, tell, bed = asked(page)
     plain = hook("guide-ask").inner_text()
     ask = tell("Only forty went in")
     page.screenshot(path=str(shots / f"scout-{WIDTH}.png"))
@@ -197,7 +205,7 @@ def presses(page):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
-    for part, day in ((counts, "2027-04-14T10:00:00-04:00"), (group, "2027-04-19T07:30:00-04:00"), (scout, "2027-04-14T10:00:00-04:00"), (presses, "2027-03-29T07:40:00-04:00")):
+    for part, day in ((counts, "2027-04-14T10:00:00-04:00"), (group, "2027-04-19T07:30:00-04:00"), (scout, "2027-04-14T10:00:00-04:00"), (scout_full, "2027-04-14T10:00:00-04:00"), (presses, "2027-03-29T07:40:00-04:00")):
         ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
         page = ctx.new_page()
         page.set_default_timeout(10000)

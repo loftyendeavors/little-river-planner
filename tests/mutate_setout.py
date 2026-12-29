@@ -35,6 +35,8 @@ PAGE = [
  ("Scout takes another bed's number", G, "(a.of ?? planned) !== planned || ", ""),
  ("a number put right loses the day", G, "const date = day || run.sure?.date || '';", "const date = day || '';"),
  ("a refused day leaves the bed short of its question", G, "if (count != null) askOf(count, '');", ""),
+ ("all of them, put right, can't be saved", G, "count === view.planned ? null : count", "count"),
+ ("yes to all of them is taken for a part", G, "&& !all && !(run", "&& !(run"),
  ("yes with her number is asked again", G, "if (!(a.yes && asked && n === run.sure?.count))", "if (true)"),
  ("a job's forecast leaves out what else the crop sells", "js/cardkit.js", "parts = y && (e.soldOf(p, r, y) || [y]);", "parts = y && [y];"),
  ("the last hand on a job stands on every line of it", "js/crewtoday.js", "filter(m => !press || press.items.some(i => i.id === m.p.id))", "filter(() => true)"),

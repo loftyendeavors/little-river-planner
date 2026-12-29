@@ -334,7 +334,8 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
-    if (a.all !== undefined && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
+    const all = !a.unit && a.all === (run.sure?.count ?? (run.view.planned || undefined));   // "all 60", of the plants of its one bed
+    if (a.all !== undefined && !all && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.part && run.view.planned && (a.count ?? a.short) != null) {
       const { planned } = run.view, n = a.count ?? planned - a.short;
       if ((a.of ?? planned) !== planned || n < 0 || n > 2 * planned) return miss();
@@ -377,7 +378,7 @@
     let got;
     run.busy = true;
     try {
-      got = q.save(view, date, sure, count);
+      got = q.save(view, date, sure, count === view.planned ? null : count);   // a full stand is recorded with no count
     } catch (_) {
       got = { refused: 'I couldn’t put that down. Check it in Tasks.', note: 'Not saved. Check Tasks' };
     }
