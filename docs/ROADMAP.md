@@ -101,7 +101,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #784, #787 | The plants that really went in are counted without shrinking the bed, and one recorded sowing can be put right | #1701 | the first field plantings |
 | #770 | A harvest put right in place on a phone | #1701; its drawing is in the review book | the first pickings |
 | #1720 | A house near freezing reaches a locked phone. The service first, then the phone's side | nothing | the first cold night with a crop in |
-| #1750 | The Map plays through the year | nothing | none set |
+| #1750 | The Map plays through the year, "The Year". Its drawing is kept (Dec 29, `docs/design/map-year/round-2/`) | nothing | none set |
 | #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen | #1701, #1721, #784, #770 | The owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). **Left:** the older page still plans from a crop and holds towers and crates | a drawing | none set |
 | #1322 | Towers and crates. Their figures, their pages and the Map's pictures are in (#1557, #1583, #1621, #1652). **Left:** checked against the issue's own list, then closed | nothing | |
