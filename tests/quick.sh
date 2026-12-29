@@ -166,6 +166,7 @@ node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
 node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/crewcopy_test.cjs $APP $PLAN $FARM/inventory.json | named "crew copy"   # #482: the plan as a helper's phone is sent it: no price, order, customer or note in it, now or later, and the same jobs, days and amounts from it
+node $T/crewwalk_test.cjs $APP $PLAN | named "crew walk"   # #482: a helper's farm walk as records, taken into the plan by the walk's own rules, and the house that waits for its move
 node $T/crewphone_test.mjs $APP $PLAN $FARM/inventory.json | named "crew phone"   # #482: a helper's own phone against the service's code: its link, what it keeps and sends with no signal, two who do one job, and what is left when the link ends
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered

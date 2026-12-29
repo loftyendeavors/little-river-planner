@@ -110,6 +110,7 @@ for n in "$@"; do
     windows) python3 -I $T/two_windows_check.py $APP $S/two-windows $REPO 2>&1 | tally two-windows ;;
     join) python3 -I $T/join_check.py $APP $S/join $REPO 2>&1 | tally join ;;
     crew) python3 -I $T/crew_check.py $APP $REPO $S/crew 2>&1 | tally crew-phones ;;   # #482: two helpers' phones and the grower's laptop over one service: what they see, a job done and taken back, no signal, a pick, and the end of a link
+    crewwalk) WALK=1 python3 -I $T/crew_check.py $APP $REPO $S/crewwalk 2>&1 | tally crew-walk ;;   # #482: a helper who may walk the houses: the walk with no signal and a photo, in the grower's plan, and the move that waits on Today
     drills) python3 -I $T/drill_check.py $APP $S/drills $REPO 2>&1 | tally drills ;;   # #635: ten loss drills (mid-save kill, full store, offline week, 3 weeks behind, wrong clock, old+new build, bad service, data cleared, snapshot restore, second copy)
     join-site) python3 -I $T/join_check.py $SITE $S/join-site $REPO $ZIP 2>&1 | tally join-built-site ;;
     photo-site) python3 -I $T/photo_keep_check.py $SITE $S/photo-site $REPO $ZIP $PHOTO 2>&1 | tally farm-photo-two-browsers-built-site ;;

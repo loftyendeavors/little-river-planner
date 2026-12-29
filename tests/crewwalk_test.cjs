@@ -152,7 +152,8 @@ const WALKED = take(FARM, press(FARM, (b, t) => finish(all(b, t), t), { time: at
 const waiting = plan => newer(plan, 'walk');
 check('a house a helper finished waits for the grower, once', () => {
   const [x] = waiting(WALKED), again = take(WALKED, press(WALKED, (b, t) => finish(K.reopen(b, HOUSE, DAY), t), { time: at(12), by: 'bbbbbbbb', name: 'Sam' })).plan;
-  return [waiting(WALKED).length === 1 && x.who === 'Maya' && x.gardenId === HOUSE && x.day === DAY && x.name === 'House A' && !waiting(take(FARM, press(FARM, all)).plan).length && waiting(again).length === 1, [x, waiting(again)]];
+  const [y] = waiting(take(WALKED, press(WALKED, EDITS.pages, { time: at(12), by: 'bbbbbbbb', name: 'Sam' })).plan);   // looked in once more, and did not finish it
+  return [y.who === 'Maya' && waiting(WALKED).length === 1 && x.who === 'Maya' && x.gardenId === HOUSE && x.day === DAY && x.name === 'House A' && !waiting(take(FARM, press(FARM, all)).plan).length && waiting(again).length === 1, [x, waiting(again)]];
 });
 check('it no longer waits once the grower picks the move, or finishes that house after them, on that day or another', () => {
   const book = bookOf(WALKED), ways = {
