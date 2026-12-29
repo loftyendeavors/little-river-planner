@@ -16,6 +16,7 @@
   const ENV_LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const BASIS_TEXT = { seed: 'seeding', direct: 'direct seeding', transplant: 'transplanting', unspecified: 'not stated' };
   const BASIS_OPTIONS = [['unspecified', 'As the crop'], ['seed', 'Seeding, in the nursery'], ['direct', 'Direct seeding, in place'], ['transplant', 'Transplanting into the bed']];
+  const basisOptions = () => BASIS_OPTIONS.map(([id, words]) => [id, App.nurseryWord(words)]);
   const STAGE_OPTIONS = [['unspecified', 'Not stated'], ['mature', 'Mature'], ['baby', 'Baby'], ['flower', 'First flower or cut']];
   const NEW_CROP = '__new_crop__', NEW_VARIETY = '__new__';
 
@@ -171,7 +172,7 @@
       fld('New crop name', inp('newCropName', '', { maxLength: 160 })), fld('Plant family (optional)', inp('newCropFamily', '', { maxLength: 160 })),
       fld('How it is planted', sel('newCropMethod', [['TP', 'Transplanted'], ['DS', 'Direct sown']], 'TP')), fld('Planted from', sel('newCropMaterial', [['seed', 'Seed'], ['plant', 'Bought-in plants'], ['bulb', 'Bulbs'], ['clove', 'Cloves'], ['piece', 'Seed pieces']], 'seed')));
     const matchBox = h('div.sd-match'), planLine = h('p.sd-plan'), startNote = h('p.sd-evidence');
-    const basisSel = sel('basis', BASIS_OPTIONS, SL.startOf(f.maturityBasis, ev.maturityBasis && ev.maturityBasis.value));
+    const basisSel = sel('basis', basisOptions(), SL.startOf(f.maturityBasis, ev.maturityBasis && ev.maturityBasis.value));
     const stageSel = sel('stage', STAGE_OPTIONS, 'unspecified');
     const dtmMin = numIn('dtmMin', f.maturity ? f.maturity.min : '', { min: 1, max: 3650, step: 1 }), dtmMax = numIn('dtmMax', f.maturity ? f.maturity.max : '', { min: 1, max: 3650, step: 1 });
     const printed = ev.maturity && ev.maturity.value ? String(ev.maturity.value).slice(0, 120) : '';
@@ -199,7 +200,7 @@
           h('div.sd-grid',
             fld('In-row spacing (in)', numIn('inRow', exact(f.inRow)), f.inRow && f.inRow.min !== f.inRow.max ? `Page: ${f.inRow.printed}` : ev.inRow && ev.inRow.label === 'Alternative spacing instructions' ? `Page gives ${ev.inRow.value}` : 'Empty uses the crop’s'),
             fld('Rows per bed', numIn('rowsPerBed', '', { min: 1, max: 1000, step: 1 }), 'Empty uses the crop’s'),
-            fld('Days in nursery', numIn('nurseryDays', exact(nursery), { max: 728 }), nursery ? `Page: ${nursery.min === nursery.max ? nursery.min : nursery.min + '–' + nursery.max} days` : 'Empty uses the crop’s'),
+            fld(App.nurseryWord('Days in nursery'), numIn('nurseryDays', exact(nursery), { max: 728 }), nursery ? `Page: ${nursery.min === nursery.max ? nursery.min : nursery.min + '–' + nursery.max} days` : 'Empty uses the crop’s'),
             fld('Germination (%)', numIn('germ', f.germinationPercent, { max: 100 }), 'Empty uses the plan’s'),
             fld('Seeds per packet', numIn('seedsPerPacket', f.seedsPerPacket, { min: 1 })), fld('Seeds per ounce', numIn('seedsPerOz', f.seedsPerOz, { min: 1 }), f.seedsPerLb ? `Page: ${num(f.seedsPerLb)} per lb` : null))),
         h('aside.sd-side', photo, photo ? h('p.dlg-hint.sd-photo-note', 'Kept with the variety when it is saved.') : null,
@@ -291,7 +292,7 @@
         h('label.fld.span2', h('span', 'Product page'), inp('url', v.url, { type: 'text', inputMode: 'url', spellcheck: false }))),
       h('h3', 'Days to maturity'),
       h('div.sd-grid', fld('Supplier’s earliest day', numIn('dtmMin', v.catalogDtm, { min: 1, max: 3650, step: 1 })), fld('Supplier’s latest day', numIn('dtmMax', v.catalogDtmMax, { min: 1, max: 3650, step: 1 })),
-        fld('Days counted from', sel('basis', BASIS_OPTIONS, v.catalogMaturityBasis || 'unspecified')), fld('Harvest stage', sel('stage', STAGE_OPTIONS, v.catalogHarvestStage || 'unspecified')),
+        fld('Days counted from', sel('basis', basisOptions(), v.catalogMaturityBasis || 'unspecified')), fld('Harvest stage', sel('stage', STAGE_OPTIONS, v.catalogHarvestStage || 'unspecified')),
         hasSupplierDays ? null : fld('Your own days to harvest', numIn('dtm', v.dtm, { min: 1, max: 3650, step: 1 }), 'From the day it goes in the bed. Use this or the supplier’s days.')),
       evidence, planLine,
       h('h3', 'Growing and seed'),
@@ -695,7 +696,7 @@
     ['Plugs', 'Plugs, plants or bare-root bought from a grower: no sowing, tray, mix or bench room. They go on Tasks as Plant out, on the day they go out, and Seeds counts them with the plan’s spare, rounded up to the lot they are sold in. A crop planted from plants says Plants.'],
     ['Mixed', 'Some plantings of the day sown and some bought in. Seed or Plugs sets them all, in one step with one Undo.'],
     ['Kept as planned', 'A crop bought in by default that has weeks in the nursery: sown here, its plants counted. Seed or Plants sets it.']];
-  const fromHelp = () => UI.help(null, null, FROM_WORDS, { label: 'What Seed and Plugs mean', hook: 'from-help', card: { hook: 'from-help-card' } });
+  const fromHelp = () => UI.help(null, null, FROM_WORDS.map(([word, says]) => [word, App.nurseryWord(says)]), { label: 'What Seed and Plugs mean', hook: 'from-help', card: { hook: 'from-help-card' } });
   /**
    * Where a planting stands: 'plant', bought in; 'seed', sown and its seed counted; 'kept', a crop bought in only by the library's
    * word (raspberry, blackberry) that has nursery work in its plan, which is kept as it was before N2: sown here, its plants counted

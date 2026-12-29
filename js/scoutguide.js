@@ -462,7 +462,7 @@
   };
   const actOf = t => (t.sow && t.id !== 'direct' ? 'sow' : t.id);
   const areaOf = t => (t.half === 'field' ? S.areaOf(t) : null);
-  const placeOf = t => (t.half === 'field' ? areaOf(t).name : 'the nursery');
+  const placeOf = t => (t.half === 'field' ? areaOf(t).name : A.nurseryWord('the nursery'));
   const cropOf = t => t.title.replace(/^(?:Direct sow|Sow|Pot up|Harden off|Plant out|Move out|Pull out) /, '');
   const itemKey = i => i.id + '|' + i.kind;
   const LATE_AT_ONCE = 10;

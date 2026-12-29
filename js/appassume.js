@@ -957,6 +957,8 @@
     const friendsFarm = () => root.LRFFeatures.friends(save.syncInfo().url);
     /** Is a part of the planner on for this farm? */
     const feature = key => root.LRFFeatures.on(state.plan, key, friendsFarm());
+    /** A text that may name the nursery, as this farm says it (js/features.js trayWords). */
+    const nurseryWord = text => root.LRFFeatures.trayWords(text, feature('nursery'));
     /** What a screen may draw with Towers or Crates and containers off (js/features.js view): never a filter of the plan itself. */
     const shows = (eng = state.engine) => root.LRFFeatures.view(eng, friendsFarm());
     /**
@@ -1122,6 +1124,7 @@
       farmDatesPreview,
       setFarmDates,
       friendsFarm,
+      nurseryWord,
       feature,
       shows,
       seenEngine,

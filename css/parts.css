@@ -276,6 +276,8 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .np-bar[data-gone~="year"] .np-pages { gap: var(--np-space-16); padding-left: var(--np-space-16); }
 .np-bar[data-gone~="snug"] .np-words .np-tab[data-word-btn] { padding: 0 var(--np-space-8); }
 .np-bar[data-gone~="snug"] .np-map-key { margin-right: 0; }
+.np-bar[data-gone~="snug"] .np-map-key > :is(svg, .np-icon) { display: none; }
+.np-bar[data-gone~="snug"] .np-pages { gap: var(--np-space-12); padding-left: var(--np-space-12); }
 /* Undo stands there while there is something to undo */
 body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 /* a practice copy has its band over the bar */

@@ -433,7 +433,7 @@
       ['Supplier', g(v.supplier || (v.source === 'Farm entry' ? '' : v.source)), ''],
       ['Product code', g(v.sku), ''],
       ['Days to harvest', printed, counted],
-      ['Days in nursery', '', nursery],
+      [App.nurseryWord('Days in nursery'), '', nursery],
       ['In-row spacing', v.inRow > 0 ? `${num(v.inRow, 2)} in` : '', e && e.inRow ? `${num(e.inRow, 2)} in` : ''],
       ['Rows per bed', v.rowsPerBed != null && v.rowsPerBed !== '' ? String(v.rowsPerBed) : '', crop && crop.rowsPerBed != null && crop.rowsPerBed !== '' ? String(crop.rowsPerBed) : 'as wide as the bed takes'],
       ['Germination', v.germ > 0 ? `${num(v.germ)}%` : '', e && e.germ > 0 ? `${num(e.germ)}%` : `${num(+(plan.settings && plan.settings.germ) || 85)}%`],
