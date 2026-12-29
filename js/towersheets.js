@@ -38,15 +38,16 @@
     body.replaceChildren(...parts.flat().filter(Boolean));
     if (i >= 0) [...body.querySelectorAll('button, input')][i]?.focus({ preventScroll: true });
   }
-  /** The key that is held on a page about to be drawn anew. Gives what finds it again: the same tower or variety, else the key that says the same, else the one in its place. */
+  /** The key that is held on a page about to be drawn anew. Gives what finds it again: the same tower or variety, else the key that says the same, else the one in its place. A key of the foot is left out
+   *  of the last: it records or changes the plan, and a second Enter must not press it unseen. */
   function held(host) {
-    const all = () => [...host.querySelectorAll('button, input')], idOf = el => el.dataset.tower || el.dataset.lot || el.dataset.set || '', wordsOf = el => el.getAttribute('aria-label') || el.textContent;
+    const all = () => [...host.querySelectorAll('button, input')], idOf = el => el.dataset.tower || el.dataset.lot || el.dataset.set || '', wordsOf = el => ((el.closest('[data-flower]') || el).dataset.flower || '') + (el.getAttribute('aria-label') || el.textContent);
     const el = document.activeElement, i = host.contains(el) ? all().indexOf(el) : -1;
     if (i < 0) return () => {};
     const id = idOf(el), words = wordsOf(el);
     return () => {
       const now = all();
-      ((id && now.find(b => idOf(b) === id)) || now.find(b => wordsOf(b) === words) || now[i])?.focus({ preventScroll: true });
+      ((id && now.find(b => idOf(b) === id)) || now.find(b => wordsOf(b) === words) || (now[i] && !now[i].closest('.np-tw-foot') && now[i]))?.focus?.({ preventScroll: true });
     };
   }
   const row = (name, ...what) => h('div.np-tw-row1', h('span', name), h('div', what));
@@ -97,28 +98,38 @@
   }
 
   // ── a variety to add ──
-  function add() {
+  /** A window to pick a variety in. groups(words) gives [[heading, [{ v, crop, name }]], …] for what is typed, `plain` having taken capitals and signs out of it. */
+  const plain = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+  function find(title, { hook }, groups, pick) {
     let typed = '';
-    const eng = App.state.engine, m = page().now(), taken = new Set(m.lots.map(l => l.key)), list = h('div.np-tw-find'), inTowers = new Map();
-    for (const day of m.days.values()) for (const x of day) inTowers.set(Job.keyOf(x.p), (inTowers.get(Job.keyOf(x.p)) || 0) + 1);
-    const crops = new Map(eng.plan.varieties.map(v => [v.cropId, eng.crop(v.cropId)])), plain = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
-    const all = eng.plan.varieties.filter(v => crops.get(v.cropId) && !crops.get(v.cropId).micro && !taken.has(Job.keyOf({ cropId: v.cropId, varietyId: v.id })))
-      .map(v => ({ v, crop: crops.get(v.cropId), name: root.LRFMapSay.varietyWord(v.name, crops.get(v.cropId).name), used: inTowers.get(Job.keyOf({ cropId: v.cropId, varietyId: v.id })) || 0, suits: !!Towers.makerSays(v.cropId) }))
-      .sort((a, b) => b.used - a.used || b.suits - a.suits || a.crop.name.localeCompare(b.crop.name) || a.name.localeCompare(b.name));
-    const line = x => h('button.np-tw-pick', { type: 'button', dataset: { hook: 'tower-pick', variety: x.v.id }, onclick: () => {
+    const eng = App.state.engine, list = h('div.np-tw-find');
+    const line = x => h('button.np-tw-pick', { type: 'button', dataset: { hook, variety: x.v.id }, onclick: () => {
       shut();
-      page().addLot(x.crop.id, x.v.id);
+      pick(x);
     } }, P.tile({ varietyId: x.v.id, cropId: x.crop.id, color: eng.cropColor(x.crop), label: x.v.name }), h('span', h('b', x.name), h('small', root.LRFMapSay.cropWord(x.crop.name))), P.icon('plus'));
     const say = () => {
-      const q = plain(typed), hits = all.filter(x => (q ? plain(x.v.name).includes(q) || plain(x.crop.name).includes(q) : x.used || x.suits)), towers = q ? [] : hits.filter(x => x.used), rest = hits.filter(x => !towers.includes(x));
-      list.replaceChildren(...[towers.length ? [h('h3', 'In your towers this year'), ...towers.map(line)] : [], rest.length ? [h('h3', q ? 'Your varieties' : 'The maker grows these too'), ...rest.slice(0, 60).map(line)] : [], hits.length ? [] : [h('p', `No variety of yours matches “${typed.trim()}”. A new one is added on Crops.`)]].flat());
+      const shown = groups(plain(typed)).filter(([, items]) => items.length);
+      list.replaceChildren(...(shown.length ? shown.flatMap(([heading, items]) => [h('h3', heading), ...items.slice(0, 60).map(line)]) : [h('p', `No variety of yours matches “${typed.trim()}”. A new one is added on Crops.`)]));
     };
     const input = h('input.np-tw-input', { type: 'search', placeholder: 'Find a variety', 'aria-label': 'Find a variety', autofocus: !P.onPhone(), oninput: () => {
       typed = input.value;
       say();
     } });
-    show('Add a crop', '', () => [input, list], 'tower-add-window');
+    show(title, '', () => [input, list], `${hook}-window`);
     say();
+  }
+  /** The farm's varieties that could be picked, with the crop and the short name of each. */
+  function varieties(may) {
+    const eng = App.state.engine, crops = new Map(eng.plan.varieties.map(v => [v.cropId, eng.crop(v.cropId)]));
+    return eng.plan.varieties.filter(v => crops.get(v.cropId) && !crops.get(v.cropId).micro && may(v)).map(v => ({ v, crop: crops.get(v.cropId), name: root.LRFMapSay.varietyWord(v.name, crops.get(v.cropId).name) }));
+  }
+  const matches = (x, q) => plain(x.v.name).includes(q) || plain(x.crop.name).includes(q);
+  function add() {
+    const m = page().now(), taken = new Set(m.lots.map(l => l.key)), inTowers = new Map(), keyOf = v => Job.keyOf({ cropId: v.cropId, varietyId: v.id });
+    for (const day of m.days.values()) for (const x of day) inTowers.set(Job.keyOf(x.p), (inTowers.get(Job.keyOf(x.p)) || 0) + 1);
+    const all = varieties(v => !taken.has(keyOf(v))).map(x => ({ ...x, used: inTowers.get(keyOf(x.v)) || 0, suits: !!Towers.makerSays(x.v.cropId) }))
+      .sort((a, b) => b.used - a.used || b.suits - a.suits || a.crop.name.localeCompare(b.crop.name) || a.name.localeCompare(b.name));
+    find('Add a crop', { hook: 'tower-pick' }, q => (q ? [['Your varieties', all.filter(x => matches(x, q))]] : [['In your towers this year', all.filter(x => x.used)], ['The maker grows these too', all.filter(x => !x.used && x.suits)]]), x => page().addLot(x.crop.id, x.v.id));
   }
 
   // ── one tower ──
@@ -172,5 +183,5 @@
       done([...on].sort((a, b) => a - b));
     }, { look: 'go', shut: !on.size, hook: 'tower-ports-use' }))], 'tower-ports-window');
   }
-  root.LRFTowerSheets = { lot, add, tower, own, again, held };
+  root.LRFTowerSheets = { lot, add, tower, own, again, held, show, shut, find, varieties, matches };
 })(window);

@@ -25,6 +25,7 @@ node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/published_test.cjs $REPO | named "published files"   # the live site holds every file the page asks for, and no working folder
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
@@ -41,6 +42,8 @@ node $T/towers_test.cjs $APP $PLAN | named "towers and crates, backup"   # #1322
 node $T/towers_test.cjs $APP $SHIP | named "towers and crates, compact"
 node $T/towerjob_test.cjs $APP $PLAN | named "tower job, backup"   # #1322: a day's varieties laid over the towers, what that changes in the plan, and its rockwool sheets
 node $T/towerjob_test.cjs $APP $SHIP | named "tower job, compact"
+node $T/cratejob_test.cjs $APP $PLAN | named "crate job, backup"   # #1322: which plantings stand in the same crates, what a change of them does to the plan, and where each plant is drawn
+node $T/cratejob_test.cjs $APP $SHIP | named "crate job, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
