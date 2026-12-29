@@ -107,7 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
-    'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act (js/kitchenasks.js)
+    'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act; what was sent has a rule of its own (joinAnswer)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
     'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
@@ -197,7 +197,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.') && !pat.includes('houses.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -2456,6 +2456,32 @@
     const [low, high] = [m, t].map(x => (isObj(x) && x.upTo) || 0).sort((a, b) => a - b);
     return isObj(out) && low < high ? { ...out, undoFrom: Math.min(low, out.undoFrom ?? low) } : out;
   }
+  /**
+   * An answer to a kitchen (#1308), changed on both devices. What the kitchen was told can't be taken back here, so a sent answer is never
+   * dropped for one that was not: it stands, or stays as the `was` of the new answer that waits to be sent. Of two sent, the later.
+   */
+  function joinAnswer(ctx, pat, path, s, m, t) {
+    const toldOf = x => (!isObj(x) ? null : x.told ? x : isObj(x.was) && x.was.told ? x.was : null), bare = ({ was, ...rest }) => rest;
+    const [mine, theirs] = [toldOf(m), toldOf(t)], last = mine && (!theirs || String(mine.told) > String(theirs.told)) ? mine : theirs;
+    if (last && t === undefined) return m;
+    if (last && m === undefined) return t;
+    if (last && isObj(m) && isObj(t)) {
+      if (last === m) {
+        const { told, ...sent } = bare(m);
+        // the other device still has it as not sent, or has another answer that the kitchen was not told
+        if (t.told || same(sent, bare(t))) return m;
+      }
+      if (last === t && !m.told) {
+        const { told, ...sent } = bare(t);
+        if (same(sent, bare(m))) return t;
+      }
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      const stands = t.told ? (m.told ? t : m) : t;
+      return stands.told ? stands : { ...bare(stands), was: bare(last) };
+    }
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
 
   // ───────────────────────────── the merge ─────────────────────────────
@@ -2465,6 +2491,7 @@
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
+    'lrfNext.kitchenAnswers.*': joinAnswer,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,
     'lrfNext.houses.*.gear': joinMissing,

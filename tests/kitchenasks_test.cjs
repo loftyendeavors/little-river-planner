@@ -11,13 +11,15 @@ const out = [], check = (name, run) => { try { run(); out.push({ name, ok: true 
 
 const list = (id, text, more = []) => ({ restaurant: { id }, year: 2027, notes: [{ side: 'chef', planning: true, at: '2027-01-02T10:00:00Z', text }, ...more] });
 const plan = answers => ({ ...farm, lrfNext: { ...(farm.lrfNext || {}), ...(answers ? { kitchenAnswers: answers } : {}) } });
-function look(inbox, answers = {}, extra = {}) {
+function look(inbox, answers = {}, extra = {}, today = '2027-01-05') {
   const p = { ...plan(answers), ...extra }, eng = E.create(p, Lib), model = F.kept(eng, { use: 'commercial' });
-  return K.read({ inbox, crops: Links.catalog(p, eng, model, 'library'), plan: p, eng, model, today: '2027-01-05' });
+  return K.read({ inbox, crops: Links.catalog(p, eng, model, 'library'), plan: p, eng, model, today });
 }
 const of = (kitchens, id, name) => kitchens.find(k => k.id === id).asks.find(a => a.name === name);
 const MARSH = list('marsh', 'Season planning · 5 crops\nCarrots · 20 bunches a week · Jul – Aug\nBasil · 10 lb a week · Jun – Aug · small leaves\nCilantro\nHusk cherries · 5 pints a week\nLettuce · 900 lb a week · Jul\n“We open May 20.”');
 
+const batch = (items, current = true) => ({ restaurant: { id: 'marsh' }, year: 2027, current, batch: { id: 'b', at: '2027-01-04T10:00:00Z', items } });
+const item = (row, unit, dates, amount, more = {}) => ({ kind: 'amount', row, variant: '', unit, dates, amount, name: 'Basil', variantName: '', ...more });
 check('a Season Planning list is read crop by crop: the amount, the months, the words, and what the farm does not grow', () => {
   const [marsh, guest, ...rest] = look({ conversations: [MARSH] });
   assert.equal(rest.length, 0, 'a farm stand asks for nothing');
@@ -38,7 +40,7 @@ check('a yes keeps its weeks and amount, moves nothing else, and says so in the 
   for (const [name, say] of [['Carrots', 'yes'], ['Basil', 'yes'], ['Cilantro', 'hold'], ['Husk cherries', 'no']]) answers = K.give(answers, of(kitchens, 'marsh', name), say, { today: '2027-01-05' });
   const after = look(inbox, answers), carrots = of(after, 'marsh', 'Carrots');
   assert.deepEqual(carrots.answer.weeks, { '2027-07-05': 20, '2027-07-12': 20, '2027-07-19': 20, '2027-07-26': 20 });
-  assert.equal(K.letter(after[0].asks), 'Carrots: yes, 20 bunches a week, until August 1.\nBasil: yes, 10 lb a week, June to August.\nI’ll let you know about cilantro.\nNo husk cherries this year.');
+  assert.equal(K.letter(after[0].asks), 'Carrots: yes, 20 bunches a week, until August 1.\nBasil: yes, 10 lb a week, June to August.\nI’ll let you know about cilantro.\nNo husk cherries this season.');
   const now = F.kept(E.create(plan(answers), Lib), { use: 'commercial' });
   assert.deepEqual(now.rows.map(r => [r.key, r.total, r.worth]), before.rows.map(r => [r.key, r.total, r.worth]));
   assert.deepEqual(Shape.check(plan(answers)).filter(x => /kitchen/.test(x.where)), []);
@@ -59,6 +61,44 @@ check('what one kitchen is told yes to is not there for the next; its own order 
   assert.deepEqual(seen([order('marsh', 'Marsh Table', 12)]), [18, 38]);
   assert.deepEqual(seen([order('marsh', 'Marsh Table', 30), order('name/else', 'Else', 5)]), [3, 33]);
 });
+check('what a kitchen was told yes to is held for it while its page is paused, and in the forecast of the next season', () => {
+  const GUEST = list('guest', 'Season planning · 1 crop\nCarrots · 20 bunches a week · Jul'), both = { conversations: [MARSH, GUEST] };
+  const answers = K.give({}, of(look(both), 'marsh', 'Carrots'), 'yes'), first = (inbox, a) => of(look(inbox, a), 'guest', 'Carrots').weeks[0].have;
+  assert.equal(first({ conversations: [GUEST] }, answers), 18);
+  assert.equal(first({ conversations: [GUEST] }, { '2026/marsh/carrot|bunch': answers['2027/marsh/carrot|bunch'] }), 18);
+  assert.equal(first({ conversations: [list('marsh', 'Season planning · 1 crop\nBasil'), GUEST] }, answers), 38, 'a crop it no longer asks for is free again');
+});
+check('weeks with others between them are said apart, and a yes to no amount promises no more than there is', () => {
+  const kitchens = look({ conversations: [MARSH] }), cilantro = of(kitchens, 'marsh', 'Cilantro'), at = keys => cilantro.weeks.filter(w => keys.includes(w.key));
+  const open = { ...cilantro, weeks: at(cilantro.weeks.slice(0, 2).concat(cilantro.weeks.slice(-1)).map(w => w.key)) }, say = a => K.letter([{ ...a, answer: K.give({}, a, 'yes', { weeks: a.weeks.map(w => w.key) })[a.key] }]);
+  assert.equal(say(open), 'Cilantro: yes, as much as we have, May 17 to May 23, May 31 to June 6 and November 15 to November 21.');
+  const basil = of(look({ batches: [batch([item('basil', 'lb', ['2027-06-07', '2027-06-28'], 10)])] }), 'marsh', 'Basil');
+  assert.equal(say(basil), 'Basil: yes, 10 lb a week, June 7 to June 13 and June 28 to July 4.');
+  const split = of(look({ conversations: [list('marsh', 'Season planning · 1 crop\nBasil · 5 lb a week · Jun, Aug')] }), 'marsh', 'Basil');
+  assert.equal(say(split), 'Basil: yes, 5 lb a week, June and August.');
+  assert.equal(K.weekWords(split, split.weeks.slice(1, 5).map(w => w.key)), 'June 14 to July 4 and August 2 to August 8');
+});
+check('a yes never sent is asked again once its weeks are over, and what is left of one is all the letter says', () => {
+  const answers = K.give({}, of(look({ conversations: [MARSH] }), 'marsh', 'Carrots'), 'yes'), later = today => of(look({ conversations: [MARSH] }, answers, {}, today), 'marsh', 'Carrots');
+  assert.equal(later('2027-08-02').answer, null);
+  assert.equal(K.letter([later('2027-07-20')]), 'Carrots: yes, 20 bunches a week, until August 1.');
+});
+check('stems are held against a flower counted singly', () => {
+  const flower = { key: 'zinnia|each', cropId: 'zinnia', group: 'flower', unit: 'each' };
+  const p = plan(), eng = E.create(p, Lib), kept = F.kept(eng, { use: 'commercial' }), model = { ...kept, rows: kept.rows.filter(r => r.cropId === 'zinnia').map(r => ({ ...r, ...flower })) };
+  const [marsh] = K.read({ inbox: { conversations: [list('marsh', 'Season planning · 1 crop\nZinnia · 9000 stems a week · Aug')] }, crops: Links.catalog(p, eng, kept, 'library'), plan: p, eng, model, today: '2027-01-05' });
+  assert.deepEqual([marsh.asks[0].apart, marsh.asks[0].weeks.every(w => w.short)], [false, true]);
+});
+check('wanting more with no figure is an ask of its own', () => {
+  const only = of(look({ batches: [batch([item('basil', 'lb', ['2027-06-07'], 0, { kind: 'more' })])] }), 'marsh', 'Basil');
+  assert.deepEqual([only.more, only.weeks.length, only.amount], [true, 1, 0]);
+  const beside = of(look({ batches: [batch([item('basil', 'lb', ['2027-06-07'], 10), item('basil', 'lb', ['2027-06-07'], 0, { kind: 'more' })])] }), 'marsh', 'Basil');
+  assert.deepEqual([beside.more, beside.amount], [true, 10]);
+});
+check('months over the turn of the year are said in their order, with their year', () => {
+  const ask = { amounts: {}, weeks: ['2026-12-28', '2027-01-04', '2027-01-11', '2027-02-01'].map(key => ({ key })) };
+  assert.equal(K.spanWords(ask), 'December 2026 to February 2027');
+});
 check('a changed ask is asked again, and an answer to the old one no longer holds the harvest', () => {
   const told = K.sent(K.give({}, of(look({ conversations: [MARSH] }), 'marsh', 'Carrots'), 'yes'), look({ conversations: [MARSH] }, K.give({}, of(look({ conversations: [MARSH] }), 'marsh', 'Carrots'), 'yes'))[0].asks, '2027-01-06');
   const more = list('marsh', 'Season planning · 1 crop · replaces my earlier list\nCarrots · 30 bunches a week · Jul – Aug'), carrots = of(look({ conversations: [more] }, told), 'marsh', 'Carrots');
@@ -72,7 +112,7 @@ check('taking back leaves nothing of an answer never sent, and keeps those that 
   const inbox = { conversations: [MARSH] }, one = K.give({}, of(look(inbox), 'marsh', 'Carrots'), 'yes'), sent = K.sent(one, look(inbox, one)[0].asks, '2027-01-06'), two = K.give(sent, of(look(inbox, sent), 'marsh', 'Basil'), 'no');
   assert.deepEqual(K.takeBack(one, look(inbox, one)[0].asks), {});
   assert.deepEqual(K.takeBack(two, look(inbox, two)[0].asks), sent);
-  assert.equal(K.letter(look(inbox, two)[0].asks), 'No basil this year.');
+  assert.equal(K.letter(look(inbox, two)[0].asks), 'No basil this season.');
 });
 check('a long list is read whole or not at all, a dropped one leaves nothing asked, and a later note is the kitchen’s word', () => {
   const part = (i, n, text) => ({ side: 'chef', planning: true, at: '2027-01-03T10:00:00Z', text: `Season planning · 2 crops · part ${i} of ${n}\n${text}` });
@@ -83,8 +123,6 @@ check('a long list is read whole or not at all, a dropped one leaves nothing ask
   assert.deepEqual(names([...MARSH.notes, { side: 'chef', planning: true, text: 'Season planning · Please drop my earlier list.' }]), []);
   assert.equal(look({ conversations: [list('marsh', MARSH.notes[0].text, [{ side: 'chef', at: '2027-01-04T10:00:00Z', text: 'More lettuce?' }, { side: 'farm', at: '2027-01-05T10:00:00Z', text: 'Yes' }])] })[0].note, 'More lettuce?');
 });
-const batch = (items, current = true) => ({ restaurant: { id: 'marsh' }, year: 2027, current, batch: { id: 'b', at: '2027-01-04T10:00:00Z', items } });
-const item = (row, unit, dates, amount, more = {}) => ({ kind: 'amount', row, variant: '', unit, dates, amount, name: 'Basil', variantName: '', ...more });
 check('amounts sent from the live page take the place of the list for that crop, week by week', () => {
   const items = [item('basil', 'lb', ['2027-06-07', '2027-06-14'], 10), item('basil', 'lb', ['2027-06-14'], 14, { kind: 'more' }), item('basil', 'lb', ['2027-06-21'], 4, { variant: 'g', variantName: 'Genovese' }), item('basil', 'lb', ['2027-06-21'], 6, { kind: 'more', variant: 'g', variantName: 'Genovese' }), { kind: 'suggest', text: 'Husk cherries, please' }];
   const kitchens = look({ batches: [batch(items)], conversations: [MARSH] }), basil = of(kitchens, 'marsh', 'Basil');
@@ -104,10 +142,21 @@ for (const [where, put, get] of [['the plan', a => ({ ...base, lrfNext: a ? { ki
   check(`${where}: answers given on two devices both stay, and one answer is never half of each`, () => {
     const both = M.merge(put({}), put({ a: yes }), put({ b: { ...yes, name: 'Beets' } }));
     assert.deepEqual([both.ok, Object.keys(get(both.plan)).sort()], [true, ['a', 'b']]);
-    const phone = { ...yes, answer: 'no', weeks: undefined, told: '2027-01-06' }, laptop = { ...yes, weeks: { '2027-06-14': 8 } }; delete phone.weeks;
+    const phone = { ...yes, answer: 'no' }, laptop = { ...yes, weeks: { '2027-06-14': 8 } }; delete phone.weeks;
     const met = M.merge(put({ a: yes }), put({ a: phone }), put({ a: laptop }));
     assert.deepEqual(get(met.plan).a, laptop);
     assert.ok(met.report.items.length);
+  });
+  check(`${where}: what a kitchen was told is never lost to an answer it was not told`, () => {
+    const start = put({ a: yes }), told = { ...yes, told: '2027-01-06' }, hold = { ...yes, answer: 'hold' }, met = (a, b, from = start) => { const r = M.merge(from, put(a), put(b)); assert.ok(r.ok, r.why); return get(r.plan).a; }; delete hold.weeks;
+    for (const flip of [(a, b) => met(a, b), (a, b) => met(b, a)]) {
+      assert.deepEqual(flip({ a: told }, {}), told, 'taken back on the other');
+      assert.deepEqual(flip({ a: told }, { a: hold }), { ...hold, was: told }, 'answered otherwise on the other');
+      assert.deepEqual(flip({ a: { ...hold, told: '2027-01-07' } }, { a: told }), { ...hold, told: '2027-01-07' }, 'told on both: the later');
+      assert.deepEqual(flip({ a: { ...hold, was: told } }, {}), { ...hold, was: told });
+    }
+    assert.deepEqual(met({ a: told }, { a: yes }, put({})), told, 'the same answer, sent from one of them');
+    assert.deepEqual(met({ a: yes }, { a: told }, put({})), told);
   });
   check(`${where}: one taken back goes on the other device, and an older planner takes none away`, () => {
     const start = put({ a: yes });

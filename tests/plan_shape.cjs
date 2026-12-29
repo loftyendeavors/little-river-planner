@@ -1062,7 +1062,7 @@
     'lrfNext.mapImage.sha256': 'text',
     'lrfNext.passedOver': 'text quiet',
     'lrfNext.kitchenAnswers': 'map',   // #1308: what a kitchen was told, by the year, the kitchen and the ask (js/kitchenasks.js). Emptied, never taken away (js/merge.js, unsaid)
-    'lrfNext.kitchenAnswers.*': 'object whole',
+    'lrfNext.kitchenAnswers.*': 'object whole rule',
     'lrfNext.kitchenAnswers.*.answer': 'text',      // 'yes', 'hold' or 'no'
     'lrfNext.kitchenAnswers.*.name': 'text',
     'lrfNext.kitchenAnswers.*.unit': 'text',
