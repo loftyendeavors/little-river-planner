@@ -27,6 +27,7 @@ FAULTS = [
  ("a day's picking names the kitchen", C, "crops: [all('key name unit total need')]", "crops: [{ ...all('key name unit total need'), kitchens: [all('name')] }]", "for nobody by name"),
  ("the whole water book goes", C, "waterFeed: { tasks: tasksOf(plan) }", "waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), tasks: tasksOf(plan) }", "of the water, feed and climate book"),
  ("what waits for the grower is told to the crew", C, ".filter(([, x]) => x.kind === 'cant')", "", "only a job that can’t be done"),
+ ("the grower's name stays behind", C, "crew: { owner: true, upTo", "crew: { upTo", "the name the grower goes by"),
  ("the seed on hand goes", C, "copy.seedInventory = { v: 1, lots: [], adjustments: [] };", "copy.seedInventory = plan.seedInventory;", "no price, cost"),
  ("a day that has not left the farm is not sent", D, "d.day >= from || d.sent !== d.orders.length", "d.day >= from", "an earlier day that has not left yet"),
  ("a helper can't take back a job they added", C, "all('id source created who rec at')", "all('id source created who rec')", "are taken back on both alike"),

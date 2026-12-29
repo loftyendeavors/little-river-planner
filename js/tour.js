@@ -21,7 +21,6 @@
   const saying = (sel, words) => [...document.querySelectorAll(sel)].find(el => seen(el) && words.test(el.textContent)) || null;
   const tabOn = view => !document.querySelector(`[data-view-btn="${view}"]`).hidden;
   const word = name => one(phone() ? `#phoneBar [data-place="${name}"]` : `[data-word-btn="${name}"]`);
-  const hook = name => one(`main [data-hook="${name}"]`);
 
   // ── the stops ──
   let picked = '';   // the garden she points at, the same one while its stop lasts
@@ -57,26 +56,26 @@
   /** The other pages, in the order of the bar. view: the page, left out with its part of the farm. */
   const PAGES = [
     { id: 'plan', name: 'Plan', icon: 'season', view: 'timeline', stops: [
-      { say: Say.planRows, at: () => hook('tl-space') },
-      { say: Say.planBar, at: () => hook('tl-planting') },
-      { say: Say.planRoom, at: () => hook('tl-room') }] },
+      { say: Say.planRows, at: () => one('main .np-tl-row[data-bed]') },
+      { say: Say.planBar, at: () => one('main .np-tl-bar[data-planting]') },
+      { say: Say.planRoom, at: () => saying('main .np-key', /^Open ground/) }] },
     { id: 'nursery', name: 'Nursery', icon: 'tray', view: 'trays', stops: [
       { say: Say.nurseryDays, at: () => one('#nuDays') },
-      { say: Say.nurseryTray, at: () => hook('nursery-group') },
-      { say: Say.nurseryShort, at: () => hook('nursery-seed-short') }] },
+      { say: Say.nurseryTray, at: () => one('main .np-nursery .np-group') },
+      { say: Say.nurseryShort, at: () => saying('main .np-line-card', /short of/) }] },
     { id: 'houses', name: 'Houses', icon: 'house', view: 'climate', stops: [
-      { say: Say.housesNow, at: () => one('.np-ov-strip') || hook('climate-card') },
-      { say: Say.housesNight, at: () => hook('climate-night') || saying('.np-hs-thumb .np-key', /^Tonight/) }] },
+      { say: Say.housesNow, at: () => one('.np-ov-strip') || one('main .np-ov-place') },
+      { say: Say.housesNight, at: () => one('main .np-ov-night') || saying('.np-hs-thumb .np-key', /^Tonight/) }] },
     { id: 'field', name: 'Field', icon: 'field', view: 'fields', stops: [
       { say: Say.fieldMap, at: () => one('.np-fl-map') },
-      { say: Say.fieldFirst, at: () => hook('fields-zone') }] },
+      { say: Say.fieldFirst, at: () => one('main :is(.np-fl-zone, .np-fl-tile button)') }] },
     { id: 'water', name: 'Water', icon: 'drop', view: 'water', stops: [
       { say: Say.waterStart, at: () => one('.np-ww-land .np-key') },
-      { say: Say.waterGarden, at: () => hook('ww-row') },
-      { say: Say.waterWeek, at: () => hook('ww-approve-week') }] },
+      { say: Say.waterGarden, at: () => one('main .np-ww-card') },
+      { say: Say.waterWeek, at: () => one('main .np-ww-lead .np-key') }] },
     { id: 'seed', name: 'Seed', icon: 'packet', view: 'seeds', stops: [
-      { say: Say.seedRow, at: () => hook('seed-phone-row') || one('#sdScroll .np-sd-r:not(.np-sd-hd)') },
-      { say: Say.seedCount, at: () => hook('count-seed') || saying('.np-sp-foot .np-key', /^Count seed$/) },
+      { say: Say.seedRow, at: () => one('main .np-sp-row') || one('#sdScroll .np-sd-r:not(.np-sd-hd)') },
+      { say: Say.seedCount, at: () => saying('main #sdCount', /./) || saying('.np-sp-foot .np-key', /^Count seed$/) },
       { say: Say.seedShort, at: () => saying('#sdFilters button', /^Short/) || saying('.np-seedphone .np-tabs button', /^To order/), press: true }] }];
   const pages = () => PAGES.filter(p => tabOn(p.view));
 

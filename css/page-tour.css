@@ -1,5 +1,5 @@
 /* Scout's tour (js/tour.js): her card, and the light on the thing she names, which comes up off the page while the rest keeps its color. */
-.np-tour { position: fixed; z-index: 97; width: 400px; box-sizing: border-box; padding: var(--np-space-16); border-radius: 20px; background: #fdfefb; box-shadow: 0 18px 50px rgba(12, 44, 28, 0.32), 0 2px 8px rgba(12, 44, 28, 0.14); color: var(--np-ink); font-family: var(--np-face); }
+.np-tour { position: fixed; z-index: 97; width: 400px; box-sizing: border-box; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: #fdfefb; box-shadow: 0 18px 50px rgba(12, 44, 28, 0.32), 0 2px 8px rgba(12, 44, 28, 0.14); color: var(--np-ink); font-family: var(--np-face); }
 .phone .np-tour { left: 8px; right: 8px; width: auto; }
 .np-tour header { display: flex; align-items: center; gap: var(--np-space-8); }
 .np-tour header p { flex: 1; margin: 0 0 0 4px; }
@@ -11,7 +11,7 @@
 .np-tour-ring circle[data-done] { stroke: var(--np-g4); }
 .np-tour-crest svg { display: block; width: 38px; height: 38px; }
 .np-tour .np-key { height: 48px; }
-.np-tour header .np-key { padding: 0 14px; font-size: var(--np-type-15); }
+.np-tour header .np-key { padding: 0 var(--np-space-12); font-size: var(--np-type-15); }
 .np-tour header .np-key[data-bare] { width: 48px; padding: 0; }
 .np-tour header .np-key[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 .np-tour-say { margin: var(--np-space-16) 0; font: 600 var(--np-type-20)/26px var(--np-face); letter-spacing: -0.012em; text-wrap: pretty; }
@@ -19,7 +19,7 @@
 .np-tour-keys .np-key { flex: 1; justify-content: center; font-size: var(--np-type-16); }
 .np-tour-keys .np-key[data-look="go"] { flex: 1.7; }
 .np-tour-pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--np-space-8); margin-bottom: var(--np-space-16); }
-.np-tour-pages button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 72px; border: 0; border-radius: var(--np-corner-12); background: #eaf2ec; color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-tour-pages button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-4); height: 72px; border: 0; border-radius: var(--np-corner-12); background: #eaf2ec; color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-tour-pages b { color: var(--np-ink); font-weight: 600; }
 .np-tour-pages .np-icon { width: 22px; height: 22px; }
 .np-tour-pages span { position: absolute; top: 6px; right: 6px; }
@@ -27,9 +27,9 @@
 .np-tour:focus { outline: none; }
 /* one card of hers at a time: while she is asked something, or goes through the day, the tour waits behind */
 body:has(#pcard:not([hidden]), #pguide:not([hidden])) .np-tour { visibility: hidden; }
-.np-tour-light { position: fixed; z-index: 96; pointer-events: none; border-radius: 14px; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--np-g4), 0 16px 36px 4px rgba(12, 44, 28, 0.38); transition: left 320ms, top 320ms, width 320ms, height 320ms; }
+.np-tour-light { position: fixed; z-index: 96; pointer-events: none; border-radius: var(--np-corner-12); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--np-g4), 0 16px 36px 4px rgba(12, 44, 28, 0.38); transition: left var(--speed-move) var(--ease), top var(--speed-move) var(--ease), width var(--speed-move) var(--ease), height var(--speed-move) var(--ease); }
 .np-tour-light[hidden] { display: none; }
-.np-do.np-tour-lift { background: #fff; border-radius: 14px; }
+.np-do.np-tour-lift { background: #fff; border-radius: var(--np-corner-12); }
 .phone .np-do.np-tour-lift { box-shadow: 0 0 0 6px #fff; }
 @media (prefers-reduced-motion: reduce) { .np-tour-light { transition: none; } }
 /* The note after a tick is in the browser's top layer, over the light, so its key carries the light itself; on a phone it stands on her card. */

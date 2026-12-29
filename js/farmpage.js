@@ -181,7 +181,7 @@
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
     $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under,
-      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'),
+      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), root.LRFCrewFarm.el,
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     $('saveSaid').addEventListener('click', e => {
       if (!e.target.closest('[data-save-act]')) return;
@@ -195,6 +195,7 @@
     drawFarm();
     Does.draw();
     drawPlan();
+    root.LRFCrewFarm.draw();
   }
   const open = () => root.LRFSowView.openPage('farm');
   function init() {
