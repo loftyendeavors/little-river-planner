@@ -29,6 +29,9 @@ FAULTS = [
  ("what waits for the grower is told to the crew", C, ".filter(([, x]) => x.kind === 'cant')", "", "only a job that can’t be done"),
  ("the seed on hand goes", C, "copy.seedInventory = { v: 1, lots: [], adjustments: [] };", "copy.seedInventory = plan.seedInventory;", "no price, cost"),
  ("a day that has not left the farm is not sent", D, "d.day >= from || d.sent !== d.orders.length", "d.day >= from", "an earlier day that has not left yet"),
+ ("a spray that is over goes with the rest", C, "Pests().holds((plan.lrfNext || {}).waterFeed, Date.now() - 24 * 3600 * 1000)", "Pests().entries((plan.lrfNext || {}).waterFeed).filter(row => row.kind === 'spray')", "a spray that still holds its beds goes"),
+ ("a device in another time zone drops a spray", C, "Date.now() - 24 * 3600 * 1000", "Date.now()", "a spray that still holds its beds goes"),
+ ("who sprayed goes with it", C, "name why start end rei phi at", "name why start end rei phi at by", "a spray that still holds its beds goes"),
  ("a helper can't take back a job they added", C, "all('id source created who rec at')", "all('id source created who rec')", "are taken back on both alike"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

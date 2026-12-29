@@ -407,6 +407,32 @@ with sync_playwright() as pw:
     check('a day with nothing to pick has only the way to the first that has', len(ways) == 1 and ways[0].startswith('See '), ways)
     maya.evaluate("LRFHarvestPage.setDay(LRFApp.today())")
 
+    # ── a sprayed bed ──
+    spray = """([id, day, start, end, rei, phi, bed]) => { const A = LRFApp, L = LRFPestLog, b = A.state.engine.bedOf(bed);
+      A.saveWaterFeed(L.save((A.state.plan.lrfNext || {}).waterFeed || {}, { id, kind: 'spray', day, places: [{ gardenId: b.gardenId, bedIds: [b.id] }], product: 'radiant', name: 'Radiant', start, end, rei, phi, note: 'Kestrel only', at: new Date().toISOString() }), 'sprayed'); }"""
+    maya.wait_for_selector('[data-hook="pick-line"]')
+    bed = maya.evaluate("LRFHarvestPage.sheetOf(LRFApp.today()).lines.find(x => !x.done).plantings[0].bed.id")
+    laptop.evaluate(spray, ['sprayed-1', '2027-06-25', '08:00', '08:30', 4, 1, bed])
+    waits = "bed => LRFHarvestPage.sheetOf(LRFApp.today()).lines.filter(x => x.waits && x.waits.shut.has(bed)).length > 0"
+    told = False
+    for _ in range(6):
+        laptop.clock.fast_forward(20000)
+        laptop.evaluate("LRFApp.sync().run('look')")
+        if sees(maya, waits, bed):
+            told = True
+            break
+    check('a bed sprayed this morning is not to be picked on her phone either', told and maya.locator('[data-hook="pick-line"] .np-hv-waits').count() > 0, maya.inner_text('#pickView')[:300])
+    shot(maya, 'sprayed-pick')
+    to(maya, 'today')
+    out = maya.locator('#swWrap .np-pest-out')
+    check('and her Today says until when to keep out', out.count() == 1 and 'Keep Out Until' in out.inner_text(), maya.inner_text('#swWrap')[:300])
+    shot(maya, 'sprayed-today')
+    check('the note under the spray stays on the farm', 'Kestrel only' not in maya.evaluate(HELD))
+    laptop.evaluate(spray, ['sprayed-1', '2027-06-25', '08:00', '08:30', None, None, bed])
+    unread = "() => document.querySelector('#swWrap .np-pest-out')?.textContent.includes('Until Its Label Is Read')"
+    told = any((laptop.clock.fast_forward(20000), laptop.evaluate("LRFApp.sync().run('look')"), sees(maya, unread))[2] for _ in range(6))
+    check('a label never entered is for the grower to enter: her phone says so and has no key for it', told and maya.locator('[data-hook="pest-label"]').count() == 0, maya.inner_text('#swWrap')[:300])
+
     # ── the end of a link ──
     farm = 'Kestrel Dawn'
     check('her phone holds the farm while she is let in', farm in maya.evaluate(HELD))
