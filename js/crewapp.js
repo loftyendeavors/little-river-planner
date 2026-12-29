@@ -368,6 +368,8 @@
       const { asks } = phone.view() || {};
       return asks && asks.day === day ? asks.stops : {};
     },
+    /** The water and feed book of the newest copy this phone has, also one the page has not taken in: an open walk holds the page still. */
+    newestBook: () => (((phone.view() || {}).plan || {}).lrfNext || {}).waterFeed || {},
     record: (...records) => own(() => records.map(r => phone.record({ day: App.today(), ...r }))),
     takeBack: (...ids) => own(() => ids.forEach(phone.takeBack)),
     mine: phone.mine,
