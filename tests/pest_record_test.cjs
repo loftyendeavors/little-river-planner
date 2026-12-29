@@ -185,6 +185,16 @@ check('a note written offline does not put back the hours the other phone put ri
   const bare = bothWays(start, P.save(start, { ...OSO, note: '', at: at(11) }), P.save(start, { ...OSO, note: 'windy', rei: 12, at: at(12) }), b => b.pests.log.s1.rei === 12 && !('note' in b.pests.log.s1));
   return [put[0] && out[0] && bare[0], [put[1], out[1], bare[1]]];
 });
+check('an order pressed on one phone stands beside a count put right on the other, and beside a note', () => {
+  const start = book(SWIRSKII), ordered = P.order(start, 'r1', '2027-06-20', at(10));
+  const count = bothWays(start, ordered, P.save(start, { ...SWIRSKII, count: 60, at: at(11) }), b => b.pests.log.r1.count === 60 && b.pests.log.r1.ordered === '2027-06-20');
+  const note = bothWays(start, ordered, P.save(start, { ...SWIRSKII, note: 'late box', at: at(11) }), b => b.pests.log.r1.note === 'late box' && b.pests.log.r1.ordered === '2027-06-20');
+  return [count[0] && note[0], [count[1], note[1]]];
+});
+check('a label put right on one phone stands when the other only renames the product or stops offering it', () => {
+  const label = (rei, more) => ({ id: 'radiant', kind: 'spray', name: 'Radiant', rei, phi: 1, ...more }), start = P.product(BARE, label(4, { at: at(9) }));
+  return bothWays(start, P.product(start, label(12, { at: at(11) })), P.product(start, label(4, { off: true, name: 'Radiant SC', at: at(12) })), b => same([b.pests.products.radiant.rei, b.pests.products.radiant.off, b.pests.products.radiant.name], [12, true, 'Radiant SC']));
+});
 check('a phone whose book was emptied takes the other’s entries in', () => {
   const r = join(BARE, P.save(BARE, OSO), undefined);
   return [r.ok && !!r.book.pests?.log.s1, r];

@@ -40,9 +40,11 @@ FAULTS = [
  ("a figure that does not read is none", P, "(typeof x === 'number' && x >= 0 && x <= hi ? x : null)", "(typeof x === 'number' && x >= 0 && x <= hi ? x : x === null || x === undefined ? null : 0)", "a spray that does not read"),
  ("a spray whose place does not read is dropped", P, " && !row.gone)", " && !row.gone && Array.isArray(row.places))", "a spray that does not read"),
  ("a garden that is not there is not noted", G, "if (!isObj(place) || !gardens.has(place.gardenId)) note(`${here}.places`", "if (false) note(`${here}.places`", "an entry that does not read"),
- ("half of each phone's entry is joined", M, "'lrfNext.waterFeed.pests.log.*': joinEntry,", "'lrfNext.waterFeed.pests.log.*': joinKept,", "one spray put right on both"),
- ("a note puts back the hours to stay out", M, "'lrfNext.waterFeed.pests.log.*': joinEntry,", "'lrfNext.waterFeed.pests.log.*': joinLater,", "a note written offline"),
+ ("half of each phone's entry is joined", M, "'lrfNext.waterFeed.pests.log.*': joinBesides(['note', 'by', 'ordered']),", "'lrfNext.waterFeed.pests.log.*': joinKept,", "one spray put right on both"),
+ ("a note puts back the hours to stay out", M, "'lrfNext.waterFeed.pests.log.*': joinBesides(['note', 'by', 'ordered']),", "'lrfNext.waterFeed.pests.log.*': joinLater,", "a note written offline"),
  ("a note is lost to a correction", M, "same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;", "mine ? m : t;", "a note written offline"),
+ ("an order is lost to a count put right", M, "joinBesides(['note', 'by', 'ordered'])", "joinBesides(['note', 'by'])", "an order pressed on one phone"),
+ ("a new name puts back an old label", M, "joinBesides(['name', 'off'])", "joinLater", "a label put right on one phone"),
  ("an emptied book loses the entries", M, "'probePlacements', 'pests'];", "'probePlacements'];", "a phone whose book was emptied"),
  ("a backup of these alone says nothing", I, "if (pests) parts.push(", "if (false) parts.push(", "a backup that holds only these"),
 ]
