@@ -246,11 +246,39 @@
     const all = Math.max(rows, sum(mates, x => x.batch.rowsSown || 0));
     return P.trayPic(mates.map(x => ({ color: x.key === l.key ? own : `color-mix(in srgb, ${App.state.engine.cropColor(x.crop)} 45%, #fff)`, share: Math.max(least, (x.batch.rowsSown || 0) / all) })));
   }
+  // ── the job Scout asks about, large ──
+  /** The jobs she asks about now, on the day itself; none on another day or in the whole week. */
+  const askedOf = m => (m.live && m.day && m.asked.size ? m.jobs.filter(t => m.asked.has(t.key) && isOpen(t)) : []);
+  /** What several jobs come to: [figure, what it counts], or nothing where the title has it already. */
+  function askedSum(ts) {
+    const id = workOf(ts[0]), amounts = ts.map(amountOf), one = words => words.replace(/s$/, '');
+    if (['tray', 'sheet', 'seed', 'out'].includes(id)) {   // trays and beds that several share count once
+      const [n, words] = figureOf([...WORK.find(w => w[0] === id).slice(0, 3), ''], ts);
+      return /^(?:job|container)/.test(words) ? [] : [num(n), words];
+    }
+    const unit = one(amounts[0][1]), n = amounts.every(a => one(a[1]) === unit) ? sum(amounts, a => Number(a[0].replace(/,/g, ''))) : 0;
+    return n > 0 && unit !== 'container' ? [num(n), n === 1 ? unit : `${unit}s`] : [];
+  }
+  /** One bed by its name in full, "Shade House bed 2"; several as the list has them. */
+  function askedPlace(t) {
+    const beds = new Map(Desk().members(t).map(m => [m.r.b.id, m.r])), [r] = beds.values();
+    return beds.size === 1 ? `${r.g.name}${/^\d/.test(r.b.bed) ? ' bed' : ''} ${r.b.bed}` : placeOf(t);
+  }
+  function askedEl(ts, m) {
+    const [t] = ts, late = lateOf(t, m), short = x => T.short(x.line.crop.name);
+    if (ts.length > 1) {
+      const names = [...new Set(ts.map(x => (x.line.variety ? x.line.name : short(x))))], rest = names.length - 2;
+      return root.LRFTodayAsked.block(ts, { title: `${Desk().verb(t)} ${root.LRFScoutGuide.about(ts).what}`, n: askedSum(ts).join(' '), where: rest > 1 ? `${names.slice(0, 2).join(', ')} and ${num(rest)} more` : list(names), late });
+    }
+    const crop = t.id === 'out' || !t.line.variety || t.line.name.toLowerCase().includes(short(t).toLowerCase()) ? '' : short(t), place = askedPlace(t);
+    const cells = t.sow && t.id !== 'direct' ? root.LRFTrayMapView.traysFor([t.key], 0)?.cells : 0;
+    return root.LRFTodayAsked.block(ts, { title: nameOf(t), n: amountOf(t).filter(Boolean).join(' '), of: cells ? `of ${num(cells)} cells` : crop ? `of ${root.LRFScoutGuide.cropOf(t)}` : '', where: cells && crop ? `${crop} for ${place}` : place, late });
+  }
   const lineData = t => ({ line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' });
   function rowEl(t, m, next) {
     const on = m.open === t.key, late = lateOf(t, m), marks = next ? [] : marksOf(t, m), [n, unit] = amountOf(t), small = phone();
-    const sub = small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : h('small', underOf(t));
-    return h('div.np-do', { dataset: { ...lineData(t), ...(next ? { next: '1' } : {}) }, 'data-on': on, 'data-asked': m.asked.has(t.key) },
+    const sub = small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : small && askedOf(m).length ? null : h('small', underOf(t));
+    return h('div.np-do', { dataset: { ...lineData(t), ...(next ? { next: '1' } : {}) }, 'data-on': on },
       next ? null : ring(t, false),
       h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, (small && trayOf(t)) || P.tile(thumb(t.line)),
         h('span.np-do-name', h('b', nameOf(t)), sub), h('span.np-do-n', h('b', n), unit ? ` ${unit}` : ''),
@@ -296,9 +324,12 @@
       rows.push(chosen.rows.filter(t => t.half !== 'field').map(t => rowEl(t, m)), field.length ? areasEl(field, m) : null);
     }
     else {
-      const none = noneWords(m), house = m.house.filter(t => !t.done), n = onTop.length + m.own.length + house.length;
+      // while Scout goes through them, the job she asks about is over the list, and what the grower left for later stands together under the rest
+      const asked = new Set(askedOf(m)), isLeft = m.live ? root.LRFScoutGuide.leftForLater() : () => false, left = [...m.late, ...m.own].filter(t => !asked.has(t) && isLeft(t)), stands = t => !asked.has(t) && !left.includes(t);
+      const none = left.length || asked.size ? '' : noneWords(m), house = m.house.filter(t => !t.done), n = onTop.length + m.own.length + house.length;
       if (none) rows.push(restLine(none));
-      rows.push(onTop.map(t => rowEl(t, m)), m.own.map(t => rowEl(t, m)), house.map(houseEl));
+      rows.push(onTop.filter(stands).map(t => rowEl(t, m)), m.own.filter(stands).map(t => rowEl(t, m)), house.map(houseEl));
+      if (left.length) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-left' } }, 'Left for later'), left.map(t => rowEl(t, m)));
       if (!m.live && !m.later) {
         rows.push(m.done.map(t => doneEl(t, m)));
         if (m.unsown) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.unsown)} of that day ${m.unsown === 1 ? 'was not done, and is' : 'were not done, and are'} on Today.`));
@@ -340,8 +371,8 @@
     }, { look: 'go', hook: 'today-first-open' }));
   function workCard(m) {
     if (unplanted(m)) return firstCard();
-    const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work);
-    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists' }, sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, rows), foot);
+    const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m);
+    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, rows), foot);
   }
 
   // ── a job's card ──
@@ -533,7 +564,8 @@
   }
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
-    if (phone()) return [headOf(m), stripOf(m), leadEl(m), root.LRFTodayMissed.line(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
+    const asking = askedOf(m).length > 0;   // a phone has room for the job she asks about and the next few, so the days and the totals wait till she is done
+    if (phone()) return [headOf(m), asking ? null : stripOf(m), leadEl(m), asking ? null : root.LRFTodayMissed.line(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
     if (large()) return [headOf(m), stripOf(m), leadEl(m), root.LRFTodayMissed.line(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
@@ -646,6 +678,7 @@
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */
   function draw(host) {
     const m = Desk().page(), was = host.querySelector('#tkRows'), at = was ? was.scrollTop : 0;
+    root.LRFTodayAsked.before(host);
     UI.clear(host);
     if (large()) m.farm = false;
     if (!m.live || !m.day || phone()) Arrange.stop();
