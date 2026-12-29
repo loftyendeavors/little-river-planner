@@ -1663,6 +1663,7 @@
     }
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
     for (const [id, rec] of mapOf(book, 'probePlacements')) add(['probePlacements', id].join('.'), rec);
+    for (const part of ['log', 'products']) for (const [id, rec] of mapOf(isObj(book) ? book.pests : null, part)) add(['pests', part, id].join('.'), rec);
     return out;
   }
   /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
@@ -2494,7 +2495,7 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return t;
   }
-  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
+  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests'];
 
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = {
@@ -2573,7 +2574,13 @@
     'lrfNext.waterFeed.tasks.*': joinKept,
     'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
-    'lrfNext.waterFeed.tasks.*.tick': joinLater
+    'lrfNext.waterFeed.tasks.*.tick': joinLater,
+    // #1551: a look, a spray, a release or a product's label is one act, so never half from each phone (js/pestlog.js)
+    'lrfNext.waterFeed.pests': joinMissing,
+    'lrfNext.waterFeed.pests.log': joinMissing,
+    'lrfNext.waterFeed.pests.log.*': joinLater,
+    'lrfNext.waterFeed.pests.products': joinMissing,
+    'lrfNext.waterFeed.pests.products.*': joinLater
   };
   const STARRED_RULES = Object.keys(RULES).filter(p => p.includes('*')).map(p => [p.split('.'), p]);
   /**
