@@ -376,10 +376,15 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Modules on and off
 
-Every module and feature can be turned on or off very easily, from the Features page (`js/features.js`), which grows to cover every module.
+Every module and feature can be turned on or off very easily, on the farm's page (`js/features.js`, `js/farmparts.js`). Greenhouses, Irrigation and feed, Towers, and Crates and pots have their switches; Restaurants, Nursery, and Pests and diseases follow, each in a change of its own.
 
-**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`; the page that shows the dollars before the key is pressed is #1382's second step, and until it is built the farm's page offers the same four switches, and Forecast, Crops and Today still leave out everything of a part that is off, what was picked too.
+**A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`.
 
+- **A switch says its dollars before it is pressed.** Pressed, it only waits: the page shows projected revenue before and after, month by month, and each crop that goes. Nothing changes until the green key that names it ("Leave out greenhouses"), with Cancel beside it. Several switches are one save and one Undo; where one part goes while another comes back, each is said by its own dollars. Leaving the page while any wait asks first and lists them. Nothing is deleted, and the switch says what comes back.
+- **A part left out is named nowhere:** no page, row, job, filter, printed sheet or word of Scout's, and the bar closes up over its word. A job or a find of the farm walk in it waits off Today and is there again with the part. Its own switch is the way back.
+- **Greenhouses is one switch** for the houses and tunnels, what grows in them, and their climate. The nursery's own heated benches belong to Nursery and stay. So the climate pages can’t be left out on their own while the houses stay. A farm that already has its houses without them finds Greenhouse climate as a switch of its own until it is on.
+- **Forecast, Crops and Today say the revenue the switch said.** What looks ahead for open ground, Weeks to fill and Successions, sees only the parts that are on.
+- **Seed is bought for what will be sown.** What to sow, what is short and the order sheet leave out a part that is off. A sowing it shares with a part that is on is still sown whole, so its seed is counted whole. Seed on the shelf or on its way stays as it is.
 - **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
 - **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
 - **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.

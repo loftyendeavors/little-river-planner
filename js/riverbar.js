@@ -503,6 +503,7 @@
     const inv = blocked ? null : A.inventoryNow();
     const data = root.LRFScoutNeeds.read({
       engine: eng,
+      seedEngine: root.LRFSowView ? root.LRFSowView.sowingEngine() : eng,
       today,
       tasks: root.LRFSowView ? root.LRFSowView.tasks() : [],
       settleCount: root.LRFPanels ? root.LRFPanels.settleCount(eng) : 0,
