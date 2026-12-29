@@ -238,7 +238,7 @@ window.LRFScoutReads = (() => {
 
   /** A house as the controller last read it, the low and high of one day, and the night that ended on that day's morning. */
   async function house(name, day) {
-    const got = await LRFClimateView.readNow();
+    const got = await LRFClimateReads.readNow();
     if (got.gap) return got;
     const eng = A.seenEngine(), H = LRFHouses, names = got.houses.map(LRFClimateKit.viewName), mine = got.houses.filter(h => bare(h.name) === bare(name));
     if (mine.length !== 1) {
@@ -247,7 +247,7 @@ window.LRFScoutReads = (() => {
     }
     const h = mine[0], on = E.d2s(day), today = H.dateKey(Date.now()), place = LRFClimateKit.viewName(h);
     if (on > today) return { place, day: named(day), gap: 'A house is read up to now, not ahead.' };
-    const d = await LRFClimateView.houseDay(h.id, on), n = on === today ? h.now : null, w = d.night, whole = v => (Number.isFinite(v) ? Math.round(v) : null), state = H.state(h, Date.now());
+    const d = await LRFClimateReads.houseDay(h.id, on), n = on === today ? h.now : null, w = d.night, whole = v => (Number.isFinite(v) ? Math.round(v) : null), state = H.state(h, Date.now());
     if (!n && !d.day && !w) return { place, day: named(day), gap: 'No reading of that house is kept for that day.' };
     return tidy({
       place,
@@ -266,7 +266,7 @@ window.LRFScoutReads = (() => {
 
   /** The forecast, day by day, as Climate and Water have it. An amount of rain is there only where the forecast gives one. */
   async function weather(day) {
-    const got = await LRFClimateView.readNow();
+    const got = await LRFClimateReads.readNow();
     if (got.gap) return got;
     const w = got.weather, on = E.d2s(day), today = LRFHouses.dateKey(Date.now());
     if (on < today) return { day: named(day), gap: 'The forecast has the days ahead, not the weather that has been.' };
@@ -328,8 +328,8 @@ window.LRFScoutReads = (() => {
   /** One water zone's week, as Water's This week has it. */
   async function zone(name, day) {
     if (!page('water')) return { gap: 'Water is off on this farm.' };
-    await LRFClimateView.readNow();   // the week rests on the forecast and the houses' days; with neither, its zones say so themselves
-    const V = LRFWaterWeekView, W = LRFWaterView.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
+    await LRFClimateReads.readNow();   // the week rests on the forecast and the houses' days; with neither, its zones say so themselves
+    const V = LRFZoneNames, W = LRFWaterReads.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
     if (on < W.monday || on > sunday) return { gap: 'Only this week’s water is worked out.' };
     const gardens = r => r.gardens.map(id => eng.plan.gardens.find(g => g.id === id)).filter(g => g && sh.garden(g));
     const rows = W.rows.filter(r => gardens(r).length), title = r => V.nameOf({ name: r.name, gardenId: r.gardenId }), names = rows.map(title), q = norm(name);

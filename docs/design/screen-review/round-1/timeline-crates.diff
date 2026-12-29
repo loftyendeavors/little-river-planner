@@ -1,0 +1,129 @@
+--- s1621/js/timeline.js
++++ s5/js/timeline.js
+@@ -346,7 +346,8 @@
+     const photo = x.pictured ? barThumb(x.pictured, x.color, x.alt) : null, name = document.createElement('span'), bold = document.createElement('b'), rest = document.createTextNode('');
+     name.className = 'np-tl-name';
+     if (photo) name.append(photo);
+-    name.append(bold, rest);
++    const more = (x.more || []).map(p => { const t = barThumb(p, x.color, ''); t.classList.add('np-tl-also'); return t; });
++    name.append(...more, bold, rest);
+     el.append(name);
+     let shown = null;
+     if (slim()) {
+@@ -361,7 +362,7 @@
+       return el;
+     }
+     fitList.push(() => {
+-      const start = photo ? barH + 6 : 10, room = grow ? grow.days * ppd - start - (pick ? CLEAR : barH / 2) : pick.days * ppd - start - CLEAR, later = grow && pick ? pick.days * ppd - 10 - CLEAR : 0;
++      const start = (photo ? barH + 6 : 10) + more.length * barH * 0.62, room = grow ? grow.days * ppd - start - (pick ? CLEAR : barH / 2) : pick.days * ppd - start - CLEAR, later = grow && pick ? pick.days * ppd - 10 - CLEAR : 0;
+       let text = x.tries.find(t => wide(t) <= room), past = 0;
+       if (!text && later) { text = x.tries.find(t => wide(t) <= later); if (text) past = Math.max(0, grow.days * ppd + 10 - start); }
+       const say = text || ['', ''], pic = !!photo && n * ppd >= barH - 2, key = `${say.join('')}|${Math.round(past)}|${pic}`;
+@@ -369,6 +370,7 @@
+       shown = key;
+       bold.textContent = say[0]; rest.data = say[1];
+       if (photo) photo.hidden = !pic;
++      for (const t of more) t.hidden = n * ppd < barH * (1.2 + 0.7 * more.length);
+       name.style.setProperty('--past', past + 'px');
+       name.classList.toggle('pic', pic);
+     });
+@@ -402,7 +404,7 @@
+     // plantings marked failed are summed apart from the others (their key says so), so a group is failed whole or not at all
+     const failed = !ghost && items.every(x => x.r.failed), said = failed ? `Failed · ${words.title}` : words.title;
+     const el = barEl({ from: new Date(g.from), to: endless ? yearEnd() : through, through, field: min(x => +x.r.field), first: min(x => +x.r.first), last: max(x => +x.r.last), sow: sows.length ? new Date(Math.min(...sows)) : null,
+-      lane, next: g.next, color: eng.cropColor(first.r.c), cls: ghost ? '.np-tl-ghost-bar' : '.np-tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.np-tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
++      lane, next: g.next, color: eng.cropColor(first.r.c), cls: ghost ? '.np-tl-ghost-bar' : '.np-tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.np-tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, more: words.more, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
+     if (el && !ghost) for (const x of items) sums.set(x.p.id, el);
+     return el;
+   }
+@@ -507,6 +509,7 @@
+   }
+   /** "4 beds, 80 ft each", or the shortest and the longest where they differ. */
+   function sizeWords(eng, spaces) {
++    if (eng.isCt(spaces[0])) return `${num(spaces.reduce((n, b) => n + (+eng.capOf(b) || 0), 0))} Crates`;
+     const soil = eng.isSoilBed(spaces[0]), one = soil ? 'bed' : eng.isTower(spaces[0]) ? 'tower' : 'space', sizes = [...new Set(spaces.map(b => soil ? +b.l || 0 : +eng.capOf(b) || 0))].sort((a, b) => a - b), unit = soil ? 'ft' : eng.capUnit(spaces[0]);
+     const said = sizes.length > 1 ? `${num(sizes[0], 1)} to ${num(sizes[sizes.length - 1], 1)} ${unit}` : `${num(sizes[0], 1)} ${unit}${spaces.length > 1 ? ' each' : ''}`;
+     return `${plural(spaces.length, one)}, ${said}`;
+@@ -673,25 +676,44 @@
+   }
+ 
+   /** A space of crates with many plantings: one row per crop, a month's planting drawn as one bar, until the crop is opened. */
++  const FLOWER = [[/anemone/i, '#4a6ad2'], [/crocosmia/i, '#e27428'], [/freesia/i, '#8a5cd2'], [/snapdragon/i, '#e2527f'], [/stock/i, '#c25ac2'], [/sunflower/i, '#e6b414'], [/lisianthus/i, '#6f5fd8'], [/lettuce/i, '#7fb23c'], [/basil/i, '#2f8f5a'], [/parsley/i, '#4fa35a'], [/scallion/i, '#5fae9a'], [/spinach/i, '#3f8f6f'], [/chard/i, '#d0487c']];
++  let huesSet = false;
++  function ownHues(eng) {
++    if (huesSet) return; huesSet = true;
++    const was = eng.cropColor; eng.cropColor = c => (FLOWER.find(([re]) => re.test(c && c.name || '')) || [])[1] || was(c);
++  }
++  /** How many of the crates stand planted, day by day, as one hill as wide as the year. */
++  function fullness(eng, bed, items) {
++    const days = yearDays(), y0 = yearStart(), cap = eng.capOf(bed), load = Array.from({ length: Math.ceil(days / 7) + 1 }, (_, w) => { const d = +E.addDays(y0, Math.min(days - 1, w * 7)); const list = items.filter(x => x.from <= d && x.to >= d); return list.length ? eng.lengthTogether(bed, list.map(x => ({ p: x.p, len: x.r.len }))) : 0; });
++    const peak = Math.max(...load), at = load.indexOf(peak), H = 100, tall = 0.82, X = i => Math.min(days, i * 7), Y = v => H - v / cap * H * tall;
++    let d = `M0 ${Y(load[0])}`; for (let i = 1; i < load.length; i++) { const m = (X(i - 1) + X(i)) / 2; d += `C${m} ${Y(load[i - 1])} ${m} ${Y(load[i])} ${X(i)} ${Y(load[i])}`; }
++    const box = document.createElement('div'); box.className = 'np-ct-full'; box.style.cssText = `width:calc(${days} * var(--ppd) * 1px)`;
++    box.innerHTML = `<svg viewBox="0 0 ${days} ${H}" preserveAspectRatio="none"><defs><linearGradient id="ctf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9264" stop-opacity=".78"/><stop offset=".55" stop-color="#7cc39c" stop-opacity=".5"/><stop offset="1" stop-color="#cdebd8" stop-opacity=".25"/></linearGradient></defs><path d="${d}V${H}H0Z" fill="url(#ctf)"/><path d="${d}" fill="none" stroke="#1f7347" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
++    const t = document.createElement('span'); t.style.left = `calc(${X(at)} * var(--ppd) * 1px)`; t.innerHTML = `<b>${peak}</b> of ${cap} Planted, The Fullest Week`; box.append(t); const dot = document.createElement('i'); dot.style.cssText = `left:calc(${X(at)} * var(--ppd) * 1px);top:${Y(peak)}%`; box.append(dot);
++    return { box, peak, cap };
++  }
+   function crateRows(body, eng, bed, items) {
+-    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`), laneEl(0), true));
++    ownHues(eng);
++    const full = fullness(eng, bed, items), fl = laneEl(0); fl.append(full.box);
++    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} Crates`), fl, true));
+     const byCrop = new Map();
+     for (const item of items) { if (!byCrop.has(item.p.cropId)) byCrop.set(item.p.cropId, []); byCrop.get(item.p.cropId).push(item); }
+     const crops = [...byCrop.keys()].sort((a, b) => natural((eng.crop(a) || {}).name, (eng.crop(b) || {}).name));
+     for (const cropId of crops) {
+       const list = byCrop.get(cropId), key = `crop:${bed.id}:${cropId}`, opened = !!prefs.open[key], name = plainCrop((eng.crop(cropId) || {}).name) || 'Crop';
+-      const label = h('button.np-tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each month’s planting as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('b', name), P.icon(opened ? 'up' : 'down'));
++      const label = h('button.np-tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each month’s planting as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('b', name), P.icon(opened ? 'up' : 'down')), all = eng.lengthTogether(bed, list.map(x => ({ p: x.p, len: x.r.len }))), days = new Set(list.map(x => String(x.from))).size;
+       if (opened) { bedRow(body, eng, bed, list, null, label, plural(list.length, 'planting'), { cls: '.np-tl-crop', dataset: { crop: cropId } }); continue; }
+       const merged = new Map();
+       for (const item of list) { const k = String(item.from) + (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : ''); if (!merged.has(k)) merged.set(k, { key: key + '|' + k, from: item.from, to: 0, list: [] }); const g = merged.get(k); g.list.push(item); g.to = Math.max(g.to, item.to); }
+       const groups = [...merged.values()], lanes = lanesFor(groups), lane = laneEl(lanes);
+       for (const g of groups) {
+         const n = g.list.length, holds = eng.lengthTogether(bed, g.list.map(x => ({ p: x.p, len: x.r.len }))), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
+-        const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [['', `${plural(n, 'planting')}, ${plural(holds, unit)}`], ['', plural(n, 'planting')], ['', `× ${num(n)}`]], pictured: null,
++        const V = [...varieties], C = holds === 1 ? '1 Crate' : `${num(holds)} Crates`, seen = new Set(), pics = g.list.map(x => x.p).filter(p => { const k = p.varietyId || p.cropId; if (seen.has(k)) return false; seen.add(k); return true; }).map(pictureOf).filter(Boolean).slice(0, 3);
++        const el = summaryBar(g, g.lane, { tries: [[C, ` ${V.join(', ')}`], ...(V.length > 2 ? [[C, ` ${V.slice(0, 2).join(', ')} +${V.length - 2}`]] : []), ...(V.length > 1 ? [[C, ` ${V[0]} +${V.length - 1}`]] : []), [C, '']], pictured: pics[0] || null, more: pics.slice(1),
+           title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
+         if (el) lane.append(el);
+       }
+-      body.append(rowEl('div.np-tl-row.np-tl-crop' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, plural(list.length, 'planting')), lane, true));
++      const made = rowEl('div.np-tl-row.np-tl-crop' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, `${num(all)} ${all === 1 ? 'Crate' : 'Crates'}\n${days === 1 ? '1 Sowing' : days + ' Sowings'}`), lane, true); made.style.cssText += ';' + hueOf(eng.cropColor(list[0].r.c)); body.append(made);
+     }
+   }
+ 
+@@ -791,7 +813,7 @@
+   /** How tall a bar and a row are, and how wide the column of names: a garden alone has the room, the whole farm is close; towers and crates have names, not numbers. */
+   function steps() {
+     const alone = !!now.alone, filter = filterNow(), words = filter === 'tower' || filter === 'crate',
+-      next = slim() ? [words || /^(crate|trays)/.test(now.alone) ? 96 : 40, 24, 24] : [alone && !/^(crate|trays)/.test(now.alone) ? 64 : words ? 140 : 72, alone ? 32 : 24, alone ? 5 : 3];
++      next = slim() ? [words || /^(crate|trays)/.test(now.alone) ? 96 : 40, 24, 24] : [alone && !/^(crate|trays)/.test(now.alone) ? 64 : words ? 140 : 72, alone ? 32 : filter === 'crate' ? 28 : 24, alone ? 5 : filter === 'crate' ? 5 : 3];
+     if (next[0] === labelW && next[1] === barH && next[2] === lanePad && $('tlInner').style.getPropertyValue('--ll')) return;
+     if (next[1] !== barH) forgetFonts();
+     const left = sized ? $('tlScroll').scrollLeft / ppd : 0, sameLabel = next[0] === labelW;
+--- s1621/css/page-timeline.css
++++ s5/css/page-timeline.css
+@@ -313,3 +313,22 @@
+ }
+ /* the narrowest phones: a garden's name keeps two lines beside its four keys */
+ @media (max-width: 359px) { .phone .np-timeline .np-top small { display: none; } }
++
++.np-tl-crop .np-tl-bar { --np-pick: oklch(calc(0.75 + var(--l) * 0.075) clamp(0.085, calc(var(--c) * 0.8), 0.135) var(--h)); --np-ripe: oklch(calc(0.68 + var(--l) * 0.08) clamp(0.1, calc(var(--c) * 0.92), 0.15) var(--h)); --np-grow: oklch(0.96 clamp(0.02, calc(var(--c) * 0.2), 0.034) var(--h)); --np-near: oklch(0.89 clamp(0.045, calc(var(--c) * 0.42), 0.07) var(--h)); }
++.np-tl-bar .np-tl-name .thumb { position: relative; z-index: 3; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgb(19 36 28 / 0.22); }
++.np-tl-bar .thumb.np-tl-also { z-index: 2; margin-left: calc(var(--hb) * -0.42); }
++.np-tl-bar .thumb.np-tl-also + .np-tl-also { z-index: 1; }
++.np-ct-full i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 9px; background: #fff; box-shadow: 0 0 0 2.5px #1f7347; }
++.np-tl-crop > .np-tl-label.words { padding-left: 20px; padding-bottom: 8px; }
++.np-tl-crop > .np-tl-label.words::before { content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 4px; border-radius: 4px; background: linear-gradient(oklch(0.8 clamp(0.085, calc(var(--c) * 0.8), 0.135) var(--h)), oklch(0.68 clamp(0.1, calc(var(--c) * 0.92), 0.15) var(--h))); }
++.np-tl-crop > .np-tl-label.words b { font-size: 15px; line-height: 20px; }
++.np-tl-ct > .np-tl-label.words { padding: 12px 0 0 8px; }
++.np-tl-ct > .np-tl-label.words b { font-size: 16px; line-height: 20px; }
++.np-tl-ct > .np-tl-label.words small { margin-top: 2px; }
++.np-tl-crop .np-tl-bar { box-shadow: 0 1px 2px rgb(19 36 28 / 0.1), 0 3px 9px oklch(0.7 0.09 var(--h) / 0.22); }
++.np-tl-ct > .np-tl-lane { min-height: 88px !important; overflow: hidden; }
++.np-ct-full { position: absolute; left: 0; bottom: 0; height: 86px; pointer-events: none; }
++.np-ct-full svg { width: 100%; height: 100%; display: block; }
++.np-ct-full span { position: absolute; bottom: 6px; transform: translateX(-50%); white-space: nowrap; font: 400 15px/20px var(--np-face); color: #0f2a1d; }
++.np-tl-space.np-tl-ct { padding-top: 0; }
++.np-tl-row > .np-tl-label.words small { white-space: pre-line; }

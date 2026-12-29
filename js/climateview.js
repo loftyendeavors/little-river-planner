@@ -896,7 +896,24 @@
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    openHouse(id);
+    if (K.S) openHouse(id);
+  }
+  /**
+   * The houses for Equipment (js/equipmentview.js), or null with Climate off: { id, name, at, old, bare, backupF, setup }. at is when the controller was last
+   * read, bare a house that has none, backupF where the heat begins that needs no controller, and setup opens what the house has.
+   */
+  function equipment() {
+    if (!on() || !App.state.ready) return null;
+    const read = has() && !!signIn && signIn === Service.signIn(), eng = App.state.engine;
+    if (read) K.set(H.shape(records(), live, Date.now()), live.weather);
+    const setup = id => () => {
+      if (phone()) root.LRFSowView.openPage('climate');
+      else App.setView('climate');
+      if (R) turnPage('setup', id);
+    };
+    const houses = (read ? sortedHouses() : []).map(h => ({ id: h.id, name: viewName(h), at: h.now ? Date.parse(h.now.at) : null, old: !h.now || H.isOld(h, Date.now()), backupF: K.otherHeat(h)?.atF ?? null, setup: setup(h.id) }));
+    const bare = root.LRFHousesData.filter(r => r.offController).map(r => [r, root.LRFWaterSeason.resolveGarden(eng, r)]).filter(([, g]) => g).map(([r, g]) => ({ id: r.id, name: H.short(g), bare: true, setup: setup(r.id) }));
+    return { houses: [...houses, ...bare] };
   }
   /**
    * The houses, their last seven days and the forecast, read now unless that was done in the last 5 minutes, for a look-up that draws nothing:
@@ -944,6 +961,7 @@
     const low = p => Math.min(p.t, p.tmin ?? p.t), high = p => Math.max(p.t, p.tmax ?? p.t), whole = inDay(hours, date, 0, 24), cold = night && Number.isFinite(night.lowF) ? night : null;
     return { day: H.day(hours, date, null, Date.now()), low: at(whole, low), high: at(whole, high, true), night: cold, nightLow: cold && eve && at([...inDay(eve, before, 17, 24), ...inDay(hours, date, 0, 7)], low) };
   }
+  root.LRFClimateReads = { readNow, houseDay };   // for a look-up
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
     borrower = page;
@@ -951,5 +969,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading, readNow, houseDay };
+  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), equipment, lend, reading };
 })(window);

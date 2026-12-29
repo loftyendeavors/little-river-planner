@@ -50,6 +50,7 @@
     crate: 'M4 8h16v12H4ZM4 12h16M4 16h16M8 8v12M16 8v12',
     clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 7v5l3.5 2',
     file: 'M6 3h8l4.5 4.5V21H6ZM14 3v4.5h4.5M12 11v6M9.5 14.5 12 17l2.5-2.5',
+    backdrop: 'M6.5 4.5h11A3.5 3.5 0 0 1 21 8v8a3.5 3.5 0 0 1-3.5 3.5h-11A3.5 3.5 0 0 1 3 16V8a3.5 3.5 0 0 1 3.5-3.5ZM3.4 16.2c3-4.6 5.6-4.8 8.4-1.4 2.6-3.2 5.3-3.6 8.8-.4M16 7.7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z',
     photo: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4ZM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
     spark: 'M12 4c.8 5 2.5 7 8 8-5.5 1-7.2 3-8 8-.8-5-2.5-7-8-8 5.5-1 7.2-3 8-8Z',
     day: 'M6.5 5h11a3 3 0 0 1 3 3v9.5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4',
@@ -160,9 +161,15 @@
    * The pages of the word a page stands under, as tabs for its head: [[view, words], …], a page switched off left out. The page's own tab in
    * index.html says data-own-head, and while it is on screen the bar leaves these to its head (js/main.js), so they are never said twice.
    */
-  function pagesOf(view) {
-    const word = document.querySelector(`.np-words [data-view-btn="${view}"]`).closest('.np-word');
-    return [...word.querySelectorAll('[data-view-btn]')].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
+  const pagesOf = view => pagesUnder(wordOf(view));
+  /** The pages of the whole farm, one each, that stand under Houses and under Field (js/waterview.js, wordsNow), after the pages of the word itself. */
+  const SHARED = ['water', 'equipment'];
+  /** The word a page is open under. */
+  const wordOf = view => (SHARED.includes(view) ? root.LRFWaterView.wordNow() : document.querySelector(`.np-words [data-view-btn="${view}"]`).closest('.np-word').dataset.word);
+  /** The pages of a word that are switched on: [[view, words], …]. */
+  function pagesUnder(word) {
+    const both = root.LRFWaterView.wordsNow().includes(word) ? SHARED : [], own = [...document.querySelectorAll(`.np-words [data-word="${word}"] [data-view-btn]`)].filter(tab => !SHARED.includes(tab.dataset.viewBtn));
+    return [...own, ...both.map(view => document.querySelector(`.np-words [data-view-btn="${view}"]`))].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
   }
   /**
    * The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys, and Scout last at
@@ -175,7 +182,6 @@
   const phoneTabs = (name, tabs, view, open) => h('nav.np-tabs', { 'aria-label': name }, tabs.map(([v, words]) => h('button', { type: 'button', 'aria-current': v === view ? 'page' : null, onclick: () => open(v) }, words)));
   /** Under the head on a phone: the pages of the place, where it has more than one, in one switch as wide as the page. */
   function phoneSides(view) {
-    if (view === 'water' && root.LRFWaterView.wordNow() === 'field') return null;
     const sides = pagesOf(view).map(([id, words]) => [id, document.querySelector(`.np-words [data-view-btn="${id}"]`).dataset.phone || words]);
     if (sides.length < 2) return null;
     const el = segment('Pages', sides, view, to => root.LRFSowView.openPage(to));
@@ -479,5 +485,5 @@
     return svg;
   }
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, sheet, week, stepper, figure, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
+  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, sheet, week, stepper, figure, toggle, card, tile, head, SHARED, wordOf, pagesUnder, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
 })(window);
