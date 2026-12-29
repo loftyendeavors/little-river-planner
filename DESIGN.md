@@ -136,7 +136,10 @@ Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 
 Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
 with something to settle while Loose ends are walked.
 
+**An estimate is a soft shaft, not a bar**: the likely first pick on a bed's card (`js/winterlight.js`) fades at both ends, on the same months as the year above it, for a range has no hard edges.
+
 **A bed from above is one drawing** (`js/mapdrip.js`): a bed's card (`js/mapbed.js`) draws it to scale, its rows left to right, each planting on its own part, and the crop card on the Timeline (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+A plant is a dot with pale room round it, at its true spacing; the drip lines lie over the room and under the dots. One planting in the bed has its inches written on it, from plant to plant and from row to row; plantings that share a bed have their names there.
 The Map lays the same drip lines over that bed's rows (`draw.tape`).
 Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
 
@@ -492,6 +495,9 @@ first kind.
 
 - **What needs the grower stands first, by name.** Three at most, the first of every kind before the second of any, so a long kind never hides a short one. Each
   says what is wrong in one line, and its key goes to that very thing. The first key is the solid green one. What is left of a kind is one line with its count.
+- **Where one press can safely settle it, the key is the answer.** The row names the answer ("Front Field South 6 is open, 20 ft"), the key gives it, and the row then says so on a
+  tinted ground with Undo in the key's place, while the next key turns green. Only the last answer has its row. The row's words still open the place, for another answer. A thing with
+  no safe answer keeps the key that opens the place.
 - **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
 - **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed as a computer has it says so and has no key.
 
@@ -502,7 +508,7 @@ first kind.
 | Needs you (counted) | What Climate lists: a storm, a house in trouble, something left off, a house's changes that wait for a yes | Climate, at that house |
 | | What Water lists: the week's water, an extra run, a leak, a zone off, an empty tank | Water, at This week; a tank at its fill |
 | | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
-| | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
+| | Plantings with no bed yet. The answer is an open bed of the same kind and length for all of its days, with nothing to warn of | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no line can count | Seed, with the lots as the card beside the list |
 | When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |

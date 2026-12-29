@@ -289,6 +289,81 @@ with sync_playwright() as pw:
     check("a line about crops opens Crops, which a phone has", crops["phone"] and crops["view"] == "assume" and not crops["more"] and not crops["list"], [of_crops, crops])
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
 
+    # ══ a planting with no bed: the key is the answer ══
+    # Plantings are sent off their beds as the grower does it, until two of them have an answer in the garden they left; every other kind is asked
+    # of the planner's own rule. The ground booked twice is settled first, so that these are all that needs the grower.
+    js("A.setView('map'); A.select(null)"); wait(300)
+    base, key1 = js("return S.undo.length"), js("return A.contentKey()")
+    js("A.removePlantings(arg, 'The ground settled, by the check')", ids)
+    sent = js("""const out = [], beds = new Set(), offer = id => LRFSeries.openFor(S.engine, A.waitingOne(id), beds);
+      for (const p of S.plan.plantings.slice().sort((a, b) => b.date.localeCompare(a.date))) {
+        if (out.length === 2) break;
+        const e = S.engine, r = e.calc(p); if (!r || !e.isSoilBed(r.b) || r.layout || r.physicalLength > r.cap) continue;
+        if (!A.sendToWait(p.id)) continue;
+        const h = offer(p.id);
+        if (h && h.garden.id === r.g.id && h.bed.id !== r.b.id) { out.push({ id: p.id, date: p.date, from: r.b.id, ft: r.physicalLength, plants: r.plants, bed: h.bed.id }); beds.add(h.bed.id); }
+        else A.undo({ quiet: true });
+      }
+      return out.sort((a, b) => a.date.localeCompare(b.date));""")
+    settled(); mark = js("return S.undo.length")
+    where = "const at = id => { const p = eng.planting(id), r = p && eng.calc(p); return p ? { id, date: p.date, bed: p.bedId, ft: r.physicalLength, plants: r.plants } : null; };"
+    card = """const l = $('looseList'), rows = l ? [...l.querySelectorAll('.np-end')].map(x => ({ words: x.querySelector('b').textContent, small: (x.querySelector('small') || {}).textContent || '', given: x.dataset.hook === 'loose-given', keys: [...x.querySelectorAll('.np-key')].map(k => [k.textContent, k.dataset.look]) })) : [];
+      const t = $('toast'), n = LRFPanels.needsYou(LRFPanels.looseEnds()), seen = { open: !!l, rows, note: l ? l.querySelector('header small').textContent : '', n, picked: S.sel, said: t.classList.contains('show'), key: A.contentKey(), waits: A.waiting().map(w => w.id), twice: LRFRails.cleanup(eng).groups.length };"""
+    none = {"words": "", "small": "", "given": False, "keys": []}
+    def look():
+        seen = js(where + card + " return { ...seen, at: arg.map(at) }", [x["id"] for x in sent])
+        return {**seen, "rows": seen["rows"] + [none] * (3 - len(seen["rows"]))}
+    green = "#looseList .np-key[data-look=go]"
+    js("$('toast').classList.remove('show')")
+    open_list(); one = look()
+    numbers = js("return arg.map(x => String(eng.bedOf(x.bed).bed))", sent)
+    check("a planting with no bed names the open bed that takes it and how long that is, and its key is the answer; two that wait are never offered one bed",
+          len(sent) == 2 and sent[0]["bed"] != sent[1]["bed"] and all(r["words"].endswith("has no bed") and f"{n} is open, " in r["small"] and r["small"].endswith(" ft") for r, n in zip(one["rows"], numbers))
+          and [r["keys"] for r in one["rows"][:2]] == [[["Plant it there", "go"]], [["Plant it there", None]]] and one["n"] == 2, [sent, one])
+    press(green, 700); settled(); two = look()
+    first = sent[0] if sent else {}
+    check("pressed, it stands in that bed whole, on its own day, with as many plants as before, on ground nothing else holds; nothing is picked, no message comes up and the card stays",
+          bool(sent) and two["at"][0] == {k: first[k] for k in ("id", "date", "bed", "ft", "plants")} and first["id"] not in two["waits"] and two["twice"] == one["twice"] and two["open"] and not two["picked"] and not two["said"], [first, two])
+    check("its row says where it is, with Undo in the key's place; one less needs the grower, and the next key is the green one",
+          two["rows"][0]["given"] and two["rows"][0]["keys"] == [["Undo", "white"]] and numbers[0] in two["rows"][0]["words"] and two["rows"][1]["keys"] == [["Plant it there", "go"]] and two["n"] == one["n"] - 1 and two["note"].startswith("1 "), two)
+    page.wait_for_timeout(600); press(green, 700); settled(); three = look()
+    check("the last answer leaves the card open with its Undo, though nothing needs the grower", three["open"] and three["n"] == 0 and [r["given"] for r in three["rows"][:2]] == [True, False] and three["rows"][0]["keys"] == [["Undo", "white"]] and three["rows"][1]["keys"] == [], three)
+    page.wait_for_timeout(600); press("#looseList [data-hook=loose-given] .np-key", 700); settled(); four = look()
+    page.wait_for_timeout(600); press("#looseList [data-hook=loose-given] .np-key", 700); settled(); five = look()
+    check("Undo takes the last answer back and then the one before it, and the plan is again the one before both", four["key"] == two["key"] and four["rows"][0]["given"] and five["key"] == one["key"] and not any(r["given"] for r in five["rows"]) and five["n"] == 2, [four, five])
+    # the bed is taken after the card was drawn, before it is drawn again
+    js("while (S.undo.length > arg) A.undo({ quiet: true })", mark); settled()
+    if not js("return !!$('looseList')"): open_list()
+    taken = js("const h = LRFSeries.openFor(eng, A.waitingOne(arg.id)), p = { ...h.p, id: 'taken-meanwhile', ft: Math.floor(h.r.physicalLength / 2) }; const ok = A.commit('Taken meanwhile', [{ before: null, after: p }]); document.querySelector('#looseList .np-key[data-look=go]').click(); return ok", first) if sent else False
+    wait(700); settled(); late = look()
+    check("a bed half taken since the card was drawn takes nothing: the planting still waits, and the card says what is true now", taken and first["id"] in late["waits"] and late["twice"] == one["twice"] and not any(r["given"] for r in late["rows"]) and numbers[0] + " is open, " not in late["rows"][0]["small"], [taken, late])
+    shut(); js("A.undo({ quiet: true })"); settled()
+    open_list(); press('#looseList [data-show="wait"]', 900)
+    check("the words of its row open the plantings that wait, for another bed than the one named", js("return S.view === 'map' && !!document.querySelector('.np-map-list [data-waiting]') && !$('looseList')") and js("return A.contentKey()") == one["key"])
+    page.keyboard.press("Escape"); wait(300)
+    page.set_viewport_size({"width": 390, "height": 800}); wait(900)
+    press('#phoneBar [data-place="more"]', 300); press('[data-hook="more-loose"]', 400)
+    thumb = js("const k = document.querySelector('#looseList .np-key[data-look=go]'), l = $('looseList'); return k ? { said: k.textContent, wide: Math.round(l.clientWidth - k.getBoundingClientRect().width), high: Math.round(k.getBoundingClientRect().height), side: l.scrollWidth > l.clientWidth } : null")
+    check("on a phone the key is as wide as the card and names the bed", bool(thumb) and thumb["said"].startswith("Plant it in ") and thumb["said"].endswith(" " + numbers[0]) and thumb["wide"] <= 40 and thumb["high"] >= 48 and not thumb["side"], thumb)
+    shot("loose-phone-answer")
+    page.keyboard.press("Escape"); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
+    # what is not safe to answer in one press has no answer: the rule is asked of one planting, changed one thing at a time
+    rule = js("""const w = A.waitingOne(arg.id), ask = change => { const h = LRFSeries.openFor(eng, { ...w, ...change }); return h ? h.bed.id : null; }, bed = eng.bedOf(arg.from), garden = eng.gardenOf(bed);
+      const all = LRFSuccession.homes(eng, w), long = Math.max(...all.map(x => eng.capOf(x.bed)));
+      return { as: ask({}), past: ask({ date: '2020-06-01' }), fewer: ask({ wait: { ...w.wait, plants: w.wait.plants / 2 } }), uncounted: ask({ wait: { ...w.wait, plants: undefined } }), nowhere: ask({ wait: {} }), longer: ask({ ft: long + 5 }), 
+        types: (() => { const short = { ...w, ft: 5 }, homes = LRFSuccession.homes(eng, short).filter(x => eng.isSoilBed(x.bed)), same = homes.filter(x => x.garden.type === garden.type); return [homes.length > same.length, same.length > 0, LRFSeries.openFor(eng, short, new Set(same.map(x => x.bed.id)))]; })(),
+        lengths: (() => { const whole = { ...w, ft: undefined }, homes = LRFSuccession.homes(eng, whole).filter(x => x.garden.type === garden.type), same = homes.filter(x => eng.capOf(x.bed) === eng.capOf(bed)); return [homes.length > same.length, LRFSeries.openFor(eng, whole, new Set(same.map(x => x.bed.id)))]; })(), back: (() => { const not = new Set(all.filter(x => x.bed.id !== arg.from).map(x => x.bed.id)); const h = LRFSeries.openFor(eng, w, not); return h ? h.bed.id : null; })() };""", first) if sent else {}
+    check("no answer is offered for a day that is past, where the bed would take more plants than it had or its plants were never counted, one that says no bed it left, or one longer than any open bed", rule and rule["as"] == first["bed"] and not rule["past"] and not rule["fewer"] and not rule["uncounted"] and not rule["nowhere"] and not rule["longer"], rule)
+    check("nor in another kind of ground than it left, nor a bed of another length for one that filled its own; the bed it was taken out of is named only when no other is open", rule and rule["types"] == [True, True, None] and rule["lengths"] == [True, None] and rule["back"] == first["from"], rule)
+    pair = js("""const w = A.waitingOne(arg.id), had = S.plan.lrfNext.waiting; A.commit('Two alike, by the check', [{ kind: 'own', key: 'waiting', before: had, after: [w, { ...w, id: 'its-twin' }] }]);
+      const at = LRFSeries.loose()[0].items(2).map(x => [!!x.answer, x.detail]); A.undo({ quiet: true }); return at;""", first) if sent else []
+    check("two plantings alike in crop and day are never offered one bed", len(pair) == 2 and pair[0][0] and pair[0][1] != pair[1][1], pair)
+    split = js("""const p = S.plan.plantings.find(x => { const r = eng.calc(x); return r && r.layout && r.layout.fraction < 1 && eng.isSoilBed(r.b); }); if (!p || !A.sendToWait(p.id)) return null;
+      const w = A.waitingOne(p.id), out = { kept: w.wait.plants === eng.calc(p).plants, offer: !!LRFSeries.openFor(S.engine, w) }; A.undo({ quiet: true }); return out;""")
+    check("a planting that shared its bed by rows keeps its count of plants when it is sent to wait, so one press never gives it a whole bed", split == {"kept": True, "offer": False}, split)
+    js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
+    check("all of it undone, the plan is what it was", js("return A.contentKey()") == key1)
+
     if undo0: js("A.undo()"); wait(700)
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")
