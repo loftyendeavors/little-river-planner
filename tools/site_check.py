@@ -20,7 +20,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 # four scripts the checks change, take away or damage: on the packed site (tools/pack.cjs) a pack stands for each
 STANDS = {name: f"js/{name}.js" for name in ("ui", "find", "guide", "rails")}
-if len(sys.argv) > 1 and (packs := sorted(Path(sys.argv[1]).glob("js/pack-*.js"))):
+if len(sys.argv) > 1 and (packs := sorted(Path(sys.argv[1]).glob("js/pack-" + "[0-9a-f]" * 6 + ".js"))):
     STANDS = {name: f"js/{pack.name}" for name, pack in zip(STANDS, packs)}
 
 
