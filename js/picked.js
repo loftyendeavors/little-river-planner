@@ -136,7 +136,7 @@
     const sum = f => rows.reduce((n, x) => n + f(x) * x.price, 0);
     return { rows, picked: sum(x => x.picked), forecast: sum(x => x.forecast) };
   }
-  const api = { read, OFF, LEAST, STEADY };
+  const api = { read, cellOf, packedTwoWays, OFF, LEAST, STEADY };
   if (node) module.exports = api;
   else root.LRFPicked = api;
 })(typeof window === 'undefined' ? globalThis : window);

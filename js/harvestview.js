@@ -93,6 +93,9 @@
   }
   const canPick = () => picked().rows.some(x => x.weeks.some(w => w.recorded));
   const onPicked = () => page === 'picked' && canPick();
+  // the season's end asks about the yields (js/yieldask.js): the Forecast opens on it until another side is chosen or it is answered
+  let turned = false;
+  const askYields = () => root.LRFYieldAsk.asking(), onYields = () => (page === 'yields' || !turned) && !!askYields();
   async function readKitchens() {
     if (kitchens.busy || !chefReady() || !root.LRFChefLinks || Date.now() - kitchens.at < 300000) return;
     kitchens.busy = true;
@@ -942,6 +945,7 @@
     if (!week) return false;
     if (week.use === 'commercial' && use === 'personal') { use = 'commercial'; dirty = true; }
     if (App.state.view !== 'harvest') App.setView('harvest');
+    if (onYields()) turnTo('sell');
     if (dirty) render();
     const m = shownModel();
     const row = m.rows.find(r => r.key === week.key);
@@ -1496,7 +1500,8 @@
   }
   /** Picked and Asked are always the whole season by the week; To sell comes back as it was left. */
   function turnTo(value) {
-    if (value === page) return;
+    if (value === page && (turned || value === 'yields')) return;
+    turned = true;
     if (page === 'sell') before = { fit, grain };
     page = value;
     if (value !== 'sell') { fit = true; grain = 'week'; } else if (before) ({ fit, grain } = before);
@@ -1504,8 +1509,8 @@
   }
   /** To sell, and each of the others where there is something to show in it. Null where To sell is all there is. */
   function sides() {
-    const all = [['sell', 'To sell'], canPick() ? ['picked', 'Picked'] : null, canAsk() ? ['asked', 'Asked'] : null].filter(Boolean);
-    return all.length > 1 ? P.segment('What to show', all, onAsked() ? 'asked' : onPicked() ? 'picked' : 'sell', turnTo) : null;
+    const all = [['sell', 'To sell'], canPick() ? ['picked', 'Picked'] : null, canAsk() ? ['asked', 'Asked'] : null, askYields() ? ['yields', 'Your yields'] : null].filter(Boolean);
+    return all.length > 1 ? P.segment('What to show', all, onYields() ? 'yields' : onAsked() ? 'asked' : onPicked() ? 'picked' : 'sell', turnTo) : null;
   }
   /** Where what was asked is read and agreed to: Kitchens, with how many of their plans are still to be agreed to; the saved orders where there are no chef links. */
   function kitchensKey() {
@@ -1531,7 +1536,7 @@
     const send = P.key('Send a list', () => share(), { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
-      keys: [onAsked() ? kitchensKey() : onPicked() ? null : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), sides(), send] });
+      keys: [onYields() ? null : onAsked() ? kitchensKey() : onPicked() ? null : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), sides(), send] });
     el.append(lead(m, marked));
     return el;
   }
@@ -1540,7 +1545,7 @@
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
     dirty = false; drawnFor = dayKey(); drawnSync = syncKey(); drawnGaps = gapsNow().rows;
     shutRow();
-    const marked = model().personal, ask = onAsked(), pick = onPicked(), m = ask || pick ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
+    const marked = model().personal, own = onYields() ? askYields() : null, ask = !own && onAsked(), pick = !own && onPicked(), m = ask || pick ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     if (ask) readKitchens();
@@ -1550,7 +1555,7 @@
     // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
     const held = host.contains(document.activeElement) ? document.activeElement.id : '';
     host.toggleAttribute('data-phone', phone);
-    UI.add(clear(host), phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
+    UI.add(clear(host), own ? [phone ? [P.phoneHead('Forecast', { note: `${money(own.worth)} projected` }), P.phoneSides('harvest'), h('div.np-fc-sides', sides())] : drawHead(m, marked, wk), root.LRFYieldAsk.page(own)] : phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it
@@ -1609,6 +1614,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { shutRow(); if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, pricesOf, openBuyerDemand, chefShown, plannable, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, askYields() { turned = false; if (App.state.view !== 'harvest') { dirty = true; root.LRFSowView.openPage('harvest'); } else render(); }, model, pricesOf, openBuyerDemand, chefShown, plannable, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);
