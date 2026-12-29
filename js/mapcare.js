@@ -12,7 +12,7 @@
  *   LRFMapCare.pointed(id, ask)      the bed under the pointer, in a few words; '' where there is nothing to say
  *   LRFMapCare.summary(ask)          { title, keys, note, marks, door }. marks: a card each, the worst first
  *   LRFMapCare.foot(ask, { close, redraw })    the foot of the Map on a computer
- *   LRFMapCare.tile(garden, beds, ask), rows(ask, row, redraw), words(ask)     a garden's tile, the list under the farm and its heading, on a phone
+ *   LRFMapCare.tile(garden, beds, ask), badge(garden, ask), rows(ask, row, redraw, open), words(ask)     a garden's tile, the word on its corner, the list under the farm and its heading, on a phone
  *   LRFMapCare.pictures(ask)         the pictures of what was found, for the painter
  *   LRFMapCare.changed(ask)          has the answer changed since the foot or a phone's list last gave it? The soil dries and a keep out ends while the page is open
  *   LRFMapCare.leave()               no card is pressed any more
@@ -81,7 +81,7 @@
       else if (mine.some(z => !z.known && z.beds.some(b => planted(b.id)))) names.set(g.id, { words: ['Can’t Tell'] });
     }
     const marks = known.filter(z => z.at).sort(sooner), dry = marks.filter(z => z.now).length, bare = known.length < zones.length;
-    return { marks, of, names, title: dry ? `${count(dry, 'Zone')} ${dry === 1 ? 'Needs' : 'Need'} Water` : 'No Zone Is Dry', keys: [['hot', 'Dry Now'], ['soon-water', 'Soon'], ['water', 'Wet'], ['none', bare ? 'Not Known' : 'No Valve']] };
+    return { marks, of, names, title: dry ? `${count(dry, 'Zone')} ${dry === 1 ? 'Needs' : 'Need'} Water` : bare ? `Can’t Tell for ${count(zones.length - known.length, 'Zone')}` : 'No Zone Is Dry', keys: [['hot', 'Dry Now'], ['soon-water', 'Soon'], ['water', 'Wet'], ['none', bare ? 'Not Known' : 'No Valve']] };
   }
   const sooner = (a, b) => a.at.localeCompare(b.at) || Number(b.now) - Number(a.now) || a.level - b.level;
   /** The minutes a zone's open valve has left, by what its clock last said; 0: it is shut, or nobody has asked the clock lately. */
@@ -263,19 +263,32 @@
 
   // ── a phone ──
   function tile(g, beds, ask) {
-    const step = Math.ceil(beds.length / TILE), few = beds.filter((_, i) => i % step === 0), says = read(ask).names.get(g.id);
+    const step = Math.ceil(beds.length / TILE), few = beds.filter((_, i) => i % step === 0);
     // of a long garden a share of its beds is shown, but never without the ones that need somebody
     const show = few.some(b => b.care?.look === 'hot') ? few : few.map((b, i) => beds.slice(i * step, (i + 1) * step).find(o => o.care?.look === 'hot') || b);
-    return [h('span.np-fm-beds', show.map(({ care }) => h('i', { dataset: { look: care ? care.look : 'none' }, style: care?.level == null ? {} : { '--level': `${Math.max(3, Math.round(care.level * 100))}%` } }))), says?.badge ? h('span.np-care-fig', says.badge) : null];
+    return [h('span.np-fm-beds', show.map(({ care }) => h('i', { dataset: { look: care ? care.look : 'none' }, style: care?.level == null ? {} : { '--level': `${Math.max(3, Math.round(care.level * 100))}%` } }))), badge(g, ask)];
+  }
+  /** The word on the corner of a tile whose garden needs somebody now, or is not to be entered. */
+  function badge(g, ask) {
+    const word = read(ask).names.get(g.id)?.badge;
+    return word ? h('span.np-care-fig', word) : null;
   }
   function words(ask) {
     const x = read(ask);
     state.told = markOf(x);
     return h('p.np-answers', { role: 'status' }, h('b', x.title), h('small', x.keys ? swatches(x.keys) : x.note));
   }
-  /** Its list: a line a mark, and under the pressed one what it opens. row(x, press): a line as js/mapfarm.js makes it. */
-  function rows(ask, row, redraw) {
-    const x = read(ask);
+  /** Its list: a line a mark, and under the pressed one what it opens. row(x, press): a line as js/mapfarm.js makes it. Above them the gardens
+   *  that are not to be entered, each with its hour, whether or not anything was found there: a tile has no room to say until when. */
+  function rows(ask, row, redraw, open) {
+    const x = read(ask), out = ask === 'health' ? lay().gardens.filter(g => x.names.get(g.id)?.badge).map(g => {
+      const el = row({ beds: [], pic: h('span.np-care-pic', Parts.icon('close')), name: g.name, detail: x.names.get(g.id).words[0] }, () => open(g));
+      el.dataset.look = 'hot';
+      return el;
+    }) : [];
+    return [...out, ...lines(ask, x, row, redraw)];
+  }
+  function lines(ask, x, row, redraw) {
     if (!x.marks.length) return x.door ? [Parts.key('Open Water', openWater(), { look: 'pale' })] : x.keys && x.note ? [h('p.np-fm-none', x.note)] : [];
     return x.marks.flatMap(m => {
       const on = state.only === m.id, line = ask === 'water' ? { pic: tube(m), name: place(m), detail: m.now ? 'Too Dry Now' : m.tonight ? 'Dry Tonight' : `Dry ${weekday(m.at)}`, word: percent(m), day: '' }
@@ -288,5 +301,5 @@
       return on ? [el, opened(ask, m)] : [el];
     });
   }
-  root.LRFMapCare = { is, bed, name, hot, pointed, summary: read, foot, tile, words, rows, pictures, changed, leave };
+  root.LRFMapCare = { is, bed, name, hot, pointed, summary: read, foot, tile, badge, words, rows, pictures, changed, leave };
 })(window);

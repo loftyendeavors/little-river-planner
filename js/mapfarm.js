@@ -255,7 +255,7 @@
       fill(this.words, !front || tool ? [] : [h('p.np-answers', { role: 'status' }, h('b', front.title), h('small', front.note)), front.kind === 'crop' ? Parts.key('', this.tell.find, { icon: 'find', look: 'pale', label: 'Find another' }) : null, Parts.key('', this.tell.back, { icon: 'close', look: 'pale', label: 'Close' })]);
       if (care) {
         fill(this.words, [Care.words(ask), Parts.key('', () => root.LRFMapPage.setAsk('name'), { icon: 'close', look: 'pale', label: 'Close' })]);
-        fill(this.list, Care.rows(ask, row, () => this.draw()));
+        fill(this.list, Care.rows(ask, row, () => this.draw(), this.tell.tile));
         return;
       }
       if (view.playing) return;   // the season runs over the tiles alone: a list that changes ten times a second can't be read
@@ -272,11 +272,11 @@
       const at = new Map(spec.beds.map(b => [b.id, b])), small = g.kind === 'crates' ? spec.crops.slice(0, 6).map(c => [{ parts: [{ pick: c.picking > 0, grown: c.standing ? 0.55 : 0 }], more: c.more, lit: n > 0 }])
         : upTo(Math.min(g.beds.length, g.kind === 'towers' ? 6 : SMALL), inOrder(g)).map(list => list.map(b => ({ ...at.get(b.id), lit: lit.has(b.id) })));
       if (!front && Care.is(ask) && g.kind === 'beds') return h('button.np-fm-tile', { type: 'button', dataset: { garden: g.id, care: ask }, onclick: () => this.tell.tile(g) }, h('b', this.called(g, room)), Care.tile(g, inOrder(g).map(b => at.get(b.id)), ask));
-      const says = figures ? say.name(g, day, ask) : [], end = figures ? says[says.length - 1] : n ? String(n) : '';
+      const care = !front && Care.is(ask), says = figures ? say.name(g, day, ask) : [], end = figures ? says[says.length - 1] : n && !care ? String(n) : '';
       return h('button.np-fm-tile', { type: 'button', dataset: { garden: g.id }, onclick: () => this.tell.tile(g) }, h('b', this.called(g, room)), h('span.np-fm-beds', small.map(list => {
         const b = list.find(x => x.lit) || list[0];
         return h('i', { style: { background: Draw.fill(toneOf(b)) }, dataset: b.lit || figures ? {} : { dim: '' } });
-      }), end ? h('em', { dataset: figures ? { figure: '' } : {} }, end) : null));
+      }), end ? h('em', { dataset: figures ? { figure: '' } : {} }, end) : null), care ? Care.badge(g, ask) : null);
     }
     /** The garden's name as long as two lines of its tile hold it. */
     called(g, room) {
