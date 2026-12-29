@@ -80,7 +80,7 @@ def wait_scroll_settled(page):
       };
       requestAnimationFrame(() => requestAnimationFrame(step));
     })""")
-def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
+def snap(page): return js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), undo: S.undo.length };")
 def late_line(page, half): return page.locator(f'.tk-list[data-half="{half}"] [data-hook="tasks-late"]')
 # where each thing stands in a list, top to bottom: the Today group, the quiet line, the Late line, a later day's group
 
@@ -153,17 +153,17 @@ def seed_on_hand(page, SOWN):
     if not sub: return
     for case in ("covered", "short"):
         plan, ok = give_lots(page, sub, case)
-        before = js(page, LOTS_OF + "return { lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan) };", plan)
+        before = js(page, LOTS_OF + "return { lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) };", plan)
         check(f"seed on hand [{case}]: each variety holds an older lot and a newer one", ok and all(len(l) == 2 for l in before["lots"]), before["lots"])
         js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
         page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click()
         settle(page)
-        mid = js(page, LOTS_OF + "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan) };", plan)
+        mid = js(page, LOTS_OF + "return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) };", plan)
         check(f"seed on hand [{case}]: Mark all done says the sowings now count as done and their seed stays in stock, offers Undo and Take seed off stock, and no lot has moved",
               "seed stays in stock" in mid["toast"] and mid["acts"][:2] == ["Undo", "Take seed off stock"] and mid["lots"] == before["lots"], {"toast": mid["toast"], "acts": mid["acts"], "before": before["lots"], "after": mid["lots"]})
         page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click()
         settle(page)
-        post = js(page, LOTS_OF + """return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.plan.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan),
+        post = js(page, LOTS_OF + """return { toast: $('toast').textContent, acts: [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent), lots: arg.plan.map(a => lotsOf(a.key)), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v),
           rec: arg.sub.map(w => { const p = S.engine.planting(w.id), u = ((p.workflow || {}).seedUse || []); return { id: w.id, day: (p.done || {})[w.kind] || null, planned: w.planned, date: p.date, need: w.need, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0) }; }),
           dates: S.plan.plantings.map(p => p.id + '|' + p.date).join(',') };""", {"plan": plan, "sub": sub})
         check(f"seed on hand [{case}]: pressed, each sowing is recorded on the day it was planned, with the plan's own amount as its seed",
@@ -187,7 +187,7 @@ def seed_on_hand(page, SOWN):
         check(f"seed on hand [{case}]: once taken, the offer is gone (its answer offers Undo alone) and no seed comes off a second time", post["acts"] == ["Undo"] and not stays and again == post["lots"], {"acts": post["acts"], "stays": stays})
         js(page, "A.undo(); return null;")
         settle(page)
-        one = js(page, LOTS_OF + "return { plan: JSON.stringify(S.plan), lots: arg.map(a => lotsOf(a.key)) };", plan)
+        one = js(page, LOTS_OF + "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), lots: arg.map(a => lotsOf(a.key)) };", plan)
         check(f"seed on hand [{case}]: one Undo gives back the plan and the lots exactly as Mark all done left them", one["plan"] == mid["plan"] and one["lots"] == before["lots"])
         js(page, "A.undo(); return null;")
         settle(page)
@@ -538,7 +538,7 @@ def run(pw):
     # the plantings in today's nursery work, other than sowing, whose own sowing is late and was never recorded
     SOWN = """const late = new Set(lateOf('nursery').filter(t => t.sow).flatMap(t => t.items().map(i => i.id)));
       const quiet = new Set(dueOf('nursery').filter(t => !t.sow).flatMap(t => t.items().map(i => i.id)).filter(id => late.has(id)));"""
-    sb = js(page, SOWN + " return { quiet: [...quiet], lateSow: lateOf('nursery').filter(t => t.sow).map(t => t.key), today: dueOf('nursery').length, plan: JSON.stringify(S.plan) };")
+    sb = js(page, SOWN + " return { quiet: [...quiet], lateSow: lateOf('nursery').filter(t => t.sow).map(t => t.key), today: dueOf('nursery').length, plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) };")
     check("today's nursery work holds a planting to harden off whose sowing is late and was never recorded, and three jobs or more, for the check", len(sb["quiet"]) >= 1 and sb["today"] >= 3, {k: sb[k] for k in ("quiet", "today")})
     js(page, "$('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
     page.locator('.tk-list[data-half="nursery"] [data-hook="tasks-mark-all"]').first.click()
@@ -552,7 +552,7 @@ def run(pw):
     acts = js(page, "return [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent);")
     check("its answer offers Take seed off stock beside Undo", acts[:2] == ["Undo", "Take seed off stock"], acts)
     LOTS = "const lots = ids => { const keys = new Set(ids.map(id => LRFSeedLib.sowing(S.engine, S.engine.planting(id)).key)); return ((S.plan.seedInventory || {}).lots || []).filter(l => keys.has(l.key || l.stockKey || l.varietyKey || '')).reduce((n, l) => n + (Number(l.quantity) || 0), 0); };"
-    pre = js(page, LOTS + """return { plan: JSON.stringify(S.plan), lots: lots(arg), want: arg.map(id => { const p = S.engine.planting(id), s = LRFSeedLib.sowing(S.engine, p); return { id, day: [E.d2s(s.planned), now].sort()[0], kind: s.kind }; }) };""", sb["quiet"])
+    pre = js(page, LOTS + """return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), lots: lots(arg), want: arg.map(id => { const p = S.engine.planting(id), s = LRFSeedLib.sowing(S.engine, p); return { id, day: [E.d2s(s.planned), now].sort()[0], kind: s.kind }; }) };""", sb["quiet"])
     page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").click()
     settle(page)
     post = js(page, LOTS + """return { toast: $('toast').textContent, lots: lots(arg.ids), rec: arg.want.map(w => { const p = S.engine.planting(w.id), u = ((p.workflow || {}).seedUse || []); return { id: w.id, day: (p.done || {})[w.kind] || null, want: w.day, used: u.reduce((n, x) => n + (Number(x.quantity) || 0), 0) }; }), lateSow: lateOf('nursery').filter(t => t.sow).length };""", {"ids": sb["quiet"], "want": pre["want"]})
@@ -584,7 +584,7 @@ def run(pw):
         settle(page)
     # a later step recorded ahead of a sowing planned later still: taking the seed off records the sowing on the step's day, and says so
     early = js(page, """const t = V.tasks().find(t => t.half === 'nursery' && !t.sow && open(t) && t.due >= plus(now, 7) && t.items().length === 1 && t.items().some(i => { const p = S.engine.planting(i.id), s = p && LRFSeedLib.sowing(S.engine, p); return s && !s.done && !s.sown && E.d2s(s.planned) > now; }));
-      if (!t) return null; V.showWeek(t.due); return { key: t.key, id: t.items()[0].id, kind: LRFSeedLib.sowing(S.engine, S.engine.planting(t.items()[0].id)).kind, plan: JSON.stringify(S.plan) };""")
+      if (!t) return null; V.showWeek(t.due); return { key: t.key, id: t.items()[0].id, kind: LRFSeedLib.sowing(S.engine, S.engine.planting(t.items()[0].id)).kind, plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) };""")
     check("a job planned a week or more ahead holds a planting whose sowing is planned after today and was never recorded, for the check", early)
     if early:
         js(page, "const r = rowOf(arg); if (r) r.scrollIntoView({ block: 'center' }); return null;", early["key"])

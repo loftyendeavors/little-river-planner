@@ -33,7 +33,7 @@ All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
 
 ## The areas
 
-- **[In the field](product/field.md)**: the farm walk, the crew’s phones, picking, and a planting that fails. Sections: “The farm walk”, “The crew's own phones”, “Recording a harvest”, “When a planting fails”.
+- **[In the field](product/field.md)**: the farm walk, the crew’s phones, picking, and a planting that fails. Sections: “The farm walk”, “The crew's own phones”, “Recording a harvest”, “Outdoors, in bright sun”, “When a planting fails”.
 - **[Restaurants and chefs](product/restaurants.md)**: kitchens, chef links, orders and deliveries.
 - **[The map](product/map.md)**: putting a farm on the map, and what the map shows. Sections: “Putting the farm on the map”, “The map carries information, not only crops”.
 - **[Seeds, towers and crates](product/seeds-and-crates.md)**: seed packets and lots, towers and crates. Sections: “Seed packets and lots”, “Towers and crates”.

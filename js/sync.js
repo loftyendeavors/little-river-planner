@@ -54,7 +54,7 @@
  *
  * No page of the app is touched here. The app is reached through `host`:
  *   mode()          'plan' | 'sample' | 'held'      a real plan, the sample, or a stored plan that would not open
- *   key()           a fingerprint of the plan's content
+ *   key()           a fingerprint of the plan's content        keyBefore()     -> the same as a page of an earlier version works it out
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
  *   extrasKey()     -> a fingerprint of the photos, at once        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
  *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the very one that is here, so it is not sent along)          photos({ image, thumbs })
@@ -137,6 +137,8 @@
     const stored = () => { try { const s = typeof host.stored === 'function' ? host.stored() : null; return s && Number.isInteger(s.n) ? { n: s.n, ok: !!s.ok } : null; } catch (_) { return null; } };
     /** The two words kept with a note of being in step. `ok`: the plan that note is of is in the browser's storage. */
     const words = (s, ok) => (s ? { n: s.n, stored: !!ok } : { n: null, stored: null });
+    // Noted by a page of an earlier version, of the very plan that is open: the same plan, not one changed here.
+    try { if (cfg.key != null && host.keyBefore && host.mode() === 'plan' && cfg.key !== host.key() && cfg.key === host.keyBefore()) keep({ key: host.key() }); } catch (_) { /* as noted */ }
     // Worked out once, from the plan the page opened with: is it behind what this browser last noted? It stays so until the grower chooses.
     let noted = false, behind = (() => {
       const s = stored();

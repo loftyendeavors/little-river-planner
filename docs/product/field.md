@@ -55,6 +55,21 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A crop sold by the head is never raised over one a plant.** More than that was more plants, not a better yield.
 - **The yes counts for next year's plan only.** The figures come into use when the plan is turned to that year, so this year's Forecast and Picked keep the ones they were made with. Turned back, they go again, for the latest season answered. A yield changed by hand in between stays as the grower set it. The same holds where one device said yes and another turned the plan.
 
+**What the Forecast says is kept once a week** (#1701, `js/forecastlog.js`), so that a season's end can tell how good it was and how early. No page shows it yet; one is drawn and approved first.
+
+- **When.** The first time the plan is open in a week, Monday to Sunday, and always before that week's first change. With a cloud, once the planner has looked there since the week began, or can't. A week it wasn't opened in has none, and none is filled in later.
+- **What.** For each row of the commercial forecast, what there is to pick that week and in each of the seven after it.
+- **It stays as it was written.** No change to the plan, Undo or later planner touches it. Of two devices that both wrote a week the earlier record stands, whole. An earlier version or a backup opened over the plan of the same farm keeps the weeks said since.
+- **It is no change of the grower's:** no step to undo. It is not sent to the cloud or written to the plan folder by itself, where another device would ask which plan to keep: it goes there with the next change. The sample, a practice copy, a helper's phone and a window that only shows the plan write none.
+
+**How many beds of each crop next year** is settled on one page after the season (approved December 29, 2026, not built: #1762). It starts from what was picked, what sold and what kitchens asked for.
+
+- **It asks about two kinds of crop only:** those with more grown than sold, and those kitchens wanted more of. The rest are one line.
+- **The answer is Leave Out, Add or Keep,** given on the picture of the crop's own beds. Whether a crop is worth its work is the grower's own judgment: no hours are recorded or asked for.
+- **Which beds didn't sell is worked out by date,** and the page says so. Any bed can be pressed instead.
+- **Nothing changes until the last key,** which puts all the answers in next year's plan as one step with one Undo. That key waits for a way to start next year's plan from this year's beds (#1763).
+- **What a season has to have recorded for it:** every picking for sale, against its bed; invoices that name the crop and the unit (#348); and what kitchens asked for beside what there was to sell, kept week by week (#1761), because that can't be worked out later.
+
 **The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
 
 - **Where restaurants order,** it lists what the approved orders of the next delivery ask for, and "All ready" beside it lists everything that can be picked. What is asked is shared over the gardens that have the crop, as they are walked, in whole heads or quarter pounds, and nobody is sent to another garden for the last tenth of an order. A garden left short passes the rest on to the next. An order is never filled from what is grown for personal use; that is a line of its own. A crop left short for one delivery is still to be picked for the next one of the week.
@@ -71,6 +86,17 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A crop's card has a Record harvest key** (#1213), under the bed's figures, from the first planned picking until the planting's removal is recorded. It opens that window on that planting, for today, with the amount left to write. A crop marked failed has none.
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
+
+## Outdoors, in bright sun
+
+Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built yet (#1759).
+
+- **One job fills the phone:** the crop, garden and bed, the amount as the one large figure, and a green key across the foot that saves it and says so where it was pressed. Then the next job comes. Beds are said in words, never as a row of bars.
+- **It opens from a wide key on Today and on Harvest,** on a phone only and for that phone only, and ends with Close or with the day.
+- **Nothing is said by a tint,** because sun takes tints first. Letters are 20 or larger and keys 56 or larger, but for the count on the way in.
+- **It is picking, and the jobs that one press finishes.** A job that asks something first stays on Today.
+- **It records as the harvest sheet does:** an amount without an order is always typed, a bed that a spray still holds can't be picked, and Undo takes back what one press wrote.
+- **A second press just after the first doesn't count,** since a wet glove presses twice.
 
 ## When a planting fails
 

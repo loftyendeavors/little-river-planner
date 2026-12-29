@@ -79,7 +79,7 @@ def run(pw):
     # a sowing recorded through the page's own step, on its planned day
     sown = js(page, "const p = eng.planting(arg), s = SL.sowing(eng, p); const done = A.recordSowing(p.id, { date: E.d2s(s.planned), follow: false }); return { ok: !!done, done: S.engine.planting(p.id).done };", pick["sown"])
     check("a sowing of one of its plantings is recorded through the page's own step", sown["ok"] and sown["done"], sown)
-    before = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length, worth: worth(S.engine), figures: Object.fromEntries(S.plan.plantings.filter(p => p.varietyId === arg).map(p => { const r = S.engine.calc(p); return [p.id, { date: p.date, sow: iso(sowDay(r)), first: iso(r.first) }]; })) };", pick["from"])
+    before = js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), key: A.contentKey(), undo: S.undo.length, worth: worth(S.engine), figures: Object.fromEntries(S.plan.plantings.filter(p => p.varietyId === arg).map(p => { const r = S.engine.calc(p); return [p.id, { date: p.date, sow: iso(sowDay(r)), first: iso(r.first) }]; })) };", pick["from"])
 
     # ── the way in ──
     js(page, "A.setView('seeds'); LRFSeeds.select({ type: 'variety', id: arg }); return null;", pick["from"]); page.wait_for_timeout(800)
@@ -111,7 +111,7 @@ def run(pw):
     js(page, "const t = row(arg) && row(arg).querySelector('[data-hook=\"swap-tick\"]'); if (t) t.click(); return null;", pick["off"]); page.wait_for_timeout(400)
     page.screenshot(path=str(shots / "sheet.png"))
     shown = js(page, """const out = {}; for (const r of hooks('swap-row')) out[r.dataset.planting] = { tick: !!r.querySelector('[data-hook="swap-tick"]') && r.querySelector('[data-hook="swap-tick"]').checked, what: (r.querySelector('[data-hook="swap-shift"]') || {}).textContent || '' };
-      const t = el => (el || {}).textContent || ''; return { rows: out, worth: t(hook('swap-worth')), seed: t(hook('swap-seed')), count: t(hook('swap-count')), by: t(hook('swap-by')), apply: hook('swap-apply') ? hook('swap-apply').textContent : '', key: A.contentKey(), plan: JSON.stringify(S.plan) };""")
+      const t = el => (el || {}).textContent || ''; return { rows: out, worth: t(hook('swap-worth')), seed: t(hook('swap-seed')), count: t(hook('swap-count')), by: t(hook('swap-by')), apply: hook('swap-apply') ? hook('swap-apply').textContent : '', key: A.contentKey(), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) };""")
     taken = [i for i, r in shown["rows"].items() if r["tick"]]
     check("an unticked planting stays unticked, and the count and the dark button follow", not shown["rows"].get(pick["off"], {}).get("tick", True) and str(len(taken)) in shown["apply"] and shown["count"].startswith("plantings" ) and (" %d of" % len(taken)) in " " + shown["count"].replace("plantings", ""), {"count": shown["count"], "apply": shown["apply"], "taken": len(taken)})
     check("nothing has changed while the sheet is open: a variety picked and a tick taken off write nothing", shown["key"] == before["key"] and shown["plan"] == before["plan"] and js(page, "return S.undo.length;") == before["undo"])
@@ -154,7 +154,7 @@ def run(pw):
     check("one answer only: no message over the page as well", not said["toast"], said)
     page.screenshot(path=str(shots / "answer.png"))
     press(page, '[data-hook="swap-undo"]', 700)
-    back = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length, said: drawn(hook('swap-said')) };")
+    back = js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), key: A.contentKey(), undo: S.undo.length, said: drawn(hook('swap-said')) };")
     check("Undo gives back the plan exactly, record for record", back["plan"] == before["plan"] and back["key"] == before["key"] and back["undo"] == before["undo"], {"key": [before["key"], back["key"]]})
     check("after Undo the answer is gone from the panel", not back["said"])
     browser.close()
