@@ -109,6 +109,7 @@
       if (WEEK) WEEK.forget();
       asked += 1;
       busy = false;
+      root.LRFPanels.drawLoose();
     }
     if (!key) {
       render();
@@ -151,7 +152,12 @@
       }
     }
     render();
+    if (has() && !shown()) {
+      if (!R) build();
+      readIn();
+    }
     if (lent()) borrower.read();
+    root.LRFPanels.drawLoose();   // what needs the grower here is counted in the bar
     if (watched()) timer = setTimeout(load, EVERY);
   }
   /** Why there is nothing to show, or why what is shown is not new: { text, act }, or null. */
@@ -398,7 +404,7 @@
     return { gust: Math.max(Math.round(top.gustMph), ...warned(now).filter(a => a.gust).map(a => a.gust)), at: top.ms, calm: i < 0 ? 0 : rows[i].ms };   // one figure for one wind: the advisory's, where it is the stronger
   }
   /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
-  const warned = (now = Date.now()) => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < now + 24 * HOUR && !(a.to && a.to <= now));
+  const warned = (now = Date.now()) => weatherNeeds().flatMap(i => (i.alerts || []).map(a => ({ ...a, item: i.id }))).filter(a => a.from < now + 24 * HOUR && !(a.to && a.to <= now));
   let SEASON = null;        // last season's settings, moved (js/climateseason.js)
   let WEEK = null;          // a house's coming week (js/climateweek.js)
   const houseOf = id => K.S.houses[id];
@@ -438,8 +444,16 @@
     }
     for (const b of $('#clPages').children) b.setAttribute('aria-pressed', String(b.dataset.page === (SETUP.isOn() ? 'setup' : SEASON.isOn() ? 'season' : 'now')));
     drawn = saved();
-    const shaped = H.shape(records(), live, Date.now());
-    K.set(shaped, live.weather);
+    readIn();
+    fillViews();
+    HOUSE.draw();
+    SETUP.draw();
+    place();
+    setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
+  }
+  /** What was read, put on the houses, with what needs the grower and the headline worked out from it: for this page, and for Today's line. */
+  function readIn() {
+    K.set(H.shape(records(), live, Date.now()), live.weather);
     const hs = sortedHouses();
     for (const h of hs) {
       const w = live.now[h.id], s = live.settings[h.id];
@@ -458,13 +472,8 @@
       h.backupCounted = !!h.backup;
     }
     NEEDS.list = weatherNeeds().concat(H.needs(K.S.houses, live.status.notices, Date.now()), offNeeds());
-    fillViews();
     BRIEF.said = SAY.say(facts());
-    BRIEF.away = putAway().includes(aboutOf(BRIEF.said));
-    HOUSE.draw();
-    SETUP.draw();
-    place();
-    setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
+    BRIEF.away = !!BRIEF.said && putAway().includes(aboutOf(BRIEF.said));
   }
   /* #1133: what the backup heater of a house burned, estimated, each day of the last week; null where the service counts none or the
    * house has no backup on a thermostat of its own. The rules are js/farmcore.js's; a past day goes by what the thermostat was set to then. */
@@ -569,10 +578,20 @@
     if (open.length) return `Vents are open in ${open.length > 1 && open.length === sortedHouses().length ? 'every house' : listed(open.map(viewName))}. ${SET.offered() ? (open.length > 1 ? 'Close each one up' : 'Close it up') : 'Shut them'}, and latch the doors.${left}`;
     return `The controllers have the vents shut${left ? ' in ' + listed(hs.map(viewName)) : ''}.${left} Check that the doors are latched.`;
   }
+  /**
+   * What the weather asks of the grower. Every notice of the weather service that stands is one line, because one storm brings several of
+   * them and they ask for the same thing once: the strongest leads, the others are named, and their texts are in the forecast (WEATHER.open).
+   * The line is ticked for the notices it held, so another one, or a longer one, brings it back.
+   */
   function weatherNeeds() {
     if (!K.W) return [];
-    const now = Date.now(), flags = wxFlags(K.W, WX.rows, now);
-    const out = flags.filter(f => f.k === 'alert').map((f, i) => ({ id: 'wx-alert-' + i, level: 'alert', house: null, wx: true, alert: { name: f.name, gust: f.gust, from: f.a || now, to: f.b || null }, title: f.b && f.b < now + 24 * HOUR ? f.text.replace(' today', '').replace(/ \w+day$/, '') : f.text, text: [f.gust ? `Gusts to ${f.gust} mph.` : f.sub, ventWords()].filter(Boolean).join(' ') }));
+    const now = Date.now(), flags = wxFlags(K.W, WX.rows, now), out = [];
+    const alerts = flags.filter(f => f.k === 'alert').sort((a, b) => (b.gust || 0) - (a.gust || 0)).map(f => ({ name: f.name, gust: f.gust, from: f.a || now, to: f.b || null, title: f.b && f.b < now + 24 * HOUR ? f.text.replace(' today', '').replace(/ \w+day$/, '') : f.text }));
+    if (alerts.length) {
+      const [{ gust, title }, ...rest] = alerts, also = listed([...new Set(rest.map(a => a.name))]);
+      out.push({ id: 'wx-alerts', level: 'alert', house: null, wx: true, alerts, title, mark: alerts.map(a => [a.name, a.gust, a.to].join(' ')).sort().join(', '),
+        text: [gust ? `Gusts to ${gust} mph${also ? `, with ${also}` : ''}.` : also ? `With ${also}.` : 'From the weather service.', ventWords()].join(' ') });
+    }
     const frost = flags.find(f => f.k === 'frost' && f.a < now + 24 * HOUR);
     if (frost) out.push({ id: 'frost', level: 'watch', house: null, wx: true, title: frost.text, text: 'By the forecast for outside.' });
     return out;
@@ -597,7 +616,7 @@
   }
   function needSet(item, how) {
     const kept = needState();
-    if (how) kept[item.id] = { s: how, d: H.dateKey(Date.now()), t: item.title };
+    if (how) kept[item.id] = { s: how, d: H.dateKey(Date.now()), t: item.mark || item.title };
     else delete kept[item.id];
     NEEDS.mem = kept;
     try {
@@ -607,13 +626,14 @@
     }
   }
   function sorted() {
-    const kept = needState(), as = item => (kept[item.id] && kept[item.id].t === item.title ? kept[item.id].s : '');
+    const kept = needState(), as = item => (kept[item.id] && kept[item.id].t === (item.mark || item.title) ? kept[item.id].s : '');
     return { open: NEEDS.list.filter(i => !as(i)), done: NEEDS.list.filter(i => as(i) === 'done') };
   }
   const openOf = h => sorted().open.filter(i => i.house === h.id);
   function settle(item, how) {
     needSet(item, how);
     render();
+    root.LRFPanels.drawLoose();
   }
   // ── tonight: how cold it gets, and where each house's heat will come from ──
   /** The lowest outside before the morning: one night for the whole farm, from sunset (or now; `whole`: always from sunset) to an hour
@@ -704,7 +724,7 @@
   }
   /** The night ahead of a house: { low, says, warned }: the lowest outside, how low it gets inside and where its heat comes from, and the title of a warning that stands. */
   function tonightOf(h) {
-    const heat = h.now ? heatTonight(h) : null, other = heat && heat.other, warning = NEEDS.list.find(i => i.id.startsWith('wx-alert'));
+    const heat = h.now ? heatTonight(h) : null, other = heat && heat.other, warning = NEEDS.list.find(i => i.id === 'wx-alerts');
     const from = !heat ? '' : heat.by === 'controller' ? 'Heat expected from ' + whenWords(heat.ms).replace(/^around /, 'about ') + '.'
       : !other ? 'No heat expected.'
         : h.ownThermostatF !== null ? `The boiler’s own thermostat should keep the house at about ${other.atF}°F.`
@@ -830,6 +850,28 @@
     const out = K.outAt(now), high = highToday(now), low = lowTonight(now);
     return { houses, needs, night: nightAhead(now), outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
   }
+  /** Climate's headline for the head of Today, where it calls for the grower now: { text, more, away() }; null where it does not, or was put away. */
+  function leadToday() {
+    if (!on() || !signIn || signIn !== Service.signIn() || !has()) return null;
+    if (!R) build();
+    readIn();
+    const { said, away } = BRIEF;
+    return said && said.level === 'alert' && !away ? { text: said.text, more: said.more, away: () => dismiss(aboutOf(said), true) } : null;
+  }
+  /**
+   * What waits for the grower on Climate, for the count in the bar: what is theirs to do, a storm and what else is urgent first, then each house whose
+   * changes wait for a yes. As last read on this sign-in, on whichever page read it.
+   */
+  function needsYou() {
+    if (!R || !on() || !signIn || signIn !== Service.signIn() || !has()) return [];
+    const { open } = sorted(), hs = sortedHouses(), names = new Map(hs.map(h => [h.id, viewName(h)]));
+    const rows = [...open.filter(i => i.level === 'alert'), ...open.filter(i => i.level !== 'alert')].map(i => ({ name: i.title, detail: names.get(i.house) || i.text.replace(/\.( .*)?$/, ''), at: i.house }));
+    for (const h of hs) {
+      const asked = h.now && !H.isOld(h, Date.now()) ? HOUSE.of.asks(h) : null;
+      if (asked) rows.push({ name: names.get(h.id), detail: asked.list.length > 1 ? `${asked.list.length} changes wait for a yes` : `${asked.list[0].title}, waits for a yes`, at: h.id });
+    }
+    return rows.map(({ name, detail, at }) => ({ name, detail, open: () => openAt(at) }));
+  }
   const FREEZE = 32;
   /**
    * What is left of the night ahead, hour by hour from sunset to sunrise, by the forecast and the estimate of the air inside: { set, rise, low, hours, houses }.
@@ -873,8 +915,9 @@
     if (live.status && live.status.configured !== true) return { gap: 'The greenhouse service is not joined to this farm yet.' };
     if (!live.now || Date.now() - live.at >= EVERY) return { gap: 'The greenhouse readings can’t be read right now.' };   // the days stay old where the window was hidden while they were asked for
     const now = Date.now(), today = H.dateKey(now), byDay = new Map();
-    if (!shown() || !K.S) {   // an open Climate page has just drawn them, with each house's settings on it: its keys stop working on houses without
-      K.set(H.shape(records(), live, now), live.weather);
+    if (!shown() || !K.S) {   // an open Climate page has just drawn them
+      if (!R) build();
+      readIn();   // with each house's settings on it: what waits for a yes is counted from these same houses
       drawn = NaN;   // no record equals it, so Climate draws them anew when it is opened
     }
     const source = K.wxSource();
@@ -908,5 +951,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading, readNow, houseDay };
+  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading, readNow, houseDay };
 })(window);

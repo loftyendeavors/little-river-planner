@@ -18,7 +18,7 @@
  *   now, ms; sunset, sunrise (ms, or null);
  *   houses: [{ id, name, tempF, setF, heatOn, ventPct, fansOn, ageMin, silent, old, under, alarm, stopped, sealed, peak: { v, ms } | null,
  *              night: { by: 'controller' | 'other' | '', ms, lowF, boiler, atF } | null }]   null for what is not known
- *   wind: { name, gust, from, to, item } | null     warnings: [{ title, item }]     strays: [{ what, house, item }]
+ *   wind: { name, gust, from, to, item } | null     warnings: [{ name, title, item }]     strays: [{ what, house, item }]
  *   low: { v, ms } | null     day: { highF, skyPct } | null
  * }
  */
@@ -87,7 +87,13 @@
     const until = on || !w.to ? '' : ` until ${when(w.to, f.now)}`, more = [`${w.name || 'High wind'}${until}.`, open.length ? 'Latch the doors too.' : '', open.length && dark.length ? `The vents of ${named(dark)} are not known.` : ''].filter(Boolean).join(' ');
     return [{ key: 'wind', level: 'alert', text, more, brief: `${big(gusts)} ${from}${open.length ? ', vents open' : ''}.`, item: w.item || '' }];
   }
-  const warnings = f => (f.warnings || []).map(w => ({ key: 'warning', level: 'alert', text: w.title + '.', more: '', brief: w.title + '.', item: w.item }));
+  /** The other notices that stand, as one point: the first leads with its hours, and the rest are named after it. */
+  function warnings(f) {
+    const [first, ...rest] = f.warnings || [];
+    if (!first) return [];
+    const names = both([...new Set(rest.map(w => w.name))]);
+    return [{ key: 'warning', level: 'alert', text: first.title + '.', more: names && `${names} too.`, brief: names ? `${both([...new Set(f.warnings.map(w => w.name))])}.` : first.title + '.', item: first.item }];
+  }
   function odds(f) {
     const out = [], old = f.houses.filter(h => h.old && !h.silent), all = old.length === f.houses.length, waste = f.houses.filter(h => !h.silent && !h.old && h.heatOn && (h.ventPct > 0 || h.fansOn));
     if (old.length) out.push({ key: 'old', level: 'watch', text: `${all ? 'The readings are' : `The reading from ${named(old)} is`} ${span(Math.min(...old.map(h => h.ageMin)))} old.`, more: 'The controllers are read every 15 minutes, so one is late.', item: '', takes: all ? ['all-old'] : old.map(h => h.id + '-old') });

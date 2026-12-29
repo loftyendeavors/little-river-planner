@@ -1,8 +1,9 @@
-"""Deliberate faults for Orders on Seed: what an order and a delivery write (js/seedlib.js) and the page that asks for them
+"""Deliberate faults for Seed. Packets poured into one (js/seedlib.js, js/merge.js), and Orders: what an order and a delivery write (js/seedlib.js) and the page that asks for them
 (js/seedorders.js, and the steps js/seeds.js and js/seedpage.js hand it). Each is put into a copy of the app folder, and a line that
 passes with no fault in it must fail.
-usage: python3 -I mutate_seedorders.py <app> <scratch> <tests-dir> <plan.json> [node | page | list] [words…]     env FROM=, TO= to run a part
+usage: python3 -I mutate_seedorders.py <app> <scratch> <tests-dir> <plan.json> [node | pour | page | list] [words…]     env FROM=, TO= to run a part
   node  against seed_orders_test.cjs (under a second each)
+  pour  against seed_pour_test.cjs (4 seconds each)
   page  against seedorders_check.py (about 20 seconds each)
 """
 import json, os, shutil, subprocess, sys
@@ -21,14 +22,54 @@ NODE = [
  ("a packet that was sown from goes back on the way", LB, "return lifeOf(lot) === 'usable' && !!latest && latest.kind === 'received' && log[log.length - 1].kind === 'received';", "return lifeOf(lot) === 'usable';"),
  ("an order is gone once the day it came is still running", LB, "g.waiting || g.lots.some(x => x.lot.receivedDate === today)", "g.waiting"),
  ("an order date from a spreadsheet is not read", LB, "if (us) return `${us[3].length", "if (false) return `${us[3].length"),
- ("packets set apart are a change to the lot they came off", JN, "e.kind !== 'split' && isObj(e.before)", "isObj(e.before)"),
+ ("packets set apart are a change to the lot they came off", JN, "e.kind !== 'split' && ", ""),
  ("a join does not take packets set apart off the lot", JN, " + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash", "), clash"),
- ("a lot drawn below zero gets nothing back from the packets split from it", JN, "if (!(part || whole) || !to) continue;", "if (!whole || !to) continue;"),
+ ("a lot drawn below zero gets nothing back from the packets split from it", JN, "if (!(part || whole || poured) || !to) continue;", "if (!(whole || poured) || !to) continue;"),
  ("a split loses the hair an order is off its packets", LB, "rest.quantity = trim6(lot.quantity - kept.quantity);", ""),
  ("seeds set apart are taken off grams", JN, "if (before && lot.unit !== before.unit && !near(", "if (false && !near("),
- ("a packet of the order gets nothing back from the lot it was split from", JN, "if (!(part || whole) || !to) continue;", "if (!part || !to) continue;"),
+ ("a packet of the order gets nothing back from the lot it was split from", JN, "if (!(part || whole || poured) || !to) continue;", "if (!(part || poured) || !to) continue;"),
  ("a packet that came with the lot still waits", JN, "if (to.q < 1e-6 && lots[j].status === 'ordered') lots[j]", "if (false) lots[j]"),
  ("packets lose the lot they came off when that one is taken back", JN, "return !usable(from) || from === lot.splitFrom ? lot : { ...lot, splitFrom: from };", "return lot;"),
+]
+POUR = [
+ ("the packet goes by the newest year", LB, "year: years.length ? Math.min(...years)", "year: years.length ? Math.max(...years)"),
+ ("the packet goes by the highest germination", LB, "percentOf(a) - percentOf(b)), all", "percentOf(b) - percentOf(a)), all"),
+ ("two suppliers are one", LB, "said.size === 1 ? [...said][0] : ''", "[...said][0]"),
+ ("a packet on order is poured", LB, "lifeOf(l) !== 'usable' || l.usable !== true || !(Number(l.quantity) > 0)", "!(Number(l.quantity) > 0)"),
+ ("seeds and grams are poured together", LB, "l.key !== first.key || l.unit !== first.unit", "l.key !== first.key"),
+ ("the old packets stay on the shelf", LB, "l.key === key && !gone(l)", "l.key === key"),
+ ("the old packets are still to be counted", LB, "l.deleted !== true && !gone(l) &&", "l.deleted !== true &&"),
+ ("the old packets are still counted as lots", LB, "lot.quantity === '' || gone(lot)", "lot.quantity === ''"),
+ ("seed on a lot that was poured is hidden", LB, "parts.has(lot.id) && !(Number(lot.quantity) > 0)", "parts.has(lot.id)"),
+ ("seed taken back stays on the old lot", LB, "      passOn(lib, lot.id, ctx);\n", ""),
+ ("seed taken back stops at the first packet", LB, "      id = into.id;\n", "      return lib;\n"),
+ ("a count in hand asks for the packet again", LB, "if (lots.every(l => marks[l.id]))", "if (false)"),
+ ("a packet with one lot not counted yet is counted", LB, "if (lots.every(l => marks[l.id]))", "if (lots.some(l => marks[l.id]))"),
+ ("a pour is a change to the old lot's count", JN, "e.kind !== 'pour' && ", ""),
+ ("a join does not know what was poured", JN, "for (const x of partsOf(lot)) { add(lot.id, num(x.quantity)); add(x.id, -num(x.quantity)); }", ""),
+ ("seed sown from an old lot elsewhere does not come off the packet", JN, "poured = partsOf(lots[j]).some(x => x.id === lots[i].id)", "poured = false"),
+ ("two counts of one pour both count", JN, "for (const [id, twice] of pouredTwice(start, mine, theirs, plan))", "for (const [id, twice] of [])"),
+ ("two different counts of one pour are not said", JN, "      if (say) said(ctx,", "      if (false) said(ctx,"),
+ ("the cloud's count stands where only this device counted", JN, ": newHere ? there :", ": newHere ? here :"),
+ ("this device's count stands where both counted", JN, "const less = both ? here :", "const less = both ? there :"),
+ ("a pour that was undone and made again keeps the first count", JN, "seenThere ? there : here, stands", "here, stands"),
+ ("only what was typed at the pour counts once, and not a count on the card after it", JN, "batchIn(e) == null && isObj(e.before) && isObj(e.after));", "/poured/.test(e.reason) && isObj(e.before) && isObj(e.after));"),
+ ("a packet is known by the packets poured into it and not by the lots in those", JN, "if (all.has(id)) within(all.get(id), seen); ", ""),
+ ("two counts with different other seed are joined all the same", JN, "? seenHere === seenThere && !old :", "? true :"),
+ ("a count of seeds is taken off grams", JN, "same.some(x => x.turned || x.unit !== same[0].unit)", "false"),
+ ("as many lots counted on both are taken for the same lots", JN, ".sort().join('\\u0000'), bears", ".length || '', bears"),
+ ("a new pour with no count takes away an old count of other lots", JN, "|| lots(here) === lots(there);", "|| true;"),
+ ("a count put right to what the lots held is no count", JN, "bears = x => x.counted || !near(x.found, 0)", "bears = x => !near(x.found, 0)"),
+ ("a count stands on a packet that is not in the joined plan", JN, " || stands.some(x => bears(x) && !joined.has(x.id))", ""),
+ ("a packet undone here is gone from under the one poured from it elsewhere", JN, "if (gone) { here.add(id); held.push(gone); }", ""),
+ ("the packet that gave way is said to a third device", JN, "!(near(num(l.quantity), 0) && log.some(e => e.reason === ONCE)) &&", ""),
+ ("the packet whose count was left out keeps the seed", JN, ".sort((a, b) => second(b) - second(a));", ";"),
+ ("a full packet is what the lots were said to hold, not what was counted", LB, "const poured = log.find(e => e.reason === COUNTED_IN),", "const poured = null,"),
+ ("a line a join wrote says how the lot was entered", LB, " && !/^Joined: /.test(e.reason || '')", ""),
+ ("the count left out has no line in the log", JN, "if (found && Array.isArray(log)) log = [...log, { id: `seed_adjustment_joined_${lot.id}_twice", "if (false) log = [...log, { id: `seed_adjustment_joined_${lot.id}_twice"),
+ ("a packet that stays after an Undo loses its lines", JN, "stays.has(e.lotId) && batchIn(e) == null", "false"),
+ ("two packets of the same lots don't even out", JN, "for (const { id } of partsOf(lots[i])) {", "for (const { id } of []) {"),
+ ("seed that came back to an old lot elsewhere stays there", JN, "if (!from || !(from.q > 1e-6)) continue;", "continue;"),
 ]
 PAGE = [
  ("an order is dated in UTC", LB, "orderDate: dayOfChange(ctx) }", "orderDate: ctx.now.slice(0, 10) }"),
@@ -50,13 +91,13 @@ PAGE = [
  ("Seed opens on Orders after another page", SD, "else { shutOrders(); root.LRFSeedOrders.leave(); }", "else root.LRFSeedOrders.leave();"),
  ("a variety opened from elsewhere stays behind Orders", SD, "    shutOrders();   // what", "    // what"),
 ]
-if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
-faults = [f for f in (NODE if mode == "node" else PAGE) if not words or any(w in f[0].lower() for w in words)]
+if mode == "list": print(json.dumps({"node": len(NODE), "pour": len(POUR), "page": len(PAGE)})); sys.exit(0)
+faults = [f for f in {"node": NODE, "pour": POUR}.get(mode, PAGE) if not words or any(w in f[0].lower() for w in words)]
 faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
 copy = scratch / f"mutant-seedorders-{mode}{os.environ.get('FROM', '')}"; caught, missed, broken = [], [], []
 def run():
     """The lines that fail, or None when the check gives no result."""
-    cmd = ["node", str(tests / "seed_orders_test.cjs"), str(copy), str(plan)] if mode == "node" else ["python3", "-I", str(tests / "seedorders_check.py"), str(copy), str(copy) + "-shots"]
+    cmd = ["node", str(tests / ("seed_pour_test.cjs" if mode == "pour" else "seed_orders_test.cjs")), str(copy), str(plan)] if mode in ("node", "pour") else ["python3", "-I", str(tests / "seedorders_check.py"), str(copy), str(copy) + "-shots"]
     try: out = subprocess.run(cmd, capture_output=True, text=True, timeout=200).stdout
     except subprocess.TimeoutExpired: return None
     try: return [str(x.get("name") if isinstance(x, dict) else x) for x in json.loads(out[out.rfind('{"passed"'):])["failed"]]
