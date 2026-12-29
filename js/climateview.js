@@ -60,11 +60,22 @@
     load(true);
   }
 
-  /** What Today's card stands on, and no more: each house's settings, for where its heat and its vents start, and the forecast. */
+  /** A house's hours of the days given, each where they are wanted. part: how the reading under way asks. */
+  function readHours(part, id, days, now) {
+    for (const date of days) {
+      if (!hoursWanted(id, date, H.dateKey(now))) continue;
+      part(`/houses/hours?house=${encodeURIComponent(id)}&date=${date}`, answer => {
+        (live.hours[id] = live.hours[id] || {})[date] = answer;
+        (live.hoursAt[id] = live.hoursAt[id] || {})[date] = now;
+      });
+    }
+  }
+  /** What Today's card stands on, and no more: each house's settings, for where its heat and its vents start, the forecast, and on a computer, where the card draws them, the last 24 hours. */
   async function readLook(gen) {
     const now = Date.now(), jobs = [];
     const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));
     if (live.status.changes === true) for (const id of Object.keys(live.now)) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
+    if (!phone()) for (const id of Object.keys(live.now)) readHours(part, id, H.dates(now).slice(-2), now);
     if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
     await Promise.all(jobs);
   }
@@ -73,13 +84,7 @@
     const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));   // one that fails costs only itself, and is asked again
     for (const id of Object.keys(live.now)) {
       const q = `?house=${encodeURIComponent(id)}&date=`;
-      for (const date of days) {
-        if (!hoursWanted(id, date, today)) continue;
-        part(`/houses/hours${q}${date}`, answer => {
-          (live.hours[id] = live.hours[id] || {})[date] = answer;
-          (live.hoursAt[id] = live.hoursAt[id] || {})[date] = now;
-        });
-      }
+      readHours(part, id, days, now);
       if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
       const night = live.night[id];
       if (!night || night.date !== today || night.complete === false) part(`/houses/night${q}${today}`, answer => { live.night[id] = answer; });
@@ -835,14 +840,18 @@
     return { heatF: warm.length ? Math.max(...warm) : null, openF: cool.length ? Math.min(...cool) : null };
   }
   /**
-   * The houses for Today's card, worst first: { houses: [{ id, name, level, word, old, tempF, heatF, openF, opens, says }], needs, outside }, or null
+   * The houses for Today's card, worst first: { houses: [{ id, name, level, word, old, tempF, heatF, openF, opens, says, day }], needs, outside }, or null
    * with nothing read on this sign-in. heatF is where the main heat starts and openF where the first vent, louver or fan does; null where the
    * controller has not said. opens: the hour today the forecast takes the air to openF. How warm a house gets after that is not said: the
-   * estimate of the air inside counts no vent.
+   * estimate of the air inside counts no vent. day, of a house and of outside: what was read in the last 24 hours, [{ ms, v }], empty where fewer
+   * than 12 hours were.
    */
   function forToday() {
     if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
-    const now = Date.now(), today = H.dateKey(now);
+    const now = Date.now(), today = H.dateKey(now), day = read => {
+      const last = read.filter(p => Number.isFinite(p.v) && p.ms > now - 24 * HOUR && p.ms <= now);
+      return new Set(last.map(p => Math.floor(p.ms / HOUR))).size < 12 ? [] : last;
+    };
     K.set(H.shape(records(), live, now), live.weather);
     const kept = needState(), needs = H.needs(K.S.houses, live.status.notices, now).filter(i => !(kept[i.id] && kept[i.id].t === i.title));
     const houses = sortedHouses().map(h => {
@@ -850,10 +859,11 @@
       const ahead = fresh ? (K.TL[h.id] || { pts: [] }).pts.filter(p => p.src === 'f' && H.dateKey(p.ms) === today) : [];
       const first = openF !== null && h.now.tempF < openF ? ahead.find(p => p.tempF >= openF) : null;
       return { id: h.id, name: viewName(h), level: state.level, word: state.word, old: !fresh, tempF: h.now ? Math.round(h.now.tempF) : null, heatF, openF,
-        opens: first ? first.ms : null, says: !fresh ? '' : openF !== null && h.now.tempF >= openF ? openWords(h) : K.headline(h).text };
+        opens: first ? first.ms : null, says: !fresh ? '' : openF !== null && h.now.tempF >= openF ? openWords(h) : K.headline(h).text,
+        day: fresh ? day((K.TL[h.id] || { pts: [] }).pts.filter(p => p.src !== 'f').map(p => ({ ms: p.ms, v: p.tempF }))) : [] };
     });
     const out = K.outAt(now), high = highToday(now), low = lowTonight(now);
-    return { houses, needs, night: nightAhead(now), outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+    return { houses, needs, night: nightAhead(now), outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low, day: day(K.OUT.filter(p => !p.fc)) } };
   }
   /** Climate's headline for the head of Today, where it calls for the grower now: { text, more, away() }; null where it does not, or was put away. */
   function leadToday() {
