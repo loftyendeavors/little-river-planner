@@ -1,6 +1,6 @@
 # Which crops and beds earn their place, round 2 (Dec 29, 2026)
 
-Not approved and not built. Round 1, dollars an hour as steps, was turned down in the review book on December 29, 2026, 3:58 pm: "This needs some rethinking". No form was picked.
+**Sent back** on December 29, 2026, 4:33 pm: "Cool concept but make chart style and colors a better visual match". See `round-3`. Round 1, dollars an hour as steps, was turned down in the review book on December 29, 2026, 3:58 pm: "This needs some rethinking". No form was picked.
 
 ## What changed: it starts from the decision
 

@@ -204,12 +204,12 @@
   function openedWater(z) {
     const { row } = z, D = root.LRFDosatrons, from = z.beds.map(b => D.sourceOf(book(), App.state.engine.bedOf(b.id))?.dosatron).find(Boolean), where = row.clock ? `${row.clock}${row.station ? `, valve ${row.station}` : ''}` : 'No clock';
     return h('section.np-care-open', { 'aria-label': place(z), dataset: { ask: 'water' } },
-      h('header', h('p', h('b', place(z)), h('small', `${row.measured ? 'From its meter' : 'Worked out, no meter'}. Needs water below ${Math.round(row.refill)}%`)), h('p', { 'data-hot': z.now ? '' : null }, h('b', percent(z)), h('small', z.now ? 'Too Dry Now' : z.tonight ? 'Dry Tonight' : `Dry ${weekday(z.at)}`))),
+      h('header', h('p', h('b', place(z)), h('small', h('span', row.measured ? 'From its meter.' : 'Worked out, no meter.'), ' ', h('span', `Needs water below ${Math.round(row.refill)}%`))), h('p', { 'data-hot': z.now ? '' : null }, h('b', percent(z)), h('small', z.now ? 'Too Dry Now' : z.tonight ? 'Dry Tonight' : `Dry ${weekday(z.at)}`))),
       h('div.np-care-week', { style: { '--line': `${row.refill}%` } }, z.week.map((d, i) => {
         const level = i === z.today ? z.level : d.pctFull;
         return level == null ? h('span') : h('span', { 'data-gone': i < z.today ? '' : null, dataset: { look: level < row.refill ? 'hot' : 'water' }, style: { '--level': `${level}%` } }, h('b', `${Math.round(level)}%`));
       })),
-      h('ol', z.week.map((d, i) => h('li', { 'aria-current': i === z.today ? 'date' : null }, h('b', weekday(d.date, 'short')), h('small', { 'data-rain': d.rain >= RAIN ? '' : null }, d.rain >= RAIN ? 'Rain' : d.minutes ? `${Math.round(d.minutes)} min` : '–')))),
+      h('ol', z.week.map((d, i) => h('li', { 'aria-current': i === z.today ? 'date' : null }, h('b', i === z.today ? 'Today' : weekday(d.date, 'short')), h('small', { 'data-rain': d.rain >= RAIN ? '' : null }, d.rain >= RAIN ? 'Rain' : d.minutes ? `${Math.round(d.minutes)} min` : '–')))),
       h('footer', h('small', where, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Water', openWater(z), { look: 'go' })));
   }
   function openedFind(m) {
@@ -297,6 +297,7 @@
         state.only = on ? '' : m.id;
         redraw();
       });
+      if (m.now || m.out) el.dataset.look = 'hot';
       el.setAttribute('aria-expanded', String(on));
       return on ? [el, opened(ask, m)] : [el];
     });

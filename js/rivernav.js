@@ -20,6 +20,7 @@
     ['nursery:week', /^(?:nursery week|bench space|benches|nursery benches)$/],
     ['nursery:live', /^(?:live trays|live tray demand)$/],
     ['nursery:supplies', /^(?:nursery supplies|supplies|pots and trays|tray supplies)$/],
+    ['action:tour', /^(?:around(?: the (?:planner|app))?|(?:(?:give me|take) )?(?:a |the )?tour(?: of the (?:planner|app))?|how (?:does )?(?:this|the planner) works?)$/],
     ['nursery:setup', /^(?:(?:nursery|bench) set ?up|bench layout)$/]
   ];
 
