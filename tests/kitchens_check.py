@@ -247,10 +247,21 @@ with sync_playwright() as p:
     main.click(); page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("saves.length === 5 && !document.querySelector('[data-hook=kt-changes]')")
     check("a share set on another device is not written back by a change made here", share("ferry") == 45 and js("saves[4].share") == 45, share("ferry"))
 
+    # a share of nothing: there is no page to show for it, and it is saved all the same
+    box = page.locator("#ktShare"); box.fill("0"); box.press("Tab")
+    main.click(); page.wait_for_selector('[data-hook="kt-changes"]'); fits("a share taken away")
+    page.locator('[data-hook="kt-share-only"]').click(); page.wait_for_function("!document.querySelector('[data-hook=kt-changes]')")
+    check("a kitchen's share can be taken away while its page is on", share("ferry") == 0 and js("saves.length") == 5, [share("ferry"), js("saves.length")])
+    js("LRFApp.undo()")
+
     # notes: a refused one keeps its words and its name
     if PHONE: page.locator("#ktWrap .np-tabs button").last.click()
-    js("window.breaks = 'no'")
+    js("window.breaks = 'cloud'")
     words = page.locator('[data-hook="kt-note"]'); words.fill("Welcome!"); page.locator('[data-hook="kt-note-send"]').click()
+    page.wait_for_selector('#ktWrap .np-kt-talk [role="alert"]')
+    check("a note stopped by the cloud connection says so beside it", "Cloud sync" in page.locator('#ktWrap .np-kt-talk [role="alert"]').inner_text())
+    js("window.breaks = 'no'"); page.locator('[data-hook="kt-note-send"]').click()
+    page.wait_for_function("/could not be sent/.test(document.querySelector('#ktWrap .np-kt-talk [role=alert]')?.textContent || '')")
     page.wait_for_selector('#ktWrap .np-kt-talk [role="alert"]')
     js("""window.breaks = ''; inboxNow.conversations.push({ restaurant: { id: 'ferry', name: 'Ferry Landing' }, year: 2027, notes: [] })""")
     check("a note that could not be sent keeps its words", words.input_value() == "Welcome!")
@@ -270,4 +281,13 @@ with sync_playwright() as p:
     page.locator('[data-hook="kt-fresh"] input').fill("Tide Room"); fits("New kitchen"); page.locator('[data-hook="kt-next"]').click()
     page.wait_for_selector('[data-hook="kt-crop"]')
     check("a new kitchen leads on to its own page", "Tide Room" in page.locator("#ktWrap h1").inner_text() and js("LRFApp.state.plan.customers.some(c => c.name === 'Tide Room' && c.share === 0)"))
+    # with no page, the share is saved on its own: some kitchens never have one.
+    tide = lambda: js("LRFApp.state.plan.customers.find(c => c.name === 'Tide Room').share")
+    page.locator('[data-at="mode/live"]').click()
+    before = js("saves.length")
+    page.locator("#ktShare").fill("15"); page.locator("#ktShare").press("Tab"); shot("share-only"); fits("a share with no page")
+    page.locator('[data-hook="kt-share-only"]').click()
+    check("a kitchen with no page keeps a share, and no page is made", tide() == 15 and js("saves.length") == before and page.locator('[data-hook="kt-share-only"]').count() == 0, tide())
+    page.locator("#ktShare").fill("0"); page.locator("#ktShare").press("Tab"); main.click()
+    check("and its share can be taken away again", tide() == 0 and js("saves.length") == before, [tide(), main.inner_text()])
 finish()
