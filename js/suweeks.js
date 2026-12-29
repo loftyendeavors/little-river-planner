@@ -152,11 +152,12 @@
     const tenths = v => list[peak].all < 10 || (v < 1 && !phone), figure = v => num(F.sendShown(v, x.unit), v < 10 && tenths(v) ? 1 : 0);
     const figures = [...list.map(w => figure(w.all)), ...(adds && !phone ? list.map(w => `+${figure(w.own)}`) : [])], every = Math.max(...figures.map(f => f.length)) * (LETTER + 1.5) + 4 > wide ? labels : 1;
     const row = (name, values, more) => ({ name, cells: values.map(([words, look], k) => (k % every === 0 ? [k, words, look] : null)).filter(Boolean), ...more });
-    const total = pick => amount(list.reduce((t, w) => t + pick(w), 0), x), unit = F.unitWord(2, x.unit, x.group), day0 = list[0].i0 - (list[0].from.getDay() + 6) % 7, at = d => Math.min(n - 0.5, Math.max(-0.5, (d - day0) / 7 - 0.5));
+    // a row's total stands only where every week of it is in sight: beside some of them it would read as the season's
+    const total = (pick, sign = '') => (x.list.every(w => pick(w) <= TINY || list.includes(w)) ? sign + amount(list.reduce((t, w) => t + pick(w), 0), x) : ''), unit = F.unitWord(2, x.unit, x.group), day0 = list[0].i0 - (list[0].from.getDay() + 6) % 7, at = d => Math.min(n - 0.5, Math.max(-0.5, (d - day0) / 7 - 0.5));
     const rows = [row(phone ? '' : `${x.keeps ? 'To sell' : 'Picked'}${unit ? `, ${unit}` : ''}`, list.map(w => [figure(w.all), heavy(w, want) || (w.none && !(w.all > TINY)) ? 'needs' : w.all > TINY ? 'strong' : 'quiet']), phone ? {} : { total: total(w => w.all) })];
     if (!phone) {
       if (moved) rows.push(row('Was', before.map(v => [figure(v), 'quiet']), { sheet: wasAt }));
-      else if (added) rows.push(row(mine, list.map(w => [w.own > TINY ? `${adds ? '+' : ''}${figure(w.own)}` : '']), { sheet: sheets.length - 1, total: `${adds ? '+' : ''}${total(w => w.own)}` }));
+      else if (added) rows.push(row(mine, list.map(w => [w.own > TINY ? `${adds ? '+' : ''}${figure(w.own)}` : '']), { sheet: sheets.length - 1, total: total(w => w.own, adds ? '+' : '') }));
       rows.push(...beds.map((line, i) => ({ name: i ? '' : 'From beds', rule: !i, bars: line.map(b => ({ from: at(b.i0), to: at(b.i1 + 1), words: bedWords(b.beds, (at(b.i1 + 1) - at(b.i0)) * wide, place), quiet: !b.own })) })));
     }
     let month = -1;
