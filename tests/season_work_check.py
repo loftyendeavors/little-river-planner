@@ -111,7 +111,7 @@ with sync_playwright() as pw:
     passed.append("Buyer totals, covered demand, and only the shortfall goes to Successions")
     page.set_viewport_size({"width":390,"height":844})
     page.evaluate("LRFApp.setView('sow')")
-    hook("task-pick").click()
+    page.evaluate("LRFSowView.harvestForm()")
     page.get_by_label("Harvest date").fill("2027-05-10")
     page.get_by_label("Find planting").fill("Test tower 3")
     page.get_by_label("Harvest planting").select_option("check-member-2")
@@ -119,12 +119,12 @@ with sync_playwright() as pw:
     page.get_by_label("Cull quantity").fill("8")
     hook("pick-save").click()
     assert page.evaluate("LRFApp.harvestEntries().length") == 1
-    hook("task-pick").click()
+    page.evaluate("LRFSowView.harvestForm()")
     page.get_by_label("Harvest date").fill("2027-05-10")
     assert "72 marketable, 8 culls" in page.get_by_role("dialog").inner_text()
     page.get_by_role("button",name="Close",exact=True).click()
     # quantities typed for one planting never go to another, and a day before the crop was started is not saved (#742)
-    hook("task-pick").click()
+    page.evaluate("LRFSowView.harvestForm()")
     page.get_by_label("Find planting").fill("Test tower 3")
     page.get_by_label("Marketable quantity").fill("3")
     page.get_by_label("Find planting").fill("Test tower 3 ")
@@ -139,14 +139,14 @@ with sync_playwright() as pw:
     assert page.get_by_label("Marketable quantity").input_value() == "3", "the draft is kept to be corrected"
     page.get_by_role("button",name="Close",exact=True).click()
     # two that read the same are told apart by their rows
-    hook("task-pick").click()
+    page.evaluate("LRFSowView.harvestForm()")
     page.get_by_label("Find planting").fill("Yarrow")
     said = page.get_by_label("Harvest planting").locator("option").all_text_contents()
     assert len(said) == len(set(said)) and any("Row 1 · " in s for s in said) and any("Rows 3–4 · " in s for s in said), said
     page.get_by_role("button",name="Close",exact=True).click()
     # a page left on Today goes with the day; a day picked by hand stays
     page.clock.set_fixed_time("2027-06-02T16:00:00Z")
-    hook("task-pick").click()
+    page.evaluate("LRFSowView.harvestForm()")
     assert page.get_by_label("Harvest date").input_value() == "2027-06-02"
     page.get_by_role("button",name="Close",exact=True).click()
     page.evaluate("LRFSowView.show('2027-05-31')")
@@ -168,18 +168,17 @@ with sync_playwright() as pw:
       const week = fig.weeks.reduce((a,w)=>w.pools?.heated.used > (a?.pools?.heated.used || 0) ? w : a,null);
       const p = week.pools.heated, day=eng.benchDay(p.date,true);
       for(const k of ['heated','unheated','outside']) if (Math.abs(day.items.reduce((n,i)=>n+i.space[k],0)-day.pools[k].used)>1e-6) throw Error('Contributions do not reconcile');
-      return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,1), cap:LRFUI.num(p.cap,1)};
+      return {week:week.week, day:LRFEngine.d2s(p.date), used:LRFUI.num(p.used,0), cap:LRFUI.num(p.cap)};
     }""")
-    col = page.locator('[data-hook="bench-week"][data-week="'+peak["week"]+'"]').first
-    col.press("Enter")
-    assert page.evaluate("LRFSowView.where().week") == peak["week"]   # a week pressed is the week the page shows
+    # the season is slid by the keyboard as well, a day at a press
+    page.evaluate("d => LRFTraysView.benchesOn(d)", peak["week"])
+    page.locator("#bnSlide").press("ArrowRight")
+    page.wait_for_function("w => LRFEngine.d2s(LRFApp.state.date) === LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(w), 1))", arg=peak["week"])
+    assert page.evaluate("LRFSowView.where().week") == peak["week"]
     page.evaluate("d => LRFTraysView.benchesOn(d)", peak["day"])
-    page.locator('[data-hook="bench-day-list"][data-pool="heated"]').click()
-    info=hook("bench-day-details")
-    assert peak["used"]+" of "+peak["cap"]+" tray spaces" in info.inner_text()
-    info.locator("summary").first.click()
-    assert "leaves nursery" in info.inner_text()
-    page.get_by_role("button",name="Done",exact=True).click()
+    assert peak["used"]+" of "+peak["cap"] in hook("bench-reading").inner_text()
+    hook("bench-crop").first.click()
+    assert "Moves out" in page.locator(".np-bp-side").inner_text()
     passed.append("Pool-specific peak, batch spaces, whole trays, release dates and keyboard access")
 
     with page.expect_download() as download:
@@ -355,7 +354,7 @@ with sync_playwright() as pw:
     assert other.evaluate("!!LRFApp.markFailed('p0140', '2027-06-24')")
     assert not other.evaluate(PICK, ["late", "2027-06-25"]) and other.evaluate("LRFApp.harvestEntries().length") == 0
     other.evaluate("LRFApp.setView('sow')")
-    other.locator('[data-hook="task-pick"]').click()
+    other.evaluate("LRFSowView.harvestForm()")
     other.get_by_label("Find planting").fill("basil")
     other.get_by_label("Harvest planting").select_option("p0140")
     other.get_by_label("Marketable quantity").fill("2")

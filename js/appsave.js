@@ -30,6 +30,7 @@
       commit,
       refuse,
       emptyExtras,
+      takeCrew,
       loadExtras,
       Thumbs,
       refreshRemote,
@@ -961,7 +962,7 @@
       return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
     }
     const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand' };
+      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent' };
     /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
     function takenLine(t) {
       const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;
@@ -972,7 +973,7 @@
       if (t.removed) parts.push(`${n(t.removed, 'planting', 'plantings')} taken out`);
       if (t.changed) parts.push(`${n(t.changed, 'planting', 'plantings')} changed`);
       const worked = Object.keys(t.recorded || {}).length || Object.keys(t.takenBack || {}).length;
-      const other = [...new Set((t.lists || []).filter(k => !(k === 'seedInventory' && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
+      const other = [...new Set((t.lists || []).filter(k => !(['seedInventory', 'own.crew'].includes(k) && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
       if (other.length) parts.push(`changes to ${other.join(', ')}`);
       return parts.join(', ');
     }
@@ -1060,7 +1061,8 @@
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
         open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
-        loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message)
+        loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message),
+        crew: { upTo: () => root.LRFCrewTake.upTo(state.plan), since: () => root.LRFCrewTake.since(state.plan), take: takeCrew }
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
       // the photos are counted into what is sent: wait until the ones kept here have been read
