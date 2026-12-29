@@ -1,6 +1,8 @@
 # The plants that went in, and which sowing goes back, round 1 (Dec 29, 2026)
 
-For #784 and #787. The stills are the planner itself, running this branch on the made-up farm. Nothing is kept until the owner says "keep it".
+For #784 and #787. The stills are the planner itself, running this branch on the made-up farm.
+
+**Sent back** (review book, Dec 29, 2026, 3:58 pm): "This needs work". Drawn again in `../round-2/`.
 
 | Still | What it shows |
 |---|---|
