@@ -237,7 +237,7 @@
     /** The variety with the most crates that has a picture. */
     function cratePhoto(c) {
       const n = new Map();
-      for (const x of c.plantings) if (root.LRFThumbs.get(x.varietyId)) n.set(x.varietyId, (n.get(x.varietyId) || 0) + x.n);
+      for (const x of c.plantings) if (root.LRFThumbs.pic(x.varietyId)) n.set(x.varietyId, (n.get(x.varietyId) || 0) + x.n);
       return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || root.LRFThumbs.varietyOf(c.cropId);
     }
     const unpicked = (c, day) => over(c.plantings.filter(x => x.from <= day && x.through >= day).map(x => ({ none: x.first === Infinity })));
@@ -280,7 +280,7 @@
         const parts = partsOf(b, day);
         if (parts.length !== 1) return [];
         const [part] = parts, after = Y.after(b.id, dateOf[day]), quarter = ask => Math.round(figured(b, ask).more * 4);
-        return [{ b, photo: !!root.LRFThumbs.get(part.photos[0]), said: [part.name, `pick ${part.pick}`, after ? `then ${!!after.open}` : '', `money ${quarter('money')}`, `use ${quarter('use')}`].filter(Boolean) }];
+        return [{ b, photo: !!root.LRFThumbs.pic(part.photos[0]), said: [part.name, `pick ${part.pick}`, after ? `then ${!!after.open}` : '', `money ${quarter('money')}`, `use ${quarter('use')}`].filter(Boolean) }];
       });
       const picked = list => {
         const out = [], had = new Set(), worth = x => (x.photo ? 2 : 0) + x.said.filter(w => !had.has(w)).length;
@@ -305,6 +305,16 @@
       return { ...spec, lift: true };
     }
     const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
+    /** Where nothing can go in on a day (winter), the first day after it that something can, as said; '' where there is none. */
+    const firsts = new Map();
+    function openFrom(day) {
+      if (!firsts.has(day)) {
+        let d = day + 1;
+        while (d < DAYS && !openIn(beds, d)) d++;
+        firsts.set(day, d < DAYS ? said(dateOf[d]) : '');
+      }
+      return firsts.get(day);
+    }
     function name(g, day, ask) {
       if (ask === 'money') {
         const v = g.kind === 'crates' ? crateCrops().reduce((n, c) => n + (figures() && c.revenue), 0) : g.beds.reduce((n, b) => n + figures().of(b.id).revenue, 0);
@@ -345,7 +355,8 @@
           const first = open.reduce((a, b) => (dayOf(on(b.id, day).open.to) < dayOf(on(a.id, day).open.to) ? b : a));
           return [{ garden: g.id, name: g.name, detail: count(open.length, 'bed'), quiet: lower(openTo(on(first.id, day).open, first.id)).replace('until', 'to') }];
         });
-        return { ...out, title: 'Open ground', note: `${count(out.lit.size, 'bed')}${feet ? `, ${Math.round(feet).toLocaleString('en-US')} ft` : ''}` };
+        const from = out.lit.size ? '' : openFrom(day);
+        return { ...out, title: 'Open ground', note: from ? `None yet: the first from ${from}` : `${count(out.lit.size, 'bed')}${feet ? `, ${Math.round(feet).toLocaleString('en-US')} ft` : ''}` };
       }
       if (kind === 'run') {
         const all = sought.filter(s => lay.bed(s.bed.id)), x = planting(sought[0].p, sought[0].r);
@@ -400,7 +411,7 @@
         for (const o of both) {
           if (now) {
             o.now.add(s.bed);
-            if (root.LRFThumbs.get(photoOf(s.x))) o.photo = photoOf(s.x);
+            if (root.LRFThumbs.pic(photoOf(s.x))) o.photo = photoOf(s.x);
           } else if (s.from > day) o.later.add(s.bed);
         }
       }
@@ -634,7 +645,7 @@
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }
     return { garden, towers: lay.gardens.some(g => g.kind === 'towers'), sample, sampled, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, together, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
-      open: day => openIn(beds, day), week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
+      open: day => openIn(beds, day), openFrom, week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
       total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, partOf, plantingAt, followOf,
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };
   }

@@ -85,6 +85,21 @@
    */
   const seen = l => { const v = App.shows(); return v.all || l.members.some(m => v.planting(m.p)); };
 
+  /**
+   * The engine the seed figures read (what to sow, what is short, the order sheet): the plantings on the pages, and those that share a
+   * sowing with one, whose line is drawn and recorded whole. For reading only; with every part of the farm on it is state.engine itself.
+   */
+  const sowers = new WeakMap();
+  function sowingEngine() {
+    const eng = App.state.engine, v = App.shows(), now = App.today(), had = sowers.get(eng);
+    if (v.all) return eng;
+    if (had && had.v === v && had.now === now) return had.out;
+    const drawn = new Set(figures().list.filter(seen).flatMap(l => l.members.map(m => m.p.id)));
+    const out = { ...eng, plan: { ...eng.plan, plantings: eng.plan.plantings.filter(p => v.planting(p) || drawn.has(p.id)) } };
+    sowers.set(eng, { v, now, out });
+    return out;
+  }
+
   // ── the lines of the list, worked out once per plan state ──
   const cache = new WeakMap();
   /**
@@ -597,7 +612,7 @@
     const units = summary && Array.isArray(summary.units) ? summary.units : [];
     if (!units.length) return fallbackUnit ? 'nothing off stock' : '';
     return units.map(u => u.untracked > 1e-9
-      ? `${seedQtyText(u.total, u.unit)} used · ${bareQtyText(u.fromInventory, u.unit)} from inventory · ${bareQtyText(u.untracked, u.unit)} untracked`
+      ? `${seedQtyText(u.total, u.unit)} used, ${u.fromInventory > 1e-9 ? `${bareQtyText(u.untracked, u.unit)} more than you had counted` : 'none of it counted in stock'}`
       : u.fromInventory > 1e-9 ? `${seedQtyText(u.fromInventory, u.unit)} off stock` : '').filter(Boolean).join(' · ') || (fallbackUnit ? 'nothing off stock' : '');
   }
   const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length
@@ -2113,16 +2128,18 @@
   /**
    * The jobs that belong to a house or a field and not to a planting: the greenhouse season's, what a farm walk left to do, leaks to
    * mend, and To dos that name a house. Each with `due`, `late` in days, `kind` and `place` ("House A · 3"). A walk's job is its
-   * week's, so it is late from the next Monday; one with no day is never late. They stand on today's list until they are done.
+   * week's, so it is late from the next Monday; one with no day is never late. They stand on today's list until they are done. A job
+   * in a part of the farm that is left out waits off the list with it, and so do the season's, which are the greenhouses' own.
    */
   function houseJobs(now) {
-    const here = live(), from = ui.day || ui.week, end = ui.day || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine;
+    const here = live(), from = ui.day || ui.week, end = ui.day || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine, shows = App.shows();
     if (!here && !later()) return [];
     const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
     const one = t => {
       const season = t.id.startsWith('season-'), walked = t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) : null;
       if (season ? root.LRFClimateSeason.retired(t.id) || !t.due : !walked && !leaks.has(t.id) && !t.gardenId) return null;
       const due = t.due || (walked ? plus(T.monday(walked), 6) : null), bed = t.bedId && eng.bedOf(t.bedId), garden = bed ? eng.gardenOf(bed) : App.state.plan.gardens.find(g => g.id === t.gardenId);
+      if (season ? !shows.greenhouses : !(bed ? shows.bed(bed) : shows.garden(garden))) return null;
       return { ...t, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
     const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
@@ -2154,7 +2171,8 @@
         pic, h('span.tk-words', h('span.tk-title', t.text), h('span.tk-sub', [t.place, t.due && !t.from ? `due ${shortDay(t.due)}` : ''].filter(Boolean).join(', '))),
         t.done ? h('span.tk-when', 'Done') : t.late ? h('span.tk-when.late', `${days(t.late)} late`) : null));
     };
-    return h('section.tk-list.tk-house', { 'aria-label': 'Greenhouse jobs' }, h('header', h('h3', 'Greenhouse jobs')), h('div.tk-body', jobs.map(row)));
+    const title = App.shows().greenhouses ? 'Greenhouse jobs' : 'Garden jobs';
+    return h('section.tk-list.tk-house', { 'aria-label': title }, h('header', h('h3', title)), h('div.tk-body', jobs.map(row)));
   }
 
   // ── the keyboard's place: every change draws the list afresh, so what had the focus is found again ──
@@ -2572,7 +2590,7 @@
     const row = rowOf(t.key);
     if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   }
-  root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
     fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

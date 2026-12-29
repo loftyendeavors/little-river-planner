@@ -114,8 +114,8 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
   crop (`houseOf`).
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed, the farm's page, Scout and the full planner, one line each with what it
-  says now. In the full planner "Phone", at the left of the bar over the page, comes back.
+- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed, the farm's page and the full planner, one line each with what it
+  says now. Scout is the key at its top, as on every page. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
 | Part (`LRFParts`) | For |
@@ -427,7 +427,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   the season and the revenue.
 - **"This week" shows only while the plan has this week in it.** Outside the season the column and the figure in the head leave.
 - **A crop opens on its year**, a bar for each place it grows in: nursery, growing and picked, where they fall over all its plantings there. The days are typed in the bar.
-  A bar's stage is never narrower than its figure. What the crop gives each week stands under it, in the unit it is sold by. Today is a dark line; orange means only that something needs doing.
+  A bar's stage is never narrower than its figure. What the crop gives in a week stands under it, a tile a month: the average of the weeks that give, in the unit it is sold by, and how many they are where some give none. A tile is deeper the more it gives, the one with this week in it has a ring, and pointing at one, or a tap, says each of its weeks. Today is a dark line; orange means only that something needs doing.
 - **The growing days are always days in the bed.** What a figure is counted from is a menu at the foot of the crop, changed by that menu alone.
 - **Figures use regular ink regardless of source.** Units and supporting words are muted, and a light fill marks a field. **Sources** names the origin of
   every figure in words. Restoring a setting uses the same change and Undo as clearing it.

@@ -78,7 +78,7 @@
   };
 
   // ── its pieces ──
-  const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.get(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
+  const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.pic(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
   const sign = what => h('span.np-fm-sign', what);
   const plus = () => sign(Parts.icon('plus'));
   const plantKey = () => h('span.np-fm-plant', 'Plant');
@@ -255,7 +255,7 @@
       fill(this.words, !front || tool ? [] : [h('p.np-answers', { role: 'status' }, h('b', front.title), h('small', front.note)), front.kind === 'crop' ? Parts.key('', this.tell.find, { icon: 'find', look: 'pale', label: 'Find another' }) : null, Parts.key('', this.tell.back, { icon: 'close', look: 'pale', label: 'Close' })]);
       if (view.playing) return;   // the season runs over the tiles alone: a list that changes ten times a second can't be read
       const lines = offers ? this.offered(offers) : front ? this.found(front) : kind === 'week' ? this.week(week) : this.opens(open);
-      const none = offers ? 'No bed takes it on this day.' : kind === 'week' ? 'Nothing to plant or pick this week.' : kind === 'open' ? 'No bed is open.' : '';
+      const none = offers ? 'No bed takes it on this day.' : kind === 'week' ? 'Nothing to plant or pick in these seven days.' : kind === 'open' ? 'No bed is open.' : '';
       fill(this.list, [...lines, !lines.length && none ? h('p.np-fm-none', none) : null, few ? Parts.key('Every garden', () => {
         this.all = true;
         this.draw();

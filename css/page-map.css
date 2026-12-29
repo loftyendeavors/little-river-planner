@@ -340,9 +340,9 @@
 .np-details-card .card-said-float { position: sticky; bottom: var(--np-space-8); z-index: 4; margin: var(--np-space-8); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 8px 22px rgba(27, 58, 42, 0.16); }
 .np-paper { display: none; }
 /* what the planner answers (its Undo with it) stands where it covers no garden and no name: over the season, or over the head's keys while they wait */
-body:has(> .np-map:not([hidden])) .toast { inset: auto auto 30px 50%; height: var(--np-key-big); padding: 0 var(--np-space-4) 0 var(--np-space-24); border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); font: 600 var(--np-type-16)/20px var(--np-face); }
+body:has(> .np-map:not([hidden])) .toast { inset: auto auto 30px 50%; height: var(--np-key-big); padding: 0 var(--np-space-4) 0 var(--np-space-24); font: 600 var(--np-type-16)/20px var(--np-face); }
 body:has(> .np-map:not([hidden])) .toast:not(:has(button)) { padding-right: var(--np-space-24); }
-body:has(> .np-map:not([hidden])) .toast-action { height: var(--np-key); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
+body:has(> .np-map:not([hidden])) .toast-action { height: var(--np-key); padding: 0 var(--np-space-16); font: 600 var(--np-type-15)/20px var(--np-face); }
 body:has(> .np-map[data-busy]:not([hidden])) .toast { inset: 76px 20px auto auto; transform: none; }
 /* while it is open today's Map and its columns are not there */
 body > .np-map { grid-row: 4; }

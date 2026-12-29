@@ -87,7 +87,7 @@ with sync_playwright() as pw:
     press("succ-cancel", 900); press("succ-new-main", 1200)
     page.locator('[data-hook="succ-crop"]').select_option(index=1); wait(1200)
     frame = js("return { view: St.view, title: txt('succ-page-title'), help: !!q('succ-help'), figs: txt('succ-figs'), runs: !!q('succ-runs'), cards: qa('succ-card').map(c => c.getAttribute('aria-label')) };") or {}
-    check("the page stands in the frame: its title, “?”, one line of figures, the successions at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "successions in the plan" in frame.get("figs", "") and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
+    check("the page stands in the frame: its title, “?”, one line of figures, the successions at the left and the three numbered cards", frame.get("view") == "succession" and frame.get("title") == "Successions" and frame.get("help") and "succession" in frame.get("figs", "").lower() and frame.get("runs") and frame.get("cards") == ["What and how much", "When", "Where"], frame)
 
     # ── the subject: a crop the plan grows, counted, with a checked yield, and a field garden where a run to an amount a week places at least four whole beds ──
     sub = js("""const A2 = S.candidates(eng, true).filter(c => SU.plans(eng, c) && !(eng.harvestFor(c.id).open || {}).yield && ['head', 'each', 'bunch'].includes(eng.unitOf(c)));

@@ -1035,12 +1035,13 @@ if (micro.length) {
     };
     const rowBy = (s, id) => s.rows.find(r => r.id === id) || null;
     const carrierRow = s => s.rows.find(r => r.pockets) || null;
+    const held15 = { pockets: 15 };   // a farm whose trays hold 15, with the benches still at 10: both counts have to follow the delay
 
     // 1. Sow both on planned sow day (25 cells, 1 tray, 25 seeds) and delay Pot up by 7 days (Apr 30 -> May 7)
     const sown = recordBeds(basePlan, inv0, bedIds, 'sow', sowDay);
     const delayed = delayBeds(sown.pl, bedIds, 'potup', delayDay);
     const reloadedDelayed = roundtrip(delayed);
-    const d15 = supOf(reloadedDelayed, null);
+    const d15 = supOf(reloadedDelayed, held15);
     const d10 = supOf(reloadedDelayed, { carrierSize: 10 });
     const dReuse = supOf(reloadedDelayed, { reuseTrays: true });
     const dr0 = d15.e.calc(byBed(reloadedDelayed, bedIds[0]));
@@ -1126,7 +1127,7 @@ if (micro.length) {
 
     // 3. Failure BEFORE delayed potting (May 3 < May 7): 10 pots, 0.20 cu ft pot mix, 1 carrier, 1 tray (0.20 cu ft), 25 seeds
     const failBefore = roundtrip(withP(reloadedDelayed, W.fail(byBed(reloadedDelayed, bedIds[0]), midDay, `${midDay}T15:00:00Z`)));
-    const fb15 = supOf(failBefore, null);
+    const fb15 = supOf(failBefore, held15);
     const fb10 = supOf(failBefore, { carrierSize: 10 });
     const fbReuse = supOf(failBefore, { reuseTrays: true });
     const fbTask = W.lines(fb15.e, failBefore, year).find(l => l.section === 'potup');
@@ -1168,7 +1169,7 @@ if (micro.length) {
 
     // 4. Failure AFTER delayed potting (May 8 > May 7): keeps 21 pots (0.42 cu ft) and peak carriers on May 7, frees failed bed's carrier on May 8
     const failAfter = withP(reloadedDelayed, W.fail(byBed(reloadedDelayed, bedIds[0]), afterDay, `${afterDay}T15:00:00Z`));
-    const fa15 = supOf(failAfter, null);
+    const fa15 = supOf(failAfter, held15);
     const fa10 = supOf(failAfter, { carrierSize: 10 });
     const faReuse = supOf(failAfter, { reuseTrays: true });
     const faOn10 = fa10.e.benchDay(E.s2d(delayDay));
@@ -1184,7 +1185,7 @@ if (micro.length) {
           { id: 'p781-later-pot', cropId: otherPotCrop.id, bedId: otherBed.id, date: iso(E.addDays(E.s2d(afterDay), 20)), sowOn: iso(E.addDays(E.s2d(afterDay), 2)), ft: 2 }
         ]
       };
-      return carrierRow(supOf(plLater, null).s).need;
+      return carrierRow(supOf(plLater, held15).s).need;
     })();
     check('#781: failure after delayed potting keeps 21 pots (0.42 cu ft) and May 7 carrier peak, then drops failed bed carrier space on May 8',
       rowBy(fa15.s, 'pot-4.5').need === 21 && near(rowBy(fa15.s, 'pot-4.5').mixCuFt, 0.42)
@@ -1207,7 +1208,7 @@ if (micro.length) {
     // 5. Recorded potting on the day of failure preserves pots, mix, and carriers (shared pair and single planting)
     const recOnDelay = recordBeds(reloadedDelayed, sown.inv, [bedIds[0]], 'potup', delayDay).pl;
     const failSameDelay = withP(recOnDelay, W.fail(byBed(recOnDelay, bedIds[0]), delayDay, `${delayDay}T15:00:00Z`));
-    const fsd15 = supOf(failSameDelay, null);
+    const fsd15 = supOf(failSameDelay, held15);
     const fsd10 = supOf(failSameDelay, { carrierSize: 10 });
     const fsdReuse = supOf(failSameDelay, { reuseTrays: true });
     const singleBase = { ...plan, plantings: [deep(gmAll[0])] };
@@ -1215,7 +1216,7 @@ if (micro.length) {
     const singleDelayed = delayBeds(singleSown, [bedIds[0]], 'potup', delayDay);
     const singlePotted = recordBeds(singleDelayed, inv0, [bedIds[0]], 'potup', midDay).pl;
     const singleFailSame = withP(singlePotted, W.fail(singlePotted.plantings[0], midDay, `${midDay}T15:00:00Z`));
-    const sfs15 = supOf(singleFailSame, null);
+    const sfs15 = supOf(singleFailSame, held15);
     const sfs10 = supOf(singleFailSame, { carrierSize: 10 });
     const sfsReuse = supOf(singleFailSame, { reuseTrays: true });
     check('#781: recorded potting on the day of failure keeps pots, mix, and carriers in both single-use and reused supplies',

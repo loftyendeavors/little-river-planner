@@ -31,12 +31,12 @@
     if (!pen) pen = root.LRFMapDraw.make(root.LRFTowerPic.make(), root.LRFMapCrates);
     const css = root.getComputedStyle($('mapPage'));
     pen.wear(Object.fromEntries(pen.COLORS.map(name => [name, css.getPropertyValue(`--np-map-${name}`).trim()])));
-    pen.photos(id => (pictures.get(root.LRFThumbs.get(id)) || {}).image);
+    pen.photos(id => (pictures.get(root.LRFThumbs.pic(id)) || {}).image);
     return kept;
   }
   const pictures = new Map();   // a photo's address: { image }, once it is read
   async function readPictures(ids) {
-    const fresh = [...new Set(ids.map(id => root.LRFThumbs.get(id)).filter(uri => uri && !pictures.has(uri)))];
+    const fresh = [...new Set(ids.map(id => root.LRFThumbs.pic(id)).filter(uri => uri && !pictures.has(uri)))];
     for (const uri of fresh) pictures.set(uri, {});
     // one that can't be read is a bed without a picture
     await Promise.all(fresh.map(async uri => {

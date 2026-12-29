@@ -86,20 +86,20 @@ try:
             if look:
                 page.evaluate("LRFApp.windowState = () => 'look'")
             page.evaluate("LRFSowView.openWater()" if PHONE else "LRFApp.setView('water')")
-            page.wait_for_selector('#waterView .np-w-needs')
+            page.wait_for_selector('#waterView [data-hook=wf-needs]')
             return page
 
+        whole = lambda minutes: int(minutes + 0.5)   # half a minute goes up, as in the planner; Python's round takes it to the even one
         hook = lambda page, name: page.locator(f'[data-hook="{name}"]')
         words = lambda page, sel: ' '.join(page.locator(sel).first.inner_text().split())
         fits = lambda page: page.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#waterView, .np-w-sheet')].every(e => e.scrollWidth <= e.clientWidth)")
 
         def zone(page, zone_id):
-            """The card of one zone: beside the list, or up from the foot on a phone."""
-            row = page.locator(f'[data-hook="ww-row"][data-zone="{zone_id}"]')
-            if not row.count():
-                hook(page, 'ww-outside').click()
-            row.click()
-            return '.np-w-zone[data-zone]'
+            """One zone in full: its garden's card pressed, then the zone among that garden's. Beside the cards, or up from the foot on a phone."""
+            page.locator('[data-hook="ww-row"][data-garden="g-south-field"]').click()
+            name = page.evaluate("id => { const { shortName } = LRFWaterWeekView, z = LRFApp.state.plan.lrfNext.waterFeed.zones[id]; return shortName({ id, name: z.name, gardenId: z.gardenId }); }", zone_id)
+            page.locator('.np-ww-panel .np-seg').get_by_role('button', name=name, exact=True).click()
+            return f'.np-ww-panel[data-zone="{zone_id}"]'
 
         def close(page):
             if PHONE:
@@ -108,13 +108,13 @@ try:
         # ── Monday: the week as one ──
         page = farm(MONDAY)
         kept = lambda: page.evaluate(KEPT, MONDAY[0])
-        bar = lambda: page.evaluate("LRFPanels.settled().then(() => [LRFPanels.looseEnds(false).find(r => r.key === 'water')?.n || 0, document.querySelectorAll('#waterView .np-w-needs .np-w-ask:has(.np-w-no:not([data-done]))').length, +document.querySelector('#settleBadge b').textContent])")
+        bar = lambda: page.evaluate("LRFPanels.settled().then(() => [LRFPanels.looseEnds(false).find(r => r.key === 'water')?.n || 0, document.querySelectorAll('#waterView :is([data-hook=ww-approve-week], [data-hook=ww-approve], [data-hook=ww-approve-other], [data-hook=ww-see-leak], [data-hook=wf-water-todo])').length, +document.querySelector('#settleBadge b').textContent])")
         waits = bar()
         card = zone(page, 'south')
-        check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-w-totals').count('28') == 1, words(page, card))
+        check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-ww-totals').count('28') == 1, words(page, card))
         if PHONE:
             page.keyboard.press('Escape')
-            zone(page, 'north')
+            card = zone(page, 'north')
             check('a zone’s sheet closed with the phone’s Back opens again at the next press', page.locator('.np-w-sheet').count() == 1 and page.locator('.np-w-sheet').is_visible() and 'Front Field North' in words(page, card), words(page, card))
         close(page)
         check('before the week is approved there is no figure in the plan', kept()['zones'] is None)
@@ -134,25 +134,41 @@ try:
         card = zone(page, 'south')
         ends = page.evaluate("""() => { const E = LRFApp.state.engine, day = '2027-07-02', ask = LRFFarmWeek.needsYou(E, day, LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).find(z => z.zoneId === 'south');
           return { left: Math.round(ask.left.level) + '%', after: Math.round(ask.ends.level) + '%', minutes: ask.minutes }; }""")
-        check('the zone’s chart ends Sunday where the figures say, left alone and with the extra run', ends['left'] in words(page, f'{card} .np-land') and ends['after'] in words(page, f'{card} .np-land') and str(ends['minutes']) in words(page, f'{card} .np-w-do'), [ends, words(page, card)])
+        check('the zone’s chart ends Sunday where the figures say, left alone and with the extra run', ends['left'] in words(page, f'{card} .np-ww-big') and ends['after'] in words(page, f'{card} .np-ww-big') and f"+{ends['minutes']:g} min" in words(page, f'{card} .np-ww-big'), [ends, words(page, card)])
         hook(page, 'ww-zone-out').click()
         close(page)
         hook(page, 'ww-approve').click()
         check('a zone left out is not approved with the rest', kept()['one'].get('south') is None and set(kept()['one'].values()) == {'approved'}, kept())
-        zone(page, 'south')
-        check('the zone left out still asks, by itself', hook(page, 'ww-zone-approve').count() == 1)
-        hook(page, 'ww-zone-approve').click()
+        check('the zone left out still asks, by itself', 'South' in words(page, '[data-hook=wf-needs] h2') and hook(page, 'ww-approve').count() == 1, words(page, '[data-hook=wf-needs]'))
+        hook(page, 'ww-approve').click()
         check('its own key approves it alone', kept()['one'].get('south') == 'approved', kept())
+        zone(page, 'south')
         hook(page, 'ww-zone-undo').click()
         check('its Undo takes back that zone and no other', kept()['one'].get('south') is None and len(kept()['one']) >= 1, kept())
         close(page)
-        if PHONE:
-            page.locator('.np-w-needs button.np-w-say').first.click()
         hook(page, 'ww-leave').click()
         check('a zone left alone does not ask again', kept()['one'].get('south') == 'declined' and page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones).every(z => z.zoneId !== 'south')"), kept())
         hook(page, 'ww-done').click()
         check('a job left from last week is ticked where it stands', kept()['left'] == 0 and hook(page, 'ww-done').count() == 0, kept())
         check('nothing runs over the side of the page on Friday', fits(page))
+        page.close()
+
+        page = farm(FRIDAY)
+        zone(page, 'south')
+        hook(page, 'ww-zone-out').click()
+        close(page)
+        page.evaluate("""() => { const day = '2027-07-02', item = LRFFarmWeek.needsYou(LRFApp.state.engine, day, LRFFarmWeek.weekOpts()).items.find(i => i.zones.some(z => z.zoneId === 'south'));
+          LRFApp.saveWaterFeed(item.zones.filter(z => z.zoneId !== 'south').reduce((b, z) => LRFAdviceLog.answerOneOff(b, z.gardenId, day, { zoneId: z.zoneId, reason: item.reason, on: item.on, fate: 'approved', minutes: z.minutes, at: new Date().toISOString() }), LRFApp.state.plan.lrfNext.waterFeed), 'From another device'); }""")
+        check('a zone left out can still be answered once the others were answered somewhere else', 'South' in words(page, '[data-hook=wf-needs] h2') and hook(page, 'ww-approve').is_enabled() and hook(page, 'ww-leave').is_enabled(), words(page, '[data-hook=wf-needs]'))
+        page.close()
+
+        page = farm(SATURDAY)
+        page.evaluate("""() => LRFApp.saveWaterFeed(LRFAdviceLog.answerOneOff(LRFApp.state.plan.lrfNext.waterFeed, 'g-south-field', '2027-07-02',
+          { zoneId: 'south', reason: 'dry-zone:south', on: '2027-07-03', fate: 'approved', minutes: 3, at: '2027-07-02T15:00:00.000Z' }), 'A yes for a check')""")
+        south = lambda: page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-03', LRFFarmWeek.weekOpts()).items.flatMap(i => i.zones.filter(z => z.zoneId === 'south').map(z => [i.on, !!z.answer]))")
+        both = south()
+        hook(page, 'ww-undo-other').click()
+        check('a run approved for today can be taken back while the same zone asks for tomorrow, and only today’s goes', sorted(both) == [['2027-07-03', True], ['2027-07-04', False]] and not any(given for _, given in south()), [both, south()])
         page.close()
 
         # ── the same Friday from Today ──
@@ -265,7 +281,7 @@ try:
         check('those minutes started there are the yes to this page’s ask, for that zone, on the day it is watered', yes() == [['south', '2027-07-03', minutes]] and not ask() and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [yes(), ask(), orders])
         tick(17 * 60000)
         stop()
-        gave = int(runs[0]['seconds'] / 60 + 0.5)   # half a minute goes up, as the page rounds it; Python's own round goes to the even one
+        gave = whole(runs[0]['seconds'] / 60)
         check('a run stopped before its end stands for the minutes it gave, and the zone is asked for the rest', gave < minutes and yes() == [['south', '2027-07-03', gave]] and len(ask()) == 1 and 'Water' in south().inner_text(), [yes(), ask(), south().inner_text()])
         page.close()
 
@@ -295,7 +311,7 @@ try:
         going = yes()
         tick(round(minutes) * 60000)
         read()
-        both = round(sum(r['seconds'] for r in runs) / 60)
+        both = whole(sum(r['seconds'] for r in runs) / 60)
         check('stopped and started again, it stands for the new minutes while they run and for both runs once they are over', going == [['south', '2027-07-03', again[0]]] and yes() == [['south', '2027-07-03', both]] and both > again[0], [again, going, yes(), runs])
         page.close()
 

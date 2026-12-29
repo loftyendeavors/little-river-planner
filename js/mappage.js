@@ -54,7 +54,7 @@
     own.where.title = 'Garden settings';
     own.where.dataset.hook = 'map-garden';
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
-    own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
+    own.week = Parts.key([own.weekName = h('span', 'This week'), ' ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
@@ -197,7 +197,9 @@
     own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
     own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
-    own.openCount.textContent = say.open(day);
+    const open = say.open(day), from = open ? '' : say.openFrom(day);
+    own.openCount.textContent = from ? `from ${from}` : open;
+    own.weekName.textContent = t.true && day === t.day ? 'This week' : `Week of ${say.said(say.dateOf[day])}`;
     own.weekCount.textContent = say.week(day);
     own.curve.setAttribute('aria-valuenow', day);
     own.curve.setAttribute('aria-valuetext', own.date.textContent);
@@ -545,22 +547,22 @@
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
   async function photos(say) {
-    const all = root.LRFThumbs.all();
-    if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.get(id)), [varieties, tower] = await Promise.all([blobs(list), say.towers ? towerBlobs() : []]);
-    photosFrom = { all, say };
+    const turn = root.LRFThumbs.turn();
+    if (photosFrom && photosFrom.turn === turn && photosFrom.say === say) return false;
+    const list = say.photos().filter(id => root.LRFThumbs.pic(id)), [varieties, tower] = await Promise.all([blobs(list), say.towers ? towerBlobs() : []]);
+    photosFrom = { turn, say };
     return studio.photos(new Map([...varieties, ...tower]));
   }
   const blobOf = async uri => {
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
     return kept.get(uri);
   };
-  const blobs = list => Promise.all(list.map(async id => [id, await blobOf(root.LRFThumbs.get(id))]));
+  const blobs = list => Promise.all(list.map(async id => [id, await blobOf(root.LRFThumbs.pic(id))]));
   /** The pictures a tower is drawn from (js/towerpic.js). Off line before they were ever read there are none, and a tower is a round bed. */
   const towerBlobs = () => Promise.all(Object.entries(root.LRFTowerPic.FILES).map(async ([name, uri]) => [`pictures/${name}`, await blobOf(uri)])).catch(() => []);
   /** These varieties' pictures for what the page draws itself. True: some were not there before. */
   async function pictures(ids) {
-    const list = [...new Set(ids)].filter(id => root.LRFThumbs.get(id) && !(id in studio.here));
+    const list = [...new Set(ids)].filter(id => root.LRFThumbs.pic(id) && !(id in studio.here));
     if (list.length) await studio.take(await blobs(list));
     return list.length > 0;
   }

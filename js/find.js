@@ -225,17 +225,17 @@
   }
   /** The forecast says what a crop gives. It is worked out while Find stands open and nothing is typed, and the list then says it. */
   function amounts() {
-    const eng = App.seenEngine(), F = root.LRFForecast;
+    const eng = App.state.engine, F = root.LRFForecast;
     if (F.isKept(eng)) return;
     root.setTimeout(() => {
-      if (!card.open || App.seenEngine() !== eng) return;
+      if (!card.open || App.state.engine !== eng) return;
       F.kept(eng);
       if (box.value.trim()) draw();
     }, 150);
   }
   /** What a crop gives in the season, in the unit most of it is sold by; '' until the forecast of this plan is worked out. */
   function gives(id) {
-    const F = root.LRFForecast, eng = App.seenEngine();
+    const F = root.LRFForecast, eng = App.state.engine;   // the whole plan's, so a crop gives the same here as on Crops and the Forecast
     if (!F.isKept(eng)) return '';
     const by = new Map();
     for (const row of F.kept(eng).rows) if (row.cropId === id) by.set(row.unit, { row, n: (by.get(row.unit)?.n || 0) + row.total });
@@ -271,16 +271,17 @@
         thumb: { letter: String(b.bed), bed: true }, go: () => (bench ? goNursery(null) : goBed(b.id)), rank: -n }));
     }
     // crops: those in the plan or with varieties first; the rest of the library after
+    const away = new Set(App.state.plan.plantings.flatMap(p => [p.cropId, p.varietyId]));   // with those planted only in a part now left out, which are in the plan all the same
     for (const c of eng.crops()) {
       const vs = eng.varietiesOf(c.id).length, n = used.get(c.id) || 0;
-      out.push(thing('crop', c.id, c.name, [], { detail: `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'}, ` : ''}${n ? plantings(n) : 'not in the plan'}`, said: () => gives(c.id), thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
+      out.push(thing('crop', c.id, c.name, [], { detail: `${vs ? `${num(vs)} variet${vs === 1 ? 'y' : 'ies'}, ` : ''}${n ? plantings(n) : away.has(c.id) ? 'in a part now left out' : 'not in the plan'}`, said: () => gives(c.id), thumb: { cropId: c.id, color: eng.cropColor(c) }, go: () => goCrop(c.id), rank: -(n * 10 + vs) }));
     }
     // varieties, and their suppliers
     const suppliers = new Map();
     for (const v of plan.varieties || []) {
       if (!v || v.active === false || v.deleted || !v.name) continue;
       const c = eng.crop(v.cropId), beds = (inBeds.get(v.id) || new Set()).size, supplier = String(v.supplier || (v.source === 'Farm entry' ? '' : v.source) || '').trim();
-      const where = beds ? `in ${num(beds)} ${beds === 1 ? 'bed' : 'beds'}` : 'not planted';
+      const where = beds ? `in ${num(beds)} ${beds === 1 ? 'bed' : 'beds'}` : away.has(v.id) ? 'now left out' : 'not planted';
       out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier], { detail: [c ? c.name : '', supplier].filter(Boolean).join(', '), said: () => where, thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
       if (supplier) { const k = fold(supplier); if (!suppliers.has(k)) suppliers.set(k, { name: supplier, n: 0 }); suppliers.get(k).n++; }
     }
@@ -803,7 +804,7 @@
 
   const river = root.LRFRiver?.create(() => {
     if (!App.state.ready || App.state.unreadable || !viewOpen('seeds') || App.stockBlock()) return null;
-    return { engine: App.state.engine, today: App.today(), inventory: App.inventoryNow() };
+    return { engine: root.LRFSowView.sowingEngine(), today: App.today(), inventory: App.inventoryNow() };
   });
   function riverRoutes(){return destinations().map(({id,name,detail})=>({id,name,detail}))}
   function riverGo(id){

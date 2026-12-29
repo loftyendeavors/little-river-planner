@@ -376,7 +376,7 @@ tryCheck('elements() gives elemental N, P, K, Ca, Mg and S for single salts and 
   ];
 });
 
-tryCheck('elements() converts label P and K to elements and marks Ca, Mg and S unknown (never zero) for blended products', () => {
+tryCheck('elements() converts label P and K to elements, takes a blend’s other elements from its label, and leaves one no label gives unknown, never nought', () => {
   const tom = D.elements(book, d1), tomStr = D.strength(book, d1);
   const tomA = D.elements(book, d1, 'a');
   const fru = D.elements(book, of('fruiting')), fruStr = D.strength(book, of('fruiting'));
@@ -384,10 +384,10 @@ tryCheck('elements() converts label P and K to elements and marks Ca, Mg and S u
   const s17 = D.elements(book, d2), s17Str = D.strength(book, d2);
   return [
     near(tom.N, tomStr.n, 1e-9) && near(tom.P, tomStr.p * 0.436, 1e-9) && near(tom.K, tomStr.k * 0.830, 1e-9)
-    && tom.Ca === null && tom.Mg === null && tom.S === null && tom.unknown.join() === MB4
+    && near(tom.Ca, 113.84, 0.1) && near(tom.Mg, 39.69, 0.1) && tom.S === null && tom.unknown.join() === MB4
     && near(tomA.N, 92.87, 0.1) && near(tomA.Ca, 113.84, 0.1) && tomA.P === 0 && tomA.K === 0 && tomA.Mg === 0 && tomA.S === 0 && tomA.unknown.length === 0
     && near(fru.N, fruStr.n, 1e-9) && near(fru.P, fruStr.p * 0.436, 1e-9) && near(fru.K, fruStr.k * 0.830, 1e-9)
-    && fru.Ca === null && fru.Mg === null && fru.S === null && fru.unknown.join() === HY5
+    && near(fru.Ca, 122.37, 0.1) && near(fru.Mg, 58.42, 0.1) && near(fru.S, 77.89, 0.1) && fru.unknown.length === 0
     && near(letEl.N, letStr.n, 1e-9) && near(letEl.P, letStr.p * 0.436, 1e-9) && near(letEl.K, letStr.k * 0.830, 1e-9)
     && letEl.Ca === null && letEl.Mg === null && letEl.S === null && letEl.unknown.join() === MB8
     && near(s17.N, 100, 0.01) && near(s17.P, s17Str.p * 0.436, 1e-9) && near(s17.K, s17Str.k * 0.830, 1e-9)
@@ -567,6 +567,93 @@ tryCheck('ppmFor() divides weekly nitrogen need by daily water: 0.25 lb/1,000 sq
     && refused(() => D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: -1 }), /water/)
     && refused(() => D.ppmFor({}), /nitrogen/),
     { p1, p3, p5, p0 }
+  ];
+});
+// a recipe said yes to (#856): it goes in at the next fill, and is the Dosatron's own from then on
+const A = req('advicelog.js'), HOLDS_NONE = { a: 0, b: 0 };
+const two20 = (() => {
+  const set = D.save({ products: {} }, 'd1', { name: 'House B', formula: 'fruiting', tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+  return D.refill(set, 'd1', mark('01'));
+})();
+const sayYes = (from, rate, day = '05') => A.answerFeed(from, 'farm', `2027-07-${day}`, { dosatronId: 'd1', fate: 'approved', from: 'as it is', to: 'as suggested', recipe: { b: rate }, basis: 'one', seen: ['lab:s1:K'], at: at(day) });
+const MORE_K = { [HY5]: 1.625, [KN]: 0.0625 }, LESS = { [HY5]: 1.3 };
+const lbOf = row => Object.fromEntries(Object.entries(row.items).map(([pid, x]) => [pid, x.lb]));
+const lastFill = (from, slot) => W.groups(from, 'refill').filter(g => g.chosen.tankId === D.tankOf(from, 'd1', slot).id).at(-1).chosen;
+tryCheck('a recipe said yes to is weighed at the next fill, less what the gallons left still hold, and is the Dosatron’s own from then on', () => {
+  const yes = sayYes(two20, MORE_K), d = D.one(yes, 'd1');
+  const topUp = D.weigh(yes, d, 'b', 5), filled = D.refill(yes, 'd1', mark('08', { left: { a: 5, b: 5 } })), own = D.one(filled, 'd1'), row = lastFill(filled, 'b');
+  return [
+    near(topUp[HY5].lb, 15 * 1.625, 1e-6) && near(topUp[KN].lb, 1.25, 1e-6) && near(lbOf(row)[KN], 1.25, 1e-6) && near(lbOf(row)[HY5], 15 * 1.625, 1e-6)
+    && own.recipe.b[KN] === 0.0625 && own.recipe.a[CN] === 1.075 && row.mix[KN] === 0.0625 && !(KN in row.wasMix) && !lastFill(filled, 'a').mix
+    && D.saidYes(filled, own, 'b') === null && D.oldMix(filled, own, 'b') === null && D.changedFills(filled, own, 'b').length === 1
+    && near(D.weigh(filled, own, 'b')[KN].lb, 1.25, 1e-6) && near(D.elements(filled, own).K, 224.4, 0.1),
+    { topUp, row, own }
+  ];
+});
+tryCheck('a fill taken back takes its recipe back with it, and the yes waits for the next one again', () => {
+  const yes = sayYes(two20, MORE_K), undone = D.undoMarks(yes, D.refill(yes, 'd1', mark('08', { left: { a: 0, b: 0 } }))), d = D.one(undone, 'd1');
+  return [d.recipe === null && D.saidYes(undone, d, 'b')?.[KN] === 0.0625 && lastFill(undone, 'b').at === at('01'), { d }];
+});
+// a formula is chosen on Set-up, on this device or another, after the yes or after the fill
+const CHOSEN = { formula: 'tomato', recipe: null, formulaAt: at('06') }, setTo = (from, x) => D.save(from, 'd1', { ...D.one(from, 'd1'), ...x });
+const meet = (base, here, there) => { const joined = M.merge(withBook(farm, base), withBook(farm, here), withBook(farm, there)); return joined.ok ? joined.plan.lrfNext.waterFeed : null; };
+tryCheck('a yes given over one formula is not weighed once another has been chosen, on this device or on another', () => {
+  const yes = sayYes(two20, MORE_K), here = setTo(yes, CHOSEN), joined = meet(two20, yes, setTo(two20, CHOSEN));
+  const fillOf = from => lbOf(lastFill(D.refill(from, 'd1', mark('08', { left: HOLDS_NONE })), 'b')), fills = [here, joined].map(fillOf);
+  return [fills.every(lb => near(lb['masterblend-4-18-38'], 20, 1e-6) && near(lb[EP], 12.5, 1e-6) && !(HY5 in lb) && !(KN in lb)), { fills }];
+});
+tryCheck('a recipe that came in with a fill stands where another device changed the same Dosatron, and gives way to a formula chosen since', () => {
+  const yes = sayYes(two20, MORE_K), filled = D.refill(yes, 'd1', mark('08', { left: HOLDS_NONE })), joined = meet(yes, filled, setTo(yes, { ec: 2.2 })), d = D.one(joined, 'd1');
+  const both = A.answerFeed(two20, 'farm', '2027-07-05', { dosatronId: 'd1', fate: 'approved', from: 'as it is', to: 'as suggested', recipe: { a: { [CN]: 0.9 }, b: MORE_K }, basis: 'one', at: at('05') });
+  const [one, other] = ['a', 'b'].map(slot => D.refill(both, 'd1', mark('08', { slots: [slot], left: HOLDS_NONE }))), pair = D.one(meet(both, one, other), 'd1');
+  return [
+    d.ec === 2.2 && d.recipe.b[KN] === 0.0625 && near(D.weigh(joined, d, 'b')[KN].lb, 1.25, 1e-6) && D.oldMix(joined, d, 'b') === null
+    && pair.recipe.a[CN] === 0.9 && pair.recipe.b[KN] === 0.0625
+    && D.one(setTo(filled, { ...CHOSEN, formulaAt: at('09') }), 'd1').recipe === null && D.one(setTo(filled, { formula: 'fruiting', recipe: null, formulaAt: at('09') }), 'd1').recipe === null,
+    { d, pair }
+  ];
+});
+tryCheck('the fill that brought a recipe in is taken back, and a tank filled by it since keeps it', () => {
+  const yes = sayYes(two20, MORE_K), first = D.refill(yes, 'd1', mark('08', { left: HOLDS_NONE })), fill = lastFill(first, 'b'), second = D.refill(first, 'd1', mark('16', { left: HOLDS_NONE }));
+  const back = { ...second, voids: { ...second.voids, [fill.id]: true } }, d = D.one(back, 'd1');
+  return [
+    d.recipe?.b[KN] === 0.0625 && near(D.weigh(back, d, 'b')[KN].lb, 1.25, 1e-6) && D.oldMix(back, d, 'b') === null
+    && !lastFill(second, 'a').mix && D.isNewRecipe(fill) && !D.isNewRecipe(lastFill(second, 'b')) && D.changedFills(second, D.one(second, 'd1'), 'b').length === 1 && D.changedFills(back, d, 'b').length === 1,
+    { d }
+  ];
+});
+tryCheck('a fill taken back takes its recipe back also where the scale was changed since', () => {
+  const yes = sayYes(two20, MORE_K), filled = D.refill(yes, 'd1', mark('08', { left: HOLDS_NONE })), turned = setTo(filled, { ratio: 100 }), fill = lastFill(turned, 'b');
+  const d = D.one(turned, 'd1'), back = D.one({ ...turned, voids: { ...turned.voids, [fill.id]: true } }, 'd1');
+  return [d.recipe.b[KN] === 0.0625 && back.recipe === null && back.ratio === 100, { d, back }];
+});
+tryCheck('less of a product over leftover stock needs enough water, and what is too strong for a full tank is used up or tipped out first', () => {
+  const yes = sayYes(two20, LESS), d = D.one(yes, 'd1');
+  return [
+    near(D.leastWater(yes, d, 'b', 8), 2, 1e-6) && D.leastWater(yes, d, 'b', 17) === null && D.leastWater(yes, d, 'b', 0) === 0 && D.leastWater(two20, d, 'b', 17) === 0
+    && near(D.weigh(yes, d, 'b', 8)[HY5].lb, 20 * 1.3 - 8 * 1.625, 1e-6) && refused(() => D.weigh(yes, d, 'b', 17), /Use it up or tip it out first/)
+    && refused(() => D.refill(yes, 'd1', mark('08', { left: { a: 0, b: 17 } })), /Use it up or tip it out first/),
+    { least: D.leastWater(yes, d, 'b', 8) }
+  ];
+});
+tryCheck('a no, a yes taken back, a yes more than 35 days old and a Dosatron off autopilot all leave the recipe as it was', () => {
+  const yes = sayYes(two20, MORE_K), at35 = new Date(Date.parse(at('05')) + 36 * 86400000).toISOString();
+  const fated = fate => A.answerFeed(yes, 'farm', '2027-07-05', { dosatronId: 'd1', fate, from: 'as it is', to: 'as suggested', recipe: { b: MORE_K }, basis: 'one', at: at('06') });
+  const off = D.save(yes, 'd1', { ...D.one(yes, 'd1'), autopilot: false }), usual = from => !lastFill(D.refill(from, 'd1', mark('08', { left: HOLDS_NONE })), 'b').mix;
+  return [
+    usual(fated('declined')) && usual(fated('open')) && usual(off) && !lastFill(D.refill(yes, 'd1', { id, at: at35, entered: at35, left: HOLDS_NONE }), 'b').mix
+    && D.one(off, 'd1').autopilot === false && !('autopilot' in D.one(D.save(off, 'd1', { ...D.one(off, 'd1'), autopilot: true }), 'd1')),
+    { off: D.one(off, 'd1') }
+  ];
+});
+tryCheck('a fill that brought a recipe in and its answer fit the plan’s shape, and two devices keep a yes and a fill apart', () => {
+  const yes = sayYes(two20, MORE_K), done = D.save(D.refill(yes, 'd1', mark('08', { left: HOLDS_NONE })), 'd2', { name: 'Off', productId: '', ppm: null, tanks: { a: { gallons: 20 } }, autopilot: false });
+  const shape = SH.check(withBook(farm, done)), other = D.empty(two20, 'd1', 'a', { id: id(), at: at('06'), entered: at('06') });
+  const joined = M.merge(withBook(farm, two20), withBook(farm, yes), withBook(farm, other)), kept = joined.ok && joined.plan.lrfNext.waterFeed;
+  return [
+    !shape.unknown.length && !shape.wrong.length && Shape.check(withBook(farm, done), opt).length === Shape.check(farm, opt).length
+    && kept && D.saidYes(kept, D.one(kept, 'd1'), 'b')?.[KN] === 0.0625 && W.groups(kept, 'empty').length === 1,
+    { shape, report: joined.report }
   ];
 });
 finished = true;
