@@ -1,14 +1,14 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Scout goes through a list of questions with the grower, one at a time, out loud or by pressing (#1259).
- * Drawing and rules: docs/design/library/scout-guide-2/.
+ * Drawing and rules: docs/design/library/scout-guide-2/, and docs/PRODUCT.md for what replaced them. The job she means stands on the page
+ * itself, large, with its pictures (js/todayasked.js); her card has the ring, the question and the keys.
  *
  * The runner knows nothing about farming. A question is
- *   { place, size, counts, mute, look(), save(view, date, sure), later() }
- *   size    how many jobs one question stands for; counts: false for one that is not about a job
+ *   { place, size, counts, mute, items, look(), save(view, date, sure), later() }
+ *   size    how many jobs one question stands for; counts: false for one that is not about a job; items: the work it is about
  *   look()  what stands now, or { gone, done, said, note } where nothing is left to ask:
  *           lead, ask, again   what she says: whole sentences, for the ear
- *           title, tag, pics() what stands on the screen: a short question, a word or two, and pictures, never a
- *                              description or an explanation
+ *           title              what stands on her card: a short question, never a description or an explanation
  *           yes, no, rows, sig     the keys, the rows on the page, and what the question is about
  *           totals(unit)           the numbers that are all of it: of its trays, sheets, beds, containers or jobs, or with no unit
  *   save()  { said, note, step }              saved, or needed no saving
@@ -106,7 +106,7 @@
     };
     el.talk = h('button.sg-ring', { type: 'button', 'aria-label': 'Answer out loud', title: 'Answer out loud', onclick: press(talk) }, ring, crest());
     el.who = h('b.sg-who');
-    el.count = h('small.sg-count', { dataset: { hook: 'guide-count' } });
+    el.count = h('small', { dataset: { hook: 'guide-count' } });
     el.pause = h('button.sg-pause', { type: 'button', 'aria-label': 'Wait for me', title: 'Wait for me', dataset: { hook: 'guide-pause' }, onclick: () => pause() }, pic('M9 6v12M15 6v12'));
     el.art = h('div.sg-art', { hidden: true });
     el.lead = h('p.sg-lead', { dataset: { hook: 'guide-lead' } });
@@ -118,8 +118,8 @@
     el.wait = h('div.sg-wait', { hidden: true, dataset: { hook: 'guide-wait' } }, crest(), h('div', h('b', 'I’ll wait here'), el.name),
       h('button.btn.primary', { type: 'button', dataset: { hook: 'guide-go' }, onclick: press(goOn) }, 'Go on'),
       h('button.sg-end', { type: 'button', 'aria-label': 'Stop for now', title: 'Stop for now', dataset: { hook: 'guide-end' }, onclick: () => close() }, pic('M6 6l12 12M18 6 6 18')));
-    el.card = h('div.sg-card', { tabIndex: -1 }, h('div.sg-head', el.talk, h('div.sg-title', el.who, el.count), el.pause), el.art,
-      h('div.sg-text', { role: 'status' }, el.lead, el.ask), h('div.sg-keys', el.no, el.yes, el.heard));
+    el.card = h('div.sg-card', { tabIndex: -1 }, h('div.sg-head', el.talk, h('div.sg-say', h('div.sg-title', el.who, el.count, el.pause), h('div', { role: 'status' }, el.lead, el.ask))), el.art,
+      h('div.sg-keys', el.no, el.yes, el.heard));
     el.box = h('aside', { id: 'pguide', 'aria-label': 'Scout goes through your jobs', hidden: true }, el.card, el.wait);
     document.body.append(el.box);
   }
@@ -152,7 +152,7 @@
     };
     arc(el.done, 0, share(done));
     arc(el.later, share(done), share(later));
-    el.count.replaceChildren(`${at} of ${all}`, run.view?.tag ? h('span.sg-tag', run.view.tag) : '');
+    el.count.textContent = `${at} of ${all}`;
     el.talk.title = `${done} done, ${later} left for later`;
     el.name.textContent = `${at} of ${all}`;
   }
@@ -184,9 +184,8 @@
     el.ask.textContent = now.title;
     el.yes.textContent = now.yes;
     el.no.textContent = now.no || '';
-    const art = now.facts ? root.LRFScoutPics.facts(now.facts) : run.pics;
-    if (art) el.art.replaceChildren(art);
-    el.art.hidden = !art;
+    if (now.facts) el.art.replaceChildren(root.LRFScoutPics.facts(now.facts));
+    el.art.hidden = !now.facts;
     progress();
     // a second tap, or a key held down, answers nothing: the next question stands where the last one was
     run.fresh = true;
@@ -289,7 +288,8 @@
   function open(q, view, said, note) {
     const first = run.first;
     run.first = '';
-    Object.assign(run, { q, view, sure: null, misses: 0, pics: view.pics?.() });
+    Object.assign(run, { q, view, sure: null, misses: 0 });
+    q.rows = view.rows;
     const place = q.place && q.place !== run.place ? (run.place ? `On to ${q.place}.` : `We’ll start in ${q.place}.`) : '';
     if (q.place) run.place = q.place;
     run.busy = true;
@@ -391,10 +391,9 @@
     run.busy = false;
     const left = [later ? `${later} left for later` : '', open ? `${open} not asked` : ''].filter(Boolean).join(', ');
     const lead = join(said, stopped ? 'We’ll stop there.' : 'That’s everything.'), ask = `${done} job${done === 1 ? '' : 's'} done${left ? ', ' + left : ''}.`;
-    run.view = run.pics = null;
+    run.view = null;
     show(note || cap(left), { title: `${done} job${done === 1 ? '' : 's'} done`, yes: 'Close' });
     el.count.textContent = '';
-    el.art.hidden = true;
     say(join(lead, ask), () => {
       mode('ended');
       run.timer = setTimeout(close, 2500);
@@ -403,16 +402,25 @@
   }
   function close() {
     if (!run) return;
-    const was = run, done = jobsIn(having('done')), later = jobsIn(having('later'));
+    const was = run, done = jobsIn(having('done')), later = jobsIn(having('later')), left = leftNow();
     hush();
     run.busy = true;
     run.point([]);
     run = null;
     el.box.hidden = true;
     document.body.classList.remove('guided');
-    was.ended({ done, later });
+    was.ended({ done, later, left });
   }
-  /** Go through a list. `first` opens the whole run; `point(rows)` rings them on the page. */
+  /** The work the grower left for later in this run, by its item keys. */
+  const leftNow = () => new Set(having('later').flatMap(q => q.items || []));
+  /** How the question about these jobs was answered: 'done', 'later', or undefined while it has no answer. */
+  const answerOf = keys => (run ? run.marks.get(run.list.find(q => q.rows?.includes(keys[0]))) : undefined);
+  /** Tells of a job whether it was left for later, in the run that is on or in the one that ended today. */
+  function leftForLater() {
+    const left = run ? leftNow() : result && result.day === A.today() ? result.left : new Set();
+    return t => left.size > 0 && t.items().some(i => left.has(itemKey(i)));
+  }
+  /** Go through a list. `first` opens the whole run; `point(rows)` shows them on the page. */
   function start(list, { first, point = () => {}, ended = () => {} }) {
     if (run) return;
     run = { list, first, point, ended, marks: new Map(), past: [], place: '', turn: 0, day: A.today(), year: A.planYear(), phone: onPhone() };
@@ -463,39 +471,61 @@
   const actOf = t => (t.sow && t.id !== 'direct' ? 'sow' : t.id);
   const areaOf = t => (t.half === 'field' ? S.areaOf(t) : null);
   const placeOf = t => (t.half === 'field' ? areaOf(t).name : 'the nursery');
-  const cropOf = t => t.title.replace(/^(?:Direct sow|Sow|Pot up|Harden off|Plant out|Move out|Pull out) /, '');
+  /** The crop as a job's title has it. A pulling out names the crop as the plan writes it, with "plants" after it: here as in every other title. */
+  function cropOf(t) {
+    const crop = t.title.replace(/^(?:Direct sow|Sow|Pot up|Harden off|Plant out|Move out|Pull out) /, '');
+    if (t.id !== 'out') return crop;
+    const bare = crop.replace(/ plants$/, '');
+    return /[A-Z]/.test(bare.slice(1)) ? bare : bare.charAt(0).toLowerCase() + bare.slice(1);
+  }
+  /** One of a crop, as it stands before "plants": "tomato" of "tomatoes". What ends in s by itself stays: cress, asparagus, cosmos, iris. */
+  const oneOf = crop => (/(?:ss|us|os|is)$/i.test(crop) ? crop : crop.replace(/ies$/i, 'y').replace(/(o|ch|sh)es$/i, '$1').replace(/s$/i, ''));
   const itemKey = i => i.id + '|' + i.kind;
   const LATE_AT_ONCE = 10;
 
+  const kindsOf = ts => new Set(ts.map(t => t.line.variety?.id || 'crop:' + t.line.crop.id)).size;
   /** How many containers these jobs are, where that is all they are: a job's line can hold a bed beside its crates. */
   const cratesOf = ts => (ts.every(t => t.line.containers > 0 && t.line.open.every(m => m.r.ct)) ? root.LRFCrateJob.together(A.state.engine, ts.flatMap(t => t.line.open)) : 0);
 
-  /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures; `says` the number in it. */
+  /**
+   * What a question is about: `it` for the ear, in words that make sense without the screen; `short` for her card, under the job itself;
+   * `what` for the job's own name on the page, where it is several; `says` the numbers that are all of it. A variety sown two ways on one
+   * day is one variety in all of them.
+   */
   function about(ts) {
-    const act = actOf(ts[0]), crops = new Map();
-    for (const t of ts) crops.set(cropOf(t), [...(crops.get(cropOf(t)) || []), t]);
-    const plants = /^(?:potup|harden)$/.test(act) ? ' plants' : '';
+    const act = actOf(ts[0]), crops = new Map(), growing = /^(?:potup|harden|out)$/.test(act);
+    // a crop the plan writes two ways, "Tomato" and "Tomatoes", is named once
+    for (const t of ts) {
+      const one = oneOf(cropOf(t)), had = crops.get(one.toLowerCase());
+      if (had) had.list.push(t);
+      else crops.set(one.toLowerCase(), { crop: growing ? one : cropOf(t), list: [t] });
+    }
+    const named = [...crops.values()], plants = growing && !named.some(x => /plant$|^cover\b/i.test(x.crop)) ? ' plants' : '';
     if (ts.length === 1) {
-      const [t] = ts, l = t.line, crop = cropOf(t), v = (l.variety && l.variety.name) || '';
+      const [t] = ts, l = t.line, { crop } = named[0], v = (l.variety && l.variety.name) || '';
       const name = (v && !v.toLowerCase().includes(crop.toLowerCase()) ? v + ' ' + crop : v || crop) + plants;
       const b = l.batch, n = t.sow && t.id !== 'direct' && !l.group && t.state === 'open' ? Math.ceil(t.id === 'live' ? l.trays : (b && b.trays) || 0) : 0;
       const what = t.id === 'rockwool' ? 'sheet' : 'tray';
       return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, short: `the ${crop}${plants}`, says: n ? [n] : [], unit: what };
     }
-    const crates = cratesOf(ts), says = [ts.length];
-    const each = ([crop, list]) => (list.length === 1 ? `the ${crop}${plants}` : list.length === 2 ? `both kinds of ${crop}` : `all ${list.length} kinds of ${crop}`);
-    const named = [...crops];
-    if (named.length <= 2) return { says, it: named.map(each).join(' and '), short: named.length === 1 ? (ts.length === 2 ? 'both' : `all ${ts.length}`) : named.map(([crop]) => `the ${crop}`).join(' and ') };
-    const some = named.slice(0, 3).map(([crop]) => crop), more = named.length - some.length;
+    const crates = cratesOf(ts), kinds = kindsOf(ts), says = [...new Set([kinds, ts.length])], varieties = `${kinds} ${ts.every(t => t.line.variety) ? 'varieties' : 'crops'}`;
+    const each = ({ crop, list }) => {
+      const n = kindsOf(list);
+      return n === 1 ? `the ${crop}${plants}` : n === 2 ? `both kinds of ${crop}` : `all ${n} kinds of ${crop}`;
+    };
+    if (named.length === 1) return { says, it: each(named[0]), short: kinds === 1 ? `the ${named[0].crop}${plants}` : kinds === 2 ? 'both' : `all ${kinds}`, what: kinds === 1 ? ts[0].line.variety?.name || named[0].crop : varieties };
+    if (named.length === 2) return { says, it: named.map(each).join(' and '), short: named.map(x => `the ${x.crop}`).join(' and '), what: named.map(x => x.crop).join(' and ') };
+    const some = named.slice(0, 3).map(x => x.crop), more = named.length - some.length;
     return {
-      says: crates ? [crates] : says, it: crates ? `all ${crates} containers` : `all ${ts.length} kinds`, short: `all ${crates || ts.length}`,
+      says: crates ? [crates] : says, it: crates ? `all ${crates} containers` : `all ${kinds} kinds`, short: `all ${crates || kinds}`, what: crates ? `${crates} containers` : varieties,
       list: cap(more ? `${some.join(', ')} and ${more} more crop${more === 1 ? '' : 's'}.` : `${some.slice(0, -1).join(', ')} and ${some.at(-1)}.`)
     };
   }
   /** The number that is all of these jobs, by what was counted: none where they are not all of that kind, so "all ten trays" can't stand for a pot. */
   function totals(ts, unit, { says, unit: named }) {
     if (!unit) return says;
-    if (unit === 'job' || unit === 'kind') return [ts.length];
+    if (unit === 'job') return [ts.length];
+    if (unit === 'kind') return [kindsOf(ts)];
     if (unit === 'container') return [cratesOf(ts)];
     if (unit === 'bed') return ts.every(t => t.half === 'field') ? [new Set(ts.flatMap(t => t.line.open.map(m => m.r.b.id))).size] : [];
     if (named) return named === unit ? says : [];        // one sowing: the number she said
@@ -550,11 +580,11 @@
         return { gone: true, done, said: done ? 'That one’s ticked already.' : '', note: done ? 'Already ticked' : '' };
       }
       const what = about(ts), { it, short, list } = what, act = ACTS[actOf(ts[0])], due = ts[0].due, ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
-      const late = E.dayDiff(E.s2d(now), E.s2d(due)), counts = t => (t.line.members || []).map(m => [m.p.id, m.r.b.id, m.r.plants, m.r.len]);
+      const counts = t => (t.line.members || []).map(m => [m.p.id, m.r.b.id, m.r.plants, m.r.len]);
       return {
         lead: join(due < now ? `${ts.length > 1 ? 'These were' : 'This was'} planned for ${dayName(due, now)}.` : '', list),
         ask, again: act.again, yes: act.yes, no: 'Not yet',
-        title: act.ask.replace('{it}', short).replace('{in}', ''), tag: late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : '', pics: () => root.LRFScoutPics.of(ts),
+        title: act.ask.replace('{it}', short).replace('{in}', ''),
         totals: unit => totals(ts, unit, what), rows: ts.map(t => t.key),
         // all that the question says or stands for: an amount, a day or a bed changed under it makes it another question
         sig: JSON.stringify([ask, ts.map(t => [t.key, t.due, t.line.amount, t.items().map(itemKey), counts(t)])])
@@ -580,7 +610,7 @@
       }
       return { step, note: date === today ? '' : `Saved for ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
     }
-    return { look, save, late };
+    return { look, save, late, items: [...mine] };
   }
 
   /** Today's questions, in the order she asks: late first, by the day they were due; then today's, one place after another. */
@@ -717,5 +747,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned, answerOf, leftForLater };
 })(window);
