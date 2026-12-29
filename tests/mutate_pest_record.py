@@ -45,7 +45,7 @@ FAULTS = [
  ("a note is lost to a correction", M, "same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;", "mine ? m : t;", "a note written offline"),
  ("an order is lost to a count put right", M, "joinBesides(['note', 'by', 'ordered'])", "joinBesides(['note', 'by'])", "an order pressed on one phone"),
  ("a new name puts back an old label", M, "joinBesides(['name', 'off'])", "joinLater", "a label put right on one phone"),
- ("an emptied book loses the entries", M, "'probePlacements', 'pests'];", "'probePlacements'];", "a phone whose book was emptied"),
+ ("an emptied book loses the entries", M, "'pests', 'forecasts'];", "'forecasts'];", "a phone whose book was emptied"),
  ("a backup of these alone says nothing", I, "if (pests) parts.push(", "if (false) parts.push(", "a backup that holds only these"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

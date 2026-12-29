@@ -64,7 +64,7 @@
     if (typeof text !== 'string' || !text.length) throw new Error('There is no plan to keep.');
     const space = typeof info.space === 'string' && info.space ? info.space : '';
     const record = { id: info.id || newId(), name: String(info.name || '').trim().slice(0, 80) || 'Snapshot', at: info.at || new Date().toISOString(), auto: !!info.auto, why: info.why || '', ...(info.join ? { join: true } : {}),
-      plantings: +info.plantings || 0, waiting: +info.waiting || 0, year: info.year || null, bytes: text.length, key: info.key || '', device: info.device || '', cloud: !!info.cloud, ...(space ? { space } : {}) };
+      plantings: +info.plantings || 0, waiting: +info.waiting || 0, year: info.year || null, bytes: text.length, key: info.key || '', ...(info.weeks ? { weeks: info.weeks } : {}), device: info.device || '', cloud: !!info.cloud, ...(space ? { space } : {}) };
     const kept = record.join ? await packed(text) : text;
     await tx('readwrite', (meta, body) => { meta.put(record); body.put(kept, record.id); });
     if (record.auto) await prune();
