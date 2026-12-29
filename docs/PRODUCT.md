@@ -87,6 +87,14 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
 
+## When a planting fails
+
+Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`); not built yet (#1721).
+
+- **Two questions, one at a time:** what goes in the bed, then who needs to know. Then what was done, with one Undo for all of it.
+- **Every choice can still finish** in that bed when it is sown on the day of the failure or later. The same crop comes first, then the others by first pick, never by money. Leaving the bed open is always a choice.
+- **The planner writes to a kitchen and the grower sends.** A kitchen that is skipped becomes a job for today.
+
 ## Steering: who decides, who sends, who explains
 
 **Approved by the owner, Dec 21, 2026, 1:11 pm:** "the engine decides, autopilot carries out what I approve, Scout takes readings and explains." He had called intelligent decision making and crop steering "the fundamental strength of this app" the same day (12:48 pm).
@@ -228,6 +236,15 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
   - Season hands him To dos where he wants to accept Autopilot's settings, confirm, and have them applied (#1275).
   - The "Check at the houses" questions never go away and their answers are settled. This one is a fault, mended now (#1272).
 - The unmerged branches `climate-page` and `climate-polish` hold earlier Climate work; the owner sees them before they are used or retired.
+
+## Messages on the phone
+
+Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not built yet (#1720).
+
+- **It starts with emergencies only,** the ones that are emailed, at any hour. They have no switch of their own.
+- **The rest is the grower's choice and comes by day:** the day's jobs, orders, water and damp nights, changes of heat. The grower sets when the day starts and ends.
+- **A message is never the only alarm.** The emergency email and the controller's own alarm stay on.
+- **A message changes nothing** at a controller, a clock or in the plan. A press opens the page it is about.
 
 ## Putting the farm on the map
 

@@ -1,6 +1,6 @@
 # Messages from the planner on a phone, round 2
 
-Drawn December 29, 2026. Form C of round 1, the picture of the day, was picked "with more polish". Waiting for Approve in the review book (page 223).
+Drawn December 29, 2026. Form C of round 1, the picture of the day, was picked "with more polish". **Kept:** approved in the review book on December 29, 2026, 12:45 pm.
 
 ## What changed from round 1
 - The whole page is one day: night, the hills of morning, day, evening, night. The picture carries the rule that nothing but an emergency comes at night.
