@@ -53,7 +53,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 - **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
 - **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
-- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
+- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. A spray that still holds is sent, with its place, its times, the product's name, what it was for and its label's hours and days, so that nobody walks into the bed or picks it; who sprayed, how much, and the note stay on the farm. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
 - **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked, until the owner has gone through its move. A sowing over two weeks late is the owner's to drop, move or call sown, and is not on a helper's phone.
 - **On the walk a helper answers what stands in the house:** how the plants look, soil, leaks, problems with photos, leaning, last week's jobs. The move, whether last week's worked, fruit set, naming a photo, samples and lab values are the owner's. Of two answers to one question the later stands, but what a find is called is the owner's to change. Leaks, soil and wilting are asked once the owner's planner has been open that day, since the meters are read there.
 - **Anyone can add a job,** and records what they pick.
@@ -254,6 +254,16 @@ Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not bui
 - **The rest is the grower's choice and comes by day:** the day's jobs, orders, water and damp nights, changes of heat. The grower sets when the day starts and ends.
 - **A message is never the only alarm.** The emergency email and the controller's own alarm stay on.
 - **A message changes nothing** at a controller, a clock or in the plan. A press opens the page it is about.
+
+## The next job on an iPhone
+
+Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-widget/round-2/`); not built yet.
+
+- **A widget on the grower's own iPhone, Home Screen and Lock Screen,** made in the Claude app. It is not for the crew or a kitchen.
+- **One answer:** the next job, how much and where, with a bar for the day. Larger sizes add the jobs after it, then the week. A late job comes first, in orange, the only orange.
+- **It is never an alarm,** because it can't ring, and it has no Done key.
+- **Figures that are old say their time.**
+- **It reads nothing of the plan** until the owner has said yes to the record written down in that round.
 
 ## Putting the farm on the map
 
