@@ -200,6 +200,8 @@
 
     // ── crates: which crate a planting stands in is not in the plan, so a crop's crates stand together, in the order they are planted ──
     let crates = null;
+    /** How many crates these plantings are: those that several flowers stand in together are counted once. */
+    const cratesOf = list => root.LRFCrateJob.together(eng, list);
     function crateCrops() {
       if (crates) return crates;
       const crops = new Map();
@@ -214,10 +216,10 @@
           if (windows.length) Object.assign(same, { first: Math.min(same.first, dayOf(windows[0][0])), last: Math.max(same.last === Infinity ? -Infinity : same.last, dayOf(windows[windows.length - 1][1])) });
           continue;
         }
-        c.n += r.len;
         c.plantings.push({ p, r, stand, n: r.len, varietyId: p.varietyId, from: dayOf(eng.occupancyFrom(p, r)), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity, through: eng.shownThrough(p, r) });
         crops.set(p.cropId, c);
       }
+      for (const c of crops.values()) c.n = cratesOf(c.plantings);
       crates = [...crops.values()].sort((a, b) => a.crop.localeCompare(b.crop));
       for (const x of crates.flatMap(c => c.plantings)) x.through = x.through === Infinity ? Infinity : dayOf(x.through);
       return crates;
@@ -230,7 +232,7 @@
     }
     const unpicked = (c, day) => over(c.plantings.filter(x => x.from <= day && x.through >= day).map(x => ({ none: x.first === Infinity })));
     function crateSays(c, day, ask) {
-      const sum = test => c.plantings.filter(test).reduce((n, x) => n + x.n, 0), stands = x => x.from <= day && x.through >= day, picked = x => stands(x) && x.first <= day && x.last >= day;
+      const sum = test => cratesOf(c.plantings.filter(test)), stands = x => x.from <= day && x.through >= day, picked = x => stands(x) && x.first <= day && x.last >= day;
       const out = { id: `c${c.cropId}`, crop: c.crop, photo: cratePhoto(c), n: c.n, standing: sum(stands), picking: sum(picked), later: sum(x => x.from > day), done: sum(x => x.through < day), say: [c.crop] };
       const least = list => (list.length ? Math.min(...list) : null), coming = least(c.plantings.filter(x => x.from > day).map(x => x.from)), pick = least(c.plantings.filter(x => stands(x) && x.first > day && x.first < DAYS).map(x => x.first));
       const date = d => said(E.addDays(JAN1, d));
@@ -430,8 +432,8 @@
     function headline(g, day) {
       if (g.kind === 'towers') return count(g.beds.length, 'tower');
       if (g.kind === 'crates') {
-        const all = crateCrops().map(c => crateSays(c, day, 'name'));
-        return `${all.reduce((n, c) => n + c.standing, 0)} of ${count(g.holds.reduce((n, b) => n + (+b.count || 0), 0), 'crate')} planted`;
+        const all = crateCrops().flatMap(c => c.plantings).filter(x => x.from <= day && x.through >= day);
+        return `${cratesOf(all)} of ${count(g.holds.reduce((n, b) => n + (+b.count || 0), 0), 'crate')} planted`;
       }
       const n = openIn(g.beds, day), rest = restOf(g, day);
       if (n) return n === g.beds.length ? 'All open' : `${n} open${rest ? `, ${rest.all ? 'the rest' : 'most of the rest'} from ${rest.day}` : ''}`;

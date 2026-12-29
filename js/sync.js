@@ -46,6 +46,12 @@
  * database that does not answer is waited for once, for a few seconds, and then left alone until the page is opened
  * again: `info().kept` says there is none, and `info().keptNote` why.
  *
+ * What the crew sends stands in the service, never in the plan there: a device that is in step, with nothing changed here and the page
+ * idle, puts it in the plan open here and sends that. Two devices that do so at once make the same plan of it. So a plan changed by the
+ * crew's records alone (`crewKey`) is not one the grower changed: where the cloud's has moved on meanwhile, that one is opened, the
+ * records it lacks are put in it at the next look, and nothing is asked. The other way goes a copy of the plan with what the crew may see,
+ * made here of the very plan the cloud holds, and sent again whenever that has changed.
+ *
  * No page of the app is touched here. The app is reached through `host`:
  *   mode()          'plan' | 'sample' | 'held'      a real plan, the sample, or a stored plan that would not open
  *   key()           a fingerprint of the plan's content
@@ -64,6 +70,12 @@
  *                   { ok: false, why } when the plans could not be joined (the page then asks), with `stop: true` when the
  *                   joined plan could not be saved here (nothing else happens).
  *   taken({ from, savedAt, taken, report, same })   say what was taken in
+ *   crew: { upTo(), since(), take(records, seq) }   what the crew recorded on their own phones (js/crewtake.js): the number of the last record the plan
+ *                   here holds, the number they are asked for from (a lower one after a join), and those since put in it at once; true when that
+ *                   changed the plan. Left out: the crew's records are not asked for.
+ *         copies()  the plan open here as the crew may see it (js/crew.js): { m, key, texts() -> { jobs, walk } }. `m`: how much a copy leaves out, as a
+ *                   number; `key`: what of it does not come from the plan, as last read.
+ *         ready()   reads that again; refused where it can't be read, and then nothing is sent.
  */
 (function (root) {
   'use strict';
@@ -116,7 +128,7 @@
     const listeners = [];
     let cfg = {};
     try { cfg = JSON.parse(store.get() || '{}') || {}; } catch (_) { cfg = {}; }
-    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', refused: null, waitFrom: 0, kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '' };
+    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', refused: null, waitFrom: 0, kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '', crew: null, crewNote: '', crewSendNote: '' };
     // the plan as the cloud held it when this browser was last in step (js/kept.js); null where the browser keeps no database
     const kept = env.kept !== undefined ? env.kept : root.LRFKept && root.indexedDB ? root.LRFKept.create('') : null;
     let timer = null, again = null, running = null;
@@ -138,7 +150,7 @@
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
-        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
+        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
     /** What the browser's database answers, or a refusal if it has not answered in time: some browsers have left a page waiting for good. */
     const answered = promise => { let t; return Promise.race([promise, new Promise((_, reject) => { t = later(() => { st.keptOff = true; reject(new Error('The browser’s database did not answer.')); }, timing.kept); })]).finally(() => cancel(t)); };
@@ -185,6 +197,7 @@
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
+      st.crew = Number.isInteger(remote?.crew?.seq) ? { people: remote.crew.people || 0, seq: remote.crew.seq } : null;
       st.river = remote?.river === true && from === cfg.url ? from : '';
     };
     const ordersEnabled = () => !!chefOrigin() && st.orders === true;
@@ -237,7 +250,7 @@
         ...(line ? { line } : {}), ...(cfg.join || cloudKnows() ? { m: KNOWS } : {}), ...(joined && !whole ? { merged: true } : {}) };
       keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line } });   // before the request: should its answer be lost, the next look knows this send again
       const done = await call('PUT', '/plan', { body: packed.bytes, headers: { 'x-lrf-base': base || 'none', 'x-lrf-meta': metaHeader(meta), ...(whole ? { 'x-lrf-replace': '1' } : {}) } });
-      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null });
+      keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, sent: null, crewKey: null });
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();   // in storage then, or now (the plan open now is that one or one made from it)
       keep(words(now, (was && was.ok) || (now && now.ok))); noted = true; behind = false;
@@ -484,7 +497,7 @@
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
       // Left with no farm photo though the cloud has one: its stamp is forgotten, and the next look brings it.
       const bare = there && !(await host.extras()).map ? { mapEtag: null, mapKey: null } : {};
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, crewKey: null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;
@@ -500,6 +513,96 @@
     /** Has a newer plan waited so long (a form or a window left open) that it is offered instead, for the grower to open or not? */
     const overdue = () => !!st.waitFrom && Date.now() - st.waitFrom > timing.offer;
     const busy = () => typeof host.idle === 'function' && !host.idle();
+    /** Is the plan here changed by the crew's records and nothing else since this browser was last in step? */
+    const crewOnly = () => !!cfg.crewKey && !behind && host.mode() === 'plan' && host.key() === cfg.crewKey;
+    /** Is the plan open here the very one the cloud holds? */
+    const inStep = () => st.status === 'in-step' && host.mode() === 'plan' && !behind && !quiet() && host.key() === cfg.key && host.loads() === st.loads;
+    /**
+     * What the crew has sent that the plan here does not hold: put in it, and sent. Only in step and with nothing changed here, so what is sent
+     * is the cloud's own plan with the crew's records in it. A record that can't be fetched or taken now is asked for again at the next look.
+     */
+    async function crewIn() {
+      if (!host.crew || !st.crew || !inStep()) return;
+      const upTo = host.crew.upTo();
+      if (st.crew.seq === upTo && host.crew.since() === upTo) return;
+      if (busy()) {
+        schedule('crew', timing.idle);
+        return;
+      }
+      try {
+        const got = await call('GET', `/crew/log?since=${st.crew.seq < upTo ? 0 : host.crew.since()}`);
+        if (!inStep()) return;
+        if (busy()) {
+          schedule('crew', timing.idle);
+          return;
+        }
+        st.crewNote = '';
+        if (!host.crew.take(got.records || [], got.seq)) return;
+      } catch (error) {
+        st.crewNote = (error && error.message) || 'What the crew sent could not be read.';
+        return;
+      }
+      keep({ crewKey: host.key() });
+      await push(cfg.base);
+    }
+    /**
+     * The plan as the crew may see it, for their phones: sent when the plan in the cloud, or what is to be picked, is another than this browser
+     * last sent. What is to be picked is read again first, for this very plan: read earlier, it could take the place of what another device sent
+     * since. One that can't be sent is sent at the next look. Both kinds go every time, whoever is let in: the older of the two would hold back
+     * the number a phone goes by. `now`: someone has just been let in and their phone has nothing to open, so it goes while the page is in use too.
+     */
+    async function sendCrew(now) {
+      if (!host.crew || !host.crew.copies || !st.crew) return;
+      if (!st.crew.people) {   // the service keeps no copy while nobody is let in
+        st.crewSendNote = '';
+        if (cfg.crewSent) keep({ crewSent: null });
+        return;
+      }
+      // after a join what the crew took back is still to be read again (crewIn): the copy waits for it
+      const may = () => inStep() && (now || !busy()) && host.crew.since() === host.crew.upTo();
+      const as = copy => `${cfg.base} ${copy.m} ${copy.key}`;
+      const noted = note => {
+        const other = note !== st.crewSendNote;
+        st.crewSendNote = note;
+        if (other) emit();
+      };
+      try {
+        if (!may() || cfg.crewSent === as(host.crew.copies())) return;
+        await host.crew.ready();
+        if (!may()) return;
+        const copy = host.crew.copies(), base = cfg.base, sent = as(copy), meta = { savedAt: st.cloud.meta.savedAt, n: host.crew.upTo(), m: copy.m };
+        if (cfg.crewSent !== sent) {
+          for (const [kind, text] of Object.entries(copy.texts())) {
+            const packed = await pack(text);
+            await call('PUT', '/crew/copy/' + kind, { body: packed.bytes, headers: { 'x-lrf-base': base, 'x-lrf-meta': metaHeader({ ...meta, enc: packed.enc }) } });
+          }
+          keep({ crewSent: sent });
+        }
+        noted('');
+      } catch (error) {
+        // the cloud moved on while it was sent: the next look opens or joins that plan, and sends the crew that one
+        if (!error || error.kind !== 'changed') noted((error && error.message) || 'The plan could not be sent to the crew’s phones.');
+      }
+    }
+    let sending = false, asked = null;   // asked: a look has ended while a copy was on its way
+    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. */
+    async function crewOut(now) {
+      if (sending) {
+        asked = { now: now || !!(asked && asked.now) };
+        return;
+      }
+      sending = true;
+      try {
+        await sendCrew(now);
+        while (asked) {
+          const next = asked;
+          asked = null;
+          await sendCrew(next.now);
+        }
+      } finally {
+        sending = false;
+      }
+    }
     /**
      * Open a newer plan with nobody asking for it. True when it is open, or waits for the page to be idle; false when it could
      * not be opened: the page then offers it. `asked`: the grower has just signed in here, in a window that is still open.
@@ -518,7 +621,7 @@
         if (host.extrasKey() !== cfg.extrasKey) return false;
       }
       let stopped = false;
-      const photos = cfg.extrasKey, may = () => { stopped = host.mode() !== 'plan' || host.key() !== cfg.key || host.extrasKey() !== photos || (!asked && busy()); return !stopped; };
+      const photos = cfg.extrasKey, may = () => { stopped = host.mode() !== 'plan' || (host.key() !== cfg.key && !crewOnly()) || host.extrasKey() !== photos || (!asked && busy()); return !stopped; };
       if (await pull('', may)) { host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); return true; }
       if (stopped) return wait();   // changed or in use meanwhile: the next look says what is there
       st.refused = etag;
@@ -551,7 +654,7 @@
         return no((got && got.why) || 'The two plans could not be joined.');
       }
       // The joined plan is open and saved here. Only now is this browser in step with the plan it was joined with.
-      keep({ base: etag, key: got.same ? got.key : 'joined:' + etag, savedAt: got.same ? meta.savedAt || null : cfg.savedAt || null, sent: null });
+      keep({ base: etag, key: got.same ? got.key : 'joined:' + etag, savedAt: got.same ? meta.savedAt || null : cfg.savedAt || null, sent: null, crewKey: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;
       st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.joinNote = '';
@@ -572,7 +675,7 @@
         if (!st.cloud) { keep({ base: null }); schedule('recheck', 50); set('checking'); return; }
         st.first = !cfg.base;
         // on a device that joins, the plans are joined at the next look (200 ms on): the question is asked only if that cannot be done
-        if (cfg.join && cfg.base && !behind) { set('joining'); schedule('join', 200); } else set('conflict');
+        if (cfg.join && cfg.base && !behind) { set('joining'); schedule('join', 200); } else if (crewOnly()) { set('checking'); schedule('recheck', 50); } else set('conflict');
         return;
       }
       if (kind === 'older') {
@@ -599,6 +702,10 @@
       if (!configured()) return Promise.resolve(info());
       if (running) { again = again || reason; return running.then(info); }
       if (reason === 'join' && st.status === 'joining' && busy() && (cfg.join || !overdue())) { schedule('join', timing.idle); return Promise.resolve(info()); }   // still busy: wait, without asking the cloud again
+      if (reason === 'crew' && st.status === 'in-step' && busy()) {   // the crew's records wait for the page, without asking the cloud again
+        schedule('crew', timing.idle);
+        return Promise.resolve(info());
+      }
       cancel(timer); timer = null;
       return solo(async () => {
           const mode = host.mode();
@@ -617,7 +724,8 @@
             if (st.cloud && st.cloud.etag !== cfg.base && m.device === host.device() && m.savedAt === sent.savedAt && m.bytes === sent.bytes) { keep({ base: st.cloud.etag, key: sent.key, savedAt: sent.savedAt, line: sent.line || null, sent: null }); }
             else keep({ sent: null });
           }
-          const dirty = mode === 'plan' && host.key() !== cfg.key;
+          const moved = !!st.cloud && st.cloud.etag !== cfg.base;
+          const dirty = mode === 'plan' && host.key() !== cfg.key && !(moved && crewOnly());
           if (!dirty) behind = false;   // the plan here is the very one that was noted
           const act = decide({ base: cfg.base || null, cloud: st.cloud && st.cloud.etag, dirty, sample: mode === 'sample', behind, invite: !!cfg.holdFirst });
           if (act === 'nothing') set('empty');
@@ -629,7 +737,8 @@
           else if ((act === 'newer' || act === 'conflict') && mode === 'plan' && cfg.join && await takeIn()) { /* joined and taken in, or waiting for the page to be idle */ }
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
-      }).then(info);
+          await crewIn();
+      }).then(() => crewOut(reason === 'people')).then(info);
     }
     const what = cloud => { const m = (cloud && cloud.meta) || {}; return `saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? `, ${m.plantings} plantings` : ''}`; };
     const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(iso)}`; };
@@ -696,6 +805,27 @@
     async function getSnap(kind, id) { const res = await call('GET', `/${kind === 'day' ? 'day' : 'snap'}/${id}`, { raw: true }); return unpack(new Uint8Array(await res.arrayBuffer()), readMeta(res).enc); }
     const dropSnap = (kind, id) => call('DELETE', `/${kind === 'day' ? 'day' : 'snap'}/${id}`);
 
+    // who on the crew is let in on a phone of their own: the service keeps the list, and each key is told once
+    async function lookNow() {
+      while (running) await running;
+      await run('people');
+    }
+    const crew = {
+      list: () => call('GET', '/crew'),
+      /** @returns { id, key }, once the plan is there for their phone to open, or can't be sent now. */
+      async letIn(name, kind) {
+        const got = await call('POST', '/crew', { body: JSON.stringify({ name, kind }), headers: { 'content-type': 'application/json' } });
+        keep({ crewSent: null });   // with the last one taken off, maybe on another device, the service dropped the copies
+        await lookNow();
+        return got;
+      },
+      newKey: id => call('PUT', '/crew/' + id, { body: JSON.stringify({ link: true }), headers: { 'content-type': 'application/json' } }),
+      async takeOff(id) {
+        await call('DELETE', '/crew/' + id);
+        await lookNow();
+      }
+    };
+
     let listening = false;
     function start() {
       st.loads = host.loads();
@@ -703,14 +833,14 @@
         listening = true;
         root.addEventListener('online', () => { if (configured()) run('online'); });
         if (root.document) root.document.addEventListener('visibilitychange', () => { if (root.document.visibilityState === 'visible' && configured() && Date.now() - st.checkedAt > timing.focus) run('focus'); });
-        // while another device has saved today, a device that joins looks every minute, not every five
-        const lively = () => { const m = (st.cloud && st.cloud.meta) || {}; return !!cfg.join && !!m.device && m.device !== host.device() && String(m.savedAt || '').slice(0, 10) === new Date().toISOString().slice(0, 10); };
+        // while another device has saved today, a device that joins looks every minute, not every five; so does any while the crew can send
+        const lively = () => { const m = (st.cloud && st.cloud.meta) || {}; return (!!st.crew && st.crew.people > 0) || (!!cfg.join && !!m.device && m.device !== host.device() && String(m.savedAt || '').slice(0, 10) === new Date().toISOString().slice(0, 10)); };
         if (root.setInterval) root.setInterval(() => { if (configured() && (!root.document || root.document.visibilityState === 'visible') && Date.now() - st.checkedAt > (lively() ? timing.near : timing.poll) * 0.9) run('poll'); }, Math.max(1000, Math.min(timing.poll, timing.near, 60000)));
       }
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

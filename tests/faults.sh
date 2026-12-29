@@ -81,6 +81,8 @@ fertshelf
 gardentests
 labtests
 walk
+crewtake
+crewcopy
 farmweek
 waterneed
 cropguide
@@ -187,7 +189,7 @@ script() {
     towers) SCRIPT=$T/mutate_towers.py; ARGS="$APP $F $T $PLAN" ;;   # #1322: a tower's ports and a crate's squares (node)
     seedcount) SCRIPT=$T/mutate_seedcount.py; ARGS="$APP $F $T $PLAN" ;;   # counting the seed (#1261): its rules (node)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
-    seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), the page (page)
+    seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), packets poured into one (pour), the page (page)
     n1) SCRIPT=$T/mutate_n1.py; ARGS="$APP $F $T $PLAN" ;;
     early) SCRIPT=$T/mutate_early.py; ARGS="$APP $F $T $PLAN" ;;
     e2d) SCRIPT=$T/mutate_e2d.py; ARGS="$APP $F $T $PLAN" ;;
@@ -200,6 +202,8 @@ script() {
     gardentests) SCRIPT=$T/mutate_gardentests.py; ARGS="$APP $F $T $PLAN" ;;   # a garden's tests: the lab's range and the pounds to feed (node), and the page (page)
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
+    crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
+    crewcopy) SCRIPT=$T/mutate_crewcopy.py; ARGS="$APP $F $T $PLAN" ;;   # #482: the plan as the crew may see it: nothing private in it, and the same jobs from it (node)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
     waterneed) SCRIPT=$T/mutate_waterneed.py; ARGS="$APP $F $T $PLAN" ;;   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync

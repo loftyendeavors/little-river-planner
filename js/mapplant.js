@@ -90,7 +90,7 @@
     /** hand: { payload, offers, by id, chosen: { a, p, r }, amount, day }. */
     let hand = null, details = false, leaves = null;
     /** Crates are not beds here: a farm that has them is told where they are planted, when no bed takes the crop. */
-    const byCrate = lead => (desk.lay().gardens.some(g => g.kind === 'crates') ? `${lead}Crates are planted on the Timeline.` : '');
+    const byCrate = lead => (desk.lay().gardens.some(g => g.kind === 'crates') ? `${lead}Crates are planted from their own garden: open it and press Plant crates.` : '');
     function pick(payload, bed) {
       const w = payload.waitingId && App.waitingOne(payload.waitingId), name = nameOf(payload);
       let day = w ? say().dayOf(E.s2d(w.date)) : desk.day();
