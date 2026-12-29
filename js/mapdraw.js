@@ -1174,6 +1174,7 @@
       g.strokeStyle = '#fff';
       g.lineWidth = 2.3 * k;
       g.stroke(brow);
+      return { all, roof };
     }
     function one(g, G, id, q) {
       const b = G.beds.find(x => x.id === id);
