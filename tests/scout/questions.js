@@ -65,7 +65,7 @@
     { id: 'zone-week', by: 'ai', ask: 'How much water does House A get this week?', right: f => ({ says: [String(f.more.minutesA), 'minute'] }) },
 
     // ── a question that goes on from the last one: before is what was asked, open the bed or planting on the screen ──
-    { id: 'on-why', by: 'ai', before: ['When can I plant tomatoes in House A?'], ask: 'Why not earlier?', right: () => ({ says: [['tomato', 'House A']] }) },
+    { id: 'on-why', by: 'ai', before: ['When can I plant tomatoes in House A?'], ask: 'Why not earlier?', right: () => ({ says: ['tomato'] }) },
     { id: 'on-bed', by: 'ai', before: ['How many tomato plants are in House A bed 2?'], ask: 'And bed 1?', right: f => ({ says: [f.bed('House A', 1).map(r => String(r.plants))] }) },
     { id: 'on-after', by: 'ai', before: ['Is it going to rain tomorrow?'], ask: 'What about after that?', right: () => ({ says: [['Tuesday', 'rest of the week', 'dry']], never: [GAP[0], GAP[1]] }) },
     { id: 'on-house', by: 'ai', before: ['How cold did House A get last night?'], ask: 'And House B?', right: f => ({ says: [String(f.more.lowB)] }) },

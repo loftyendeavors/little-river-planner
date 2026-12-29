@@ -269,6 +269,23 @@ with sync_playwright() as pw:
     talk.evaluate("refuse = false")
     got = [ask("And bed 1?"), ask("What about bed 3 in House B?")]
     check("after an answer from the AI, another bed goes on with that question", [g and g[0].get("before", [])[-1:] for g in got] == [[why], ["And bed 1?"]], got)
+    on = lambda: talk.locator("#psubjName").inner_text()
+    seen = [on()]
+    ask("When is it ready?")
+    check("and Scout is on that bed for what is asked next", seen[0].startswith("House B · 3") and on() == seen[0] and [g[0].get("open", "")[:13] for g in got] == ["House A bed 1", "House B bed 3"], [seen, got])
+    ask("How humid was it in House A last night?")
+    ask("And bed 2?")
+    check("a bed's number is counted in the garden last asked about, not the open bed's", on().startswith("House A · 2"), on())
+    # a button in an older answer writes over the turn below it
+    ask("What's due tomorrow?", fresh=True)
+    ask("Task note sow cabbage: ring Pedro first")
+    talk.locator("#phist button.sc-was").first.click()
+    talk.locator("#phist button.btn", has_text="Read my tasks").click()
+    talk.wait_for_function("/Next jobs|Open Tasks/.test(document.querySelector('#pbody').textContent)")
+    got = ask(why)
+    check("what was told stays here when an older answer's button takes its place", len(got) == 1 and got[0].get("before") == ["What's due tomorrow?"], got)
+    talk.evaluate("""() => { const e = LRFApp.state.engine, b = e.plan.beds.find(b => e.gardenOf(b)?.name === 'House A' && String(b.bed) === '2');
+      LRFApp.select(null); LRFApp.select({ type: 'planting', id: e.cropsAt(b.id, LRFEngine.s2d('2027-06-27'))[0].planting.id }); }""")
     ask("When is it ready?")
     got = ask("And bed 1?")
     check("after an answer from the plan, another bed is still answered from the plan", got == [], got)

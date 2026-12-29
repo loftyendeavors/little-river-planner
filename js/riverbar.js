@@ -807,6 +807,7 @@
       listenBtn: null,
       shut: false,
       kind: opts.kind || 'info',
+      asked: !!q && ANSWERED.has(opts.kind),   // settled here for good: a button in an older turn can write its answer over this one
       moved: opts.moved || null,
     };
     turns.push(turn);
@@ -989,7 +990,7 @@
     if (!btns.length) {
       btns.push(
         makeBtn('Ask Scout', () => submit(), {
-          detail: service() && 'What the planner can’t answer goes to Anthropic, with only the farm records it needs.',
+          detail: service() && 'What the planner can’t answer goes to Anthropic, with your last two questions and only the farm records it needs.',
         })
       );
     }
@@ -1541,14 +1542,14 @@
     });
   }
 
-  // Turns that answered a question. What was told (a pick, a count, a note) or not understood is no question to go on from.
+  // Kinds of a first answer to a question. What was told (a pick, a count, a note) or not understood is no question to go on from.
   const ANSWERED = new Set(['ai', 'local', 'walk', 'day', 'grow']);
 
   /** What a follow-up is about: the last two questions, and the bed or planting Scout is on. One that names a customer, a chef
    *  or a price stays here, as it would if it were asked now. */
   function goingOn() {
     const before = turns
-      .filter(t => t.q && ANSWERED.has(t.kind))
+      .filter(t => t.asked)
       .slice(-2)
       .map(t => t.q)
       .filter(q => !keptHere(q));
@@ -1561,6 +1562,24 @@
 
   /** "And bed 5?" after an answer from the AI goes on with that question, which the planner's own rules don't know. */
   const goesOn = q => turns.at(-1)?.kind === 'ai' && /^(?:and|what about|how about)\b/.test(q);
+
+  /** The bed such a question names. A number alone is counted in the garden last asked about, else in the open bed's. */
+  function onwardBed(text, eng, open) {
+    const { spot } = root.LRFRiverWalk;
+    let from = open;
+    for (const t of [...turns].reverse()) {
+      const q = ' ' + actions.norm(t.q) + ' ';
+      const garden = eng.plan.gardens
+        .filter(g => q.includes(' ' + actions.norm(g.name) + ' '))
+        .sort((a, b) => b.name.length - a.name.length)[0];
+      if (!garden) continue;
+      const bed = spot(t.q, eng, null)?.bed;
+      // with no bed named, any bed stands for its garden, but there is none for "the next bed" to follow
+      from = (bed || (!/\b(?:next|previous|prior) bed\b/i.test(text) && eng.plan.beds.find(b => b.gardenId === garden.id && b.active !== false)))?.id || null;
+      break;
+    }
+    return spot(text, eng, from)?.bed;
+  }
 
   async function cloud(text, query, state, opts = {}) {
     const s = service();
@@ -2061,6 +2080,11 @@
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
     const onward = goesOn(qClean);
+    if (onward) {
+      const eng = A.seenEngine();
+      const bed = onwardBed(text, eng, subj?.b?.id || null);
+      if (bed) adoptSubj(subjOfBed(bed, eng), true);
+    }
     if (!previous && !onward) {
       const eng = A.seenEngine();
       const curAnchor = anchor?.plan === state.plan ? anchor.id : subj?.b?.id || null;
