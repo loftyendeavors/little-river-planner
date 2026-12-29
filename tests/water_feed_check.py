@@ -347,7 +347,7 @@ try:
         friend.wait_for_timeout(500)
         farm_page(friend)
         seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, offered: [...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature) })")
-        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['greenhouses', 'towers', 'crates', 'nursery']}, seen)
+        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['greenhouses', 'towers', 'crates', 'nursery', 'restaurants']}, seen)
         friend.close()
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.
