@@ -1066,7 +1066,8 @@
           upTo: () => root.LRFCrewTake.upTo(state.plan),
           since: () => root.LRFCrewTake.since(state.plan),
           take: takeCrew,
-          copies: () => (root.LRFCrew ? root.LRFCrew.copies() : null)
+          copies: () => root.LRFCrew.copies(),
+          ready: () => root.LRFCrew.ready()
         }
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });

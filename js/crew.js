@@ -1,26 +1,22 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The grower's side of the crew's phones (#482): what each phone is sent. js/crewcopy.js says what of the plan may go, js/sync.js sends it.
  *
- * What is to be picked comes from the restaurants' orders, which are in the order book and not in the plan. The book is read again once
- * the plan in the cloud is another, as the harvest page does, and never while js/sync.js is at work: it asks the cloud how the plan stands.
+ * What is to be picked comes from the restaurants' orders, which are in the order book and not in the plan. The book is read again whenever a
+ * copy is to go, and while it can't be read none goes: the phones keep the amounts they have, and are not told that nothing was ordered.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, F = root.LRFForecast, Week = root.LRFWeek, Copy = root.LRFCrewCopy;
-  const read = { on: false, tried: '' };   // tried: the plan's stamp in the cloud the book was last asked for with
   const orders = () => (root.LRFOrders && root.LRFOrders.enabled(App) ? root.LRFOrders : null);
 
-  function readBook() {
+  async function ready() {
     const Orders = orders();
-    if (!Orders || read.on || !Orders.bookIsOld(App)) return;
-    const stamp = App.sync().chefBase();
-    if (read.tried === stamp) return;   // refused for this very plan: asked again with the next
-    read.on = true;
-    read.tried = stamp;
-    const over = () => {
-      read.on = false;
-    };
-    Orders.readBook(App, F).then(over, over);
+    if (!Orders) return;
+    try {
+      await Orders.readBook(App, F);
+    } catch (_) {
+      throw Error('The restaurants’ orders could not be read, so the crew’s phones still show the plan as it was.');
+    }
   }
 
   const hashed = text => {
@@ -39,10 +35,9 @@
     last = { view, plan, today, picks: list.filter(d => d.crops.length) };
     return last.picks;
   }
-  /** What js/sync.js sends the crew, or null while the order book has not been asked for once: sent without it, a sheet would show nothing ordered. */
+  /** What js/sync.js sends the crew, with the order book as it was last read. */
   function copies() {
     const Orders = orders(), book = Orders && Orders.lastBook(App);
-    if (Orders && !book && (read.on || !read.tried)) return null;
     const list = book ? picks(Orders) : null, plan = App.state.plan;
     return {
       m: Copy.VERSION,
@@ -51,10 +46,5 @@
     };
   }
 
-  App.on('sync', () => {
-    const now = App.syncInfo();
-    if (now.crew && now.status === 'in-step' && !now.busy) readBook();
-  });
-
-  root.LRFCrew = { copies };
+  root.LRFCrew = { copies, ready };
 })(self);

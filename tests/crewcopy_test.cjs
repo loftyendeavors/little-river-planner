@@ -102,6 +102,13 @@ check('a tomato whose notes say it stops growing is picked as long on a helper�
   return [mode(a) === 'window' && mode(b) === 'window' && mode(eng) !== undefined && !JSON.stringify(copy).includes('canning'), mode(a), mode(b)];
 });
 
+check('days an older planner took from another crop’s page are counted as on the farm, and the page’s address stays there', () => {
+  const plan = from => ({ ...FARM, varieties: FARM.varieties.map(v => ({ ...v, catalogDtm: 75, catalogDtmMax: undefined, catalogMaturityBasis: 'seed', _catalogTextBasis: 'transplant', catalogSourceChoice: undefined, maturitySource: from })) });
+  const first = q => { const e = make(q); return FARM.plantings.map(p => { const r = e.evaluate(e.planting(p.id)); return r && E.d2s(r.first); }); };
+  const taken = plan('https://seeds.example/peione-parsley-seed-5551.html'), farm = first(taken), copy = copyOf(taken), other = first(plan(''));
+  return [farm.some((d, i) => d !== other[i]) && same(first(copy), farm) && same(first(copyOf(plan('https://seeds.example/'))), other) && !JSON.stringify(copy).includes('seeds.example'), farm.filter((d, i) => d !== other[i]).length];
+});
+
 // ── a helper's own records on it ──
 const say = e => ({ crop: p => e.crop(p.cropId).name, bed: b => (b ? String(b.bed) : ''), day: d => E.d2s(d) });
 const sowings = FARM.plantings.filter(p => !p.done && !p.liveTray).map(p => ({ p, s: SL.sowing(eng, p) })).filter(({ s }) => s && s.kind === 'sow' && s.stockUnit === 'seeds' && FARM.seedInventory.lots.some(l => l.key === s.key && l.quantity > s.estimate * 2));
@@ -137,15 +144,16 @@ check('a pick, an added job and a “Can’t do it” are taken back on both ali
 
 // ── To dos ──
 const TASKS = {
-  'season-vents': { id: 'season-vents', source: 'plan', created: `${TODAY}T10:00:00.000Z`, auto: { text: 'Open the vents', at: `${TODAY}T10:00:00.000Z` } },
+  'season-2027-day-a': { id: 'season-2027-day-a', source: 'plan', created: `${TODAY}T10:00:00.000Z`, body: { text: 'Set House A’s day heat to 64 °F', due: TODAY, at: `${TODAY}T10:00:00.000Z` } },
+  'walked': { id: 'walked', source: 'plan', created: `${TODAY}T10:00:00.000Z`, from: { walk: `${FARM.gardens[0].id}|${TODAY}`, key: 'job:tie' }, auto: { text: 'Tie in row 3', at: `${TODAY}T10:00:00.000Z` } },
   'mine': { id: 'mine', source: 'me', created: `${TODAY}T10:00:00.000Z`, body: { text: 'Call the bank', note: 'about the loan', due: TODAY, at: `${TODAY}T10:00:00.000Z` } },
   'fence': { id: 'fence', source: 'me', created: `${TODAY}T10:00:00.000Z`, body: { text: 'Mend the fence', note: 'ask what the post costs', who: 'Ben', gardenId: FARM.gardens[0].id, due: TODAY, at: `${TODAY}T10:00:00.000Z` } },
   'theirs': { id: 'theirs', source: 'crew', created: `${TODAY}T10:00:00.000Z`, who: 'Maya', rec: 'rec-job-00000000-1', body: { text: 'More twine', due: TODAY, at: `${TODAY}T10:00:00.000Z` } }
 };
 const withTasks = { ...FARM, lrfNext: { ...FARM.lrfNext, waterFeed: { ...(FARM.lrfNext || {}).waterFeed, tasks: TASKS } } };
-check('the To dos of a garden go, with no note and nobody’s name but who added one; one with no garden is the grower’s own', () => {
+check('the To dos of a garden go, with no note and nobody’s name but who added one; one with no garden is the grower’s own, and what a house is to be set to stays on the farm', () => {
   const book = copyOf(withTasks).lrfNext.waterFeed, got = book.tasks, text = JSON.stringify(got), listed = K.tasks(book).map(t => t.text).sort();
-  return [same(Object.keys(book), ['tasks']) && same(listed, ['Mend the fence', 'More twine', 'Open the vents']) && !/bank|loan|costs|Ben/.test(text) && got.theirs.who === 'Maya', got, listed];
+  return [same(Object.keys(book), ['tasks']) && same(listed, ['Mend the fence', 'More twine', 'Tie in row 3']) && !/bank|loan|costs|Ben|heat/.test(text) && got.theirs.who === 'Maya', got, listed];
 });
 
 // ── what to pick ──
@@ -162,55 +170,37 @@ check('of what the crew’s records left for the grower, only a job that can’t
 /** js/crew.js on a stand-in app: an order book with a day last week that has left the farm, one that has not, today's and next week's. */
 function desk(o = {}) {
   const day = n => E.d2s(E.addDays(E.s2d(TODAY), n)), order = (d, dispatchedAt) => ({ state: 'final', day: d, name: 'Corner Bistro', lines: [], ...(dispatchedAt ? { dispatchedAt } : {}) });
-  const book = { orders: [order(day(-14), 'x'), order(day(-13)), order(TODAY), order(day(7))] }, real = req('orders.js'), heard = [];
-  const d = { book: o.book === undefined ? book : o.book, asked: 0, stamp: 'one', worked: 0, day };
+  const book = { orders: [order(day(-14), 'x'), order(day(-13)), order(TODAY), order(day(7))] }, real = req('orders.js');
+  const d = { book: null, asked: 0, worked: 0, day };
   global.LRFForecast = {};
   global.LRFWeek = W;
   global.LRFCrewCopy = C;
-  global.LRFOrders = { deliveryDays: real.deliveryDays, enabled: () => o.orders !== false, lastBook: () => d.book, bookIsOld: () => d.read !== d.stamp,
+  global.LRFOrders = { deliveryDays: real.deliveryDays, enabled: () => o.orders !== false, lastBook: () => d.book,
     wanted: () => { d.worked += 1; return new Map([['basil|bunch', { name: 'Basil', unit: 'bunch', total: 12, need: 8, kitchens: [{ name: 'Corner Bistro', amount: 12 }] }]]); },
-    readBook: () => { d.asked += 1; return o.down ? Promise.reject(new Error('down')) : Promise.resolve().then(() => { d.read = d.stamp; d.book = book; }); } };
-  global.LRFApp = { state: { plan: FARM }, today: () => TODAY, sync: () => ({ chefBase: () => d.stamp }), syncInfo: () => ({ crew: 1, status: 'in-step', busy: false, ...d.info }), on: (name, fn) => heard.push(fn) };
+    readBook: async () => { d.asked += 1; if (d.down) throw new Error('down'); d.book = book; } };
+  global.LRFApp = { state: { plan: FARM }, today: () => TODAY };
   delete require.cache[require.resolve(path.join(APP, 'js', 'crew.js'))];
   req('crew.js');
-  d.look = async () => { heard.forEach(fn => fn()); await new Promise(resolve => { setImmediate(resolve); }); };
   d.copies = () => global.LRFCrew.copies();
+  d.ready = () => global.LRFCrew.ready().then(() => true, error => error.message);
   return d;
 }
 async function sent() {
-  const d = desk(), first = d.copies(), jobs = JSON.parse(first.texts().jobs), walk = JSON.parse(first.texts().walk);
-  check('the crew is sent what goes out this week and later, and an earlier day that has not left yet, with no kitchen’s name', () => [same(jobs.picks.map(x => x.day), [d.day(-13), TODAY, d.day(7)]) && !JSON.stringify(jobs).includes('Bistro') && jobs.kind === 'jobs' && walk.kind === 'walk' && first.m === C.VERSION, jobs.picks]);
+  const d = desk(), unread = d.copies().key, ok = await d.ready(), first = d.copies(), jobs = JSON.parse(first.texts().jobs), walk = JSON.parse(first.texts().walk);
+  check('the crew is sent what goes out this week and later, and an earlier day that has not left yet, with no kitchen’s name', () => [ok === true && same(jobs.picks.map(x => x.day), [d.day(-13), TODAY, d.day(7)]) && !JSON.stringify(jobs).includes('Bistro') && jobs.kind === 'jobs' && walk.kind === 'walk' && first.m === C.VERSION && first.key !== unread, jobs.picks]);
   const worked = d.worked, again = d.copies();
   check('it is worked again only when the book is another, and then it is another copy', () => {
     const kept = d.worked === worked && again.key === first.key;
     d.book = { orders: d.book.orders.slice(0, 3) };
     return [kept && d.copies().key !== first.key, kept];
   });
-  const late = desk({ book: null }), before = late.copies();
-  late.info = { busy: true };
-  await late.look();
-  const held = late.asked;
-  late.info = {};
-  await late.look();
-  await late.look();
-  const got = late.copies();
-  check('nothing goes before the order book has been read, and it is read once for each plan, never while the plan is being sent', () => [before === null && held === 0 && late.asked === 1 && got !== null && JSON.parse(got.texts().jobs).picks.length === 3, before, held, late.asked]);
-  const down = desk({ book: null, down: true });
-  await down.look();
-  check('where the book can’t be read the jobs go without it', () => [down.copies() !== null && JSON.parse(down.copies().texts().jobs).picks === null, down.copies()]);
-  await down.look();
-  await down.look();
-  const twice = down.asked;
-  down.stamp = 'two';
-  await down.look();
-  check('a book that can’t be read is asked for again with the next plan, and not at every look', () => [twice === 1 && down.asked === 2, twice, down.asked]);
+  d.down = true;
+  const refused = await d.ready();
+  check('a book that can’t be read is refused, not taken for one with nothing in it', () => [typeof refused === 'string' && /orders could not be read/.test(refused), refused]);
   // one desk at a time: js/crew.js reads the order book that is loaded now
-  const none = desk({ orders: false, book: null });
-  await none.look();
-  check('a farm with no restaurants’ orders sends the jobs at once', () => [none.asked === 0 && JSON.parse(none.copies().texts().jobs).picks === null, none.asked]);
-  const nobody = desk({ book: null });
-  nobody.info = { crew: 0 };
-  await nobody.look();
-  check('with nobody let in no book is asked for', () => [nobody.asked === 0, nobody.asked]);
+  const none = desk({ orders: false });
+  check('a farm with no restaurants’ orders sends the jobs with no book asked for', () => [none.asked === 0 && JSON.parse(none.copies().texts().jobs).picks === null, none.asked]);
+  const before = none.asked, fine = await none.ready();
+  check('and is always ready to', () => [fine === true && none.asked === before, fine]);
 }
 sent().catch(error => { fail.push(String(error && error.stack || error).slice(0, 400)); }).finally(() => { finished = true; });

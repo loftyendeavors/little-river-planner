@@ -74,7 +74,8 @@
  *                   here holds, the number they are asked for from (a lower one after a join), and those since put in it at once; true when that
  *                   changed the plan. Left out: the crew's records are not asked for.
  *         copies()  the plan open here as the crew may see it (js/crew.js): { m, key, texts() -> { jobs, walk } }. `m`: how much a copy leaves out, as a
- *                   number; `key`: what of it does not come from the plan. Null while that is not known yet.
+ *                   number; `key`: what of it does not come from the plan, as last read.
+ *         ready()   reads that again; refused where it can't be read, and then nothing is sent.
  */
 (function (root) {
   'use strict';
@@ -546,34 +547,61 @@
     }
     /**
      * The plan as the crew may see it, for their phones: sent when the plan in the cloud, or what is to be picked, is another than this browser
-     * last sent. One that can't be sent is sent at the next look, and stops nothing. Both kinds go every time, whoever is let in: the older of
-     * the two would hold back the number a phone goes by.
+     * last sent. What is to be picked is read again first, for this very plan: read earlier, it could take the place of what another device sent
+     * since. One that can't be sent is sent at the next look. Both kinds go every time, whoever is let in: the older of the two would hold back
+     * the number a phone goes by. `now`: someone has just been let in and their phone has nothing to open, so it goes while the page is in use too.
      */
-    async function crewOut() {
+    async function sendCrew(now) {
       if (!host.crew || !host.crew.copies || !st.crew) return;
       if (!st.crew.people) {   // the service keeps no copy while nobody is let in
+        st.crewSendNote = '';
         if (cfg.crewSent) keep({ crewSent: null });
         return;
       }
       // after a join what the crew took back is still to be read again (crewIn): the copy waits for it
-      if (!inStep() || busy() || host.crew.since() !== host.crew.upTo()) return;
-      const copy = host.crew.copies();
-      if (!copy) return;
-      const base = cfg.base, sent = `${base} ${copy.m} ${copy.key}`;
-      if (cfg.crewSent === sent) return;
-      const meta = { savedAt: st.cloud.meta.savedAt, n: host.crew.upTo(), m: copy.m };
+      const may = () => inStep() && (now || !busy()) && host.crew.since() === host.crew.upTo();
+      const as = copy => `${cfg.base} ${copy.m} ${copy.key}`;
+      const noted = note => {
+        const other = note !== st.crewSendNote;
+        st.crewSendNote = note;
+        if (other) emit();
+      };
       try {
-        for (const [kind, text] of Object.entries(copy.texts())) {
-          const packed = await pack(text);
-          await call('PUT', '/crew/copy/' + kind, { body: packed.bytes, headers: { 'x-lrf-base': base, 'x-lrf-meta': metaHeader({ ...meta, enc: packed.enc }) } });
+        if (!may() || cfg.crewSent === as(host.crew.copies())) return;
+        await host.crew.ready();
+        if (!may()) return;
+        const copy = host.crew.copies(), base = cfg.base, sent = as(copy), meta = { savedAt: st.cloud.meta.savedAt, n: host.crew.upTo(), m: copy.m };
+        if (cfg.crewSent !== sent) {
+          for (const [kind, text] of Object.entries(copy.texts())) {
+            const packed = await pack(text);
+            await call('PUT', '/crew/copy/' + kind, { body: packed.bytes, headers: { 'x-lrf-base': base, 'x-lrf-meta': metaHeader({ ...meta, enc: packed.enc }) } });
+          }
+          keep({ crewSent: sent });
         }
+        noted('');
       } catch (error) {
         // the cloud moved on while it was sent: the next look opens or joins that plan, and sends the crew that one
-        if (!error || error.kind !== 'changed') st.crewSendNote = (error && error.message) || 'The plan could not be sent to the crew’s phones.';
+        if (!error || error.kind !== 'changed') noted((error && error.message) || 'The plan could not be sent to the crew’s phones.');
+      }
+    }
+    let sending = false, asked = null;   // asked: a look has ended while a copy was on its way
+    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. */
+    async function crewOut(now) {
+      if (sending) {
+        asked = { now: now || !!(asked && asked.now) };
         return;
       }
-      st.crewSendNote = '';
-      keep({ crewSent: sent });
+      sending = true;
+      try {
+        await sendCrew(now);
+        while (asked) {
+          const next = asked;
+          asked = null;
+          await sendCrew(next.now);
+        }
+      } finally {
+        sending = false;
+      }
     }
     /**
      * Open a newer plan with nobody asking for it. True when it is open, or waits for the page to be idle; false when it could
@@ -683,7 +711,7 @@
           const mode = host.mode();
           if (mode === 'held') { set('held'); return; }
           // a change made here, while in step: straight to the conditional write, which says by itself if the cloud has moved
-          if (reason === 'change' && cfg.base && st.status === 'in-step' && mode === 'plan' && !behind && host.key() !== cfg.key) { emit(); await push(cfg.base); st.tries = 0; await crewOut(); return; }
+          if (reason === 'change' && cfg.base && st.status === 'in-step' && mode === 'plan' && !behind && host.key() !== cfg.key) { emit(); await push(cfg.base); st.tries = 0; return; }
           if (st.status === 'off' || st.status === 'signin') st.status = 'checking';
           emit();
           const from = cfg.url, remote = await call('GET', '/state');
@@ -710,8 +738,7 @@
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
           await crewIn();
-          await crewOut();
-      }).then(info);
+      }).then(() => crewOut(reason === 'people')).then(info);
     }
     const what = cloud => { const m = (cloud && cloud.meta) || {}; return `saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? `, ${m.plantings} plantings` : ''}`; };
     const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(iso)}`; };
@@ -778,6 +805,27 @@
     async function getSnap(kind, id) { const res = await call('GET', `/${kind === 'day' ? 'day' : 'snap'}/${id}`, { raw: true }); return unpack(new Uint8Array(await res.arrayBuffer()), readMeta(res).enc); }
     const dropSnap = (kind, id) => call('DELETE', `/${kind === 'day' ? 'day' : 'snap'}/${id}`);
 
+    // who on the crew is let in on a phone of their own: the service keeps the list, and each key is told once
+    async function lookNow() {
+      while (running) await running;
+      await run('people');
+    }
+    const crew = {
+      list: () => call('GET', '/crew'),
+      /** @returns { id, key }, once the plan is there for their phone to open, or can't be sent now. */
+      async letIn(name, kind) {
+        const got = await call('POST', '/crew', { body: JSON.stringify({ name, kind }), headers: { 'content-type': 'application/json' } });
+        keep({ crewSent: null });   // with the last one taken off, maybe on another device, the service dropped the copies
+        await lookNow();
+        return got;
+      },
+      newKey: id => call('PUT', '/crew/' + id, { body: JSON.stringify({ link: true }), headers: { 'content-type': 'application/json' } }),
+      async takeOff(id) {
+        await call('DELETE', '/crew/' + id);
+        await lookNow();
+      }
+    };
+
     let listening = false;
     function start() {
       st.loads = host.loads();
@@ -792,7 +840,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

@@ -24,6 +24,8 @@
   const VERSION = 1, KINDS = ['jobs', 'walk'];
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+  const TAKEN_OVER = 'peione-parsley-seed-5551';   // as js/engine.js looks for it in varieties[].maturitySource
+
   // ── what a copy holds ──
   // PLACES has the shape of a plan: true is a figure, a word or a list of them; a list holds records; '*' stands for any key.
   const all = keys => Object.fromEntries(keys.trim().split(/\s+/).map(key => [key, true]));
@@ -79,7 +81,7 @@
     }],
     settings: { ...all(`bedTopIn benchTrays buffer farm firstCoolField firstWarmField frostFirst frostLast germ harvestOrder houseKeeps lastOutdoorField microV2
       timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates map spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },
-    varieties: [{ ...all(`id active catalogDtm catalogDtmMax catalogDtmText catalogHarvestStage catalogMaturityBasis catalogSourceChoice cropId deleted depth dtm dtm2 dtmBasis dtmFrom dtmMax dtmMin germ gh harvestMode hw inRow latin name rowSp rowsPerBed seedsPerFt seedsPerG seedsPerLb seedsPerOz
+    varieties: [{ ...all(`id active catalogDtm catalogDtmMax catalogDtmText catalogHarvestStage catalogMaturityBasis catalogSourceChoice cropId deleted depth dtm dtm2 dtmBasis dtmFrom dtmMax dtmMin germ gh harvestMode hw inRow latin maturitySource name rowSp rowsPerBed seedsPerFt seedsPerG seedsPerLb seedsPerOz
       seedsPerPacket short spc stub summerOK timingMode towerSitePreferenceEnabled towerUsedSites _basisFromText _catalogTextBasis _determinate _pageTextBasis`), timingEnvironmentReviewed: { '*': true },
       environmentDefaults: { v: true, field: IN_A_PLACE, greenhouse: IN_A_PLACE } }]
   };
@@ -104,14 +106,17 @@
     return out;
   }
 
-  /** The To dos Today lists: the greenhouse season's, a walk's, a leak's, and one that names a garden. One with no place is the grower's own. */
+  /**
+   * The To dos Today lists of a walk, a leak, a garden or a bed, and what the crew added. One with no place is the grower's own. The greenhouse
+   * season's are not among them: each says what a house is to be set to at its controller.
+   */
   function tasksOf(plan) {
     const book = (plan.lrfNext || {}).waterFeed || {};
     const leaks = new Map(Walk().walks(book).flatMap(w => Object.keys(w.leaks || {}).map(id => [id, w.gardenId])));
     const out = {};
     for (const t of Walk().tasks(book)) {
       const kept = book.tasks[t.id];
-      if (!kept || !(t.id.startsWith('season-') || t.from || t.gardenId || t.bedId || kept.rec || leaks.has(t.id))) continue;
+      if (!kept || !(t.from || t.gardenId || t.bedId || kept.rec || leaks.has(t.id))) continue;
       out[t.id] = only(kept, TASK);
       if (!t.gardenId && leaks.has(t.id)) out[t.id].body = { ...(out[t.id].body || {}), gardenId: leaks.get(t.id) };   // the walk that says where the leak is stays behind
     }
@@ -119,8 +124,9 @@
   }
   function make(plan, kind, picks) {
     const used = new Set(plan.plantings.map(p => p.varietyId).filter(Boolean));
-    // read from a variety's notes, which stay behind: how long a tomato is picked goes by it
-    const said = v => (v._determinate == null && IO().isDeterminate(v.notes) ? { ...v, _determinate: true } : v);
+    // What the engine reads from words that stay behind: how long a tomato is picked goes by a variety's notes, and where its days are counted
+    // from by one address, which is a mark that an older planner took that from another crop's page. Of the address only the mark goes.
+    const said = v => ({ ...v, ...(v._determinate == null && IO().isDeterminate(v.notes) ? { _determinate: true } : {}), maturitySource: String(v.maturitySource || '').includes(TAKEN_OVER) && !v.catalogId ? TAKEN_OVER : undefined });
     const copy = only({ ...plan, varieties: plan.varieties.filter(v => used.has(v.id)).map(said) }, PLACES);
     const open = Object.entries(((copy.lrfNext || {}).crew || {}).open || {}).filter(([, x]) => x.kind === 'cant');   // what could not be recorded is the grower's to see to
     copy.lrfNext = { ...copy.lrfNext, crew: { upTo: 0, ...((copy.lrfNext || {}).crew || {}), open: Object.fromEntries(open) }, waterFeed: { tasks: tasksOf(plan) } };
