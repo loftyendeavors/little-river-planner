@@ -1938,6 +1938,24 @@
   }
   const joinLater = joinByTime(1);
   const joinEarlier = joinByTime(-1);
+  /**
+   * One look, spray or release changed on both sides (js/pestlog.js): whole from the later time, but the words beside it (note, by) are
+   * no change of what was done. A note added offline would else put back the hours to stay out that the other phone put right, or bring
+   * back an entry the other took out.
+   */
+  const BESIDE = ['note', 'by'];
+  function joinEntry(ctx, pat, path, s, m, t) {
+    const done = x => ({ ...x, note: undefined, by: undefined, at: undefined });
+    if (![s, m, t].every(isObj)) return joinLater(ctx, pat, path, s, m, t);
+    const mine = !same(done(m), done(s)), theirs = !same(done(t), done(s));
+    if (mine === theirs || takenAt(m) === null || takenAt(t) === null) return joinLater(ctx, pat, path, s, m, t);
+    const late = takenAt(m) > takenAt(t) ? m : t, out = { ...(mine ? m : t), at: late.at };
+    for (const k of BESIDE) {
+      const from = same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;
+      if (from[k] === undefined) delete out[k]; else out[k] = from[k];
+    }
+    return out;
+  }
   const PROBLEM_NAMING = ['code', 'namedBy', 'namedAt', 'keptUnknown'];
   function namedAtMs(rec) {
     const ms = isObj(rec) && typeof rec.namedAt === 'string' ? Date.parse(rec.namedAt) : NaN;
@@ -2578,7 +2596,7 @@
     // #1551: a look, a spray, a release or a product's label is one act, so never half from each phone (js/pestlog.js)
     'lrfNext.waterFeed.pests': joinMissing,
     'lrfNext.waterFeed.pests.log': joinMissing,
-    'lrfNext.waterFeed.pests.log.*': joinLater,
+    'lrfNext.waterFeed.pests.log.*': joinEntry,
     'lrfNext.waterFeed.pests.products': joinMissing,
     'lrfNext.waterFeed.pests.products.*': joinLater
   };

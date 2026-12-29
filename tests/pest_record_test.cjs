@@ -96,6 +96,17 @@ check('hung again on one bed only: the rest of the beds still wait for theirs', 
   const [b1, b2] = bedsOf(B1), next = P.nextReleases(book({ ...SWIRSKII, places: [{ gardenId: B1, bedIds: [b1, b2] }] }, { ...SWIRSKII, id: 'r2', day: TODAY, places: [{ gardenId: B1, bedIds: [b1] }] }));
   return [next.length === 2 && same(next[0].bedIds, [b2]) && next[0].due === TODAY && same(next[1].bedIds, [b1]) && next[1].due === '2027-07-26', next];
 });
+check('loose ones let go on an outbreak do not refill the sachets, and have their own next day', () => {
+  const LOOSE = { ...SWIRSKII, id: 'r2', day: '2027-06-10', form: 'loose', weeks: '', why: 'thrips' }, once = P.nextReleases(book(SWIRSKII, LOOSE)), both = P.nextReleases(book(SWIRSKII, { ...LOOSE, weeks: 2 }));
+  return [once.length === 1 && once[0].id === 'r1' && once[0].due === TODAY && once[0].orderBy === '2027-06-21' && same(both.map(x => [x.form, x.due]), [['loose', '2027-06-24'], ['sachets', TODAY]]), [once, both]];
+});
+check('a house hung whole, then bed by bed: each bed hung again is answered, and the house with its last', () => {
+  const [first, ...rest] = bedsOf(B1), again = (id, bedIds, day) => ({ ...SWIRSKII, id, day, places: [{ gardenId: B1, bedIds }] });
+  const one = P.nextReleases(book(SWIRSKII, again('r2', [first], TODAY)), null, bedsOf), all = P.nextReleases(book(SWIRSKII, again('r2', [first], TODAY), again('r3', rest, '2027-06-29')), null, bedsOf);
+  const whole = P.nextReleases(book(SWIRSKII), null, bedsOf), over = P.nextReleases(book(again('r0', [first], '2027-05-30'), SWIRSKII), null, bedsOf);
+  return [rest.length > 0 && one.length === 2 && one[0].due === TODAY && same(one[0].bedIds, rest) && same(one[1].bedIds, [first]) && same(all.map(x => x.due), ['2027-07-26', '2027-07-27'])
+    && whole.length === 1 && !whole[0].bedIds.length && over.length === 1 && over[0].id === 'r1', [one, all, whole, over]];
+});
 check('a release with no next one, and a place where nothing grows by then, ask for nothing', () => [
   !P.nextReleases(book({ ...SWIRSKII, weeks: '' })).length && !P.nextReleases(book(SWIRSKII), () => false).length && P.nextReleases(book(SWIRSKII), (g, beds, day) => g === B1 && !beds.length && day === TODAY).length === 1]);
 check('ordered is kept on the release and can be taken back', () => {
@@ -111,6 +122,11 @@ check('a look that found nothing is kept, and answers the find that asked to be 
 check('a look at another bed, or at something else, does not answer it', () => [
   P.looksAgain(book(APHIDS, { ...APHIDS, id: 'l2', day: TODAY, places: [{ gardenId: A1, bedIds: [bed1] }], again: '' })).length === 1 && P.looksAgain(book(APHIDS, { ...APHIDS, id: 'l2', day: TODAY, code: 'thrips', again: '' })).length === 1
   && !P.looksAgain(book(APHIDS, { ...APHIDS, id: 'l2', day: TODAY, again: '' })).length]);
+check('a find in the whole house is answered by looks that took a bed each, and not before the last of them', () => {
+  const [first, ...rest] = bedsOf(A1), FIND = { ...APHIDS, places: [{ gardenId: A1, bedIds: [] }] }, look = (id, bedIds, day) => ({ id, kind: 'look', day, places: [{ gardenId: A1, bedIds }], none: true, at: at(10) });
+  const some = book(FIND, look('l2', [first], TODAY)), every = P.save(some, look('l3', rest, '2027-06-29'));
+  return [rest.length > 0 && P.looksAgain(some, bedsOf).length === 1 && !P.looksAgain(every, bedsOf).length && P.looksAgain(every).length === 1];
+});
 check('the photos of a look are named, so a plan opened over this one keeps them', () => [same([...P.photoIds(ALL)], ['ph1']) && same([...P.photoIds(P.remove(ALL, 'l1', TODAY, at(11)))], ['ph1'])]);
 
 // ── the list, and what is refused ──
@@ -137,6 +153,13 @@ check('an entry that does not read is noted', () => {
   const said = notes(bad).map(x => x.where.split('.').pop());
   return [['at', 'day', 'places', 'start', 'rei'].every(k => said.includes(k)) && said.filter(k => k === 'places').length === 2 && P.keepOut(bad, 0)[0].until === null, said];
 });
+check('a spray that does not read holds, and stops no page', () => {
+  const late = on('2027-07-20', '12:00'), of = row => ({ pests: { log: { x: { ...book(OSO).pests.log.s1, ...row } } } });
+  const holds = [{ day: undefined, end: '08:00' }, { day: 20270628 }, { end: undefined }, { rei: 'abc' }, { rei: -4 }, { phi: 'abc' }, { phi: -1 }, { phi: 1e300 }].map(row => [row, P.picking(of(row), A1, bed1, late)?.unknown === true]);
+  const nowhere = [undefined, 'House A', []].map(places => P.keepOut(of({ places }), on(TODAY, '09:40')).length === 1);
+  const rest = { pests: { log: { r: { ...book(SWIRSKII).pests.log.r1, weeks: 1e300 }, l: { ...book(APHIDS).pests.log.l1, places: null } } } };
+  return [holds.every(x => x[1]) && P.keepOut(of({ day: undefined, end: '08:00' }), late)[0].until === null && nowhere.every(Boolean) && !P.nextReleases(rest).length && P.looksAgain(rest).length === 1, [holds, nowhere]];
+});
 const join = (start, mine, theirs, form = withBook) => {
   const r = M.merge(form(start), form(mine), form(theirs)), plan = r.ok ? r.plan : {};
   return { ok: r.ok, why: r.why, book: (form === asFile ? plan.lrfNextKeep?.keep : plan.lrfNext)?.waterFeed || {}, said: (r.report?.items || []).map(x => x.kind) };
@@ -154,6 +177,13 @@ check('one spray put right on both: the later one whole, never the hours of one 
 check('an entry taken out on one phone does not come back from the other', () => {
   const start = book(OSO);
   return bothWays(start, P.remove(start, 's1', TODAY, at(11)), P.save(start, SWIRSKII), b => b.pests.log.s1.gone === TODAY && !!b.pests.log.r1);
+});
+check('a note written offline does not put back the hours the other phone put right, nor an entry it took out', () => {
+  const start = book({ ...OSO, note: 'windy' }), noted = P.save(start, { ...OSO, note: 'still, dry', at: at(12) });
+  const put = bothWays(start, P.save(start, { ...OSO, note: 'windy', by: 'Ana', rei: 12, at: at(11) }), noted, (b, said) => b.pests.log.s1.rei === 12 && b.pests.log.s1.note === 'still, dry' && b.pests.log.s1.by === 'Ana' && b.pests.log.s1.at === at(12) && !said.length);
+  const out = bothWays(start, P.remove(start, 's1', TODAY, at(11)), noted, b => b.pests.log.s1.gone === TODAY);
+  const bare = bothWays(start, P.save(start, { ...OSO, note: '', at: at(11) }), P.save(start, { ...OSO, note: 'windy', rei: 12, at: at(12) }), b => b.pests.log.s1.rei === 12 && !('note' in b.pests.log.s1));
+  return [put[0] && out[0] && bare[0], [put[1], out[1], bare[1]]];
 });
 check('a phone whose book was emptied takes the other’s entries in', () => {
   const r = join(BARE, P.save(BARE, OSO), undefined);

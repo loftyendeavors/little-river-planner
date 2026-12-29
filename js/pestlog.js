@@ -14,7 +14,8 @@
  *                lead: days ahead it is ordered, ordered: the day the next was ordered
  *     gone       the day an entry was taken out. It stays, so that a phone that was offline cannot bring the entry back
  *   products."<id>"   what the farm uses, with the figures read off its own label: { name, kind, epa, rei, phi, off, at }
- * Two phones on one farm: js/merge.js takes each entry and each product whole, from the later time.
+ * Two phones on one farm: js/merge.js takes each entry and each product whole, from the later time. A note written on one phone never
+ * puts back the hours or days the other put right.
  */
 (function (root) {
   'use strict';
@@ -68,11 +69,11 @@
   /** So many days on, or '' from a day that does not read. */
   function plus(day, n) {
     const ms = Date.parse(`${day}T12:00:00Z`) + n * 24 * HOUR;
-    return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '';
+    return Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString().slice(0, 10) : '';
   }
   /** A day and a time on the farm's own clock, as an instant. The clock change is the device's to know. */
   function instant(day, time) {
-    const [y, m, d] = day.split('-').map(Number), [h, min] = time.split(':').map(Number);
+    const [y, m, d] = String(day).split('-').map(Number), [h, min] = String(time).split(':').map(Number);
     return new Date(y, m - 1, d, h, min).getTime();
   }
 
@@ -150,11 +151,13 @@
 
   // ── reading ──
   const ofKind = (book, kind) => entries(book).filter(x => x.kind === kind);
+  /** A figure of a label as it was saved, or null where there is none or it does not read: what can't be read holds, as what was never entered does. */
+  const known = (x, hi) => (typeof x === 'number' && x >= 0 && x <= hi ? x : null);
   const products = book => Object.entries(mapOf(pestsOf(book).products)).filter(([, row]) => isObj(row)).map(([id, row]) => ({ id, ...row }));
-  /** Every entry that stands, the newest day first and the last written first within a day. */
+  /** Every entry that stands, the newest day first and the last written first within a day. One whose places do not read has none, and is still told. */
   function entries(book) {
-    return Object.entries(mapOf(pestsOf(book).log)).filter(([, row]) => isObj(row) && KINDS.includes(row.kind) && !row.gone && Array.isArray(row.places))
-      .map(([id, row]) => ({ id, ...row, places: row.places.filter(isObj).map(p => ({ ...p, bedIds: Array.isArray(p.bedIds) ? p.bedIds : [] })) })).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
+    return Object.entries(mapOf(pestsOf(book).log)).filter(([, row]) => isObj(row) && KINDS.includes(row.kind) && !row.gone)
+      .map(([id, row]) => ({ id, ...row, places: (Array.isArray(row.places) ? row.places : []).filter(isObj).map(p => ({ ...p, bedIds: Array.isArray(p.bedIds) ? p.bedIds : [] })) })).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
   }
   /** Whether an entry covers a bed, or with no bed named, any of the garden. */
   function covers(row, gardenId, bedId) {
@@ -162,7 +165,7 @@
   }
   /** A spray's own hours: when it ended, and until when nobody goes in (null: its label was not entered). One that ends before it begins ran past midnight. */
   function hours(row) {
-    const last = row.end < row.start ? plus(row.day, 1) : row.day, ended = instant(last, String(row.end)), until = ended + (row.rei ?? NaN) * HOUR;
+    const last = row.end < row.start ? plus(row.day, 1) : row.day, ended = instant(last, row.end), until = ended + (known(row.rei, 720) ?? NaN) * HOUR;
     return { last, ended, until: Number.isFinite(until) ? until : null };
   }
   /** The sprays nobody may go in after yet, the longest first: { id, row, until }. until null: its hours were never entered, which stands until they are. */
@@ -181,8 +184,8 @@
     const today = localDay(now), out = { from: null, until: null, unknown: false, rows: [] };
     for (const row of ofKind(book, 'spray')) {
       if (!covers(row, gardenId, bedId)) continue;
-      const { last, until } = hours(row), days = row.phi ?? null, from = days ? plus(last, days + 1) : null;
-      const holds = [from !== null && from > today, until !== null && until > now, until === null || days === null];
+      const { last, until } = hours(row), from = plus(last, (known(row.phi, 365) ?? NaN) + 1), days = from ? row.phi : null;
+      const holds = [days > 0 && from > today, until !== null && until > now, until === null || days === null];
       if (!holds.some(Boolean)) continue;
       out.rows.push(row);
       if (holds[0] && (!out.from || from > out.from)) out.from = from;
@@ -195,30 +198,41 @@
     const d = new Date(ms), two = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
   }
+  /** The beds a place stands for: its own, or for a whole garden each of its beds and '' for the garden itself. */
+  const partsOf = (place, beds) => (place.bedIds.length ? place.bedIds : ['', ...((beds && beds(place.gardenId)) || [])]);
   /**
    * The next release of each thing in each place, the soonest first: { gardenId, bedIds, product, name, form, count, due, orderBy, ordered, id }.
-   * Only the last one of a thing in a place has a next: hanging it again is the answer to the one before.
+   * Only the last one of a thing in a place has a next: hanging it again is the answer to the one before. Sachets and loose ones are two
+   * things: loose ones let go on an outbreak do not refill the sachets.
    * @param {(gardenId: string, bedIds: string[], day: string) => boolean} [grows]  whether a crop still stands there on the day; without one, none is due
+   * @param {(gardenId: string) => string[]} [beds]  a garden's beds, so that one hung whole is answered bed by bed
    */
-  function nextReleases(book, grows) {
+  function nextReleases(book, grows, beds) {
     const out = [], seen = new Set();
     for (const row of ofKind(book, 'release')) for (const place of row.places) {
-      const parts = place.bedIds.length ? place.bedIds : [''];
-      const bedIds = parts.filter(id => !seen.has(`${row.product}|${place.gardenId}|${id}`) && !seen.has(`${row.product}|${place.gardenId}|`));
-      if (!bedIds.length) continue;
-      for (const id of bedIds) seen.add(`${row.product}|${place.gardenId}|${id}`);
-      if (!row.weeks) continue;
-      const due = plus(row.day, row.weeks * 7), beds = bedIds.filter(Boolean);
-      if (!due || (grows && !grows(place.gardenId, beds, due))) continue;
-      out.push({ gardenId: place.gardenId, bedIds: beds, product: row.product, name: row.name, form: row.form, count: row.count ?? null, due, orderBy: plus(due, -(row.lead || 0)), ordered: row.ordered || null, id: row.id });
+      const key = `${row.product}|${row.form}|${place.gardenId}|`, parts = partsOf(place, beds), left = seen.has(key) ? [] : parts.filter(id => !seen.has(key + id));
+      const whole = !place.bedIds.length && left.length === parts.length, bedIds = whole ? [] : left.filter(Boolean);
+      for (const id of left) seen.add(key + id);
+      if (!row.weeks || (!whole && !bedIds.length)) continue;
+      const due = plus(row.day, row.weeks * 7);
+      if (!due || (grows && !grows(place.gardenId, bedIds, due))) continue;
+      out.push({ gardenId: place.gardenId, bedIds, product: row.product, name: row.name, form: row.form, count: row.count ?? null, due, orderBy: plus(due, -(row.lead || 0)), ordered: row.ordered || null, id: row.id });
     }
     return out.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   }
-  /** The finds to look at again, the soonest first. A later look at the same place answers one: at the same problem, or one that found nothing. */
-  function looksAgain(book) {
+  /**
+   * The finds to look at again, the soonest first. Later looks at the same place answer one, together where they took a bed each: at the
+   * same problem, or that found nothing.
+   * @param {(gardenId: string) => string[]} [beds]  a garden's beds, as for nextReleases
+   */
+  function looksAgain(book, beds) {
     const looks = ofKind(book, 'look');
-    return looks.filter(row => row.again && !looks.some(x => x.id !== row.id && (x.day > row.day || (x.day === row.day && Date.parse(x.at) > Date.parse(row.at))) && (x.none || x.code === row.code)
-      && row.places.every(p => (p.bedIds.length ? p.bedIds : ['']).every(id => x.places.some(q => q.gardenId === p.gardenId && (!q.bedIds.length || (id && q.bedIds.includes(id))))))))
+    const after = (x, row) => x.id !== row.id && (x.day > row.day || (x.day === row.day && Date.parse(x.at) > Date.parse(row.at))) && (x.none || x.code === row.code);
+    const answered = row => {
+      const later = looks.filter(x => after(x, row)), wholly = p => later.some(x => x.places.some(q => q.gardenId === p.gardenId && !q.bedIds.length));
+      return row.places.length > 0 && row.places.every(p => wholly(p) || (ids => ids.length > 0 && ids.every(id => later.some(x => covers(x, p.gardenId, id))))(partsOf(p, beds).filter(Boolean)));
+    };
+    return looks.filter(row => row.again && !answered(row))
       .sort((a, b) => (a.again < b.again ? -1 : a.again > b.again ? 1 : 0));
   }
   /** The photos the looks name, one taken out included: it can be brought back. */
