@@ -222,7 +222,7 @@ with sync_playwright() as pw:
         const body = JSON.parse(opts.body);
         sent.push(body);
         if (refuse && (body.before || body.open)) return Promise.resolve(Response.json({ error: 'no' }, { status: 400 }));
-        return Promise.resolve(Response.json({ topic: 'map', answer: 'Answer ' + sent.length + '.', model: 'claude-sonnet-5.6' }));
+        return Promise.resolve(Response.json({ topic: window.answerAs || 'map', answer: 'Answer ' + sent.length + '.', model: 'claude-sonnet-5.6' }));
       };
       LRFApp.setView('map');
       LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), { id: 'c-test', name: 'Hartwood Bistro' }];
@@ -276,6 +276,33 @@ with sync_playwright() as pw:
     ask("How humid was it in House A last night?")
     ask("And bed 2?")
     check("a bed's number is counted in the garden last asked about, not the open bed's", on().startswith("House A · 2"), on())
+    steps = []
+    ask("Do the leaves in House A bed 1 look right?", fresh=True)
+    for q in ("And the next bed?", "And the next bed?", "And bed 1?", "And the next bed?"):
+        ask(q)
+        steps.append(on()[:11])
+    check("the next bed is the one after the last bed asked about", steps == ["House A · 2", "House A · 3", "House A · 1", "House A · 2"], steps)
+    ask("When is House A bed 1 ready?", fresh=True)
+    ask("And bed 2?")   # both from the plan
+    ask(why)
+    ask("And the next bed?")
+    check("also when that was answered from the plan", on().startswith("House A · 3"), on())
+    # the map slides to the day a bed's crop stands on, while the question is on its way
+    bare = talk.evaluate("""() => { const e = LRFApp.state.engine, on = LRFEngine.s2d('2027-06-27');
+      LRFApp.setView('map'); LRFApp.setDate(on);
+      const b = e.plan.beds.find(b => b.active !== false && /^\\d+$/.test(b.bed) && !e.cropsAt(b.id, on).length && e.plantingsIn(b.id).some(p => e.calc(p)?.field > on));
+      return { garden: e.gardenOf(b).name, bed: b.bed }; }""")
+    ask(f"Does {bare['garden']} drain well?", fresh=True)
+    got = ask(f"And bed {bare['bed']}?")
+    check("a bed that is bare on the map's day is asked about all the same", len(got) == 1 and talk.evaluate("LRFEngine.d2s(LRFApp.state.date)") != "2027-06-27" and "Answer" in talk.locator("#pbody").inner_text(), [bare, got, talk.locator("#pbody").inner_text()])
+    talk.evaluate("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    talk.evaluate("window.answerAs = 'recordHarvest'")
+    ask("We brought in 8 lb tomatoes from House A bed 2", fresh=True)
+    talk.evaluate("window.answerAs = 'map'")
+    talk.locator("#pbody button", has_text="Review harvest").click()
+    talk.wait_for_function("document.querySelector('#pbody .river-confirm')")
+    got = ask(why)
+    check("a pick the AI helped to read is not sent on as a question", len(got) == 1 and "before" not in got[0], got)
     # a button in an older answer writes over the turn below it
     ask("What's due tomorrow?", fresh=True)
     ask("Task note sow cabbage: ring Pedro first")

@@ -807,7 +807,8 @@
       listenBtn: null,
       shut: false,
       kind: opts.kind || 'info',
-      asked: !!q && ANSWERED.has(opts.kind),   // settled here for good: a button in an older turn can write its answer over this one
+      asked: !!q && ANSWERED.has(opts.kind),   // settled here: a button in an older turn can write its answer over this one
+      bed: opts.bed || null,
       moved: opts.moved || null,
     };
     turns.push(turn);
@@ -831,6 +832,7 @@
     if (opts.speech !== undefined) cur.speech = opts.speech;
     if (opts.onListen !== undefined) cur.onListen = opts.onListen;
     if (opts.kind) cur.kind = opts.kind;
+    if (opts.kind === 'review') cur.asked = false;   // a pick the AI helped to read is something told after all
     render(true);
     if (opts.spoken && cur.speech) {
       speakTurn(cur, { quiet: true, onStart: opts.onSpeakStart, onDone: opts.onSpeakDone });
@@ -1563,11 +1565,15 @@
   /** "And bed 5?" after an answer from the AI goes on with that question, which the planner's own rules don't know. */
   const goesOn = q => turns.at(-1)?.kind === 'ai' && /^(?:and|what about|how about)\b/.test(q);
 
-  /** The bed such a question names. A number alone is counted in the garden last asked about, else in the open bed's. */
+  /** The bed such a question names. A number alone, or "the next bed", is counted from the bed or garden last asked about, else from the open bed. */
   function onwardBed(text, eng, open) {
     const { spot } = root.LRFRiverWalk;
     let from = open;
     for (const t of [...turns].reverse()) {
+      if (t.bed) {
+        from = t.bed;
+        break;
+      }
       const q = ' ' + actions.norm(t.q) + ' ';
       const garden = eng.plan.gardens
         .filter(g => q.includes(' ' + actions.norm(g.name) + ' '))
@@ -1666,6 +1672,7 @@
       pushTurn(text, [h('h2.sc-h', head), h('p.sc-d', data.answer), h('div.sc-stack', btns)], {
         rests,
         kind: 'ai',
+        bed: opts.bed,
         speech: data.answer,
         spoken,
       });
@@ -1686,7 +1693,11 @@
     const spoken = !!opts.spoken;
     const kept = service() && keptHere(text);
     if (service() && !kept && !/^(?:please )?(?:find|search|look up|go to|take me to)\b/.test(actions.norm(text))) {
-      return cloud(text, query, state, { spoken });
+      if (opts.bed) {
+        adoptSubj(subjOfBed(opts.bed, A.seenEngine()), true);
+        state = stamp();   // the map slides to the day that bed's crop stands on
+      }
+      return cloud(text, query, state, { spoken, bed: opts.bed?.id });
     }
     const stack = h('div.sc-stack', searchBtn(query), makeBtn('All actions', () => suggest(true)));
     const keptNote = 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.';
@@ -2080,11 +2091,6 @@
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
     const onward = goesOn(qClean);
-    if (onward) {
-      const eng = A.seenEngine();
-      const bed = onwardBed(text, eng, subj?.b?.id || null);
-      if (bed) adoptSubj(subjOfBed(bed, eng), true);
-    }
     if (!previous && !onward) {
       const eng = A.seenEngine();
       const curAnchor = anchor?.plan === state.plan ? anchor.id : subj?.b?.id || null;
@@ -2134,6 +2140,7 @@
             return pushTurn(text, ans.nodes, {
               rests: RESTS[localKind] || '',
               kind: 'local',
+              bed: subject?.b?.id,
               speech: ans.speech,
               spoken,
             });
@@ -2169,11 +2176,11 @@
             )
           )
         );
-        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', speech: bed.say(A.today()), spoken });
+        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', bed: bed.id, speech: bed.say(A.today()), spoken });
       }
     }
 
-    unfamiliar(text, target.query, state, routes, { spoken });
+    unfamiliar(text, target.query, state, routes, { spoken, bed: onward && onwardBed(text, A.seenEngine(), subj?.b?.id || null) });
   }
 
   async function submit() {
