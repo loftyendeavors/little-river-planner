@@ -36,7 +36,7 @@
   const rows = h('div');
   const el = h('section.np-card.np-farm-card.np-crew-farm', { 'aria-label': 'Crew', dataset: { hook: 'farm-crew' } }, h('header', h('h2', 'Crew'), note), rows);
   const face = name => h('span.np-crew-face', { 'aria-hidden': 'true' }, name ? name.charAt(0).toUpperCase() : P.icon('plus'));
-  const row = (name, under, end, press, hook) => h('button.np-farm-row.np-crew-row', { type: 'button', dataset: { hook }, onclick: press }, face(under == null ? '' : name), h('span', h('b', name), under ? h('small', under) : null), end ? h('small', end) : null, P.icon('right'));
+  const row = (name, under, end, press, dataset) => h('button.np-farm-row.np-crew-row', { type: 'button', dataset, onclick: press }, face(under == null ? '' : name), h('span', h('b', name), under ? h('small', under) : null), end ? h('small', end) : null, P.icon('right'));
 
   async function ask() {
     askedAt = Date.now();
@@ -60,12 +60,12 @@
     if (!on) {
       people = null;
       askedAt = 0;
-      rows.replaceChildren(row('Turn on Devices and sync first', 'Their phones get the day’s jobs through it', '', () => root.LRFBackupUI.openSync(), 'crew-sync'));
+      rows.replaceChildren(row('Turn on Devices and sync first', 'Their phones get the day’s jobs through it', '', () => root.LRFBackupUI.openSync(), { hook: 'crew-sync' }));
       return;
     }
-    rows.replaceChildren(...(people && people.length ? [row(owner() || 'You', 'Only you move jobs and crops', owner() ? 'You' : 'Add your name', nameSheet, 'crew-owner')] : []),
-      ...(people || []).map(p => row(p.name, 'Jobs', seenWords(p), () => personSheet(p), 'crew-person')),
-      ...(people ? [row('Add someone', null, '', addSheet, 'crew-new')] : []));
+    rows.replaceChildren(...(people && people.length ? [row(owner() || 'You', 'Only you move jobs and crops', owner() ? 'You' : 'Add your name', nameSheet, { hook: 'crew-owner' })] : []),
+      ...(people || []).map(p => row(p.name, 'Jobs', seenWords(p), () => personSheet(p), { hook: 'crew-person' })),
+      ...(people ? [row('Add someone', null, '', addSheet, { hook: 'crew-new' })] : []));
   }
   function draw() {
     fill();
@@ -82,7 +82,7 @@
     return box;
   }
   const field = (words, input) => h('label.np-crew-field', h('b', words), input);
-  const nameInput = (value, hook) => h('input.np-input', { type: 'text', maxLength: LONGEST, autocomplete: 'off', value, dataset: { hook } });
+  const nameInput = (value, dataset) => h('input.np-input', { type: 'text', maxLength: LONGEST, autocomplete: 'off', value, dataset });
   /** A press that waits for the service: its key rests meanwhile, and what went wrong is said beside it. */
   async function waits(key, said, run) {
     key.disabled = true;
@@ -97,7 +97,7 @@
   const problem = () => h('p.np-crew-bad', { role: 'alert' });
 
   function nameSheet() {
-    const input = nameInput(owner(), 'crew-owner-name');
+    const input = nameInput(owner(), { hook: 'crew-owner-name' });
     const go = P.key('Save', () => {
       App.setCrewOwner(clean(input.value));
       box.close();
@@ -109,8 +109,8 @@
   }
 
   function addSheet() {
-    const name = nameInput('', 'crew-name');
-    const mine = nameInput('', 'crew-owner-name');
+    const name = nameInput('', { hook: 'crew-name' });
+    const mine = nameInput('', { hook: 'crew-owner-name' });
     const said = problem();
     const last = h('p');
     const ready = () => {

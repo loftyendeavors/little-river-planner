@@ -31,9 +31,9 @@
 .np-crew-row > small { flex: 0 0 auto; }
 .np-crew-farm > header small[data-bad] { color: var(--np-hot-ink); }
 /* the farm's own card and the crew's stand one over the other, beside the plan's */
-body:not(.phone) .np-farm-card[data-hook="farm-dates"] { grid-area: 3 / 1; }
+body:not(.phone) .np-farm-card:has(+ .np-crew-farm) { grid-area: 3 / 1; }
 body:not(.phone) .np-crew-farm { grid-area: 4 / 1; }
-body:not(.phone) .np-farm-card[data-hook="farm-plan"] { grid-area: 3 / 2 / span 2; }
+body:not(.phone) .np-crew-farm + .np-farm-card { grid-area: 3 / 2 / span 2; }
 .np-crew-sheet[open] { display: flex; flex-direction: column; gap: var(--np-space-16); }
 .np-crew-sheet { width: min(440px, calc(100vw - 32px)); }
 .np-crew-sheet > header { margin-bottom: calc(-1 * var(--np-space-16)); }
