@@ -1,6 +1,6 @@
 /* ── Fill Short Weeks (js/shortpage.js; #1305) ── a crop week by week, the months side by side, each week filled as high as there is to pick; beside them the
    planting that fills the week pressed. On a phone the planting comes first and the months stand under it. */
-.np-short { --np-sw-planned: #b4dcc0; --np-sw-short: #f9cfae; --np-sw-adds: #6dba8c; display: flex; flex-direction: column; gap: var(--np-space-12); height: 100%; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+.np-short { --np-sw-planned: #b4dcc0; --np-sw-short: #c3d1dd; --np-sw-adds: #6dba8c; display: flex; flex-direction: column; gap: var(--np-space-12); height: 100%; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
 .np-sw-title { margin-right: auto; min-width: 0; }
 .np-sw-title p { margin: 0; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-sw-key { display: flex; gap: var(--np-space-16); margin: 0; font: 400 var(--np-type-15)/20px var(--np-face); }

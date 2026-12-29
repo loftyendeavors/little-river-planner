@@ -632,7 +632,8 @@
       page.setAttribute('data-ready', '');
       return;
     }
-    const wait = act => (studio.idle() ? act() : root.setTimeout(() => wait(act), 40));
+    const turn = reading;   // the plan is read again while this waits (a window made narrow, a change): that reading settles by itself
+    const wait = act => (turn !== reading ? null : studio.idle() ? act() : root.setTimeout(() => wait(act), 40));
     wait(() => {
       view.arrive();
       view.ready().then(() => wait(() => {
