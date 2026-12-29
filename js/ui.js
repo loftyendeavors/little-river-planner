@@ -392,5 +392,5 @@
     return [...words, one || last].join(' ');
   }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);
