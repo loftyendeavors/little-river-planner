@@ -621,6 +621,8 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
+    bay = page.evaluate("() => document.querySelector('[data-hook=sun-bay] figcaption').innerText")
+    check("the sun's day outside is the farm's own, up shortly after 7 and down at about 4:30 in the middle of January", re.search(r"\b7:0\d am.*\b4:3\d pm", bay, re.S), bay)
     check("the page of every house has no switch and no set point to step: those are on each house's own", page.evaluate("() => !document.querySelector('.np-ov :is(.cl-turn, .cl-rock, .cl-shut, .cl-stepper, .np-step), .cl-once')"), None)
     open_house_controls(page, "House A")
     page.screenshot(path=str(shots / "controls-1280.png"))
