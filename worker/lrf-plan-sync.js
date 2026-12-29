@@ -40,6 +40,11 @@
  *   GET    /crew/log?since=… what the crew recorded, in the order it came in
  *   GET    /crew/my   /crew/my/copy   /crew/my/log?since=…   /crew/my/file/<name>     a helper's own phone, with that person's key
  *   POST   /crew/my/records  { records: [...] }: what a helper recorded
+ *   GET    /farmday          whether the page of the next seven days' jobs is on, and the stamp of the one kept here; never its key
+ *   POST   /farmday          ->  { key }: turn it on, or give a new key in place of the old; the key is told this once
+ *   PUT    /farmday/record   that page, made by the owner's device; refused while it is off, or unless made from the plan stored here
+ *   DELETE /farmday          turn it off: the key ends and the page is deleted
+ *   POST   /farmday/mcp      that page, read only, for the grower's own Claude account (a connector, by the Model Context Protocol), with its key
  *   GET    /fetch?url=…      a seed supplier's product page (or, with &kind=image, a product photo), for the seed library's reader
  *   POST   /place            { address }  ->  { found }: where a street address is, from the Census Bureau's free geocoder
  *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
@@ -69,6 +74,10 @@
  * A helper's key opens the /crew/my routes and nothing else: not the plan, its copies and photos of papers, the orders, Scout, the
  * greenhouses or the clocks. It is never the passphrase and is not made from it, only its digest is kept, and it ends when the owner
  * takes the person off. What a helper may not see is left out of the copy by the owner's device before it is sent here.
+ *
+ * The key of the page of jobs opens POST /farmday/mcp and nothing else, and no other key opens that. It is made here and not from the
+ * passphrase, only its digest is kept, and it is read from the Authorization header alone, never from the address. The page is written
+ * again here field by field, so nothing but what farmdayPage() names of a job is ever kept or told. One page is kept, the newest.
  *
  * The /hw routes need a secret named HYDRAWISE_KEY (the key from Hydrawise, Account details). Without it they answer
  * { configured: false } and nothing else changes. A Cron Trigger of one minute lets the service see the runs the controllers
@@ -2226,6 +2235,122 @@ async function crewOwner(request, bucket, origin, path, url, now) {
   return fail(404, 'Nothing is served at that address.');
 }
 
+// ── the next seven days' jobs, for the widget on the grower's own iPhone ──
+// Kept: farmday/key (a digest of its one key, and when it was made) and farmday/record (the newest page; js/farmday.js makes it). The plan is never read for it.
+const FARMDAY = { key: 'farmday/key', record: 'farmday/record', days: 7, body: 96 * 1024, words: { name: 120, n: 20, unit: 30, place: 400, crop: 60 }, states: ['todo', 'late', 'done'], tool: 'farm_day' };
+const FARMDAY_TOKEN = /^Bearer d1\.([A-Za-z0-9_-]{43})$/;
+const farmdayHash = async key => b64url(await sha('lrf-plan-sync farm day key v1\n' + key));
+const isDay = value => typeof value === 'string' && realDay(value), isHour = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+/** The page as it may be kept: each field named, and anything else a device sent left out. @returns the page, or null where it isn't one */
+function farmdayPage(raw, now) {
+  if (!isPlain(raw) || !Number.isInteger(raw.v) || raw.v < 1 || typeof raw.made !== 'string' || !Number.isFinite(Date.parse(raw.made)) || !Array.isArray(raw.days) || raw.days.length !== FARMDAY.days) return null;
+  const words = (job, field) => (typeof job[field] === 'string' && job[field].length <= FARMDAY.words[field] && !/\p{C}/u.test(job[field]) ? job[field] : null);
+  const days = [];
+  for (const [i, d] of raw.days.entries()) {
+    if (!isPlain(d) || !isDay(d.day) || !Array.isArray(d.jobs) || ('out' in d && !isHour(d.out))) return null;
+    if (i && Date.parse(d.day) - Date.parse(days[i - 1].day) !== 86400000) return null;
+    const jobs = [];
+    for (const job of d.jobs) {
+      if (!isPlain(job) || !FARMDAY.states.includes(job.state)) return null;
+      const [name, n, unit, place] = ['name', 'n', 'unit', 'place'].map(field => words(job, field));
+      if (!name || n === null || unit === null || place === null || (job.state === 'late' && !(isDay(job.since) && job.since < d.day))) return null;
+      if (('crop' in job && !words(job, 'crop')) || ('by' in job && !isHour(job.by)) || ('inside' in job && typeof job.inside !== 'boolean')) return null;
+      jobs.push({ name, n, unit, place, state: job.state, ...(job.state === 'late' ? { since: job.since } : {}), ...Object.fromEntries(['crop', 'by', 'inside'].filter(field => field in job).map(field => [field, job[field]])) });
+    }
+    days.push({ day: d.day, ...('out' in d ? { out: d.out } : {}), jobs });
+  }
+  // a device whose clock runs ahead would make an old page look new
+  return { v: raw.v, made: new Date(Math.min(Date.parse(raw.made), now * 1000)).toISOString(), days };
+}
+/** The owner's side of the page of jobs. Reached with the owner's sign-in only. */
+async function farmdayOwner(request, bucket, origin, path, now) {
+  const method = request.method, at = new Date(now * 1000).toISOString(), fail = (status, error) => json(status, { error }, origin);
+  if (path === '/farmday' && method === 'GET') {
+    const [key, record] = await Promise.all([bucket.head(FARMDAY.key), bucket.head(FARMDAY.record)]);
+    return json(200, { on: !!key, since: key ? metaOf(key).made || null : null, record: key ? stamp(record) : null }, origin);
+  }
+  if (path === '/farmday' && method === 'POST') {
+    if (!(await bucket.head(FARMDAY.key))) await bucket.delete(FARMDAY.record);   // a new key never opens a page left from before it was turned off
+    const key = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    await bucket.put(FARMDAY.key, JSON.stringify({ hash: await farmdayHash(key), made: at }), { customMetadata: { m: JSON.stringify({ made: at }) }, httpMetadata: { contentType: 'application/json' } });
+    return json(200, { key: 'd1.' + key }, origin);
+  }
+  if (path === '/farmday' && method === 'DELETE') {
+    await bucket.delete(FARMDAY.key);   // first, so that nothing can be read or kept from here on
+    await bucket.delete(FARMDAY.record);
+    return json(200, { ok: true }, origin);
+  }
+  if (path === '/farmday/record' && method === 'PUT') {
+    const base = request.headers.get('x-lrf-base') || '', bytes = await body(request, FARMDAY.body);
+    if (!base) return fail(400, 'Say which plan the page of jobs was made from.');
+    if (!bytes) return fail(413, 'The page of jobs is empty or larger than this service stores.');
+    let page = null;
+    try { page = farmdayPage(JSON.parse(new TextDecoder().decode(bytes)), now); } catch (_) { page = null; }
+    if (!page) return fail(400, 'The page of jobs could not be read.');
+    const [plan, there, key] = await Promise.all(['plan', FARMDAY.record, FARMDAY.key].map(name => bucket.head(name)));
+    if (!key) return fail(409, 'The page of jobs is turned off.');
+    // a page is only ever of the plan stored here, so an older one can't take the place of a newer one
+    if (!plan || plan.etag !== base) return json(412, { error: 'changed', plan: stamp(plan) }, origin);
+    // a page from an older planner may hold what a newer one leaves out
+    if (there && (metaOf(there).v || 0) > page.v) return fail(409, 'This device is running an older planner. Reload the page.');
+    const put = await crewPut(bucket, FARMDAY.record, JSON.stringify(page), there ? there.etag : null, { customMetadata: { m: JSON.stringify({ v: page.v, made: page.made, at }) }, httpMetadata: { contentType: 'application/json' } });
+    // turned off while this was on its way: nothing is left lying here
+    if (!(await bucket.head(FARMDAY.key))) { await bucket.delete(FARMDAY.record); return fail(409, 'The page of jobs is turned off.'); }
+    return put ? json(200, { ok: true, record: stamp(put) }, origin) : json(412, { error: 'changed', plan: stamp(plan) }, origin);
+  }
+  return fail(404, 'Nothing is served at that address.');
+}
+
+// The connector speaks the Model Context Protocol both ways it is in use: since 2026-07-28 each request stands alone and says its version, before that a client says hello first.
+const MCP = { now: '2026-07-28', before: ['2025-11-25', '2025-06-18', '2025-03-26'], meta: 'io.modelcontextprotocol/', hour: 3600000 };
+const FARMDAY_ME = { name: 'little-river-farm-day', title: 'The farm’s day', version: '1.0.0' };
+const FARMDAY_SAYS = 'The farm’s jobs for today and the next six days, as the planner last sent them. Read only. `made` says how old they are.';
+const FARMDAY_TEXT = { type: 'string' };
+const FARMDAY_TOOL = {
+  name: FARMDAY.tool, title: 'The farm’s day',
+  description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It takes nothing and changes nothing.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  outputSchema: { type: 'object', required: ['v', 'made', 'days'], properties: { v: { type: 'integer' }, made: FARMDAY_TEXT, days: { type: 'array', items: { type: 'object', required: ['day', 'jobs'], properties: { day: FARMDAY_TEXT, out: FARMDAY_TEXT,
+    jobs: { type: 'array', items: { type: 'object', required: ['name', 'n', 'unit', 'place', 'state'], properties: { name: FARMDAY_TEXT, n: FARMDAY_TEXT, unit: FARMDAY_TEXT, place: FARMDAY_TEXT, state: { type: 'string', enum: FARMDAY.states }, since: FARMDAY_TEXT, crop: FARMDAY_TEXT, by: FARMDAY_TEXT, inside: { type: 'boolean' } } } } } } } } },
+  annotations: { title: 'The farm’s day', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+};
+/** The page of jobs for the grower's own Claude account. Claude's servers ask, not a browser, so most requests name no website and none is told it may read the answer. */
+async function farmdayConnector(request, bucket, origin) {
+  const say = (status, value, extra) => new Response(value === null ? null : JSON.stringify(value), { status, headers: { ...(value === null ? {} : { 'content-type': 'application/json; charset=utf-8' }), 'cache-control': 'no-store', ...(extra || {}) } });
+  if (origin && origin !== 'https://claude.ai' && origin !== 'https://claude.com') return say(403, { error: 'This page answers Claude only.' });
+  const given = FARMDAY_TOKEN.exec(request.headers.get('authorization') || ''), kept = given && bucket ? await bucket.get(FARMDAY.key) : null;
+  let right = false;
+  if (kept) { const { hash } = JSON.parse(await kept.text()); right = typeof hash === 'string' && await same(hash, await farmdayHash(given[1])); }
+  if (!right) return say(401, { error: 'signin' }, { 'www-authenticate': 'Bearer' });
+  if (request.method !== 'POST') return say(405, { error: 'Use POST.' }, { allow: 'POST' });
+  const bytes = await body(request, 65536);
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(bytes || new ArrayBuffer(0))); } catch (_) { return say(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'That is not JSON.' } }); }
+  const id = isPlain(sent) && (typeof sent.id === 'string' || Number.isInteger(sent.id)) ? sent.id : null;
+  const no = (status, code, message, data) => say(status, { jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } });
+  if (!isPlain(sent) || sent.jsonrpc !== '2.0' || typeof sent.method !== 'string') return no(400, -32600, 'Send one request.');
+  if (!('id' in sent)) return say(202, null);   // a notice, which asks for no answer
+  if (id === null) return no(400, -32600, 'A request needs an id.');
+  const { method } = sent, params = isPlain(sent.params) ? sent.params : {}, meta = isPlain(params._meta) ? params._meta : {}, head = request.headers.get('mcp-protocol-version'), named = meta[MCP.meta + 'protocolVersion'];
+  const alone = method !== 'initialize' && (named !== undefined || method === 'server/discover' || head === MCP.now), version = named === undefined ? head : named;
+  if (alone) {
+    if (typeof named !== 'string' || !isPlain(meta[MCP.meta + 'clientCapabilities'])) return no(400, -32602, 'The request does not say its protocol version and what its sender can do.');
+    if (head !== named || request.headers.get('mcp-method') !== method || (method === 'tools/call' && request.headers.get('mcp-name') !== params.name)) return no(400, -32020, 'The headers and the request do not say the same.');
+  }
+  if (method !== 'initialize' && version !== null && !(alone ? [MCP.now] : MCP.before).includes(version)) return no(400, -32022, 'That protocol version is not spoken here.', { supported: [MCP.now, ...MCP.before], requested: String(version).slice(0, 40) });
+  const done = result => say(200, { jsonrpc: '2.0', id, result: { ...(alone ? { resultType: 'complete' } : {}), ...result } }), fresh = alone ? { ttlMs: MCP.hour, cacheScope: 'private' } : {};
+  if (method === 'initialize') return done({ protocolVersion: MCP.before.includes(params.protocolVersion) ? params.protocolVersion : MCP.before[0], capabilities: { tools: {} }, serverInfo: FARMDAY_ME, instructions: FARMDAY_SAYS });
+  if (method === 'server/discover') return done({ supportedVersions: [MCP.now, ...MCP.before], capabilities: { tools: {} }, instructions: FARMDAY_SAYS, _meta: { [MCP.meta + 'serverInfo']: FARMDAY_ME }, ...fresh });
+  if (method === 'ping' && !alone) return done({});
+  if (method === 'tools/list') return done({ tools: [FARMDAY_TOOL], ...fresh });
+  if (method !== 'tools/call') return no(alone ? 404 : 200, -32601, 'That is not something this connector does.');
+  if (params.name !== FARMDAY.tool) return no(alone ? 400 : 200, -32602, 'This connector has one tool, ' + FARMDAY.tool + '.');
+  const record = await bucket.get(FARMDAY.record);
+  if (!record) return done({ content: [{ type: 'text', text: 'The planner has not sent its jobs yet. It sends them the next time it saves the plan.' }], isError: true });
+  const text = await record.text();
+  return done({ content: [{ type: 'text', text }], structuredContent: JSON.parse(text), isError: false });
+}
+
 /** One record as a phone sent it, held to its list of kinds and sizes. What it means is judged by the planner that takes it in. @returns the record, or null */
 function crewRecord(raw, person, now) {
   if (!isPlain(raw) || !CREW_RECORDS.includes(raw.kind) || !crewId(raw.id) || typeof raw.day !== 'string' || !realDay(raw.day)) return null;
@@ -2344,6 +2469,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   if (path === '/chef/requests' && method === 'GET' && !url.pathname.startsWith('/f/')) return chefRequests(request, bucket, origin);
   if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);
   if (path === '/crew' || path.startsWith('/crew/')) return crewOwner(request, bucket, origin, path, url, now);
+  if (path === '/farmday' || path.startsWith('/farmday/')) return farmdayOwner(request, bucket, origin, path, now);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs, crew] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs'), bucket.head(CREW.people)]);
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
@@ -2391,6 +2517,11 @@ export default {
     const ready = !!(env && env.PLAN && typeof env.PLAN.get === 'function'), keyed = !!(env && typeof env.SYNC_KEY === 'string' && env.SYNC_KEY.length);
     const farms = parseFarms(env);
     try {
+      // the page of jobs is asked for by Claude's servers, not by the planner: its own key is all that opens it, and an unknown farm's name is answered as a wrong key
+      if (url.pathname.endsWith('/farmday/mcp')) {
+        const farm = resolveScope(url.pathname, env, farms);
+        if (farm.path === '/farmday/mcp') return await farmdayConnector(request, ready && farm.key && !farm.unset ? scopeBucket(env.PLAN, farm.prefix) : null, origin);
+      }
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nMessages to phones bound as MESSAGES: ${env && env.MESSAGES ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.

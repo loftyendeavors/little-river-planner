@@ -980,11 +980,18 @@
   // ── what is on screen: one day, or a whole week ──
   /** Every job but those of sowings never done, more than two weeks late: they stand in one line over the lists (js/todaymissed.js). */
   const standing = now => { const { gone } = root.LRFTodayMissed.split(tasks(), now); return gone.size ? tasks().filter(t => !gone.has(t)) : tasks(); };
+  /** What of those jobs a day holds: still to do, and done on it. Today holds whatever is late too. */
+  const onDay = (list, k, now) => ({ open: list.filter(t => isOpen(t) && (k === now ? t.due <= now : k > now && t.due === k)), done: list.filter(t => t.on === k) });
+  /** The jobs of any one day as Today's page of that day lists them, whichever day is on screen: late, its own, done, and those of the houses and fields (js/farmday.js). */
+  function dayJobs(k) {
+    const now = App.today(), s = onDay(standing(now).filter(t => !isEarlier(t, now)), k, now);
+    return { late: s.open.filter(t => t.due < now), own: s.open.filter(t => t.due >= now), done: s.done, house: houseJobs(now, k) };
+  }
   /** The tasks on screen for one half, or for both: still to do, and done. Today, and this week, also hold whatever is late. `whole`: with the sowings never done, for the Nursery, which has no line for them. */
   function onScreen(half, whole) {
     const now = App.today(), every = (whole ? tasks() : standing(now)).filter(t => !half || t.half === half), earlier = every.filter(t => isEarlier(t, now)), all = ui.shown.earlier ? every : every.filter(t => !earlier.includes(t));
     const a = ui.week, end = plus(a, 6), cur = T.monday(now), shown = ui.day ? ui.day === now : a === cur, hid = shown && !ui.shown.earlier ? earlier : [];
-    if (ui.day) return { open: all.filter(t => isOpen(t) && (ui.day === now ? t.due <= now : ui.day > now && t.due === ui.day)), done: all.filter(t => t.on === ui.day), earlier: hid };
+    if (ui.day) return { ...onDay(all, ui.day, now), earlier: hid };
     return { open: all.filter(t => isOpen(t) && (a === cur ? t.due <= end : a > cur && t.due >= a && t.due <= end)), done: all.filter(t => t.on && t.on >= a && t.on <= end), earlier: hid };
   }
   /**
@@ -2129,7 +2136,7 @@
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },
     // what Today draws its jobs from (js/today.js)
-    page: todayPage, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), freeOn: bedFreeOn, areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
+    page: todayPage, on: dayJobs, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), freeOn: bedFreeOn, areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
     place: t => (t.id === 'out' ? outPlace(t.line) : t.id === 'live' ? goesTo(t)[0] : placesText(shownMembers(t.line))), after: t => outNext(t.line), picked: key => ui.mapPick[key],
     typed: key => (ui.adjust && ui.adjust.key === key ? ui.adjust.value : null), type: (key, value) => { ui.adjust = { key, ids: openIds(byKey(key)), value }; },
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
@@ -2148,9 +2155,9 @@
    * week's, so it is late from the next Monday; one with no day is never late. They stand on today's list until they are done. A job
    * in a part of the farm that is left out waits off the list with it, and so do the season's, which are the greenhouses' own.
    */
-  function houseJobs(now) {
-    const here = live(), from = ui.day || ui.week, end = ui.day || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine, shows = App.shows();
-    if (!here && !later()) return [];
+  function houseJobs(now, k = ui.day) {
+    const here = k ? k === now : live(), from = k || ui.week, end = k || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine, shows = App.shows();
+    if (!here && !(k ? k > now : later())) return [];
     const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
     const one = t => {
       const season = t.id.startsWith('season-'), walked = t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) : null;
