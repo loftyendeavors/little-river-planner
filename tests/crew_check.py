@@ -360,6 +360,12 @@ with sync_playwright() as pw:
     maya.wait_for_timeout(800)   # a second press this soon after the first is taken for the same one (js/harvestpage.js)
     maya.click('[data-hook="pick-back"]')
     check('she takes it back', takes(f"() => ({entries})().length === 0"), laptop.evaluate(entries))
+    maya.evaluate("LRFHarvestPage.setDay('2027-01-08')")
+    maya.wait_for_selector('#pickView .np-hv-none')
+    shot(maya, 'none-to-pick')
+    ways = maya.evaluate("[...document.querySelectorAll('#pickView button')].filter(b => b.checkVisibility()).map(b => b.textContent)")
+    check('a day with nothing to pick has only the way to the first that has', len(ways) == 1 and ways[0].startswith('See '), ways)
+    maya.evaluate("LRFHarvestPage.setDay(LRFApp.today())")
 
     # ── the end of a link ──
     farm = 'Kestrel Dawn'
