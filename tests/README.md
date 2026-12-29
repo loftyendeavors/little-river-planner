@@ -93,8 +93,29 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
 | Draft pull request (opened, reopened, new commit) | **Fast tier**: lint and the part `node`. No **All checks** is written, so a draft cannot merge. Marking it ready starts the full run |
-| Ready pull request (opened, reopened, new commit, marked ready), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, the made-up farm (`tests/farm/`), what runs every check (`run.sh`, `b.sh`, `env.sh`, `setup.sh`, `verdict.py`, `pages.py`, `plan_store.py`, `known-faults.json`), `invite_check.py` (only `site2` runs it) or `checks.yml`, runs `site1` to `site6`, with `smoke2` beside them (`map-site` at 1280 runs only there). `smoke1`, whose five checks are all in the six site parts, runs beside them only when `checks.yml` or `tests/run.sh` changes, so that the set is proved too, or when the files changed cannot be read. Its rollup job is **Parts and lint**, followed by **Reading gate**, which writes **All checks** as a commit status on the head commit |
+| Ready pull request (opened, reopened, new commit, marked ready), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, the made-up farm (`tests/farm/`), what runs every check (`run.sh`, `b.sh`, `env.sh`, `setup.sh`, `verdict.py`, `pages.py`, `plan_store.py`, `known-faults.json`), `invite_check.py` (only `site2` runs it) or `checks.yml`, runs `site1` to `site6`, with `smoke2` beside them (`map-site` at 1280 runs only there). `smoke1`, whose five checks are all in the six site parts, runs beside them only when `checks.yml` or `tests/run.sh` changes, so that the set is proved too, or when the files changed cannot be read. Of the browser checks in those parts, only the ones the change can affect run (below). Its rollup job is **Parts and lint**, followed by **Reading gate**, which writes **All checks** as a commit status on the head commit |
 | Push to `main` | **Full tier**: every part side by side, the six site parts included, and lint. Its last job is **All checks** |
+
+**Only what a change can affect** (`tests/pick.mjs`). A ready pull request's run leaves out the browser checks that its change
+cannot reach, and the parts that are then empty; `Parts and lint` says how many ran and why. `tests/touches.json` says which
+check uses which function of `js/` and which rule of `css/`:
+
+- a changed function or style rule brings the checks that use it, and a changed file the six that use the most of it;
+- a list or a figure at the head of a script counts for the functions of that file that read it; one that the file hands on, and in a
+  T3 file any change at all, brings every check that uses the file for more than opening the planner;
+- a function that opening the planner runs, or that is new, tells no check from another: it brings the file's six;
+- a check, or a helper of checks, that is edited brings itself or whatever stands on it, and a service's own code the checks that run it;
+- the sync checks, `core`, `drills`, `offline`, `packed`, the built site opened as a grower gets it, and any check nobody has listened to
+  always run, as do the fast checks and lint;
+- a script or style sheet that comes or goes, `index.html`, the made-up farm, `env.sh`, `setup.sh`, `verdict.py`, the build scripts,
+  `checks.yml`, the plan's service, what does the choosing, and anything not known run everything.
+
+`main` always runs everything, and the live planner is published from `main` alone, so a check left out is put off, not skipped.
+A fault that only `main` finds is mended forward, first thing, by the session that merged it. To run them all on a branch, start Checks
+by hand on it. `LRF_CHECKS="map forecast" sh tests/run.sh app3` does by hand what a pull request's run does.
+
+`touches.json` is written by listening to every check once (`tests/touches.mjs` says how; about two machine hours). Listen again
+once a month, or when `Parts and lint` often counts many changed functions that no check was heard using.
 
 **The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join;
 `smoke2`: the map, the Forecast, cleanup, Crop data, the season, the look, and the look again at 3440, the widest screen served). Every one of the site checks has a twin that runs on the
@@ -346,7 +367,7 @@ work gets one focused check of that failure. `faults.yml` is started by hand and
 3. **The title** of the pull request is the build's line in "What changed": what is different on the page, for a grower who
    has not read the code.
 4. **Checks.** Add the build's own; a new screen gets a line in `cleanup_check.py`, which reads every screen for words that
-   do not belong on it. Push: GitHub runs the app's checks and a smoke set of the built site ("On GitHub"). Run the
+   do not belong on it. Push: GitHub runs the checks the change can affect, in the app and in a smoke set of the built site ("On GitHub"). Run the
    deliberate faults where the build owes them ("Deliberate faults").
 5. **Nothing private.** No plan, photo, garden or variety name, address, email or service address goes into this
    repository. Search the lines the build adds before asking for a merge.
