@@ -118,8 +118,8 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | **#1306**, step 2 | Every house side by side | nothing | **Done** December 28 |
 | #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
-| #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |
-| #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |
+| #1386 | The chef's phone, on its own branch | nothing | Its time by March 1, the rest by April |
+| #1308 | Orders, Inventory, Invoices | nothing | First orders about April 19 |
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
 | **#1299**, **#1304** | Today; putting off a job | nothing | **Done** December 27 (#1437 to #1492, and Water, Running out and Revenue after them) |
 | #1379 | Harvest sheet | the Map (#1391) | **Done** December 27 (#1547, #1548) |
@@ -159,7 +159,7 @@ Part of "Done when" on every issue above.
 7. Keys 48 high, 56 for the main key on the phone. A suggestion is as easy to refuse as to take.
 8. The words and figures in a drawing marked as examples are never built in.
 9. The old page's code, styles and checks go in the same change.
-10. Nothing on the chef's page before the meeting of December 26 is over.
+10. The chef's page and Orders don't wait for the meeting with the chefs. A detail that was to be settled there follows the kept drawing, is named as assumed, and stays easy to change.
 
 ## After this
 

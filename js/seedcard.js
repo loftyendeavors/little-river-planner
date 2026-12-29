@@ -12,8 +12,8 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, T = root.LRFThumbs, P = root.LRFParts;
   const { h, clear, add, num, day } = UI;
   const SHOWN = 4, PLACES = 6;   // days and places in sight before "All"
-  // what is open on the card, for the variety in hand: all its days, a day, a planting's sowing, a lot, a packet being entered, its details, its form, its menu
-  const fresh = id => ({ id, all: false, dayOpen: '', sowOpen: '', lotAt: '', entry: null, details: false, editing: false, sizes: false, places: false, menu: false, focus: '' });
+  // what is open on the card, for the variety in hand: all its days, a day, a planting's sowing, a lot, a packet being entered, packets being poured into one, its details, its form, its menu
+  const fresh = id => ({ id, all: false, dayOpen: '', sowOpen: '', lotAt: '', entry: null, pour: null, details: false, editing: false, sizes: false, places: false, menu: false, focus: '' });
   let state = fresh(''), host = null, kit = null;
 
   const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
@@ -115,7 +115,7 @@
   function answer(days) {
     const { rows, v } = kit, live = rows.filter(r => r.toSow > 0);
     if (!live.length) return null;
-    const short = live.filter(r => r.short > 0), look = kit.auto || (state.entry && state.entry.ready) ? undefined : 'go';
+    const short = live.filter(r => r.short > 0), look = kit.auto || state.pour || (state.entry && state.entry.ready) ? undefined : 'go';
     const block = (kind, lead, lines, press) => h('section.np-sd-answer', { dataset: { hook: 'seed-card-answer', state: kind } }, h('div', h('b', { dataset: { hook: 'seed-card-lead' } }, lead), kit.bar ? kit.bar(live.find(r => r.short > 0) || live[0]) : null, lines.filter(Boolean).map(l => h('p', { dataset: { hook: 'seed-card-why' } }, l))), press);
     if (short.length) {
       const [r, ...more] = short, u = measure(r, v), plug = text => text.replace(/ plants$/, ' ' + u.word), buy = plug(kit.buySaid(r));
@@ -133,9 +133,12 @@
   const lifeSaid = l => (l.life === 'ordered' ? 'On order' : l.life === 'usable' && l.usable === true ? 'On hand' : 'Set aside');
   const shownAs = unit => (kit.units.find(u => u.unit === unit) || { shown: unit }).shown;
   const field = (name, input, wide) => h('label.np-sd-f' + (wide ? '.wide' : ''), h('span', name), input);
+  /** What is known of a packet's seed, in the words that stand on it: its year and its germination. */
+  const agesOf = lot => [lot.year || '', SL.percentOf(lot) == null ? '' : `${num(SL.percentOf(lot), 1)}%`].filter(Boolean).join(', ');
+  const listed = words => (words.length < 3 ? words.join(' and ') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
   function lotRow(lot, stray) {
-    const at = state.lotAt === lot.id, life = lifeSaid(lot), seed = seedUnit(lot.unit) && seedUnit(shownAs(lot.unit)), p = seed ? SL.packetOf(App.inventoryNow(), lot) : null, said = seed && (lot.packSize > 0 || lot.packLabel) && p.size > 0, full = said ? p.size * p.packs : 0;
-    const about = [said && lot.quantity < full ? (p.packs > 1 ? `of ${p.packs} packets of ${lot.packLabel && p.grams ? commas(lot.packLabel) : num(p.size)}` : `of a packet of ${lot.packLabel && p.grams ? commas(lot.packLabel) : num(p.size)}`) : '', lot.year || 'no year', lot.supplier, lot.lotNumber ? `lot ${lot.lotNumber}` : '', lot.storageNote].filter(Boolean).join(', ');
+    const at = state.lotAt === lot.id, life = lifeSaid(lot), seed = seedUnit(lot.unit) && seedUnit(shownAs(lot.unit)), p = seed ? SL.packetOf(App.inventoryNow(), lot) : null, said = seed && (lot.packSize > 0 || lot.packLabel) && p.size > 0, full = said ? p.size * p.packs : 0, inIt = SL.pouredIn(App.inventoryNow(), lot);
+    const about = [said && lot.quantity < full ? (p.packs > 1 ? `of ${p.packs} packets of ${lot.packLabel && p.grams ? commas(lot.packLabel) : num(p.size)}` : `of a packet of ${lot.packLabel && p.grams ? commas(lot.packLabel) : num(p.size)}`) : '', lot.year ? '' : 'no year', agesOf(lot), lot.supplier, inIt.length ? `${inIt.length} lots in it` : lot.lotNumber ? `lot ${lot.lotNumber}` : '', lot.storageNote].filter(Boolean).join(', ');
     const age = stray ? '' : lotAge(lot, kit.crop, App.planYear());
     return h('div.np-sd-lot', { dataset: { lot: lot.id, ...(at ? { open: '1' } : {}) } },
       h('div.np-sd-line', h('button.np-sd-press', { type: 'button', 'aria-expanded': String(at), 'aria-label': `${kit.stockDisplay(lot.quantity, shownAs(lot.unit))}, ${life.toLowerCase()}: change it`, dataset: { hook: 'seed-lot', key: `lot|${lot.id}` }, onclick: () => turn({ lotAt: at ? '' : lot.id }) },
@@ -143,11 +146,13 @@
         h('span.np-sd-w', h('b', kit.stockDisplay(lot.quantity, shownAs(lot.unit))), h('small', about), age ? h('small.np-sd-amb', { dataset: { hook: 'seed-lot-age' } }, age) : null),
         h('span', stray ? h('b.np-sd-hot', 'Not counted') : life), P.icon(at ? 'up' : 'down')),
       lot.life === 'ordered' && !stray && kit.rows.some(r => r.short > 0) ? key('It came', () => kit.receiveLot(lot), {}, { hook: 'seed-lot-came', key: `came|${lot.id}` }) : null),
-      at ? lotEditor(lot) : null,
+      at && inIt.length ? h('div.np-sd-poured', { dataset: { hook: 'seed-lot-poured' } }, h('small', 'What was poured in'), inIt.map(l => h('div', h('b', l.lotNumber ? `Lot ${l.lotNumber}` : 'No lot number'), h('span', agesOf(l) || 'no year'))),
+        h('small', inIt.length > 2 ? 'It goes by the oldest seed and the lowest germination.' : 'It goes by the older seed and the lower germination.')) : null,
+      at ? lotEditor(lot, inIt.length > 0) : null,
       stray ? h('div.np-sd-odd', { dataset: { hook: 'seed-lot-stray' } }, h('p', kit.unitChoice(stray, kit.name).said), h('div.np-sd-keys', kit.unitChoice(stray, kit.name).ways.map(w => key(w.words, w.run, {}, { hook: 'seeds-fix', fix: w.fix, key: `fix|${lot.id}|${w.fix}` }))), kit.unitChoice(stray, kit.name).ways.filter(w => w.note).map(w => h('small', w.note))) : null);
   }
   /** One packet, changed where it stands: each field at once, with Undo. */
-  function lotEditor(lot) {
+  function lotEditor(lot, poured) {
     const unit = shownAs(lot.unit), text = (name, value, patch, more = {}) => h('input', { type: 'text', value: value || '', ...more, dataset: { key: `edit|${name}` }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }, onchange: e => kit.change(lot, { [patch]: e.target.value }, 'details', more.said) });
     const from = [lot.packLabel, lot.orderNumber ? `order ${lot.orderNumber}` : '', lot.orderDate ? `ordered ${dayAndYear(SL.orderedOn(lot))}` : lot.receivedDate ? `arrived ${dayAndYear(lot.receivedDate)}` : ''].filter(Boolean).map(commas).join(', ');
     const where = P.segment('Where it is', [['usable', 'On hand'], ['ordered', 'On order'], ['excluded', 'Set aside']], lot.life === 'review' ? 'excluded' : lot.life, to => kit.moveLot(lot, to));
@@ -157,8 +162,38 @@
       h('div.np-sd-keys', where, key('Delete it', () => kit.dropLot(lot), { look: 'quiet' }, { hook: 'seed-lot-delete', key: 'edit|delete' })),
       field(unit === 'g' ? 'Grams' : (kit.units.find(u => u.unit === lot.unit) || { label: 'Amount' }).label, h('input', { type: 'number', min: 0, step: lot.unit === 'g' ? 'any' : 1, value: lot.quantity == null ? '' : lot.quantity, dataset: { hook: 'seed-lot-quantity', key: 'edit|quantity' }, onkeydown: enter, onchange: e => kit.change(lot, { quantity: e.target.value }, 'count', `${e.target.value || 0} counted`) })),
       field('Year', h('input', { type: 'number', min: 1900, max: 2200, step: 1, value: lot.year || '', dataset: { key: 'edit|year' }, onkeydown: enter, onchange: e => kit.change(lot, { year: e.target.value }, 'details', 'packed-for year') })),
-      field('Lot number', text('number', lot.lotNumber, 'lotNumber', { maxLength: 60, said: 'lot number' })), field('Supplier', text('supplier', lot.supplier, 'supplier', { maxLength: 120, said: 'supplier' }), true),
+      seedUnit(lot.unit) ? field('Germination, %', h('input', { type: 'number', min: 0, max: 100, step: 'any', value: SL.percentOf(lot) == null ? '' : SL.percentOf(lot), dataset: { hook: 'seed-lot-germination', key: 'edit|germination' }, onkeydown: enter, onchange: e => kit.change(lot, { germination: e.target.value }, 'details', 'germination') })) : null,
+      poured ? null : field('Lot number', text('number', lot.lotNumber, 'lotNumber', { maxLength: 60, said: 'lot number' })), field('Supplier', text('supplier', lot.supplier, 'supplier', { maxLength: 120, said: 'supplier' }), true),
       field('Where it is kept', text('bin', lot.storageNote, 'storageNote', { maxLength: 80, said: 'storage location' })), from ? h('small', from) : null);
+  }
+
+  // ── old packets poured into one ──
+  /** The packets that can be poured together: on hand with seed in them, and counted alike. Where a variety has seed by the piece and by weight, the way more of them are counted. */
+  function canPour(lots) {
+    const held = lots.filter(l => l.life === 'usable' && l.usable === true && seedUnit(l.unit) && seedUnit(shownAs(l.unit)) && Number(l.quantity) > 0), of = unit => held.filter(l => l.unit === unit), seeds = of('seeds'), grams = of('g');
+    return grams.length > seeds.length ? grams : seeds;
+  }
+  function pourForm(lots) {
+    const e = state.pour, on = lots.filter(l => e.on.includes(l.id)), enough = on.length > 1, grams = lots[0].unit === 'g', sum = Math.round(on.reduce((n, l) => n + Number(l.quantity), 0) * 1e6) / 1e6, as = SL.pouredAs(on);
+    const names = [...new Set(on.flatMap(l => { const inIt = SL.pouredIn(App.inventoryNow(), l); return inIt.length ? inIt : [l]; }).map(l => l.lotNumber).filter(Boolean))];
+    const say = h('p.np-sd-say', { role: 'status', 'aria-live': 'polite', dataset: { hook: 'seed-pour-say' } }, e.said);
+    const box = h('input', { id: 'scPourAmount', type: 'text', inputmode: grams ? 'decimal' : 'numeric', autocomplete: 'off', value: e.amount == null ? (sum ? String(sum) : '') : e.amount, oninput: ev => { e.amount = ev.target.value; e.said = say.textContent = ''; }, dataset: { hook: 'seed-pour-amount', key: 'pour-amount' } });
+    const pour = () => {
+      if (state.pour !== e) return;   // the second half of a double press, on a form that is poured and not yet drawn away
+      const n = box.value.trim() === '' ? NaN : Number(box.value.replace(/,/g, ''));
+      e.said = !enough ? 'Tick two packets or more.' : !(n > 0) || (!grams && !Number.isInteger(n)) ? (grams ? 'Type the grams in the packet now, such as 18.' : 'Type how many seeds are in the packet now.') : '';
+      if (e.said) { paint(); const again = host.querySelector('#scPourAmount'); if (enough && again) again.focus({ preventScroll: true }); return; }
+      state.pour = null; state.lotAt = ''; state.focus = 'add-packet';
+      kit.pourLots(on, n);
+    };
+    return h('form.np-sd-pour', { novalidate: true, autocomplete: 'off', 'aria-label': `Pour packets of ${kit.name} into one`, dataset: { hook: 'seed-pour' }, onsubmit: ev => { ev.preventDefault(); pour(); } },
+      h('header', h('h3', 'Pour into one packet'), key('Cancel', () => turn({ pour: null }, 'pour'), { look: 'quiet' }, { hook: 'seed-pour-cancel', key: 'pour-cancel' })),
+      h('div.np-sd-pour-pick', { role: 'group', 'aria-label': 'Packets to pour together' }, lots.map(l => h('button', { type: 'button', 'aria-pressed': String(on.includes(l)), dataset: { hook: 'seed-pour-lot', lot: l.id, key: `pour|${l.id}` },
+        onclick: () => { state.pour = { on: on.includes(l) ? on.filter(x => x !== l).map(x => x.id) : [...on, l].map(x => x.id), amount: null, said: '' }; turn({}, `pour|${l.id}`); } },
+      h('i', P.icon('check')), h('span', h('b', kit.stockDisplay(l.quantity, shownAs(l.unit))), h('small', [agesOf(l) || 'no year', l.lotNumber ? `lot ${l.lotNumber}` : ''].filter(Boolean).join(', ')))))),
+      enough ? field(grams ? 'Grams in it now' : 'Seeds in it now', box) : null,
+      enough ? h('div.np-sd-pour-label', { dataset: { hook: 'seed-pour-label' } }, h('small', 'Write on the packet'), h('b', kit.name), agesOf(as) ? h('span', agesOf(as)) : null, names.length ? h('span', `${names.length > 1 ? 'Lots' : 'Lot'} ${listed(names)}`) : null) : null,
+      Object.assign(key('Pour into one', null, { look: enough && !kit.auto ? 'go' : undefined }, { hook: 'seed-pour-go', key: 'pour-go' }), { type: 'submit' }), say);
   }
 
   const LEVEL_SAID = { 1: 'Full', 0.75: 'Three quarters full', 0.5: 'Half full', 0.25: 'A quarter full', 0: 'None' };
@@ -235,15 +270,20 @@
     const lots = SL.lotsFor(App.inventoryNow(), kit.stockKey), odd = new Map(kit.rows.flatMap(r => r.odd || []).map(u => [u.lot.id, u])), counted = lots.filter(l => !odd.has(l.id));
     // what was being entered as one thing (seed) is not carried over to another the variety has become since (plugs, or bulbs, which are kept in the same unit)
     if (state.entry && !kit.units.some(u => u.unit === state.entry.unit && u.shown === state.entry.shown)) state.entry = null;
+    const pourable = canPour(counted);
+    if (state.pour && pourable.length < 2) state.pour = null;
     if (!lots.length && !state.entry) state.entry = newEntry();
     // totals are kept by unit: seeds, grams and plants are never added together
     const sum = (life, unit) => counted.filter(l => lifeSaid(l) === life && l.unit === unit).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
     const said = life => [...new Set(counted.map(l => l.unit))].filter(unit => sum(life, unit)).map(unit => kit.stockDisplay(sum(life, unit), shownAs(unit))).join(' and ');
     const inv = App.inventoryNow(), count = (inv.counts || {})[SL.countId(inv, App.planYear())], none = !!count && kit.units.some(u => (count.rows || {})[`${kit.stockKey}|${u.unit}`]);
     const total = !lots.length ? (none ? 'None, as counted' : 'Nothing entered') : [said('On hand') ? `${said('On hand')} on hand` : '', said('On order') ? `${said('On order')} on order` : ''].filter(Boolean).join(', ') || (counted.length ? 'None on hand' : 'None counted');
-    return h('section.np-sd-sec', { dataset: { hook: 'seed-card-lots' } }, h('header', h('h3', 'What you have'), h('span', { dataset: { hook: 'seed-card-stock' } }, total)), lots.map(l => lotRow(l, odd.get(l.id))),
-      state.entry ? [lots.length ? h('header', h('h3', 'Another packet'), key('Cancel', () => turn({ entry: null }, 'add-packet'), { look: 'quiet' }, { hook: 'seed-lot-cancel', key: 'cancel-packet' })) : null, entry()]
-        : key('Enter another packet', () => turn({ entry: newEntry() }, kit.bar ? '' : 'amount'), {}, { hook: 'seeds-add-lot', key: 'add-packet' }));
+    const more = () => key('Enter another packet', () => turn({ entry: newEntry() }, kit.bar ? '' : 'amount'), {}, { hook: 'seeds-add-lot', key: 'add-packet' });
+    return h('section.np-sd-sec', { dataset: { hook: 'seed-card-lots' } }, h('header', h('h3', 'What you have'), h('span', { dataset: { hook: 'seed-card-stock' } }, total)), state.pour ? [pourForm(pourable), lots.filter(l => !pourable.includes(l)).map(l => lotRow(l, odd.get(l.id)))] : lots.map(l => lotRow(l, odd.get(l.id))),
+      state.pour ? null : state.entry ? [lots.length ? h('header', h('h3', 'Another packet'), key('Cancel', () => turn({ entry: null }, 'add-packet'), { look: 'quiet' }, { hook: 'seed-lot-cancel', key: 'cancel-packet' })) : null, entry()]
+        : pourable.length < 2 ? more() : h('div.np-sd-keys', more(),
+          // two are what is poured nearly always; of more, which ones is for the grower to say
+          key('Pour into one', () => turn({ pour: { on: pourable.length === 2 ? pourable.map(l => l.id) : [], amount: null, said: '' }, lotAt: '' }, 'pour-cancel'), {}, { hook: 'seed-pour-open', key: 'pour' })));
   }
 
   // ── when it is sown: a line a day, in the order things are needed ──
