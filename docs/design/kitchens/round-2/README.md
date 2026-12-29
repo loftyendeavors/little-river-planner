@@ -1,6 +1,6 @@
 # Kitchens, round 2: weeks in place of charts (Dec 28, 2026)
 
-**It waits for a yes. Nothing here is built.** Round 1 was sent back: "charts arent good here, availability widgets that show by weeks maybe better? re think how information is display here." The hills are gone. The page now answers one question, which weeks can be filled, the way Water's Day By Day (kept the same day) answers it for a garden.
+**Sent back: "one more improvement on this concept". Round 3 follows it. Nothing here is built.** Round 1 was sent back: "charts arent good here, availability widgets that show by weeks maybe better? re think how information is display here." The hills are gone. The page now answers one question, which weeks can be filled, the way Water's Day By Day (kept the same day) answers it for a garden.
 
 What round 1 settled about where each of today's functions goes, the four points of #1308 and the saved record stands in `../round-1/README.md` and is not repeated here. `where-*.webp` there hold unchanged.
 
