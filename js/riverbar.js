@@ -2635,6 +2635,8 @@
 
   root.LRFRiverBar = {
     init, close,
+    /** Whether a move is being made here, which this card answers by itself. */
+    placing: () => placing,
     /** Opened with words, they stand in the box for the grower to finish the question. */
     open(words) {
       open(!!words);
