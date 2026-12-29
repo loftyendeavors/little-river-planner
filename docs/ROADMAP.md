@@ -13,7 +13,7 @@ The one page of what the planner is building next and in what order. The owner's
 - **Walk:** how the plants look, second signs and stems, leaks, the midday check and problems, in the new look. What is left is on #1442.
 - **Engine:** one move a house a week, from every reading the farm has (#1011, #1012).
 - **Climate:** the page, its controls (switched off) and the 2026 archive. Its autopilot is not joined to the engine.
-- **Scout:** in the planner since Dec 22 (#948): finds a page, records a harvest, reviews a change. It does not yet explain a house's week (#1016).
+- **Scout:** in the planner since Dec 22 (#948): finds a page, records a harvest, reviews a change. On Crops it offers the nursery days, season or drip lines a crop is missing (#1293); the other fields of that drawing are not built. It does not yet explain a house's week (#1016).
 
 ## 1. Left over from the list for the first sowing
 
