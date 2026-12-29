@@ -138,14 +138,19 @@
   }
 
   const ORDER = (x, y) => +x.until - +y.until;
-  /** The plantings of a line with something to give, the one that ends first at the head. */
+  /** Whether a spray still holds the bed of a planting. */
+  const shut = (line, x) => !!line.waits && line.waits.shut.has(x.bed.id);
+  /**
+   * The plantings of a line with something to give, the one that ends first at the head. A bed that a spray still holds (line.waits.shut, js/pestsay.js)
+   * comes after the others, so that nobody is started in it and no amount is written to it while another bed can give.
+   */
   function from(line) {
     const ripe = line.plantings.filter(x => x.ripe > NONE);
-    return (ripe.length ? ripe : line.plantings).slice().sort(ORDER);
+    return (ripe.length ? ripe : line.plantings).slice().sort((x, y) => shut(line, x) - shut(line, y) || ORDER(x, y));
   }
   /** Which plantings an amount comes from: each gives what it is forecast to have, the one that ends first to begin with, and what is over goes to the one that has the most. */
   function fill(line, amount) {
-    const list = from(line), step = F.counted(line.unit) ? 1 : 0.25, given = new Map();
+    const all = from(line), open = all.filter(x => !shut(line, x) && x.ripe > NONE), list = open.length ? open : all, step = F.counted(line.unit) ? 1 : 0.25, given = new Map();
     let left = amount;
     for (const x of list) {
       const n = Math.min(left, Math.floor(x.ripe / step + NONE) * step);

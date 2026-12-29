@@ -45,11 +45,11 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 |---|---|
 | Solid dark green | The one thing to do, one key to a card, and the page you are on in the bar. The same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
 | Green, four steps | Growing, planned, done, good. Stronger is more |
-| Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
+| Green, pale teal, slate blue | A kind of crop: vegetables, microgreens, flowers |
 | Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
 | Blue | Water; vents and fans cooling a house; the frost months of a bed on the Timeline |
-| Soft peach, pale salmon | More than wanted; none |
+| Slate, pale slate | More than wanted; none, or short |
 | Each crop's own color | On the Timeline only |
 
 A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
@@ -96,7 +96,7 @@ A crop's weeks in the Forecast are one bar: its color runs from the middle of on
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
 - **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
-  microgreens ochre, flowers pink. Blue is water, salmon the ground under its dry line.
+  microgreens pale teal, flowers slate blue. Blue is water, slate the ground under its dry line.
 - **Light says hot, cold or night,** and a figure says it too. It never moves.
 - **A mark stands on its exact reading,** on a thin stem that leaves the edge free: one dark, or orange red where it needs you, the others white. Figures and marks that would touch
   give way by themselves, the ones that matter last.
@@ -316,7 +316,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **The week, three totals, one list.** On a computer the days are seven keys over one landscape, whose hills stand as high as each day is busy: the date, the day's name,
   up to three of its crops, and its jobs by kind, or what is late. A narrow key says its jobs as one figure. The Nursery has the same keys (`LRFParts.week`); a phone keeps its short strip. The totals add up the list under them, and one pressed shows only its own jobs. What does
   not fit in three is one total, "more jobs", with its kinds named.
-- **Climate's headline stands over the day** while it is an alert: one line under the days in the pale orange red of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
+- **Climate's headline stands over the day** while it is an alert: one line under the days on the pale slate of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
@@ -386,9 +386,9 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 
 - **The temperature is the scale.** Each thing stands at the temperature it starts at, warmest at the top, on one line with its own place in the picture: day numbers at the left, night
   numbers at the right.
-- **Three zones say what runs:** blue where vents open, pale where nothing runs, orange where the heater is on, each named once. A thin line in the blue is where the vents open further.
+- **Three zones say what runs:** blue where vents open, pale where nothing runs, teal where the heater is on, each named once. A thin line in the blue is where the vents open further.
   The night is a darker sky over the same three.
-- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, orange while the heater was, white while nothing was. It is read from the controller, never worked
+- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, teal while the heater was, white while nothing was. It is read from the controller, never worked
   out from the numbers.
 - **A number is a key.** Pressed, it stands between its minus and its plus, with the old number struck through; the arrow keys move it too. Every number that moves with it shows its own old
   one. What moves is the rule's (`moveStart` in `js/housecontrols.js`), never this page's.
@@ -467,7 +467,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A line is one thing bought**: a variety's seed, the plugs of a variety that is bought in as well as sown, or a crop planted with no variety chosen. The list stands by first sowing, so what is needed first is at the top; the Crop heading gathers
   it by crop, each with its own line to fold.
 - **"Is there enough?" is a bar and its words**: strong green is on hand, pale green is ordered, the rest is still to buy. **Orange means the first day there is no seed for is late or within two weeks**, because an order takes that long to come. The same shortage further off is
-  amber, and none on hand at all is pale salmon. The Buy column says it in the sizes that supplier sells.
+  amber, and none on hand at all is pale slate. The Buy column says it in the sizes that supplier sells.
 - **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
   short that day, and its days and figures. Up and Down go from variety to variety with the card open.
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.

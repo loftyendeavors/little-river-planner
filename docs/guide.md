@@ -211,7 +211,7 @@ These need services of the farm's own, and Climate and Water can be switched off
 Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show me the nursery", "What's in House A bed 2?" and "I picked 8 lb tomatoes in House A bed 2" all work.
 
 - **What it can change:** Scout shows a change, and saves it only after you say yes.
-- **What is sent:** the planner answers what it can by itself. Other questions go to Claude Sonnet 5.6, made by Anthropic, through the farm's own Cloudflare account, with only the farm records the question needs. If that isn't available, an open model run by Cloudflare answers instead.
+- **What is sent:** the planner answers what it can by itself. Other questions go to Claude Sonnet 5.6, made by Anthropic, through the farm's own Cloudflare account, with your last two questions, the name of the open bed, and only the farm records the question needs. A question that names a customer, a chef or a price is never sent. If that isn't available, an open model run by Cloudflare answers instead.
 - **What is never sent:** prices, customers, orders and invoices.
 - **Speech:** it is turned into text on the device where the device can do that. Otherwise Scout asks once, then sends the recording to the farm's Cloudflare account, which doesn't keep it.
 - **Scout's voice** is made by ElevenLabs, through the same Cloudflare account, so the words Scout says aloud are sent there. A reply that names a customer or a price is not.

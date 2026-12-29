@@ -149,10 +149,10 @@ def run(page):
         paper = " ".join(js("window.sheet").replace("\u00a0", " ").split())
         check("on paper each spray has its product, its place, its hours and its times", all(x in paper for x in ("OSO", "House A", "keep out 4 hours", "8:55 to 9:45 am", "Swirskii")), paper)
 
-    # a farm that leaves its greenhouses out has the page under Field, with nothing of a house on it
+    # a farm that leaves its greenhouses out has the page under Field, with nothing of a house on it but the hours still running there
     sign = lambda: js("[LRFParts.wordOf('pests'), LRFPestsPage.record().some(x => x.places.some(p => p.gardenId === 'g-house-a')), LRFPestsPage.read().out.some(x => x.row.places.some(p => p.gardenId === 'g-house-a')), LRFParts.pagesUnder('houses').length > 0]")
     was = sign(); js("LRFApp.setFeature('greenhouses', false)"); page.wait_for_timeout(300); off = sign()
-    check("with Greenhouses left out Pests stands under Field and names no house", was == ["houses", True, True, True] and off == ["field", False, False, False], [was, off])
+    check("with Greenhouses left out Pests stands under Field and names a house only while it keeps people out", was == ["houses", True, True, True] and off == ["field", False, True, False], [was, off])
     js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-row, #pestsWrap .np-pest-table")
     if PHONE: check("and a phone's page is headed Field", words("#pestsWrap h1") == "Field", words("#pestsWrap h1"))
     else:
@@ -179,6 +179,61 @@ def run(page):
     # left open, the page lets go by itself
     page.clock.run_for(4 * 3600 * 1000)
     check("the hours run down while the page is open", all("House A" not in x for x in hook("pest-out").all_inner_texts()), hook("pest-out").all_inner_texts())
+
+    # the same record where the work is done: Today and the harvest sheet
+    page.clock.set_system_time(f"{DAY}T14:10:00Z")
+    js("""() => { const A = LRFApp, L = LRFPestLog, at = new Date().toISOString(), house = [{ gardenId: 'g-house-a', bedIds: [] }], field = [{ gardenId: 'g-north-field', bedIds: [] }];
+        let b = { ...A.state.plan.lrfNext.waterFeed, pests: {} };
+        b = L.save(b, { id: 'h', kind: 'spray', day: '2027-06-28', places: house, product: 'oso', name: 'OSO', start: '08:55', end: '09:25', rei: 4, phi: 0, at });
+        b = L.save(b, { id: 'f', kind: 'spray', day: '2027-06-27', places: field, product: 'radiant', name: 'Radiant', why: 'thrips', start: '18:00', end: '18:20', rei: 4, phi: 1, at });
+        b = L.save(b, { id: 's', kind: 'release', day: '2027-05-31', places: [{ gardenId: 'g-house-b', bedIds: [] }], product: 'swirskii', name: 'Swirskii', form: 'sachets', count: 100, weeks: 4, lead: 7, at });
+        b = L.save(b, { id: 'l', kind: 'look', day: '2027-06-21', places: [{ gardenId: 'g-house-a', bedIds: [LRFPestsPage.bedsOf('g-house-a')[1]] }], code: 'thrips', level: 'few', again: '2027-06-28', at });
+        A.saveWaterFeed(b, 'a day of it'); LRFSowView.openPage('sow'); }""")
+    page.wait_for_selector("#tkLists"); out = words("#swWrap .np-pest-in"); lines = hook("tasks-pest")
+    check("Today keeps people out of the house until the hour the Pests page gives", "Keep Out Until 1:25 pm" in out and "House A" in out and out.count("Keep Out") == 1, out)
+    said = [" ".join(x.replace("\u00a0", " ").split()) for x in lines.all_inner_texts()]; shot("today")
+    check("and has what is due among its jobs: sachets to hang, a find to look at again once the house is open", len(said) == 2 and "Hang swirskii House B 100 sachets" in said[0] and "Look again: thrips House A, bed 2. After 1:25 pm" in said[1], said)
+    check("Today runs off no side", wide("#swWrap") <= 1, wide("#swWrap"))
+    js("document.querySelector('[data-hook=\"tasks-pest-tick\"]').click(); document.querySelector('[data-hook=\"tasks-pest-tick\"]').click()"); page.wait_for_function("document.querySelectorAll('[data-hook=\"tasks-pest\"]').length === 1")
+    check("its ring writes the hanging down", len([x for x in entries() if x["kind"] == "release" and x["day"] == DAY]) == 1, entries())
+    check("a double press does nothing to the line that moved up", page.locator(".np-pest-win").count() == 0); page.wait_for_timeout(700)
+    hook("tasks-pest-tick").first.click(); hook("pest-nothing").click(); page.wait_for_selector(".np-pest-win", state="detached")
+    check("and the look is answered from there", lines.count() == 0, entries()); js("LRFApp.undo()")
+    said = lambda: js("[LRFPestSay.jobs().length > 0, document.querySelectorAll('#swWrap .np-pest-out').length, LRFPestSay.picking([LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-north-field')[0])], '2027-06-28')?.brief]")
+    was = said(); js("""() => { const s = LRFApp.state.plan.settings; LRFApp.commit('Pests left out', [{ kind: 'settings', before: s, after: LRFFeatures.set(s, 'pests', false) }], { unchecked: true }); }"""); page.wait_for_timeout(300); off = said(); js("LRFApp.undo()"); page.wait_for_timeout(300)
+    check("with Pests left out the jobs go, but a keep out and a wait to pick are told until they end", was[0] and was[1] > 0 and off == [False, was[1], "Pick from tomorrow"], [was, off])
+    js("LRFSowView.openPage('pick')"); page.wait_for_selector('[data-hook="pick-line"]')
+    held, others = page.locator('[data-hook="pick-line"][data-line*="@g-north-field"]'), page.locator('[data-hook="pick-line"]:not([data-line*="@g-north-field"])')
+    texts = held.all_inner_texts(); shot("harvest")
+    check("a sprayed bed keeps its line, and says from which day it is picked", len(texts) > 0 and all("Pick from tomorrow" in " ".join(x.split()) for x in texts), texts)
+    check("the beds nobody sprayed say nothing of it", others.count() > 0 and not any("Pick from" in x for x in others.all_inner_texts()), others.all_inner_texts())
+    if PHONE: check("and it isn't counted among what there is to pick", words('.np-sides [data-side="pick"]') == f"Pick {others.count()}", words('.np-sides [data-side="pick"]'))
+    paper = js("LRFHarvestPage.sheetOf('2027-06-28').lines.filter(x => x.waits).map(x => x.waits.paper)")
+    paper = [x.replace("\u00a0", " ") for x in paper]
+    check("the printed sheet gives the date, and the hour of a house to be picked later that day", paper.count("Don’t pick before Jun 29") == len(texts) and "Keep out until 1:25 pm on Jun 28" in paper, paper)
+    # a sheet for tomorrow's delivery may be picked today: it warns as well, and the crop stays on it
+    ahead = js("LRFHarvestPage.sheetOf('2027-06-29').lines.filter(x => x.garden === 'g-north-field' && x.waits).map(x => [x.waits.all, x.waits.brief, x.waits.paper.replaceAll('\u00a0', ' ')])")
+    check("the sheet for tomorrow's delivery says not to pick before tomorrow", len(ahead) > 0 and all(x == [False, "From tomorrow", "Don’t pick before Jun 29"] for x in ahead), ahead)
+    held.first.click(); check("the crop in hand says it was sprayed", "Sprayed. Pick from tomorrow." in words('[data-hook="pick-waits"]'), words("#pickWrap")); shot("harvest-crop")
+    js("""() => { window.one = LRFPestSay.picking([LRFHarvestPage.line().plantings[0].bed, LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-house-b')[0])], '2027-06-28'); window.two = LRFPestSay.picking([LRFHarvestPage.line().plantings[0].bed, LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-house-a')[0])], '2027-06-28'); }""")
+    check("where only some beds wait, those are named and the crop is still to pick", js("window.one.all") is False and "from tomorrow" in js("window.one.words"), js("window.one"))
+    spent = js("""() => { const shut = LRFHarvestPage.line().plantings[0].bed, open = LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-house-b')[0]), of = giving => { const x = LRFPestSay.picking([shut, open], '2027-06-28', giving); return [x.all, x.brief, x.shut.has(shut.id)]; }; return [of([open]), of([shut])]; }""")
+    check("a sprayed bed with nothing left is still named while another gives, and the crop waits once only the sprayed bed is left", spent[0][0] is False and "waits" in spent[0][1] and spent[0][2] and spent[1][:2] == [True, "Pick from tomorrow"], spent)
+    two = js("window.two"); check("two beds held by different sprays are both told, the days of one and the hours of the other", not two["all"] and "pick from tomorrow" in two["words"] and "keep out until 1:25" in two["words"] and two["brief"].replace("\u00a0", " ") == "After 1:25 pm", two)
+    js("""() => { const A = LRFApp, L = LRFPestLog, x = LRFHarvestPage.line(); window.bookWas = A.state.plan.lrfNext.waterFeed;
+        A.saveWaterFeed(L.save(window.bookWas, { id: 'halfread', kind: 'spray', day: '2027-06-28', places: [{ gardenId: 'g-south-field', bedIds: [] }], product: 'radiant', name: 'Radiant', start: '08:55', end: '09:25', rei: 4, phi: null, at: new Date().toISOString() }), 'half read'); }""")
+    half = js("LRFPestSay.onBed(LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-south-field')[0]))[0].textContent").replace("\u00a0", " ")
+    check("a label with only its days missing still gives its hours", "Keep out until 1:25 pm, don’t pick before its label is entered" in half, half); js("LRFApp.undo()")
+    pid = js("LRFHarvestPage.line().plantings[0].p.id"); js("LRFSowView.openPage('map')"); js("LRFMapPage.whenReady()"); js("id => LRFApp.select({ type: 'planting', id })", pid)
+    hook("pest-say").first.wait_for(); page.wait_for_timeout(600); strip = words('[data-hook="pest-say"]'); shot("bed")
+    check("the card of a sprayed bed says when, with what, for what and from which day it is picked", strip == "Sprayed Yesterday, Radiant For thrips. Pick from tomorrow, Jun 29", strip)
+    js("LRFApp.select(null)"); clean = js("LRFPestSay.onBed(LRFApp.state.engine.bedOf(LRFPestsPage.bedsOf('g-house-b')[0]))")
+    check("a bed no spray holds says nothing", clean is None, clean)
+    js("LRFSowView.openPage('pick')"); page.wait_for_selector('[data-hook="pick-line"]'); before = page.locator('[data-hook="pick-line"]', has_text="After 1:25").count()
+    page.clock.run_for(4 * 3600 * 1000); check("left open, the harvest sheet opens the house again by itself", before > 0 and page.locator('[data-hook="pick-line"]', has_text="After 1:25").count() == 0, before)
+    page.clock.set_system_time(f"{DAY}T14:10:00Z"); js("LRFSowView.openPage('sow')"); page.wait_for_selector("#swWrap .np-pest-out")
+    page.clock.run_for(4 * 3600 * 1000)
+    check("left open, Today lets go of the house by itself", page.locator("#swWrap .np-pest-out").count() == 0, words("#swWrap .np-pest-in"))
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])

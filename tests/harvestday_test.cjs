@@ -98,6 +98,13 @@ for (const x of all.filter(x => x.plantings.length)) {
 check('every amount adds up over the beds it comes from', !failed.some(f => /shared whole|ends first/.test(f.name)));
 const wide = all.find(x => H.from(x).length > 1 && H.from(x)[0].ripe >= 1);
 if (wide) check('a small amount comes from the bed that ends first', H.fill(wide, 1)[0].plantingId === H.from(wide)[0].p.id && H.fill(wide, 1).length === 1);
+const apart = all.find(x => new Set(H.from(x).map(y => y.bed.id)).size > 1 && H.from(x).at(-1).ripe >= 1);
+if (apart) {
+  const held = H.from(apart)[0], line = { ...apart, waits: { shut: new Set([held.bed.id]) } };
+  check('a bed a spray still holds is walked last, and is given nothing while another bed can give', H.from(line)[0].bed !== held.bed && H.from(line).at(-1).bed === held.bed && H.fill(line, 1).every(x => x.plantingId !== held.p.id), H.fill(line, 1));
+  const most = Math.ceil(H.from(line).filter(x => x.bed !== held.bed).reduce((n, x) => n + x.ripe, 0)) + 5, got = H.fill(line, most);
+  check('nor is what comes to more than the open beds were forecast to give', got.every(x => x.plantingId !== held.p.id) && got.reduce((n, x) => n + x.marketable, 0) === most, got);
+}
 
 const said = (...n) => H.numbers(n.map(bed => ({ bed })));
 check('beds are said by their numbers', said(12, 13, 14, 15) === '12 to 15' && said(2, 3) === '2 and 3' && said(1, 4, 6, 7, 8) === '1, 4 and 6 to 8' && said('Herb Crates') === 'Herb Crates' && said(10, 9) === '9 and 10', [said(12, 13, 14, 15), said(2, 3), said(1, 4, 6, 7, 8), said(10, 9)]);
