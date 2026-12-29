@@ -2,9 +2,10 @@
 /* The plan as a helper may see it (#482): made on the grower's own device from the plan open there, and all of the plan that a helper's
  * phone is ever sent. No screen attached, and nothing fetched or saved.
  *
- *   LRFCrewCopy.make(plan, kind, picks) -> { v, kind, plan, picks }
+ *   LRFCrewCopy.make(plan, kind, picks, asks) -> { v, kind, plan, picks, asks }
  *       kind    'jobs' or 'walk'
  *       picks   how much of each crop goes out on a day, [{ day, crops: [{ key, name, unit, total, need }] }], or null where no restaurant orders
+ *       asks    for the farm walk alone, what a day's readings make it ask: { day, stops: { gardenId: { leaks, turgor, soil } } }, or null
  *   LRFCrewCopy.KINDS       what a helper may be let in for: the jobs, or the jobs and the farm walk
  *   LRFCrewCopy.VERSION     one more whenever a copy leaves out something the one before it held: the service keeps no older planner's over it
  *
@@ -88,6 +89,33 @@
   /** A To do of a house or a field, as Today lists it: its words, its place and its day, and who did it. What was noted under it stays on the farm. */
   const TASK = { ...all('id source created who rec at'), from: all('walk key'), auto: all('text gardenId bedId at'), body: all('text gardenId bedId due at'), tick: all('on at who rec') };
 
+  /**
+   * The farm walk's own readings, which a helper who walks goes on from: what was seen, felt and answered, and by whom. The week's move and its
+   * reasons, the samples and what a lab said, and a note under a find stay on the farm.
+   */
+  const SIGNED = 'at who rec seq';
+  const WALKS = {
+    '*': {
+      ...all('gardenId date'),
+      plants: { '*': all(`plantingId varietyId plant headScale headMm newClusters fruitSet signs ${SIGNED}`) },
+      soil: { '*': all(`zoneId bedId spot feel meter ${SIGNED}`) },
+      problems: { '*': { ...all(`id code plantingId bedId beds spots level varietyId severity photo photos keptUnknown ${SIGNED}`), places: [all('bedId spot from to')] } },
+      answers: { '*': all(`walk find answer ${SIGNED}`) },
+      turgor: { '*': { ...all(`crop answer hot ${SIGNED}`), meters: [all('zoneId bedId band wetEvenings')] } },
+      leaks: { '*': all(`id result zoneId bedId spot kind photo foundAt fixedAt fixedOn ${SIGNED}`) },
+      lowered: { '*': all(`bedId row ${SIGNED}`) },
+      steps: { '*': all(`n seconds ${SIGNED}`) },
+      pages: { '*': all(SIGNED) }
+    }
+  };
+  /** Which beds a valve waters, for where a leak is. How long it runs stays on the farm. */
+  const ZONES = { '*': all('id name gardenId beds') };
+  const ASKS = { day: true, stops: { '*': {
+    leaks: [{ ...all('name zoneIds why'), signs: [all('kind bedId')] }],
+    turgor: [{ ...all('crop label hot why'), meters: [all('zoneId bedId band wetEvenings')] }],
+    soil: all('bedId spot crop pctFull dryLine others')
+  } } };
+
   /** How much of a crop goes out on a day, whoever it is for. */
   const PICKS = [{ day: true, crops: [all('key name unit total need')] }];
 
@@ -122,7 +150,7 @@
     }
     return out;
   }
-  function make(plan, kind, picks) {
+  function make(plan, kind, picks, asks) {
     const used = new Set(plan.plantings.map(p => p.varietyId).filter(Boolean));
     // What the engine reads from words that stay behind: how long a tomato is picked goes by a variety's notes, and where its days are counted
     // from by one address, which is a mark that an older planner took that from another crop's page. Of the address only the mark goes.
@@ -130,10 +158,14 @@
     const copy = only({ ...plan, varieties: plan.varieties.filter(v => used.has(v.id)).map(said) }, PLACES);
     const open = Object.entries(((copy.lrfNext || {}).crew || {}).open || {}).filter(([, x]) => x.kind === 'cant');   // what could not be recorded is the grower's to see to
     copy.lrfNext = { ...copy.lrfNext, crew: { upTo: 0, ...((copy.lrfNext || {}).crew || {}), open: Object.fromEntries(open) }, waterFeed: { tasks: tasksOf(plan) } };
+    if (kind === 'walk') {
+      const book = (plan.lrfNext || {}).waterFeed || {};
+      Object.assign(copy.lrfNext.waterFeed, { walks: only(book.walks || {}, WALKS), zones: only(book.zones || {}, ZONES) });
+    }
     copy.seedInventory = { v: 1, lots: [], adjustments: [] };
     copy.customers = [];
-    return { v: VERSION, kind, plan: copy, picks: picks ? only(picks, PICKS) : null };
+    return { v: VERSION, kind, plan: copy, picks: picks ? only(picks, PICKS) : null, ...(kind === 'walk' ? { asks: asks ? only(asks, ASKS) : null } : {}) };
   }
 
-  return { VERSION, KINDS, PLACES, TASK, PICKS, make };
+  return { VERSION, KINDS, PLACES, TASK, PICKS, WALKS, ZONES, ASKS, make };
 });

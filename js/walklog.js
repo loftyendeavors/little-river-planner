@@ -187,6 +187,16 @@
     }
     return next;
   }
+  /** A squeeze where a meter is asked about. A meter set aside by today's first answer is judged again when dry becomes damp, or damp dry. */
+  function squeeze(book, gardenId, day, fields) {
+    const was = mapOf(mapOf(mapOf(book && book.walks)[keyOf(gardenId, day)]).soil)['bed:' + fields.bedId + '|' + fields.spot];
+    let next = book;
+    if (was && (was.feel === 'dry') !== (fields.feel === 'dry')) {
+      const set = Q.activePlacements(book).filter(p => p.gardenId === gardenId && p.bedId === fields.bedId && p.endAt == null && p.spot === fields.spot && p.steppedOut?.since === day);
+      next = set.reduce((out, p) => Q.reseatProbe(out, p.id, { now: fields.at }).book, book);
+    }
+    return soil(next, gardenId, day, fields);
+  }
   /** The leachate check for one bag crop on one walk: either ounces (in/out and optional EC) or a band by eye (little, right, much). */
   function drain(book, walkKey, crop, fields, more) {
     const fiveArg = isObj(more);
@@ -1610,7 +1620,7 @@
     });
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, marksOf, spotsAlong, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, RESEAT_JOB, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, squeeze, drain, problem, placesOf, marksOf, spotsAlong, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, RESEAT_JOB, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

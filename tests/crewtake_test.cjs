@@ -98,7 +98,7 @@ check('a sowing waits while the seed on hand has not been read, and so does all 
   return [got.stopped === 'seed' && T.upTo(got.plan) === records[0].seq && Object.keys(got.plan.lrfNext.waterFeed.tasks).length === 1 && !then.stopped && T.upTo(then.plan) === records[2].seq && planting(then.plan, LEAF.id).done.sow === due, got.stopped, crewOf(got.plan)];
 });
 check('a kind this planner does not know waits for one that does', () => {
-  const records = [rec('walk', { data: {} }), rec('job', { data: { text: 'Mend the door' } })], got = take(FARM, records);
+  const records = [rec('later', { data: {} }), rec('job', { data: { text: 'Mend the door' } })], got = take(FARM, records);
   return [got.stopped === 'newer' && got.plan === FARM, got.stopped];
 });
 check('a list that begins again is read from its start', () => {

@@ -954,8 +954,34 @@
     // What the crew recorded on their own phones (js/crewtake.js). It is their work, not a step of the grower's, so Undo is not offered it:
     // a job is taken back where it stands, as one recorded on another device is.
     const CrewTake = root.LRFCrewTake;
-    /** Put the crew's records in the plan. `seq`: the number the service's list has come to. True when the plan changed. */
-    function takeCrew(records, seq) {
+    const LATE_KEY = 'lrf-next:crew-photos', LATE_AGAIN = 10 * 60000;   // a photo weighs far more than a job, so one that could not be kept is not asked for at every look
+    const latePhoto = value => {
+      try {
+        if (value === undefined) return JSON.parse(root.localStorage.getItem(LATE_KEY) || 'null');
+        if (value === null) root.localStorage.removeItem(LATE_KEY);
+        else root.localStorage.setItem(LATE_KEY, String(value));
+      } catch (_) { /* storage unavailable */ }
+      return null;
+    };
+    let lateAt = 0;
+    /** The number the service's list is asked for from: lower than the plan's own while a photo of the crew's is still to be kept here. */
+    function crewSince() {
+      const from = CrewTake.since(state.plan), late = latePhoto();
+      return Number.isInteger(late) && Date.now() - lateAt > LATE_AGAIN ? Math.min(from, late - 1) : from;
+    }
+    async function keepCrewPhotos(records, from) {
+      const was = latePhoto();
+      for (const r of records) {
+        const x = r.kind === 'walk' && r.data && r.data.photo ? root.LRFCrewWalk.photo(r.data) : null;
+        if (x && !Thumbs.get(x.id)) await keepThumb(x.id, x.uri);
+      }
+      const late = root.LRFCrewWalk.unkept(records, { book: (state.plan.lrfNext || {}).waterFeed, has: id => !!Thumbs.get(id), now: Date.now() });
+      const left = [late, Number.isInteger(was) && was <= from ? was : null].filter(Number.isInteger);   // one that was not among these is still to come
+      lateAt = Date.now();
+      latePhoto(left.length ? Math.min(...left) : null);
+    }
+    /** Put the crew's records in the plan. `seq`: the number the service's list has come to, `from`: the one it was asked for from. True when the plan changed. */
+    function takeCrew(records, seq, from) {
       const before = state.plan;
       const got = CrewTake.take(before, records, {
         engine: state.engine,
@@ -966,10 +992,14 @@
         say: { crop: p => cropLabel(p), bed: b => bedLabel(b), day },
         seq
       });
-      if (got.plan === before) return false;
+      if (got.plan === before) {
+        keepCrewPhotos(records, from);
+        return false;
+      }
       state.redo.length = 0;
       adopt(got.plan);
       if (got.before) keepPlanOfRecord(got.before);
+      keepCrewPhotos(records, from);
       return true;
     }
     /** What the crew sent that waits for the grower's answer, oldest first. */
@@ -1675,6 +1705,7 @@
       planSowings,
       takeBackSowings,
       takeCrew,
+      crewSince,
       crewOpen,
       answerCrew,
       setCrewOwner,
