@@ -12,6 +12,7 @@ description: Build and polish UI motion and the invisible details that make an i
 - Skip "Initial Response"; start on the request.
 - Use the planner's own times and curve: `--speed-press` (120 ms), `--speed-move` (240 ms) and `--ease`, in `css/app.css`. No other curve, and no longer time than `DESIGN.md` names, for sheets and saved messages too.
 - Nothing bounces. A drag follows the finger, then settles with `--ease`.
+- No job needs a swipe, a hold or a drag (`DESIGN.md`). So no hold to confirm, and dragging something away is never the only way out.
 - With reduced motion there is no movement at all, as `DESIGN.md` says, not a gentler one.
 - The planner is plain JavaScript and CSS. No library is added; leave the Motion, React and Base UI parts aside.
 - Movement for show, and sections revealed on scroll, are not used here.

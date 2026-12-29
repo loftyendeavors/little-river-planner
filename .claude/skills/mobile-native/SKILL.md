@@ -10,8 +10,8 @@ description: Make a web app feel native on a phone — the small CSS and meta-ta
 **`DESIGN.md` and `AGENTS.md` win wherever this page differs.** What differs:
 
 - Skip "Initial Response"; start on the request.
-- A phone's keys are at least 48 by 48, side by side 56 (`DESIGN.md`). There is no dark view, so one `theme-color` is right.
-- "Baseline" and rules on `html` change every page. The planner already has its own, so they are a reference, not something to paste in. A change for every page is an issue of its own.
+- Keys on a phone, on pages of the new look: at least 48 by 48, and 56 for the main key and for keys side by side at the last step. Older pages keep 44 (`DESIGN.md`). There is no dark view, so one `theme-color` is right.
+- "Baseline" and rules on `html` change every page. The planner sets most of them only on some pages, so look before taking one as done. They are a reference, not something to paste in: a change for every page is an issue of its own.
 - `emil-design-eng` is here; the other skills named below are not.
 - The owner carries an iPhone. What only a real phone can show is said in the report as not tested.
 
