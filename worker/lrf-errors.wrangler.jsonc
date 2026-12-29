@@ -1,0 +1,12 @@
+{
+  // The planner's own faults (js/errlog.js), kept in the D1 database lrf-errors; its one table is worker/lrf-errors.sql.
+  "name": "lrf-errors",
+  "main": "lrf-errors.js",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["20 7 * * *"] },
+  "observability": { "enabled": false },
+  "d1_databases": [{ "binding": "FAULTS", "database_name": "lrf-errors", "database_id": "41904c82-0fc6-4940-9a5e-3b828cb118f0" }],
+  "ratelimits": [{ "name": "PACE", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } }]
+}
