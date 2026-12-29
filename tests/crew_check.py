@@ -268,6 +268,16 @@ with sync_playwright() as pw:
     check('the Map has no way to plant, arrange or set anything', not [k for k in keys if re.search('Plant$|Plant a|Open|Arrange|Find|settings|This week|Scout', k)], keys)
     check('no bed’s card says what it earns', beds['said'] > 100 and not beds['money'], beds)
     check('and it is only to look at', beds['keys'] == ['Close'], beds['keys'])
+    ground = maya.evaluate("""async () => {
+      const out = { open: 0, plant: 0 }, count = () => { out.open += document.querySelectorAll('.np-fm [data-state="open"]').length; out.plant += document.querySelectorAll('.np-fm-plant').length; };
+      LRFApp.setDate(LRFEngine.s2d('2027-12-10'));   // a week with nothing to plant or pick lists the open ground
+      await LRFMapPage.whenReady();
+      count();
+      for (const g of LRFMapPage.lay().gardens.filter(g => g.kind === 'beds')) { await LRFMapPage.garden(g.id); count(); }
+      LRFMapPage.acts().garden.close(true);
+      LRFApp.setDate(LRFEngine.s2d(LRFApp.today()));
+      return out; }""")
+    check('open ground is named there, with no key to plant it', ground['open'] > 0 and not ground['plant'], ground)
     can = maya.evaluate("""() => { const t = LRFSowView.tasks().find(x => x.state === 'open'), was = JSON.stringify(LRFApp.state.plan);
       const said = LRFApp.recordWork(t.items(), { date: LRFApp.today() });
       return [!!said, JSON.stringify(LRFApp.state.plan) === was]; }""")
