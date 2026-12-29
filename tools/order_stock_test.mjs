@@ -36,3 +36,16 @@ test('kitchens stand by who bought it last, and each knows its next delivery',()
   const got = S.buyers({kitchens,orders,rowIsCrop:r=>r==='cuke',unit:'lb',today});
   assert.deepEqual(got.map(k=>[k.name,k.last?.amount,k.next?.day]),[['Bo',20000,undefined],['Cy',5000,'2027-07-17'],['Ana',undefined,undefined]]);
 });
+test('a kitchen is quoted its own price, then the farm’s, then what it last paid; never another kitchen’s',()=>{
+  const at = (name,day,cents,more={}) => ({...order(name,'cuke',5000,{day,...more.order}),lines:[{row:'cuke',unit:'lb',approved:5000,cents,...more.line}]});
+  const orders = [at('Dune','2027-07-13',225),at('Dune','2027-07-01',200),at('Harbor','2027-07-14',300),at('Dune','2027-07-14',150,{order:{state:'declined'}}),at('Dune','2027-07-14',175,{line:{variant:'v1'}})];
+  const cost = more => S.priceFor({slot:{row:'cuke',unit:'lb'},buyer:'Dune',orders,...more});
+  assert.equal(cost({own:{unit:'lb',price:3},listed:{unit:'lb',price:2.5}}),300);
+  assert.equal(cost({own:{unit:'case',price:30},listed:{unit:'lb',price:2.5}}),250);
+  assert.equal(cost({listed:{unit:'',price:2.5}}),225);
+  assert.equal(cost({buyer:'New'}),0);
+});
+test('only the oldest picking of a crop can be written off, because that is the one the service takes it from',()=>{
+  const got = read({stock:[stock('cuke',22000)],picks:[pick('cuke','2027-07-12',30000),pick('cuke','2027-07-14',20000)]});
+  assert.deepEqual([got.old[0].first,got.free[0].first],[true,false]);
+});

@@ -34,14 +34,14 @@
   function state(draft,rule) {
     const changed = written(draft)!==written(copy(rule));
     if (!draft.days.length) {
-      return !rule && !changed ? {changed,note:'Not set yet. Chefs choose any of the next 14 days.'} :
-        {changed,save:changed && (!!rule || draft.times.length>0),note:'No deliveries. Chefs can’t order.'};
+      return !rule && !draft.times.length ? {changed,note:'Not set yet. Chefs choose any of the next 14 days.'} :
+        {changed,save:changed,note:'No deliveries. Chefs can’t order.'};
     }
     if (!draft.times.length) return {changed,note:'Add a time for chefs to choose.'};
     return {changed,save:changed,note:''};
   }
 
-  /** Opens the window. rule: what is saved now, or null. save(rule) keeps it and answers with what went wrong, or ''. */
+  /** Opens the window. rule: what is saved now, or null. save(rule) keeps it and answers with what went wrong, or '', or { rule, note } where other days are saved by now. */
   function open(rule,save) {
     const P = root.LRFParts, h = root.LRFUI.h;
     const draft = copy(rule);
@@ -122,8 +122,13 @@
     async function keep() {
       busy = true;
       paint();
-      failed = await save({days:[...draft.days],times:inOrder(draft.times),by:draft.by,before:draft.before});
+      const answer = await save({days:[...draft.days],times:inOrder(draft.times),by:draft.by,before:draft.before});
       busy = false;
+      failed = answer?.note || answer;
+      if (answer?.note) {
+        rule = answer.rule;
+        Object.assign(draft,copy(rule));
+      }
       if (failed) return paint();
       shut();
     }
@@ -172,7 +177,10 @@
       for (const el of box.querySelectorAll('.np-dd-wheel')) el.rest();
     }
     document.body.append(box);
-    box.addEventListener('click',e=>{ if (e.target===box) shut(); });
+    box.addEventListener('click',e=>{
+      const r = box.getBoundingClientRect(), out = e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom;
+      if (e.target===box && out) shut();
+    });
     box.showModal();
     show('days');
   }

@@ -30,7 +30,11 @@
       g.amount += lot.amount;
       g.plantingIds = [...new Set([...g.plantingIds,...lot.plantingIds])];
     }
-    for (const g of rows) if (g.state==='fresh') g.promised = promised(g.slot);
+    for (const g of rows) {
+      if (g.state==='fresh') g.promised = promised(g.slot);
+      // What is used otherwise comes off the oldest picking too, so only that one can be written off.
+      g.first = !rows.some(x=>slotOf(x.slot)===slotOf(g.slot) && x.date<g.date);
+    }
     const done = stock.filter(s=>s.week===week && !(s.free>0) && (s.picked || s.held || s.needed || s.out))
       .map(s=>({id:slotOf(s)+'|done',state:'done',slot:s,amount:0,plantingIds:[],promised:promised(s)}));
     return {old:rows.filter(g=>g.state!=='fresh').sort((a,b)=>a.date.localeCompare(b.date)),free:rows.filter(g=>g.state==='fresh'),done};
@@ -45,6 +49,20 @@
       const next = orders.filter(o=>o.buyer===k.id && o.day>=today && !o.dispatchedAt && ['pending','reserved'].includes(o.state)).sort((a,b)=>a.day.localeCompare(b.day))[0];
       return {...k,last:last && {day:last.day,amount:got(last)},next};
     }).sort((a,b)=>(b.last?.day || '').localeCompare(a.last?.day || '') || a.name.localeCompare(b.name));
+  }
+
+  /**
+   * What one costs a kitchen, in cents, or 0: the price set for it, else the farm's own, else what it last paid. own, listed:
+   * { unit, price } in dollars. A price in another unit, on a declined order or for one variety says nothing about the crop.
+   */
+  function priceFor({slot,buyer,orders,own,listed}) {
+    const unit = u => String(u || '').trim().toLowerCase();
+    for (const p of [own,listed]) {
+      const cents = p && unit(p.unit)===unit(slot.unit) ? Math.round(Number(p.price)*100) : 0;
+      if (cents>0) return cents;
+    }
+    const paid = orders.filter(o=>o.buyer===buyer && live(o)).sort((a,b)=>b.day.localeCompare(a.day)).flatMap(o=>o.lines).find(l=>same(l,slot) && !l.variant);
+    return paid?.cents || 0;
   }
 
   /** The page. kit: the drawing helpers of js/orders.js. at: { id, kitchen, words, wording } as the grower left it. */
@@ -62,7 +80,7 @@
     const day = g => K.age(g.date,kit.today)===0 ? 'Today' : K.age(g.date,kit.today)<7 ? part(g.date,{weekday:'long'}) : part(g.date,{month:'long',day:'numeric'});
     const old = g => `${day(g)}, ${g.days} ${g.days===1?'day':'days'}`;
     const offer = (g,look) => nkey('iv','Offer',look,`data-id="${esc(g.id)}" aria-label="Offer ${esc(name(g.slot))}"`);
-    const off = g => nkey('use','Write off','',`data-index="${g.slot.index}" data-reason="Spoilage" data-amount="${g.amount}" aria-label="Write off ${esc(name(g.slot))}"`);
+    const off = g => nkey('use','Write off','',`data-index="${g.slot.index}" data-reason="Spoilage" ${g.state==='gone'?`data-amount="${g.amount}"`:''} aria-label="Write off ${esc(name(g.slot))}"`);
     const none = !model.old.length && !model.free.length;
     const list = `<section class="np-or-card np-iv-list">
       ${model.old.length?`<div class="np-iv-group"><header><h3>Getting old</h3><small>Free</small></header>${model.old.map(g=>line(g,{under:old(g),act:g.state==='gone'?off(g):offer(g,g.id===at.id?'white':'')})).join('')}</div>`:''}
@@ -78,15 +96,15 @@
       <header>${pic({...s,name:name(s)},72)}<div><h2>${g.amount?`${esc(units(s,g.amount))} of ${esc(name(s).toLowerCase())}`:esc(name(s))}</h2><p>${[g.date && 'Picked '+(day(g)==='Today'?'today':day(g)),...d.places.map(esc)].filter(Boolean).join(', ')}</p></div>
         ${g.amount && d.cents?`<p class="np-iv-worth"><b>${cash(Math.round(g.amount*d.cents/1000))}</b><small>at ${d.price}</small></p>`:''}</header>
       <p class="np-iv-facts">${facts.map(([word,n])=>`<span data-part="${word}" ${word==='to pick'?'class="late"':''}><b>${n/1000}</b> ${word}</span>`).join('')}</p>
-      ${g.promised.length && g.state==='done'?`<p>${g.promised.map(p=>`${esc(p.name)} ${p.amount/1000}`).join(', ')}</p>`:''}
+      ${g.promised.length?`<p class="np-iv-for" ${g.state==='done'?'data-done':''}>Promised to ${g.promised.map(p=>`${esc(p.name)} ${p.amount/1000}`).join(', ')}</p>`:''}
       ${!g.amount || g.state==='gone' || !d.kitchens.length?'':`<h3>Offer them to</h3><div class="np-iv-to-who">${d.kitchens.map(k=>button('iv-who',`<b>${esc(k.name)}</b><small>${k.had}</small>`,`data-id="${esc(k.id)}" aria-pressed="${k.id===d.who.id}"`)).join('')}</div>
         ${d.more?nkey('iv-more','More kitchens','quiet'):''}
         ${at.wording?`<textarea data-iv-words rows="4" aria-label="The message">${esc(d.words)}</textarea>`:`<p class="np-or-words">${esc(d.words)}</p>${button('iv-words','Change the words','class="np-or-link"')}`}
         <a class="np-key" data-look="go" data-iv-sms href="sms:?&body=${encodeURIComponent(d.words)}">Text ${esc(d.who.name)}</a>`}
-      <div class="np-iv-keys">${d.into?nkey('iv-add','Add to an order','',`data-key="${esc(d.into)}"`):''}${g.amount?off(g):''}
+      <div class="np-iv-keys">${d.into?nkey('iv-add','Add to an order','',`data-key="${esc(d.into)}"`):''}${g.amount && g.first?off(g):''}
         ${s.needed?nkey('harvest',icon('plus')+'Harvest','',`data-row="${esc(s.row)}" data-unit="${esc(s.unit)}" data-week="${s.week}" data-need="${s.needed}" aria-label="Record harvest of ${esc(name(s))}"`):''}</div></section></div>`;
   }
-  const api = {read,buyers,page};
+  const api = {read,buyers,priceFor,page};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFOrderStock = api;
 })(typeof window === 'object' ? window : globalThis);

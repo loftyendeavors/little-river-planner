@@ -68,6 +68,7 @@
   .np-iv { grid-template-columns: minmax(0, 1fr); }
   .np-iv:not([data-opened]) > .np-iv-one, .np-iv[data-opened] > .np-iv-list { display: none; }
 }
+body:not(.phone) .np-iv-for:not([data-done]) { display: none; }
 .phone .np-iv-list { grid-template-columns: 52px minmax(0, 1fr) auto 32px; gap: var(--np-space-8) var(--np-space-12); padding: 0; background: none; }
 .phone .np-iv-group { padding: var(--np-space-4) 0; border-radius: var(--np-corner-18); background: var(--np-white); }
 .phone .np-iv-row { min-height: 72px; }

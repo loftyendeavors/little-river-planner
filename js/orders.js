@@ -1056,19 +1056,21 @@
         today:localDay(),week:mondayOf(localDay())});
     };
     const lotOf = (model=stockModel()) => [...model.old,...model.free,...model.done].find(g=>g.id===lot.id);
-    // What one costs: as it stands on an order, else the farm's own price where it is sold in the crop's own unit.
-    function priceOf(s) {
-      const sold = data.orders.flatMap(o=>o.lines).findLast(l=>l.row===s.row && l.unit===s.unit)?.cents;
-      if (sold) return sold;
-      const eng = source.app.state.engine, own = eng.harvestFor?.(s.row);
-      return own && own.unit?.value===s.unit ? Math.round((own.price?.value || 0)*100) : 0;
+    // What one costs the kitchen it is offered to. Two kitchens can have two prices, so another kitchen's is never quoted.
+    function priceOf(s,buyer) {
+      const {app} = source, eng = app.state.engine, crop = cropOf(s.row), thing = !s.row.includes('__') && s.row!==crop && s.row.slice(crop.length+1);
+      const own = thing ? null : (app.state.plan?.customers || []).find(c=>c.id===buyer)?.prices?.[crop];
+      const listed = thing ? eng.thingsOf?.(crop)?.find(t=>t.id===thing) : eng.harvestFor?.(crop);
+      return root.LRFOrderStock.priceFor({slot:s,buyer,orders:data.orders,own:own && {unit:own.unit,price:own.price},
+        listed:listed && (thing ? {unit:listed.unit,price:listed.price} : {unit:listed.micro ? 'tray' : listed.unit?.value,price:listed.price?.value})});
     }
     function lotDetail(g) {
-      const eng = source.app.state.engine, today = localDay(), s = g.slot, crop = cropOf(s.row), cents = priceOf(s), price = cents ? each({cents,unit:s.unit}) : '';
+      const eng = source.app.state.engine, today = localDay(), s = g.slot, crop = cropOf(s.row);
       const ago = d => d===today ? 'today' : part(d,{month:'long',day:'numeric'});
       const all = root.LRFOrderStock.buyers({kitchens:kitchens(),orders:data.orders,rowIsCrop:row=>cropOf(row)===crop,unit:s.unit,today})
         .map(k=>({...k,had:k.last ? `${k.last.day>today?'gets':'bought'} ${units(s,k.last.amount)} ${ago(k.last.day)}` : 'none this season'}));
       const list = lot.all ? all : all.slice(0,6), who = all.find(k=>k.id===lot.who) || all[0];
+      const cents = priceOf(s,who?.id), price = cents ? each({cents,unit:s.unit}) : '';
       const picked = root.LRFKeeping.age(g.date || today,today), day = picked===0 ? 'today' : picked<7 ? part(g.date,{weekday:'long'}) : part(g.date || today,{month:'long',day:'numeric'});
       const words = lot.words ?? `Hi, we have ${g.amount/1000} ${s.unit===''?'':(g.amount!==1000 && PLURAL[s.unit]) || s.unit} of ${stockName(s,data,source).toLowerCase()} free, picked ${day}${price?`, ${cash(cents)} ${isWeight(s.unit) || !/^[aeiou]/.test(s.unit) ? 'a' : 'an'} ${s.unit}`:''}. Would you like ${g.amount===1000 ? 'it' : 'them'}${who?.next ? ` with ${part(who.next.day,{weekday:'long'})}’s order` : ''}?`;
       const into = who && g.amount && g.state!=='gone' && data.change && data.orders.filter(o=>o.buyer===who.id && o.state==='reserved' && o.week===s.week && o.day>=today).sort((a,b)=>a.day.localeCompare(b.day))[0]?.key;
@@ -1093,19 +1095,25 @@
     async function addLot(key) {
       const g = lotOf(), o = data.orders.find(x=>x.key===key);
       if (!g || !o) return;
-      const {row,unit} = g.slot, mine = o.lines.map((l,i)=>({l,i})).filter(x=>x.l.row===row && x.l.unit===unit), at = mine.find(x=>!x.l.variant) || mine[0];
+      const {row,unit} = g.slot, mine = o.lines.map((l,i)=>({l,i})).filter(x=>x.l.row===row && x.l.unit===unit), plain = mine.find(x=>!x.l.variant);
       choose(key);
       tab = 'orders';
       opened = true;
       changing = key;
       const d = draftOf(o);
-      if (at) d.values[at.i] = String((holdOf(at.l)+g.amount)/1000);
+      // Each picking joins what the change says by now, once: Wednesday's go on top of Monday's.
+      const more = value => String((Math.round(Number(value)*1000)+g.amount)/1000), added = d.add.find(l=>l.row===row && l.unit===unit && !l.variant);
+      if (d.lots?.includes(g.id)) error = '';
+      else if (plain) d.values[plain.i] = more(d.values[plain.i]);
+      else if (added) added.value = more(added.value);
       else {
         await loadOffers(o);
         const c = addable(o,d).find(x=>x.row===row && x.unit===unit && !x.variant);
         if (c) d.add.push(newLine(c,g.amount));
+        else if (mine.length) d.values[mine[0].i] = more(d.values[mine[0].i]);
         else error ||= `${o.name} is not offered ${stockName(g.slot,data,source).toLowerCase()} that week.`;
       }
+      if (!error) d.lots = [...new Set([...(d.lots || []),g.id])];
       rewrite(d);
       paint();
       top();
@@ -1323,7 +1331,7 @@
       return `${tiles(weekRows(s.week).filter(x=>Number(otherUseConstraints(x).max)>0))}<form data-stock="${modal.index}" novalidate>
         ${stepper(s.unit,`data-amount inputmode="${c.inputmode}" min="${c.min}" max="${c.max}" step="${c.step}" required aria-label="Amount in ${esc(s.unit)}"`,modal.amount ?? '')}
         <div class="fo-halves" role="group" aria-label="Reason">${['Farm stand','Donation','Spoilage','Farm use'].map(r=>button('reason',r,`aria-pressed="${r===modal.reason}"`)).join('')}</div>
-        <p class="late" role="status">${esc(modal.error)}</p>
+        <p>Check the amount: this can’t be undone.</p><p class="late" role="status">${esc(modal.error)}</p>
         <div class="fo-foot">${button('close','Cancel','class="big"')}<button type="submit" class="big main grow">Save</button></div></form>`;
     }
     // ---- the page ----
@@ -1429,15 +1437,25 @@
     }
     // The window says itself what went wrong, so the page behind it does not.
     function editDays() {
+      // The page behind the window goes on reading the orders. Days another device saved meanwhile are shown, never written over.
+      const saved = () => JSON.stringify(data.delivery || null);
+      let seen = saved();
+      const moved = () => {
+        seen = saved();
+        return {rule:data.delivery,note:'Changed on another device. These are the days saved now.'};
+      };
       root.LRFOrderDays.open(data.delivery,async delivery=>{
         if (busy) return 'The orders are being read. Press Save again.';
+        if (saved()!==seen) return moved();
+        const at = data.revision;
         await run({action:'delivery-save',delivery},()=>delivery.days.length ? 'Delivery days saved' : 'Saved. Chefs can’t order now.');
         const failed = error;
-        if (failed) {
-          error = '';
-          paint();
-        }
-        return failed;
+        if (!failed) return '';
+        await run({action:'list'});
+        error = '';
+        paint();
+        if (saved()!==seen) return moved();
+        return data.revision===at ? failed : 'An order changed just now. Press Save again.';
       });
     }
     function decide(action,more={}) {
