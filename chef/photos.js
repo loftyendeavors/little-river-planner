@@ -39,10 +39,11 @@ for (const line of LIST.split('\n')) {
 // Only keep bytes matching the measured and visually checked file. A changed listing needs another check.
 // Use redirect: 'manual' (workerd rejects 'error' before compatibility_date 2026-12-22 without
 // fetch_redirect_error) and refuse any 3xx or redirected response so a redirect can never swap a photo.
+// Wikimedia refuses a request that does not say who asks, so every source is told.
 async function verified(file) {
   let res;
   try {
-    res = await fetch(file.url, { redirect: 'manual' });
+    res = await fetch(file.url, { redirect: 'manual', headers: { 'User-Agent': 'lrf-chef-link' } });
     if (res.redirected || res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
       await res.body?.cancel?.()?.catch(() => {});
       return { problem: res.status >= 300 && res.status < 400 ? 'source redirected ' + res.status : 'source redirected' };

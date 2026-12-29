@@ -226,4 +226,20 @@ v_sweet_bonnet_pepper_seeds https://cdn11.bigcommerce.com/s-5mvrqhbm/images/sten
 # Edible flowers, Dec 23, 2026. Oxalis is by Maja Dumat, CC BY 2.0: its credit stands at the foot of the page that shows it.
 nasturtium         dw76332730/images/products/flowers/01420_01_jewel.jpg                            flowers/nasturtium/jewel-mix-nasturtium-seed-1420.html
 agastache          dwbb600c4f/images/products/herbs/03123_01_anisehyssop.jpg                        herbs/anise-hyssop/anise-hyssop-herb-seed-3123.html
+# One photo a crop, for crops that showed a letter in the planner (Dec 28, 2026). Checked by eye: no marks, packets or banners.
+# The planner finds each by the crop's name, so an id here is that name.
+celosia            dwc3e45b18/images/products/flowers/01065_01_chiefmix.jpg                        flowers/celosia/chief-series/chief-mix-celosia-seed-1065.html
+statice            dw6ee7af85/images/products/flowers/04325_01_johnnys_pastelmix.jpg               flowers/statice/johnnys-pastel-mix-statice-seed-4325.html
+celeriac           dw69cbc031/images/products/vegetables/0660g_01_mars.jpg                         vegetables/celery-and-celeriac/celeriac-celery-root/mars-organic-celeriac-seed-660G.html
+cover_oats_peas    dw72224319/images/products/farmseed/003685g_01_peasoats_mix.jpg                 cover-crops/cover-crop-mixes/peas-and-oats-mix-organic-cover-crop-seed-3685G.html
+cover_winter_rye_vetch dw1d8dd317/images/products/farmseed/00968g_01_winter_rye.jpg                cover-crops/grains-and-grasses/winter-rye/winter-rye-common-organic-cover-crop-seed-968G.html
+m_mizuna           dw878ed63c/images/products/vegetables/5343m_01_mizuna_red_microgreen.jpg        vegetables/microgreens/microgreen-vegetables/mizuna-red-microgreen-seed-5343M.html
+m_cress            dw680c125b/images/products/vegetables/0382mg_02_cress.jpg                       vegetables/microgreens/microgreen-vegetables/cress-cressida-microgreen-seed-382M.html
+m_amaranth         dw3652aa2f/images/products/vegetables/02247mg_04_garnet_red.jpg                 vegetables/microgreens/microgreen-vegetables/amaranth-garnet-red-organic-microgreen-seed-2247MG.html
+m_chervil          dw28fc029e/images/products/vegetables/02441m_03_vertissimomicro.jpg             vegetables/microgreens/microgreen-herbs/chervil-microgreen-seed-2441M.html
 oxalis https://live.staticflickr.com/3780/9293783025_29e02fbd12_b.jpg https://flickr.com/photos/47439717@N05/9293783025 1023 674 image/jpeg 95870 ea13a0b3bac2aeee2d126d1920ecfc9c031550fe702ceab018ed4a327b20ebe0
+# Crops Johnny's does not sell, from Wikimedia Commons (Dec 28, 2026). All three are given to the public domain, so no credit is owed.
+# tulip: Beni Krausz, CC0. anemone: Dganit Porat, public domain. crocosmia: Dinkum, CC0.
+tulip https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/White_tulip_bouquet.jpg/1280px-White_tulip_bouquet.jpg https://commons.wikimedia.org/wiki/File:White_tulip_bouquet.jpg 1280 853 image/jpeg 80995 54f75ddc5e8506497d9dd02c7b15773d76540158ea826c35c81befc7a182c315
+anemone https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/PikiWiki_Israel_18425_Field_of_poppies.jpg/1280px-PikiWiki_Israel_18425_Field_of_poppies.jpg https://commons.wikimedia.org/wiki/File:PikiWiki_Israel_18425_Field_of_poppies.jpg 1280 960 image/jpeg 243908 7810ba22e7b809c1f5f561fe86bbe346f635e4fe57a4d20e8b9f813192b321a3
+crocosmia https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Fleurs_oranges.jpg/1280px-Fleurs_oranges.jpg https://commons.wikimedia.org/wiki/File:Fleurs_oranges.jpg 1280 960 image/jpeg 281611 b402e18b8506fd2a0ba63235b92a7c4c98a46f9e9096fa33acf88a8554d31789
