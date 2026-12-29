@@ -2499,7 +2499,11 @@
     App.setView(view, () => openPage(view));
     if (App.state.view !== view) phonePage = was;   // the page being left asks first, and is still the one that is up
   }
-  function leavePhone() { fullHere = true; fitPhone(); }
+  function leavePhone() {
+    if (App.crew) return;   // a helper has the phone's pages at any width
+    fullHere = true;
+    fitPhone();
+  }
   function toPhone() {
     fullHere = false;
     fitPhone();
