@@ -675,6 +675,38 @@ async function mintTokens(nowMs) {
   check('a soil meter\'s readings, battery and missing hour are the same with canopy sensors on its gateway as without',
     bare.all.gaps.length === 1 && soilOf(bare) === soilOf(full), [bare.all.gaps, full.all.gaps]);
 
+  // The history call fails until the service gives up, and an air probe that came back is what asked for it. Polls every 15 minutes; soil and air say whether each is heard at a poll.
+  const gapsAfter = async (soil, air, polls, brokenDay) => {
+    const h = makeHarness({ startMs: Date.UTC(2027, 3, 10, 1, 0, 0), gateways: [{ id: 'house-a', mac: MAC_1 }] });
+    const start = h.nowMs(), at = { soil: 0, air: 0 };
+    h.w.realTime.set(MAC_1, () => ({
+      code: 0,
+      data: {
+        soil_ch1: { soilmoisture: { time: at.soil, unit: '%', value: '31' } },
+        temp_and_humidity_ch1: { humidity: { time: at.air, unit: '%', value: '93' } }
+      }
+    }));
+    h.w.malformedHistory = 'http500';
+    for (let i = 0; i < polls; i++) {
+      h.advance((start + i * 900000 - h.nowMs()) / 1000);
+      if (soil(i)) at.soil = secOf(isoOf(h.nowMs() / 1000));
+      if (air(i)) at.air = secOf(isoOf(h.nowMs() / 1000));
+      if (i === brokenDay) await h.bucket.put('ecowitt/days/house-a/2027-04-10.json', '{broken');
+      await h.worker.scheduled({}, h.env, null);
+    }
+    const state = JSON.parse(new TextDecoder().decode(h.store.get('ecowitt/state.json').bytes)).gateways['house-a'];
+    return { pending: state.pendingWindows.length, gaps: state.gaps.map(g => `${g.startAt.slice(11, 16)}-${g.endAt.slice(11, 16)} ${g.reason}`).join() };
+  };
+  const probeOut = await gapsAfter(() => true, i => i < 1 || i > 7, 12);
+  check('a canopy probe that dropped out never marks hours the soil meter was read as missing, when the history can\'t be had either',
+    probeOut.pending === 0 && probeOut.gaps === '', probeOut);
+  const bothOut = await gapsAfter(i => i < 4 || i > 7, i => i < 6 || i > 11, 20);
+  check('and an hour the soil meter did miss stays listed whole',
+    bothOut.pending === 0 && bothOut.gaps === '01:45-02:10 history_failed,02:10-03:00 history_failed', bothOut);
+  const broken = await gapsAfter(() => true, i => i < 1 || i > 7, 12, 9);
+  check('a day that can\'t be read back counts as missing, and the service goes on',
+    broken.gaps.includes('history_failed'), broken);
+
   const alone = makeHarness({ gateways: [{ id: 'canopy', mac: MAC_2, channels: ['temp_and_humidity_ch1', 'leaf_ch8'] }] });
   const { ownerToken } = await mintTokens(alone.nowMs());
   alone.w.realTime.set(MAC_2, () => ({ code: 0, data: { leaf_ch8: { leaf_wetness: { time: Math.floor(alone.nowMs() / 1000), unit: '%', value: '12' } } } }));

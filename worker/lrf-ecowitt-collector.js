@@ -687,7 +687,7 @@ function recordGap(gwState, startSec, endSec, reason, checkedAt) {
   gwState.gaps = next.slice(-LIMITS.maxGapsPerGateway);
 }
 
-function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds, checkedAt) {
+function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds, checkedAt, reason = 'no_vendor_history') {
   const holeThreshold = Math.max(cadenceSeconds + 300, 1200);
   const startMs = startSec * 1000;
   const endMs = endSec * 1000;
@@ -705,7 +705,7 @@ function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds,
   gwState.gaps = kept;
   const unique = [...new Set(obsSecs.filter(s => s >= startSec && s <= endSec))].sort((a, b) => a - b);
   if (!unique.length) {
-    if (endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, 'no_vendor_history', checkedAt);
+    if (endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, reason, checkedAt);
     return;
   }
   const edges = [startSec, ...unique, endSec];
@@ -713,9 +713,20 @@ function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds,
     const a = edges[i - 1];
     const b = edges[i];
     if (b - a > holeThreshold) {
-      recordGap(gwState, a, b, 'no_vendor_history', checkedAt);
+      recordGap(gwState, a, b, reason, checkedAt);
     }
   }
+}
+
+/** Gives up on a window whose history can't be had. What was read live in it stands, so only its holes are missing; where a stored day can't be read back, all of it counts as missing. */
+async function giveUpWindow(bucket, gwState, win, cadenceSeconds, checkedAt, reason) {
+  let stored = [];
+  try {
+    stored = readingsForGaps(gwState, await readObservationsInSpan(bucket, gwState.id, win.startSec * 1000, win.endSec * 1000, null));
+  } catch (_) {
+    stored = [];
+  }
+  reconcileWindowGaps(gwState, win.startSec, win.endSec, stored.map(o => Math.floor(Date.parse(o.observedAt) / 1000)), cadenceSeconds, checkedAt, reason);
 }
 
 function updateChannelsFromLive(gwState, parsed, nowMs) {
@@ -969,7 +980,7 @@ export function makeWorker(deps = {}) {
           const stepSec = Math.floor(stepMs / 1000);
           const stepIso = new Date(stepMs).toISOString();
           if (win.endSec <= stepSec - LIMITS.maxBackfillSec) {
-            recordGap(gwState, win.startSec, win.endSec, 'expired', stepIso);
+            await giveUpWindow(env.SOIL, gwState, win, cadenceSeconds, stepIso, 'expired');
             continue;
           }
           if (hitRateLimit || callsMade >= LIMITS.historyCallsPerGateway) {
@@ -1017,7 +1028,7 @@ export function makeWorker(deps = {}) {
             } else {
               const tries = (win.tries || 0) + 1;
               if (tries >= LIMITS.windowRetries) {
-                recordGap(gwState, win.startSec, win.endSec, 'history_failed', stepIso);
+                await giveUpWindow(env.SOIL, gwState, win, cadenceSeconds, stepIso, 'history_failed');
               } else {
                 nextPending.push({ ...win, tries });
               }

@@ -48,6 +48,8 @@ FAULTS = [
   ('a canopy probe takes the soil meter battery', "? ['temp_humidity_sensor_ch']", "? ['soilmoisture_ec_sensor_ch']"),
   ('canopy sensors hide the missing hours of a soil meter', "const obsSecs = readingsForGaps(gwState, storedInWin).map(", "const obsSecs = storedInWin.map("),
   ('a gateway with canopy sensors only calls the hours it did hear missing', "return Object.keys(gwState.channels).some(isSoil) ? observations.filter(o => isSoil(o.channel)) : observations;", "return observations.filter(o => isSoil(o.channel));"),
+  ('a canopy probe that dropped out marks hours the soil meter was read as missing', "stored = readingsForGaps(gwState, await readObservationsInSpan(bucket, gwState.id, win.startSec * 1000, win.endSec * 1000, null));", "stored = [];"),
+  ('a day that can not be read back stops the service', "  } catch (_) {\n    stored = [];\n  }", "  } finally {}"),
   ('inverted reading time span is accepted', "if (sinceMs > untilMs) return json(400, { error: 'The start time must be before the end time.' }, origin);", "if (false) return json(400, { error: 'The start time must be before the end time.' }, origin);"),
 ]
 
