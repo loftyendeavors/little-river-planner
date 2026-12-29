@@ -681,6 +681,7 @@
   }
   /** A round key with Scout's own mark, for a page whose bar is not on screen. */
   function markKey() {
+    if (A.crew) return null;   // Scout can speak of prices and change the plan
     const key = root.LRFParts.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
     key.append(crest());
     key.classList.add('np-crest');
@@ -689,6 +690,7 @@
   const crest = () => document.querySelector('#pmark svg').cloneNode(true);
   /** For a phone's title line: Scout's mark on the key that starts the run, or alone where there is none to offer. */
   function phoneKey(pale) {
+    if (A.crew) return null;
     const go = startKey(pale);
     if (!go) return markKey();
     go.prepend(crest());

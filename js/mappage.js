@@ -49,9 +49,12 @@
     own.about = h('small');
     own.words = h('span', own.name);
     own.where = Parts.key(own.words, () => acts.settings(), { look: 'white' });
-    own.where.append(Parts.icon('sliders'));
-    own.where.setAttribute('aria-expanded', 'false');
-    own.where.title = 'Garden settings';
+    if (App.crew) own.where.disabled = true;   // a garden's settings are the grower's: a helper has its name
+    else {
+      own.where.append(Parts.icon('sliders'));
+      own.where.setAttribute('aria-expanded', 'false');
+      own.where.title = 'Garden settings';
+    }
     own.where.dataset.hook = 'map-garden';
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
@@ -62,7 +65,7 @@
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
-    own.keys.append(own.find, root.LRFScoutGuide.markKey());
+    own.keys.append(...[own.find, root.LRFScoutGuide.markKey()].filter(Boolean));
     own.three = h('div.np-map-three');
     own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('div.np-map-where', { role: 'status' }, own.where, own.about));
 
@@ -650,7 +653,7 @@
     if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu, #shareAsk') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
     if (typing && !(e.key === 'Escape' && ['find', 'crops', 'garden'].includes(acts.mode()))) return;
-    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), rests = !!tool || acts.waits(), act = !rests && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
+    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), rests = !!tool || !!App.crew || acts.waits(), act = !rests && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
     if (at === 'farm') {
       walk(e);
       e.preventDefault();

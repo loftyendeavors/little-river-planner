@@ -127,9 +127,9 @@ check('of two plantings in one job, only the one that could not be recorded wait
 // ── a pick ──
 const picked = FARM.plantings.map(p => ({ p, x: R.products(eng, p)[0], r: eng.calc(p) })).find(({ p, x, r }) => x && r && E.validDate(r.first) && E.d2s(r.start) < TODAY && !eng.failedOn(p));
 const pick = (more, x = {}) => rec('pick', { day: TODAY, data: { name: 'Pick', picks: [{ plantingId: picked.p.id, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1, ...x }] }, ...more });
-check('a pick is on the harvest record with the name of whoever picked', () => {
+check('a pick is on the harvest record with the name of whoever picked, and the time', () => {
   const r = pick(), got = take(FARM, [r]).plan.lrfNext.harvestEntries, own = R.pick(eng, { id: got[0].id, plantingId: picked.p.id, date: TODAY, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1 }, { today: TODAY, say }).record;
-  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id, seq: r.seq }), got, own];
+  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id, seq: r.seq, at: r.at }), got, own];
 });
 check('a pick sent again under a new number is counted once', () => {
   const r = pick(), once = take(FARM, [r]).plan, again = take(once, [{ ...r, seq: r.seq + 100 }]).plan;

@@ -1082,6 +1082,7 @@
     'lrfNext.harvestEntries[].part[].to': 'number',
     'lrfNext.harvestEntries[].who': 'text',         // #482: who of the crew picked it, and the record it came by
     'lrfNext.harvestEntries[].rec': 'text',
+    'lrfNext.harvestEntries[].at': 'text',          // and the time it was picked, by that record
     'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',

@@ -707,7 +707,7 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.np-seek, #looseList, #printCard)');
+  const able = () => App.state.ready && !App.crew && !document.querySelector('dialog[open]:not(.np-seek, #looseList, #printCard)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {

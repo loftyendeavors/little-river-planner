@@ -359,7 +359,7 @@
     };
     const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk), successions = root.LRFMapSuccession.create(desk);
     /** An open bed asks what goes in: what fits it best, and which weeks have none. One that is open only in part asks which crop. */
-    const fits = bed => successions.start(bed) || crops(bed);
+    const fits = bed => (App.crew ? null : successions.start(bed) || crops(bed));
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
       if (tool) return tool.take ? tool.take(from, now) : null;
@@ -504,8 +504,12 @@
       const crate = g && g.kind === 'crates' ? sel.crate || (p && `c${p.cropId}`) || null : null, card = crate ? say().crateCard(crate, view.day) : g && g.kind !== 'crates' && ['planting', 'bed'].includes(sel.type) ? say().card(bed, day, p && p.id) : null;
       // a planting that is not in the card of that day (another year's, one that has failed) has only its details
       const known = card && (!p || card.planting === p.id || (card.several && card.several.some(x => x.id === p.id)));
-      const next = { kind: known ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known, near: !!sel.near };
-      if (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking())) next.kind = 'details';
+      if (App.crew && !card) {   // a helper is shown what stands in a bed, never the crop card with its money and its plans: with nothing there, there is nothing to say
+        shut();
+        return;
+      }
+      const next = { kind: known || App.crew ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known, near: !!sel.near };
+      if (!App.crew && (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking()))) next.kind = 'details';
       sowing = '';
       show(next, card);
     }
@@ -546,7 +550,7 @@
     }
     const drip = Drip.create({ close: () => shut(), moved: () => face && garden.now && pickFace(), again: cardAgain });
     /** What a bed's card can do. One planting can be moved from it; of several, the one the grower opens. */
-    const keysOf = () => ({ close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });
+    const keysOf = () => (App.crew ? { close: () => shut() } : { close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });   // a helper has the card to look at
     function cardNow() {
       return face.crate ? say().crateCard(face.crate, view.day) : face.bed ? say().card(face.bed, face.day ?? view.day, face.planting) : null;
     }
