@@ -1315,8 +1315,19 @@ try:
         walk_word('dry')
         walk_next()
         soil_changed = soil_kept()
+        # Seen again with nothing pressed, an answer keeps its time. The same word pressed again is a new squeeze: it may come after water.
+        felt_at = lambda: page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.walks['g-house-a|2027-05-17'].soil)[0].at")
+        felt = [felt_at()]
+        for again in (False, True):
+            walk_press('Back')
+            if again:
+                walk_word('dry')
+            walk_next()
+            felt.append(felt_at())
+        check('The same word pressed again on the soil page is kept as a new squeeze; the page only passed is not', felt[0] == felt[1] < felt[2] and not errors, [felt, errors])
         walk_press('Close')
-        page.evaluate('LRFApp.undo()')
+        for _ in range(2):
+            page.evaluate('LRFApp.undo()')
         check('A squeeze is asked for only by a meter far from the others: moist sets that meter aside with one job, a change to dry brings it back, and one Undo takes the change out',
               not str(in_line).startswith('soil') and soil_page == ['soil:house-a-3', '- Press a word above', True]
               and soil_after == ['new', [[['house-a-3', 'middle', 'moist']], ['Reseat the soil meter'], True]]
