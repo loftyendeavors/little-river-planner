@@ -226,8 +226,8 @@ tryCase('a place for the farm that is none: noted, left out, and the plan opens'
   return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.place') && bad.every(b => Shape.place(b) === null), got];
 });
 tryCase('the farm’s phone number: read as its digits, left out of a plan a page ships, and one that is none noted while the plan opens', () => {
-  const put = value => edited(FARM, q => { q.settings.phone = value; }), good = put('5085550123'), bad = ['555-0123', 5085550123, { a: 1 }, '1234567890123456'].map(value => Shape.gate(put(value), 'import', opt));
-  return [!Shape.check(good, opt).length && ['(508) 555-0123', '+1 508 555 0123', '5085550123'].every(x => Shape.phone(x) === '5085550123') && Shape.phone('+44 20 7946 0958') === '442079460958'
+  const put = value => edited(FARM, q => { q.settings.phone = value; }), good = put('5085550123'), bad = ['555-0123', 5085550123, { a: 1 }, '50855501234'].map(value => Shape.gate(put(value), 'import', opt));
+  return [!Shape.check(good, opt).length && ['(508) 555-0123', '+1 508 555 0123', '5085550123'].every(x => Shape.phone(x) === '5085550123') && !Shape.phone('+44 20 7946 0958') && !Shape.phone('508-555-01234')
     && !('phone' in IO.unpack(IO.pack(good)).settings) && bad.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.phone'), bad.map(g => g.problems)];
 });
 if (Before) tryCase('the build before keeps where the farm is: in a backup, in the browser’s storage, and in a join of its own edits', () => {

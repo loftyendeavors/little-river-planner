@@ -507,14 +507,14 @@
   }
 
   /**
-   * The farm's phone number (settings.phone), as it may be read: its digits, 10 to 15 of them, without the 1 that a number in the
-   * United States or Canada can begin with; '' for a record that is none. It is what a kitchen's page is given to text.
+   * The farm's phone number (settings.phone), as it may be read: its 10 digits, without the 1 that a number in the United
+   * States or Canada can begin with, which is where the kitchen's page can text to; '' for a record that is none. It is what a kitchen's page is given to text.
    * @param {*} record
    * @returns {string}
    */
   function phone(record) {
     const digits = typeof record === 'string' ? record.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') : '';
-    return digits.length >= 10 && digits.length <= 15 ? digits : '';
+    return digits.length === 10 ? digits : '';
   }
 
   // ── where a harvest was picked, and the order the gardens are walked in at harvest ──

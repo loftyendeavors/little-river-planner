@@ -1520,7 +1520,7 @@ test('#1053 made-up farm examples hold through sheet, sync worker, offer, order 
   const dialed = (phone, id = 'ring') => ({ ...built, restaurant: { ...built.restaurant, id }, farm: { ...built.farm, phone } });
   assert.deepEqual((await publish('p'.repeat(43), dialed('5085550123'))).farm, { name: built.farm.name, phone: '5085550123' });
   assert.deepEqual(liveSheet.farm, { name: built.farm.name });
-  for (const phone of ['555-0123', 5085550123, 'javascript:1', '']) await assert.rejects(publish('q'.repeat(43), dialed(phone, 'other')), { actual: 400 });
+  for (const phone of ['555-0123', '50855501234', 5085550123, 'javascript:1', '']) await assert.rejects(publish('q'.repeat(43), dialed(phone, 'other')), { actual: 400 });
 
   for (const [wk, cropRe, varRe, expectedAmt, overAmt] of [
     ['2027-08-16', /^Lettuce$/, /Meadow Tide/, 2, 3],

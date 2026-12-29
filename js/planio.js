@@ -442,8 +442,9 @@
       plan.settings = { ...(plan.settings || {}), place };
       notes.push('where your farm is');
     }
+    // kitchens are sent this number, so an older copy's or another farm's never takes its place
     const phone = shapeApi().phone(prev.settings && prev.settings.phone);
-    if (phone && !(next.settings && next.settings.phone !== undefined)) {
+    if (phone && !(next.settings && next.settings.phone === phone)) {
       plan.settings = { ...(plan.settings || {}), phone };
       notes.push('your phone number');
     }

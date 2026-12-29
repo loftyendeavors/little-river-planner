@@ -305,7 +305,7 @@ async function exercise() {
   for (const setup of [null, { mode: 'planned', kinds: ['veg'], hidden: [] }]) {
     const farmOf = phone => C.buildSheet({ ...plan, settings: { ...plan.settings, phone } }, engine, kitchen, model, setup).farm;
     assert.equal(farmOf('5085550123').phone, '5085550123');
-    for (const none of [undefined, '', '555']) assert.ok(!('phone' in farmOf(none)));
+    for (const none of [undefined, '', '555', 5085550123]) assert.ok(!('phone' in farmOf(none)));
   }
 
   // #1053: chefsnap clean caps variety weekly amounts to the crop offer, keeps positive variety prices, and preserves old sheets.
