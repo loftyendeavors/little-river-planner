@@ -291,10 +291,19 @@
   }
   /** A done job: when, and the way back. */
   function doneEl(t, m, inDay) {
-    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t);
+    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t), went = skipped ? null : Desk().wentIn(t);
     return h('div.np-do', { dataset: lineData(t) }, h('span.np-did', { 'data-skipped': skipped }, skipped ? null : P.icon('tick')),
-      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', by ? byWords(by) : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : inDay ? `${skipped ? 'Skipped, ' : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
-      App.crew && !by?.own ? null : act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }));
+      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', by ? byWords(by) : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : inDay ? `${skipped ? 'Skipped, ' : ''}${went ? `${num(went.n)} of ${num(went.of)} plants, ` : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}${went ? `, ${num(went.n)} of ${num(went.of)} plants` : ''}`))),
+      App.crew && !by?.own ? null : act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }), whichEl(t, m));
+  }
+  /** A finished job recorded by more than one press: which of them goes back, each with its place, when it was recorded and the seed it puts back. */
+  function whichEl(t, m) {
+    const x = m.which === t.key ? Desk().recordedAs(t) : null;
+    if (!x) return null;
+    const way = ({ items, place, when, seed }, all) => h('button', { type: 'button', dataset: { act: 'which', ids: JSON.stringify(items.map(i => i.id)), hook: all ? 'tasks-which-all' : 'tasks-which' } },
+      h('b', all ? (x.list.length === 2 ? 'Both' : `All ${num(x.list.length)}`) : place), h('span', [all ? '' : when, seed].filter(Boolean).join(', ')));
+    return h('div.np-which', { role: 'group', 'aria-label': `Which to take back: ${nameOf(t)}`, dataset: { hook: 'tasks-which-ask' } }, h('p', `Recorded at ${x.list.length === 2 ? 'two' : num(x.list.length)} times. Which one goes back?`),
+      x.list.map(p => way(p, false)), way(x.all, true), act('Leave them', { act: 'which-no', hook: 'tasks-which-no' }, { look: 'quiet' }));
   }
   const byWords = x => `${x.own ? 'You' : x.name}, ${x.waits ? 'kept on this phone' : x.at}`;
   /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own. */
@@ -413,9 +422,32 @@
     return places.some(x => x.id === kept) ? kept : places[0].id;
   };
   /** Under More: a note, the seed used where it was not the plan's amount, and leaving the job out. */
+  /** The plants that went in, a box a planting, each holding what is planned until it is typed over; under them what the count changes. */
+  function wentEl(t, plants, go) {
+    const one = plants.length === 1, typed = { ...(Desk().typed(t.key) || {}) }, words = h('small', { role: 'status', dataset: { hook: 'tasks-plants-note' } }), said = go.querySelector('span') || go;
+    const read = () => {
+      const r = Desk().wentRead(t, typed);
+      go.disabled = !r.ok;
+      words.textContent = r.words;
+      said.textContent = r.ok && !r.same ? `${DONE.plant}, ${num(r.n)}` : DONE.plant;
+    };
+    const box = x => {
+      const el = h('input.np-input', { type: 'text', inputMode: 'numeric', value: typed[x.id] == null ? String(x.planned) : typed[x.id], 'aria-label': `Plants that went in${one ? '' : `, ${x.place}`}, of ${num(x.planned)} planned`, dataset: { plantsInput: x.id, hook: 'tasks-plants-input' } });
+      el.addEventListener('focus', () => el.select());
+      el.addEventListener('input', () => {
+        typed[x.id] = el.value;
+        el.setAttribute('aria-invalid', String(!/^\d+$/.test(el.value.trim())));
+        Desk().type(t.key, { ...typed });
+        read();
+      });
+      return h('label', one ? null : h('span', x.place), el, h('small', `of ${num(x.planned)}`));
+    };
+    read();
+    return h('div.np-went', h('b', 'Plants that went in'), plants.map(box), words);
+  }
   function moreEl(t, m, go) {
-    const amount = t.sow ? Desk().amount(t.key) : null, on = m.more === t.key, isOut = t.id === 'out';
-    const door = h('button.np-more-line', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'card-more', hook: 'tasks-card-more' } }, h('b', 'More'), h('span', isOut ? 'Add a note' : amount && amount.can ? 'Note, seed used, skip it' : 'Note, skip it'), P.icon(on ? 'up' : 'right'));
+    const amount = t.sow ? Desk().amount(t.key) : null, plants = Desk().plants(t), on = m.more === t.key, isOut = t.id === 'out';
+    const door = h('button.np-more-line', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'card-more', hook: 'tasks-card-more' } }, h('b', 'More'), h('span', isOut ? 'Add a note' : amount && amount.can ? 'Note, seed used, skip it' : plants.length ? 'Fewer plants, note, skip it' : 'Note, skip it'), P.icon(on ? 'up' : 'right'));
     if (!on) return door;
     const note = h('input.np-input', { type: 'text', maxLength: 400, placeholder: 'Add a note', value: Desk().says(t).note, 'aria-label': `Note for ${nameOf(t)}`, dataset: { note: t.key, hook: 'tasks-note' } });
     let used = null;
@@ -435,7 +467,7 @@
       read();
       used = h('label.np-used', h('b', `Seed used${amount.unit === 'g' ? ', grams' : ''}`), box, words);
     }
-    return [door, note, used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
+    return [door, plants.length ? wentEl(t, plants, go) : null, note, used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
   }
   const saidHow = t => Desk().handling(t).filter(Boolean).join(', ').replace(/(\d)–(\d)/g, '$1 to $2').replace(/ · /g, ', ');
   const partsOf = t => ({ name: nameOf(t), tile: big => P.tile(thumb(t.line), big) });
@@ -711,5 +743,5 @@
   }
   // a window made wider or narrower takes or gives a column
   for (const at of ['(min-width: 1400px)', '(min-width: 2400px)']) root.matchMedia?.(at).addEventListener('change', () => root.LRFSowView.render());
-  root.LRFToday = { draw, refresh, asks, nameOf };
+  root.LRFToday = { draw, refresh, asks, nameOf, whichEl };
 })(window);

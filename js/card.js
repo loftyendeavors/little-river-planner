@@ -353,7 +353,7 @@
         P.yieldLine(e, p, r),
         P.givesPart(e, p, r)]),
       fold('nursery', nursery, () => [
-        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', num(r.plants)],
+        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', root.LRFCardKit.plantsSaid(p, r)],
           r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : r.bulbs ? [matLabel, num(r.bulbs)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
@@ -440,7 +440,19 @@
           } }, 'Take back') : null),
         h('b', day(st.done ? E.s2d(st.done) : st.planned)));
     };
-    return [h('ol.schedule.card-work', steps.map(line)), sowPart(p), failPart(p)];
+    return [h('ol.schedule.card-work', steps.map(line)), countPart(p, r), sowPart(p), failPart(p)];
+  }
+  /** The plants that went in, once it is planted out: put right here after a miscount, or when plugs fill the gaps. */
+  function countPart(p, r) {
+    const e = eng(), planned = Math.round(r.plants), was = e.setOut(p);
+    if (!p.done || !p.done.field || !root.LRFWeek.canCount(e, p)) return null;
+    const count = h('input', { type: 'number', min: 0, step: 1, value: was == null ? planned : was, dataset: { hook: 'card-plants-in' }, 'aria-label': `Plants that went in, of ${num(planned)} planned`, onchange: () => {
+      const x = App.recountPlants(p.id, count.value.trim() === '' ? NaN : Number(count.value));
+      if (!x) { draw(); return; }
+      const y = e.yieldOf(p, r), now = eng().yieldOf(eng().planting(p.id));
+      UI.toast(`${App.cropLabel(p)}: ${plural(x.now == null ? planned : x.now, 'plant')} went in${y && y.set && y.units !== now.units ? ` · ${root.LRFForecast.amount(now.units, now.unit, 'produce')} forecast, was ${root.LRFForecast.amount(y.units, y.unit, 'produce')}` : ''}`, { label: 'Undo', run: App.undo });
+    } });
+    return h('div.card-sow.card-count', { dataset: { hook: 'card-count' } }, h('div.card-boxes', box(`Plants that went in, of ${num(planned)}`, count)));
   }
   /** The sowing (or the planting out) that uses the seed: what was used and a way to take it back, or the seed used and the day. */
   function sowPart(p) {

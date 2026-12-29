@@ -190,6 +190,7 @@ for n in "$@"; do
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
+    setout) python3 -I $T/setout_check.py $APP $S/setout 2>&1 | tally setout ;;   # #784, #787: the plants that went in, typed on the job, put right on the card, kept on a reload; which recorded sowing goes back
     pull-out) python3 -I $T/pull_out_check.py $APP $S/pull-out 2>&1 | tally pull-out ;;   # #443: Pull out rows on Tasks (heated houses and tunnels only), Loose ends follow-up and Yield card confirm
     pull-out-site) python3 -I $T/pull_out_check.py $SITE $S/pull-out-site $ZIP 2>&1 | tally pull-out-built-site ;;
     layout) python3 -I $T/layout_check.py $APP $S/layout 2>&1 | tally layout ;;   # tablet (1024) and phone (390) responsive layouts, tab fit, and >= 44 px phone targets
