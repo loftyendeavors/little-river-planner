@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Fields and Equipment (js/fieldsview.js, js/equipmentview.js): what the two have that no other page does. Letters, colors, corners and keys are the shared
-   parts' (css/parts.css); a zone's scale from dry to wet is This week's (css/page-water.css). */
+   parts' (css/parts.css). */
 .np-fl { --np-soil-dry: #f8dccb; --np-soil-ideal: #c4decb; --np-soil-wet: #d3e3f1; height: 100%; padding: var(--np-space-12); overflow: hidden auto; }
 .np-fl:focus { outline: 0; }
 .np-fl :is(h2, h3, p, ul) { margin: 0; }
@@ -31,6 +31,20 @@
 .np-fl-zone > span:last-child { text-align: right; }
 .np-fl-zone > [data-look="go"] { font-weight: 600; }
 .np-fl-zone > .np-w-none { font-size: var(--np-type-13); line-height: 16px; }
+
+/* a zone on one line from dry to wet: where it stands now, on Sunday, and on Sunday with the extra run */
+.np-w-soil { position: relative; display: grid; grid-template-columns: 30% 55% 15%; height: 20px; }
+.np-w-soil > i:not([data-kind]) { margin-right: 4px; border-radius: var(--np-corner-8); background: var(--np-soil-dry); }
+.np-w-soil > i:nth-child(2) { background: var(--np-soil-ideal); }
+.np-w-soil > i:nth-child(3) { margin: 0; background: var(--np-soil-wet); }
+.np-w-soil > [data-kind] { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.np-w-soil > [data-kind="reach"] { height: 4px; transform: translateY(-50%); background: var(--np-g4); }
+.np-w-soil > [data-kind="reach"][data-tone="hot"] { background: var(--np-hot); }
+.np-w-soil > [data-kind="now"] { width: 6px; height: 32px; border-radius: var(--np-corner-8); outline: 2px solid #fff; background: var(--np-ink); }
+.np-w-soil > :is([data-kind="left"], [data-kind="more"]) { box-sizing: border-box; width: 16px; height: 16px; border: 4px solid var(--np-g4); border-radius: var(--np-corner-round); background: var(--np-sheet); }
+.np-w-soil > [data-kind="left"][data-tone="hot"] { border-color: var(--np-hot); }
+.np-w-soil > [data-kind="more"] { width: 20px; height: 20px; border: 2px solid #fff; background: var(--np-g4); }
+.np-w-none { color: var(--np-mut); }
 
 /* a thing on a line of its own */
 .np-fl-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: var(--np-key); padding: var(--np-space-8) 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }

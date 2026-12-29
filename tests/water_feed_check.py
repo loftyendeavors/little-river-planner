@@ -1609,7 +1609,7 @@ try:
             signs_el = p904.locator('[data-hook="wf-leak-signs"]')
             hits = [el.inner_text().splitlines()[0] for el in signs_el.locator('li.lk-hit').all()]
             why_txt = signs_el.inner_text()
-            needs_txt = p904.locator('[data-hook="wf-needs"]').inner_text()
+            needs_txt = p904.locator('.np-ww-main, .np-ww-bare').inner_text()
             fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
             return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
         # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
