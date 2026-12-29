@@ -1922,14 +1922,19 @@
 
   // ───────────────────────── what Loose ends lists for this page ─────────────────────────
   const endAsked = L => L.filter(m => m.issues.some(i => i.kind === 'end' && i.env === 'heated'));
-  /** The farm's one last picking day in the heated houses, asked in a window of its own. It holds for every heated crop with no day of its own. */
+  /** The farm's one last picking day in the heated houses, asked in a window of its own. The crops it moves are
+   *  worked out from the day and named, since it also moves one whose own record ends its picking on another day. */
   function askEnd() {
-    const year = crops().year, L = endAsked(crops().list);
+    const year = crops().year, held = h('p', { dataset: { hook: 'loose-end-moves' } });
     const input = h('input', { type: 'date', value: E.d2s(D.thanksgiving(year)), min: `${year}-01-01`, max: `${year}-12-31`, dataset: { hook: 'loose-end-date' } });
     const status = h('p.help', { role: 'status' });
     const says = () => {
       const date = E.s2d(input.value), right = E.validDate(date) && date.getFullYear() === year;
       status.textContent = !right ? `Choose a day in ${year}.` : +date === +D.thanksgiving(year) ? 'Thanksgiving.' : '';
+      if (right) {
+        const ids = App.lastPickingMoves('heated', input.value.slice(5)), moved = crops().list.filter(m => ids.includes(m.id)).map(shownName);
+        held.textContent = moved.length ? `Picked until then: ${moved.join(' · ')}` : 'No planting’s last picking moves.';
+      }
       return right;
     };
     const close = () => {
@@ -1953,8 +1958,7 @@
     });
     const dialog = h('dialog.dialog.loose-pull-dlg', { dataset: { hook: 'loose-end-dlg' }, oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'When do you stop picking in the heated houses?'),
-      h('p', [L.map(m => root.LRFMapSay.cropWord(m.c.name)).join(' · '), h('br'), 'A crop with a day of its own keeps it.']),
-      h('label.field', h('span', 'Last picking'), input), status,
+      h('label.field', h('span', 'Last picking'), input), status, held,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: close }, 'Cancel'), h('button.btn.primary', { type: 'button', dataset: { hook: 'loose-end-save' }, onclick: save }, 'Set the day')));
     says();
     document.body.append(dialog);

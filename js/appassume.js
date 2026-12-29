@@ -249,6 +249,29 @@
       }
       return validMonthDay(setting[env]) ? setting[env] : null;
     }
+    /** The plan's settings with this place's last picking set to `value`, or cleared where it is null. */
+    function lastPickingSettings(env, value, settings) {
+      const setting = settings.lastPicking, next = { v: 1 };
+      for (const key of Object.keys(LAST_PICKING_PLACES)) {
+        const cur = key === env ? value : (setting && validMonthDay(setting[key]) ? setting[key] : null);
+        if (cur != null) {
+          next[key] = cur;
+        }
+      }
+      const after = { ...settings };
+      if (Object.keys(next).length > 1) {
+        after.lastPicking = next;
+      } else {
+        delete after.lastPicking;
+      }
+      return after;
+    }
+    /** The crops with a planting that this last picking day would end on another day than now, before it is saved. */
+    function lastPickingMoves(env, md) {
+      const engine = E.create({ ...state.plan, settings: lastPickingSettings(env, md, state.plan.settings || {}) }, Lib);
+      const ends = (eng, p) => { const r = eng.calc(p); return r ? +r.last : 0; };
+      return [...new Set(engine.plan.plantings.filter(p => ends(engine, p) !== ends(state.engine, p)).map(p => p.cropId))];
+    }
     async function setLastPicking(env, md, options = {}) {
       if (elsewhere()) {
         return refuse(elsewhere());
@@ -269,19 +292,7 @@
       if (value === lastPicking(env, plan)) {
         return false;
       }
-      const next = { v: 1 };
-      for (const key of Object.keys(LAST_PICKING_PLACES)) {
-        const cur = key === env ? value : (setting && validMonthDay(setting[key]) ? setting[key] : null);
-        if (cur != null) {
-          next[key] = cur;
-        }
-      }
-      const after = { ...before };
-      if (Object.keys(next).length > 1) {
-        after.lastPicking = next;
-      } else {
-        delete after.lastPicking;
-      }
+      const after = lastPickingSettings(env, value, before);
       if (!setting && !isSample()) {
         const kept = await save.snapshot('Before setting last picking', { plan, quiet: true });
         if (!kept && save.snapsKept()) {
@@ -1080,6 +1091,7 @@
       weeklyOverplanting,
       setWeeklyOverplanting,
       lastPicking,
+      lastPickingMoves,
       setLastPicking,
       setAssumption,
       setYield,
