@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). This page is the order of work, and says why; the labels on issues do not set it. The steering order below was approved on Dec 21, 2026, and brought up to date on Dec 27.
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). This page is the order of work, and says why; the labels on issues do not set it. The steering order below was approved on Dec 21, 2026, and brought up to date on Dec 29.
 
 ## Where things stand
 
@@ -58,6 +58,8 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
 | Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
+| Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
+| Forecast | #1701 | Each week's forecast kept as it stood, so the farm can see how good it was. No page. A week that isn't kept can't be worked out later | T3 | #1658 and #1684, which share its files | eight weeks before the first field picking; the sooner the better |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with him there; House B wired like House A, on his word). Not to be asked again | done | done | done |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only. **Done** December 28 | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
@@ -121,8 +123,8 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1377 | Watering clocks | nothing | **Done** December 28. Skip, other minutes for a day and a run that waits for an offline clock come with #695 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
 | #1386 | The chef's phone, on its own branch | nothing | Its time by March 1, the rest by April |
-| #1308 | Orders, Inventory, Invoices | nothing | First orders about April 19 |
-| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
+| #1308 | Orders, Inventory, Invoices, Kitchens | nothing | In (#1649, #1668, #1670). Left: kitchens texting the farm from their page. First orders about April 19 |
+| #1318 | Delivery days | nothing | **Done** December 28 (#1649) |
 | **#1299**, **#1304** | Today; putting off a job | nothing | **Done** December 27 (#1437 to #1492, and Water, Running out and Revenue after them) |
 | #1379 | Harvest sheet | the Map (#1391) | **Done** December 27 (#1547, #1548) |
 | #1303 | Timeline | nothing | **Done** December 27 (#1470, #1496, #1507, #1512). Left: the season strip as a ruler, off until asked for |
@@ -130,12 +132,12 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
 | **#1282** | Crops | nothing | **Done** December 27 (#1515, #1520, #1522) |
 | #1300 | Seed | nothing: Crops is in | In, on a computer and on a phone: the list, the photos, a variety's card, Orders beside "On the way", and the packet each recorded sowing came from (#778) |
-| **#1551** | Pests, step 1: what was seen, sprayed and released is recorded by bed. Its drawing is approved; the saved record is built first, then the page | nothing | Before House A is planted, the week of March 15 |
+| **#1551** | Pests, step 1: what was seen, sprayed and released is recorded by bed. Its drawing is approved; the saved record is built first, then the page | nothing | Before House A is planted, the week of March 15. The record and the page are in (#1675, #1678); left: the notices on Harvest, a bed's card and Today |
 | #1307 | Pests and diseases, the page and its later steps: insects by degree days and the forecast, disease risk, plant disorders, suggested spray and release dates | #1206, #1551 | |
 | #1380 | Feed and tanks | nothing | **Done** December 28 |
-| #1381 | Loose ends, Find, Print and the small windows | nothing | |
+| #1381 | Loose ends, Find, Print and the small windows | nothing | Loose ends and Find are in. In Loose ends, planting where the bed is open and the last picking day answer by themselves (#1676, #1683) |
 | #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | His plan stays on today's saving until then |
-| #1382 | Leaving a part of the farm out | shares its page with #1298 | |
+| #1382 | Leaving a part of the farm out | shares its page with #1298 | The dollars on each switch, the Nursery, Restaurants, and the water pages without the greenhouses are in (#1630, #1679, #1697, #1685) |
 | #1322 | Towers and crates | the Map (#1391); step 1 on nothing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | |
 | #1384 | Seed packets by photo | his 20 photos, #1092 | |
@@ -169,6 +171,7 @@ Part of "Done when" on every issue above.
 - **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
+- Water and Health as questions on the Map (#1723). The drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-5/`); built when a building place is free. Fertility follows once it has figures.
 
 ## Rules of this page
 

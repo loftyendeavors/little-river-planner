@@ -159,7 +159,27 @@ def run(page):
         js("window.sheet = undefined"); hook("pest-print").click(); page.wait_for_function("window.sheet !== undefined")
         check("the printed record still has the sprays of the house", "House A" in js("window.sheet").replace("\u00a0", " "), js("window.sheet"))
     js("LRFApp.setFeature('greenhouses', true)"); page.wait_for_timeout(300)
-    check("and what was written down there comes back with them", sign() == was, sign()); js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-out")
+    check("and what was written down there comes back with them", sign() == was, sign()); 
+
+    # Pests left out on the farm's page: its page goes, what still holds is said first, and nothing written down is lost
+    def turn():
+        js("LRFSowView.openPage('farm')"); row = page.locator('[data-hook="feature-row"][data-feature="pests"]'); row.locator('[data-hook="feature-switch"]').click()
+        said = row.inner_text(), hook("parts-stay-open").inner_text() if hook("parts-stay-open").is_visible() else ""
+        page.locator('[data-hook="parts-save"]:visible').click(); page.wait_for_timeout(300)
+        return said
+    def seen():
+        return [js("['houses', 'field'].flatMap(w => LRFParts.pagesUnder(w).map(x => x[0])).includes('pests')"), js("LRFScoutGrow.offered(LRFScoutGrow.request('Disease risk').index, LRFApp)"), js("LRFFind.search('pests').flatMap(g => g.items.map(x => x.name)).some(x => /pests/i.test(x))")]
+    kept, had = entries(), seen(); held = turn()
+    check("before Pests is left out, the page says that a spray still keeps people out", "entries kept" in held[0] and "What was sprayed still holds" in held[1], held)
+    check("with every label read, it asks for none", "never entered" not in held[1], held)
+    gone = seen()
+    check("left out, no page, no answer of Scout's and no line of Find's is left of it, and every entry is kept", had == [True] * 3 and gone == [False] * 3 and entries() == kept, [had, gone])
+    back = turn(); check("on again, it is all there", seen() == had and not back[1], back)
+    js("""() => { const A = LRFApp; window.before = A.state.plan.lrfNext.waterFeed;
+        A.saveWaterFeed(LRFPestLog.save(window.before, { id: 'u', kind: 'spray', day: A.today(), places: [{ gardenId: 'g-north-field', bedIds: [] }], product: 'own', name: 'Not read', start: '08:00', end: '08:10', rei: null, phi: null, at: new Date().toISOString() }), 'a spray with no label'); }""")
+    asked = turn(); turn(); js("LRFApp.saveWaterFeed(window.before, 'without it')")
+    check("a label never entered is asked for first, since without it the spray holds for good", "never entered" in asked[1], asked)
+    js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-out")
 
     # left open, the page lets go by itself
     page.clock.run_for(4 * 3600 * 1000)

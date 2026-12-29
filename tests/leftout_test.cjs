@@ -109,8 +109,8 @@ for (const [how, cloud] of [['switched on', onAgain], ['put back by Undo', plan]
   check(`one part ${how} on a device while another is left out on a second: the first is on, and the second keeps its day and what was picked of it`,
     m.ok && Feat.offFrom(m.plan, 'towers') === null && Feat.offFrom(m.plan, 'crates') === '2027-08-20' && near(worthOf(forecast(m.plan)), worthOf(forecast(left('crates', '2027-08-20')))), m.ok ? m.plan.settings : m);
 }
-const waiting = ['pests'], unsaid = ['greenhouses', 'nursery', 'restaurants', ...waiting];
-check('the parts whose switch is not on the page yet are not offered, and a new plan has them and its houses on', !Feat.rows(false).some(f => waiting.includes(f.key)) && unsaid.every(k => Feat.on(blank, k) && !(k in Feat.blank())) && unsaid.every(k => Feat.LIST.some(f => f.key === k)));
+const unsaid = ['greenhouses', 'nursery', 'restaurants', 'pests'];
+check('a new plan starts with its houses, its nursery, its kitchens and its pests on, and is offered Pests only while its houses are read or its water is on', !Feat.rows(false, { settings: { features: { climate: false, water: false } } }).some(f => f.key === 'pests') && Feat.rows(false, { settings: { features: { climate: false } } }).some(f => f.key === 'pests') && unsaid.every(k => Feat.on(blank, k) && !(k in Feat.blank())) && unsaid.every(k => Feat.LIST.some(f => f.key === k)));
 
 // ── the farm given ──
 const farm = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core, whole = engineOf({ ...farm, settings: { ...farm.settings, features: {} } }), base = F.kept(whole, { use: 'commercial' }), mid = `${base.year}-07-08`;
