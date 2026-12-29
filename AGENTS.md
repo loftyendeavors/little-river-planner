@@ -1,6 +1,6 @@
 # For agents that work on this repository
 
-This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and the section your work is in.** Why a rule is what it is stands in `docs/decisions/`, a file for each decision, and in `docs/decisions.md` up to December 29, 2026: search them, don't read them through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
+This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and your area's page in `docs/product/`.** Why a rule is what it is stands in `docs/decisions/`, a file for each decision, and in `docs/decisions.md` up to December 29, 2026: search them, don't read them through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
 
 ## Commands
 
@@ -63,7 +63,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 4. Who does what
 
-- **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md`.
+- **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md` and `docs/product/`.
 - **Antigravity may test, and does not build or review.** It is given a pull request or a running build to try, and writes what it did and what it saw there (`.agents/rules/testing.md`).
 - **The order of work** is `docs/ROADMAP.md`, or the issue the owner names. Nobody takes an issue labelled `blocked:owner` or `paused`. A session claims an issue with one comment naming its branch. Labels that name another builder or a past week give nobody the work.
 - **At most three building threads at a time.** A new one waits for a free place; drawing, reading and research don't count.
@@ -79,7 +79,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - One rules file (`js/farmcore.js`) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them.
 - The greenhouse service lives in the private repository `loftyendeavors/houses-headgrower`, where a merge to `main` deploys. Its code meets the T3 rule before it sends unattended.
 - Test accounts never send to equipment. Features (`js/features.js`) keeps water and climate off on a new farm.
-- What sends and what asks is a product decision, kept in `docs/PRODUCT.md` ("The farm walk", "Houses" and "Water and feed").
+- What sends and what asks is a product decision, kept in `docs/product/` (`field.md`, `houses.md` and `water.md`).
 
 ## 6. Zoom Out
 
