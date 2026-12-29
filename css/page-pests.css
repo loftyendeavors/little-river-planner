@@ -211,3 +211,6 @@
 .np-pest-label .np-pest-val input { flex: 1 1 32px; }
 .np-pest-val small { flex: none; }
 .np-pest-ask > div:has(input[type="time"]) { gap: var(--np-space-4); }
+.np-pest-read { display: flex; align-items: center; gap: var(--np-space-8); height: 48px; padding: 0; border: 0; background: none; color: inherit; font: 600 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-pest-read i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--np-corner-8); box-shadow: inset 0 0 0 2px var(--np-g4); color: transparent; }
+.np-pest-read[aria-pressed="true"] i { background: var(--np-g4); color: #fff; }

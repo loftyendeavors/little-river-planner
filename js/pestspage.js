@@ -48,7 +48,7 @@
   const bedName = id => App.state.engine.bedOf(id)?.bed || '';
   function placeWords(place) {
     const name = gardenOf(place.gardenId)?.name || 'A garden no longer on the plan', all = bedsOf(place.gardenId), beds = place.bedIds.filter(bedName), runs = [];
-    if (!beds.length || beds.length === all.length) return name;
+    if (!beds.length || (beds.length === all.length && all.every(id => beds.includes(id)))) return name;
     // beds side by side are said from the first to the last: beds 4 to 10 and 12
     for (const id of beds.sort((a, b) => all.indexOf(a) - all.indexOf(b))) {
       const run = runs.at(-1);
@@ -146,7 +146,7 @@
   const state = x => (x ? h('em', { dataset: { tone: x.tone } }, x.words) : null);
   const card = (title, body, right) => h('section.np-card', { 'aria-label': title }, h('header', h('h3', title), right || null), body);
 
-  /** The one card in orange: who may not go in, and until when. Also laid on Today. */
+  /** The one card in orange: who may not go in, and until when. */
   function keepOut(m = read()) {
     return m.out.map(x => {
       const { ended } = Log.hours(x.row), when = x.row.day === m.today ? (ended > new Date(m.now).setHours(12, 0, 0, 0) ? 'sprayed this afternoon' : 'sprayed this morning') : `sprayed ${dayWord(x.row.day)}`;
@@ -178,11 +178,14 @@
   }
   const many = x => (x.count ? `, ${plural(x.count, x.form === 'sachets' ? 'sachet' : 'loose', x.form)}` : '');
   function dueLines(m) {
-    const due = dueNow(m), held = row => m.out.find(o => o.until !== null && row.places.some(p => o.row.places.some(q => q.gardenId === p.gardenId)));
+    const due = dueNow(m), held = places => {
+      const outs = m.out.filter(o => places.some(p => o.row.places.some(q => q.gardenId === p.gardenId)));   // several sprays: the one that ends last, or never yet
+      return !outs.length ? '' : outs.some(o => o.until === null) ? '. After its label is read' : `. After ${until(Math.max(...outs.map(o => o.until)))}`;
+    };
     return [
-      due.hang.map(x => line(pic('release'), `${x.form === 'sachets' ? 'Hang' : 'Release'} ${beneficial(x)}`, `${placeWords(x)}${many(x)}${x.due < m.today ? `. Due ${dayWord(x.due)}` : ''}`, P.key(x.form === 'sachets' ? 'Hung' : 'Released', () => hung(x), { hook: 'pest-hung' }))),
+      due.hang.map(x => line(pic('release'), `${x.form === 'sachets' ? 'Hang' : 'Release'} ${beneficial(x)}`, `${placeWords(x)}${many(x)}${x.due < m.today ? `. Due ${dayWord(x.due)}` : ''}${held([x])}`, P.key(x.form === 'sachets' ? 'Hung' : 'Released', () => hung(x), { hook: 'pest-hung' }))),
       due.order.map(rows => line(pic('release'), `Order for ${shortDay(rows[0].due)}`, list(rows.map((x, i) => `${i ? beneficial(x) : x.name} for ${placeWords(x)}`)), P.key('Ordered', () => orderedAll(rows), { hook: 'pest-ordered' }))),
-      due.look.map(row => line(picFor(row), 'Look again', `${problemName(row.code)}, ${whereWords(row)}${held(row) ? `. After ${until(held(row).until)}` : ''}`, P.key('Look', () => root.LRFPestForm.look(row), { hook: 'pest-again' })))
+      due.look.map(row => line(picFor(row), 'Look again', `${problemName(row.code)}, ${whereWords(row)}${held(row.places)}`, P.key('Look', () => root.LRFPestForm.look(row), { hook: 'pest-again' })))
     ].flat();
   }
   const writeKey = () => P.key('Write Down', () => root.LRFPestForm.open(), { icon: 'plus', look: 'go', hook: 'pest-write' });

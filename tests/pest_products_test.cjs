@@ -12,14 +12,15 @@ const house = { covered: true, food: true, only: 'tomato' }, field = { covered: 
 const tomatoes = offer('spray', [], house);
 check('where food stands, the two sprays labelled for flowers are left out, and named', ids(tomatoes.left).join() === 'conserve,endeavor' && !row(tomatoes, 'conserve'), tomatoes.left);
 check('where only flowers stand they are offered', offer('spray', [], flowers).left.length === 0 && !!row(offer('spray', [], flowers), 'conserve'), null);
-check('Radiant under cover offers no hours and no days: no label for it there was found', row(tomatoes, 'radiant').rei === null && row(tomatoes, 'radiant').phi === null, row(tomatoes, 'radiant'));
+check('Radiant under cover offers no hours and no days: no label for it there was found', row(tomatoes, 'radiant-cover').rei === null && row(tomatoes, 'radiant-cover').phi === null && !row(tomatoes, 'radiant'), tomatoes.offered);
 check('Radiant in the field offers its hours, and leaves the days, which differ by crop', row(offer('spray', [], field), 'radiant').rei === 4 && row(offer('spray', [], field), 'radiant').phi === null, row(offer('spray', [], field), 'radiant'));
 check('a figure that is published is not said to be the grower’s own', tomatoes.offered.every(x => !x.own), tomatoes.offered);
 
-const own = [{ id: 'oso', kind: 'spray', name: 'OSO 5%SC', rei: 6, phi: 2 }, { id: 'radiant', kind: 'spray', name: 'Radiant SC', rei: 4 }, { id: 'mine', kind: 'spray', name: 'Neem' }, { id: 'cease', kind: 'spray', name: 'Cease', off: true }, { id: 'conserve', kind: 'spray', name: 'Conserve', rei: 4, phi: 0 }];
+const own = [{ id: 'oso', kind: 'spray', name: 'OSO 5%SC', rei: 6, phi: 2 }, { id: 'radiant', kind: 'spray', name: 'Radiant SC', rei: 4, phi: 1 }, { id: 'milstop', kind: 'spray', name: 'MilStop', rei: 1 }, { id: 'mine', kind: 'spray', name: 'Neem' }, { id: 'cease', kind: 'spray', name: 'Cease', off: true }, { id: 'conserve', kind: 'spray', name: 'Conserve', rei: 4, phi: 0 }];
 const mine = offer('spray', own, house);
 check('the grower’s own label stands over the published figures', row(mine, 'oso').rei === 6 && row(mine, 'oso').phi === 2 && row(mine, 'oso').own && row(mine, 'oso').name === 'OSO 5%SC', row(mine, 'oso'));
-check('a figure left blank on the grower’s own label is not filled from the published one', row(mine, 'radiant').rei === 4 && row(mine, 'radiant').phi === null && row(offer('spray', [{ id: 'oso', kind: 'spray', name: 'OSO' }], house), 'oso').rei === null, row(mine, 'radiant'));
+check('a figure left blank on the grower’s own label is not filled from the published one', row(mine, 'milstop').rei === 1 && row(mine, 'milstop').phi === null && row(offer('spray', [{ id: 'oso', kind: 'spray', name: 'OSO' }], house), 'oso').rei === null, row(mine, 'milstop'));
+check('a field label read for Radiant never reaches a house, and its days are asked for again at each crop', row(mine, 'radiant-cover').rei === null && !row(mine, 'radiant') && row(offer('spray', own, field), 'radiant').rei === 4 && row(offer('spray', own, field), 'radiant').phi === null, mine.offered);
 check('a product of the farm’s own is offered, with nothing made up', row(mine, 'mine').rei === null && row(mine, 'mine').phi === null && row(mine, 'mine').own, row(mine, 'mine'));
 check('one put away is not offered', !row(mine, 'cease'), ids(mine.offered));
 check('entering a label does not put a flower spray on food', !row(mine, 'conserve') && ids(mine.left).includes('conserve'), ids(mine.offered));

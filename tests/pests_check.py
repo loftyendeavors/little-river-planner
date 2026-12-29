@@ -60,13 +60,24 @@ def run(page):
     hook("pest-label").click(); hook("pest-rei").fill("4"); hook("pest-phi").fill("1")
     foot = words(".np-pest-foot"); check("a day's wait lets picking begin the day after it", "Wed, Jun 30" in foot, foot); save()
     write("spray", "g-north-field"); known = words('[data-product="radiant"]')
-    check("a label is entered once: next time its figures stand in the list", "4 h" in known and "1 day" in known, known); hook("pest-close").click()
+    check("its hours stand in the list next time, and its days are left to the crop", "4 h" in known and "By crop" in known, known); hook("pest-close").click()
+    write("spray", "g-house-a"); known = words('[data-product="radiant-cover"]')
+    check("a label read for the field says nothing of a house", "Label not entered" in known, known)
+
+    # a published figure is the farm's own only once the grower says so
+    own = lambda: js("LRFPestLog.products(LRFApp.state.plan.lrfNext.waterFeed).find(x => x.id === 'oso') || null")
+    check("saved untouched, a published figure is not taken for one read off the label", own() is None, own())
+    page.locator('[data-product="oso"]').click(); hook("pest-read").click(); hook("pest-close").click()
+    js("id => LRFPestForm.edit(id)", row["id"]); hook("pest-rei").fill("12"); save()
+    check("a figure put right on the last spray is the farm's own from then on", (own() or {}).get("rei") == 12 and (own() or {}).get("phi") == 0, own())
+    write("spray", "g-house-a", "oso"); check("and is offered next time", hook("pest-rei").input_value() == "12", hook("pest-rei").input_value()); hook("pest-close").click()
+    js("id => LRFPestForm.edit(id)", row["id"]); hook("pest-rei").fill("4"); save()
     beds = next(x for x in entries() if x.get("name") == "Radiant")["places"][0]["bedIds"]
     check("a bed pressed off is not in the entry", len(beds) > 1 and off not in beds, [off, beds])
 
     # sachets hung four weeks ago
     write("release", "g-house-b", "swirskii"); hook("pest-day").fill("2027-05-31"); hook("pest-day").dispatch_event("change")
-    box = page.locator("#pestCount"); box.fill("100"); box.press("Enter"); foot = words(".np-pest-foot")
+    page.locator("#pestCount").fill("100"); foot = words(".np-pest-foot")
     check("the form says when to hang the next, and by when to order it", "Mon, Jun 28" in foot and "Mon, Jun 21" in foot, foot); shot("release"); save()
     check("what is due today stands on the page", hook("pest-hung").count() == 1 and "House B, 100 sachets" in words("#pestsWrap"), words("#pestsWrap")); shot("due")
     hook("pest-hung").click(); new = [x for x in entries() if x["kind"] == "release"]
@@ -86,6 +97,31 @@ def run(page):
     check("a week later the page asks to look again", hook("pest-again").count() == 1, words("#pestsWrap")); hook("pest-again").click(); hook("pest-nothing").click(); page.wait_for_selector(".np-pest-win", state="detached")
     check("nothing there is one press, is kept, and answers it", any(x.get("none") for x in entries()) and hook("pest-again").count() == 0, entries())
     page.clock.set_system_time(f"{DAY}T14:10:00Z"); js("LRFApp.undo(); LRFPestsPage.draw()")
+
+    # what a second find, a closed bed and a late night must not do
+    js("""() => { const A = LRFApp, L = LRFPestLog, at = new Date().toISOString(); let b = A.state.plan.lrfNext.waterFeed;
+        const beds = LRFPestsPage.bedsOf('g-house-a'); b = L.save(b, { id: 'ap', kind: 'look', day: '2027-06-28', places: [{ gardenId: 'g-house-a', bedIds: [beds[3]] }], code: 'aphids', again: '2027-07-05', at });
+        A.saveWaterFeed(b, 'aphids'); }""")
+    page.clock.set_system_time("2027-07-05T14:00:00Z"); js("LRFPestsPage.draw()"); hook("pest-again").first.click(); hook("pest-nothing").click(); page.wait_for_selector(".np-pest-win", state="detached")
+    check("nothing there at one find leaves the find of another bed to be looked at", hook("pest-again").count() == 1, words("#pestsWrap"))
+    clean = next(x for x in entries() if x.get("none")); js("id => LRFPestForm.edit(id)", clean["id"])
+    check("nothing there, opened again, asks for no numbers and no photo", hook("pest-photo").count() == 0 and "undefined" not in words(".np-pest-win"), words(".np-pest-win")); hook("pest-note").fill("Traps too"); save()
+    check("and keeps its note", next(x for x in entries() if x["id"] == clean["id"]).get("note") == "Traps too", entries())
+    page.clock.set_system_time("2027-07-06T03:50:00Z"); page.locator('#pestsWrap [data-hook="pest-write"]').first.click(); page.locator('[data-hook="pest-kind"][data-kind="spray"]').click(); page.locator('[data-hook="pest-where"][data-garden="g-house-b"]').click()
+    page.clock.set_system_time("2027-07-06T04:10:00Z"); page.locator('[data-product="oso"]').click()
+    check("a window left open over midnight stands on the new day, and its times with it", (hook("pest-day").input_value(), hook("pest-start").input_value(), hook("pest-end").input_value()) == ("2027-07-06", "00:00", "00:10"), hook("pest-start").input_value()); hook("pest-close").click()
+    js("""() => { const A = LRFApp, L = LRFPestLog, beds = LRFPestsPage.bedsOf('g-house-b');
+        A.saveWaterFeed(L.save(A.state.plan.lrfNext.waterFeed, { id: 'shut', kind: 'spray', day: '2027-06-01', places: [{ gardenId: 'g-house-b', bedIds: [beds[0], beds[1]] }], product: 'oso', name: 'OSO', start: '08:00', end: '08:30', rei: 4, phi: 0, at: new Date().toISOString() }), 'spray');
+        window.shut = beds[1]; const bed = A.state.engine.plan.beds.find(b => b.id === beds[1]); bed.active = false; }""")
+    js("LRFPestForm.edit('shut')"); hook("pest-note").fill("Again"); save(); kept = next(x for x in entries() if x["id"] == "shut")["places"][0]["bedIds"]
+    check("a bed closed since stays named, and the spray stays off the others", len(kept) == 2 and js("window.shut") in kept, kept)
+    js("LRFApp.state.engine.plan.beds.find(b => b.id === window.shut).active = true; for (let i = 0; i < 5; i++) LRFApp.undo();")
+    page.clock.set_system_time(f"{DAY}T14:10:00Z"); js("LRFPestsPage.draw()")
+
+    # a photo this browser can't keep
+    js("window.keep = LRFApp.keepThumb; LRFApp.keepThumb = async () => false"); write("look", "g-house-a"); page.locator('[data-hook="pest-tile"]').first.click(); hook("pest-bed").first.click()
+    hook("pest-photo").set_input_files({"name": "leaf.png", "mimeType": "image/png", "buffer": PIXEL}); page.get_by_text("Photo, 1 taken").wait_for(); count = len(entries()); hook("pest-save").click(); page.get_by_text("could not be kept in this browser").wait_for()
+    check("a photo that could not be kept is not written down as if it was", len(entries()) == count and page.locator(".np-pest-win").count() == 1, entries()[0]); js("LRFApp.keepThumb = window.keep"); hook("pest-close").click()
 
     # an entry put right, taken out, and put back
     spray = next(x for x in entries() if x.get("name") == "OSO")

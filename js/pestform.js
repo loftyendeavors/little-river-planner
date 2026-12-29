@@ -24,8 +24,13 @@
   function shut() {
     if (box) box.close();
   }
-  function go(step, keep = true) {
-    if (keep && now.step) trail.push(now.step);
+  /** The day the form stands on: today's, also where the window was left open over midnight, until the grower chooses another. */
+  const today = () => {
+    if (!now.chosen) now.day = App.today();
+  };
+  function go(step) {
+    if (now.step) trail.push(now.step);
+    today();
     now.step = step;
     show();
   }
@@ -36,13 +41,15 @@
   /** One step on screen: its title over a gray line, what it holds, and its foot. */
   function stage(title, note, body, foot, { up } = {}) {
     const cross = P.key('', shut, { icon: 'close', look: 'white', label: 'Close', hook: 'pest-close' }), before = trail.length ? back : null;
-    const small = up && phone();
+    const small = up && phone(), same = box.dataset.step === now.step, top = same ? box.scrollTop : 0, keys = () => [...box.querySelectorAll('button, input, select')], at = same ? keys().indexOf(document.activeElement) : -1;
+    box.dataset.step = now.step;
     box.toggleAttribute('data-up', !!small);
     box.setAttribute('aria-label', title);
     const head = phone() && !small ? P.phoneHead(title, { note, back: before, scout: cross })
       : h('header', before ? P.key('', before, { icon: 'left', look: 'white', label: 'Back' }) : null, h('div', h('h2', title), note ? h('small', note) : null), cross);
     box.replaceChildren(head, ...[body].flat(2).filter(Boolean), ...(foot ? [h('div.np-pest-foot', foot)] : []));
-    box.scrollTop = 0;
+    box.scrollTop = top;
+    if (at >= 0) keys()[at]?.focus({ preventScroll: true });
   }
   function start(first) {
     if (box) box.remove();
@@ -64,7 +71,7 @@
     show();
     box.showModal();
   }
-  const STEPS = { what, where, product, spray: sprayForm, release: releaseForm, look: lookPage, others, found };
+  const STEPS = { what, where, product, spray: sprayForm, release: releaseForm, look: lookPage, others, found, clean };
   const show = () => STEPS[now.step]();
 
   // ── what, and where ──
@@ -96,8 +103,8 @@
   function product() {
     const place = Page.kindOf(now.gardenId, now.day), { offered, left } = Products.offer(now.kind, Log.products(book()), place), spray = now.kind === 'spray';
     const row = x => h('button.np-pest-prod', { type: 'button', dataset: { hook: 'pest-product', product: x.id }, onclick: () => take(x) }, h('p', h('b', x.name), x.use ? h('small', x.use) : null),
-      !spray ? P.icon('right') : x.rei === null || x.phi === null ? h('span', { dataset: { no: '' } }, 'Label not entered')
-        : [h('span', { 'data-long': x.rei > 4, 'data-seen': !x.own }, `${num(x.rei)} h`), h('span', { 'data-seen': !x.own }, `${num(x.phi)} ${x.phi === 1 ? 'day' : 'days'}`)]);
+      !spray ? P.icon('right') : x.rei === null || (x.phi === null && !x.byCrop) ? h('span', { dataset: { no: '' } }, 'Label not entered')
+        : [h('span', { 'data-long': x.rei > 4, 'data-seen': !x.own }, `${num(x.rei)} h`), h('span', { 'data-seen': !x.own || x.byCrop }, x.byCrop ? 'By crop' : `${num(x.phi)} ${x.phi === 1 ? 'day' : 'days'}`)]);
     const names = left.map((x, i) => (i && !spray ? Page.low(x.name) : x.name)), why = spray ? (place.covered ? 'their labels rule out food crops in a greenhouse' : 'their labels are for flowers') : 'they don’t suit tomatoes';
     stage(spray ? 'What Did You Spray?' : 'What Did You Release?', placeNote(), h('section.np-card', { 'data-spray': spray },
       h('div.np-pest-cols', h('span', 'What you use'), spray ? [h('span', 'Keep out'), h('span', 'To picking')] : null), offered.map(row),
@@ -109,13 +116,15 @@
     const d = new Date(ms - ms % 300000);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
-  /** A product is chosen: the form opens on what is known of it, and on the last find here that it answers. */
+  /** A product is chosen: the form opens on what is known of it, and on the last find here that it answers. Its day and both its times are of one moment. */
   function take(x) {
+    today();
+    const ended = Date.now(), began = Math.max(ended - 1800000, new Date(ended).setHours(0, 0, 0, 0));
     const last = Log.entries(book()).find(row => row.kind === now.kind && row.product === x.id), mine = Log.entries(book()).find(row => row.by);
     const find = findsHere().find(f => (x.treats || []).includes(f.code));
     Object.assign(now, { product: x, name: x.name, by: mine?.by || '', how: last?.how || '', why: now.why || find?.code || '', beds: now.beds || Page.bedsOf(now.gardenId).filter(standsIn), note: '' });
     if (!now.beds.length) now.beds = Page.bedsOf(now.gardenId);
-    if (now.kind === 'spray') Object.assign(now, { start: five(Date.now() - 1800000), end: five(Date.now()), rei: x.rei, phi: x.phi, mixed: null, used: null, unit: last?.used?.unit || 'oz', read: !!x.own });
+    if (now.kind === 'spray') Object.assign(now, { start: five(began), end: five(ended), rei: x.rei, phi: x.phi, mixed: null, used: null, unit: last?.used?.unit || 'oz', read: false });
     else {
       const form = last?.form || x.form || 'sachets';
       Object.assign(now, { form, count: last?.count ?? null, came: 'alive', weeks: last ? last.weeks : x.weeks ?? null, lead: last?.lead ?? Products.LEAD });
@@ -135,7 +144,13 @@
   const asked = (name, ...x) => h('div.np-pest-ask', { 'data-tall': true }, h('span', name), h('div', x));
   function foot() {
     const el = box.querySelector('.np-pest-foot');
-    if (el) el.replaceChildren(...[(now.kind === 'spray' ? sprayFoot : now.kind === 'release' ? releaseFoot : foundFoot)()].flat().filter(Boolean));
+    if (!el) return;
+    const [says, row] = (now.kind === 'spray' ? sprayFoot : now.kind === 'release' ? releaseFoot : now.none ? cleanFoot : foundFoot)();
+    el.firstElementChild.replaceWith(says);
+    // the key stays the same one while a field is left for it, or its press would be lost
+    const was = [...el.querySelectorAll('.np-key')], next = [...row.querySelectorAll('.np-key')];
+    if (was.length !== next.length || was.some((key, i) => key.textContent !== next[i].textContent)) el.lastElementChild.replaceWith(row);
+    else was.forEach((key, i) => (key.disabled = next[i].disabled));
   }
   const set = (key, value) => {
     now[key] = value;
@@ -147,7 +162,7 @@
     if (all.length < 2) return null;
     const keys = all.map(id => {
       const key = h('button', { type: 'button', 'aria-pressed': String(now.beds.includes(id)), dataset: { hook: 'pest-bed', bed: id }, onclick: () => {
-        now.beds = now.beds.includes(id) ? now.beds.filter(x => x !== id) : all.filter(x => x === id || now.beds.includes(x));
+        now.beds = now.beds.includes(id) ? now.beds.filter(x => x !== id) : [...now.beds, id];
         key.setAttribute('aria-pressed', String(now.beds.includes(id)));
         foot();
       } }, h('b', eng.bedOf(id).bed), h('small', Page.cropWords([id], now.day, 1)), P.icon('tick'));
@@ -156,12 +171,22 @@
     return asked('Where', h('div.np-pest-beds', { 'data-many': all.length > 6 }, keys));
   }
   const places = () => {
-    const all = Page.bedsOf(now.gardenId);
-    return [{ gardenId: now.gardenId, bedIds: now.beds.length === all.length ? [] : now.beds }];
+    const all = Page.bedsOf(now.gardenId), whole = all.length === now.beds.length && all.every(id => now.beds.includes(id));   // a bed since closed stays named
+    return [{ gardenId: now.gardenId, bedIds: whole ? [] : now.beds }];
   };
   const field = (key, attrs, unit) => h('label.np-pest-val', h('input', { value: now[key] ?? '', ...attrs, oninput: e => set(key, e.target.value) }), unit ? h('small', unit) : null);
-  const amount = (key, label, unit, attrs) => h('label.np-pest-val', h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: now[key] ?? '', placeholder: '–', 'aria-label': label, ...attrs, oninput: e => set(key, e.target.value === '' ? null : e.target.valueAsNumber) }), unit);
-  const dayField = () => ask('Day', h('label.np-pest-val', h('input', { type: 'date', value: now.day, max: App.today(), 'aria-label': 'Day', dataset: { hook: 'pest-day' }, onchange: e => e.target.value && set('day', e.target.value) })));
+  const amount = (key, label, unit, attrs) => h('label.np-pest-val', h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: now[key] ?? '', placeholder: '–', 'aria-label': label, ...attrs, oninput: e => {
+    if (key === 'rei' || key === 'phi') {   // a figure typed is one the grower has read
+      now.read = true;
+      box.querySelector('.np-pest-read')?.remove();
+    }
+    set(key, e.target.value === '' ? null : e.target.valueAsNumber);
+  } }), unit);
+  const dayField = () => ask('Day', h('label.np-pest-val', h('input', { type: 'date', value: now.day, max: App.today(), 'aria-label': 'Day', dataset: { hook: 'pest-day' }, onchange: e => {
+    if (!e.target.value) return;
+    now.chosen = true;
+    set('day', e.target.value);
+  } })));
   const nameField = () => (now.product.id && !now.editing ? null : ask('Name', field('name', { type: 'text', 'aria-label': 'Name', placeholder: 'As its label says', dataset: { hook: 'pest-name' } })));
   /** What it was for: the finds of this garden first, then what its crops can have. */
   function why() {
@@ -205,10 +230,14 @@
   }
   function sprayForm() {
     const x = now.product;
-    const hint = now.editing ? '' : x.own ? 'As you entered it before.' : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
+    const hint = now.editing ? '' : x.byCrop ? 'Days to picking differ from crop to crop: read them off your label.' : x.own ? 'From your label, as you entered it.' : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
+    const same = x.own || now.editing || (x.rei === null && x.phi === null) ? null : h('button.np-pest-read', { type: 'button', 'aria-pressed': String(now.read), dataset: { hook: 'pest-read' }, onclick: () => {
+      now.read = !now.read;
+      same.setAttribute('aria-pressed', String(now.read));
+    } }, h('i', P.icon('tick')), 'My label says the same');
     stage(now.name || 'A Spray', placeNote(), h('section.np-card', nameField(), beds(), dayField(),
       ask('When', field('start', { type: 'time', 'aria-label': 'Began', dataset: { hook: 'pest-start' } }), h('i', 'to'), field('end', { type: 'time', 'aria-label': 'Ended', dataset: { hook: 'pest-end' } })),
-      asked('Label', h('div.np-pest-label', h('div', amount('rei', 'Hours to keep out', h('small', 'hours to keep out'), { dataset: { hook: 'pest-rei' } }), amount('phi', 'Days to picking', h('small', 'days to picking'), { step: 1, dataset: { hook: 'pest-phi' } })), hint ? h('small', hint) : null)),
+      asked('Label', h('div.np-pest-label', h('div', amount('rei', 'Hours to keep out', h('small', 'hours to keep out'), { dataset: { hook: 'pest-rei' } }), amount('phi', 'Days to picking', h('small', 'days to picking'), { step: 1, dataset: { hook: 'pest-phi' } })), hint ? h('small', hint) : null, same)),
       why(), ask('Used', amount('mixed', 'Gallons mixed', h('small', 'gal mixed')), amount('used', 'Product used', h('select', { 'aria-label': 'Unit', onchange: e => set('unit', e.target.value) }, UNITS.map(u => h('option', { selected: u === now.unit }, u))))),
       ask('By', field('by', { type: 'text', 'aria-label': 'Who sprayed', placeholder: 'Who' }), field('how', { type: 'text', 'aria-label': 'With what', placeholder: 'With what' })), noteField()), sprayFoot());
   }
@@ -225,7 +254,7 @@
       now[key] = value;
       show();
     };
-    const step = (key, name, unit, by, least, first) => P.stepper(name, now[key] ?? 0, unit, way => redraw(key, Math.max(least, (now[key] ?? (way > 0 ? first - by : 0)) + way * by) || null), { least, most: key === 'weeks' ? 26 : key === 'lead' ? 90 : undefined, typed: key === 'count' ? { id: 'pestCount', set: n => redraw(key, n) } : undefined });
+    const step = (key, name, unit, by, least, first) => P.stepper(name, now[key] ?? 0, unit, way => redraw(key, Math.max(least, (now[key] ?? (way > 0 ? first - by : 0)) + way * by) || null), { least, most: key === 'weeks' ? 26 : key === 'lead' ? 90 : undefined, typed: key === 'count' ? { id: 'pestCount', set: n => set(key, n) } : undefined });
     stage(now.name || 'A Release', placeNote(), h('section.np-card', nameField(), beds(), dayField(),
       ask('How', P.segment('How', [['sachets', 'Sachets'], ['loose', 'Loose']], now.form, v => redraw('form', v))), ask('How many', step('count', now.form === 'sachets' ? 'Sachets' : 'How many', '', now.form === 'sachets' ? 10 : 100, 0, now.form === 'sachets' ? 10 : 100)),
       ask('They came', P.segment('They came', [['alive', 'Alive'], ['weak', 'Weak']], now.came, v => redraw('came', v))), why(),
@@ -258,17 +287,18 @@
     return [P.key(n ? `Photo, ${num(n)} taken` : 'Photo', () => file.click(), { big: true, shut: n >= Log.MAX_PHOTOS }), file];
   };
   function lookPage() {
-    now.beds = now.beds || Page.bedsOf(now.gardenId);
+    now.beds = now.from || Page.bedsOf(now.gardenId);
     const all = Page.problemsAt(now.gardenId, now.day), rank = x => (FIRST.includes(x.code) ? FIRST.indexOf(x.code) : FIRST.length), tiles = all.filter(x => x.pic).sort((a, b) => rank(a) - rank(b)).slice(0, TILES);
     const nothing = () => {
-      Object.assign(now, { none: true, code: '', beds: Page.bedsOf(now.gardenId), photos: [] });
+      today();
+      Object.assign(now, { none: true, code: '', photos: [] });
       save();
     };
-    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('div.np-pest-tiles', tiles.map(x => tile(x)), h('button.np-pest-else', { type: 'button', dataset: { hook: 'pest-else' }, onclick: () => go('others') }, 'Something Else')),
+    stage(Page.placeWords(places()[0]), Page.cropWords(now.beds, now.day), [h('div.np-pest-tiles', tiles.map(x => tile(x)), h('button.np-pest-else', { type: 'button', dataset: { hook: 'pest-else' }, onclick: () => go('others') }, 'Something Else')),
       h('div.np-pest-title', h('small', 'Press what you see'), h('h2', 'Anything Here?'))], h('div', photoKey(show), P.key('Nothing There', nothing, { look: 'go', big: true, hook: 'pest-nothing' })));
   }
   const choose = code => {
-    Object.assign(now, { code, none: false, level: now.level || 'few', beds: Page.bedsOf(now.gardenId).length > 1 && !now.asked ? [] : now.beds });
+    Object.assign(now, { code, none: false, level: now.level || 'few', beds: now.from || (Page.bedsOf(now.gardenId).length > 1 ? [] : now.beds) });
     go('found');
   };
   const tile = x => {
@@ -294,9 +324,16 @@
       now[key] = value;
       show();
     };
-    now.asked = true;
     stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name)), known?.say ? h('p.np-pest-tell', known.say) : null,
       h('section.np-card', beds(), dayField(), ask('How many', P.segment('How many', [['few', 'A few'], ['many', 'Many'], ['all', 'All over']], now.level, pick('level'))), ask('Which end', P.segment('Which end', [['north', 'North'], ['middle', 'Middle'], ['south', 'South']], now.end, pick('end'))), noteField())], foundFoot());
+  }
+  /** An entry of nothing there, opened again: where, when and a note are all it holds. */
+  function clean() {
+    stage('Nothing There', placeNote(), h('section.np-card', beds(), dayField(), noteField()), cleanFoot());
+  }
+  function cleanFoot() {
+    const got = tried();
+    return [said(got.book ? 'You looked, and found nothing.' : got.why), keys('Save', !!got.book)];
   }
   function foundFoot() {
     const got = tried(), words = `Save ${Page.problemName(now.code)}`, row = keys(words.length > 22 ? 'Save' : words, !!got.book);
@@ -313,14 +350,19 @@
     if (now.kind !== 'look') {
       const row = next.pests.log[now.id];
       words = `${row.name}: ${now.kind} written down`;
-      // the label as the grower has it in hand is the farm's own from now on. An old entry put right only fills in what was never read
-      const had = Log.products(next).find(x => x.id === row.product), of = key => (now.editing ? had?.[key] ?? row[key] : row[key]) ?? null;
-      const news = !had || (now.kind === 'spray' && ['rei', 'phi'].some(key => (had[key] ?? null) !== of(key)));
-      if (news) next = Log.product(next, { ...had, id: row.product, kind: now.kind, name: had?.name || row.name, rei: of('rei'), phi: of('phi'), at: stamp() });
+      // A label the grower has read is the farm's own from now on, and stands in gray no more. An older entry put right changes nothing for the next
+      const had = Log.products(next).find(x => x.id === row.product), known = [...Products.SPRAYS, ...Products.RELEASES].find(x => x.id === row.product);
+      const newest = !Log.entries(next).some(x => x.product === row.product && x.id !== row.id && x.day > row.day), read = now.kind === 'spray' && now.read && (newest || !had);
+      if (read || (!had && !known)) next = Log.product(next, { ...had, id: row.product, kind: now.kind, name: had?.name || row.name, rei: read ? row.rei ?? had?.rei : undefined, phi: read && !known?.byCrop ? row.phi ?? had?.phi : undefined, at: stamp() });
     }
     for (const x of now.photos) if (x.uri && !x.kept) {
-      await App.keepThumb(x.id, x.uri);
-      x.kept = true;
+      x.kept = await App.keepThumb(x.id, x.uri);
+      if (now !== was || !box) return;
+      if (!x.kept) {
+        now.photos = now.photos.filter(y => y !== x);
+        show();
+        return toast('The photo could not be kept in this browser. Take it again, or save without it.');
+      }
     }
     if (now !== was || !box) return;
     if (!App.saveWaterFeed(next, words)) return;
@@ -336,14 +378,15 @@
 
   // ── ways in ──
   const open = () => start({ step: 'what' });
-  const look = row => start({ step: 'look', kind: 'look', gardenId: row.places[0].gardenId });
+  /** A look at a find again is a look at its own beds: nothing there says nothing of the others. */
+  const look = row => start({ step: 'look', kind: 'look', gardenId: row.places[0].gardenId, from: row.places[0].bedIds.length ? row.places[0].bedIds : null });
   function edit(id) {
     const row = Log.entries(book()).find(x => x.id === id), place = row?.places[0];
     if (!row) return;
     if (!place || row.places.length > 1 || !Page.bedsOf(place.gardenId).length) return toast('This entry names places that are no longer on the plan.', { label: 'Take Out', run: () => {
       if (App.saveWaterFeed(Log.remove(book(), id, App.today(), stamp()), 'Entry taken out')) toast('Entry taken out', { label: 'Undo', run: App.undo });
     } });
-    start({ ...row, step: row.kind === 'look' ? 'found' : row.kind, editing: row, asked: true, gardenId: place.gardenId, beds: place.bedIds.length ? place.bedIds : Page.bedsOf(place.gardenId), product: { id: row.product, treats: [] },
+    start({ ...row, step: row.none ? 'clean' : row.kind === 'look' ? 'found' : row.kind, chosen: true, editing: row, gardenId: place.gardenId, beds: place.bedIds.length ? place.bedIds : Page.bedsOf(place.gardenId), product: { id: row.product, treats: [] },
       mixed: row.mixed?.n ?? null, used: row.used?.n ?? null, unit: row.used?.unit || 'oz', photos: (row.photos || []).map(x => ({ id: x, uri: Thumbs.get(x), kept: true })) });
   }
   root.LRFPestForm = { open, look, edit };
