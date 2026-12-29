@@ -80,6 +80,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A crop sold by the head is never raised over one a plant.** More than that was more plants, not a better yield.
 - **The yes counts for next year's plan only.** The figures come into use when the plan is turned to that year, so this year's Forecast and Picked keep the ones they were made with. Turned back, they go again, for the latest season answered. A yield changed by hand in between stays as the grower set it. The same holds where one device said yes and another turned the plan.
 
+**What the Forecast says is kept once a week** (#1701, `js/forecastlog.js`), so that a season's end can tell how good it was and how early. No page shows it yet; one is drawn and approved first.
+
+- **When.** The first time the plan is open in a week, Monday to Sunday, and always before that week's first change. With a cloud, once the planner has looked there since the week began, or can't. A week it wasn't opened in has none, and none is filled in later.
+- **What.** For each row of the commercial forecast, what there is to pick that week and in each of the seven after it.
+- **It stays as it was written.** No change to the plan, Undo or later planner touches it. Of two devices that both wrote a week the earlier record stands, whole. An earlier version or a backup opened over the plan of the same farm keeps the weeks said since.
+- **It is no change of the grower's:** no step to undo, and nothing to ask about when another device has moved on. The sample, a practice copy, a helper's phone and a window that only shows the plan write none.
+
 **The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
 
 - **Where restaurants order,** it lists what the approved orders of the next delivery ask for, and "All ready" beside it lists everything that can be picked. What is asked is shared over the gardens that have the crop, as they are walked, in whole heads or quarter pounds, and nobody is sent to another garden for the last tenth of an order. A garden left short passes the rest on to the next. An order is never filled from what is grown for personal use; that is a line of its own. A crop left short for one delivery is still to be picked for the next one of the week.

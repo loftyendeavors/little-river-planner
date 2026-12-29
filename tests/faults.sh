@@ -82,6 +82,7 @@ gardentests
 labtests
 walk
 pests
+forecastlog
 crewtake
 kitchenasks
 crewcopy
@@ -209,6 +210,7 @@ script() {
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
+    forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)
     crewcopy) SCRIPT=$T/mutate_crewcopy.py; ARGS="$APP $F $T $PLAN" ;;   # #482: the plan as the crew may see it: nothing private in it, and the same jobs from it (node)

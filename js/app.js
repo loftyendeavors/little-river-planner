@@ -163,7 +163,21 @@
     }
     return Object.assign(next, lists);
   }
+  /**
+   * The plan with what the Forecast said each week (js/forecastlog.js): this week's record, made from the plan open here where the week has none
+   * yet, and every earlier one, so that no step and no Undo takes a record out. The very same plan where there is nothing to add.
+   * None is made in a window that only shows the plan, or from the sample, a practice copy or a helper's copy.
+   */
+  function withForecasts(plan) {
+    const Log = root.LRFForecastLog, bookOf = p => (p.lrfNext || {}).waterFeed;
+    if (!state.ready || isSample() || state.unreadable || elsewhere() || root.LRFApp.crew || (root.LRFPutAway && root.LRFPutAway.on)) return plan;
+    let here = bookOf(state.plan);
+    try { here = Log.keep(here, state.engine, new Date()); } catch (_) { /* a forecast that cannot be worked out never stops a change: the week has no record */ }
+    const was = bookOf(plan), book = Log.carry(here, was);
+    return book === was ? plan : { ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book } };
+  }
   function adopt(plan, engine) {
+    if (engine !== state.engine) plan = withForecasts(plan);   // before the week's first change, from the plan as it stood
     shared.lastTouch = Date.now();
     save.startOfDay();   // the plan as it stood before the first change of a day is kept as a snapshot
     state.plan = plan; state.engine = engine || E.create(plan, Lib);
@@ -235,6 +249,9 @@
   }
   function commit(label, edits, options = {}) {
     if (!edits.length) return false;
+    // A step on the water and feed book holds the week's record on both its sides: undone, it still finds the book as it left it
+    const book = (withForecasts(state.plan).lrfNext || {}).waterFeed, both = x => root.LRFForecastLog.carry(book, x);
+    edits = edits.map(op => (op.kind === 'own' && op.key === 'waterFeed' ? { ...op, before: both(op.before), after: both(op.after) } : op));
     // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
     const { refused, ops, plan, engine } = judge(edits, options);
     if (refused) return refuse(refused, options.quiet);
@@ -621,6 +638,7 @@
     bedLabel,
     cropLabel,
     adopt,
+    withForecasts,
     commit,
     refuse,
     emptyExtras: work.emptyExtras,

@@ -1664,6 +1664,7 @@
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
     for (const [id, rec] of mapOf(book, 'probePlacements')) add(['probePlacements', id].join('.'), rec);
     for (const part of ['log', 'products']) for (const [id, rec] of mapOf(isObj(book) ? book.pests : null, part)) add(['pests', part, id].join('.'), rec);
+    for (const [week, rec] of mapOf(book, 'forecasts')) add(['forecasts', week].join('.'), rec);
     return out;
   }
   /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
@@ -2527,7 +2528,9 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return isObj(m) && m.took != null && isObj(t) && t.took == null ? m : t;
   }
-  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests'];
+  /** What the Forecast said, a week at a time (js/forecastlog.js): every week either side holds, the earlier record of one whole. No record is ever taken out. */
+  const joinForecasts = (ctx, pat, path, s, m, t) => (forecastLog() ? forecastLog().join(m, t) : joinMissing(ctx, pat, path, s, m, t));
+  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests', 'forecasts'];
 
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = {
@@ -2609,6 +2612,7 @@
     'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
     'lrfNext.waterFeed.tasks.*.tick': joinLater,
+    'lrfNext.waterFeed.forecasts': joinForecasts,
     // #1551: a look, a spray, a release or a product's label is one act, so never half from each phone (js/pestlog.js)
     'lrfNext.waterFeed.pests': joinMissing,
     'lrfNext.waterFeed.pests.log': joinMissing,
@@ -2630,6 +2634,7 @@
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
+  const forecastLog = () => root.LRFForecastLog || (typeof module === 'object' && module.exports ? require('./forecastlog.js') : null);
   const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
   const ownYields = () => root.LRFOwnYields || (typeof module === 'object' && module.exports ? require('./ownyields.js') : null);
   /**
@@ -2736,7 +2741,7 @@
     for (const id of B.keys()) if (!seen.has(id)) out.removed++;
     const a = bare(after), b = bare(before), own = plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep : plan.lrfNext) || {};
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (!['plantings', 'lrfNext', 'lrfNextKeep'].includes(key) && !same(a[key], b[key])) out.lists.push(key);
-    for (const key of new Set([...Object.keys(own(a)), ...Object.keys(own(b))])) if (!same(own(a)[key], own(b)[key])) out.lists.push('own.' + key);
+    for (const key of new Set([...Object.keys(own(a)), ...Object.keys(own(b))])) if (!same(own(a)[key], own(b)[key])) out.lists.push(key === 'waterFeed' && forecastLog() && same(forecastLog().without(own(a)[key]) || {}, forecastLog().without(own(b)[key]) || {}) ? 'own.forecasts' : 'own.' + key);
     out.any = !!(out.added || out.removed || out.changed || Object.keys(out.recorded).length || Object.keys(out.takenBack).length || out.lists.length);
     return out;
   }

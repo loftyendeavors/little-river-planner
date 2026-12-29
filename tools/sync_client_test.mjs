@@ -1172,6 +1172,30 @@ for (const joins of [false, true]) {
   const sam = await ja.sync.crew.letIn('Sam', 'jobs');   // this device has not heard that the copies went
   check('the next one let in, on a device that had sent the same plan before, has it too', (await opens(sam)) === 200, wj.calls.slice(-6));
 }
+for (const joins of [false, true]) {   // the planner's own note, a week's forecast, put in the plan while another device changes it
+  const which = joins ? 'devices that join' : 'devices that ask', { wj, ja, jb } = await pair(joins ? 'notej' : 'notea', joins, joins), WEEK = '2027-07-05';
+  const recordOf = plan => plan.lrfNext?.waterFeed?.forecasts?.[WEEK]?.at, withRecord = (plan, at) => ({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: { forecasts: { [WEEK]: { at, day: WEEK, rows: {} } } } } });
+  const note = (b, at) => b.sync.quietly(() => { b.plan = withRecord(b.plan, at); b.sync.touch(); });
+  const open = jb.host.open;
+  jb.host.open = async (text, o) => {   // as the app does: the record here is put to the plan that opens
+    const at = recordOf(jb.plan), got = await open(text, o);
+    if (got && at) { jb.plan = withRecord(jb.plan, at); got.noted = jb.host.key(); }
+    return got;
+  };
+  await jb.sync.run('poll');
+  await ja.change('laptop-moved-a-bed'); note(jb, WEEK + 'T11:00:00.000Z');
+  let i = await jb.sync.run('poll');
+  check(`${which}: a week's forecast kept here is no change to ask about: the other device's plan is taken in`, i.status === 'in-step' && ids(jb.plan).includes('laptop-moved-a-bed') && !!recordOf(jb.plan), [i.status, ids(jb.plan), recordOf(jb.plan)]);
+  i = await jb.tick(); await ja.sync.run('poll');
+  check(`${which}: and it goes to the cloud and to the other device`, i.status === 'in-step' && !!recordOf(JSON.parse(await wj.text('plan'))) && same(ja.plan, jb.plan), [i.status, recordOf(ja.plan)]);
+  if (joins) continue;
+  // the note is on its way when the other device sends first, and again with a change of the grower's under it
+  await ja.change('laptop-again'); note(jb, WEEK + 'T10:00:00.000Z'); i = await jb.tick();
+  check('sent just after another device sent: it is looked at again, and nothing is asked', i.status === 'in-step' && ids(jb.plan).includes('laptop-again') && recordOf(jb.plan) === WEEK + 'T10:00:00.000Z', [i.status, ids(jb.plan)]);
+  await jb.tick(); await ja.sync.run('poll');
+  await ja.change('laptop-third'); plus(jb, 'phone-changed'); note(jb, WEEK + 'T09:00:00.000Z'); i = await jb.sync.run('poll');
+  check("a change of the grower's under it is still asked about", i.status === 'conflict' && ids(jb.plan).includes('phone-changed') && !ids(jb.plan).includes('laptop-third'), [i.status, ids(jb.plan)]);
+}
 { // the grower comes back to the page while the crew's list is being read
   const { wj, ja, jb, sends, inCloud } = await withCrew('crewr', false), real = wj.fetch;
   const meanwhile = act => { wj.fetch = async (url, init) => { const got = await real(url, init); if (String(url).includes('/crew/log')) act(); return got; }; };

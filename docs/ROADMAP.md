@@ -59,7 +59,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
 | Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
-| Forecast | #1701 | Each week's forecast kept as it stood, so the farm can see how good it was. No page. A week that isn't kept can't be worked out later | T3 | #1658 and #1684, which share its files | eight weeks before the first field picking; the sooner the better |
+| Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29. **Left:** the page that shows it, drawn first | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with him there; House B wired like House A, on his word). Not to be asked again | done | done | done |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only. **Done** December 28 | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |

@@ -27,6 +27,7 @@
       bedLabel,
       cropLabel,
       adopt,
+      withForecasts,
       commit,
       refuse,
       emptyExtras,
@@ -131,13 +132,19 @@
     const yearOf = p => +(p && p.settings && p.settings.year) || new Date().getFullYear();
     const farmOf = p => String((p && p.settings && p.settings.farm) || '').replace(/\s+/g, ' ').trim().toLowerCase();
     /** True when an incoming cloud plan belongs to the same farm and year as the one open here. */
-    function sameFarmAndYear(was, core) {
+    const sameFarmAndYear = (was, core) => sameFarm(was, core) && yearOf(was) === yearOf(core);
+    /** True when two plans are of one farm: its name, and a bed they share. */
+    function sameFarm(was, core) {
       if (!was || !core) return false;
-      if (yearOf(was) !== yearOf(core)) return false;
       if (farmOf(was) !== farmOf(core)) return false;
       const had = new Set((was.beds || []).filter(b => b && b.id != null).map(b => b.id));
       if (!had.size) return !(core.beds || []).length;
       return (core.beds || []).some(b => b && had.has(b.id));
+    }
+    /** True when one of two plans goes back to the other, whatever the farm was called then: a planting's id is made up once. */
+    function sharesPlanting(was, core) {
+      const had = new Set(was.plantings.map(p => p.id));
+      return core.plantings.some(p => had.has(p.id));
     }
     /** True when a bed still exists in the current plan, is active, and is not hidden by Features. */
     function bedStillShown(id) {
@@ -250,6 +257,10 @@
           }
         }
       }
+      // What the file says was forecast comes with it, whichever water and feed book is kept. What was forecast here is put to it below, where it is of the same farm.
+      const Log = root.LRFForecastLog;
+      if (!extra.exact) resolvedKeep.waterFeed = Log.carry(ownKeep.waterFeed, Log.without(resolvedKeep.waterFeed));
+      if (!resolvedKeep.waterFeed) delete resolvedKeep.waterFeed;
       // A photo the farm walk, a task or a look for pests names is no variety's (#451): it stays while the plan here or the one coming in names it,
       // whatever the file brings. Taken out here it would be taken out on every device at the next sync.
       const namedIn = own => [root.LRFWalkLog, root.LRFPestLog].flatMap(log => (log ? [...log.photoIds(own && own.waterFeed)] : []));
@@ -277,6 +288,11 @@
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
       if (extra.may && !extra.may()) return false;   // nothing below waits: the plan replaced is the one just asked about
       const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
+      // What the Forecast said here in weeks that have been stays, whatever plan of this farm is opened. A plan that is not the cloud's is the grower's own change: this week's is kept before it.
+      if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {
+        const here = extra.entry === 'cloud' ? state.plan : withForecasts(state.plan), has = core.lrfNext.waterFeed, book = Log.carry((here.lrfNext || {}).waterFeed, has);
+        if (book !== has) { core = { ...core, lrfNext: { ...core.lrfNext, waterFeed: book } }; opened.noted = contentKey(core); }
+      }
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
       state.plan = core; state.attic = partial ? state.attic : attic; state.extras = partial ? state.extras : emptyExtras(); state.inventoryBase = null; state.inventoryAsked = null; state.inventoryRead = null; state.inventoryLoad = null; state.packsBase = {}; state.keptThumbs = carriedThumbs; Thumbs.set(carriedThumbs); refreshRemote(); shared.thumbsRev++; state.undo.length = 0; state.redo.length = 0;
@@ -974,7 +990,7 @@
       if (t.removed) parts.push(`${n(t.removed, 'planting', 'plantings')} taken out`);
       if (t.changed) parts.push(`${n(t.changed, 'planting', 'plantings')} changed`);
       const worked = Object.keys(t.recorded || {}).length || Object.keys(t.takenBack || {}).length;
-      const other = [...new Set((t.lists || []).filter(k => !(['seedInventory', 'own.crew'].includes(k) && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
+      const other = [...new Set((t.lists || []).filter(k => k !== 'own.forecasts' && !(['seedInventory', 'own.crew'].includes(k) && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
       if (other.length) parts.push(`changes to ${other.join(', ')}`);
       return parts.join(', ');
     }
@@ -1051,6 +1067,34 @@
       if (line || rows.length || twice) toast(`Taken in from ${who}${line ? `: ${line}` : ''}.${tail}`);
       emit('joined');
     }
+    /** Whether the plan open here is as far on as it can be known to be: with a cloud, once it has been looked at since the week began, or can't be; not while the plan folder holds another. */
+    function upToDate() {
+      if (folderInfo().conflict) return false;
+      if (!sync) return !cloudMayHoldPlan();
+      const c = sync.info();
+      if (!c.configured) return true;
+      if (c.busy || c.first) return false;
+      return c.status === 'in-step' ? E.d2s(new Date(c.checkedAt)) >= E.d2s(root.LRFForecast.monday(new Date())) : ['waiting', 'signin', 'error', 'conflict'].includes(c.status);
+    }
+    let forecastSoon = 0;
+    /**
+     * What the Forecast says this week, kept once, at the first quiet moment with the plan open (js/forecastlog.js). It is no change of the
+     * grower's: no step to undo, and nothing to ask when another device's plan has moved on. A change made before that moment brings it along (js/app.js, adopt).
+     */
+    function keepForecast() {
+      if (forecastSoon || !state.ready || !root.LRFForecastLog.owed((state.plan.lrfNext || {}).waterFeed, new Date()) || !upToDate()) return;
+      forecastSoon = root.setTimeout(() => {
+        forecastSoon = 0;
+        if (!idle() || joinBusy || backupBusy || !upToDate()) return keepForecast();
+        const plan = withForecasts(state.plan);
+        if (plan === state.plan) return;
+        const write = () => adopt(plan, state.engine);
+        if (sync) sync.quietly(write); else write();
+      }, 2000);
+    }
+    on('plan', keepForecast);
+    on('sync', keepForecast);
+    on('folder', keepForecast);
     function startSync(photosReady) {
       if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;   // a practice copy is never synced (js/putaway.js)
       let lastJoin = null;
