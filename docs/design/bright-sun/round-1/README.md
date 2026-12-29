@@ -14,11 +14,11 @@ The three done standing in the field: the day's list, recording a harvest, marki
 2. **White is to read, solid green is to press.** Deep bay is the frame and the digits. No tint carries a meaning, because tints are the first thing sunlight takes. No letter is under 20 and no key under 56, but for the count on the way in, at 15.
 3. **The key says so where it was pressed:** Save 32, then Saved, then the next crop. For 0.9 seconds after a press, and half a second after a new page, a second press does nothing.
 4. **Undo stays** until the next job is recorded, and names what it takes back. **Not now** puts a job last in the day; it moves nothing in the plan.
-5. **The amount is pressed to change it,** on digits of our own, 88 high or more on most phones. Less than was asked for asks once: pick the rest, or leave it at that.
+5. **The amount is pressed to change it,** on digits of our own, 56 to 110 high by the size of the phone. Less than was asked for asks once: pick the rest, or leave it at that.
 6. **A crop nobody ordered has no one-press Save.** Its forecast is said as "About 12 bunches", and the key asks for the amount, as `docs/PRODUCT.md` has it.
 7. **No signal** is said at the top, with how many are kept on the phone.
 
-Rough beside it: B, a list where the whole row is the key (quick, but no place for the amount, and a drop of water on a row marks it), and C, the garden where the bed is the key (good in one garden, clumsy across eleven).
+Rough beside it: B, a list where the whole row is the key (quick, but no place for the amount, and a drop of water on a row marks it), and C, the garden where the bed is the key (good in one garden, clumsy across a dozen).
 
 ## How it turns on
 
