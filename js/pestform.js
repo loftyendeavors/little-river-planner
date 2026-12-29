@@ -227,7 +227,7 @@
   }
   function sprayForm() {
     const x = now.product;
-    const hint = now.editing ? '' : x.byCrop ? 'Days to picking differ from crop to crop: read them off your label.' : x.own ? `From your label, as you entered it.${x.phi === 0 ? '' : ' Days to picking can differ from crop to crop.'}` : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
+    const hint = now.editing ? '' : x.byCrop ? 'Days to picking differ from crop to crop: read them off your label.' : x.own ? 'From your label, as you entered it. Days to picking can differ from crop to crop.' : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
     const same = x.own || now.editing || (x.rei === null && x.phi === null) ? null : h('button.np-pest-read', { type: 'button', 'aria-pressed': String(now.same), dataset: { hook: 'pest-read' }, onclick: () => {
       now.same = !now.same;
       same.setAttribute('aria-pressed', String(now.same));
