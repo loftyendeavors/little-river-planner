@@ -42,6 +42,10 @@
     const shows = App.shows();
     return allGardens().filter(g => g && g.active !== false && shows.garden(g));
   };
+  const tankShown = id => !D.one(book(),id) || D.seen(book(),App.state.plan,App.shows()).some(d=>d.id===id);   // a second tank and a pH tank are named after their Dosatron
+  /** Does a row show: the garden it names is not of a part left out, and neither is the Dosatron whose tank it fills? One whose Dosatron was taken away does. */
+  const shownRow = r => App.shows().inGarden(r.gardenId) && tankShown(String(r.tankId || '').split(':')[0]);
+  const shownGroup = group => shownRow(group.chosen);
   const visibleBed = bed => {
     const eng = App.state.engine;
     const shows = App.shows(eng);
@@ -144,7 +148,7 @@
   function tasks() {
     const phone=document.body.classList.contains('phone');
     if (!on()) return null;
-    const due=V.tasks(), any=D.all(book()).length>0;
+    const due=V.tasks(), any=D.seen(book(),App.state.plan,App.shows()).length>0;
     const meterTodo=root.LRFMeterView?.todoCard?.('', { dueOnly: true });
     if (!due && !meterTodo && !phone) return null;
     return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any && !meterTodo ? note('No tank to refill') : null), meterTodo,
@@ -819,8 +823,8 @@
   }
   function fertilityOverview(list, configured) {
     const ready=list.filter(g=>configured.has(g.id)), waiting=list.filter(g=>!configured.has(g.id));
-    const b=book(), mixes=W.groups(b,'refill'), spreads=W.groups(b,'spread');
-    const runs=W.groups(b,'run').filter(g=>g.reports.some(r=>r.feed && r.feed.mode!=='plain'));
+    const b=book(), mixes=W.groups(b,'refill').filter(shownGroup), spreads=W.groups(b,'spread').filter(shownGroup);
+    const runs=W.groups(b,'run').filter(g=>shownGroup(g) && g.reports.some(r=>r.feed && r.feed.mode!=='plain'));
     const reviews=[...mixes,...spreads,...runs].filter(x=>x.unsettled.length || x.overlap);
     const reviewFor=g=>reviews.filter(x=>x.chosen.gardenId===g.id);
     const reviewButtons=list=>h('div.wf-jobs',list.map(x=>button('Review '+x.chosen.label,()=>reconcile(x,x.chosen.kind),'wf-review')));
@@ -1014,17 +1018,17 @@
     if (!hwService() || hw.off) return null;
     if (!hw.status) return hw.error ? board('Controllers', 'Hydrawise', note(hw.error), button('Read again', () => hwLoad(true), 'wf-hw-refresh')) : null;
     if (!hw.status.configured) return null;
-    const zones = rows('zones'), mine = x => !garden || x.zone?.gardenId === garden.id || (x.clash || []).some(z => z.gardenId === garden.id);
-    const all = H.stations(hw.status, zones).filter(mine), found = H.pending(book(), zones, hw.runs);
+    const zones = rows('zones'), status = H.seen(hw.status, zones, shownRow), mine = x => !garden || x.zone?.gardenId === garden.id || (x.clash || []).some(z => z.gardenId === garden.id);
+    const all = H.stations(status, zones).filter(mine), found = H.pending(book(), zones, H.seenRuns(hw.runs, zones, shownRow));
     for (const key of Object.keys(found)) found[key] = found[key].filter(x => !garden || x.zone?.gardenId === garden.id);
     if (garden && !all.length) return null;
     const waiting = found.ready.length + found.unlinked.length;
     return h('section.wf-board', { dataset: { hook: 'wf-hw' } }, h('header.wf-board-head', h('h3', 'Controllers'), h('span', 'Hydrawise · read ' + timeLabel(new Date(hw.at)))),
       hw.error || hw.status.note ? note(hw.error || hw.status.note) : null,
       waiting ? line(h('strong', { dataset: { hook: 'wf-hw-waiting' } }, countOf(waiting, 'controller run') + ' not in your records'), hwButton('Review and add', () => hwRuns(found), { hook: 'wf-hw-runs' }, true)) : null,
-      (hw.status.controllers || []).filter(c => all.some(x => x.controller.id === c.id)).map(c => {
+      (status.controllers || []).filter(c => all.some(x => x.controller.id === c.id)).map(c => {
         const own = all.filter(x => x.controller.id === c.id);
-        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null),
+        return h('div.wf-entry', line(h('strong', c.name), countOf(own.length, 'station'), own.some(x => x.station.running) ? hwButton('Stop all', () => hwStop(own[0], true), { hook: 'wf-hw-stopall' }) : null), c.leftOut ? h('p.wf-note', { dataset: { hook: 'wf-hw-left-out' } }, H.alsoReaches(c.leftOut)) : null,
           own.map(x => h('div.wf-line', { dataset: { hook: 'wf-hw-station' } }, h('b', hwName(x)), x.clash ? h('strong', { dataset: { hook: 'wf-hw-clash' } }, 'Two zones name it') : h('span', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : 'Not a planner zone'), h('span', hwState(x.station)),
             x.station.running ? hwButton('Stop', () => hwStop(x), { hook: 'wf-hw-stop' }) : hwButton('Start…', () => hwStart(x), { hook: 'wf-hw-start' }), hwButton('Set up its zone', () => setUpStation(x.controller.name, x.station.relay, x, garden?.id), { hook: 'wf-hw-station-open' }))));
       }), line(hwButton('Read again', () => hwLoad(true), { hook: 'wf-hw-refresh' })));
@@ -1120,7 +1124,7 @@
   }
   /** Each garden's newest test, whether its house's baseline is due again, and the way to its tests. */
   function testsBoard(garden) {
-    const b = book(), asOf = local().slice(0, 10), all = LT.all(b), here = garden ? [garden] : gardens();
+    const b = book(), asOf = local().slice(0, 10), all = LT.all(b).filter(shownRow), here = garden ? [garden] : gardens();
     const known = new Set(gardens().map(g => g.id)), former = [...new Set(all.map(t => t.gardenId).filter(id => id && !known.has(id)))];
     const row = (id, name) => {
       const own = all.filter(t => t.gardenId === id), newest = own.filter(t => LT.validDate(t.date)).sort((x, y) => y.date.localeCompare(x.date))[0] || own[0], summary = known.has(id) ? W.houseLabSummary(b, id, App.state.plan, { asOf }) : {};
@@ -1136,8 +1140,8 @@
     if (!on()) return null;
     const A = root.LRFAdviceLog;
     const opts = { gardenId: garden ? garden.id : '', year: App.planYear() };
-    const list = A.weeks(book(), opts);
-    const sums = A.tally(book(), opts);
+    const list = A.weeks(book(), opts).filter(shownRow);
+    const sums = { weeks: list.length, advised: list.reduce((n, w) => n + w.advised, 0), right: list.reduce((n, w) => n + w.verdicts.right, 0) };
     const verdictWord = { right: 'right', short: 'short', over: 'over', unread: 'no reading' };
     const dayLine = d => {
       const parts = [];
@@ -1500,7 +1504,7 @@
   /** What waits for the grower on Water, for the count in the bar. */
   const needsYou = () => (on() ? [...root.LRFWaterWeekView.needsYou(fromOutside()), ...emptyTanks()] : []);
   /** The Dosatrons with an empty tank, each with the way to its fill. */
-  const emptyTanks = () => D.all(book()).filter(d => D.tanksOf(d).some(t => D.level(book(), t).state === 'empty'))
+  const emptyTanks = () => D.seen(book(), App.state.plan, App.shows()).filter(d => D.tanksOf(d).some(t => D.level(book(), t).state === 'empty'))
     .map(d => ({ id: d.id, name: `Fill ${d.name}`, detail: D.outOfStep(book(), d) ? 'Fill both tanks: the two are out of step' : 'Empty', open: () => openDosatrons('feed', d.id) }));
   const fromOutside = () => ({ ...weekContext(), open: openPart });
   function render() {
@@ -1552,8 +1556,8 @@
       held();
       return;
     }
-    const isWater=lens==='Irrigation', zones=rows('zones',gardenId);
-    const groups=(isWater?runGroups(b):W.groups(b,'refill')).filter(r=>!gardenId||r.chosen.gardenId===gardenId);
+    const isWater=lens==='Irrigation', zones=rows('zones',gardenId).filter(shownRow);
+    const groups=(isWater?runGroups(b):W.groups(b,'refill')).filter(r=>shownGroup(r) && (!gardenId||r.chosen.gardenId===gardenId));
     const records=isWater?groups.filter(g=>insidePeriod(g.chosen)):groups, total=isWater?W.runSummary(records):null;
     const configured=new Set(isWater?zones.map(row=>row.gardenId):all.filter(g=>App.state.plan.beds.some(x=>x.gardenId===g.id && D.sourceOf(b,x))).map(g=>g.id));
     if(isWater) for(const r of [...activeSoil(),...activeSoil('soilDays'),...E.activePlacements(b)]) configured.add(r.gardenId);

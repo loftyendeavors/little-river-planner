@@ -294,7 +294,7 @@
   }
   /** The tanks that are empty, or due today, on one card: one trip fills them. */
   function tanksAsk(v) {
-    const due = D.all(book()).map(d => tankOf(v, d)).filter(isDue), [m] = due;
+    const due = D.seen(book(), App.state.plan, App.shows()).map(d => tankOf(v, d)).filter(isDue), [m] = due;
     if (!m) return null;
     const empty = due.filter(x => x.emptySlots.length).length, own = name => name + (/s$/.test(name) ? '’' : '’s');
     return askCard({ pic: tankPic(true), tone: 'hot', title: due.length === 1 ? `Fill ${own(m.d.name)} ${tanksWord(m)}` : `Fill ${due.length} Dosatrons’ tanks`, words: [due.length > 1 ? `${listed(due.map(x => x.d.name))}.` : '', empty === due.length ? 'Empty' : empty ? `${empty} empty, the rest due today` : 'Due today'].filter(Boolean).join(' '), main: pale('Open Feed', () => v.ctx.feed(m.d.id), { hook: 'ww-fill' }) });
@@ -313,7 +313,7 @@
   const clockTime = ms => (ms ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: E.farmTimeZone(App.state.plan) }).toLowerCase() : 'an earlier day');
   function quietLines(v) {
     const { alerts } = v.ctx, line = (sign, words, dataset) => h('p', { dataset: dataset || {} }, P.icon(sign), h('span', words)), grows = v.zones.some(z => !rests(z));
-    const fixed = v.zones.filter(z => alerts.states[z.id]?.held && !alerts.states[z.id].open), unmarked = (alerts.unmarkedMeters || []).length;
+    const fixed = v.zones.filter(z => alerts.states[z.id]?.held && !alerts.states[z.id].open), unmarked = (alerts.unmarkedMeters || []).filter(m => App.shows().inGarden(m.gardenId)).length;
     const gone = noForecast(v), stands = v.week.approved ? 'The approved minutes stand.' : 'Every zone keeps last week’s minutes.';
     return [
       grows && v.blind ? line('clock', gone ? `${gone} ${stands}` : v.blind, { hook: 'ww-no-forecast' }) : null,

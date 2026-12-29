@@ -1155,7 +1155,7 @@
     }
     const book = App.state.plan?.lrfNext?.waterFeed || {};
     const models = E.unmarked(book, App.today(), { plan: App.state.plan })
-      .filter(p => !E.isSteppedOut(p) && (!gardenId || p.gardenId === gardenId) && (!dueOnly || marksDue(p).now))
+      .filter(p => !E.isSteppedOut(p) && (!gardenId || p.gardenId === gardenId) && App.shows().inGarden(p.gardenId) && (!dueOnly || marksDue(p).now))
       .map(buildLiveModel).filter(Boolean);
     return sortUnmarkedModels(models);
   }

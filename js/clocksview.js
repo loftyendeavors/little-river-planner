@@ -61,6 +61,7 @@
 
   const book = () => (App.state && App.state.plan && App.state.plan.lrfNext && App.state.plan.lrfNext.waterFeed) || {};
   const planZones = () => W.values(book().zones);
+  const zoneShown = z => App.shows().inGarden(z.gardenId);
   const allGardens = () => (App.state && App.state.plan && App.state.plan.gardens) || [];
   const hwService = () => (root.LRFService && root.LRFService.service ? root.LRFService.service() : null);
   const hwServiceKey = () => (root.LRFService && root.LRFService.signIn ? root.LRFService.signIn() : '');
@@ -454,7 +455,7 @@
     const atSec = Number(c.at) || 0;
     const offlineFlag = H.isOffline(ctx.status, c);
     const offlineSinceMs = c.offlineSince ? Number(c.offlineSince) * 1000 : (atSec > 0 ? atSec * 1000 : null);
-    const clockRunsToday = hw.runs.filter(r => r && r.c === c.id && r.start && r.confirmed !== false && localDayKey(Date.parse(r.start)) === ctx.todayKey);
+    const clockRunsToday = ctx.runs.filter(r => r && r.c === c.id && r.start && r.confirmed !== false && localDayKey(Date.parse(r.start)) === ctx.todayKey);
     const clockSuspend = c.suspendedUntil && c.suspendedUntil > ctx.nowSec
       ? { untilSec: Number(c.suspendedUntil) }
       : null;
@@ -569,7 +570,9 @@
       runsToday: clockRunsToday,
       flowMeter: c.flowMeter || null,
       scheduleReadBack: c.scheduleReadBack || null,
-      totalSlots: Number.isInteger(c.totalSlots) && c.totalSlots > items.length ? c.totalSlots : null
+      leftOut: c.leftOut || 0,
+      read: items.length + (c.leftOut || 0),
+      totalSlots: Number.isInteger(c.totalSlots) && c.totalSlots > items.length + (c.leftOut || 0) ? c.totalSlots : null
     };
   }
 
@@ -577,7 +580,8 @@
     pruneExpiredPending();
     const b = book();
     const zones = planZones();
-    const status = hw.status;
+    const status = H.seen(hw.status, zones, zoneShown);
+    const runs = H.seenRuns(hw.runs, zones, zoneShown);
     const refMs = nowMs();
     const todayKey = localDayKey(refMs);
     const nowSec = (status && status.now) || Math.floor(refMs / 1000);
@@ -591,16 +595,18 @@
     const seenNames = new Set();
 
     if (status && status.configured && Array.isArray(status.controllers)) {
-      const ctx = { status: status, zones: zones, todayKey: todayKey, nowSec: nowSec, openMap: openMap };
-      for (const c of status.controllers) {
+      const ctx = { status: status, zones: zones, todayKey: todayKey, nowSec: nowSec, openMap: openMap, runs: runs };
+      for (const c of hw.status.controllers) {
         seenNames.add(String(c.name || '').trim().toLowerCase());
+      }
+      for (const c of status.controllers) {
         clocks.push(buildLiveClock(c, ctx));
       }
     }
 
     const planGroups = new Map();
     for (const z of zones) {
-      if (!z.controller) {
+      if (!z.controller || !zoneShown(z)) {
         continue;
       }
       const norm = String(z.controller).trim().toLowerCase();
@@ -659,11 +665,13 @@
         runsToday: [],
         flowMeter: null,
         scheduleReadBack: null,
+        leftOut: 0,
+        read: items.length,
         totalSlots: null
       });
     }
 
-    return { clocks: clocks, pendingRuns: H.pending(b, zones, hw.runs) };
+    return { clocks: clocks, pendingRuns: H.pending(b, zones, runs) };
   }
 
   /* ── Sending commands (/hw/command) with test-account guard & read-back rule ── */

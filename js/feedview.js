@@ -272,7 +272,8 @@
 
   function feedsSummary(b, d) {
     const plan = App.state.plan;
-    const fedBeds = D.bedsFed(b, plan, d.id);
+    const shows = App.shows();
+    const fedBeds = D.bedsFed(b, plan, d.id).filter(shows.bed);
     const byGarden = new Map();
     for (let i = 0; i < fedBeds.length; i++) {
       const bed = fedBeds[i];
@@ -288,7 +289,7 @@
       gardenIds.push(gid);
       const g = gardens.find(x => x && x.id === gid);
       const gName = g ? g.name : gid;
-      const allActive = (plan?.beds || []).filter(x => x && x.active !== false && x.gardenId === gid);
+      const allActive = (plan?.beds || []).filter(x => x && x.active !== false && x.gardenId === gid && shows.bed(x));
       if (beds.length >= allActive.length) {
         parts.push(gName);
       } else {
@@ -409,6 +410,9 @@
         continue;
       }
       const gid = g.chosen.gardenId || '';
+      if (!App.shows().inGarden(gid)) {
+        continue;
+      }
       if (!byGarden.has(gid)) {
         byGarden.set(gid, { garden: nameOf(gid), gallons: 0, n: 0, runs: 0 });
       }
@@ -980,7 +984,7 @@
 
   /** The page behind "Recipes and stock", one Dosatron at a time. */
   function recipes() {
-    const list = D.all(book());
+    const list = D.seen(book(), App.state.plan, App.shows());
     if (!list.length) {
       return h('p.fd-note', { dataset: { hook: 'feed-recipes' } }, 'No Dosatron is set up yet.');
     }

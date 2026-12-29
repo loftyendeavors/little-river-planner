@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in [`docs/decisions.md`](decisions.md). A build reads the first two sections and the one it works in.
+The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in a file of its own in [`docs/decisions/`](decisions/). A build reads the first two sections and the one it works in.
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
 
@@ -400,13 +400,14 @@ Every module and feature can be turned on or off very easily, on the farm's page
 - **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
 - **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
 - **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
+- **Water and feed list what the parts that are on use.** A Dosatron that feeds only beds of a part left out, a clock's zone in it, and a clock left with no other zone are not listed, asked about, counted or bought for. One shared with a part that is on stays, and so does one that feeds nothing yet or a station no zone names. Nothing is sent or stopped: a clock keeps the watering it holds, a valve keeps its station, and a key for the whole clock says that it reaches the zones not listed too.
 - **Nursery takes its page and its benches, not the sowing.** Left out, the Nursery page and its printed sheets, the benches, live trays' own page and every word of them go. What is sown, potted up, hardened off and planted out, and on which day, stays on Today and in the week, where a planting's nursery days read as days in trays. No date, seed or dollar moves.
 - **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
 - **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 
 ## The look
 
-Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
+A new page starts as three rough forms. For the one the owner picks, and for a change to a kept page, Claude proposes one direction. All of it is drawn on the owner's own farm before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
 
 **Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
 
@@ -440,4 +441,4 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 ## Decisions
 
-What was decided, and when, is in [`docs/decisions.md`](decisions.md), newest first. A new decision goes at the top of that table, and the rule it changes is changed on this page in the same pull request.
+What was decided, and when, is in [`docs/decisions/`](decisions/), a file each, and up to December 29, 2026 in [`docs/decisions.md`](decisions.md). A new decision is a new file, and the rule it changes is changed on this page in the same pull request.

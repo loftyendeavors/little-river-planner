@@ -886,11 +886,17 @@ check('a tape chosen on another device while the page was open is left as it is,
   return Z.saved(zoneEng, since, draft).book.setups['g-zone'].tape === 'fc-12-022' && Z.saved(zoneEng, second.book, typed).book.setups['g-zone'].psi === 8 && /drip tape was changed on another device/.test(said(() => Z.saved(zoneEng, since, typed)))
     && said(() => Z.saved(zoneEng, bare, flow)) === '' && /drip tape was changed on another device/.test(said(() => Z.saved(zoneEng, second.book, flow)));
 });
-check('a station still held by a zone of a garden that is gone from the farm, or switched off, goes to the zone it is set for, and the old one lets go of it', () => {
+check('a station still held by a zone of a garden that is gone from the farm, or no longer active, goes to the zone it is set for, and the old one lets go of it', () => {
   const old = { id: 'old', name: 'Old valve', gardenId: 'gone', beds: ['x'], maxMinutes: 40, controller: '205', station: 4 }, book = { ...first.book, zones: { ...first.book.zones, old } }, draft = draftFor(book, { beds: ids(8, 12), clock: '205', station: 4 });
   const next = Z.saved(zoneEng, book, draft, 'z2').book, off = { ...book, zones: { ...book.zones, old: { ...old, gardenId: core.gardens[0].id } } }, shown = zoneEng.plan.gardens.filter(g => g.id === 'g-zone');
+  const resting = { ...zoneEng, plan: { ...zoneEng.plan, gardens: zoneEng.plan.gardens.map(g => (g.id === core.gardens[0].id ? { ...g, active: false } : g)) } };
   return next.zones.z2.station === 4 && JSON.stringify(next.zones.old) === JSON.stringify({ id: 'old', name: 'Old valve', gardenId: 'gone', beds: ['x'], maxMinutes: 40 })
-    && /already waters Old valve/.test(said(() => Z.saved(zoneEng, off, draft, 'z2'))) && !('station' in Z.saved(zoneEng, off, draft, 'z2', shown).book.zones.old);
+    && /already waters Old valve/.test(said(() => Z.saved(zoneEng, off, draft, 'z2'))) && !('station' in Z.saved(resting, off, draft, 'z2', shown).book.zones.old);
+});
+check('a zone in a part of the farm left out keeps its station, and is not named to the one that asks for it', () => {
+  const old = { id: 'old', name: 'Old valve', gardenId: core.gardens[0].id, beds: ['x'], controller: '205', station: 4 }, book = { ...first.book, zones: { ...first.book.zones, old } }, draft = draftFor(book, { beds: ids(8, 12), clock: '205', station: 4 });
+  const why = said(() => Z.saved(zoneEng, book, draft, 'z2', zoneEng.plan.gardens.filter(g => g.id === 'g-zone')));
+  return /a part you left out/.test(why) && !/Old valve/.test(why);
 });
 check('once its garden has a tape, a zone gives what the tape gives, whatever was typed for it before', () => {
   const book = W.put(first.book, 'zones', { ...first.book.zones.z1, rate: 9 });

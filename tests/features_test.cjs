@@ -71,6 +71,8 @@ const engNoHouses = E.create(noHouses, Lib), housesOff = Feat.view(engNoHouses, 
 check('with Greenhouses alone off, every bed under cover is hidden, the towers, crates and live trays still show, and no crop figure names a house', covered.length > 0 && covered.every(b => !housesOff.bed(b))
   && farm.beds.filter(b => !covered.includes(b)).every(b => housesOff.bed(b)) && housesOff.env('field') && housesOff.env('tower') && !housesOff.env('heated') && !housesOff.env('tunnel'));
 check('a garden of a kind that is off is hidden before it has a bed, and a field is not', !housesOff.garden({ id: 'new', type: 'tunnel' }) && housesOff.garden({ id: 'new', type: 'field' }) && offView.garden({ id: 'new', type: 'tunnel' }));
+check('what names a garden shows with it: a house left out hides its zones and waterings; one that names no garden, or a garden since gone, shows', farm.gardens.every(g => housesOff.inGarden(g.id) === housesOff.garden(g))
+  && farm.gardens.some(g => !housesOff.inGarden(g.id)) && housesOff.inGarden('') && housesOff.inGarden('gone') && onAll.inGarden('g-house-a'));
 const housed = farm.plantings.find(p => covered.some(b => b.id === p.bedId)), outside = farm.plantings.find(p => p.bedId && !covered.some(b => b.id === p.bedId));
 check('what was picked in a house counts to the day it was left out, and no pick outside is touched', Feat.counts(engNoHouses, housed, '2027-07-07') && !Feat.counts(engNoHouses, housed, '2027-07-08') && Feat.counts(engNoHouses, outside, '2027-07-08') && Feat.counts(eng, housed, '2027-07-08'));
 check('a planting waiting for a space shows whatever is switched off', offView.planting({ id: 'x', cropId: 'lettuce_head' }));
