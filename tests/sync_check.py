@@ -697,7 +697,6 @@ with sync_playwright() as pw:
         forecast_chef_js = """(() => ({
           friend: LRFApp.friendsFarm(),
           origin: LRFApp.sync()?.chefOrigin?.() || '',
-          links: document.querySelectorAll('[data-hook="fc-chef-links"]').length,
           kitchens: document.querySelector('[data-view-btn="kitchens"]').hidden ? 0 : 1,
           recorded: document.querySelectorAll('[data-hook="fc-recorded"]').length,
           buyers: document.querySelectorAll('[data-hook="fc-buyers"]').length,
@@ -720,21 +719,21 @@ with sync_playwright() as pw:
         buyer_idx = A.evaluate(wholesale_js)
         no_origin_fc = A.evaluate(forecast_chef_js)
         no_origin_share = share_chef_count(A, buyer_idx) if buyer_idx else -1
-        check('without CHEF_ORIGIN, Forecast hides Chef links and A list to send Chef link, and there is no Kitchens page',
+        check('without CHEF_ORIGIN, A list to send hides Chef link, and there is no Kitchens page',
               bool(buyer_idx) and not no_origin_fc['friend'] and no_origin_fc['origin'] == '' and
-              no_origin_fc['links'] == 0 and no_origin_fc['kitchens'] == 0 and no_origin_share == 0 and
+              no_origin_fc['kitchens'] == 0 and no_origin_share == 0 and
               no_origin_fc['recorded'] == 1 and no_origin_fc['buyers'] == 1 and no_origin_fc['share'],
               {'fc': no_origin_fc, 'share': no_origin_share, 'buyer': buyer_idx})
 
         dev(chefOrigin='https://chef.example')
         A.evaluate("LRFApp.sync().run('poll')")
-        appeared = appears(A, "LRFApp.sync()?.chefOrigin?.() === 'https://chef.example' && document.querySelectorAll('[data-hook=\"fc-chef-links\"]').length === 1 && !document.querySelector('[data-view-btn=kitchens]').hidden", 15000)
+        appeared = appears(A, "LRFApp.sync()?.chefOrigin?.() === 'https://chef.example' && !document.querySelector('[data-view-btn=kitchens]').hidden", 15000)
         settle(A)
         with_origin_fc = A.evaluate(forecast_chef_js)
         with_origin_share = share_chef_count(A, buyer_idx) if buyer_idx else -1
-        check('with CHEF_ORIGIN set on owner root, Forecast updates on sync and shows Chef links and Chef link in A list to send, and Kitchens is a page',
+        check('with CHEF_ORIGIN set on owner root, sync brings Kitchens its page and Chef link its place in A list to send',
               appeared and with_origin_fc['origin'] == 'https://chef.example' and
-              with_origin_fc['links'] == 1 and with_origin_fc['kitchens'] == 1 and with_origin_share == 1,
+              with_origin_fc['kitchens'] == 1 and with_origin_share == 1,
               {'appeared': appeared, 'fc': with_origin_fc, 'share': with_origin_share})
 
         A2_errors = []
@@ -749,23 +748,15 @@ with sync_playwright() as pw:
             settle(A2)
             a2_fc = A2.evaluate(forecast_chef_js)
             a2_share = share_chef_count(A2, buyer_idx) if buyer_idx else -1
-            a2_links_msg = ''
-            if a2_fc['links'] == 1:
-                shown(A2, '[data-hook="fc-chef-links"]')
-                if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim()", 10000):
-                    a2_links_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim() || ''")
-                A2.keyboard.press('Escape')
-                appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef links\"]')")
             a2_kitchens_msg = ''
             if a2_fc['kitchens'] == 1:
                 A2.evaluate("LRFApp.setView('kitchens')")
                 if appears(A2, "!!document.querySelector('[data-hook=kt-status]')?.textContent?.includes('window')", 10000):
                     a2_kitchens_msg = A2.evaluate("document.querySelector('[data-hook=kt-status]').textContent")
-            check('in a second window of the owner’s farm, Forecast keeps Chef links, and Kitchens its page, so the second-window message can be read',
-                  not a2_fc['friend'] and a2_fc['origin'] == '' and a2_fc['links'] == 1 and a2_fc['kitchens'] == 1 and a2_share == 0 and
-                  'another window' in a2_links_msg and 'Use this window instead' in a2_links_msg and
+            check('in a second window of the owner’s farm, Kitchens keeps its page, so the second-window message can be read',
+                  not a2_fc['friend'] and a2_fc['origin'] == '' and a2_fc['kitchens'] == 1 and a2_share == 0 and
                   'another window' in a2_kitchens_msg and 'Use this window instead' in a2_kitchens_msg,
-                  {'fc': a2_fc, 'share': a2_share, 'links_msg': a2_links_msg, 'kitchens_msg': a2_kitchens_msg})
+                  {'fc': a2_fc, 'share': a2_share, 'kitchens_msg': a2_kitchens_msg})
         finally:
             A2.close()
 
@@ -800,9 +791,9 @@ with sync_playwright() as pw:
             f_phone_fc = F_pg.evaluate(forecast_chef_js)
             check('on a /f/<slug> friend farm even with CHEF_ORIGIN set, Forecast hides all chef controls and Worker omits chefOrigin and 404s chef endpoints',
                   bool(f_buyer_idx) and f_fc['friend'] and f_fc['origin'] == '' and
-                  f_fc['links'] == 0 and f_fc['kitchens'] == 0 and f_share == 0 and
+                  f_fc['kitchens'] == 0 and f_share == 0 and
                   f_fc['recorded'] == 1 and f_fc['buyers'] == 1 and f_fc['share'] and
-                  f_phone_fc['links'] == 0 and f_phone_fc['kitchens'] == 0 and
+                  f_phone_fc['kitchens'] == 0 and
                   f_st_status == 200 and 'chefOrigin' not in f_st_body and f_links_status == 404 and f_reqs_status == 404,
                   {'fc': f_fc, 'phone': f_phone_fc, 'share': f_share, 'worker': [f_st_status, 'chefOrigin' in f_st_body, f_links_status, f_reqs_status]})
             F2_errors = []
@@ -818,7 +809,7 @@ with sync_playwright() as pw:
                 f2_fc = F2.evaluate(forecast_chef_js)
                 f2_share = share_chef_count(F2, f_buyer_idx) if f_buyer_idx else -1
                 check('in a second window of a /f/<slug> friend farm, Forecast still hides all chef controls',
-                      f2_fc['friend'] and f2_fc['origin'] == '' and f2_fc['links'] == 0 and f2_fc['kitchens'] == 0 and f2_share == 0,
+                      f2_fc['friend'] and f2_fc['origin'] == '' and f2_fc['kitchens'] == 0 and f2_share == 0,
                       {'fc': f2_fc, 'share': f2_share})
             finally:
                 F2.close()

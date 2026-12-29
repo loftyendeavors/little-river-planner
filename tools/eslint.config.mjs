@@ -20,7 +20,7 @@ for (const file of fs.readdirSync('js')) {
 const LEGACY_MULTI_STATEMENT_FILES = [
   'js/advicelog.js', 'js/ahead.js', 'js/app.js', 'js/appassume.js', 'js/appplace.js', 'js/appsave.js',
   'js/appwork.js', 'js/audit.js', 'js/backupui.js', 'js/bench.js', 'js/card.js', 'js/changes.js',
-  'js/chefinbox.js', 'js/chefsetup.js', 'js/chefsnap.js', 'js/climate.js', 'js/climateboard.js',
+  'js/chefinbox.js', 'js/chefsnap.js', 'js/climate.js', 'js/climateboard.js',
   'js/climatesetup.js', 'js/climatehand.js', 'js/climateseason.js', 'js/climateset.js', 'js/climateview.js', 'js/cropcheck.js',
   'js/cropdata.js', 'js/cropview.js', 'js/dosatrons.js', 'js/dosatronview.js', 'js/drag.js',
   'js/engine.js', 'js/equipment.js', 'js/farmcore.js', 'js/farmdates.js', 'js/features.js',
