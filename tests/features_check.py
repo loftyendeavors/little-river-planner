@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import farm_page, feature, on_timeline
+from pages import as_typed, farm_page, feature, on_timeline
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -45,7 +45,7 @@ def check(label, result, detail=None):
 
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
         page = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
         errors = []
         page.on('pageerror', lambda err: errors.append(str(err)))
