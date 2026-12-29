@@ -1,6 +1,6 @@
 # The next job on an iPhone, round 1
 
-Drawn December 29, 2026. **Not answered yet.** The Home Screen and Lock Screen of an iPhone, made as a widget of the Claude app. Nothing is built and nothing reads the plan: every job, bed and figure is made up.
+Drawn December 29, 2026. **Kept that day at 2:58 pm, the form "The next job"**, with the note "This just give it a visual polish": [round 2](../round-2/README.md). The Home Screen and Lock Screen of an iPhone, made as a widget of the Claude app. Nothing is built and nothing reads the plan: every job, bed and figure is made up.
 
 `widget.html` works: press a time of day and the four phones change. The pictures are taken from it.
 
