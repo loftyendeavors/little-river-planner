@@ -90,10 +90,11 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 ## When a planting fails
 
-Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`); not built yet (#1721).
+Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out (`js/bedchoices.js`); the page and the save are not built yet (#1721).
 
 - **Two questions, one at a time:** what goes in the bed, then who needs to know. Then what was done, with one Undo for all of it.
 - **Every choice can still finish** in that bed when it is sown on the day of the failure or later. The same crop comes first, then the others by first pick, never by money. Leaving the bed open is always a choice.
+- **Left out of the choices:** a crop with nothing to pick before the frost, one the bed's next planting comes too soon for, one out of season, and one that would be picked only in its own summer gap. A crop with fewer days to pick than usual stays, with the smaller amount.
 - **The planner writes to a kitchen and the grower sends.** A kitchen that is skipped becomes a job for today.
 
 ## Steering: who decides, who sends, who explains

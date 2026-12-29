@@ -1,0 +1,88 @@
+"""Deliberate faults for what can still go in a bed after its planting failed (#1721, js/bedchoices.js). Each is put into a copy of the
+app's scripts, and a line of bedchoices_test.cjs that passed with no fault in it must fail.
+usage: python3 -I mutate_bedchoices.py <app> <scratch> <tests-dir> <plan.json> [node | list] [words…]     env FROM=, TO= to run a part
+node: seconds a fault. list: how many faults there are, and nothing else.
+"""
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
+mode = sys.argv[5] if len(sys.argv) > 5 else "node"
+words = [w.lower() for w in sys.argv[6:]]
+BC = "js/bedchoices.js"
+NODE = [
+ ("trays are taken as sown weeks ago", BC, "const nursery = r.sow ? E.dayDiff(r.field, r.sow) : 0;", "const nursery = 0;"),
+ ("trays wait a week too long", BC, "const nursery = r.sow ? E.dayDiff(r.field, r.sow) : 0;", "const nursery = r.sow ? E.dayDiff(r.field, r.sow) + 7 : 0;"),
+ ("the first day a crop may go out is not waited for", BC, "eng.firstSoundDate(r.c, r.b, later(free.from, E.addDays(from, nursery)))", "later(free.from, E.addDays(from, nursery))"),
+ ("today is not looked at", BC, "from = later(on, today)", "from = on"),
+ ("the crop still in the bed is not waited for", BC, "from: before.reduce(later, from)", "from"),
+ ("the next planting takes the ground a day later", BC, "until: after ? dayBefore(after.from) : null", "until: after ? after.from : null"),
+ ("a crop beside it in the bed is in the way", BC, "ground.a0 < x.rect.a1 - EPS", "true"),
+ ("the stretch lost is not kept to", BC, "(ground.a0 > EPS ? { startFt: ground.a0 } : {})", "{}"),
+ ("a part of a bed becomes the whole of it", BC, "ft < r.cap - EPS ?", "false ?"),
+ ("a crop the frost leaves nothing of is offered", BC, "!(r.harvestDays > r.blackoutDays) ||", ""),
+ ("a harvest that runs into the next year is offered", BC, "r.last.getFullYear() !== r.field.getFullYear() ||", ""),
+ ("the season is not asked", BC, "|| S.seasonTrouble(eng, p, r)) return null;", ") return null;"),
+ ("a crop that only bolts is offered", BC, "!(r.harvestDays > r.blackoutDays)", "!(r.harvestDays > 0)"),
+ ("a crop with a day in its summer gap is left out", BC, "!(r.harvestDays > r.blackoutDays)", "!(r.harvestDays > 0) || r.blackoutDays > 0"),
+ ("the same crop stands among the others", BC, "b.again - a.again || a.first - b.first", "a.first - b.first"),
+ ("the others stand by name", BC, "b.again - a.again || a.first - b.first ||", "b.again - a.again ||"),
+ ("the sowing day of the one lost is kept", BC, "['sowOn', 'harvestEnd', 'note', 'ft', 'startFt']", "['harvestEnd', 'note', 'ft', 'startFt']"),
+ ("the last pick of the one lost is kept", BC, "['sowOn', 'harvestEnd', 'note', 'ft', 'startFt']", "['sowOn', 'note', 'ft', 'startFt']"),
+ ("a length its bed has not got is kept", BC, "['sowOn', 'harvestEnd', 'note', 'ft', 'startFt']", "['sowOn', 'harvestEnd', 'note']"),
+ ("the spacing it was given is forgotten", BC, "same ? { ...again, ...place }", "same ? { id: Rails.newId(), bedId: r.b.id, cropId: crop.id, varietyId: p.varietyId, ...place }"),
+ ("another variety of the same crop is sown", BC, "same ? { ...again, ...place }", "same ? { ...again, ...place, varietyId: undefined }"),
+ ("bought plants are said to be sown", BC, "r.boughtIn ? 'plants' :", ""),
+ ("a planting that stands has choices", BC, "if (!r || !on) return", "if (!r) return"),
+ ("a greenhouse bed is served", BC, "|| r.g.type !== 'field')", ")"),
+ ("some of a bed's rows are served", BC, "if (r.layout) return", "if (false) return"),
+]
+if mode == "list":
+    print(json.dumps({"node": len(NODE)}))
+    sys.exit(0)
+faults = NODE
+if words:
+    faults = [f for f in faults if any(w in f[0].lower() for w in words)]
+faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
+copy = scratch / "mutant-bedchoices"
+caught, missed, broken = [], [], []
+already = None
+for name, rel, was, new in ([(None, None, None, None)] if faults else []) + faults:
+    if copy.exists():
+        shutil.rmtree(copy)
+    # bedchoices_test.cjs reads only the app's scripts
+    shutil.copytree(app / "js", copy / "js")
+    if name is not None:
+        f = copy / rel
+        s = f.read_text(encoding="utf-8")
+        if s.count(was) != 1 or was == new:
+            broken.append(name)
+            print(f"BROKEN {name} :: the text to change is there {s.count(was)} times", flush=True)
+            continue
+        f.write_text(s.replace(was, new), encoding="utf-8")
+    cmd = ["node", str(tests / "bedchoices_test.cjs"), str(copy), str(plan)]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=600).stdout
+    except subprocess.TimeoutExpired:
+        out = "timed out"
+    try:
+        d = json.loads(out[out.rfind('{"passed"'):])
+        names = [str(x.get("name") if isinstance(x, dict) else x) for x in d["failed"]]
+        ran = True
+    except Exception:
+        names = []
+        ran = False
+        print("   no result: " + out[-300:].replace("\n", " "), flush=True)
+    # a check that only stops has named no line: that is not a catch
+    names = [n for n in names if n != "the test ran to its end"]
+    if name is None:
+        if not ran:
+            print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True)
+        elif names:
+            print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(names)[:700], flush=True)
+        already = set(names) if ran else None
+        continue
+    fails = len(names)
+    names = [n for n in names if already is not None and n not in already]
+    (caught if names else missed).append(name)
+    print(("caught " if names else "MISSED ") + name + " :: " + ("; ".join(names[:2])[:200] if names or not fails else "(only what fails with no fault in it too)"), flush=True)
+print(json.dumps({"mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}))
