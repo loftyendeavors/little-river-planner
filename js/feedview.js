@@ -250,7 +250,7 @@
   }
 
   /** What stands in a tank, by its color: calcium nitrate, a pair's second tank, a single tank, and a tank nearly out. */
-  const LIQUID = { a: '#9db9d6', b: '#8fae6a', one: '#7fb0a0', low: '#e59a78' };
+  const LIQUID = { a: '#9db9d6', b: '#7db58f', one: '#7fb0a0', low: '#d9622f' };
   const NEARLY_OUT = 15;
   const tankLiquidColor = (model, tank) => (tank.state === 'empty' || (tank.pct != null && tank.pct < NEARLY_OUT) ? LIQUID.low : model.pair ? LIQUID[tank.slot] : LIQUID.one);
 

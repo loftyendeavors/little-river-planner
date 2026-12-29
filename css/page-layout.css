@@ -58,7 +58,7 @@ body.le-dragging .np-lay-ground :is(#map, #map *) { cursor: grabbing !important;
 .np-lay-ground .le-block { fill: none; stroke: var(--np-g4); stroke-width: 3px; stroke-linejoin: round; }
 .np-lay-ground .le-held { fill: none; stroke: var(--np-hot); stroke-width: 3px; stroke-linejoin: round; }
 .np-lay-ground :is(.le-pick, .le-block, .le-box).bad { stroke: var(--np-hot); }
-.np-lay-ground .le-pick.bad { fill: color-mix(in srgb, var(--np-hot) 22%, transparent); }
+.np-lay-ground .le-pick.bad { fill: color-mix(in srgb, var(--np-ink) 14%, transparent); }
 .np-lay-ground .le-from { fill: none; stroke: var(--np-g4); stroke-width: 1.5px; stroke-dasharray: 4 4; }
 .np-lay-ground .le-box { fill: none; stroke: var(--np-g4); stroke-width: 2px; stroke-dasharray: 6 5; }
 .np-lay-ground .le-grip { fill: var(--np-white); stroke: var(--np-g4); stroke-width: 2px; pointer-events: all; filter: drop-shadow(0 1px 3px rgba(27, 58, 42, 0.28)); }
