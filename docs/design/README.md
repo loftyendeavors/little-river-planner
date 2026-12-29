@@ -25,7 +25,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved, but not its grass | Redraw the Map in the film's look, first job |
 | Water and Health, two more ways to read the Map | `map-water-health/round-1/` | Round 1 drawn (December 29, 2026, book page 211) | His word |
-| Dots that count: today's picking, the water that is running, the houses' last day, the sun over the bay | `dots/round-1/` | Round 1 drawn (December 29, 2026, book pages 215 to 218) | His word |
+| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/`, `dots/round-2/` | Round 1 answered: no dots as figures. Round 2 drawn in solid shapes (December 29, 2026, book pages 225 to 228) | His word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
