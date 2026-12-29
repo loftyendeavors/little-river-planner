@@ -167,8 +167,9 @@ check('a spray that still holds its beds goes, by its place, its times and its l
   // its hours ended a moment ago by this clock: by the farm's, a zone or more to the west, they may still run
   const then = new Date(Date.now() - 4 * 3600000), clock = `${two(then.getHours())}:${two(then.getMinutes())}`, day = `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`;
   const log = { ended: { ...spray(day, 1, 0), start: clock, end: clock }, days: spray(back(1), 4, 3), hours: spray(back(1), 72, 0), blank: spray(back(20), 4, null), over: spray(back(20), 4, 3), gone: { ...spray(back(1), 4, 3), gone: back(0) }, look: { kind: 'look', day: back(0), code: 'thrips', places }, hung: { kind: 'release', day: back(0), name: 'Swirskii', places } };
-  const got = copyOf({ ...FARM, lrfNext: { ...FARM.lrfNext, waterFeed: { ...(FARM.lrfNext || {}).waterFeed, pests: { log, products: { radiant: { name: 'Radiant' } } } } } }).lrfNext.waterFeed.pests, bare = copyOf(FARM).lrfNext.waterFeed;
-  return [same(Object.keys(got), ['log']) && same(Object.keys(got.log).sort(), ['blank', 'days', 'ended', 'hours']) && same(got.log.days, { kind: 'spray', day: back(1), name: 'Radiant', places: [{ gardenId: FARM.gardens[0].id, bedIds: [] }], start: '08:00', end: '09:00', why: 'thrips', rei: 4, phi: 3, at: `${back(1)}T13:00:00.000Z` }) && !('pests' in bare), got];
+  const sprayed = { ...FARM, lrfNext: { ...FARM.lrfNext, waterFeed: { ...(FARM.lrfNext || {}).waterFeed, pests: { log, products: { radiant: { name: 'Radiant' } } } } } };
+  const got = copyOf(sprayed).lrfNext.waterFeed.pests, bare = copyOf(FARM).lrfNext.waterFeed, walker = C.make(sprayed, 'walk').plan.lrfNext.waterFeed.pests;
+  return [same(Object.keys(got), ['log']) && same(Object.keys(got.log).sort(), ['blank', 'days', 'ended', 'hours']) && same(got.log.days, { kind: 'spray', day: back(1), name: 'Radiant', places: [{ gardenId: FARM.gardens[0].id, bedIds: [] }], start: '08:00', end: '09:00', why: 'thrips', rei: 4, phi: 3, at: `${back(1)}T13:00:00.000Z` }) && !('pests' in bare) && same(walker, got), got];
 });
 
 // ── what to pick ──

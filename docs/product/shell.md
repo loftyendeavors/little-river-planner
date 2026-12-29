@@ -23,7 +23,7 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 
 ## Messages on the phone
 
-Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not built yet (#1720).
+Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`). The service that sends them is in (`worker/messages/`); the page and the messages themselves are not built yet (#1720).
 
 - **It starts with emergencies only,** the ones that are emailed, at any hour. They have no switch of their own.
 - **The rest is the grower's choice and comes by day:** the day's jobs, orders, water and damp nights, changes of heat. The grower sets when the day starts and ends.
@@ -38,7 +38,9 @@ Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-
 - **One answer:** the next job, how much and where, with a bar for the day. Larger sizes add the jobs after it, then the week. A late job comes first, in orange, the only orange.
 - **It is never an alarm,** because it can't ring, and it has no Done key.
 - **Figures that are old say their time.**
-- **It reads one small record and never the plan:** for today and the next six days, each job's name, amount, place, and whether it is done, to do or late, and when the record was made. Everything else is left out, as it is from a helper's phone, and so are deliveries, because they name a restaurant.
+- **It reads one small record and never the plan:** for today and the next six days, each job's name, amount, place, and whether it is done, to do or late, and when the record was made. Everything else is left out, as it is from a helper's phone.
+- **It also says when, and whether under a roof,** where the planner knows: the hour a pick has to be ready, whether a job is inside, the crop a variety belongs to, and for each day the hour its first delivery starts, which stands in for when the van leaves. It never says whose delivery, or how many there are. A greenhouse season job, or a change of watering from a walk, goes only as "Greenhouse job", because its words say how a house or a clock is set. A job the grower typed keeps its own words, and its note stays out.
+- **The large size is the day in order:** each job stands where the rain, the light and the van leave room for it.
 - **Only the grower can read it,** through their own Claude account, with a key that opens this record and nothing else. It can't write.
 - **It is off until the grower turns it on,** on Your farm. Turned off, the record is deleted and the key ends.
 

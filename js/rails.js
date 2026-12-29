@@ -85,6 +85,8 @@
     }
     return next;
   }
+  /** A planting of the same crop in the same space, new and with nothing recorded: the days, spacing and yield the grower gave this one, and no more. */
+  const copyOf = (eng, source) => baseDraft(eng, { copy: true }, source, source.bedId, E.s2d(source.date));
   // An engine made only to ask whether something fits: dates and ground are all it is asked, so it skips working out sowing batches.
   const PROBE = { sowing: false };
   const libCropMaps = new WeakMap();
@@ -746,5 +748,5 @@
     });
   }
 
-  return { propose, portsMissing, swap, refusal, stretch, slide, share, mates, equalize, fixed, rowsChange, cleanup, trimOps, freeRects, sharedDays, picked, MIN_FT };
+  return { propose, copyOf, newId, portsMissing, swap, refusal, stretch, slide, share, mates, equalize, fixed, rowsChange, cleanup, trimOps, freeRects, sharedDays, picked, MIN_FT };
 });

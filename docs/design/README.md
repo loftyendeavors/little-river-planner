@@ -17,7 +17,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
-| The phone in bright sun, with wet or gloved hands | `bright-sun/round-1/` | Drawn: one job at a time, two rough forms beside it (December 29, 2026, book page 244) | His word |
+| The phone in bright sun, with wet or gloved hands | `bright-sun/round-3/` | **Kept** (December 29, 2026, 5:00 pm): one job at a time, without the row of beds | #1759 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
 | Sowings never done, on one line on Today | `late-line/round-1/` | **Kept** (Dec 28, 2026) | Built, #1626 |
 
@@ -30,7 +30,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
-| The Map through the year: play or slide the date | `map-year/round-1/` | Drawn (December 29, 2026); waits, book page 242 | The owner's answer |
+| The Map through the year: play or slide the date | `map-year/round-2/` | **Kept** (December 29, 2026, 3:59 pm), with a polish that is in round 2 | #1750 |
 | Successions | branch `design/successions-refresh`, `round-10` and `round-11` | Round 10 liked as a picture, **not kept**: controls confusing (10:31 pm) | Round 11: two ways in, crop and kind, or the gaps on the map; #1305 |
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |

@@ -113,6 +113,7 @@ snapfirst
 fullroom
 stockload
 ecowitt
+phonemessages
 placements
 farmday
 climate
@@ -122,6 +123,7 @@ leftout
 first-planting
 removal
 bedyear
+bedchoices
 gardenset
 gardenmaker
 gap
@@ -236,6 +238,7 @@ script() {
     diseaseweather) SCRIPT=$T/mutate_diseaseweather.py; ARGS="$APP $F $T $PLAN" ;;   # #637 (#349 step 2): greenhouse disease-weather rules (js/diseaseweather.js)
     diseaserisk) SCRIPT=$T/mutate_diseaserisk.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1206 PR 1: house disease risk rules (js/diseaserisk.js)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
+    phonemessages) SCRIPT=$T/mutate_phone_messages.py; ARGS="$REPO $F" ;;   # messages on the grower's phone: the private Worker and the way to it (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
     climate) SCRIPT=$T/mutate_climate.py; ARGS="$APP $F $T" ;;   # #642: controller log DST fall-back/spring-forward and blank limits (js/climate.js)
@@ -244,6 +247,7 @@ script() {
     leftout) SCRIPT=$T/mutate_leftout.py; ARGS="$APP $F $T $PLAN" ;;   # #1382: a part of the farm left out: what goes, what stays, its day (node)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
+    bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
     gardenmaker) SCRIPT=$T/mutate_gardenmaker.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1413: making a garden and changing one: words, figures, the draft and its one step (node), what waits, asks and is saved (page)
     gap) SCRIPT=$T/mutate_gap.py; ARGS="$APP $F $T $PLAN" ;;   # #1374: what fills the weeks a crop has none (node)

@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS faults (
+  build TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL,
+  page TEXT NOT NULL, browser TEXT NOT NULL,
+  first TEXT NOT NULL, last TEXT NOT NULL, times INTEGER NOT NULL,
+  PRIMARY KEY (build, kind, at)
+);

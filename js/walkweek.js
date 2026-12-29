@@ -617,7 +617,7 @@
     summary(ctx, {
       ask: E.s2d(ctx.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
       word: ASK.end.word(ctx.house.name),
-      line: App.crew ? ASK.end.left(App.crew.owner()) : ASK.end.jobs(weekOf(ctx).rows.length),
+      line: [App.crew ? ASK.end.left(App.crew.owner()) : ASK.end.jobs(weekOf(ctx).rows.length), next?.out ? `${next.name}: ${next.out}.` : ''].filter(Boolean).join(' '),
       key: next ? 'Walk ' + next.name : 'Finish the walk'
     });
     ctx.onNext(() => (next ? next.open() : ctx.close()));

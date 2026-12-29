@@ -1,6 +1,6 @@
 # Which crops and beds earn their place, round 1 (Dec 29, 2026)
 
-Not approved and not built. **The goal, in a grower's words:** "Which of my crops and beds are worth the work, and which should I grow less of?" The planner can say what a bed brings in, never what it takes to get it.
+**Turned down** on December 29, 2026, 3:58 pm: "This needs some rethinking". See `round-2`. **The goal, in a grower's words:** "Which of my crops and beds are worth the work, and which should I grow less of?" The planner can say what a bed brings in, never what it takes to get it.
 
 **One example.** Raspberries on the made-up farm bring in $1,063 for 59 hours: $18 an hour, where the grower asks for $30. They would need $13.23 a pound, not $8.00.
 

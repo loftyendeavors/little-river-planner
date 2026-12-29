@@ -63,6 +63,8 @@ node $T/step5b_test.cjs $APP $SHIP $OLD | named "step5b, compact"
 node $T/succession_test.cjs $APP $SHIP $OLD | named "succession"   # with $OLD: a run by days apart or a weekly amount gives what it gave before
 node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what stands in a bed on a day, what comes after, whether its ground is open; the week and the fullest day
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
+node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
+node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/mapfold_test.cjs $APP $PLAN | named "a big field and a new farm on the Map"   # #1414: how many rows, every bed in its place, gardens close together, their beds one share longer, all of it kept as seen once a garden is moved
@@ -198,6 +200,8 @@ cd $REPO && node tools/sync_worker_test.mjs 2>&1 | named "sync service"
 cd $REPO && node tools/hydrawise_worker_test.mjs 2>/dev/null | named "controller service"
 cd $REPO && node tools/houses_worker_test.mjs 2>/dev/null | named "greenhouse service"
 cd $REPO && node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"
+cd $REPO && node tools/messages_worker_test.mjs 2>&1 | named "phone messages"   # a phone's address kept, a test to that phone only, an ended address forgotten; nothing leaves the computer
+cd $REPO && node tools/errors_test.mjs 2>&1 | named "the planner’s own faults"   # what the page tells when its code fails, and what the service keeps
 cd $REPO && node tools/order_import_test.mjs 2>&1 | named "order import"
 cd $REPO && node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client"
 CHECKS

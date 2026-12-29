@@ -16,7 +16,7 @@ Picture: `what-it-would-read.webp`. It would read one small record, "the farm's 
 
 **All it holds.** When it was made. For today and each of the next six days, each job's name, its amount and unit, its place, its day, and whether it is done, still to do or late.
 
-**Never in it.** Prices, revenue and costs; orders, restaurants and customers; suppliers and the seed on hand; notes, photos and names of people; lab results; how a house or a clock is set; the farm's address or map; the passphrase or any key. As in the crew's copy (`js/crewcopy.js`), what it holds is named field by field and the rest is left out, so a field added to the plan later stays out. A delivery is left out, because its name says who it is for. A job the grower typed keeps the grower's own words.
+**Never in it.** Prices, revenue and costs; orders, restaurants and customers; suppliers and the seed on hand; notes, photos and names of people; lab results; how a house or a clock is set; the farm's address or map; the passphrase or any key. As in the crew's copy (`js/crewcopy.js`), what it holds is named field by field and the rest is left out, so a field added to the plan later stays out. A delivery is left out, because its name says who it is for (later that day the hour a day's first delivery starts was let in, never whose it is: `docs/decisions/2026-12-29-iphone-day-in-order.md`). A job the grower typed keeps the grower's own words.
 
 **Where it lives.** The planner makes it on the grower's own device when it saves, as it makes the crew's copy. It is kept beside the plan in the same storage at Cloudflare. Each one replaces the one before; no past days are kept.
 

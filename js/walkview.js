@@ -320,6 +320,13 @@
       addLine: 'It goes on Today with the others.',
       field: 'Your job'
     },
+    out: {
+      part: 'Sprayed',
+      until: time => 'Keep Out Until ' + time,
+      unread: 'Keep Out Until Its Label Is Read',
+      anyway: house => `Walk ${house} anyway`,
+      back: 'Back to the walk'
+    },
     end: {
       word: house => house + ' done',
       jobs: n => (n ? `${n} ${n === 1 ? 'job is' : 'jobs are'} on Today.` : 'No jobs this week.'),
@@ -731,6 +738,23 @@
   const houses = day => route(day).filter(stop => isPlanted(stop, day));
   const isPlanted = (stop, day) => stop.steps.includes('plants') && houseCrops(App.state.engine, stop.gardenId, day).length > 0;
 
+  /**
+   * The sprays that still keep people out of a house or field, the one that holds longest first. A helper's phone holds a newer copy
+   * back while a walk is open, so it is asked for the newest one it has.
+   */
+  function keptOut(gardenId) {
+    const latest = App.crew ? App.crew.newestBook() : book();
+    return root.LRFPestLog.keepOut(latest, Date.now()).filter(x => x.row.places.some(p => p.gardenId === gardenId));
+  }
+  const outWords = held => (held[0].until === null ? ASK.out.unread : ASK.out.until(root.LRFPestsPage.until(held[0].until)));
+  /** A keep out where the walk names a house or field, or nothing. */
+  const outLine = gardenId => {
+    const held = keptOut(gardenId);
+    return held.length ? h('p.np-walk-held', { dataset: { hook: 'walk-held' } }, outWords(held)) : null;
+  };
+  /** Pages answered without going in. */
+  const FROM_AFAR = ['lab', 'names', 'end'];
+
   let active;
   function open(gardenId, item) {
     if (App.crew ? !App.crew.walks() : !App.feature('water')) return;
@@ -882,7 +906,7 @@
 
     function sessionFor(stop) {
       if (!sessions.has(stop.gardenId)) {
-        sessions.set(stop.gardenId, { leakAnswers: {}, leakDraft: null, passed: new Set(), reopen: false });
+        sessions.set(stop.gardenId, { leakAnswers: {}, leakDraft: null, passed: new Set(), reopen: false, told: new Set() });
       }
       return sessions.get(stop.gardenId);
     }
@@ -966,6 +990,20 @@
       const step = saved && saved === App.state.undo.at(-1) ? saved : null;
       put(h('div.np-walk-page', { dataset: { kind: 'cards' } }, topRow({ name, part, back }),
         h('div.np-walk-cards', step ? h('div.np-walk-undo', h('span', step.label), P.key('Undo', () => App.undo({ forStep: step }), { look: 'quiet', icon: 'undo' })) : null, cards)), 0);
+    }
+
+    /**
+     * Said before the walker goes into a house or field that is kept out of, and again where a spray is written down while the walk is
+     * in it. It stops nothing: another house is offered first.
+     */
+    function keepOutPage(stop, held, { goIn, leave, goTo }) {
+      const other = route(day).filter(isHouse).find(x => x.gardenId !== stop.gardenId && !keptOut(x.gardenId).length && !houseState(x).done);
+      cardsPage({ name: stop.name, part: ASK.out.part, back: leave },
+        h('div.np-walk-kept', { dataset: { hook: 'walk-kept' } },
+          root.LRFPestsPage.keepOut({ now: Date.now(), today: App.today(), out: held }, { keys: false }),
+          other ? tagged(P.key('Walk ' + other.name, () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other' })
+            : tagged(P.key(ASK.out.back, leave, { look: 'go', big: true }), { hook: 'walk-other' }),
+          tagged(P.key(ASK.out.anyway(stop.name), goIn, { look: 'white', big: true }), { hook: 'walk-anyway' })));
     }
 
     function makeContext(stop, nav) {
@@ -1209,6 +1247,21 @@
         if (!cur) return leave();
         const def = registry.get(cur.name);
         if (!def) return next();
+        const said = x => x.id + '|' + x.until;
+        const held = opts.walked || FROM_AFAR.includes(cur.name) ? [] : keptOut(stop.gardenId);
+        if (held.some(x => !session.told.has(said(x)))) {
+          return keepOutPage(stop, held, {
+            leave,
+            goIn: () => {
+              for (const x of held) session.told.add(said(x));
+              drawPage();
+            },
+            goTo: other => {
+              if (whole) keepPlace(stop);
+              walkHouse(other);
+            }
+          });
+        }
         // A page still on its way out can finish a save. It must not write on the next page's key.
         const drawn = ++draws;
         def.render(makeContext(stop, {
@@ -1321,8 +1374,11 @@
     function nextHouse(stop) {
       const houses = route(day, gardenId).filter(isHouse);
       const at = houses.findIndex(x => x.gardenId === stop.gardenId);
-      const next = [...houses.slice(at + 1), ...houses.slice(0, Math.max(at, 0))].find(x => !houseState(x).done);
-      return next ? { name: next.name, open: () => walkHouse(next) } : null;
+      const left = [...houses.slice(at + 1), ...houses.slice(0, Math.max(at, 0))].filter(x => !houseState(x).done);
+      const next = left.find(x => !keptOut(x.gardenId).length) || left[0];
+      if (!next) return null;
+      const held = keptOut(next.gardenId);
+      return { name: next.name, out: held.length ? outWords(held) : '', open: () => walkHouse(next) };
     }
 
     /** The first page. Between two walks, with a sample at the lab or just back, that leads; on a Monday, and once a house is begun, the houses do. */
@@ -1358,24 +1414,29 @@
       const outside = outsideStops();
       if (!houses.length) return outsidePage(outside);
       let first = true;
-      const cards = houses.map(stop => {
+      // a house that is kept out of stands after the ones that can be gone into
+      const order = houses.toSorted((a, b) => Boolean(keptOut(a.gardenId).length) - Boolean(keptOut(b.gardenId).length));
+      const cards = order.map(stop => {
         const state = houseState(stop);
-        const lead = !state.done && first;
+        const out = outLine(stop.gardenId);
+        const lead = !state.done && !out && first;
         if (lead) first = false;
         const main = houseCrops(App.state.engine, stop.gardenId, day)[0];
         const names = state.at || App.crew ? '' : kit.namesAt?.(makeContext(stop));   // naming a find from its photos is the grower's
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
-          h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
+          h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)),
             tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
       });
       const names = outside.map(x => x.name);
+      const shut = outside.find(x => keptOut(x.id).length);
       put(h('div.np-walk-page', { dataset: { kind: 'start' } },
         startTop(back),
         h('div.np-walk-houses', cards),
-        outside.length ? h('div.np-walk-outside', h('p', h('b', 'Outside'), h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))),
+        outside.length ? h('div.np-walk-outside', h('p', h('b', 'Outside'), shut ? h('small', { dataset: { hot: '' } }, `${shut.name}: ${outWords(keptOut(shut.id))}`)
+          : h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))),
           tagged(P.key('Look', () => outsidePage(outsideStops(), () => housesPage(houses, back)), { look: 'white', big: true }), { hook: 'walk-outside' })) : null), 0);
     }
 
@@ -1391,6 +1452,7 @@
       const cards = rows.map(({ id, name, stop }) => P.card({
         title: name,
         body: h('div.np-walk-rows', { dataset: { garden: id } },
+          outLine(id),
           (stop?.leaks || []).map((row, idx) => {
             const clear = row.zoneIds.every(zone => book().walks?.[K.keyOf(book().zones?.[zone]?.gardenId || id, day)]?.leaks?.['none|' + zone]);
             return choice('Any leaks?', row.name + (clear ? '. No leak' : ''), () => openWalk(stop, 'leaks:' + idx, single));
@@ -1411,12 +1473,14 @@
       const kind = F.LEAK_KINDS[row.kind];
       const uri = Thumbs.get(row.photo);
       const another = row.fixedAt && F.leakReport(App.state.engine, day).states[row.zoneId]?.open;
+      const garden = App.state.engine.gardenOf(App.state.engine.bedOf(row.bedId));
       const fix = () => save(() => K.fixLeak(book(), row.id, day, stamp()), 'Leak marked fixed', next => {
         todo(K.walks(next).find(w => w.leaks?.[row.id]).leaks[row.id], back);
       });
       cardsPage({ name: 'To do', part: row.fixedAt ? 'Fixed' : 'Leak found', back }, P.card({
         title: kind?.task || 'Mend the leak',
         body: [
+          row.fixedAt || !garden ? null : outLine(garden.id),
           h('div.np-walk-line', uri ? h('img', { src: uri, alt: 'Photo from the walk' }) : null,
             h('p', h('b', place(row)), h('small', [kind?.label, when(row.foundAt, { weekday: 'long' }) + ' ' + clock(row.foundAt)].filter(Boolean).join(', ')))),
           row.photo && !uri ? h('p.np-walk-note', 'Photo unavailable on this device.') : null,

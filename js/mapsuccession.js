@@ -210,23 +210,31 @@
       const from = sowings.length ? sowings.reduce((a, s) => (s.firstPick < a ? s.firstPick : a), sowings[0].firstPick) : null, to = sowings.length ? sowings.reduce((a, s) => (s.lastPick > a ? s.lastPick : a), sowings[0].lastPick) : null;
       return { e, crop, result, ok, sowings, x, units, worth: x.own && x.own.total > 0 ? x.own.worth * units / x.own.total : 0, from, to, want: D.by === 'amount' ? +D.want || 0 : 0 };
     }
-    /** The weeks the card shows, from the first picked to the last: as wide as it has room for, and narrower where they are many. */
+    /** The weeks the card shows, from the first picked to the last, as many as it has room for; and how its chart is set out in that room. */
     function frame(x, from, to) {
-      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 72 : (el.weeks.clientWidth || 1100) - 184, n = Math.max(Math.floor(room / (small ? 26 : 76)), Math.min(W.last(x, to) - x.at(from) + 3, Math.floor(room / (small ? 17 : 44))));
-      return { list: W.around(x, n, from, to), labels: small ? 3 : room / n < 60 ? 2 : 1 };
+      const small = phone(), room = small ? (el.phone.clientWidth || 390) - 112 : (el.weeks.clientWidth || 1100) - 272, most = Math.floor(room / (small ? 20 : 44));
+      const n = Math.max(Math.floor(room / (small ? 24 : 72)), Math.min(W.last(x, to) - x.at(from) + 3, most)), list = W.around(x, n, from, to), wide = room / list.length;
+      if (small) return { list, size: { tall: 112, wide, labels: Math.ceil(56 / wide), lines: 0 } };
+      const high = el.weeks.clientHeight || 340, below = high - 48 - (high < 300 ? 44 : 56);   // less the card's edges and its answer
+      return { list, size: { high: below, wide, labels: wide < 60 ? 2 : 1, lines: below >= 240 ? 3 : 2 } };
     }
+    const place = id => {
+      const b = desk.lay().bed(id);
+      return b ? { garden: b.garden.name, number: b.number, name: say().where(id) } : { garden: '', number: '', name: 'Another bed' };
+    };
     const middle = (x, s) => x.at(E.addDays(s.firstPick, Math.floor(E.dayDiff(s.lastPick, s.firstPick) / 2)));
-    function big(units, worth, note, x) {
-      return h('header', h('h2', W.amount(units, x), worth > 0 ? h('span', dollars(worth)) : null), h('p', note));
+    function big(units, worth, note, x, chips) {
+      return h('header', h('h2', W.amount(units, x), worth > 0 ? h('span', dollars(worth)) : null), h('p', note), chips);
     }
     function planWeeks(d) {
-      const { e, crop, result, ok, x, sowings, want } = d;
+      const { crop, result, ok, x, sowings, want } = d;
       if (!ok) return [h('header', h('h2.np-su-none', result && result.given ? 'Planned already' : 'No amount yet')), h('p.np-su-said', { role: 'status' }, (result && result.error) || 'Choose a crop.'), result && result.unchecked ? Parts.key(`Set the yield of ${low(crop)}`, () => root.LRFCropView.open(crop.id), { hook: 'su-yield' }) : null];
       if (!sowings.length) return noneInTime(d);
-      const one = st.one && sowings.find(s => s.n === st.one), { list, labels } = frame(x, one ? one.firstPick : d.from, one ? one.lastPick : d.to), price = d.units > 0 ? d.worth / d.units : 0;
+      const one = st.one && sowings.find(s => s.n === st.one), { list, size } = frame(x, one ? one.firstPick : d.from, one ? one.lastPick : d.to), price = d.units > 0 ? d.worth / d.units : 0;
       const more = x.row && x.row.total > 1e-6 ? `more ${low(crop)}, ` : '';
-      return [one ? big(one.units, one.units * price, `from ${say().where(one.bed.id)}, picked ${span(one.firstPick, one.lastPick)}`, x) : big(d.units, d.worth, `${more}picked ${span(d.from, d.to)}`, x),
-        W.chart(list, x, { want, marks: sowings.map((s, i) => ({ n: i + 1, week: middle(x, s), on: !one || s === one })), too: W.whyTooMuch(e, x, list, crop.id, want), filled: !one, labels })];
+      const chart = x.list.some(w => w.own > 1e-6) ? W.chart(list, x, { want, marks: sowings.map((s, i) => ({ n: i + 1, id: s.p.id, week: middle(x, s) })).filter(m => !one || m.id === one.p.id), place, size }) : h('p.np-su-said', `None of it is picked in ${App.planYear()}, the year shown here.`);
+      return [one ? big(one.units, one.units * price, `from ${say().where(one.bed.id)}, picked ${span(one.firstPick, one.lastPick)}`, x, W.chips(list, { filled: false })) : big(d.units, d.worth, `${more}picked ${span(d.from, d.to)}`, x, W.chips(list)),
+        chart];
     }
     /** Every day asked for would have to be sown before today, or finds no bed: when it could be, and the key that asks for that instead. */
     function noneInTime({ result }) {
@@ -389,9 +397,9 @@
         }, { hook: 'su-mine' }), Parts.key(moves.length === 1 ? 'Move it' : moves.length === 2 ? 'Move both' : `Move all ${num(moves.length)}`, move, { look: 'go', hook: 'su-move' }))];
     }
     function spreadWeeksCard(d) {
-      const { spread } = advice, x = spreadWeeks(d, spread), picked = x.list.filter(w => w.all > 1e-6), least = Math.min(...picked.map(w => w.all)), most = Math.max(...picked.map(w => w.all)), from = spread.moves.reduce((a, m) => (m.r.first < a ? m.r.first : a), spread.moves[0].r.first), to = spread.moves.reduce((a, m) => (m.r.last > a ? m.r.last : a), spread.moves[0].r.last), { list, labels } = frame(x, from, to);
-      return [h('header', h('h2', least < most * 0.95 && least > most / 2 ? `${W.figure(least, x)} to ${W.amount(most, x)}` : W.amount(most, x), h('span', least > most / 2 ? 'a week' : 'at most a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`)),
-        W.chart(list, x, { want: d.want, filled: false, labels, was: new Map(d.x.list.map(w => [w.i, w.have])), marks: spread.moves.slice().sort((a, b) => a.r.field - b.r.field).map((m, i) => ({ n: i + 1, week: middle(x, { firstPick: m.r.first, lastPick: m.r.last }) })) })];
+      const { spread } = advice, x = spreadWeeks(d, spread), picked = x.list.filter(w => w.all > 1e-6), least = Math.min(...picked.map(w => w.all)), most = Math.max(...picked.map(w => w.all)), from = spread.moves.reduce((a, m) => (m.r.first < a ? m.r.first : a), spread.moves[0].r.first), to = spread.moves.reduce((a, m) => (m.r.last > a ? m.r.last : a), spread.moves[0].r.last), { list, size } = frame(x, from, to);
+      return [h('header', h('h2', least < most * 0.95 && least > most / 2 ? `${W.figure(least, x)} to ${W.amount(most, x)}` : W.amount(most, x), h('span', least > most / 2 ? 'a week' : 'at most a week')), h('p', `${span(picked[0].from, picked[picked.length - 1].to)}, no new beds`), W.chips(list, { filled: false })),
+        W.chart(list, x, { want: d.want, place, size, was: new Map(d.x.list.map(w => [w.i, w.have])), marks: spread.moves.slice().sort((a, b) => a.r.field - b.r.field).map((m, i) => ({ n: i + 1, id: m.q.id, week: middle(x, { firstPick: m.r.first, lastPick: m.r.last }) })) })];
     }
     async function move() {
       const d = reckon(), { moves } = advice.spread, did = enough(d, advice.spread), label = `${plural(moves.length, 'sowing')} of ${low(d.crop)} moved`;
@@ -406,7 +414,7 @@
     }
 
     // ── the successions the plan keeps ──
-    const kept = root.LRFSuKept.create({ desk, eng, say, tile, disc, head, quiet, frame, middle, room: () => (el ? el.weeks.clientWidth : 0), get state() {
+    const kept = root.LRFSuKept.create({ desk, eng, say, tile, disc, head, quiet, frame, place, middle, room: () => (el ? el.weeks.clientWidth : 0), get state() {
       return st;
     }, draw: () => draw(), take, seeGarden, start });
 
@@ -487,7 +495,7 @@
         if (!at) continue;
         const [x, y, w, high] = at[1], flat = w > high, thick = Math.min(w, high), slim = thick < 30, bed = desk.lay().bed(m.bed);
         now.beds.append(h('i.np-su-bed', { 'aria-hidden': 'true', dataset: { look: m.look, flat: flat ? '' : 'no', slim: slim ? '' : 'no', short: high < 200 ? '' : 'no', on: m.on ? '' : 'no' }, style: { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${high}px`, borderRadius: `${thick / 5}px` } },
-          h('b', String(bed ? bed.bed.bed : '')), m.words && !slim && (flat ? w > 150 : high - 40 * m.ns.length > 110) ? h('em', m.words) : null, m.look === 'new' ? h('u', Parts.icon('plus')) : m.ns.map(n => h('u', n === '✓' ? Parts.icon('tick') : num(n)))));
+          h('b', String(bed ? bed.bed.bed : '')), m.words && !slim && (flat ? w > 150 : high - 28 - 44 * m.ns.length > m.words.length * 8.6) ? h('em', m.words) : null, m.look === 'new' ? h('u', Parts.icon('plus')) : m.ns.map(n => h('u', n === '✓' ? Parts.icon('tick') : num(n)))));
       }
     }
 
@@ -502,8 +510,8 @@
       const open = st.at === 'plan' && (st.lines || !!lines.open), lead = (...inside) => h('header.np-su-top', back, inside);
       let body;
       if (open) {
-        const { list } = d.sowings.length ? frame(d.x, d.from, d.to) : { list: null };
-        body = [lead(h('p', h('b', d.sowings.length ? W.amount(d.units, d.x) : 'None yet'), d.sowings.length ? h('small', span(d.from, d.to)) : null), list ? h('div.np-su-mini', { 'aria-hidden': 'true' }, W.chart(list, d.x, { want: d.want, filled: false })) : null),
+        const { list, size } = d.sowings.length ? frame(d.x, d.from, d.to) : { list: null };
+        body = [lead(h('p', h('b', d.sowings.length ? W.amount(d.units, d.x) : 'None yet'), d.sowings.length ? h('small', span(d.from, d.to)) : null), list ? h('div.np-su-mini', { 'aria-hidden': 'true' }, W.chart(list, d.x, { want: d.want, size: { ...size, tall: 48, plain: true } })) : null),
           d.sowings.length ? null : weeks, card(parts.filter(x => !x.matches('.np-su-sowings, .np-su-said, .np-su-quiet'))), h('div.np-su-main', mark(Parts.key('Done', () => {
             st.lines = false;
             lines.shut();
