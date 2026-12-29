@@ -278,13 +278,19 @@
     return h('div.np-w-ask', { 'data-open': open }, ask.done ? h('i.np-w-no', { 'data-done': true }, P.icon('tick')) : badge(ask.n), pressed ? h('button.np-w-say', { type: 'button', 'aria-expanded': folds ? String(open) : null, dataset: see ? { hook: 'ww-see-leak' } : {}, onclick: pressed }, say) : h('p.np-w-say', say),
       v.phone ? main : null, open && !(v.phone && see) ? h('div.np-w-in', more) : null);
   }
+  const weekTitle = v => (v.week.approved ? 'New in the week' : 'The week’s water');
+  const taskTitle = task => (task.kind === 'zone-off' ? 'Zone off' : 'Check the flow');
+  function extraTitle({ zones }) {
+    const houses = F.houseIds(App.state.engine);
+    return zones.length === 1 ? nameOf(zones[0]) : `${zones.length} ${zones.every(z => !houses.includes(z.gardenId)) ? 'outside ' : ''}zones`;
+  }
   function weekAsk(v, ask) {
     const rows = ask.zoneIds.map(id => v.byId.get(id).row), tally = way_ => rows.filter(r => r.change?.way === way_).length;
     const parts = [[tally('more'), 'more water'], [tally('less'), 'less'], [tally('same'), 'no change']].filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
     const steers = Object.entries(v.week.approval.houses).filter(([, x]) => x.plan?.move?.kind === 'move').map(([id]) => placeOf(id));
     const words = [parts.length ? parts.join(', ') + '.' : '', steers.length ? `With this week’s one move for ${steers.join(' and ')}.` : '',
       v.later ? `${count(v.later, 'zone')} may need an extra run. That comes up once the week is approved.` : ''].filter(Boolean).join(' ');
-    return askRow(v, ask, { title: v.week.approved ? 'New in the week' : 'The week’s water', gain: count(rows.length, 'zone'), words,
+    return askRow(v, ask, { title: weekTitle(v), gain: count(rows.length, 'zone'), words,
       main: key(v.phone ? 'Approve' : weekKey(v), () => approveWeek(v), { hook: 'ww-approve-week', look: 'go', big: v.phone, shut: v.shut, label: v.phone ? weekKey(v) : null }) });
   }
   const FELL_BY = { estimate: ' What fell is a radar estimate, not a gauge’s reading.', forecast: ' Nobody has measured what fell: this goes by the last forecast for that day.' };
@@ -294,9 +300,9 @@
       : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
   const spanOf = figures => (lo => hi => (lo === hi ? `+${num(lo)} min` : `+${num(lo)} to ${num(hi)} min`))(Math.min(...figures))(Math.max(...figures));
   function extraAsk(v, ask, first) {
-    const { item, zones } = ask, houses = F.houseIds(App.state.engine), one = zones.length === 1 ? zones[0] : null;
+    const { item, zones } = ask, one = zones.length === 1 ? zones[0] : null;
     const free = zones.filter(z => !z.ask.answer && !z.ask.blockedBy), mine = free.filter(z => !isOut(item, z)), done = zones.filter(z => z.ask.answer);
-    const outside = zones.every(z => !houses.includes(z.gardenId)), when = dayWord(v, item.on);
+    const when = dayWord(v, item.on);
     const cause = item.came ? `${rainDay(item)}’s rain came after all.` : item.kind === 'rainMissed' ? (item.short ? `Rain didn’t come${item.fellBy === 'gauge' ? ',' : ': an estimated'} ${num(item.short, 2)} in short.` : `Approved when ${rainDay(item)}’s rain seemed missing.`) : `${one ? 'It goes' : 'They go'} too dry before Monday.`;
     const said = z => (z.ask.answer ? 'Approved' : z.ask.blockedBy ? 'No run left' : isOut(item, z) ? 'Left out' : `+${num(z.ask.minutes)} min`);
     const list = one ? [] : [h('div.np-w-zones', zones.map(z => h('button', { type: 'button', 'aria-pressed': String(at.pressed === z.id), dataset: { hook: 'ww-ask-zone', zone: z.id, off: String(!z.ask.answer && isOut(item, z)) }, onclick: () => press(v, z.id) },
@@ -306,7 +312,7 @@
       { hook: 'ww-approve', look: first ? 'go' : 'pale', big: v.phone, shut: v.shut || !mine.length }) : done.length ? key('Undo', () => answer(v, item, done, 'open'), { hook: 'ww-undo', big: v.phone, shut: v.shut }) : null;
     const others = [free.length ? key('Leave it', () => answer(v, item, mine, 'declined'), { hook: 'ww-leave', shut: v.shut || !mine.length }) : null,
       one ? key('See the zone', () => press(v, one.id), { hook: 'ww-see', look: 'quiet' }) : null, key('Why', () => unfold(v, 'why:' + ask.key), { hook: 'ww-ask-why', look: 'quiet' })].filter(Boolean);
-    return askRow(v, ask, { title: one ? nameOf(one) : `${zones.length} ${outside ? 'outside ' : ''}zones`, sign: way({ way: 'more', lot: false }), gain: free.length || !done.length ? spanOf((free.length ? free : zones).map(z => z.ask.minutes)) : 'Approved',
+    return askRow(v, ask, { title: extraTitle(ask), sign: way({ way: 'more', lot: false }), gain: free.length || !done.length ? spanOf((free.length ? free : zones).map(z => z.ask.minutes)) : 'Approved',
       words: `${cause} ${one ? 'Runs' : 'They run'} ${when}.`, main, others, inside: [list, why] });
   }
   function leakAsk(v, ask) {
@@ -317,7 +323,7 @@
   }
   function taskAsk(v, ask) {
     const { task } = ask, there = K.tasks(book()).some(t => !t.done && t.gardenId === task.gardenId && t.text === task.text);
-    return askRow(v, ask, { title: task.kind === 'zone-off' ? 'Zone off' : 'Check the flow', words: task.text, main: there ? h('strong', 'On To do')
+    return askRow(v, ask, { title: taskTitle(task), words: task.text, main: there ? h('strong', 'On To do')
       : key('Add a To do', () => v.ctx.save(K.task(book(), { id: App.uid(), text: task.text, gardenId: task.gardenId, date: v.day, at: now() }), 'Added a To do'), { hook: 'wf-water-todo', look: 'pale', big: v.phone, shut: v.shut }) });
   }
   function needsCard(v, ...under) {
@@ -517,6 +523,23 @@
         line: () => soilLine(z), chart: tall => weekChart(v, z, tall), open: () => seeZone(v, z.id) })),
       byHand: v.week.byHand.filter(g => outside(g.gardenId) && gardenOf(g.gardenId) && App.shows().garden(gardenOf(g.gardenId))).map(g => ({ id: g.gardenId, name: placeOf(g.gardenId) })) };
   }
+  /** What stands under Needs you on This week and has no answer yet, for the count in the bar: as many as the page numbers. */
+  function needsYou(ctx) {
+    const v = look(ctx);
+    const words = {
+      week: ask => [weekTitle(v), `${count(ask.zoneIds.length, 'zone')} to approve`],
+      extra: ask => [extraTitle(ask), `Asks for an extra run ${dayWord(v, ask.item.on)}`, ask.zones.length === 1 ? ask.zones[0].id : ''],
+      leak: ask => [ask.leak.name, ctx.leakWords(ask.leak).verdict, ask.key],
+      task: ask => [taskTitle(ask.task), ask.task.text]
+    };
+    return v.asks.filter(ask => !ask.done).map(ask => {
+      const [name, detail, press_] = words[ask.kind](ask);
+      return { name, detail, open: () => {
+        at.pressed = v.phone ? '' : press_ || '';
+        ctx.open('This week');
+      } };
+    });
+  }
   const farmDay = at => E.farmDayOf(Date.parse(at), E.farmTimeZone(App.state.plan));
   /** Whether a yes was given on the day it is for. An extra run is asked for the day before, so such a yes is a Start on Clocks. */
   const onItsDay = a => farmDay(a.at) === a.on;
@@ -573,5 +596,5 @@
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, forFields, forClocks, settle, shortName, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forFields, needsYou, forClocks, settle, shortName, leave: shutSheet };
 })(window);

@@ -1730,7 +1730,7 @@ test('the grower saves days, times in order and a cut-off; bad or stale settings
   const view=await set();
   assert.deepEqual(view.delivery.times.map(t=>t.from),['08:00','14:00']);
   const good=await saved();
-  for (const bad of [{days:[]},{days:[2,2]},{days:[0]},{days:[8]},{times:[]},{times:[morning,morning]},
+  for (const bad of [{days:'2'},{days:[2,2]},{days:[0]},{days:[8]},{times:[]},{times:[morning,morning]},
     {times:[{from:'10:00',to:'10:00'}]},{times:[{from:'8:00',to:'10:00'}]},{times:Array.from({length:13},(_,i)=>({from:'08:'+(10+i),to:'10:00'}))},
     {by:'24:00'},{before:8},{before:-1},{before:1.5}]) await assert.rejects(set({...rule,...bad}),{status:400});
   await assert.rejects(farm({action:'delivery-save',revision:view.revision}),{status:400});
@@ -1749,6 +1749,16 @@ test('the grower saves days, times in order and a cut-off; bad or stale settings
   assert.equal(res.status,400);
   assert.deepEqual(await saved(),good);
   assert.equal((await set(null)).delivery,null);
+});
+
+test('with no day on, a chef sees no day and an order from a page left open is refused',async()=>{
+  const {chefAt,order,set,saved}=delivering();
+  await set({...rule,days:[],times:[]});
+  const now='2026-08-10T12:00:00Z';
+  assert.deepEqual((await chefAt(now,'2026-08-11')).dates,[]);
+  const before=await saved();
+  await assert.rejects(chefAt(now,'2026-08-11',order('2026-08-11')),{status:409});
+  assert.deepEqual(await saved(),before);
 });
 
 test('a day is offered and taken up to the cut-off, then refused with nothing saved',async()=>{

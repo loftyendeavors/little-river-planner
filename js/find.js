@@ -454,7 +454,7 @@
     const btn = document.querySelector('#swWrap [data-act="harvest"]');
     if (!btn) return;
     btn.focus({ preventScroll: true });
-    btn.click();
+    root.LRFSowView.harvestForm();
   }
   function forecastAction(id) {
     if (App.state.view !== 'harvest') App.setView('harvest');

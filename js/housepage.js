@@ -114,6 +114,7 @@
         } catch {
           /* a browser that keeps nothing asks again at the next drawing */
         }
+        root.LRFPanels.drawLoose();
       } };
     }
     /** What the rules would move, with one yes. */

@@ -112,6 +112,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | Issue | Page | Waits on, besides #1302 | Needed by |
 |---|---|---|---|
 | **#1301**, part 1 | Nursery, This week | nothing | **Done** December 26 (#1405) |
+| **#1301**, parts 2 to 4 | Nursery, Benches, Live trays and Supplies | nothing | **Done** December 28 (#1584, #1608) |
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
 | #1281 | Forecast | nothing | **Done** December 26 (#1418, #1446, #1477) |
 | **#1306**, step 1 | A house's own page | nothing | **Done** December 26 (#1502) |

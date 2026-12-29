@@ -926,6 +926,7 @@
         if (hw.gen !== gen) return;
         Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
         root.LRFWaterWeekView.settle(status, hw.runs);
+        root.LRFPanels.drawLoose();   // a leak or a zone off is counted in the bar
       } catch (ex) {
         if (hw.gen !== gen) return;
         if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
@@ -1481,9 +1482,9 @@
     render();
   }
   /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
-  const forToday = () => (!on() ? null : root.LRFWaterWeekView.forToday({ ...weekContext(), open: openPart }));
+  const forToday = () => (!on() ? null : root.LRFWaterWeekView.forToday(fromOutside()));
   /** The ground outside, for its own page (js/fieldsview.js); its keys open This week as well. Null with Water off. */
-  const forFields = () => (!on() ? null : root.LRFWaterWeekView.forFields({ ...weekContext(), open: openPart }));
+  const forFields = () => (!on() ? null : root.LRFWaterWeekView.forFields(fromOutside()));
   /** The clocks as last read, for Fields and Equipment: { status, error, at }. They are asked for again while one of the two is on screen. */
   function clocksRead() {
     if (on() && !hw.timer && !hw.busy) hwLoad();
@@ -1495,6 +1496,12 @@
     root.LRFClocksView.openClock(clock ? String(clock.id) : null);
     openPart('Clocks');
   }
+  /** What waits for the grower on Water, for the count in the bar. */
+  const needsYou = () => (on() ? [...root.LRFWaterWeekView.needsYou(fromOutside()), ...emptyTanks()] : []);
+  /** The Dosatrons with an empty tank, each with the way to its fill. */
+  const emptyTanks = () => D.all(book()).filter(d => D.tanksOf(d).some(t => D.level(book(), t).state === 'empty'))
+    .map(d => ({ id: d.id, name: `Fill ${d.name}`, detail: D.outOfStep(book(), d) ? 'Fill both tanks: the two are out of step' : 'Empty', open: () => openDosatrons('feed', d.id) }));
+  const fromOutside = () => ({ ...weekContext(), open: openPart });
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
@@ -1666,5 +1673,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,forFields,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);

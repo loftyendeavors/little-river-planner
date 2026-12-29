@@ -203,6 +203,7 @@
       const item = open.find(i => i.id === s.item && i.wx), id = s.takes.map(t => view.houses().find(x => t.startsWith(x.id + '-'))).find(Boolean)?.id;
       return h('section.np-ov-lead', { 'data-look': s.level, 'data-long': s.text.length > LONG, 'aria-label': 'What matters most now', dataset: { hook: 'climate-headline' } }, h('h2', { role: 'status' }, s.text), s.more ? h('p', s.more) : null,
         h('div.np-ov-keys', s.takes.includes('all-silent') ? named(P.key('Read again', view.read, { look: 'white' }), 'lead.read') : item ? named(P.key('Done', () => view.settle(item, 'done'), { look: 'white', label: `Done: ${item.title}` }), 'lead.done') : id ? named(P.key(`Open ${K.viewName(view.houses().find(x => x.id === id))}`, () => view.open(id), { look: 'white' }), 'lead.open') : null,
+          item && item.alerts ? named(P.key(item.alerts.length > 1 ? 'Read the notices' : 'Read the notice', () => view.press(item), { look: 'quiet' }), 'lead.notices') : null,
           named(P.key('Not today', () => putAway(true), { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.' }), 'away', 'climate-headline-away')));
     }
     const yesRow = (title, words, key, press) => h('div.np-ov-row', { dataset: { hook: 'houses-yes' } }, h(press ? 'button' : 'p', press ? { type: 'button', onclick: press, dataset: { at: 'open.yes.water' } } : {}, h('b', title), words ? h('small', words) : null), key);
@@ -232,8 +233,7 @@
         return h('div.np-ov-row', { 'data-look': i.level === 'alert' ? 'hot' : null, dataset: { hook: 'climate-need' } }, ring(`Done: ${i.title}`, false, () => view.settle(i, 'done'), 'done.' + i.id), h(i.wx || i.house ? 'button' : 'p', i.wx || i.house ? { type: 'button', onclick: () => view.press(i), dataset: { at: 'open.' + i.id } } : {}, h('b', title), h('small', i.text.split(/(?<=[.!?]) /)[0])),
           named(P.key('Not today', () => view.settle(i, 'gone'), { look: 'quiet', label: `Not today: ${i.title}` }), 'gone.' + i.id));
       });
-      const tanks = water() ? D.all(App.state.plan.lrfNext?.waterFeed || {}).filter(d => D.tanksOf(d).some(t => D.level(App.state.plan.lrfNext.waterFeed, t).state === 'empty')) : [];
-      return [...rows, ...tanks.map(d => h('div.np-ov-row', h('p', h('b', `Fill ${d.name}`), h('small', D.outOfStep(App.state.plan.lrfNext.waterFeed, d) ? 'Fill both tanks: the two are out of step' : 'Empty')), named(P.key('Open the fill', () => root.LRFWaterView.openDosatrons('feed', d.id)), 'fill.' + d.id)))];
+      return [...rows, ...(water() ? root.LRFWaterView.emptyTanks() : []).map(t => h('div.np-ov-row', h('p', h('b', t.name), h('small', t.detail)), named(P.key('Open the fill', t.open), 'fill.' + t.id)))];
     }
     /** The first few of what is the grower's to do, and a key for the rest. */
     function some(rows) {

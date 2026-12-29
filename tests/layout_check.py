@@ -300,7 +300,7 @@ with sync_playwright() as pw:
     page_p.evaluate("LRFApp.setView('sow')")
     page_p.wait_for_timeout(250)
     page_p.evaluate("LRFUI.toast('Desktop harvest check')")
-    page_p.locator('[data-hook="task-pick"]').click()
+    page_p.evaluate("LRFSowView.harvestForm()")
     page_p.wait_for_timeout(200)
     desk_toast = page_p.evaluate("(() => {" + HOOKS + """
       const dlg = document.querySelector('dialog.pick-sheet[open]');
@@ -361,7 +361,7 @@ with sync_playwright() as pw:
         pg_h.locator('#tkRows [data-kind="plant"] [data-hook="tasks-tick"]').first.click()
         pg_h.wait_for_timeout(250)
         had_tick_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show'); })()")
-        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.evaluate("LRFSowView.harvestForm()")
         pg_h.wait_for_timeout(250)
         after_tick = pg_h.evaluate(PICK_CLEAR)
         # Also verify a toast raised while Record a harvest is already open stays clear
@@ -380,13 +380,13 @@ with sync_playwright() as pw:
               {"hadTickToast": had_tick_toast, "afterTick": after_tick, "duringOpen": during_open})
 
         # Flow 2: record 5 lb marketable, immediately reopen Record harvest… within 9 s, check 0% overlap, and save 3 lb on one tap
-        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.evaluate("LRFSowView.harvestForm()")
         pg_h.wait_for_timeout(200)
         pg_h.locator('dialog.pick-sheet input[aria-label="Marketable quantity"]').fill("5")
         pg_h.locator('[data-hook="pick-save"]').click()
         pg_h.wait_for_timeout(250)
         first_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show') && /Harvest recorded/.test(t.textContent); })()")
-        pg_h.locator('[data-hook="task-pick"]').click()
+        pg_h.evaluate("LRFSowView.harvestForm()")
         pg_h.wait_for_timeout(250)
         reopen = pg_h.evaluate(PICK_CLEAR)
         pg_h.locator('dialog.pick-sheet input[aria-label="Marketable quantity"]').fill("3")
