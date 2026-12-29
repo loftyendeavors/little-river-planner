@@ -1545,7 +1545,7 @@ def whole_day(browser, width, aloud):
         if question != "Save it anyway?":
             asked.append(question)
         no = len(asked) == 2
-        for i in ev("""() => { const rows = new Set([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line));
+        for i in ev("""() => { const rows = new Set(JSON.parse(document.querySelector('[data-hook="today-asked"]')?.dataset.jobs || '[]'));
           return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }"""):
             (left if no else yes)[f"{i['id']} {i['kind']}"] = i
         if aloud:
@@ -1568,7 +1568,7 @@ def whole_day(browser, width, aloud):
     hook("guide-yes").click()
     line = hook("guide-line").inner_text()
     check(f"after the run the list says how it went and offers nothing more that day, {width} wide, {'by voice' if aloud else 'by pressing'}",
-          page.locator("#pguide").is_hidden() and "done" in line and "left for later" in line and "left for later" in end and hook("guide-start").count() == 0 and not page.locator("[data-asked]").count(), [end, line])
+          page.locator("#pguide").is_hidden() and "done" in line and "left for later" in line and "left for later" in end and hook("guide-start").count() == 0 and not hook("today-asked").count() and hook("tasks-left").count() == 1, [end, line])
     page.close()
     return asked, out, said
 
@@ -1591,11 +1591,11 @@ def guide(browser, width):
         ev("t => hears(t)", text)
         page.wait_for_function("n => _film.length > n", arg=n)
 
-    def ringed():
-        return ev("[...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line)")
+    def asked_now():
+        return ev("""JSON.parse(document.querySelector('[data-hook="today-asked"]')?.dataset.jobs || '[]')""")
 
     def items():            # what the question up now is about
-        return ev("""() => { const rows = new Set([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line));
+        return ev("""() => { const rows = new Set(JSON.parse(document.querySelector('[data-hook="today-asked"]')?.dataset.jobs || '[]'));
           return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }""")
 
     plan0, key0, all0 = ev("work()"), ev("LRFApp.contentKey()"), ev("openNow().map(t => t.key)")
@@ -1627,13 +1627,13 @@ def guide(browser, width):
     page.wait_for_function("_film.length === 1")
     first = ask.inner_text()
     heard_last = lambda: ev("_film.at(-1).text")
-    check(name("she says how many jobs there are and asks one whole question, with those jobs ringed on the list"),
-          first.endswith("?") and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", listed[0]["ask"]) and sorted(ringed()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), ringed()])
+    check(name("she says how many jobs there are and asks one whole question, with those jobs large at the top and out of the list"),
+          first.endswith("?") and not ev("k => k.some(x => document.querySelector(`#tkRows [data-line='${x}']`))", asked_now()) and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", listed[0]["ask"]) and sorted(asked_now()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), asked_now()])
     box = page.locator("#pguide .sg-card").bounding_box()
-    row = page.locator("[data-asked]").first.bounding_box()
+    row = hook("today-asked").bounding_box()
     check(name("her card is on the screen, and it does not cover the job she means"),
           box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 844 and hook("guide-yes").bounding_box()["height"] >= 54 and
-          (row["y"] + 40 < box["y"] or row["x"] + row["width"] <= box["x"]), [box, row])
+          (row["y"] + row["height"] <= box["y"] or box["y"] + box["height"] <= row["y"] or row["x"] + row["width"] <= box["x"]), [box, row])
 
     # each picture goes to where it comes from, and she waits meanwhile
     seen = []
@@ -1641,7 +1641,7 @@ def guide(browser, width):
         hook(picture).click()
         seen.append(ev("LRFApp.state.view") == view and hook("guide-wait").is_visible())
         hook("guide-go").click()
-        seen.append(ev("LRFApp.state.view") == "sow" and ask.inner_text() == first and sorted(ringed()) == sorted(listed[0]["rows"]))
+        seen.append(ev("LRFApp.state.view") == "sow" and ask.inner_text() == first and sorted(asked_now()) == sorted(listed[0]["rows"]))
     check(name("a picture opens the page it comes from while she waits, and Go on comes back to the same job"), all(seen) and ev("work()") == plan0, seen)
 
     # a yes from before her question ended counts for nothing
@@ -1656,6 +1656,8 @@ def guide(browser, width):
     reply("Undo.")
     check(name("a number that is not all of the job leaves it for Tasks, and one that is counts as a yes"),
           ev("() => [LRFScoutGuide.read('Yes, all ten trays.').all, LRFScoutGuide.read('Yes, all 5 of them.').all, LRFScoutGuide.read('Yes, all four beds.').unit, LRFScoutGuide.aloud('1.05 and 0.25 and 12')].join()") == "10,5,bed,1.05 and 0.25 and twelve")
+    twice = ev("() => { const t = LRFSowView.tasks().find(t => t.sow && t.line.variety); return LRFScoutGuide.about([t, t]).says; }")
+    check(name("one of two sowings of a variety is not all of it"), twice == [2], twice)
     for words in ("Yes, all ten trays.", "Yes, all but the first one.", "Maybe.", "Yes, on the fifth."):
         said_to_end()
         reply(words)
@@ -1725,7 +1727,7 @@ def guide(browser, width):
     reply("Not yet.")
     check(name("not yet changes nothing on the plan and goes on"), ev("work()") == held and "stays on your list" in heard_last() and hook("guide-count").inner_text().startswith("3 of"), [heard_last(), hook("guide-count").inner_text()])
     third, mine = ask.inner_text(), items()
-    kinds, filled = len(ringed()), ev("LRFTrayMapView.traysFor([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line), 0).n")
+    kinds, filled = len(asked_now()), ev("k => LRFTrayMapView.traysFor(k, 0).n", asked_now())
     said_to_end()
     reply(f"Yes, all {kinds} trays.")
     check(name("as many trays as there are kinds is not all the trays"), kinds != filled and "in Tasks" in lead.inner_text() and ev("work()") == held, [kinds, filled, lead.inner_text()])
@@ -1733,7 +1735,7 @@ def guide(browser, width):
     reply("Undo.")
     said_to_end()
     reply("Hang on, I’m doing it now.")
-    waiting = hook("guide-wait").is_visible() and not ringed() and not ev("_lines.some(l => !l.off)")
+    waiting = hook("guide-wait").is_visible() and not asked_now() and not ev("_lines.some(l => !l.off)")
     hook("guide-go").click()
     page.wait_for_function("() => _film.at(-1).text.startsWith('Welcome back')")
     check(name("she waits with the microphone off, and Go on asks about the same job"), waiting and ask.inner_text() == third, [waiting, ask.inner_text()])
