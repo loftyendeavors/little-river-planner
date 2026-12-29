@@ -202,8 +202,10 @@
     const said = m.late.slice(-3).map(d => root.LRFUI.day(E.s2d(d.day))), more = m.late.length > 3 ? ` and ${m.late.length - 3} earlier` : '';
     return h('footer.np-hv-notes', m.waiting ? P.key(`${plural(m.waiting, 'order')} still to review`, toOrders, { look: 'quiet' }) : null,
       m.late.length ? h('p', `Not marked as sent: ${said.join(', ')}${more}`) : null, book.error ? h('p', { role: 'status', dataset: { hot: '' } }, `The orders could not be read. ${book.error}`) : null,
-      m.stops.length > 1 && !phone() ? P.key('The order I walk', walk, { look: 'quiet' }) : null);
+      m.stops.length > 1 && !phone() ? P.key('The order I walk', walk, { look: 'quiet' }) : null, phone() ? null : anotherKey());
   }
+  /** The window for what the sheet leaves out: another day, culls, a crop it doesn't list. On a phone it is under More, where the sheet has one. */
+  const anotherKey = () => P.key('Record another harvest', () => root.LRFHarvestForm.open(), { look: 'quiet', hook: 'pick-another' });
   const toOrders = () => root.LRFSowView.openPage('orders');
 
   // ── the crop in hand ──
@@ -322,7 +324,7 @@
     if (book.reading && !m.view) return h('p.np-hv-none', { role: 'status' }, 'Reading the restaurants’ orders…');
     const model = F.kept(App.seenEngine(), { year: App.planYear() }), at = model.index(E.s2d(m.day)), days = model.rows.filter(r => r.group !== 'micro').flatMap(r => r.plantings.map(x => x.p0)).filter(d => d > at), first = days.length ? E.d2s(model.date(Math.min(...days))) : '';
     return h('div.np-hv-none', h('p', first ? `Nothing to pick on ${root.LRFUI.day(E.s2d(m.day))}. The first after it is on ${root.LRFUI.day(E.s2d(first))}.` : `Nothing to pick on ${root.LRFUI.day(E.s2d(m.day))}, or after it this year.`),
-      first ? P.key(`See ${root.LRFUI.day(E.s2d(first))}`, () => setDay(first), { look: 'go' }) : P.key('Open the Map', () => root.LRFSowView.openPage('map'), { look: 'go' }));
+      first ? P.key(`See ${root.LRFUI.day(E.s2d(first))}`, () => setDay(first), { look: 'go' }) : P.key('Open the Map', () => root.LRFSowView.openPage('map'), { look: 'go' }), anotherKey());
   }
   const allPicked = () => m.asked && m.mode === 'ordered' && !m.left.length;
   function wide() {

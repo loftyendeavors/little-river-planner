@@ -303,8 +303,10 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **The week, three totals, one list.** On a computer the days are seven keys over one landscape, whose hills stand as high as each day is busy: the date, the day's name,
   up to three of its crops, and its jobs by kind, or what is late. A narrow key says its jobs as one figure. The Nursery has the same keys (`LRFParts.week`); a phone keeps its short strip. The totals add up the list under them, and one pressed shows only its own jobs. What does
   not fit in three is one total, "more jobs", with its kinds named.
+- **Climate's headline stands over the day** while it is an alert: one line under the days in the pale orange red of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
+- **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
 - **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
@@ -313,7 +315,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
   late from the next Monday; one with no day is never late.
 - **What the season asks for** (`js/todayseason.js`): the zones too dry by Sunday, the driest by day, with a yes to the extra run they need; the crops that run out, with the bed that
   fills their weeks and the last day to sow it; the revenue a week. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
-  house that needs the grower, Running out leads over both columns with Tonight and Revenue under it. On a phone it is a card then, by months, and a line for the rest of the year.
+  house that needs the grower, Running out leads over both columns with Tonight and Revenue under it, from two weeks before its last day to sow. On a phone it is a card then, by months, and a line for the rest of the year.
   Which bed fits is worked out by `js/weekstofill.js`, a little at a time, for this page and the Forecast.
 - **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds, the room on the benches, and
   what the season asks for. The number on its tab counts the cards that ask
@@ -436,6 +438,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
   short that day, and its days and figures. Up and Down go from variety to variety with the card open.
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.
+- **Pour into one** stands beside Enter another packet where two packets or more of seed are on hand, and its form takes the packets' place: a line to tick for each, the seeds in it now, and the words to write on the packet. The poured packet, opened, names the lots in it.
 - **A recorded sowing names the packet it came from**, here and on the planting's card. Where the planting is given another variety later, its seed stays counted from the first one, and **Correct sowing** stands beside Take it back: it says what goes back on
   which packet and what comes off which, and does it as one step once that is confirmed.
 - **Seed or plugs is one switch**, on a day for all its plantings and on a planting for itself. A day whose plantings differ says so and nothing is pressed.
@@ -471,16 +474,20 @@ first kind.
 - **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
 - **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed as a computer has it says so and has no key.
 
+- **Climate and Water come first,** as many as each page lists under what needs the grower, each with a house or a drop for its picture and "Open" on its key.
+
 | Kind | What is listed | Where it opens |
 |---|---|---|
-| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
+| Needs you (counted) | What Climate lists: a storm, a house in trouble, something left off, a house's changes that wait for a yes | Climate, at that house |
+| | What Water lists: the week's water, an extra run, a leak, a zone off, an empty tank | Water, at This week; a tank at its fill |
+| | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
 | | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no line can count | Seed, with the lots as the card beside the list |
 | When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |
 | | Supplier days that do not say where they are counted from | Seed, at Check |
 
-A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`); the list asks each page and
+A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`), Climate and Water with one named `needsYou`; the list asks each page and
 sorts what comes back. A row that needs the grower also names its things (`items`) and what its key says (`go`). A state of things is not a loose end: seed on order is a choice of the Seed list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 
