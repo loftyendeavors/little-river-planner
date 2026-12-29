@@ -35,6 +35,11 @@
   const rests = z => !z.row.crops.length && !z.ask;
   /** Too dry, in the whole percents the page shows, so that no pillar marked 50% is called drier than 50%. */
   const under = (z, level) => Math.round(level) < Math.round(z.row.refill);
+  /**
+   * A zone's soil now, or null where nobody can say: with no forecast only a zone whose extra run waits is read, since that run rests on the
+   * figures the week was approved with.
+   */
+  const soilNow = (v, z) => (v.read.forecast || (z.ask && !z.ask.answer) ? z.row.now : null);
   /** The first day from today that ends too dry on the minutes a zone has; '' for none. A zone that asks for an extra run always has one. */
   function dryDay(v, z) {
     const { here, today } = daysOf(v, z), ahead = here.slice(today), waits = z.ask && !z.ask.answer;
@@ -42,19 +47,19 @@
   }
   /** How a zone stands, in two or three words. */
   function stands(v, z) {
-    if (!z.row.now || !v.read.forecast) return { words: 'Can’t tell' };
+    if (!soilNow(v, z)) return { words: 'Can’t tell' };
     const dry = dryDay(v, z);
     if (under(z, z.row.now.level)) return { tone: 'hot', words: 'Too dry now' };
     if (dry) return { tone: 'hot', words: dry === v.day ? 'Dry tonight' : `Dry ${weekday(dry)}`, ahead: true };
     return z.row.now.state === 'Too wet' ? { tone: 'blu', words: 'Too wet' } : { tone: 'good', words: 'Good all week' };
   }
-  const over = z => (z.row.now ? z.row.now.level - z.row.refill : Infinity);
+  const over = (v, z) => (soilNow(v, z) ? z.row.now.level - z.row.refill : Infinity);
   /**
    * The zones that water something, a garden to a card and the driest first in both. A zone whose extra run is answered keeps its place, so that no
    * card moves away under a press.
    */
   function gardensOf(v) {
-    const by = new Map(), needs = z => (z.ask || (z.row.now && dryDay(v, z)) ? 0 : 1), drier = (a, b) => needs(a) - needs(b) || over(a) - over(b) || a.name.localeCompare(b.name);
+    const by = new Map(), needs = z => (z.ask || (soilNow(v, z) && dryDay(v, z)) ? 0 : 1), drier = (a, b) => needs(a) - needs(b) || over(v, a) - over(v, b) || a.name.localeCompare(b.name);
     for (const z of v.zones.filter(x => !rests(x)).sort(drier)) by.set(z.gardenId, [...(by.get(z.gardenId) || []), z]);
     return [...by].map(([id, zones]) => ({ id, name: placeOf(id), zones }));
   }
@@ -71,19 +76,20 @@
   }
   /** Seven days of a zone: { date, level, run, past, now, dry }. run is the level with the extra run that waits. A level nobody knows is null. */
   function sevenOf(v, z) {
-    if (!z.row.now) return Array.from({ length: 7 }, (_, i) => inDays(v.week.monday, i)).map(date => ({ date, level: null, now: date === v.day, past: date < v.day }));
+    if (!soilNow(v, z)) return Array.from({ length: 7 }, (_, i) => inDays(v.week.monday, i)).map(date => ({ date, level: null, now: date === v.day, past: date < v.day }));
     const { here, today, asked, left } = daysOf(v, z);
     return here.map((d, i) => ({ date: d.date, minutes: d.minutes, level: left[i][1], past: i < today, now: i === today, dry: under(z, left[i][1]), run: asked && d.date >= z.item.on ? asked.days.find(x => x.date === d.date).pctFull : null }));
   }
   const pillar = (d, crest) => s('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' }, d.run == null ? null : water(d.run, 'run', crest), d.level == null ? null : water(d.level, d.dry ? 'dry' : d.past ? 'past' : 'now', crest));
-  function soilWords(z) {
+  const notRead = z => (z.row.now ? 'There is no forecast to work out its soil with.' : z.row.why[0]?.text || 'Its soil isn’t worked out yet.');
+  function soilWords(v, z) {
     const { row, ask } = z;
-    if (!row.now) return `${nameOf(z)}: ${row.why[0]?.text || 'its soil isn’t worked out yet.'}`;
+    if (!soilNow(v, z)) return `${nameOf(z)}: ${notRead(z)}`;
     const left = sundayOf(z), more = ask && !ask.answer && !ask.blockedBy ? ask.ends : null;
     return `${nameOf(z)}, usable water left: now ${percent(row.now.level)}, ${row.now.state}. Sunday ${percent(left.level)}, ${left.state}` + (more ? `, or ${percent(more.level)}, ${more.state}, with the extra run` : '') + `. Under ${percent(row.refill)} it is too dry.`;
   }
-  const lineAt = z => (z.row.now ? h('i.np-ww-line', { style: { bottom: z.row.refill + '%' } }) : null);
-  const smallWeek = (v, z, crest) => h('span.np-ww-week', { role: 'img', 'aria-label': soilWords(z) }, sevenOf(v, z).map(d => pillar(d, crest)), lineAt(z));
+  const lineAt = (v, z) => (soilNow(v, z) ? h('i.np-ww-line', { style: { bottom: z.row.refill + '%' } }) : null);
+  const smallWeek = (v, z, crest) => h('span.np-ww-week', { role: 'img', 'aria-label': soilWords(v, z) }, sevenOf(v, z).map(d => pillar(d, crest)), lineAt(v, z));
   /** The garden pressed: each day's level said on its pillar, and its minutes under it. */
   function bigWeek(v, z) {
     const { row, ask, item } = z, days = sevenOf(v, z), asked = days.some(d => d.run != null), given = ask?.answer ? item.on : '';
@@ -91,15 +97,15 @@
     // a level stands over its water, and inside it where the pillar has no room over it or the extra run stands there
     const said = (level, inside, look) => h('b', { dataset: { look }, style: inside ? { top: `calc(${100 - level}% + var(--np-space-4))` } : { bottom: `calc(${level}% + var(--np-space-4))` } }, percent(level));
     return h('div.np-ww-big', h('p.np-ww-legend', asked ? [h('span', h('i', { dataset: { shade: 'run' } }), 'With the extra run'), h('span', h('i', { dataset: { shade: 'dry' } }), 'If left')] : null, h('span', h('i', { dataset: { shade: 'line' } }), `Too dry below ${percent(row.refill)}`)),
-      h('div.np-ww-week', { role: 'img', 'aria-label': soilWords(z) }, days.map(d => h('span', pillar(d, 3), d.run != null ? said(d.run, d.run > 84, 'run') : null, said(d.level, d.run != null || d.level > 84, d.run != null || d.level > 84 ? d.dry ? 'dry' : 'in' : d.past ? 'past' : null))), lineAt(z)),
+      h('div.np-ww-week', { role: 'img', 'aria-label': soilWords(v, z) }, days.map(d => h('span', pillar(d, 3), d.run != null ? said(d.run, d.run > 84, 'run') : null, said(d.level, d.run != null || d.level > 84, d.run != null || d.level > 84 ? d.dry ? 'dry' : 'in' : d.past ? 'past' : null))), lineAt(v, z)),
       h('ol.np-ww-days', days.map(d => h('li', { 'aria-current': d.now ? 'date' : null }, h('b', weekday(d.date, 'short')), h('small', { 'data-more': (d.run != null && d.date === item.on) || d.date === given }, mins(d))))));
   }
 
   // ── what a garden is fed ──
   let fed = null;
-  /** Feed's own reading of a Dosatron, taken again only when the plan or the day changes. */
+  /** Feed's own reading of a Dosatron, taken once each time the page is drawn: a tank's days are counted from the hour it was filled. */
   function tankOf(v, d) {
-    if (fed?.eng !== App.state.engine || fed.day !== v.day) fed = { eng: App.state.engine, day: v.day, by: new Map() };
+    if (fed?.v !== v) fed = { v, by: new Map() };
     if (!fed.by.has(d.id)) fed.by.set(d.id, root.LRFFeedView.model(d));
     return fed.by.get(d.id);
   }
@@ -132,7 +138,7 @@
   const SHOWN = 3;   // the zones of a garden that have room to be drawn on its card
   function gardenCard(v, g) {
     const { zones } = g, [first] = zones, many = zones.length > 1, shown = zones.slice(0, SHOWN), it = stands(v, zones.find(z => stands(v, z).tone === 'hot') || first);
-    const low = zones.filter(z => z.row.now).sort((a, b) => a.row.now.level - b.row.now.level)[0], minutes = [...new Set(zones.map(z => z.row.thisWeek.minutesADay).filter(x => x != null).map(x => num(x)))];
+    const low = zones.filter(z => soilNow(v, z)).sort((a, b) => a.row.now.level - b.row.now.level)[0], minutes = [...new Set(zones.map(z => z.row.thisWeek.minutesADay).filter(x => x != null).map(x => num(x)))];
     const more = zones.filter(z => z.ask && !z.ask.blockedBy), kept = more.filter(z => z.ask.answer || !isOut(z.item, z)), next = kept.find(z => !z.ask.answer) || kept[0], runs = next ? kept.filter(z => z.item.on === next.item.on) : [];
     const extra = !more.length ? null : !kept.length ? h('strong', { 'data-out': true }, 'Left out') : h('strong', `+${[...new Set(runs.map(z => num(z.ask.minutes)))].join(', ')} ${dayWord(v, next.item.on, 'short')}`, runs.every(z => z.ask.answer) ? P.icon('tick') : null);
     const at_ = zones.some(z => z.id === pressedZone(v)?.id) && !leakPressed(v);
@@ -195,11 +201,11 @@
     return h('ul.np-ww-why', why.map(x => h('li', x)));
   }
   function zonePanel(v, z, close) {
-    const { row } = z, g = gardensOf(v).find(x => x.zones.includes(z)) || { name: placeOf(z.gardenId), zones: [z] }, it = stands(v, z), says = row.now && answerOf(v, z), asked = z.ask && !z.ask.answer && !z.ask.blockedBy, why = at.open.has('why');
+    const { row } = z, g = gardensOf(v).find(x => x.zones.includes(z)) || { name: placeOf(z.gardenId), zones: [z] }, it = stands(v, z), says = soilNow(v, z) && answerOf(v, z), asked = z.ask && !z.ask.answer && !z.ask.blockedBy, why = at.open.has('why');
     return h('section.np-card.np-ww-panel', { 'aria-label': nameOf(z), dataset: { zone: z.id } }, h('header', h('h3', g.name), h('small', clockOf(row)), close),
       g.zones.length > 1 ? P.segment('Its zones', g.zones.map(x => [x.id, shortName(x)]), z.id, id => press(v, id)) : null,
       h('div.np-ww-says', h('h2', { 'data-tone': it.tone }, it.words + (it.ahead && asked ? ' if left' : '')), key('Why', () => unfold(v, 'why'), { hook: 'ww-why', look: 'quiet', on: why || null })),
-      says ? h('p.np-ww-source', [it.ahead || it.words === 'Good all week' ? '' : says.more, row.measured ? 'As its meter reads' : 'An estimate, not a reading'].filter(Boolean).join('. ')) : h('p.np-ww-source', row.why[0]?.text || 'Its soil isn’t worked out yet.'),
+      says ? h('p.np-ww-source', [it.ahead || it.words === 'Good all week' ? '' : says.more, row.measured ? 'As its meter reads' : 'An estimate, not a reading'].filter(Boolean).join('. ')) : h('p.np-ww-source', notRead(z)),
       why ? whyList(z) : null, says ? bigWeek(v, z) : null, totals(v, z), standing(v, z), tanksOf(v, [z]).map(m => fedBy(v, m)), zoneKeys(v, z));
   }
   /** The garden pressed, or the leak pressed, with the leak's own card and its place on the farm. */
@@ -252,7 +258,7 @@
   }
   function doneLead(v, ask) {
     const { item, zones } = ask, one = zones.length === 1;
-    return leadCard({ title: givenTitle(v, item, zones), words: `Approved, ${span(zones.map(z => z.ask.minutes))} more minutes${one ? '' : ' each'}. ${SET_THEM}`,
+    return leadCard({ title: givenTitle(v, item, zones), words: `${item.came ? cause(item) + ' ' : ''}Approved, ${span(zones.map(z => z.ask.minutes))} more minutes${one ? '' : ' each'}.${item.came ? '' : ' ' + SET_THEM}`,
       keys: [key('Undo', () => answer(v, item, zones, 'open'), { hook: 'ww-undo', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks', look: 'quiet' })] });
   }
   /** Nothing to answer: whether the farm holds to Sunday, as far as anyone can say. */
@@ -287,7 +293,7 @@
   /** An extra run already approved that no other key here takes back: another day's, or a zone's that asks again for the day after. */
   function givenAsk(v, ask, led) {
     const zones = !ask.done ? ask.zones.filter(z => z.ask.answer && v.byId.get(z.id).item !== ask.item) : ask === led ? [] : ask.zones;
-    return !zones.length ? null : askCard({ pic: P.icon('tick'), title: givenTitle(v, ask.item, zones), words: `Approved, ${span(zones.map(z => z.ask.minutes))} min more${zones.length === 1 ? '' : ' each'}`,
+    return !zones.length ? null : askCard({ pic: P.icon('tick'), title: givenTitle(v, ask.item, zones), words: `${ask.item.came ? cause(ask.item) + ' ' : ''}Approved, ${span(zones.map(z => z.ask.minutes))} min more${zones.length === 1 ? '' : ' each'}`,
       main: pale('Undo', () => answer(v, ask.item, zones, 'open'), { hook: 'ww-undo-other', shut: v.shut }) });
   }
   /** The tanks that are empty, or due today, on one card: one trip fills them. */

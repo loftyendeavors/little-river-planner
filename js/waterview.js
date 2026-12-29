@@ -1468,7 +1468,7 @@
       document.getElementById('waterView').scrollTop = 0;
     };
     return { status: hw.status, alerts: waterAlerts(), waiting: !!root.LRFClimateView?.reading(), save, redraw: render, open: go,
-      record: id => writeWatering(rows('zones').find(z => z.id === id)?.gardenId, id), setUp: () => (gardens().length ? setUpStation('', '') : go('Irrigation')), feed: id => openDosatrons('feed', id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
+      record: id => (gardens().length ? writeWatering(rows('zones').find(z => z.id === id)?.gardenId, id) : go('Irrigation')), setUp: () => (gardens().length ? setUpStation('', '') : go('Irrigation')), feed: id => openDosatrons('feed', id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
       leakWords: item => ({ verdict: leakVerdict(item), place: leakPlace(item), act: leakAction(item) }) };
   }
   /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
