@@ -285,6 +285,30 @@
     hueCache.set(color, kept);
     return kept;
   }
+  /**
+   * The color of a crop that stands in crates. The plan gives every flower one color, which would leave the Crates tab a page of one pink, so here a
+   * crop with no color of its own is given one: a flower grown for its color has that, and any other the first hue that no crop beside it has,
+   * looked for from a place its name decides, so that it keeps its color from year to year.
+   */
+  const NATURAL = [[/anemone/, '#4a6ad2'], [/crocosmia/, '#e27428'], [/freesia/, '#8a5cd2'], [/snapdragon/, '#e2527f'], [/\bstock\b/, '#c25ac2'], [/sunflower/, '#e6b414'], [/lisianthus/, '#6f5fd8'],
+    [/lettuce/, '#7fb23c'], [/basil/, '#2f8f5a'], [/parsley/, '#4fa35a'], [/scallion/, '#5fae9a'], [/spinach/, '#3f8f6f'], [/chard/, '#d0487c']];
+  const SPARE = ['#c4487a', '#3f86c8', '#a89a1e', '#7a5cd0', '#2f9a94', '#b856c0', '#6f9e34', '#c98a1c', '#5670d6', '#3b9a63'];
+  const hueAt = color => +/--h:([\d.]+)/.exec(hueOf(color))[1], apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+  const crateColor = new Map();   // 'space|crop' → its color, as last drawn
+  const colorIn = (eng, bedId, crop) => crateColor.get(`${bedId}|${crop.id}`) || eng.cropColor(crop);
+  function crateColors(eng, items) {
+    const colors = new Map(), crops = [...new Map(items.map(x => [x.p.cropId, x.r.c])).values()].sort((a, b) => natural(a.name, b.name) || natural(a.id, b.id)), left = [];
+    for (const c of crops) {
+      const own = c.color || (NATURAL.find(([word]) => word.test(String(c.name || '').toLowerCase())) || [])[1];
+      if (own && (c.color || ![...colors.values()].includes(own))) colors.set(c.id, own); else left.push(c);
+    }
+    for (const c of left) {
+      const start = [...String(c.name || c.id)].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 9973, 7), used = [...colors.values()].map(hueAt);
+      const order = SPARE.map((_, i) => SPARE[(start + i) % SPARE.length]), gap = x => Math.min(360, ...used.map(u => apart(u, hueAt(x))));
+      colors.set(c.id, order.find(x => gap(x) >= 25) || order.reduce((best, x) => gap(x) > gap(best) ? x : best));
+    }
+    return colors;
+  }
   const thumbCache = new Map();   // per-render clone cache for local data-URI bar icons
   function barThumb(pictured, color, alt) {
     const ICON = barH - 4;
@@ -345,30 +369,34 @@
     // its photo and its words ride along the bar's left edge as the chart is slid, and leave with it
     const photo = x.pictured ? barThumb(x.pictured, x.color, x.alt) : null, name = document.createElement('span'), bold = document.createElement('b'), rest = document.createTextNode('');
     name.className = 'np-tl-name';
-    if (photo) name.append(photo);
+    // where one bar holds several varieties, the photos of the next two stand half behind the first
+    const more = photo ? (x.more || []).map(p => { const t = barThumb(p, x.color, ''); t.classList.add('np-tl-also'); return t; }) : [], ALSO = 0.62;
+    if (photo) name.append(photo, ...more);
     name.append(bold, rest);
     el.append(name);
     let shown = null;
     if (slim()) {
       // over the bar, the crop alone: it may run on past the bar, as far as what stands next in its line
-      const own = x.tries.filter(t => !t[0].endsWith(',')), most = () => { const next = x.next && x.next(); return ((next == null ? yearDays() : next) - a) * ppd - 4; }, inside = () => n * ppd - (photo ? barH + 6 : 10) - 8;
+      const own = x.tries.filter(t => !t[0].endsWith(',')), most = () => { const next = x.next && x.next(); return ((next == null ? yearDays() : next) - (atFit && beganEarly(a) ? Math.max(a, opensAt()) : a)) * ppd - 4; }, inside = () => n * ppd - (photo ? barH + 6 : 10) - 8;
       if (photo) name.classList.add('pic');
       fitList.push(() => {
-        const say = own.find(t => wide(t) <= (t[0] ? most() : inside())) || ['', ''];
+        const say = own.find(t => t[0] ? measure('name', t[0] + t[1]) <= most() : wide(t) <= inside()) || ['', ''];
         bold.textContent = say[0] ? say[0] + say[1] : ''; rest.data = say[0] ? '' : say[1];
         if (photo) photo.hidden = n * ppd < barH - 2;
+        more.forEach((t, i) => { t.hidden = n * ppd < barH * (1 + ALSO * (i + 1)); });
       });
       return el;
     }
     fitList.push(() => {
-      const start = photo ? barH + 6 : 10, room = grow ? grow.days * ppd - start - (pick ? CLEAR : barH / 2) : pick.days * ppd - start - CLEAR, later = grow && pick ? pick.days * ppd - 10 - CLEAR : 0;
+      const also = more.filter((t, i) => n * ppd >= barH * (1.5 + ALSO * (i + 1))).length, start = (photo ? barH + 6 : 10) + also * barH * ALSO, room = grow ? grow.days * ppd - start - (pick ? CLEAR : barH / 2) : pick.days * ppd - start - CLEAR, later = grow && pick ? pick.days * ppd - 10 - CLEAR : 0;
       let text = x.tries.find(t => wide(t) <= room), past = 0;
       if (!text && later) { text = x.tries.find(t => wide(t) <= later); if (text) past = Math.max(0, grow.days * ppd + 10 - start); }
-      const say = text || ['', ''], pic = !!photo && n * ppd >= barH - 2, key = `${say.join('')}|${Math.round(past)}|${pic}`;
+      const say = text || ['', ''], pic = !!photo && n * ppd >= barH - 2, key = `${say.join('')}|${Math.round(past)}|${pic}|${also}`;
       if (key === shown) return;
       shown = key;
       bold.textContent = say[0]; rest.data = say[1];
       if (photo) photo.hidden = !pic;
+      more.forEach((t, i) => { t.hidden = i >= also; });
       name.style.setProperty('--past', past + 'px');
       name.classList.toggle('pic', pic);
     });
@@ -379,8 +407,8 @@
     const { p, r } = item, eng = App.state.engine, through = eng.occupancyThrough(p, r);
     const sel = pick.bar === p.id;
     // what a series would add: drawn where it would go, and not yet a planting (it cannot be picked up or selected)
-    if (item.ghost) return barEl({ from: eng.occupancyFrom(p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane, next: item.next, color: eng.cropColor(r.c),
-      cls: '.np-tl-ghost-bar', dataset: { ghost: p.id }, tries: namesOf(r.c), pictured: pictureOf(p), alt: r.c.name, title: `Not added yet: ${App.cropLabel(p)} would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}` });
+    if (item.ghost) return barEl({ from: eng.occupancyFrom(p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane, next: item.next, color: item.color || eng.cropColor(r.c),
+      cls: '.np-tl-ghost-bar', dataset: { ghost: p.id }, tries: item.tries || namesOf(r.c), pictured: pictureOf(p), alt: r.c.name, title: `Not added yet: ${App.cropLabel(p)} would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}` });
     // a tray batch is named by its row and shows its trays; every other bar names its crop, then its variety
     // a planting marked failed stays on record, greyed, to the day before it failed (at least its first day, when it failed in the nursery)
     const from = eng.occupancyFrom(p, r), held = through === Infinity ? yearEnd() : through, failed = r.failed ? `Failed ${day(E.s2d(r.failed))} · ` : '';
@@ -390,8 +418,8 @@
     const outDay = rem && rem.kind !== 'never-in-ground' && E.validDate(rem.out) ? rem.out : null;
     const nextText = outDay && root.LRFWeek && root.LRFWeek.nextHere ? root.LRFWeek.nextHere(eng, p, r, { rem }) : '';
     const outNote = outDay ? ` · Comes out ${day(outDay)}${nextText ? ` · ${nextText}` : ''}` : '';
-    return barEl({ from, to: held < from ? from : held, through, field: r.field, first: r.first, last: r.last, out: tray ? null : outDay, sow: r.sow, lane, color: eng.cropColor(r.c),
-      cls: (sel ? '.sel' : '') + (r.failed ? '.np-tl-failed' : ''), dataset: { hook: 'tl-planting', planting: p.id, ...(warns.length ? { warn: warns[0].k } : {}) }, tries: tray ? [['', num(r.len)]] : namesOf(r.c), pictured: tray ? null : pictureOf(p), alt: r.c.name, next: item.next,
+    return barEl({ from, to: held < from ? from : held, through, field: r.field, first: r.first, last: r.last, out: tray ? null : outDay, sow: r.sow, lane, color: item.color || eng.cropColor(r.c),
+      cls: (sel ? '.sel' : '') + (r.failed ? '.np-tl-failed' : ''), dataset: { hook: 'tl-planting', planting: p.id, ...(warns.length ? { warn: warns[0].k } : {}) }, tries: tray ? [['', num(r.len)]] : item.tries || namesOf(r.c), pictured: tray ? null : pictureOf(p), alt: r.c.name, next: item.next,
       title: failed + (tray ? `${root.LRFTrays.short(r.c.name)} · ${num(r.len)} tray${r.len === 1 ? '' : 's'} · sow ${day(r.field)} · ready ${day(r.first)}${outNote}` : `${App.cropLabel(p)} · in ${day(r.field)} · ${!(r.harvestDays > 0) ? 'no harvest' : 'harvest ' + span(r.first, r.last)}${outNote}${warnNote}`) });
   }
   /** Several plantings drawn as one bar: the same crop going in on the same day. It is not dragged; a click opens it to its plantings. */
@@ -402,7 +430,7 @@
     // plantings marked failed are summed apart from the others (their key says so), so a group is failed whole or not at all
     const failed = !ghost && items.every(x => x.r.failed), said = failed ? `Failed · ${words.title}` : words.title;
     const el = barEl({ from: new Date(g.from), to: endless ? yearEnd() : through, through, field: min(x => +x.r.field), first: min(x => +x.r.first), last: max(x => +x.r.last), sow: sows.length ? new Date(Math.min(...sows)) : null,
-      lane, next: g.next, color: eng.cropColor(first.r.c), cls: ghost ? '.np-tl-ghost-bar' : '.np-tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.np-tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
+      lane, next: g.next, color: first.color || eng.cropColor(first.r.c), cls: ghost ? '.np-tl-ghost-bar' : '.np-tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.np-tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, more: words.more, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
     if (el && !ghost) for (const x of items) sums.set(x.p.id, el);
     return el;
   }
@@ -505,8 +533,9 @@
   function sayRoom() {
     for (const { el, beds } of roomSaid) { const n = prefs.openings || now.room ? bedsWithRoom(beds) : 0; el.textContent = !n ? '' : slim() ? `${num(n)} with room` : `${plural(n, 'bed')} with room this season`; }
   }
-  /** "4 beds, 80 ft each", or the shortest and the longest where they differ. */
+  /** "4 beds, 80 ft each", or the shortest and the longest where they differ; for crates, how many there are. */
   function sizeWords(eng, spaces) {
+    if (eng.isCt(spaces[0])) return inCrates(spaces.reduce((n, b) => n + (+eng.capOf(b) || 0), 0));
     const soil = eng.isSoilBed(spaces[0]), one = soil ? 'bed' : eng.isTower(spaces[0]) ? 'tower' : 'space', sizes = [...new Set(spaces.map(b => soil ? +b.l || 0 : +eng.capOf(b) || 0))].sort((a, b) => a - b), unit = soil ? 'ft' : eng.capUnit(spaces[0]);
     const said = sizes.length > 1 ? `${num(sizes[0], 1)} to ${num(sizes[sizes.length - 1], 1)} ${unit}` : `${num(sizes[0], 1)} ${unit}${spaces.length > 1 ? ' each' : ''}`;
     return `${plural(spaces.length, one)}, ${said}`;
@@ -610,6 +639,21 @@
       say.style.setProperty('--x', pick.at === 'under' ? a : z);
     });
   }
+  /** How much of a space is held on each day of the year, in feet or crates. `planted` leaves out ground set to rest. */
+  function heldDays(eng, bed, planted) {
+    const days = yearDays(), L = +eng.capOf(bed) || 0, mine = new Float64Array(days), there = eng.holders(bed, yearStart(), yearEnd(), null).filter(x => x.p || !planted), shared = there.filter(x => x.p && eng.sharedCrates(x.p));
+    // crates that several flowers stand in are held once
+    for (const { from, to, n } of eng.cratesInUse(bed, shared.map(x => ({ p: x.p, from: clampDay(x.from), to: x.through === Infinity ? E.addDays(yearEnd(), 1) : E.addDays(clampDay(x.through), 1), len: x.len })))) {
+      for (let i = Math.max(0, idx(from)); i < Math.min(days, idx(to)); i++) mine[i] += n;
+    }
+    for (const x of there) {
+      if (shared.includes(x)) continue;
+      const f = x.rect, i0 = Math.max(0, idx(clampDay(x.from))), i1 = x.through === Infinity ? days - 1 : Math.min(days - 1, idx(clampDay(x.through)));
+      const ft = Math.min(L, f ? Math.max(0, f.a1 - f.a0) * Math.max(0, f.x1 - f.x0) : +x.len || L);
+      for (let i = i0; i <= i1; i++) mine[i] += ft;
+    }
+    return mine;
+  }
   /**
    * A garden that is shut: an 8 px band of how full its ground is, week by week (the feet held on each day of the week, over the
    * feet it has, as an amount in ink), and while a crop is carried a green line under the weeks it could start there. What holds
@@ -620,17 +664,7 @@
     if (!(cap > 0)) return;
     const held = new Float64Array(days);
     spaces.forEach((bed, k) => {
-      const L = feet[k], mine = new Float64Array(days), there = eng.holders(bed, yearStart(), yearEnd(), null), shared = there.filter(x => x.p && eng.sharedCrates(x.p));
-      // crates that several flowers stand in are held once
-      for (const { from, to, n } of eng.cratesInUse(bed, shared.map(x => ({ p: x.p, from: clampDay(x.from), to: x.through === Infinity ? E.addDays(yearEnd(), 1) : E.addDays(clampDay(x.through), 1), len: x.len })))) {
-        for (let i = Math.max(0, idx(from)); i < Math.min(days, idx(to)); i++) mine[i] += n;
-      }
-      for (const x of there) {
-        if (shared.includes(x)) continue;
-        const f = x.rect, i0 = Math.max(0, idx(clampDay(x.from))), i1 = x.through === Infinity ? days - 1 : Math.min(days - 1, idx(clampDay(x.through)));
-        const ft = Math.min(L, f ? Math.max(0, f.a1 - f.a0) * Math.max(0, f.x1 - f.x0) : +x.len || L);
-        for (let i = i0; i <= i1; i++) mine[i] += ft;
-      }
+      const L = feet[k], mine = heldDays(eng, bed);
       for (let i = 0; i < days; i++) held[i] += Math.min(L, mine[i]);
     });
     const band = h('div.np-tl-band', { dataset: { hook: 'garden-band' }, 'aria-hidden': 'true' });
@@ -672,26 +706,62 @@
     body.append(rowEl('div.np-tl-row.np-tl-bank' + inOpen(eng, garden), { dataset: { fold: key } }, labelEl('All towers', plural(spaces.reduce((s, b) => s + eng.capOf(b), 0), 'site'), { title: 'Show every tower on a row of its own' }), lane, true));
   }
 
-  /** A space of crates with many plantings: one row per crop, a month's planting drawn as one bar, until the crop is opened. */
+  const inCrates = n => plural(n, 'crate');
+  /** Over a space's crops, how many of its crates stand planted: one hill through the year, the most in each week, with the fullest week in words. */
+  function crateHill(eng, bed) {
+    const days = yearDays(), cap = +eng.capOf(bed) || 0, held = heldDays(eng, bed, true), weeks = [];
+    for (let i = 0; i < days; i += 7) weeks.push(Math.max(...held.subarray(i, Math.min(days, i + 7))));
+    const most = Math.max(...weeks);
+    if (!(most > 0)) return null;
+    // a full space reaches four fifths of the way up, so that its dot has room
+    const high = v => 100 - 80 * v / Math.max(cap, most), mid = i => Math.min(days, i * 7 + 3.5), at0 = weeks.indexOf(most), id = `tlHill-${bed.id}`;
+    let line = `M0 ${high(weeks[0])}L${mid(0)} ${high(weeks[0])}`;
+    for (let i = 1; i < weeks.length; i++) { const half = (mid(i - 1) + mid(i)) / 2; line += `C${half} ${high(weeks[i - 1])} ${half} ${high(weeks[i])} ${mid(i)} ${high(weeks[i])}`; }
+    line += `L${days} ${high(weeks[weeks.length - 1])}`;
+    const make = (tag, attrs, ...inside) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.append(...inside); return el; };
+    // its words stand under the dot, moved in from the edge of what the page shows of the year
+    const words = [num(most), ` of ${num(cap)} planted${slim() ? '' : ', the fullest week'}`], say = h('span', h('b', words[0]), words[1]);
+    fitList.push(() => { const w = wide(words), lo = atFit ? opensAt() * ppd : 0, hi = atFit ? lo + laneRoom() : days * ppd; say.style.left = Math.max(lo + 8, Math.min(hi - w - 8, mid(at0) * ppd - w / 2)) + 'px'; });
+    return h('div.np-tl-hill', { dataset: { hook: 'crate-hill' }, title: `Week of ${day(E.addDays(yearStart(), at0 * 7))}: ${num(most)} of ${inCrates(cap)} planted, the most this year` },
+      make('svg', { viewBox: `0 0 ${days} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+        make('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, make('stop', { offset: 0 }), make('stop', { offset: 1 })),
+        make('path', { d: `${line}V100H0Z`, fill: `url(#${id})` }), make('path', { d: line, 'vector-effect': 'non-scaling-stroke' })),
+      h('i', { style: { ...at(mid(at0)), top: high(most) + '%' } }), say);
+  }
+  /** A space of crates with many plantings: one row per crop, each sowing drawn as one bar, until the crop is opened. */
   function crateRows(body, eng, bed, items) {
-    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`), laneEl(0), true));
+    const top = laneEl(0), hill = crateHill(eng, bed);
+    if (hill) { top.append(hill); top.style.height = '88px'; }
+    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id } }, labelEl(String(bed.bed), inCrates(+eng.capOf(bed) || 0)), top, true));
     const byCrop = new Map();
     for (const item of items) { if (!byCrop.has(item.p.cropId)) byCrop.set(item.p.cropId, []); byCrop.get(item.p.cropId).push(item); }
-    const crops = [...byCrop.keys()].sort((a, b) => natural((eng.crop(a) || {}).name, (eng.crop(b) || {}).name));
+    const crops = [...byCrop.keys()].sort((a, b) => natural((eng.crop(a) || {}).name, (eng.crop(b) || {}).name)), together = list => eng.lengthTogether(bed, list.map(x => ({ p: x.p, len: x.r.len })));
     for (const cropId of crops) {
-      const list = byCrop.get(cropId), key = `crop:${bed.id}:${cropId}`, opened = !!prefs.open[key], name = plainCrop((eng.crop(cropId) || {}).name) || 'Crop';
-      const label = h('button.np-tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each month’s planting as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('b', name), P.icon(opened ? 'up' : 'down'));
-      if (opened) { bedRow(body, eng, bed, list, null, label, plural(list.length, 'planting'), { cls: '.np-tl-crop', dataset: { crop: cropId } }); continue; }
+      const list = byCrop.get(cropId), key = `crop:${bed.id}:${cropId}`, opened = !!prefs.open[key], name = plainCrop((eng.crop(cropId) || {}).name) || 'Crop', hue = hueOf(list[0].color);
+      const label = h('button.np-tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each sowing as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('b', name), P.icon(opened ? 'up' : 'down'));
+      const row = () => { body.lastChild.style.cssText += ';' + hue; };
+      if (opened) { bedRow(body, eng, bed, list, null, label, plural(list.length, 'planting'), { cls: '.np-tl-crop', dataset: { crop: cropId } }); row(); continue; }
       const merged = new Map();
       for (const item of list) { const k = String(item.from) + (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : ''); if (!merged.has(k)) merged.set(k, { key: key + '|' + k, from: item.from, to: 0, list: [] }); const g = merged.get(k); g.list.push(item); g.to = Math.max(g.to, item.to); }
       const groups = [...merged.values()], lanes = lanesFor(groups), lane = laneEl(lanes);
       for (const g of groups) {
-        const n = g.list.length, holds = eng.lengthTogether(bed, g.list.map(x => ({ p: x.p, len: x.r.len }))), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
-        const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [['', `${plural(n, 'planting')}, ${plural(holds, unit)}`], ['', plural(n, 'planting')], ['', `× ${num(n)}`]], pictured: null,
-          title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
+        const n = g.list.length, crates = inCrates(together(g.list)), names = [...new Set(g.list.map(x => x.r.c.vname).filter(Boolean))], rest = k => names.length > k ? ` +${num(names.length - k)}` : '';
+        // its crates, then its varieties: all of them, or the first two, or the first, and how many more; the crates are the last to go
+        const tries = [...new Set([names.length, 2, 1].filter(k => k && k <= names.length))].map(k => [crates, ` ${names.slice(0, k).join(', ')}${rest(k)}`]).concat([[crates, '']], slim() ? [[num(together(g.list)), '']] : []);
+        // on a phone the words over a bar with nothing after it end where the page does
+        if (slim() && atFit) { const after = g.next, end = idx(new Date(App.planYear(), 9, 31)) + 1; g.next = () => { const x = after(); return x == null && idx(clampDay(g.from)) < end ? end - 6 / ppd : x; }; }
+        let el;
+        if (n === 1) el = plantingBar({ ...g.list[0], next: g.next, tries }, g.lane);
+        else {
+          const pics = [...new Map(g.list.map(x => [x.p.varietyId || x.p.cropId, pictureOf(x.p)])).values()].filter(Boolean).slice(0, 3);
+          el = summaryBar(g, g.lane, { tries, pictured: pics[0] || null, more: pics.slice(1),
+            title: `${name} · ${plural(n, 'planting')} in ${crates}${names.length ? ` · ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` and ${num(names.length - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
+        }
         if (el) lane.append(el);
       }
-      body.append(rowEl('div.np-tl-row.np-tl-crop' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, plural(list.length, 'planting')), lane, true));
+      const planned = list.filter(x => !x.ghost && !x.r.failed), sowings = new Set(planned.map(x => x.from)).size;
+      body.append(rowEl('div.np-tl-row.np-tl-crop' + inOpen(eng, eng.gardenOf(bed)), { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, planned.length ? `${inCrates(together(planned))}\nin ${plural(sowings, 'sowing')}` : list.some(x => x.r.failed) ? 'Failed' : 'Not added yet'), lane, true));
+      row();
     }
   }
 
@@ -791,7 +861,7 @@
   /** How tall a bar and a row are, and how wide the column of names: a garden alone has the room, the whole farm is close; towers and crates have names, not numbers. */
   function steps() {
     const alone = !!now.alone, filter = filterNow(), words = filter === 'tower' || filter === 'crate',
-      next = slim() ? [words || /^(crate|trays)/.test(now.alone) ? 96 : 40, 24, 24] : [alone && !/^(crate|trays)/.test(now.alone) ? 64 : words ? 140 : 72, alone ? 32 : 24, alone ? 5 : 3];
+      next = slim() ? [words || /^(crate|trays)/.test(now.alone) ? 96 : 40, 24, 24] : [alone && !/^(crate|trays)/.test(now.alone) ? 64 : words ? 140 : 72, alone ? 32 : filter === 'crate' ? 28 : 24, alone || filter === 'crate' ? 5 : 3];
     if (next[0] === labelW && next[1] === barH && next[2] === lanePad && $('tlInner').style.getPropertyValue('--ll')) return;
     if (next[1] !== barH) forgetFonts();
     const left = sized ? $('tlScroll').scrollLeft / ppd : 0, sameLabel = next[0] === labelW;
@@ -860,6 +930,7 @@
       }
       for (const bed of group.spaces) {
         const items = itemsOf(eng, bed);
+        if (eng.isCt(bed)) { for (const [id, color] of crateColors(eng, items)) crateColor.set(`${bed.id}|${id}`, color); for (const x of items) x.color = colorIn(eng, bed.id, x.r.c); }
         if (eng.isCt(bed) && items.length > CROWDED && new Set(items.map(x => x.p.cropId)).size > 1) { crateRows(body, eng, bed, items); continue; }
         bedRow(body, eng, bed, items, open.get(bed.id), String(bed.bed), eng.isSoilBed(bed) ? `${num(bed.l, 1)} ft` : `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`, eng.isCt(bed) ? { cls: '.np-tl-ct' } : null);
       }
@@ -1080,7 +1151,7 @@
     if (!pill) return;
     const eng = App.state.engine, r = x.r, through = eng.occupancyThrough(x.p, r), kept = fitList;
     fitList = [];
-    const bar = barEl({ from: eng.occupancyFrom(x.p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane: 0, color: eng.cropColor(r.c), cls: '.np-tl-try', dataset: { hook: 'tl-try' }, tries: namesOf(r.c), pictured: pictureOf(x.p), alt: r.c.name, title: 'Not planted: how it would stand here' });
+    const bar = barEl({ from: eng.occupancyFrom(x.p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane: 0, color: colorIn(eng, x.p.bedId, r.c), cls: '.np-tl-try', dataset: { hook: 'tl-try' }, tries: namesOf(r.c), pictured: pictureOf(x.p), alt: r.c.name, title: 'Not planted: how it would stand here' });
     for (const fit of fitList) fit();
     fitList = kept.concat(fitList);
     if (bar) { pill.classList.add('tried'); pill.parentNode.append(bar); }
@@ -1101,7 +1172,7 @@
     list.forEach((m, i) => {
       const old = barOf(m.p.id), through = eng.occupancyThrough(m.q, m.r);
       if (!old) return;
-      const bar = barEl({ from: eng.occupancyFrom(m.q, m.r), to: through === Infinity ? yearEnd() : through, through, field: m.r.field, first: m.r.first, last: m.r.last, sow: m.r.sow, lane: +old.style.getPropertyValue('--lane') || 0, color: eng.cropColor(m.r.c), cls: '.np-tl-move', dataset: { hook: 'tl-move', move: String(i) }, tries: namesOf(m.r.c), pictured: pictureOf(m.p), alt: m.r.c.name, title: `Not moved yet: ${App.cropLabel(m.p)} would go in ${day(m.r.field)}, not ${day(m.was.field)}` });
+      const bar = barEl({ from: eng.occupancyFrom(m.q, m.r), to: through === Infinity ? yearEnd() : through, through, field: m.r.field, first: m.r.first, last: m.r.last, sow: m.r.sow, lane: +old.style.getPropertyValue('--lane') || 0, color: colorIn(eng, m.q.bedId, m.r.c), cls: '.np-tl-move', dataset: { hook: 'tl-move', move: String(i) }, tries: namesOf(m.r.c), pictured: pictureOf(m.p), alt: m.r.c.name, title: `Not moved yet: ${App.cropLabel(m.p)} would go in ${day(m.r.field)}, not ${day(m.was.field)}` });
       if (!bar) return;
       old.classList.add('np-tl-was');
       old.closest('.np-tl-row').classList.add('np-tl-moved');
@@ -1319,7 +1390,7 @@
         const p = App.state.engine.planting(barEl.dataset.planting), r = p && App.state.engine.calc(p);
         if (!r) return;
         const lane = barEl.parentElement.getBoundingClientRect(), grabDays = Math.floor((e.clientX - lane.left) / ppd) - idx(r.field);
-        root.LRFDrag.watch(e, { payload: { plantingId: p.id }, label: App.cropLabel(p), color: App.state.engine.cropColor(r.c), grabDays });
+        root.LRFDrag.watch(e, { payload: { plantingId: p.id }, label: App.cropLabel(p), color: colorIn(App.state.engine, p.bedId, r.c), grabDays });
       } else if (barEl && barEl.dataset.waiting) {
         const w = App.waitingOne(barEl.dataset.waiting), c = w && App.state.engine.crop(w.cropId);
         if (c) root.LRFDrag.watch(e, { payload: { waitingId: w.id }, label: App.cropLabel(w), color: App.state.engine.cropColor(c) });

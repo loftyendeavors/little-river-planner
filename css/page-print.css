@@ -106,3 +106,16 @@
 .np-pr-crate { columns: 2; column-gap: 30pt; padding: 10pt 0 12pt; }
 .np-pr-crate > p { display: grid; grid-template-columns: 30pt 49pt minmax(0, 1fr) 12pt; column-gap: 4pt; min-height: 19.5pt; align-items: center; break-inside: avoid; }
 .np-pr-crate > p > b { font-size: 14pt; letter-spacing: -0.02em; text-align: right; }
+
+/* The week's sheet (js/weeksheet.js): a row a day, the date to be read from across the room */
+.np-pr-day { display: grid; grid-template-columns: 48pt 212pt minmax(0, 1fr); column-gap: 12pt; padding: 6pt 0 4pt; border-top: 0.6pt solid #8c8c8c; }
+.np-pr-day.np-pr-halves { padding: 9pt 0 4pt; border: 0; font-weight: 680; font-size: 13pt; }
+.np-pr-day > p > :is(b, span) { display: block; }
+.np-pr-day > p > b { margin-left: -1.5pt; font-size: 30pt; line-height: 27pt; letter-spacing: -0.045em; }
+.np-pr-day > p > b[data-word] { font-size: 18pt; line-height: 20pt; }
+.np-pr-day > p > span { font-size: 13pt; }
+.np-pr-do { display: grid; grid-template-columns: 18pt minmax(0, 1fr); margin-bottom: 1.5pt; }
+.np-pr-do > .np-sheet-box { margin-top: 1.75pt; }
+.np-pr-fill { display: flex; flex-wrap: wrap; gap: 5pt; margin-bottom: 5pt; }
+.np-pr-fill > span { display: grid; justify-items: center; gap: 2pt; font-size: 9pt; line-height: 11pt; }
+.np-pr-fill svg { width: 19pt; height: 38pt; }
