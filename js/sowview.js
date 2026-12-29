@@ -2292,7 +2292,7 @@
     if (completion && act !== 'tick' && act !== 'fold') render();
     if (act === 'house') {
       const job = houseJobs(now).find(x => x.id === key);
-      if (job && job.tells && el.dataset.hook === 'tasks-house-open') root.LRFFailPage.tell(job.tells.planting);
+      if (job && job.tells && el.matches('.np-do-open')) root.LRFFailPage.tell(job.tells.planting);
       else if (job && job.opens && !job.tells) root.LRFWalkView.open(job.gardenId, { page: job.opens });
       else if (job) tickHouse(job, now);
       return;

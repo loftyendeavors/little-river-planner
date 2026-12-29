@@ -97,7 +97,6 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 | Issue | What | Waits on | Needed by |
 |---|---|---|---|
-| #1721 | When a planting fails, what can still finish in the bed and who to tell. The rule is in; the saved answer, then the page | nothing | the first field sowings |
 | #784, #787 | The plants that really went in are counted without shrinking the bed, and one recorded sowing can be put right | nothing | the first field plantings |
 | #770 | A harvest put right in place on a phone | its drawing is in the review book | the first pickings |
 | #1720 | A house near freezing reaches a locked phone. The service first, then the phone's side | nothing | the first cold night with a crop in |

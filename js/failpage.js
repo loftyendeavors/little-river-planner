@@ -161,7 +161,9 @@
 
   // ── who needs to know ──
   function kitchensPage() {
-    const n = st.who.length, crop = inWords(st.crop), words = h('textarea', { rows: 5, 'aria-label': 'Words to the kitchens', dataset: { hook: 'fail-words' }, oninput: e => { st.words = e.target.value; } });
+    const n = st.who.length, crop = inWords(st.crop), words = h('textarea', { rows: 5, 'aria-label': 'Words to the kitchens', dataset: { hook: 'fail-words' }, oninput: () => {
+      st.words = words.value;
+    } });
     words.value = wordsNow();
     const under = st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
     return [question('Who needs to know?', `${under} Change the words if you like.`), h('div.np-fp-words', words), h('ul.np-fp-who', st.who.map(kitchen))];
