@@ -1,6 +1,6 @@
 # Correct a harvest where it stands, round 4
 
-Drawn December 29, 2026, for #770. Round 3 was approved at 5:00 pm with the words "More simplified and visual if possible"; this is that, and it is what is built.
+Drawn December 29, 2026, for #770. Round 3 was approved at 5:00 pm with the words "More simplified and visual if possible"; this is that. **Approved** at 5:38 pm with "Love this one more visual polish and done"; the polish is `round-5/`.
 
 ## What changed
 - What the day has recorded is a row of photos, each with its amount on it and a small pen. The line that explained what to press is gone.

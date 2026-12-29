@@ -68,22 +68,24 @@
     if (App.crew) return h('p', P.tile({ cropId: x.cropId, label: x.name }), h('span', h('b', placeSaid(x)), h('small', amountsSaid(x))), takeBack);
     if (at.id !== x.id || at.step) {
       const mine = at.id === x.id && step;
-      return h('div.np-hv-got', h('button', { type: 'button', 'aria-label': `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, dataset: { hook: 'pick-edit' }, onclick: () => again({ id: x.id }) },
+      return h('div.np-hv-got', { 'data-done': !!mine }, h('button', { type: 'button', 'aria-label': `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, dataset: { hook: 'pick-edit' }, onclick: () => again({ id: x.id }) },
         photoOf(x), h('b', x.marketable > 0 ? amountsSaid({ ...x, culls: 0 }) : amountsSaid(x), P.icon(mine ? 'tick' : 'pen'))),
       h('span', x.name), h('small', mine ? `Was ${at.was}` : place),
       mine ? P.key('Undo', () => {
         App.undo({ forStep: step, quiet: true });
         again({});
-      }, { look: 'quiet', hook: 'pick-undo' }) : null);
+      }, { hook: 'pick-undo' }) : null);
     }
     const boxes = [amountBox('Correct amount'), amountBox('Correct culls')], counted = F.counted(x.unit), why = h('p.np-hv-why', { role: 'status' });
-    const wide = box => box.style.setProperty('--np-chars', String(Math.max(1, box.value.length)));   // as wide as what stands in it
+    const wide = box => box.style.setProperty('--np-chars', String(Math.max(1, box.value.length)));   // as wide as what stands in it, where the browser can't do it by itself
+    const amount = h('label.np-hv-amount', boxes[0], unit ? h('small', unit) : null);
     const save = P.key('Save', keep, { look: 'go', hook: 'pick-correct', shut: true });
     const asked = () => ({ unit: x.unit, marketable: boxes[0].valueAsNumber || 0, culls: boxes[1].valueAsNumber || 0 });
     function look() {
       const now = asked(), typed = boxes.every(box => box.validity.valid), some = now.marketable + now.culls > 0;
       why.textContent = !typed ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : some ? '' : 'Nothing was picked? Then take it back.';
       boxes.forEach(wide);
+      amount.dataset.long = boxes[0].value.length > 5 ? 'most' : String(boxes[0].value.length > 3);
       save.replaceChildren(typed && some ? `Save ${amountsSaid(now.marketable > 0 ? { ...now, culls: 0 } : now)}` : 'Save');
       save.disabled = !typed || !some || (now.marketable === (x.marketable || 0) && now.culls === (x.culls || 0));
     }
@@ -112,7 +114,7 @@
         again({});
       };
     });
-    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, photoOf(x), h('label.np-hv-amount', boxes[0], unit ? h('small', unit) : null),
+    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, photoOf(x), amount,
       h('label.np-hv-culls', boxes[1], h('small', [unit, 'culls'].filter(Boolean).join(' '))), save, why, takeBack);
   }
 
@@ -125,8 +127,9 @@
     const history = h('div.np-hv-day-entries'), status = h('p.np-hv-why', { role: 'status' }), id = App.uid();
     // a harvest that is open has the window to itself: Close leaves it as it was and goes back to the day
     const close = () => (dialog.hasAttribute('data-one') ? entries() : dialog.close());
+    const note = h('small');   // where the one that is open was picked
     const save = P.key('Record harvest', record, { look: 'go', hook: 'pick-save' });
-    const dialog = P.sheet('Record a harvest', { close }, h('div.np-hv-form', field('Date', date), field('Find planting', search), field('Planting', place), field('Product and unit', product),
+    const dialog = P.sheet('Record a harvest', { close, note }, h('div.np-hv-form', field('Date', date), field('Find planting', search), field('Planting', place), field('Product and unit', product),
       h('div', field('Marketable', marketable), field('Culls', culls))), status, history, h('footer', save));
     dialog.classList.add('pick-sheet');
     const gives = (p, x) => x.unit === wanted.unit && (x.thing || '') === (wanted.thing || '');
@@ -176,7 +179,8 @@
         status.textContent = words;
       }, one = !at.step && all.find(x => x.id === at.id);
       dialog.toggleAttribute('data-one', !!one);
-      dialog.querySelector('h2').textContent = one ? placeSaid(one) : 'Record a harvest';
+      dialog.querySelector('h2').textContent = one ? one.name : 'Record a harvest';
+      note.textContent = one ? String(one.space || '').replace(' · ', ' ') : '';
       if (one) add(history, recorded(one, at, entries, say));
       else if (all.length) add(history, h('h3', 'Recorded on this day'), h('div', all.map(x => recorded(x, at, entries, say))));
       if (one && dialog.open) history.querySelector('input').focus();

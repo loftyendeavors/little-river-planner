@@ -4200,6 +4200,7 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
 .sc-amount b { color: var(--ink); font-size: var(--type-32); line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sc-lead { justify-content: flex-start; }
 .sc-lead > :first-child { flex: 1; }
+.sc-lead > b { color: var(--good); }
 .sc-press { display: grid; gap: var(--space-12); min-width: 0; }
 .sc-stack { display: grid; gap: var(--space-8); min-width: 0; }
 .sc-stack > .btn { width: 100%; text-align: left; justify-content: flex-start; padding: var(--space-8) var(--space-12); display: grid; gap: 2px; }
