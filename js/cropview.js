@@ -77,7 +77,7 @@
   const unitWord = (unit, n) => (unit === 'each' ? '' : unit === 'lb' || n === 1 ? unit : unit === 'bunch' ? 'bunches' : `${unit}s`);
   const aUnit = unit => (unit === 'each' ? 'each' : `per ${unit}`);
   const price = n => `$${Number(n || 0).toFixed(2)}`;
-  const photo = (m, size, variety) => h('span.np-tile', root.LRFThumbs.el(variety && root.LRFThumbs.has(variety.id) ? { varietyId: variety.id, label: variety.name, size } : { cropId: m.id, color: App.state.engine.cropColor(m.c), label: shownName(m), size }));
+  const photo = (m, size, variety) => h('span.np-tile', root.LRFThumbs.el(variety && (root.LRFThumbs.has(variety.id) || root.LRFThumbs.pic(variety.id)) ? { varietyId: variety.id, label: variety.name, size } : { cropId: m.id, color: App.state.engine.cropColor(m.c), label: shownName(m), size }));
   /** A key of the page with the name the page's own code and its checks know it by. */
   const key = (words, press, look = {}, data = {}) => { const el = P.key(words, press, look); Object.assign(el.dataset, data); return el; };
 

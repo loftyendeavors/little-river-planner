@@ -278,7 +278,7 @@
         const parts = partsOf(b, day);
         if (parts.length !== 1) return [];
         const [part] = parts, after = Y.after(b.id, dateOf[day]), quarter = ask => Math.round(figured(b, ask).more * 4);
-        return [{ b, photo: !!root.LRFThumbs.get(part.photos[0]), said: [part.name, `pick ${part.pick}`, after ? `then ${!!after.open}` : '', `money ${quarter('money')}`, `use ${quarter('use')}`].filter(Boolean) }];
+        return [{ b, photo: !!root.LRFThumbs.pic(part.photos[0]), said: [part.name, `pick ${part.pick}`, after ? `then ${!!after.open}` : '', `money ${quarter('money')}`, `use ${quarter('use')}`].filter(Boolean) }];
       });
       const picked = list => {
         const out = [], had = new Set(), worth = x => (x.photo ? 2 : 0) + x.said.filter(w => !had.has(w)).length;
@@ -398,7 +398,7 @@
         for (const o of both) {
           if (now) {
             o.now.add(s.bed);
-            if (root.LRFThumbs.get(photoOf(s.x))) o.photo = photoOf(s.x);
+            if (root.LRFThumbs.pic(photoOf(s.x))) o.photo = photoOf(s.x);
           } else if (s.from > day) o.later.add(s.bed);
         }
       }

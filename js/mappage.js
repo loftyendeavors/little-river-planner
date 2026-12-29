@@ -545,20 +545,20 @@
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
   async function photos(say) {
-    const all = root.LRFThumbs.all();
-    if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.get(id));
-    photosFrom = { all, say };
+    const turn = root.LRFThumbs.turn();
+    if (photosFrom && photosFrom.turn === turn && photosFrom.say === say) return false;
+    const list = say.photos().filter(id => root.LRFThumbs.pic(id));
+    photosFrom = { turn, say };
     return studio.photos(new Map(await blobs(list)));
   }
   const blobs = list => Promise.all(list.map(async id => {
-    const uri = root.LRFThumbs.get(id);
+    const uri = root.LRFThumbs.pic(id);
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
     return [id, kept.get(uri)];
   }));
   /** These varieties' pictures for what the page draws itself. True: some were not there before. */
   async function pictures(ids) {
-    const list = [...new Set(ids)].filter(id => root.LRFThumbs.get(id) && !(id in studio.here));
+    const list = [...new Set(ids)].filter(id => root.LRFThumbs.pic(id) && !(id in studio.here));
     if (list.length) await studio.take(await blobs(list));
     return list.length > 0;
   }
