@@ -177,8 +177,8 @@
       parts:g.parts.sort((a,b)=>a.day.localeCompare(b.day))})).sort((a,b) =>
       (a.parts[0]?.day || a.week).localeCompare(b.parts[0]?.day || b.week) || a.name.localeCompare(b.name));
   }
-  function localDay() {
-    return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+  function localDay(at = Date.now()) {
+    return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(at);
   }
 
   // Allocate whole selling increments by largest remainder. The grower must still confirm.
@@ -1053,7 +1053,8 @@
     const stockModel = () => {
       const {app,F} = source, eng = app.state.engine;
       return root.LRFOrderStock.read({stock:data.stock.map((s,index)=>({...s,index})),orders:data.orders,picks:picksOf(app,F),keepsOf:id=>id ? root.LRFKeeping.daysOf(eng,id) : root.LRFKeeping.MOST,
-        today:localDay(),week:mondayOf(localDay()),uses:data.uses});
+        today:localDay(),week:mondayOf(localDay()),
+        uses:(data.uses || []).map(u=>({...u,on:u.at ? localDay(u.at) : ''}))});
     };
     const lotOf = (model=stockModel()) => [...model.old,...model.free,...model.done].find(g=>g.id===lot.id);
     // What one costs the kitchen it is offered to. Two kitchens can have two prices, so another kitchen's is never quoted.

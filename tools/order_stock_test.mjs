@@ -32,7 +32,7 @@ test('a crop of this week with nothing free stands under All promised, with what
 });
 test('a crop of last week written off whole stays for a week, so the write-off can be taken back',()=>{
   const old = {...stock('kale',0,{other:9000,picked:9000}),week:'2027-07-05'}, use = {id:'u',row:'kale',unit:'lb',week:'2027-07-05',amount:9000,reason:'Spoilage'};
-  const at = when => read({stock:[old],uses:[{...use,at:when+'T15:00:00.000Z'}]}).done.map(g=>g.slot.row);
+  const at = when => read({stock:[old],uses:[{...use,on:when}]}).done.map(g=>g.slot.row);
   assert.deepEqual([at('2027-07-15'),at('2027-07-08'),at('2027-07-07')],[['kale'],['kale'],[]]);
 });
 test('kitchens stand by who bought it last, and each knows its next delivery',()=>{

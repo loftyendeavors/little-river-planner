@@ -13,7 +13,8 @@
 
   /**
    * The page's three groups. old: past half its days, or past them all ('gone'). free: the rest of what can be sold. done: this
-   * week's crops with nothing free, and older ones used otherwise in the last week, whose entry can still be taken back. Each row: the stock row, its amount, the oldest day in it, and what each kitchen is promised.
+   * week's crops with nothing free, and older ones used otherwise in the last week, whose entry can still be taken back (uses:
+   * each with `on`, the day it was entered). Each row: the stock row, its amount, the oldest day in it, and what each kitchen is promised.
    */
   function read({stock,orders,picks,keepsOf,today,week,uses=[]}) {
     const promised = s => orders.filter(o=>live(o) && !o.dispatchedAt && o.week===s.week)
@@ -35,7 +36,7 @@
       // What is used otherwise comes off the oldest picking too, so only that one can be written off.
       g.first = !rows.some(x=>slotOf(x.slot)===slotOf(g.slot) && x.date<g.date);
     }
-    const used = s => uses.some(u=>slotOf(u)===slotOf(s) && u.at && K.age(u.at.slice(0,10),today)<=LINGER);
+    const used = s => uses.some(u=>slotOf(u)===slotOf(s) && u.on && K.age(u.on,today)<=LINGER);
     const done = stock.filter(s=>!(s.free>0) && (s.week===week ? s.picked || s.held || s.needed || s.out : used(s)))
       .map(s=>({id:slotOf(s)+'|done',state:'done',slot:s,amount:0,plantingIds:[],promised:promised(s)}));
     return {old:rows.filter(g=>g.state!=='fresh').sort((a,b)=>a.date.localeCompare(b.date)),free:rows.filter(g=>g.state==='fresh'),done};

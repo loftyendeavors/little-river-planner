@@ -491,6 +491,18 @@ with sync_playwright() as p:
     check("days saved on another device meanwhile are shown, not written over", view()["delivery"]["days"] == [5] and "another device" in text(".np-dd-note") and dd.get_by_role("button", name="Friday").get_attribute("aria-pressed") == "true", [view()["delivery"], dd.inner_text() if dd.count() else None])
     dd.get_by_role("button", name="Friday").click()
     hook("dd-save").click(); settle(); check("and that is saved", view()["delivery"]["days"] == [], view()["delivery"])
+
+    # A week on, what is left of the lettuce is written off whole: the page goes on, and the crop keeps its Undo
+    NOW += 7 * 86400000; page.clock.set_system_time("2027-08-03T14:00:00Z")
+    page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
+    page.evaluate(JOIN); page.wait_for_selector(".np-or-order"); settle()
+    whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    over = next(s for s in view()["stock"] if s["row"] == "lettuce_head" and s["week"] == WEEK)["free"] / 1000
+    lot("Lettuce").locator("[data-go=use]").click(); page.locator(".fo-dialog [data-amount]").fill(f"{over:g}"); page.locator(".fo-dialog [type=submit]").click(); settle()
+    kept_undo = lambda: lot("Lettuce").locator("[data-go=use-undo]")
+    check("a past week's crop written off whole stays, with its Undo", over > 0 and kept_undo().count() == 1 and page.locator(".fo-dialog").count() == 0, text(".np-iv")); shot("24_past")
+    kept_undo().click(); settle()
+    check("and its Undo makes it free again", figures("Lettuce")[-1] == f"{over:g} free", figures("Lettuce"))
     check("no script error", not errors, errors)
     browser.close()
 node.kill()
