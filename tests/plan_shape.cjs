@@ -720,6 +720,14 @@
     'lrfNext.waterFeed.tasks.*.tick.who': 'text',     // #482
     'lrfNext.waterFeed.tasks.*.tick.rec': 'text',
     'lrfNext.waterFeed.tasks.*.tick.seq': 'number',
+    // what the Forecast said each week (js/forecastlog.js): the earlier record of a week, whole
+    'lrfNext.waterFeed.forecasts': 'map rule',
+    'lrfNext.waterFeed.forecasts.*': 'object',
+    'lrfNext.waterFeed.forecasts.*.at': 'text',
+    'lrfNext.waterFeed.forecasts.*.day': 'text',
+    'lrfNext.waterFeed.forecasts.*.rows': 'map',
+    'lrfNext.waterFeed.forecasts.*.rows.*': 'map',
+    'lrfNext.waterFeed.forecasts.*.rows.*.*': 'number',
     // #1551: what was looked at, sprayed and released (js/pestlog.js), each entry and each product's label taken whole by its time
     'lrfNext.waterFeed.pests': 'object rule',
     'lrfNext.waterFeed.pests.log': 'map rule',

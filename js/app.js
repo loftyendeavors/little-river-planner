@@ -41,11 +41,13 @@
   const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed', 'houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
   /**
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
-   * bookkeeping (when the plan was loaded, from which file) is left out. Sync and snapshots tell "changed" from "the same" by it.
+   * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast: such a note is no
+   * change to send or to ask about, and goes along with the next one that is. Sync and snapshots tell "changed" from "the same" by it.
+   * `weeks`: with those notes, as a page from before they were left out counts them.
    */
-  function contentKey(plan = state.plan) {
+  function contentKey(plan = state.plan, weeks = false) {
     const mine = plan.lrfNext || {}, keep = {};
-    for (const key of OWN_KEYS) if (mine[key] != null) keep[key] = mine[key];
+    for (const key of OWN_KEYS) { const value = key === 'waterFeed' && !weeks ? root.LRFForecastLog.without(mine[key]) : mine[key]; if (value != null) keep[key] = value; }
     const text = JSON.stringify({ ...plan, lrfNext: keep });
     let a = 2166136261, b = 5381;
     for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) ^ c) | 0; }
@@ -163,7 +165,21 @@
     }
     return Object.assign(next, lists);
   }
+  /**
+   * The plan with what the Forecast said each week (js/forecastlog.js): this week's record, made from the plan open here where the week has none
+   * yet, and every earlier one, so that no step and no Undo takes a record out. The very same plan where there is nothing to add.
+   * None is made in a window that only shows the plan, or from the sample, a practice copy or a helper's copy.
+   */
+  function withForecasts(plan) {
+    const Log = root.LRFForecastLog, bookOf = p => (p.lrfNext || {}).waterFeed;
+    if (!state.ready || isSample() || state.unreadable || elsewhere() || root.LRFApp.crew || (root.LRFPutAway && root.LRFPutAway.on)) return plan;
+    let here = bookOf(state.plan);
+    try { here = Log.keep(here, state.engine, new Date()); } catch (_) { /* a forecast that cannot be worked out never stops a change: the week has no record */ }
+    const was = bookOf(plan), book = Log.carry(here, was);
+    return book === was ? plan : { ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book } };
+  }
   function adopt(plan, engine) {
+    if (engine !== state.engine) plan = withForecasts(plan);   // before the week's first change, from the plan as it stood
     shared.lastTouch = Date.now();
     save.startOfDay();   // the plan as it stood before the first change of a day is kept as a snapshot
     state.plan = plan; state.engine = engine || E.create(plan, Lib);
@@ -235,6 +251,9 @@
   }
   function commit(label, edits, options = {}) {
     if (!edits.length) return false;
+    // A step on the water and feed book holds the week's record on both its sides: undone, it still finds the book as it left it
+    const book = (withForecasts(state.plan).lrfNext || {}).waterFeed, both = x => root.LRFForecastLog.carry(book, x);
+    edits = edits.map(op => (op.kind === 'own' && op.key === 'waterFeed' ? { ...op, before: both(op.before), after: both(op.after) } : op));
     // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
     const { refused, ops, plan, engine } = judge(edits, options);
     if (refused) return refuse(refused, options.quiet);
@@ -621,6 +640,7 @@
     bedLabel,
     cropLabel,
     adopt,
+    withForecasts,
     commit,
     refuse,
     emptyExtras: work.emptyExtras,
@@ -849,6 +869,8 @@
     const facts = {};
     for (const list of ['crops', 'varieties', 'gardens', 'beds']) { const both = { ...((shipped.facts || {})[list] || {}), ...((carried.keep.facts || {})[list] || {}) }; if (Object.keys(both).length) facts[list] = both; }
     plan.lrfNext = { source: 'bundled', attic: 'none', backup: state.bundled.backup, startedAt: new Date().toISOString(), ...shipped, ...carried.keep, ...(Object.keys(facts).length ? { facts } : {}) };
+    const book = root.LRFForecastLog.carry((state.plan.lrfNext || {}).waterFeed, plan.lrfNext.waterFeed);
+    if (book) plan.lrfNext.waterFeed = book;
     try { await shared.store.saveNow(plan); } catch (error) { toast(`The newer plan could not be saved here (${error.message}). Nothing was changed.`); return; }
     root.location.reload();
   }

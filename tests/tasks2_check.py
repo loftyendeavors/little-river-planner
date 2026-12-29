@@ -64,7 +64,7 @@ def press(page, selector):
     hit.first.click(timeout=30000)
     settle(page)
     return True
-def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
+def snap(page): return js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), undo: S.undo.length };")
 
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])

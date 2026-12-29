@@ -158,7 +158,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       orders \
       kitchens when-fails \
       harvest \
-      pests \
+      pests forecast-log \
       towers crate-page short-weeks \
       ; WIDTH=390 sh $T/b.sh orders kitchens when-fails harvest pests towers crate-page short-weeks \
       ;;
