@@ -56,14 +56,16 @@
   }
 
   // ── every tank ──
-  /** The rows, one for a Dosatron's feed and one for its pH tank: which of its tanks are empty, how long since it was filled, how long a fill lasts. */
+  /** The rows, one for a Dosatron's feed and one for its pH tank: which of its tanks are empty, how long since it was filled, how long a fill lasts.
+   * A pair's two may be filled on different days and to different lines, so a row goes by the one that runs out first. */
   function rows() {
     const b = book(), out = [];
     for (const d of D.all(b)) {
       const line = (slots, tanks, name) => {
-        const levels = tanks.map(t => D.level(b, t)), empty = slots.filter((_, i) => levels[i].state === 'empty');
-        const filled = levels.filter(l => l.state === 'full').map(l => l.at).sort().at(-1) || null;
-        const usual = D.usualDays(levels.find(l => l.lasted.length)?.lasted), day = filled ? Math.max(0, Math.floor((Date.now() - Date.parse(filled)) / DAY)) : null;
+        const levels = tanks.map(t => D.level(b, t)).map(l => ({ ...l, day: l.state === 'full' ? Math.max(0, Math.floor((Date.now() - Date.parse(l.at)) / DAY)) : null }));
+        const empty = slots.filter((_, i) => levels[i].state === 'empty'), full = levels.filter(l => l.state === 'full').sort((x, y) => y.at.localeCompare(x.at));
+        const first = full.filter(l => l.days !== null).sort((x, y) => (x.days - x.day) - (y.days - y.day))[0] || full[0];
+        const filled = first?.at || null, day = first?.day ?? null, usual = first?.days ?? levels.find(l => l.days !== null)?.days ?? null;
         const ranDry = levels.filter(l => l.state === 'empty').map(l => l.at).sort().at(-1) || null;
         out.push({ key: `${d.id}|${slots.includes('ph') ? 'ph' : 'feed'}`, d, slots, tanks, name, levels, empty, filled, usual, day, ranDry,
           due: empty.length > 0 || (usual != null && day != null && day >= Math.max(1, usual - Math.max(1, Math.round(usual / 5)))) });
@@ -83,7 +85,7 @@
   function says(r) {
     if (r.empty.length) return r.slots.length < 2 ? 'Empty' : r.empty.length === 2 ? 'Both empty' : r.empty[0] === 'a' ? 'Calcium is empty' : 'The rest is empty';
     if (r.day == null) return 'Not marked yet';
-    if (r.day === 0) return `Full, ${clock(r.filled)}`;
+    if (r.day === 0) return `${r.levels.some(l => l.state === 'full' && l.share < 0.995) ? 'Filled' : 'Full'}, ${clock(r.filled)}`;
     return `Day ${r.day}${r.usual ? ` of about ${r.usual}` : ''}`;
   }
   /** What an empty tank costs the crop; '' for one that is not. */
@@ -91,8 +93,8 @@
     if (!r.empty.length) return '';
     if (r.slots[0] === 'ph') return 'The feed still goes in. Only the pH is off until you refill.';
     if (r.slots.length < 2 || r.empty.length === 2) {
-      const ran = r.levels.map(l => l.lasted.at(-1)).find(Number.isFinite), before = D.usualDays(r.levels.find(l => l.lasted.length > 1)?.lasted.slice(0, -1));
-      if (before && ran < before * 0.7) return `Ran out on day ${Math.round(ran)}. It usually lasts about ${before}. Check the scale, and look for a leak.`;
+      const { ran, share, lasted } = r.levels.find(l => l.state === 'empty'), before = D.usualDays(lasted.slice(0, -1));
+      if (before && lasted.at(-1) < before * 0.7) return `Ran out on day ${Math.round(ran)}. ${share < 1 ? 'A full one' : 'It'} usually lasts about ${before}. Check the scale, and look for a leak.`;
       return 'Plain water until you refill.';
     }
     if (r.empty[0] === 'b') return 'No potassium, phosphorus or magnesium until you refill both.';
@@ -129,8 +131,9 @@
   function ask(r, k) { ui.ask = { key: r.key, k }; ui.last = null; redraw(); }
 
   function tube(r, i) {
-    const l = r.levels[i], known = l.state !== 'unknown', share = l.state === 'empty' || !known ? 0 : r.usual ? Math.max(0.06, 1 - r.day / (r.usual * 1.02)) : r.day ? 0.5 : 1;
-    return h('i.dv-tube', { dataset: { state: known && !r.usual && r.day ? 'unsure' : l.state, slot: r.slots[i] } }, h('b', { style: { height: `${Math.round(share * 100)}%` } }));
+    const l = r.levels[i], known = l.state !== 'unknown', days = l.days ?? r.usual;
+    const share = l.state === 'empty' || !known ? 0 : days ? Math.max(0.06, l.share * (1 - l.day / (days * 1.02))) : l.day ? 0.5 : l.share;
+    return h('i.dv-tube', { dataset: { state: known && !days && l.day ? 'unsure' : l.state, slot: r.slots[i] } }, h('b', { style: { height: `${Math.round(share * 100)}%` } }));
   }
   const btn = (text, act, hook, more = {}) => h('button.btn' + (more.main ? '.primary' : ''), { type: 'button', onclick: act, disabled: readOnly(), 'aria-label': more.says || null, dataset: { hook } }, text);
   function tankRow(r) {
@@ -181,7 +184,7 @@
           return h('section', h('div.dv-sheet-tank', h('strong', r.slots.length > 1 ? (slot === 'a' ? 'Calcium nitrate' : 'The rest') : 'Tank'), h('small', `Water to the ${num(t.gallons)} gallon line`)), dose(slot, t),
             h('p.dv-label', 'Left in the tank'), switchOf('Left in the tank', leftChoices(oldOf(r)).map(([v, text]) => [text, left[slot] === v, () => { left[slot] = v; draw(); }, v ? `${text} of the tank` : 'Nothing left'])));
         }),
-        h('p.dv-note', days?.length ? `Last fills: ${days.join(', ')} days.` : 'No fill has been marked empty yet.', ph && r.d.ph.way === 'down' ? ' Water in first, then the acid. Goggles and gloves.' : ''),
+        h('p.dv-note', days?.length ? `A full tank lasted ${days.join(', ')} days.` : 'How long a tank lasts is known after its second fill.', ph && r.d.ph.way === 'down' ? ' Water in first, then the acid. Goggles and gloves.' : ''),
         h('button.btn.primary.dv-main', { type: 'button', disabled: readOnly() || !ready, dataset: { hook: 'dv-sheet-refilled' }, onclick: () => { if (refilled(r, left)) box.close(); } }, r.slots.length > 1 ? 'Refilled both' : 'Refilled')].filter(Boolean));
     }
     draw();
