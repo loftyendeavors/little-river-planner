@@ -1,0 +1,61 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Earnings</title>
+<link rel=stylesheet href=../../../../css/fonts.css><link rel=stylesheet href=../../../../css/parts.css><link rel=stylesheet href=draw.css>
+<body>
+<header class=bar><span class=farm>Example Farm <small>2027</small></span><button class=map><svg class=i viewBox="0 0 24 24"><path d="M9 4 3.5 6.200v13.600L9 17.600l6 2.400 5.500-2.200V4.200L15 6.400 9 4ZM9 4v13.600M15 6.400V20"/></svg>Map</button><button>Today</button><button>Plan</button><button>Nursery</button><button>Houses</button><button>Field</button><button>Harvest</button><button aria-current=page>Crops</button><button class=end aria-label=Find><svg class=i viewBox="0 0 24 24"><path d="M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20 20"/></svg></button><button>Scout</button></header>
+<div class=head><h1>Crops</h1><nav aria-label=Crops><button>Every Crop</button><button>One Figure</button><button>Seed Library</button><button aria-current=page>Earnings</button></nav>
+<div class=keys><div class=seg data-seg=by role=group aria-label="What each step is"><i></i><button data-v=crops>Crops</button><button data-v=beds>Gardens</button></div><div class=seg data-seg=at role=group aria-label="Measured by"><i></i><button data-v=hour>An Hour Of Work</button><button data-v=bed>A Week Of Bed</button></div></div></div>
+<main class="card main" id=main></main>
+<script src=data.js></script><script src=calc.js></script><script src=chart.js></script>
+<script>
+const q=new URLSearchParams(location.search),S={by:q.get('by')||'crops',at:q.get('at')||'hour',line:+(q.get('line')||30),pick:q.get('pick')||null,within:null,none:q.has('none')};
+const main=document.getElementById('main');
+main.innerHTML=`<button class=back hidden><svg class=i viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span></span></button><h2 class=answer aria-live=polite></h2><p class=how></p><div class=air></div><div class=plot></div><section class=more></section><p class=foot></p>`;
+/* Before anything is timed: the six jobs the plan holds most of, with their amounts. */
+const FIRST=[['Weed a bed','78 beds, all season'],['Plant or sow a bed','5,596 ft'],['Pick basil','843 lb'],['Sow trays','347 trays'],['Trellis tomatoes','222 ft'],['Pick lettuce','7,798 heads']];
+const start=document.createElement('section');start.className='start';start.hidden=true;main.after(start);
+start.innerHTML=`<div><h2 class=answer>No hours yet. Time six jobs, once each, and this page begins.</h2><p class=how>Tick the job on Today as you always do, then say how long it took. A crop gets its step when one of its jobs is timed, with a soft top until most of them are.</p><ol>${FIRST.map(([a,b])=>`<li><b>${a}</b><span>${b}</span></li>`).join('')}</ol></div><aside><h3>Your Ground Has An Answer Now</h3><p>What a week of bed brings in needs no hours. It comes from your harvests and your prices.</p><button class=np-key data-look=pale data-ground>See A Week Of Bed</button></aside>`;
+const el=c=>main.querySelector(c);
+const PARTS=[['pick','Pick, wash and pack','#0c3325'],['tend','Weed and trellis','#2f7d57'],['plant','Sow and plant','#94c5a0']];
+function detail(g,P){
+ const hour=S.at==='hour',low=g.ph<S.line,parts=PARTS.map(([k,t,c])=>({t,c,h:g[k]})),one=!g.of&&S.by==='crops',garden=!g.of&&S.by==='beds'&&!S.within;
+ const under=(S.by==='crops'&&!(S.within&&S.within.by==='bed')?group(g.rows,r=>r[1]+' '+r[2]):group(g.rows,r=>r[0])).filter(x=>hour?x.h>0:x.w10>0),V=P.V;under.sort((a,b)=>b[V]-a[V]);
+ const inside=g.of?[...g.of].sort((a,b)=>b[V]-a[V]):under,few=inside.length>4?[inside[0],inside[1],inside[inside.length-2],inside[inside.length-1]]:inside,open=g.of?`Open These ${g.of.length}`:garden?`Open Its Beds`:'',val=x=>hour?money(x.ph):cents(x.pb);
+ const title=g.of?'Best And Worst Of Them':S.by==='crops'?(inside.length>1?inside.length>4?`Best And Worst Of ${inside.length} Beds`:'Bed By Bed':'Its One Bed'):'Its Crops';
+ let pay='';
+ if(one){const [price,u]=DATA.price[Object.keys(DATA.price).find(n=>n===g.name)],unit=u||'unit',need=price*S.line/g.ph,free=g.rev/S.line-(g.h-g.pick),now=g.pick*60/g.amt,want=free*60/g.amt,mins=m=>m>=1.5?`${m.toFixed(1).replace(/\.0$/,'')} min`:`${Math.round(m*60)} sec`;
+  const p=n=>'$'+n.toFixed(2);
+  pay=low?`<h3>What Would Make It Pay</h3><ul class=rows><li><span>A ${unit} at</span><b>${p(need)}, not ${p(price)}</b></li>${want>now*.45?`<li><span>Or picked in</span><b>${mins(want)} a ${unit}, not ${now>=1.5?Math.round(now*10)/10:mins(now)}</b></li>`:'<li><span class=mut>Quicker picking alone won’t do it.</span></li>'}</ul>`
+   :`<h3>How Much Room It Has</h3><ul class=rows><li><span>It would still pay at</span><b>${p(need)} a ${unit}</b></li><li><span>Your price</span><b>${p(price)}</b></li></ul>`}
+ else{const sh=low=>inside.filter(x=>(x.ph<S.line)===low);pay=`<h3>${g.of?'Together':'In This Garden'}</h3><ul class=rows><li><span>${g.of?'Crops':'Crops that pay for their hours'}</span><b>${g.of?g.of.length:sh(false).length+' of '+inside.length}</b></li><li><span>Share of your hours</span><b>${Math.round(g.h/sum(P.all,'h')*100)}%</b></li><li><span>Share of your money</span><b>${Math.round(g.rev/sum(P.all,'rev')*100)}%</b></li></ul>`}
+ el('.more').innerHTML=`<div><h2>${g.name}</h2><p class=mut>${verdict(g,S.line,one)}</p><div class=figs><p><b>${money(g.rev)}</b><span>picked</span></p><p><b>${hrs(g.h)}</b><span>${g.sure>.66?'of work':'partly a guess'}</span></p><p><b>${money(g.ph)}</b><span>an hour</span></p>${g.w10?`<p><b>${cents(g.pb)}</b><span>a week, 10 ft</span></p>`:''}</div></div>
+ <div><h3>Where The Hours Go</h3><div class=parts>${parts.map(p=>`<i style="flex:${p.h};background:${p.c}"></i>`).join('')}</div><ul class=rows>${parts.map(p=>`<li><i style="background:${p.c}"></i><span>${p.t}</span><b>${hrs(p.h)}</b></li>`).join('')}</ul></div>
+ <div>${pay}</div><div><h3>${title}</h3><ul class=rows>${few.map((x,i)=>`<li><span>${x.name}</span><b class="${(hour?x.ph<S.line:x.pb<GAVG)?'s':''}">${val(x)}</b></li>`).join('')}</ul>${open?`<button class=np-key data-look=pale data-open>${open}</button>`:''}</div>`;if(S.none)unhoured(g);el('.more').querySelector('[data-open]')?.addEventListener('click',()=>{S.within={rows:g.rows,by:garden?'bed':'crop',name:g.name.replace(/^(\d+) /,'')};S.pick=null;render(true)});
+}
+/* The same card while nothing is timed: no figure that would need an hour. */
+function unhoured(g){const [a,b,c]=el('.more').children,sold=DATA.price[g.name];
+ a.querySelector('.mut').textContent=!g.w10?'It has no bed feet to measure.':g.pb>=GAVG?'Earns its ground. Its hours aren’t timed yet.':'Brings in little from its ground. Its hours aren’t timed yet.';
+ a.querySelector('.figs').innerHTML=`<p><b>${money(g.rev)}</b><span>picked</span></p>${g.w10?`<p><b>${cents(g.pb)}</b><span>a week, 10 ft</span></p>`:''}`;
+ b.innerHTML='<h3>Its Hours</h3><p class=mut>None yet. The planner asks when you tick a job, once a day at most.</p>';
+ c.innerHTML=sold?`<h3>Its Price</h3><ul class=rows><li><span>A ${sold[1]||'unit'}</span><b>$${sold[0].toFixed(2)}</b></li></ul>`:'<h3>Its Ground</h3><ul class=rows><li><span>Your farm’s average</span><b>'+cents(GAVG)+'</b></li></ul>'}
+function render(move){
+ const empty=S.none&&S.at==='hour';start.hidden=!empty;main.hidden=empty;if(empty)return pills();
+ const hour=S.at==='hour',P=steps(S.by,S.at,hour?S.line:GAVG,S.within?.012:.02,S.within);
+ if(!P.list.some(g=>g.id===S.pick)){const lost=g=>(P.line-g[P.V])*g[P.W];S.pick=[...P.list].filter(g=>!g.of).sort((a,b)=>lost(b)-lost(a))[0].id}
+ el('.back').hidden=!S.within;el('.back span').textContent=S.by==='crops'?'Every Crop':'Every Garden';
+ const g=P.list.find(x=>x.id===S.pick);
+ el('.answer').textContent=answer(P,S.by,S.at,S.within);
+ el('.how').textContent=hour?`A step is as wide as the hours it took and as tall as what an hour brought in, so its size is the money.`:`A step is as wide as the ground it held and as tall as what that ground brought in, so its size is the money.`;
+ el('.air').innerHTML=hour?`<div class=set><div><b>An Hour Has To Bring In</b><p>Set it above your wage. Deliveries, repairs and the office belong to no crop.</p></div><div class=stp><button data-d=-1 aria-label="A dollar less"><svg class=i viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><output>$${S.line}</output><button data-d=1 aria-label="A dollar more"><svg class=i viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div>
+ <div class=key><span><i style="background:#1d5a41"></i>Pays for its hours</span><span><i style="background:#5b7488"></i>Doesn’t</span><span><i style="background:linear-gradient(#1d5a4100,#1d5a41 80%)"></i>A soft top: its hours are still partly a guess</span></div>`
+ :`<div class=set><div><b>Your Farm’s Average Is ${cents(P.line)}</b><p>From 10 feet of bed in a week. This needs no hours, so it is right from the first harvest. Towers and crates have no feet and aren’t here.</p></div></div><div class=key><span><i style="background:#1d5a41"></i>Above the average</span><span><i style="background:#5b7488"></i>Under it</span></div>`;
+ chart(el('.plot'),P,{w:el('.plot').clientWidth||1611,h:Math.max(280,Math.min(600,innerHeight-(S.within?512:484)-(el('.answer').offsetHeight-36))),hour,pick:S.pick,move,on:id=>{S.pick=id;render()}});
+ detail(g,P);
+ const noPrice=3;el('.foot').innerHTML=`<span>${hour?S.within?`${money(P.money$)} picked in ${hrs(P.tot)}, ${money(P.money$/P.tot)} an hour.`:`${money(P.money$)} picked in ${hrs(P.tot)}, ${money(P.money$/P.tot)} an hour. ${DATA.timed} jobs timed once each cover 80% of the hours.`:`${money(P.money$)} picked from ${Math.round(P.tot/52*10).toLocaleString('en-US')} feet of bed, counted by the weeks each crop held it.`}</span><span>Not counted: seed, boxes, feed and fuel, and ${noPrice} crops without a price.</span>`;
+ pills();
+}
+function pills(){
+ for(const s of document.querySelectorAll('.seg')){const v=S[s.dataset.seg];for(const b of s.querySelectorAll('button')){const on=b.dataset.v===v;b.setAttribute('aria-pressed',on);if(on){const i=s.querySelector('i');i.style.width=b.offsetWidth+'px';i.style.transform=`translateX(${b.offsetLeft}px)`}}}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if('ground' in b.dataset){S.at='bed';render(true);return document.querySelector('[data-v=bed]').focus()}const seg=b.closest('.seg');if(b.classList.contains('back')){S.within=null;S.pick=null;render(true)}else if(seg){S[seg.dataset.seg]=b.dataset.v;if(seg.dataset.seg==='by')S.within=null;render(true)}else if(b.dataset.d){S.line=Math.max(10,Math.min(90,S.line+ +b.dataset.d));render(true);main.querySelector(`[data-d="${b.dataset.d}"]`).focus()}});
+document.fonts.ready.then(()=>render());addEventListener('resize',()=>render());
+</script>
