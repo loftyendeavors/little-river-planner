@@ -32,7 +32,7 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 OP, AH, HV, SU = "js/openings.js", "js/ahead.js", "js/harvestview.js", "js/succession.js"
 PAGE = [
- ("the list leaves out the beds with nothing planned this season", OP, "all: S.openings(eng, { empty: true }),", "all: S.openings(eng),"),
+ ("the list leaves out the beds with nothing planned this season", OP, "all: S.openings(eng, { empty: true }).filter(", "all: S.openings(eng).filter("),
  ("what fits is ranked again, not in the panel's own order", OP, "if (!k.fits.has(o.id)) k.fits.set(o.id, A().fitsIn(k.eng, o));", "if (!k.fits.has(o.id)) k.fits.set(o.id, A().fitsIn(k.eng, o).slice().reverse());"),
  ("a crop's amount is not the panel's", OP, "(a => /\\d$/.test(a) ? a + ' each' : a)(F.amount(t.units, t.unit,", "(a => /\\d$/.test(a) ? a + ' each' : a)(F.amount(t.units * 1.1, t.unit,"),
  ("longest first goes by days alone, not days × feet", OP, "out.sort((a, b) => size(b.o) - size(a.o));", "out.sort((a, b) => b.o.days - a.o.days);"),

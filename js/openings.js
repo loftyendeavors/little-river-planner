@@ -51,7 +51,7 @@
     const stockReady = !!(App.state.plan.seedInventory || App.state.inventoryRead === 'ready');
     const invRef = App.state.plan.seedInventory || App.state.inventoryBase || null;
     if (!kept || kept.eng !== eng || kept.mine !== mine || kept.today !== today || kept.stockReady !== stockReady || kept.invRef !== invRef) {
-      kept = { eng, mine, today, stockReady, invRef, stock: stockNow(), all: S.openings(eng, { empty: true }), fits: new Map(), crop: new Map(), weekFit: new Map(), any: new Map(), adds: new Map() };
+      kept = { eng, mine, today, stockReady, invRef, stock: stockNow(), all: S.openings(eng, { empty: true }).filter(o => App.shows(eng).bed(o.bed)), fits: new Map(), crop: new Map(), weekFit: new Map(), any: new Map(), adds: new Map() };
     }
     return kept;
   }
@@ -110,8 +110,8 @@
   /** Current target, raw existing supply, and rounded gap for the period; null when no target is known. */
   function weekGap(w) {
     if (!w || !(w.target > 0)) return null;
-    const seen = App.seenEngine();
-    const haveRaw = F.spanSupply(F.kept(seen, { year: App.planYear(), use: w.use }), seen, w.key, w.from, w.to, { use: w.use }).available;
+    const eng = App.state.engine;
+    const haveRaw = F.spanSupply(F.kept(eng, { year: App.planYear(), use: w.use }), eng, w.key, w.from, w.to, { use: w.use }).available;
     const have = roundWeek(haveRaw, w);
     const short = Math.round((w.target - have) * 1e6) / 1e6;
     return { target: w.target, haveRaw, have, short: short > 1e-6 ? short : 0 };
@@ -154,6 +154,7 @@
     }
     if (view.week && (!view.cropId || view.week.from.getFullYear() !== App.planYear())) view.week = null;
     const week = view.week;
+    if (view.kind === 'cover' && !App.shows().greenhouses) view.kind = 'all';   // Greenhouses is switched off since it was chosen
     const k = source(), counts = { all: 0, field: 0, cover: 0 }, out = [];
     const scoped = !!view.bedId;
     let total = 0, fitting = 0;
@@ -255,8 +256,8 @@
     // two lines that keep their places: which ground and how long on the first, which crop and the order on the second
     const tools = h('div.op-tools',
       h('div.op-line',
-      h('div.sd-filters.op-kinds', { role: 'group', 'aria-label': 'Which ground' }, KINDS.map(([id, name]) => h('button.chip', { type: 'button', 'aria-pressed': String(!bed && view.kind === id), dataset: { hook: 'openings-kind', kind: id },
-        title: id === 'all' ? 'Every kind of ground' : `Only ${KIND_WORD[id].replace(/^in the /, 'the ')}`, onclick: () => set({ kind: id, bedId: '', from: '' }) }, name, h('small', num(counts[id] || 0))))),
+      App.shows().greenhouses ? h('div.sd-filters.op-kinds', { role: 'group', 'aria-label': 'Which ground' }, KINDS.map(([id, name]) => h('button.chip', { type: 'button', 'aria-pressed': String(!bed && view.kind === id), dataset: { hook: 'openings-kind', kind: id },
+        title: id === 'all' ? 'Every kind of ground' : `Only ${KIND_WORD[id].replace(/^in the /, 'the ')}`, onclick: () => set({ kind: id, bedId: '', from: '' }) }, name, h('small', num(counts[id] || 0))))) : null,
       h('div.op-least', h('span', 'At least'), h('div.seg', { role: 'group', 'aria-label': 'At least so many days open' }, LEAST.map(n => h('button', { type: 'button', 'aria-pressed': String(!bed && view.least === n), dataset: { hook: 'openings-days', days: String(n) },
         title: `Openings of ${n} days or more`, onclick: () => set({ least: n, bedId: '', from: '' }) }, `${n} d`))))),
       h('div.op-line',

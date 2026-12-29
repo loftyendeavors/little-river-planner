@@ -13,23 +13,23 @@
   /** Put the page's ways in (its tab) where the switch stands, and leave the page when it goes off. */
   function show() {
     const yes = on();
-    const tab = document.querySelector('[data-view-btn="water"]');
-    if (tab) tab.hidden = !yes;
+    const ground = wordsNow().includes('field');
+    for (const view of ['fields', 'water', 'equipment']) document.querySelector(`[data-view-btn="${view}"]`).hidden = !yes || (view === 'fields' && !ground);
     if (!yes) close();
     if (!yes && root.LRFClocksView) root.LRFClocksView.leave();
-    if (!yes && App.state.view === 'water') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
+    if (['fields', 'water', 'equipment'].includes(App.state.view) && document.querySelector(`[data-view-btn="${App.state.view}"]`).hidden) App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) {   // nothing of the part stays drawn while it is off
       for (const id of ['wfWrap', 'waterWeek']) document.getElementById(id)?.replaceChildren();
-      root.LRFWaterWeekView?.leave();
+      root.LRFWaterWeekPage?.leave();
     }
   }
   /**
-   * The words of the bar that Water stands under: Houses while the farm has one, Field while it has ground outside. It is one page and one
-   * week for the whole farm, and the word it was opened from says whose zones come first.
+   * The words of the bar that Water and Equipment stand under: Houses while the farm has one, Field while it has ground outside. Each is one
+   * page for the whole farm, and the word Water was opened from says whose zones come first.
    */
   function wordsNow() {
-    const eng = App.state.engine, houses = eng ? root.LRFCore.houseIds(eng) : [];
-    const outside = !houses.length || allGardens().some(g => g.active !== false && !houses.includes(g.id));
+    const eng = App.state.engine, ids = eng ? root.LRFCore.houseIds(eng) : [], shown = eng ? gardens() : [], houses = shown.filter(g => ids.includes(g.id));
+    const outside = !houses.length || houses.length < shown.length;
     return [houses.length ? 'houses' : '', outside ? 'field' : ''].filter(Boolean);
   }
   /** The word it is open under: the one last pressed, or Field where neither was. */
@@ -130,7 +130,7 @@
     const from=App.state.view;
     close();
     if(from!=='water') {if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');}
-    GV.open(id,{...opts,leave:()=>(from==='water'?render():App.setView(from))});
+    GV.open(id,{...opts,leave:()=>(from==='water'?render():document.body.classList.contains('phone')?root.LRFSowView.openPage(from):App.setView(from))});
     render();
     document.getElementById('waterView').scrollTop=0;
   }
@@ -313,10 +313,13 @@
       W: drawn?.W || (+bed.w || 1) * k, L: drawn?.L || (+bed.l || 1) * k };
   }
 
+  /** Every bed the farm shows, as it lies on the map. */
+  const bedShapes = () => App.state.plan.beds.filter(visibleBed).map(waterShape).filter(Boolean);
+
   function waterMap(items, select) {
     const { plan, mapImageUrl } = App.state;
     const geo = root.LRFMapGeo;
-    const shapes = plan.beds.filter(visibleBed).map(waterShape).filter(Boolean);
+    const shapes = bedShapes();
     if (!shapes.length) return null;
     const view = geo.boxAll(shapes, 0);
     const width = Math.max(view.u1 - view.u0, (view.v1 - view.v0) * 1.7) * 1.14;
@@ -900,8 +903,8 @@
     return true;
   }
   const hwAsk = (path, body) => root.LRFService.ask(path, { body });
-  const hwShown = () => App.state.ready && App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation');
-  /** Read the controllers and their runs, at most twice a minute; again each minute while This week or Irrigation is on screen. */
+  const hwShown = () => App.state.ready && (['fields', 'equipment'].includes(App.state.view) || (App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation')));
+  /** Read the controllers and their runs, at most twice a minute; again each minute while This week, Irrigation, Fields or Equipment is on screen. */
   async function hwLoad(force) {
     clearTimeout(hw.timer);
     hw.timer = null;
@@ -936,7 +939,7 @@
       }
       if (hw.gen !== gen) return;
       again();
-      if (hwShown()) render();
+      if (hwShown()) ({ water: render, fields: root.LRFFieldsView.draw, equipment: root.LRFEquipmentView.draw })[App.state.view]();
     } else if (!hw.busy) {
       again();
     }
@@ -1469,34 +1472,48 @@
       document.getElementById('waterView').scrollTop = 0;
     };
     return { status: hw.status, alerts: waterAlerts(), waiting: !!root.LRFClimateView?.reading(), save, redraw: render, open: go,
-      record: id => writeWatering(rows('zones').find(z => z.id === id).gardenId, id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
+      record: id => (gardens().length ? writeWatering(rows('zones').find(z => z.id === id)?.gardenId, id) : go('Irrigation')), setUp: () => (gardens().length ? setUpStation('', '') : go('Irrigation')), feed: id => openDosatrons('feed', id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
       leakWords: item => ({ verdict: leakVerdict(item), place: leakPlace(item), act: leakAction(item) }) };
   }
+  /** The Water page at one of its parts, opened from another page. */
+  function openPart(page) {
+    lens = page;
+    if (document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
+    render();
+  }
   /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
-  function forToday() {
-    return on() ? root.LRFWaterWeekView.forToday(fromOutside()) : null;
+  const forToday = () => (!on() ? null : root.LRFWaterWeekView.forToday(fromOutside()));
+  /** The ground outside, for its own page (js/fieldsview.js); its keys open This week as well. Null with Water off. */
+  const forFields = () => (!on() ? null : root.LRFWaterWeekView.forFields(fromOutside()));
+  /** The clocks as last read, for Fields and Equipment: { status, error, at }. They are asked for again while one of the two is on screen. */
+  function clocksRead() {
+    if (on() && !hw.timer && !hw.busy) hwLoad();
+    return { status: hw.status, error: hw.error, at: hw.at };
+  }
+  /** Clocks, at the clock of this name. */
+  function openClock(name) {
+    const clock = (hw.status?.controllers || []).find(c => c.name === name);
+    root.LRFClocksView.openClock(clock ? String(clock.id) : null);
+    openPart('Clocks');
   }
   /** What waits for the grower on Water, for the count in the bar. */
   const needsYou = () => (on() ? [...root.LRFWaterWeekView.needsYou(fromOutside()), ...emptyTanks()] : []);
   /** The Dosatrons with an empty tank, each with the way to its fill. */
   const emptyTanks = () => D.all(book()).filter(d => D.tanksOf(d).some(t => D.level(book(), t).state === 'empty'))
     .map(d => ({ id: d.id, name: `Fill ${d.name}`, detail: D.outOfStep(book(), d) ? 'Fill both tanks: the two are out of step' : 'Empty', open: () => openDosatrons('feed', d.id) }));
-  const fromOutside = () => ({ ...weekContext(), open: page => {
-    lens = page;
-    if (document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
-    render();
-  } });
+  const fromOutside = () => ({ ...weekContext(), open: openPart });
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
+      delete document.getElementById('waterWeek').dataset.page;   // another page may read the houses meanwhile, so This week asks for them again when it is back
       return;
     }
     const host=document.getElementById('wfWrap'), b=book(), all=gardens(), garden=all.find(g=>g.id===gardenId), week=document.getElementById('waterWeek');
     if(!garden) gardenId='';
     if (GV.isOpen()) {
       root.LRFClocksView?.leave();
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
       host.hidden = true;
       week.hidden = false;
       if (GV.render(week, gardenContext())) return;
@@ -1508,11 +1525,11 @@
     if (lens === 'This week') {
       root.LRFClocksView?.leave();
       if (arrived || !week.firstChild) root.LRFClimateView?.lend({ open: () => App.state.view === 'water' && lens === 'This week' && on(), read: render });
-      root.LRFWaterWeekView.render(week, weekContext());
+      root.LRFWaterWeekPage.render(week, weekContext());
       if (!hw.timer && !hw.busy) hwLoad();
       return;
     }
-    root.LRFWaterWeekView.leave();
+    root.LRFWaterWeekPage.leave();
     if (tanks) {
       root.LRFClocksView?.leave();
       host.replaceChildren();
@@ -1656,5 +1673,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,needsYou,emptyTanks,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);

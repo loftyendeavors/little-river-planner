@@ -43,21 +43,24 @@
   const half = m => m.tankStates.some(filledToday) && !isFull(m);
   const brimming = t => t.share > 0.995;
   /** The gallons that fill it. A tank whose level nobody knows is taken as empty, and so is one that must be tipped out first. */
-  const room = t => (F.holdsOldMix(t) || t.pct == null ? size(t) : Math.max(Math.min(1, size(t)), tenth(size(t) * (1 - t.pct / 100))));
+  const room = t => (F.holdsOldMix(t) ? size(t) : t.room);
+  /** The least water that may go in: a gallon, or what brings the stock that is left down to a new recipe. */
+  const least = t => Math.min(room(t), Math.max(1, Math.ceil((t.least || 0) * 10) / 10));
   const keyOf = (m, t) => `${m.d.id}|${t.slot}`;
-  const gallons = (m, t) => (F.holdsOldMix(t) ? size(t) : at.gallons[keyOf(m, t)] ?? room(t));
+  const gallons = (m, t) => (F.holdsOldMix(t) ? size(t) : Math.max(least(t), at.gallons[keyOf(m, t)] ?? room(t)));
   /** What the tank holds once that much water is in it. */
   const holds = (t, water) => (F.holdsOldMix(t) || t.pct == null ? size(t) : Math.min(size(t), size(t) - room(t) + water));
-  /** What goes in with that much water: its own mix, and what the grower has said yes to, which what is left in the tank was mixed without. */
+  const weighed = items => Object.values(items || {}).filter(x => x.lb > 0).map(x => ({ name: x.name, lb: x.lb }));
+  /** What goes in with that much water: its own mix, or what brings all it then holds to the recipe the grower has said yes to. */
   function weights(m, t, water) {
-    const mix = Object.values(D.weigh(book(), m.d, t.slot, Math.round((size(t) - water) * 100) / 100)).map(x => ({ name: x.name, lb: x.lb }));
-    return [...mix, ...added(m, m.acceptedSuggestion, t).map(x => ({ name: x.product, lb: x.lbPerGal * holds(t, water), extra: true }))];
+    const all = holds(t, water);
+    return weighed(D.weigh(book(), m.d, t.slot, Math.max(0, Math.round((all - water) * 100) / 100), all));
   }
-  const added = (m, suggestion, t) => (suggestion?.recipe || []).filter(x => x.lbPerGal > 0 && F.suggestedSlot(x, m.pair) === t.slot);
+  const changes = (suggestion, t) => suggestion.recipe.some(x => F.suggestedSlot(x) === t.slot);
   /** What its last fill put in: the water, and the pounds off the shelf. */
   function lastFill(t) {
     const fill = W.lastMix(book(), t.tank.id)?.chosen;
-    return fill ? { water: tenth(D.wentIn(fill)), items: Object.values(fill.items || {}).map(x => ({ name: x.name, lb: x.lb })) } : null;
+    return fill ? { water: tenth(D.wentIn(fill)), items: weighed(fill.items) } : null;
   }
 
   // ── which one leads, and the order of the rest ──
@@ -168,7 +171,7 @@
    * Gives { value, box (minus, figure, plus), says (what those gallons do), rows (the pounds), key(…) (its fill), full, use }.
    */
   function mixing(v, m, t) {
-    const label = m.pair ? `Water for tank ${t.index}` : 'Water to add', most = size(t), least = Math.min(1, most), usual = room(t), old = F.holdsOldMix(t);
+    const label = m.pair ? `Water for tank ${t.index}` : 'Water to add', most = size(t), fewest = least(t), usual = room(t), old = F.holdsOldMix(t);
     let water = gallons(m, t);
     const says = h('p.np-w-said'), rows = h('div.np-w-lbs'), after = h('span.np-w-after', { 'aria-hidden': 'true' });
     const use = P.key('Use', () => input.blur(), { look: 'go', hook: 'tk-use' });
@@ -177,15 +180,16 @@
       const to = Math.round(((t.pct || 0) / 100 + water / most) * 100);
       says.textContent = `${v.phone ? 'of water' : 'Water to add'}, ${!old && known ? `fills it${to < 100 ? ` to ${to}%` : ''}` : water < most ? `in a tank of ${num(most, 1)}` : 'a full tank'}`;
       const was = water === usual ? [] : weights(m, t, usual);
-      rows.replaceChildren(...weights(m, t, water).map((x, i) => h('p', { dataset: { hook: 'tk-weight', product: x.name } }, h('b', x.name), h('strong', pounds(x.lb), h('small', 'lb'), was[i] ? h('i', `was ${pounds(was[i].lb)}`) : null))));
+      const before = name => was.find(x => x.name === name);
+      rows.replaceChildren(...weights(m, t, water).map(x => h('p', { dataset: { hook: 'tk-weight', product: x.name } }, h('b', x.name), h('strong', pounds(x.lb), h('small', 'lb'), before(x.name) ? h('i', `was ${pounds(before(x.name).lb)}`) : null))));
       after.replaceChildren(pail(m, { ...t, state: 'full' }, 68, Math.min(100, to)));
       use.textContent = `Use ${num(water, 2)} gal`;
-      minus.disabled = v.shut || old || water <= least;
+      minus.disabled = v.shut || old || water <= fewest;
       plus.disabled = v.shut || old || water >= most;
       if (m === v.lead) v.asked?.(t, water);
     }
     function set(n) {
-      water = Math.max(least, Math.min(most, n));
+      water = Math.max(fewest, Math.min(most, n));
       if (water === usual) delete at.gallons[keyOf(m, t)];
       else at.gallons[keyOf(m, t)] = water;
       show();
@@ -219,7 +223,7 @@
     const turn = t.oldRatio && t.oldRatio !== m.d.ratio ? `Turn its scale from 1:${num(t.oldRatio)} to 1:${num(m.d.ratio)} as you fill it.` : '';
     const words = old ? 'Tipped out and filled' : m.pair ? `Tank ${t.index} is filled` : 'It is filled';
     return { box: h('div.np-w-gal', { role: 'group', 'aria-label': label }, minus, figure, plus), says, rows, after, full, use,
-      old: old || turn ? h('p.np-w-old', { dataset: { hook: 'tk-old' } }, [old ? 'It holds another mix. Use it up or tip it out first.' : '', turn].filter(Boolean).join(' ')) : null,
+      old: old || turn ? h('p.np-w-old', { dataset: { hook: 'tk-old' } }, [old ? `${t.oldRatio ? 'It holds another mix.' : 'What is left is too strong for the new recipe.'} Use it up or tip it out first.` : '', turn].filter(Boolean).join(' ')) : null,
       key: look => P.key(words, () => filled(v, m, t), { look, big: true, shut: v.shut, hook: 'tk-filled' }) };
   }
   /** What shows best how long a tank lasts. A mark just made can be taken back where it was made. */
@@ -245,6 +249,8 @@
         : h('div', mix.says, mix.box, mix.old, mix.rows)),
       done ? h('footer.np-w-is-full', tick(), h('b', `Filled at ${clock(t.at)}`), undoKey(v, m, t)) : h('footer', mix.key(main ? 'go' : 'line')));
   }
+  /** Whether a recipe only adds to what is weighed now, or takes something down. */
+  const adds = sug => sug.recipe.every(x => x.lbPerGal > 0);
   /** Scout's question stands beside the fill and never holds it up: refused in one press, as it is taken. */
   function asked(v, m) {
     const sug = m.pendingSuggestion, crest = document.querySelector('#pmark svg')?.cloneNode(true) || null;
@@ -252,16 +258,20 @@
     if (!sug) {
       const fresh = ['approved', 'declined'].find(fate => F.undoes(F.answerLabel(m, fate))), said = m.acceptedSuggestion ? 'approved' : fresh === 'declined' ? fresh : '';
       if (!said) return null;
-      return box(said === 'approved' ? 'Added to what you weigh' : 'Left out of this fill', '', line(fresh ? 'Undo' : 'Leave it out', () => {
+      return box(said !== 'approved' ? 'Left out of this fill' : adds(m.acceptedSuggestion) ? 'Added to what you weigh' : 'You weigh by the new recipe', '', line(fresh ? 'Undo' : 'Leave it out', () => {
         if (fresh) App.undo();
         else F.answer(m, 'declined');
         v.ctx.redraw();
       }, { shut: v.shut, hook: 'tk-scout-undo' }));
     }
-    const slots = [...new Set(sug.recipe.map(x => F.suggestedSlot(x, m.pair)))], words = h('span');
-    const full = Object.fromEntries(m.tankStates.map(t => [t.slot, filledToday(t) ? size(t) * t.share : holds(t, gallons(m, t))]));
+    const slots = [...new Set(sug.recipe.map(F.suggestedSlot))], words = h('span');
+    // where one of its tanks was filled today nothing is to be added there now, so the question is put for a full tank
+    const more = adds(sug) && !m.tankStates.some(t => slots.includes(t.slot) && filledToday(t));
+    const full = Object.fromEntries(m.tankStates.map(t => [t.slot, holds(t, gallons(m, t))]));
+    const tankOf = x => m.d.tanks[F.suggestedSlot(x)].gallons;
     const say = () => {
-      words.textContent = `Add ${list(sug.recipe.map(x => `${inLine(x.product)}, ${pounds(x.lbPerGal * full[F.suggestedSlot(x, m.pair)])} lb`))}?`;
+      words.textContent = more ? `Add ${list(sug.recipe.map(x => `${inLine(x.product)}, ${pounds(x.lbPerGal * full[F.suggestedSlot(x)])} lb`))}?`
+        : `Change ${list(sug.recipe.map(x => `${inLine(x.product)} from ${pounds(x.from * tankOf(x))} to ${pounds(x.to * tankOf(x))} lb`))} in a full tank?`;
     };
     v.asked = (t, now) => {
       full[t.slot] = holds(t, now);
@@ -273,7 +283,7 @@
       v.ctx.redraw();
     };
     return box(words, [m.pair ? `Tank ${slots.map(slot => (slot === 'a' ? 1 : 2)).join(' and ')}.` : '', sug.backsIt].filter(Boolean).join(' '),
-      [P.key('Not now', () => answer('declined'), { shut: v.shut, hook: 'tk-scout-no' }), line('Add it', () => answer('approved'), { shut: v.shut, hook: 'tk-scout-yes' })]);
+      [P.key('Not now', () => answer('declined'), { shut: v.shut, hook: 'tk-scout-no' }), line(more ? 'Add it' : 'Change it', () => answer('approved'), { shut: v.shut, hook: 'tk-scout-yes' })]);
   }
   /** One of the others: when it runs out, and a press puts it in the lead. One whose days have run out asks instead. */
   function row(v, m, first) {
@@ -308,7 +318,8 @@
     const bring = {};
     for (const m of go) for (const t of m.tankStates) {
       const then = t.usual ? Math.max(0, t.share - (t.elapsed + first) / t.usual) : 0;
-      if (then < 1) for (const x of Object.values(D.weigh(book(), m.d, t.slot, size(t) * then))) bring[x.name] = (bring[x.name] || 0) + x.lb;
+      const left = D.leastWater(book(), m.d, t.slot, size(t) * then) === null ? 0 : size(t) * then;
+      if (then < 1) for (const x of weighed(D.weigh(book(), m.d, t.slot, left))) bring[x.name] = (bring[x.name] || 0) + x.lb;
     }
     const day = dayIn(first), loads = Object.entries(bring).sort((x, y) => y[1] - x[1]).map(([name, lb]) => `${num(Math.ceil(lb - 1e-9))} lb of ${inLine(name)}`);
     const own = K.tasks(book()).filter(x => x.id.startsWith(PLAN)), there = own.find(x => !x.done), date = E.d2s(day);
@@ -383,7 +394,7 @@
   function phoneFill(v) {
     const m = v.lead, head = P.phoneHead(m.d.name, { note: m.hasStrength ? doing(m) : 'Strength not set', back: back(v), keys: allKey(v, m) });
     if (!m.hasStrength) return [head, h('section.np-card', unset(v, m)), v.models.length > 1 ? null : recipesKey(v, 'white')];
-    const t = m.tankStates.find(x => x.slot === at.slot) || todo(m)[0] || m.tankStates[0], done = filledToday(t), last = done ? lastFill(t) : null, scout = m.pendingSuggestion && !added(m, m.pendingSuggestion, t).length ? null : asked(v, m), mix = done ? null : mixing(v, m, t), lacks = missing(m);
+    const t = m.tankStates.find(x => x.slot === at.slot) || todo(m)[0] || m.tankStates[0], done = filledToday(t), last = done ? lastFill(t) : null, scout = m.pendingSuggestion && !changes(m.pendingSuggestion, t) ? null : asked(v, m), mix = done ? null : mixing(v, m, t), lacks = missing(m);
     const tabs = m.pair ? P.segment(m.d.name, m.tankStates.map(x => [x.slot, [filledToday(x) ? tick() : null, `Tank ${x.index}`]]), t.slot, slot => {
       at.id = m.d.id;
       at.slot = slot;

@@ -274,10 +274,11 @@
     return { items, unavailable: unavailable && !items.length };
   }
 
-  /** Build the ordered "what needs me" report (read-only). */
+  /** Build the ordered "what needs me" report (read-only). seedEngine: the plantings seed is counted for, with the whole of a sowing shared with a part left out. */
   function read(opts) {
     const {
       engine: eng,
+      seedEngine = eng,
       today,
       tasks = [],
       settleCount = 0,
@@ -347,7 +348,7 @@
 
     // 3. By day: seed short for next sowing, and plantings going in before their first safe day
     const dated = [];
-    const seeds = seedShortages(eng, today, inventory, seedStock, shows);
+    const seeds = seedShortages(seedEngine, today, inventory, seedStock, shows);
     for (const s of seeds.items) {
       dated.push({
         kind: 'seed',

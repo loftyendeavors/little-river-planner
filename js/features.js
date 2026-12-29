@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Features: whole parts of the planner switched on or off for one farm (#342). Rules only; the switches are on the farm's page, js/farmpage.js.
+/* Features: whole parts of the planner switched on or off for one farm (#342). Rules only; the switches are on the farm's page, js/farmparts.js.
  *
  * The switches are kept in the plan, at settings.features.<key>, so that every device on a farm agrees once it syncs. Off hides
  * a part; nothing it recorded is deleted, and it all comes back when the part is switched on again.
@@ -18,20 +18,21 @@
   'use strict';
   /**
    * The parts, in the order of the farm's page. owner: kept for the owner's own farm in 2027; not offered on a friend's.
-   * unseen: its rules are here and its switch is not on the page yet, nor in a new plan: a part that starts off with no switch to
-   * bring it back would take a new farm's crops out of the forecast for good.
+   * within: the pages of this part go with that one. A farm can have its houses without the controller's pages, so it keeps a switch of
+   * its own, offered only while it is off: once on, Greenhouses is the one switch for both.
+   * unseen: its rules are here and its switch is not on the page yet.
    */
   const LIST = [
-    { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true },
-    { key: 'water', name: 'Water and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
+    { key: 'greenhouses', name: 'Greenhouses', line: 'Heated houses and tunnels: their gardens, what grows in them, and their climate.' },
+    { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true, within: 'greenhouses' },
+    { key: 'water', name: 'Irrigation and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
     { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and crates sheltered on the benches.' },
-    { key: 'greenhouses', name: 'Greenhouses', unseen: true },
     { key: 'nursery', name: 'Nursery', unseen: true },
     { key: 'restaurants', name: 'Restaurants', unseen: true },
     { key: 'pests', name: 'Pests and diseases', unseen: true }
   ];
-  /** The keys a new plan writes. */
+  /** The keys a new plan writes. Greenhouses is not one: a new farm's first tunnel is drawn on the ground like any other garden. */
   const KEYS = ['water', 'climate', 'towers', 'crates'];
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   /** True where this browser is signed in to a friend's farm of the sync service: its address ends /f/<name>. */
@@ -43,15 +44,16 @@
     try { path = new URL(raw).pathname; } catch (_) { return false; }
     return /(^|\/)f\/[^/]+\/?$/.test(path);
   }
-  const ownerOnly = key => LIST.some(f => f.key === key && f.owner);
+  const partOn = key => LIST.find(f => f.key === key) || {};
   /** Is a part on, on this plan? friend: the browser is signed in to a friend's farm. */
   function on(plan, key, friend) {
-    if (friend && ownerOnly(key)) return false;
+    const { owner, within } = partOn(key);
+    if ((friend && owner) || (within && !on(plan, within, friend))) return false;
     const kept = isObj(plan) && isObj(plan.settings) && isObj(plan.settings.features) ? plan.settings.features[key] : undefined;
     return kept !== false;
   }
-  /** The parts the page offers. */
-  const rows = friend => LIST.filter(f => !f.unseen && !(friend && f.owner));
+  /** The parts a farm is offered; with its plan, only those that carry a switch of their own on the page now. */
+  const rows = (friend, plan) => LIST.filter(f => !f.unseen && !(friend && f.owner) && !(plan && f.within && (on(plan, f.key, friend) || !on(plan, f.within, friend))));
   /** The switches a new plan starts with: every part off. */
   const blank = () => Object.fromEntries(KEYS.map(key => [key, false]));
   /** The plan's settings with one switch set, off from `day` (YYYY-MM-DD); every other key, of features or of settings, as it was. */
@@ -80,21 +82,28 @@
     const env = eng.envOf(bed);
     return env === 'heated' || env === 'tunnel' ? 'greenhouses' : null;
   }
+  /** Does a picking of a planting on a day (YYYY-MM-DD) count? One from a part that is off counts where it was picked before the switch, as in the forecast. */
+  function counts(eng, p, date) {
+    const day = offFrom(eng.plan, partOf(eng, eng.bedOf(p.bedId)));
+    return day === null || date < day;
+  }
   /**
-   * What a screen may draw, with Towers or Crates and containers off (#355): tests of a space, a garden and a planting. A screen
-   * asks these before it draws; nothing is left out of the plan, of the engine or of any list an edit is built from, so an edit
-   * made while a part is hidden cannot drop one of its records. A garden is hidden when it is a towers garden with Towers off,
-   * or when it holds spaces and every one of them is hidden. A planting is hidden when its space is; one waiting for a space shows.
+   * What a screen may draw, with Greenhouses, Towers or Crates and containers off (#355): tests of a space, a garden and a planting. A
+   * screen asks these before it draws; nothing is left out of the plan, of the engine or of any list an edit is built from, so an edit
+   * made while a part is hidden cannot drop one of its records. A garden is hidden when it holds spaces and every one of them is hidden,
+   * or when it holds none and is of a kind that is off. A planting is hidden when its space is; one waiting for a space shows.
+   * env(name): may a place of the crop figures ('field', 'tunnel', 'heated', 'tower') be named?
    * eng: the engine (js/engine.js) of the plan as it stands.
    */
-  const ALL = Object.freeze({ towers: true, crates: true, all: true, bed: () => true, garden: () => true, planting: () => true });
+  const ALL = Object.freeze({ greenhouses: true, towers: true, crates: true, all: true, bed: () => true, garden: () => true, planting: () => true, env: () => true });
+  const HOUSES = ['greenhouse', 'tunnel'];
   const views = new WeakMap();
   function view(eng, friend) {
-    const plan = eng && eng.plan, towers = on(plan, 'towers', friend), crates = on(plan, 'crates', friend);
-    if (towers && crates) return ALL;
-    const memo = views.get(eng), mark = `${towers}${crates}`;
+    const plan = eng && eng.plan, greenhouses = on(plan, 'greenhouses', friend), towers = on(plan, 'towers', friend), crates = on(plan, 'crates', friend);
+    if (greenhouses && towers && crates) return ALL;
+    const memo = views.get(eng), mark = `${greenhouses}${towers}${crates}`;
     if (memo && memo.mark === mark) return memo.view;
-    const bed = b => !b || !((!towers && eng.isTower(b)) || (!crates && eng.isCt(b)));
+    const shown = { greenhouses, towers, crates }, bed = b => !b || shown[partOf(eng, b)] !== false;
     const kept = new Map();
     for (const b of (plan && plan.beds) || []) {
       const was = kept.get(b.gardenId) || { any: false, shown: false };
@@ -104,10 +113,12 @@
       if (!g) return true;
       if (!towers && g.type === 'towers') return false;
       const k = kept.get(g.id);
-      return !k || !k.any || k.shown;
+      return k && k.any ? k.shown : greenhouses || !HOUSES.includes(g.type);
     };
     const planting = p => !p || !p.bedId || bed(eng.bedOf(p.bedId));
-    const out = Object.freeze({ towers, crates, all: false, bed, garden, planting });
+    const places = new Set(((plan && plan.beds) || []).filter(bed).map(eng.envOf));   // a crate that is shown may stand in a house
+    const env = name => (name === 'tower' ? towers : !['heated', 'tunnel'].includes(name) || greenhouses || places.has(name));
+    const out = Object.freeze({ greenhouses, towers, crates, all: false, bed, garden, planting, env });
     if (eng && typeof eng === 'object') views.set(eng, { mark, view: out });
     return out;
   }
@@ -122,6 +133,6 @@
     const plantings = (plan.plantings || []).filter(p => !p.bedId || kept.has(p.bedId));
     return { ...plan, gardens, beds, plantings };
   }
-  root.LRFFeatures = { LIST, KEYS, friends, on, rows, blank, set, offFrom, partOf, view, seenPlan };
+  root.LRFFeatures = { LIST, KEYS, friends, on, rows, blank, set, offFrom, partOf, counts, view, seenPlan };
   if (typeof module === 'object' && module.exports) module.exports = root.LRFFeatures;
 })(typeof window !== 'undefined' ? window : globalThis);

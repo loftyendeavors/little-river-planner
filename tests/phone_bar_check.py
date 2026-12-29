@@ -57,16 +57,16 @@ with sync_playwright() as p:
               first["on"] == ["Today"] and first["places"][:5] == ["Today", "Map", "Houses", "Field", "Harvest"] and len(first["places"]) == 6 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Field", "Harvest 3", f"More {waits}"], [first, full])
         seen = {"today": full, "map": press("map"), "houses": press("houses")}
         page.click('.np-sides [data-side="water"]'); seen["water"] = frame()
-        seen["field"] = press("field")
+        seen["field"] = press("field"); page.click('.np-sides [data-side="equipment"] >> visible=true'); seen["equipment"] = frame()
         seen["harvest"] = press("harvest"); page.click('.np-sides [data-side="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
-        check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, Field opens Water alone, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
-              [seen[k]["view"] for k in ("map", "houses", "water", "field", "harvest", "orders")] == ["map", "climate", "water", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
-              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == seen["field"]["pages"] == [] and seen["more"]["more"], seen)
+        check(at + "each place opens its page in one press, Houses has Climate, Water and Equipment beside each other and Field has Fields before the same two, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
+              [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "fields", "equipment", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
+              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water", "Equipment"] and seen["field"]["pages"] == seen["equipment"]["pages"] == ["Fields", "Water", "Equipment"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
         tops = {}
-        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
+        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Fields", '#phoneBar [data-place="field"]'), ("Water", '.np-sides [data-side="water"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
         check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith({"Climate": "Houses"}.get(n, n) if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
@@ -112,7 +112,7 @@ with sync_playwright() as p:
         page.evaluate("label => LRFApp.commit(label, [{ kind: 'own', key: 'gapsHidden', before: {}, after: { 'beet|lb|2027-08-02': '2027-08-29' } }], { unchecked: true })", before); press("today"); press("more")
         page.click("[data-hook=more-undo]"); undone = page.evaluate("(LRFApp.state.redo.at(-1) || {}).label"); page.click("[data-hook=more-redo]")
         check(at + "the last change is undone, and made again, from More", undone == before == page.evaluate("LRFApp.state.undo.at(-1).label"), [before, undone])
-        more(page, "more-scout"); card = page.locator("#pcard").is_visible(); page.click("#pclose")
+        press("more"); page.click("#morePage .np-top .np-crest"); card = page.locator("#pcard").is_visible(); page.click("#pclose")
         check(at + "Scout opens from More", card)
 
         # the whole planner and back; and a farm without houses, water and orders

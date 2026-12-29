@@ -77,12 +77,12 @@ try:
             return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
-              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 11)
+              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 13)
         feature(page, 'water', False)
         check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
         feature(page, 'water', True)
-        check('Switched on again, it brings the page back', bar(page)['pages'] == 11 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
+        check('Switched on again, it brings the page back', bar(page)['pages'] == 13 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         go(page, 'water')
         check_current_words('This week')
         water(page, 'Fertility')
@@ -338,7 +338,7 @@ try:
         feature(page, 'water', True)
         check('Switched on again, the page, its button and its lists are back, with every record as it was',
               page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'tasks': 1, 'supplies': 1})
-        # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and Features offers only Towers and Crates and containers
+        # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and its page offers only Greenhouses, Towers, and Crates and containers
         friend = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
         friend.add_init_script("localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/f/meadow', token: 'a made-up token', label: 'A device' }))")
         friend.route('http://127.0.0.1:9/**', lambda r: r.abort())
@@ -347,7 +347,7 @@ try:
         friend.wait_for_timeout(500)
         farm_page(friend)
         seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, offered: [...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature) })")
-        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['towers', 'crates']}, seen)
+        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['greenhouses', 'towers', 'crates']}, seen)
         friend.close()
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.
@@ -382,7 +382,7 @@ try:
         # one typeface on screen (DESIGN.md, "The look"): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the bar’s eleven pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 11 for f in fits.values()), fits)
+        check('With Water on the bar’s thirteen pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 13 for f in fits.values()), fits)
         check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'] and 'name' not in fits[1280]['gone'], {w: f['gone'] for w, f in fits.items()})
         go(page, 'water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
@@ -1315,8 +1315,19 @@ try:
         walk_word('dry')
         walk_next()
         soil_changed = soil_kept()
+        # Seen again with nothing pressed, an answer keeps its time. The same word pressed again is a new squeeze: it may come after water.
+        felt_at = lambda: page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.walks['g-house-a|2027-05-17'].soil)[0].at")
+        felt = [felt_at()]
+        for again in (False, True):
+            walk_press('Back')
+            if again:
+                walk_word('dry')
+            walk_next()
+            felt.append(felt_at())
+        check('The same word pressed again on the soil page is kept as a new squeeze; the page only passed is not', felt[0] == felt[1] < felt[2] and not errors, [felt, errors])
         walk_press('Close')
-        page.evaluate('LRFApp.undo()')
+        for _ in range(2):
+            page.evaluate('LRFApp.undo()')
         check('A squeeze is asked for only by a meter far from the others: moist sets that meter aside with one job, a change to dry brings it back, and one Undo takes the change out',
               not str(in_line).startswith('soil') and soil_page == ['soil:house-a-3', '- Press a word above', True]
               and soil_after == ['new', [[['house-a-3', 'middle', 'moist']], ['Reseat the soil meter'], True]]
@@ -1598,7 +1609,7 @@ try:
             signs_el = p904.locator('[data-hook="wf-leak-signs"]')
             hits = [el.inner_text().splitlines()[0] for el in signs_el.locator('li.lk-hit').all()]
             why_txt = signs_el.inner_text()
-            needs_txt = p904.locator('[data-hook="wf-needs"]').inner_text()
+            needs_txt = p904.locator('.np-ww-main, .np-ww-bare').inner_text()
             fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
             return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
         # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px

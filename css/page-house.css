@@ -150,6 +150,8 @@
 :is(.np-hs, .np-ov)[data-phone] .np-hs-send .btn.main { flex: 1; height: var(--np-key-big); }
 
 /* the head of the pages behind it, What comes on when and Controls, and the place of the controls */
+.np-hs-bare { display: grid; gap: var(--np-space-8); }
+.np-hs-bare > .np-house-pic { width: 144px; height: 120px; margin: var(--np-space-8) auto; }
 .np-hs-bar { display: flex; gap: var(--np-space-12); }
 .np-hs-bar > .np-places { flex: 1; min-width: 0; }
 .np-hs-bar > .np-places button { min-width: 0; }

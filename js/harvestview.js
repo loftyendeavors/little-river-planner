@@ -44,9 +44,10 @@
   // everything, what is grown to sell, or what is for the farm's own table. The list that is sent is always the commercial one.
   let use = 'all';
   const USES = [['all', 'Everything'], ['commercial', 'Commercial'], ['personal', 'Personal use']];
-  /** The forecast of the open plan: every planting, or (which: 'commercial' | 'personal') one kind only. Kept with the plan's engine. */
+  /** The forecast of the open plan: every planting, or (which: 'commercial' | 'personal') one kind only. Of a part switched off on the farm's page it holds what was
+   *  picked before that day and nothing after (js/forecast.js), so it is read from the whole plan. Kept with the plan's engine. */
   function model(which) {
-    const eng = App.seenEngine(), key = which === 'commercial' || which === 'personal' ? which : 'all', all = F.kept(eng, { year: App.planYear() });
+    const eng = App.state.engine, key = which === 'commercial' || which === 'personal' ? which : 'all', all = F.kept(eng, { year: App.planYear() });
     return key === 'all' || !all.personal ? all : F.kept(eng, { year: App.planYear(), use: key });   // nothing marked: the three are one
   }
   /** The forecast the page is showing. */
@@ -62,24 +63,32 @@
   const ledgers = new WeakMap();
   let kitchens = { batches: [], at: 0, busy: false, trouble: '' };
   function asked() {
-    const eng = App.seenEngine(), today = App.today();
+    const eng = App.state.engine, today = App.today();
     let kept = ledgers.get(eng);
     if (!kept || kept.from !== kitchens.batches || kept.today !== today) ledgers.set(eng, kept = { ...root.LRFAsked.read(model('commercial'), eng, { batches: kitchens.batches, today }), from: kitchens.batches, today });
     return kept;
   }
   const canAsk = () => ((App.state.plan.lrfNext || {}).buyerDemand || []).length > 0 || !!(root.LRFChefInbox && chefShown());
   const onAsked = () => page === 'asked' && canAsk();
-  /** The harvest records of what this farm shows: a pick from a part switched off in Features counts no more than its forecast does. */
-  function seenEntries() {
-    const eng = App.state.engine, sh = App.shows(eng);
-    return App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId)));
+  /** The harvest records the forecast stands beside: of a part switched off, what was picked before that day, as the forecast counts it. */
+  function countedEntries() {
+    const eng = App.state.engine;
+    return App.harvestEntries().filter(x => { const p = x.plantingId && eng.planting(x.plantingId); return !p || root.LRFFeatures.counts(eng, p, x.date); });
   }
   // ── what was picked against its forecast (js/picked.js) ──
   const picks = new WeakMap();
   function picked() {
-    const eng = App.seenEngine(), today = App.today();
+    const eng = App.state.engine, today = App.today();
     let kept = picks.get(eng);
-    if (!kept || kept.today !== today) picks.set(eng, kept = { ...root.LRFPicked.read(model('commercial'), eng, seenEntries(), today), today, sow: new Map() });
+    if (!kept || kept.today !== today) {
+      picks.set(eng, kept = { ...root.LRFPicked.read(model('commercial'), eng, countedEntries(), today), today, sow: new Map() });
+      const shows = App.shows(eng);
+      if (!shows.all) {   // what was over or under in a part now left out says nothing of the beds that are left, so the advice is read from those alone
+        const seen = App.seenEngine(), own = countedEntries().filter(x => shows.planting(eng.planting(x.plantingId)));
+        const advice = new Map(root.LRFPicked.read(F.kept(seen, { year: App.planYear(), use: 'commercial' }), seen, own, today).rows.map(x => [x.row.key, x.advice]));
+        for (const x of kept.rows) x.advice = advice.get(x.row.key) || null;
+      }
+    }
     return kept;
   }
   const canPick = () => picked().rows.some(x => x.weeks.some(w => w.recorded));
@@ -186,7 +195,7 @@
   /** more: a line to add at the foot of the list, for what is there beyond the forecast. */
   function share(more) {
     // what is sent is what is for sale: plantings marked for personal use are not in it
-    const eng = App.seenEngine();
+    const eng = App.state.engine;
     const m = model('commercial'), left = model().personal, wk = thisWeek(m), weeks = F.periods(m, 'week'), at = weeks.findIndex(c => c.key === wk.key), s = F.season(m);
     const send = sendModel(eng, m);
     const buyerList = F.buyers(App.state.plan);
@@ -422,7 +431,7 @@
     const m = model();
     const weeks = F.periods(m, 'week');
     const eng = App.state.engine;
-    const entries = seenEntries();
+    const entries = countedEntries();
     const firstDay = E.d2s(m.start);
     const lastDay = E.d2s(m.date(m.days - 1));
     const last = entries.filter(x => typeof x.date === 'string' && x.date >= firstDay && x.date <= lastDay && E.validDate(E.s2d(x.date))).map(x => x.date).sort().at(-1);
@@ -442,10 +451,11 @@
         body.append(h('p', 'No harvest entries for this week.'));
         return;
       }
-      const groups = new Map();
+      const groups = new Map(), shows = App.shows(eng), hidden = x => !!x.plantingId && !shows.planting(eng.planting(x.plantingId));   // of a part now left out: one line a crop, and no bed is named
       for (const x of entries.filter(x => x.date >= E.d2s(c.start) && x.date <= E.d2s(c.end))) {
-        const key = JSON.stringify([x.plantingId, x.thing, x.unit]);
-        const a = groups.get(key) || { ...x, marketable: 0, culls: 0 };
+        const key = JSON.stringify([hidden(x) ? x.cropId : x.plantingId, x.thing, x.unit]);
+        const a = groups.get(key) || { ...x, marketable: 0, culls: 0, from: new Set() };
+        a.from.add(x.plantingId);
         a.marketable += x.marketable;
         a.culls += x.culls;
         groups.set(key, a);
@@ -454,9 +464,9 @@
       if (!groups.size) { body.append(h('p', 'No harvest entries for this week.')); return; }
       for (const x of groups.values()) {
         const row = m.rows.find(r => r.cropId === x.cropId && (r.thing || '') === x.thing && r.unit === x.unit);
-        const planting = row?.plantings.find(p => p.p.id === x.plantingId);
-        const expected = planting ? num(F.share(planting, c.i0, c.i1, true), 2) : 'unavailable';
-        body.append(h('p', h('b', x.name + ' · ' + x.space), h('br'), num(x.marketable, 3) + ' marketable · ' + num(x.culls, 3) + ' culls · forecast picking ' + expected + ' (' + x.unit + ')'));
+        const plantings = (row?.plantings || []).filter(p => x.from.has(p.p.id));
+        const expected = plantings.length || hidden(x) ? num(plantings.reduce((n, p) => n + F.share(p, c.i0, c.i1, true), 0), 2) : 'unavailable';
+        body.append(h('p', h('b', x.name + ' · ' + (hidden(x) ? 'a part now left out' : x.space)), h('br'), num(x.marketable, 3) + ' marketable · ' + num(x.culls, 3) + ' culls · forecast picking ' + expected + ' (' + x.unit + ')'));
       }
     }
     week.onchange = show;
@@ -470,7 +480,7 @@
   }
   // Orders have one Monday key even across New Year. Add the two calendar slices before rounding a selling unit.
   function weeklySupply(commercial, row, week) {
-    const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });
+    const { available, picking } = F.spanSupply(commercial, App.state.engine, row.key, week.start, week.end, { use: 'commercial' });
     return { available: F.sendShown(available, row.unit), picking };
   }
   function pickingBalance(picked, target, unit, against) {
@@ -818,7 +828,7 @@
     const eng = App.state.engine, S = root.LRFSuccession, c = eng.crop(row.cropId);
     if (!root.LRFOpenings || !S || !c || part === 'carried' || !S.candidates(eng, false).includes(c)) return false;
     if (target > 0) {
-      const haveRaw = F.spanSupply(model('commercial'), App.seenEngine(), row.key, col.start, col.end, { use: 'commercial' }).available;
+      const haveRaw = F.spanSupply(model('commercial'), eng, row.key, col.start, col.end, { use: 'commercial' }).available;
       const have = grain === 'day' ? F.shown(haveRaw) : F.sendShown(haveRaw, row.unit);
       if (target > have + 1e-9) return true;
     }
@@ -842,9 +852,10 @@
    */
   function sources(row, col, part, opts = {}) {
     const eng = App.state.engine, picked = opts.picked || (!dollars() && series === 'picked' && shownModel().keeps);
-    const shows = App.shows(eng);   // a planting a part switched off in Features hides is not listed (#355); the row's figure still counts it
-    const list = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p)).sort((a, b) => b.here - a.here), total = list.reduce((n, x) => n + x.here, 0);
-    const worth = list.reduce((n, x) => n + x.here * (x.price || 0), 0);
+    // What a part of the farm now left out gave is in the figure but not in the list: its beds are on no page, so one line says how much it is.
+    const shows = App.shows(eng), all = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9)).sort((a, b) => b.here - a.here), list = all.filter(x => shows.planting(x.p));
+    const total = all.reduce((n, x) => n + x.here, 0);
+    const worth = all.reduce((n, x) => n + x.here * (x.price || 0), 0), gone = total - list.reduce((n, x) => n + x.here, 0);
     const close = () => { dialog.close(); dialog.remove(); };
     // Keep the Map's day when the planting is being picked on it; otherwise go to its first picking (a thing's own, where it has one).
     const go = x => {
@@ -920,6 +931,7 @@
           h('span.row-detail', h('span', { dataset: { hook: 'fc-from-bed' } }, App.bedLabel(x.r.b, eng)), ` · ${when(x)}`), h('span.fc-tags', tags(x))),
         h('span.row-word', h('span', { dataset: { hook: 'fc-from-amount' } }, F.amount(x.here, row.unit, row.group)),
           h('button.link', { type: 'button', dataset: { hook: 'fc-from-map' }, onclick: () => go(x) }, 'Show on the map'))))),
+      gone > 1e-9 ? h('p.hv-openings', { dataset: { hook: 'fc-from-gone' } }, `${F.amount(gone, row.unit, row.group)} of it is from a part of the farm that is now left out.`) : null,
       openingsSlot,
       planning?.fields,
       grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
@@ -1337,7 +1349,7 @@
   }
   /** A yield with its unit, as the crop's page says it: "0.75 lb a foot", "2 heads a plant", and "a week" where it is a week's picking. */
   function yieldSays(row, value, bare) {
-    const eng = App.seenEngine(), { basis, pattern } = eng.harvestFor(row.cropId), said = num(value, 3);
+    const eng = App.state.engine, { basis, pattern } = eng.harvestFor(row.cropId), said = num(value, 3);
     return bare ? said : `${said} ${F.unitWord(value, row.unit, row.group) || 'each'} a ${basis === 'ft' ? 'foot' : 'plant'}${pattern === 'weekly' ? ' a week' : ''}`;
   }
   const lowerTo = x => `${yieldSays(x.row, x.advice.yield.value, true)} to ${yieldSays(x.row, x.advice.to)}`;

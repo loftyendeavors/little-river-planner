@@ -36,9 +36,10 @@
     const base = String(raw || '').trim().toLowerCase();
     return base && h.unit!=='tray' && h.unit!==base ? h.cropId+'__'+h.unit : h.cropId;
   }
-  function harvestOf(app,F) {
+  /** Every picking that counts for sale: its stock row and unit, the week it counts in, its day, and its amount in thousandths. */
+  function picksOf(app,F) {
     const eng = app.state.engine;
-    const weekly = new Map();
+    const picks = [];
     const mapped = new Map();
     const rows = F.kept(eng,{use:'commercial'}).rows;
     for (const r of rows) {
@@ -55,10 +56,16 @@
       if (named !== sku(h) && !(named === undefined && h.use === 'commercial')) continue;
       const d = new Date(h.date);
       d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
-      const week = d.toISOString().slice(0,10);
-      const key = sku(h)+'|'+week;
-      if (!weekly.has(key)) weekly.set(key,{row,sku:sku(h),unit:h.unit,week,picked:0});
-      weekly.get(key).picked += Math.floor(h.marketable*1000+1e-7);
+      picks.push({row,sku:sku(h),unit:h.unit,week:d.toISOString().slice(0,10),date:h.date,amount:Math.floor(h.marketable*1000+1e-7),cropId:h.cropId,plantingId:h.plantingId});
+    }
+    return picks;
+  }
+  function harvestOf(app,F) {
+    const weekly = new Map();
+    for (const {row,sku,unit,week,amount} of picksOf(app,F)) {
+      const key = sku+'|'+week;
+      if (!weekly.has(key)) weekly.set(key,{row,sku,unit,week,picked:0});
+      weekly.get(key).picked += amount;
     }
     return [...weekly.values()];
   }
@@ -271,19 +278,22 @@
       return h('div.np-or-menu',key,kitchensOpen ? h('div.np-pop',{role:'group','aria-label':'Kitchens'},doors) : null);
     }
     function head() {
-      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock';
+      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
+      const days = () => on.ready ? P.key('Delivery days',()=>source.days(),{look:'white',hook:'orders-days'}) : null;
       if (P.onPhone()) {
         const o = on.order;
         return top.replaceChildren(...(o ? [P.phoneHead(o.name,{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
-          [P.phoneHead('Orders',{keys:source?.show ? P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}) : null}),P.phoneSides('orders')]).filter(Boolean));
+          bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
+          [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null}),P.phoneSides('orders')]).filter(Boolean));
       }
       const tabs = P.pagesOf('orders');
-      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock','Inventory']);
-      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:stock ? 'stock' : 'orders',
-        open:view=>['stock','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
-        keys:[stock ? record() : null,kitchens()]}));
+      const aged = on.aged && !stock ? root.LRFUI.h('span','Inventory ',root.LRFUI.h('b.np-or-aged',on.aged+' getting old')) : 'Inventory';
+      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock',aged],['bills','Invoices']);
+      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:on.tab,
+        open:view=>['stock','bills','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
+        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days(),kitchens()]}));
     }
     app.on('phone',head);
     document.addEventListener('pointerdown',e=>{
@@ -481,8 +491,8 @@
   function mount(host,call,source) {
     host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
-    // tab: 'orders', 'stock', or 'share' while a short harvest is shared out, which no key of the row above leads to
-    let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '', stockWeek = '';
+    // tab: 'orders', 'stock', 'bills', or 'share' while a short harvest is shared out, which no key of the row above leads to
+    let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
     const check = {open:'',line:'',typed:{},error:null,people:null};
@@ -817,24 +827,31 @@
         {action:'change',...at,amounts:asked.map(holdOf),day:was.day,time:was.time || null,
           add:added.map(l=>({row:l.row,variant:l.variant,unit:l.unit,amount:holdOf(l),cents:l.cents}))}];
     }
-    async function openCrops(o) {
+    const newLine = (c,amount) => ({row:c.row,unit:c.unit,variant:c.variant,variety:c.variety,name:c.name,cents:c.cents,requested:0,value:String(amount/1000)});
+    /** Reads what a kitchen is offered in the week of its order. Whether it could be read. */
+    async function loadOffers(o) {
       const d = draftOf(o), week = mondayOf(d.day);
-      if (d.offersFor===week) { popped = 'crop'; return paint(); }
+      if (d.offersFor===week) return true;
       busy = true;
       host.inert = true;
       error = '';
       try {
         data = await call({action:'offers',key:o.key,buyer:o.buyer,year:o.season,day:d.day});
         Object.assign(d,{offers:data.offers,offersFor:week});
-        popped = 'crop';
+        return true;
       } catch (e) {
         error = e.message || 'Refresh to see what this kitchen is offered.';
+        return false;
       } finally {
         busy = false;
         host.inert = false;
-        paint();
-        $('.np-or-crops button')?.focus({preventScroll:true});
       }
+    }
+    async function openCrops(o) {
+      const known = draftOf(o).offersFor===mondayOf(draftOf(o).day);
+      if (await loadOffers(o)) popped = 'crop';
+      paint();
+      if (!known) $('.np-or-crops button')?.focus({preventScroll:true});
     }
     // Typing changes these figures in place, so a press on Finish packing is never lost to a redraw.
     function updatePack() {
@@ -1030,21 +1047,78 @@
     }
     const weekRows = week => data.stock.filter(s=>s.week===week).map(s=>({...s,index:data.stock.indexOf(s),name:stockName(s,data,source)}))
       .sort((a,b)=>a.name.localeCompare(b.name));
+    // The picking that is open, the kitchen it is offered to and the words for it.
+    let lot = {id:'',opened:false,who:'',words:null,wording:false,all:false};
+    const openLot = (id,opened) => { lot = {id,opened,who:'',words:null,wording:false,all:false}; };
+    const stockModel = () => {
+      const {app,F} = source, eng = app.state.engine;
+      return root.LRFOrderStock.read({stock:data.stock.map((s,index)=>({...s,index})),orders:data.orders,picks:picksOf(app,F),keepsOf:id=>id ? root.LRFKeeping.daysOf(eng,id) : root.LRFKeeping.MOST,
+        today:localDay(),week:mondayOf(localDay())});
+    };
+    const lotOf = (model=stockModel()) => [...model.old,...model.free,...model.done].find(g=>g.id===lot.id);
+    // What one costs the kitchen it is offered to. Two kitchens can have two prices, so another kitchen's is never quoted.
+    function priceOf(s,buyer) {
+      const {app,F} = source, eng = app.state.engine, crop = cropOf(s.row), thing = !s.row.includes('__') && s.row!==crop && s.row.slice(crop.length+1);
+      const own = thing ? null : (app.state.plan?.customers || []).find(c=>c.id===buyer)?.prices?.[crop];
+      const priceOn = h => h && {unit:h.micro ? 'tray' : h.unit?.value,price:h.price?.value};
+      // The varieties grown for sale set the price a kitchen is offered, as on its own page.
+      const grown = thing ? [] : (F.kept(eng,{use:'commercial'}).rows.find(r=>r.cropId===crop && r.unit===s.unit && !r.thing)?.varieties || []).filter(v=>v.id && v.total>1e-9);
+      const listed = thing ? [eng.thingsOf?.(crop)?.find(t=>t.id===thing)] : grown.length ? grown.map(v=>priceOn(eng.harvestFor?.(crop,v.id))) : [priceOn(eng.harvestFor?.(crop))];
+      return root.LRFOrderStock.priceFor({slot:s,buyer,orders:data.orders,own:own && {unit:own.unit,price:own.price},listed});
+    }
+    function lotDetail(g) {
+      const eng = source.app.state.engine, today = localDay(), s = g.slot, crop = cropOf(s.row);
+      const ago = d => d===today ? 'today' : part(d,{month:'long',day:'numeric'});
+      const all = root.LRFOrderStock.buyers({kitchens:kitchens(),orders:data.orders,rowIsCrop:row=>cropOf(row)===crop,unit:s.unit,today})
+        .map(k=>({...k,had:k.last ? `${k.last.day>today?'gets':'bought'} ${units(s,k.last.amount)} ${ago(k.last.day)}` : 'none this season'}));
+      const list = lot.all ? all : all.slice(0,6), who = all.find(k=>k.id===lot.who) || all[0];
+      const cents = priceOf(s,who?.id), price = cents ? each({cents,unit:s.unit}) : '';
+      const picked = root.LRFKeeping.age(g.date || today,today), day = picked===0 ? 'today' : picked<7 ? part(g.date,{weekday:'long'}) : part(g.date || today,{month:'long',day:'numeric'});
+      const words = lot.words ?? `Hi, we have ${g.amount/1000} ${s.unit===''?'':(g.amount!==1000 && PLURAL[s.unit]) || s.unit} of ${stockName(s,data,source).toLowerCase()} free, picked ${day}${price?`, ${cash(cents)} ${isWeight(s.unit) || !/^[aeiou]/.test(s.unit) ? 'a' : 'an'} ${s.unit}`:''}. Would you like ${g.amount===1000 ? 'it' : 'them'}${who?.next ? ` with ${part(who.next.day,{weekday:'long'})}’s order` : ''}?`;
+      const into = who && g.amount && g.state!=='gone' && data.change && data.orders.filter(o=>o.buyer===who.id && o.state==='reserved' && o.week===s.week && o.day>=today).sort((a,b)=>a.day.localeCompare(b.day))[0]?.key;
+      const places = [...new Set(g.plantingIds.map(id=>eng.gardenOf?.(eng.bedOf(eng.planting(id)?.bedId))?.name).filter(Boolean))];
+      return {cents,price,kitchens:list,more:!lot.all && all.length>list.length,who,words,into,places};
+    }
+    // ---- Invoices ----
+    let billsOpen = false, allBills = false;
+    const billsModel = () => root.LRFOrderBills.read({orders:data.orders,billing,total,practice:data.mode==='sandbox'});
+    function billsTab() {
+      const model = billsModel();
+      if (!model.rows.some(r=>r.key===selected)) selected = model.rows[0]?.key || selected;
+      return root.LRFOrderBills.page(model,{key:selected,opened:billsOpen,all:allBills},{esc,cash,units,icon,nkey,button,part,line,billing,connected:!!data.quickbooks,off:data.mode==='off',
+        farm:source?.app?.state?.plan?.settings?.farm || ''});
+    }
     function stockTab() {
-      const weeks = [...new Set(data.stock.map(s=>s.week))].sort(), now = mondayOf(localDay());
-      if (!weeks.includes(stockWeek)) stockWeek = weeks.find(w=>w>=now) || weeks[weeks.length-1] || '';
-      if (!stockWeek) return '<section class="fo-card fo-none">Nothing picked or ordered yet.</section>';
-      const label = 'Week of '+part(stockWeek,{month:'short',day:'numeric'});
-      return `<div class="fo-bar">${weeks.length>1?`<select data-set="week" aria-label="Week">${weeks.map(w=>`<option value="${w}" ${w===stockWeek?'selected':''}>Week of ${part(w,{month:'short',day:'numeric'})}</option>`).join('')}</select>`:`<b>${label}</b>`}
-        </div><section class="fo-card fo-stock">${weekRows(stockWeek).map(s=>{
-          const need = s.needed || 0, free = Math.max(0,s.free), all = Math.max(1,s.out+s.held+s.other+free+need);
-          const parts = [['a',s.out,'sent'],['p',s.held,'promised'],['o',s.other,'other use'],['f',free,'free'],['h',need,'to pick']].filter(x=>x[1]);
-          return `<div class="fo-iv" data-stock-row="${esc(s.row)}">${pic(s,40)}<div class="fo-nm"><b>${esc(s.name)}</b> <small>${units(s,s.picked)} picked</small></div>
-            <div class="fo-mt"><div class="fo-meter" aria-hidden="true">${parts.map(([c,n])=>`<i class="${c}" style="width:${n/all*100}%"></i>`).join('')}</div>
-            <div class="fo-key">${parts.map(([c,n,t])=>`<span data-part="${c}" ${c==='h'?'class="late"':''}><i class="${c}"></i><b>${n/1000}</b> ${t}</span>`).join('')}</div></div>
-            ${Number(otherUseConstraints(s).max)>0?button('use','Use',`data-index="${s.index}" title="Farm stand, donation, spoilage or farm use" aria-label="Other use of ${esc(s.name)}"`):'<span></span>'}
-            ${button('harvest',icon('plus'),`class="fo-act ${need?'late':''}" data-row="${esc(s.row)}" data-unit="${esc(s.unit)}" data-week="${s.week}" data-need="${need}" title="Record harvest" aria-label="Record harvest of ${esc(s.name)}"`)}</div>`;
-        }).join('')}</section>`;
+      const model = stockModel(), shown = lotOf(model);
+      if (!shown) openLot((model.old[0] || model.free[0])?.id || '',false);
+      return root.LRFOrderStock.page(model,lot,{esc,cash,units,unitName,icon,pic,nkey,button,part,name:s=>stockName(s,data,source),detail:lotDetail,today:localDay()});
+    }
+    /** Puts what is free on a kitchen's approved order, as a change to save: added to its line of the crop, or as a new line. */
+    async function addLot(key) {
+      const g = lotOf(), o = data.orders.find(x=>x.key===key);
+      if (!g || !o) return;
+      error = '';
+      const {row,unit} = g.slot, mine = o.lines.map((l,i)=>({l,i})).filter(x=>x.l.row===row && x.l.unit===unit), plain = mine.find(x=>!x.l.variant);
+      choose(key);
+      tab = 'orders';
+      opened = true;
+      changing = key;
+      const d = draftOf(o);
+      // Each picking joins what the change says by now, once: Wednesday's go on top of Monday's.
+      const more = value => String((Math.round(Number(value)*1000)+g.amount)/1000), added = d.add.find(l=>l.row===row && l.unit===unit && !l.variant);
+      if (d.lots?.includes(g.id)) return paint();
+      if (plain) d.values[plain.i] = more(d.values[plain.i]);
+      else if (added) added.value = more(added.value);
+      else if (await loadOffers(o)) {
+        const c = addable(o,d).find(x=>x.row===row && x.unit===unit && !x.variant);
+        if (c) d.add.push(newLine(c,g.amount));
+        else if (mine.length) d.values[mine[0].i] = more(d.values[mine[0].i]);
+        else error ||= `${o.name} is not offered ${stockName(g.slot,data,source).toLowerCase()} that week.`;
+      }
+      if (!error) d.lots = [...new Set([...(d.lots || []),g.id])];
+      rewrite(d);
+      paint();
+      top();
     }
 
     // ---- other use ----
@@ -1259,7 +1333,7 @@
       return `${tiles(weekRows(s.week).filter(x=>Number(otherUseConstraints(x).max)>0))}<form data-stock="${modal.index}" novalidate>
         ${stepper(s.unit,`data-amount inputmode="${c.inputmode}" min="${c.min}" max="${c.max}" step="${c.step}" required aria-label="Amount in ${esc(s.unit)}"`,modal.amount ?? '')}
         <div class="fo-halves" role="group" aria-label="Reason">${['Farm stand','Donation','Spoilage','Farm use'].map(r=>button('reason',r,`aria-pressed="${r===modal.reason}"`)).join('')}</div>
-        <p class="late" role="status">${esc(modal.error)}</p>
+        <p>Check the amount: this can’t be undone.</p><p class="late" role="status">${esc(modal.error)}</p>
         <div class="fo-foot">${button('close','Cancel','class="big"')}<button type="submit" class="big main grow">Save</button></div></form>`;
     }
     // ---- the page ----
@@ -1298,8 +1372,8 @@
       const old = html => html ? `<div class="fo">${html}</div>` : '';
       host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
         ${modal?'':errorBar}${answer()}${old(deficits())}
-        ${tab==='orders'?ordersTab()+old(billingCheck()):old(tab==='share'?nkey('orders',icon('back')+'All orders','quiet')+shareTab():stockTab())}
-        <footer class="np-or-end"><small>${mail}</small>${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?billsTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
+        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
         ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
       source?.drawHead?.();
@@ -1363,6 +1437,29 @@
         if (input.action!=='list' && input.action!=='other') top();
       }
     }
+    // The window says itself what went wrong, so the page behind it does not.
+    function editDays() {
+      // The page behind the window goes on reading the orders. Days another device saved meanwhile are shown, never written over.
+      const saved = () => JSON.stringify(data.delivery || null);
+      let seen = saved();
+      const moved = () => {
+        seen = saved();
+        return {rule:data.delivery,note:'Changed on another device. These are the days saved now.'};
+      };
+      root.LRFOrderDays.open(data.delivery,async delivery=>{
+        if (busy) return 'The orders are being read. Press Save again.';
+        if (saved()!==seen) return moved();
+        const at = data.revision;
+        await run({action:'delivery-save',delivery},()=>delivery.days.length ? 'Delivery days saved' : 'Saved. Chefs can’t order now.');
+        const failed = error;
+        if (!failed) return '';
+        await run({action:'list'});
+        error = '';
+        paint();
+        if (saved()!==seen) return moved();
+        return data.revision===at ? failed : 'An order changed just now. Press Save again.';
+      });
+    }
     function decide(action,more={}) {
       const o = active();
       return run({action,key:o.key,buyer:o.buyer,year:o.season,...more},()=>{
@@ -1424,7 +1521,6 @@
         return paint();
       }
       if (t.matches('[data-set]')) {
-        if (t.dataset.set==='week') stockWeek = t.value;
         // An open question belongs to the order it was asked of, never to the next one shown.
         confirm = '';
         reviewingSplit = false;
@@ -1451,6 +1547,11 @@
       fitBox(t);
       if (t.matches('[data-words]')) {
         draftOf(active()).words = t.value;
+        return;
+      }
+      if (t.matches('[data-iv-words]')) {
+        lot.words = t.value;
+        $('[data-iv-sms]').href = 'sms:?&body='+encodeURIComponent(t.value);
         return;
       }
       if (t.matches('[data-amend]')) {
@@ -1513,7 +1614,7 @@
       }
       if (k==='add-line') {
         const d = draftOf(o), c = addable(o,d)[i];
-        d.add.push({row:c.row,unit:c.unit,variant:c.variant,variety:c.variety,name:c.name,cents:c.cents,requested:0,value:String(c.min/1000)});
+        d.add.push(newLine(c,c.min));
         rewrite(d);
         popped = '';
         paint();
@@ -1543,15 +1644,17 @@
         selected = was.key;
         return run(first,()=>esc(was.name)+'’s order is back as it was','',then);
       }
+      if (k==='days') return editDays();
       if (k==='refresh') return run({action:'list'});
       if (k==='choose') {
         reviewingSplit = false;
         groupWeek = confirm = '';
         return choose(b.dataset.key);
       }
-      if (['orders','stock'].includes(k)) {
+      if (['orders','stock','bills'].includes(k)) {
         tab = k;
         opened = false;
+        lot.opened = billsOpen = false;
         confirmed = '';
         groupWeek = confirm = '';
         reviewingSplit = false;
@@ -1564,6 +1667,11 @@
         paint();
         return $('[data-find]')?.focus();
       }
+      if (k==='bi') { selected = b.dataset.key; billsOpen = true; confirm = error = ''; paint(); return top(); }
+      if (k==='bi-all') { allBills = true; return paint(); }
+      if (k==='bi-order') return choose(b.dataset.key);
+      if (k==='list' && tab==='bills') { billsOpen = false; paint(); return top(); }
+      if (k==='list' && tab==='stock') { lot.opened = false; paint(); return top(); }
       if (k==='list') {
         if (o && changing===o.key && (draftOf(o).telling || confirm==='cancel')) {
           draftOf(o).telling = false;
@@ -1607,7 +1715,7 @@
         return updatePack();
       }
       if (k==='pack') return decide('pack',{packed:crateDraft(o,editsFor(o)).amounts.map(amount=>({amount,loss:false}))});
-      if (k==='retry') return decide('retry');
+      if (k==='retry') { selected = b.dataset.key || selected; return decide('retry'); }
       if (k==='decline') return decide('decline');
       if (k==='reopen') return reopen(b.dataset.key ? data.orders.find(x=>x.key===b.dataset.key) : o);
       if (k==='dispatch-yes') return decide('dispatch');
@@ -1645,7 +1753,7 @@
         });
       }
       if (k==='pdf') return pdf(o);
-      if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails});
+      if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails,...(o.invoice?.mail?.state==='check' && {again:true})});
       if (k==='dispatch' || k==='back' || k==='bill') {
         confirm = k==='back' ? '' : k;
         paint();
@@ -1698,8 +1806,21 @@
           app.sync()?.run?.('change');
         }});
       }
+      if (k==='iv') {
+        openLot(b.dataset.id,true);
+        paint();
+        return top();
+      }
+      if (k==='iv-who') { Object.assign(lot,{who:b.dataset.id,words:null,wording:false}); return paint(); }
+      if (k==='iv-more') { lot.all = true; return paint(); }
+      if (k==='iv-words') {
+        Object.assign(lot,{wording:true,words:lotDetail(lotOf()).words});
+        paint();
+        return $('[data-iv-words]')?.focus();
+      }
+      if (k==='iv-add') return addLot(b.dataset.key);
       if (k==='use') {
-        modal = {kind:'use',index:+b.dataset.index,reason:'Farm stand',error:''};
+        modal = {kind:'use',index:+b.dataset.index,reason:b.dataset.reason || 'Farm stand',amount:b.dataset.amount ? +b.dataset.amount/1000 : '',error:''};
         return paint();
       }
       if (k==='tile') {
@@ -1726,8 +1847,11 @@
     if (source) {
       // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
       const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
-      Object.assign(source,{where:()=>({tab:tab==='stock'?'stock':'orders',order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} : null}),
-        show:act,back:()=>act('list'),record:()=>act('harvest')});
+      Object.assign(source,{where:()=>({ready:!!data,tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
+        tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} :
+        tab==='bills' && billsOpen && active() ? {name:active().name,word:active().invoice?.number ? 'Invoice '+active().invoice.number : 'Invoice'} : null}),
+        show:act,back:()=>act('list'),record:()=>act('harvest'),
+        days:editDays});
       source.notice = work => {
         const note = $('[data-changes]');
         if (note && data?.summary) note.hidden = !Object.keys(work).some(k=>work[k]!==data.summary[k]);
@@ -1749,7 +1873,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,picksOf,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
     deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -1,11 +1,11 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The farm's own page (#1298): its name and dates, the parts of the planner it uses, and where the plan is kept. The farm's name in the bar
+/* The farm's own page (#1298): the parts of the planner it uses (js/farmparts.js), its name and dates, and where the plan is kept. The farm's name in the bar
  * opens it, and on a phone its line under More. It is built once and says what is true each time it is on screen; what a press opens
  * belongs to the file that is named beside it. The sheet "Take a copy" stands here too: a backup, the plan folder, loading a backup.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, Parts = root.LRFParts, E = root.LRFEngine, F = root.LRFFeatures, FD = root.LRFFarmDates, UI = root.LRFUI, { $, h, num } = UI;
+  const App = root.LRFApp, Parts = root.LRFParts, E = root.LRFEngine, Does = root.LRFFarmParts, FD = root.LRFFarmDates, UI = root.LRFUI, { $, h, num } = UI;
   const isOpen = () => App.state.view === 'farm';
   const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const many = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -60,7 +60,7 @@
   }
   const setting = (name, control) => h('div.np-farm-row', h('label', { for: control.id }, name), control);
   function farmRows() {
-    for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', title: f.does, dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
+    for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
     return [setting('Name', inputs.farm), setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
   }
   /** A box being typed in is left alone, unless what it holds was refused; it is drawn again as it is left. */
@@ -73,52 +73,10 @@
     place.firstChild.textContent = root.LRFFarmPlace.words();
     behind.firstChild.textContent = root.LRFMapBack.word();
     behind.labels[0].textContent = Parts.onPhone() ? 'Background' : 'Behind the Map';
-    for (const f of FD.FIELDS) days.get(f.key).textContent = FD.word(dates[f.key]);
-  }
-
-  // ── what the farm does: each part of the planner that can be switched (js/features.js) ──
-  const SIGNS = { climate: 'houses', water: 'drop', towers: 'tower', crates: 'crate' };
-  /** What a part holds in this plan, in one figure; empty where it holds nothing yet. */
-  function holds(key) {
-    const { plan, engine } = App.state;
-    if (key === 'climate') {
-      const n = root.LRFHouseControls.records(root.LRFHousesData.filter(r => !r.offController), (plan.lrfNext || {}).houses).length;
-      return n ? many(n, 'house') : '';
-    }
-    if (key === 'water') {
-      const n = Object.keys(((plan.lrfNext || {}).waterFeed || {}).zones || {}).length;
-      return n ? many(n, 'zone') : '';
-    }
-    const mine = key === 'towers' ? b => engine.isTower(b) : b => engine.isCt(b);
-    const n = plan.plantings.map(p => p.bedId && engine.bedOf(p.bedId)).filter(b => b && mine(b)).length;
-    return n ? many(n, 'planting') : '';
-  }
-  const parts = new Map();
-  let partsHost = null, partsCard = null;
-  function part(f) {
-    const note = h('small'), side = Parts.toggle(f.name, () => turn(f));
-    side.dataset.hook = 'feature-switch';
-    return { note, side, el: h('div.np-farm-row', { title: f.line, dataset: { hook: 'feature-row', feature: f.key } }, Parts.icon(SIGNS[f.key]), h('b', f.name), note, side) };
-  }
-  /** On is one press. Off is asked first, because a page or a part of several pages goes with it. */
-  async function turn(f) {
-    if (!App.feature(f.key)) return App.setFeature(f.key, true);
-    const kept = holds(f.key);
-    const ok = await UI.confirm({ title: `Turn off ${f.name}?`, confirmLabel: `Turn off ${f.name}`,
-      body: `It leaves the planner on every device. ${kept ? `Its ${kept} stay in the plan and come` : 'What it recorded stays in the plan and comes'} back when you turn it on again.` });
-    return ok && App.setFeature(f.key, false);
-  }
-  function drawParts() {
-    const rows = F.rows(App.friendsFarm());
-    for (const f of rows) if (!parts.has(f.key)) parts.set(f.key, part(f));
-    const els = rows.map(f => parts.get(f.key).el);
-    if (els.length !== partsHost.children.length || els.some((el, i) => el !== partsHost.children[i])) partsHost.replaceChildren(...els);
-    partsCard.hidden = !rows.length;
-    for (const f of rows) {
-      const p = parts.get(f.key), on = App.feature(f.key), what = holds(f.key);
-      p.side.setAttribute('aria-checked', String(on));
-      p.el.dataset.on = String(on);
-      say(p.note, what ? (on ? what : `${what} kept`) : on ? 'Nothing in it yet' : 'Off');
+    for (const f of FD.FIELDS) {
+      const el = days.get(f.key);
+      el.textContent = FD.word(dates[f.key]);
+      el.title = root.LRFSeason.does(f);
     }
   }
 
@@ -156,7 +114,7 @@
   }
 
   // ── "Take a copy" ──
-  let sheet = null;
+  let sheet = null, photoSheet = null;
   const line = (id, name, note, run) => h('button.np-door', { type: 'button', id, onclick: run }, h('span', h('b', name), note ? h('small', { id: id.replace(/(Btn)?$/, 'Note') }, note) : null));
   const act = run => () => {
     sheet.close();
@@ -192,7 +150,14 @@
       line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
       line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
-    document.body.append(sheet);
+    const choosePhotos = () => {
+      photoSheet.close();
+      $('photosFile').click();
+    };
+    photoSheet = Parts.sheet('Photos', { id: 'photosSheet', hook: 'photos-sheet', close: () => photoSheet.close() },
+      h('p', 'Add the photo of your farm, or your variety photos: a complete copy (.zip) or the plan folder’s thumbnails.json. Your plan is not replaced.'),
+      line('photosChooseBtn', 'Choose files', '', choosePhotos));
+    document.body.append(sheet, photoSheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();
   }
@@ -211,7 +176,7 @@
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
-      photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
+      photos: door('Photos', 'photo', () => photoSheet.showModal(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => {
         root.LRFChanges.open();
         drawPlan();   // what was new a moment ago has now been seen
@@ -219,10 +184,8 @@
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
-    partsHost = h('div');
-    partsCard = card('What your farm does', h('small', 'Off hides it, nothing is lost'), partsHost, 'farm-parts');
-    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, root.LRFScoutGuide.markKey()),
-      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), partsCard,
+    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under,
+      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'),
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     $('saveSaid').addEventListener('click', e => {
       if (!e.target.closest('[data-save-act]')) return;
@@ -234,13 +197,14 @@
     if (!isOpen() || !App.state.ready) return;
     name.textContent = $('dataBtn').querySelector('.np-farm-name').textContent;
     drawFarm();
-    drawParts();
+    Does.draw();
     drawPlan();
   }
   const open = () => root.LRFSowView.openPage('farm');
   function init() {
     makeSheet();
     make();
+    Does.init();
     $('dataBtn').addEventListener('click', open);
     for (const what of ['view', 'plan', 'sync', 'photos', 'snaps']) App.on(what, draw);
     new MutationObserver(draw).observe(doors.news.el, { attributeFilter: ['data-newer'] });

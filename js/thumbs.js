@@ -2,8 +2,10 @@
 /* Little River Farm Planner — variety photos, small, wherever a crop or variety is named.
  *
  * One store of thumbnails keyed by variety (data: addresses, about 240 px on the long side), and
- * one element builder. A crop is pictured by its most-planted variety that has a photo. Where
- * there is no photo the tile shows the first letter on the crop's colour, so rows still line up.
+ * one element builder. A crop is pictured by its most-planted variety that has a photo. A variety
+ * with no photo of its own shows a photo of its crop from the shared store (`crops`): kept apart from
+ * the varieties' own, so it is never taken for one, saved in a backup or sent to another device. Where
+ * the store has none either, the tile shows the first letter on the crop's colour, so rows still line up.
  *
  * A variety whose thumbnail is not kept here yet, but whose record says where its picture came
  * from, is shown straight from that address while the computer is online (`remote`). The app
@@ -12,9 +14,9 @@
 (function (root) {
   'use strict';
   const h = root.LRFUI && root.LRFUI.h;
-  let map = {}, best = {}, remote = {};
+  let map = {}, best = {}, remote = {}, crops = {}, cropOf = {}, turn = 0;
   const listeners = [];
-  const tell = () => { for (const fn of listeners) fn(); };
+  const tell = () => { turn++; for (const fn of listeners) fn(); };
 
   const STORE_ORIGIN = 'https://lrf-chef-link.thelittleriverfarmcapecod.workers.dev';
   let customStore = null;
@@ -87,6 +89,28 @@
       if (mCrop && Object.hasOwn(photos, mCrop)) return mCrop;
     }
     return '';
+  }
+  /** The store's photo that stands for a crop: by the crop library's id, or by the name of a crop the grower added. */
+  const CROP_PHOTO = {
+    lettuce_head: 'v_higgs_salanova_green_butter', salanova: 'v_cook_salanova_hydroponic_green_oakleaf', little_gem: 'little_gem_lettuce', lettuce_mix: 'salad_mix_baby', spinach: 'spinach', arugula: 'arugula',
+    kale: 'v_mamba', chard: 'swiss_chard', beet: 'v_zeppo', carrot: 'v_honeysnax', carrot_rainbow: 'v_glow_stix_sunrise_mix', radish: 'v_donato', turnip: 'v_hakurei', onion: 'v_red_long_of_tropea',
+    scallion: 'scallion', leek: 'leek', garlic: 'garlic', tomato: 'v_contessa', tomato_cherry: 'v_attracta', pepper: 'v_cornito_rosso', eggplant: 'eggplant', eggplant_asian: 'v_turkish_delight',
+    cucumber: 'v_katrina', cucumber_pickling: 'pickling_cucumber', summer_squash: 'summer_squash', winter_squash: 'winter_squash', bean_bush: 'v_affirmed', bean_pole: 'pole_bean', pea: 'v_super_sugar_snap',
+    corn: 'sweet_corn', potato: 'v_banana', broccoli: 'broccoli', cauliflower: 'cauliflower', cabbage: 'v_caraflex', brussels: 'brussels_sprouts', kohlrabi: 'v_terek', fennel: 'v_dragon', celery: 'celery',
+    basil: 'v_prospera_renee', cilantro: 'cilantro', dill: 'dill', parsley: 'v_laica', strawberry: 'strawberry_day_neutral', raspberry: 'v_joan_j', blackberry: 'v_ouachita', zinnia: 'v_birthday_party_mix',
+    sunflower: 'v_vincent_s_fresh', dahlia: 'dahlias', snapdragon: 'v_potomac_mix_custom', stock: 'v_stox_rose_pink', cosmos: 'v_double_click_mix', mg_sunflower: 'm_sunflower_shoots', mg_pea: 'm_pea_shoots',
+    mg_radish: 'm_radish', mg_broccoli: 'm_broccoli', mg_arugula: 'm_arugula', mg_mustard: 'm_mustard', mg_basil: 'm_basil', mg_cilantro: 'm_cilantro', mg_mix: 'm_brassica_mix', mg_wheatgrass: 'm_wheatgrass',
+    lettuce: 'v_higgs_salanova_green_butter', pak_choi: 'bok_choy', shallot: 'v_cuisse_de_poulet_shallot', yarrow: 'v_flowerburst_red_shades', rudbeckia: 'v_prairie_sun', lisianthus: 'v_viviana_pink',
+    marigold: 'v_coco_mix', strawflower: 'v_monstrosum_tall_mix'
+  };
+  /** A crop's photo id in the store, or ''. A name has to fit whole: "Sweet potato" is no potato. A microgreen never takes the grown plant's photo. */
+  function cropStoreId(crop, catalog) {
+    const photos = catalog && catalog.photos;
+    if (!crop || !photos || typeof photos !== 'object') return '';
+    const micro = isMicroCrop(crop), said = slugify(String(crop.name || '').replace(/\([^)]*\)/g, ' ').replace(/^\s*micro\b/i, ' '));
+    const names = [said, said.replace(/s$/, ''), said + 's'].filter(n => n.length > 1);
+    const ids = [CROP_PHOTO[crop.id], ...names.flatMap(n => (micro ? ['m_' + n, `m_${n}_shoots`] : [CROP_PHOTO[n], n]))];
+    return ids.find(id => id && Object.hasOwn(photos, id) && (!micro || id.startsWith('m_'))) || '';
   }
   const validDim = d => Array.isArray(d) && d.length === 2 && Number(d[0]) > 0 && Number(d[1]) > 0;
   /** Resolve the best indexed file URL for an approved photo id: 640 JPEG first, else original. */
@@ -212,24 +236,34 @@
     live.sort((a, b) => (map[a.id] ? 0 : 1) - (map[b.id] ? 0 : 1) || (used.get(b.id) || 0) - (used.get(a.id) || 0) || String(a.name).localeCompare(String(b.name)));
     for (const v of live) if (!next[v.cropId]) next[v.cropId] = v.id;
     best = next;
+    cropOf = Object.fromEntries(((plan && plan.varieties) || []).filter(v => v && v.id).map(v => [v.id, v.cropId]));
   }
-  const forCrop = cropId => get(best[cropId]);
-  /** The variety that pictures a crop. */
-  const varietyOf = cropId => best[cropId] || '';
+  /** Every crop's photo from the store: { cropId: data address }. */
+  function setCrops(next) {
+    crops = clean(next);
+    tell();
+  }
+  const CROP = 'crop:';
+  const ofCrop = cropId => (cropId && Object.hasOwn(crops, cropId) ? crops[cropId] : '');
+  /** What to show for a variety: its own photo, else its crop's. `get` answers for its own alone. */
+  const pic = id => get(id) || (id ? ofCrop(id.startsWith(CROP) ? id.slice(CROP.length) : cropOf[id]) : '');
+  const forCrop = cropId => get(best[cropId]) || ofCrop(cropId);
+  /** What pictures a crop, to be given to `pic` or `el`: a variety, or the crop's own photo. */
+  const varietyOf = cropId => best[cropId] || (ofCrop(cropId) ? CROP + cropId : '');
   /** Is there a picture for this crop, kept here or to be shown from where it came? */
-  const cropHas = cropId => has(best[cropId]);
+  const cropHas = cropId => has(best[cropId]) || !!ofCrop(cropId);
   const letter = (node, label) => { node.classList.add('none'); node.replaceChildren(h('span', String(label || '').trim().charAt(0).toUpperCase())); };
 
   /**
    * A thumbnail element. { varietyId?, cropId?, color?, label?, size?, cls? }
-   * A planting with a variety shows that variety's photo or none; one without shows its crop's.
+   * A variety shows its own photo, kept or from its supplier; then its crop's from the store; then a letter.
    */
   function el(o) {
-    const id = o.varietyId || (o.cropId ? best[o.cropId] : ''), uri = get(id), far = uri ? '' : remoteOf(id);
+    const id = o.varietyId || (o.cropId ? varietyOf(o.cropId) : ''), far = remoteOf(id), stand = pic(id) || ofCrop(o.cropId), uri = far ? '' : stand;
     const node = h('span.thumb' + (o.cls ? '.' + o.cls.split(' ').join('.') : ''), { style: { '--thumb': (o.size || 32) + 'px', '--thumb-c': o.color || 'var(--line)' } });
     if (uri && isThumb(uri)) node.append(h('img', { src: uri, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false }));
-    // from the supplier's own site: no referrer is sent, it loads when it scrolls into view, and offline the letter stands in
-    else if (far) node.append(h('img', { src: far, alt: '', decoding: 'async', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false, onerror: () => letter(node, o.label) }));
+    // from the supplier's own site: no referrer is sent, it loads when it scrolls into view, and offline its crop's photo or the letter stands in
+    else if (far) node.append(h('img', { src: far, alt: '', decoding: 'async', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false, onerror: e => { if (stand && e.target.src !== stand) e.target.src = stand; else letter(node, o.label); } }));
     else letter(node, o.label);
     // A picture is never something to drag by itself: left to the browser, pressing on one starts dragging the image
     // and the planner's own drag (a crop onto a bed, a bar along the timeline) is cancelled.
@@ -276,6 +310,7 @@
     slugify,
     storeIdFor,
     storeFileFor,
+    cropStoreId,
     detectBands,
     cropBox,
     thumbSig,
@@ -286,6 +321,9 @@
     put,
     putAll,
     get,
+    pic,
+    setCrops,
+    turn: () => turn,
     has,
     cropHas,
     count,

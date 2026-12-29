@@ -20,7 +20,8 @@
  * The first half has no DOM and no storage, and runs in the browser and in Node:
  *   LRFSwap.choices(engine, fromId)                  -> the crop's other varieties that can take its place
  *   LRFSwap.preview(engine, fromId, toId, options)   -> what the swap would do, worked out on copies of the plan
- *        options: { ticked: [planting ids] (default: every planting the swap takes), stock: LRFSeedLib.stock(…) }
+ *        options: { ticked: [planting ids] (default: every planting the swap takes), stock: LRFSeedLib.stock(…),
+ *                   shown: planting => is it on the page (default: all). One in a part left out keeps its variety }
  *   LRFSwap.offers(need, candidates)                 -> the shelf's answer to a shortfall, best first (a pure ranking)
  *   LRFSwap.shelf(engine, fromId, row, stock)        -> the same for a short variety, from the crop's other varieties' seed
  *   LRFSwap.standsIn(engine, lotVarietyId, rows, stock) -> the short varieties of its crop a variety's seed could stand in for
@@ -262,7 +263,7 @@
     const from = eng.variety(fromId), to = toId ? eng.variety(toId) : null;
     if (!from) return { error: 'That variety is not in the plan.' };
     if (toId && (!to || to.cropId !== from.cropId || to.id === from.id || to.active === false || to.deleted)) return { error: 'Only another variety of the same crop can take its place.' };
-    const crop = eng.crop(from.cropId), users = eng.plan.plantings.filter(p => p.varietyId === from.id);
+    const crop = eng.crop(from.cropId), shown = options.shown || (() => true), users = eng.plan.plantings.filter(p => p.varietyId === from.id && shown(p));
     let rows = users.map(p => { const r = eng.calc(p); return { p, r, state: stateOf(eng, p, r) }; }).filter(x => x.state !== 'none');
     rows.sort((a, b) => (sowDay(a.r) - sowDay(b.r)) || String(a.p.id).localeCompare(String(b.p.id)));
     const ask = options.ticked ? new Set(options.ticked) : null;
@@ -306,7 +307,7 @@
     out.moved = out.rows.filter(r => r.ticked && (r.shift || r.endShift)).length;
     out.worth = [worthOf(eng), picked.length ? worthOf(after) : worthOf(eng)];
     // seed: what the new variety needs against what is on hand and on order; what the old one still needs
-    const need = (e, v) => { const rows = SL.required(e).rows.filter(r => r.variety && r.variety.id === v.id); const r = rows.find(x => x.unit === 'seeds') || rows[0]; return r ? { toSow: r.toSow, unit: r.unit } : null; };
+    const need = (e, v) => { const rows = SL.required(e).rows.filter(r => r.variety && r.variety.id === v.id); const r = rows.find(x => x.unit === 'seeds') || rows[0]; return r ? { toSow: r.items.reduce((n, x) => n + (shown(x.p) ? x.amount : 0), 0), unit: r.unit } : null; };
     const unitOf = need(eng, from) || need(after, to) || { unit: 'seeds' }, unit = unitOf.unit, stock = options.stock || {}, held = stock['v:' + to.id + '|' + SL.stockUnit(unit)] || { onHand: 0, onOrder: 0 };
     const was = need(eng, to), now = need(after, to), left = need(after, from);
     const toNow = now ? now.toSow : 0;
@@ -369,7 +370,7 @@
     }
 
     function draw() {
-      const eng = App.state.engine, view = preview(eng, from.id, state.to, { ticked: state.ticked, stock });
+      const eng = App.state.engine, view = preview(eng, from.id, state.to, { ticked: state.ticked, stock, shown: App.shows(eng).planting });
       if (view.error) { clear(sum).append(h('p.sw-say', view.error)); apply.disabled = true; return; }
       if (state.ticked == null) state.ticked = view.rows.filter(r => r.ticked).map(r => r.id);
       const to = view.to;
@@ -437,7 +438,7 @@
 
   /** The one function that writes a swap: the ticked plantings take the new variety, as one step. Returns what it did, or null. */
   function swap(fromId, toId, ticked) {
-    const App = root.LRFApp, eng = App.state.engine, view = preview(eng, fromId, toId, { ticked, stock: App.stockNow() });
+    const App = root.LRFApp, eng = App.state.engine, view = preview(eng, fromId, toId, { ticked, stock: App.stockNow(), shown: App.shows(eng).planting });
     if (view.error || !view.ops || !view.ops.length) return null;
     const label = `${view.to.name} in place of ${view.from.name}: ${view.ticked} planting${view.ticked === 1 ? '' : 's'}`;
     if (!App.commit(label, view.ops, { unchecked: true })) return null;   // an overlap the moved harvest makes is placed, and listed to settle
