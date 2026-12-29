@@ -29,6 +29,7 @@ FAULTS = [
  ("a book emptied empties the other's", M, "'pests', 'forecasts'];", "'pests'];", "nor does one whose water"),
  ("a record is told as a change to water and feed", M, "? 'own.forecasts' : 'own.' + key", "? 'own.' + key : 'own.' + key", "a record alone taken in"),
  ("records alone are water and feed records", I, "if (key === 'forecasts') continue;", "", "records alone are no water"),
+ ("a joined plan that differs by a record is sent back", M, "alike || same(unnoted(r.plan), unnoted(theirs))", "alike", "nothing to send back"),
 ]
 PAGE = [
  ("the week's first change is in the record", A, "    if (engine !== state.engine) plan = withForecasts(plan);", "    //", "the week's first change"),
@@ -39,6 +40,8 @@ PAGE = [
  ("a plan opened over this one drops the weeks since", V, "if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {", "if (false) {", "a backup of June"),
  ("the week is kept from the plan of last week, before the cloud was looked at", V, "      if (c.busy || c.first) return false;\n      return c.status === 'in-step' ?", "      return true;\n      return c.status === 'in-step' ?", "with a cloud, the plan another device"),
  ("a file's own weeks are dropped", V, "if (!extra.exact) resolvedKeep.waterFeed = Log.carry(", "if (false) resolvedKeep.waterFeed = Log.carry(", "a week only the file has"),
+ ("the record is a change to send", A, "key === 'waterFeed' ? root.LRFForecastLog.without(mine[key]) : mine[key]", "mine[key]", "is nothing to send"),
+ ("the record alone is written to the folder", V, "shared.store.save(state.plan = plan);", "adopt(plan, state.engine);", "the folder's file"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w in f[0].lower() for w in words)]

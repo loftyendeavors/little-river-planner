@@ -84,4 +84,6 @@ const cleared = bothWays({ zones: {} }, Log.keep({ zones: {} }, eng, on('2027-06
 check('nor does one whose water and feed book was emptied', cleared.every(r => r.ok && !!r.book.forecasts?.['2027-06-21']), cleared);
 const said = M.joinTexts(JSON.stringify(asFile(start)), JSON.stringify(asFile(start)), JSON.stringify(asFile(Log.keep(start, eng, on('2027-06-21')))));
 check('a record alone taken in is not told as a change to water and feed', said.ok && same(said.taken.lists, ['own.forecasts']) && said.taken.any, said.taken || said.why);
+const cloud = { ...asFile(start), name: 'changed on the other device' }, held = M.joinTexts(JSON.stringify(asFile(start)), JSON.stringify(asFile(Log.keep(start, eng, on('2027-06-21')))), JSON.stringify(cloud));
+check('a plan joined with one that lacks only a record has nothing to send back, and holds the record', held.ok && held.same && JSON.parse(held.text).name === cloud.name && !!JSON.parse(held.text).lrfNextKeep.keep.waterFeed.forecasts['2027-06-21'], [held.why, held.same]);
 finished = true;

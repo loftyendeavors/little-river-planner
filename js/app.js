@@ -41,11 +41,12 @@
   const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed', 'houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
   /**
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
-   * bookkeeping (when the plan was loaded, from which file) is left out. Sync and snapshots tell "changed" from "the same" by it.
+   * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast: such a note is no
+   * change to send or to ask about, and goes along with the next one that is. Sync and snapshots tell "changed" from "the same" by it.
    */
   function contentKey(plan = state.plan) {
     const mine = plan.lrfNext || {}, keep = {};
-    for (const key of OWN_KEYS) if (mine[key] != null) keep[key] = mine[key];
+    for (const key of OWN_KEYS) { const value = key === 'waterFeed' ? root.LRFForecastLog.without(mine[key]) : mine[key]; if (value != null) keep[key] = value; }
     const text = JSON.stringify({ ...plan, lrfNext: keep });
     let a = 2166136261, b = 5381;
     for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) ^ c) | 0; }
@@ -867,6 +868,8 @@
     const facts = {};
     for (const list of ['crops', 'varieties', 'gardens', 'beds']) { const both = { ...((shipped.facts || {})[list] || {}), ...((carried.keep.facts || {})[list] || {}) }; if (Object.keys(both).length) facts[list] = both; }
     plan.lrfNext = { source: 'bundled', attic: 'none', backup: state.bundled.backup, startedAt: new Date().toISOString(), ...shipped, ...carried.keep, ...(Object.keys(facts).length ? { facts } : {}) };
+    const book = root.LRFForecastLog.carry((state.plan.lrfNext || {}).waterFeed, plan.lrfNext.waterFeed);
+    if (book) plan.lrfNext.waterFeed = book;
     try { await shared.store.saveNow(plan); } catch (error) { toast(`The newer plan could not be saved here (${error.message}). Nothing was changed.`); return; }
     root.location.reload();
   }

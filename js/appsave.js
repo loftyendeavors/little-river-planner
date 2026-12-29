@@ -291,7 +291,7 @@
       // What the Forecast said here in weeks that have been stays, whatever plan of this farm is opened. A plan that is not the cloud's is the grower's own change: this week's is kept before it.
       if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {
         const here = extra.entry === 'cloud' ? state.plan : withForecasts(state.plan), has = core.lrfNext.waterFeed, book = Log.carry((here.lrfNext || {}).waterFeed, has);
-        if (book !== has) { core = { ...core, lrfNext: { ...core.lrfNext, waterFeed: book } }; opened.noted = contentKey(core); }
+        if (book !== has) core = { ...core, lrfNext: { ...core.lrfNext, waterFeed: book } };
       }
       backupApplying = cloud;
       if (backupApplying) showStatus({ backend: shared.store.backend, state: 'saving' });
@@ -681,6 +681,7 @@
           const readable = !!attic;
           const planKey = contentKey(plan);
           const key = readable ? planKey : 'partial:' + planKey;
+          const weeks = root.LRFForecastLog.read((plan.lrfNext || {}).waterFeed).length;   // the key leaves out what was forecast each week: a plan with more of it is not the same one kept
           let superseded = [];
           let supersedeYear = null;
           if (options.skipSame || options.daily || options.why) {
@@ -711,12 +712,12 @@
                 superseded = mine.filter(old => readable || isPartialKey(old.key));
               }
             }
-            if (options.skipSame && kept[0] && kept[0].key === key) return kept[0];
+            if (options.skipSame && kept[0] && kept[0].key === key && (kept[0].weeks || 0) === weeks) return kept[0];
           }
           const made = await planText(plan, { partial: true, attic });
           const space = sync ? sync.info().url : '';
           const finalKey = made.partial && !isPartialKey(key) ? 'partial:' + key : key;
-          const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: finalKey, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
+          const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: finalKey, weeks, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
           // Rename earlier Plans of record only after the new snapshot is safely written (#485).
           const yr = supersedeYear;
           for (const old of superseded) {
@@ -1079,7 +1080,8 @@
     let forecastSoon = 0;
     /**
      * What the Forecast says this week, kept once, at the first quiet moment with the plan open (js/forecastlog.js). It is no change of the
-     * grower's: no step to undo, and nothing to ask when another device's plan has moved on. A change made before that moment brings it along (js/app.js, adopt).
+     * grower's: no step to undo, and nothing is sent or written to the plan folder for it, where another device would have to ask which plan to
+     * keep. It goes there with the next change. A change made before that moment brings it along (js/app.js, adopt).
      */
     function keepForecast() {
       if (forecastSoon || !state.ready || !root.LRFForecastLog.owed((state.plan.lrfNext || {}).waterFeed, new Date()) || !upToDate()) return;
@@ -1087,9 +1089,7 @@
         forecastSoon = 0;
         if (!idle() || joinBusy || backupBusy || !upToDate()) return keepForecast();
         const plan = withForecasts(state.plan);
-        if (plan === state.plan) return;
-        const write = () => adopt(plan, state.engine);
-        if (sync) sync.quietly(write); else write();
+        if (plan !== state.plan) shared.store.save(state.plan = plan);
       }, 2000);
     }
     on('plan', keepForecast);

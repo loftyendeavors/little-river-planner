@@ -49,8 +49,7 @@
  * What the crew sends stands in the service, never in the plan there: a device that is in step, with nothing changed here and the page
  * idle, puts it in the plan open here and sends that. Two devices that do so at once make the same plan of it. So a plan changed by the
  * crew's records alone (`crewKey`) is not one the grower changed: where the cloud's has moved on meanwhile, that one is opened, the
- * records it lacks are put in it at the next look, and nothing is asked. The same holds of a note the planner itself puts in the plan
- * (`quietly`: a week's forecast), which the app puts to the cloud's plan as it opens it. The other way goes a copy of the plan with what the crew may see,
+ * records it lacks are put in it at the next look, and nothing is asked. The other way goes a copy of the plan with what the crew may see,
  * made here of the very plan the cloud holds, and sent again whenever that has changed.
  *
  * No page of the app is touched here. The app is reached through `host`:
@@ -58,7 +57,7 @@
  *   key()           a fingerprint of the plan's content
  *   payload()       -> { text, savedAt, key, plantings, waiting, year }
  *   extrasKey()     -> a fingerprint of the photos, at once        extras() -> { map: { bytes, mime } | null, thumbs: text | null }
- *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos, noted } once the plan is open here (`noted`: the key of the plan as it is open, where the app has put its own notes to the cloud's; sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the very one that is here, so it is not sent along)          photos({ image, thumbs })
+ *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the very one that is here, so it is not sent along)          photos({ image, thumbs })
  *                   `may`: given when nobody asked for it. Asked in the same turn the plan is swapped: false, and nothing is
  *                   replaced. Nothing is asked of the grower either: what would need an answer is not opened.
  *   loads()         how many whole plans have been loaded over the open one       device()   say(message)
@@ -498,7 +497,7 @@
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
       // Left with no farm photo though the cloud has one: its stamp is forgotten, and the next look brings it.
       const bare = there && !(await host.extras()).map ? { mapEtag: null, mapKey: null } : {};
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, crewKey: opened.noted || null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, sent: null, crewKey: null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;
@@ -514,7 +513,7 @@
     /** Has a newer plan waited so long (a form or a window left open) that it is offered instead, for the grower to open or not? */
     const overdue = () => !!st.waitFrom && Date.now() - st.waitFrom > timing.offer;
     const busy = () => typeof host.idle === 'function' && !host.idle();
-    /** Is the plan here changed by the crew's records, or a week's forecast kept (`quietly`), and nothing else since this browser was last in step? */
+    /** Is the plan here changed by the crew's records and nothing else since this browser was last in step? */
     const crewOnly = () => !!cfg.crewKey && !behind && host.mode() === 'plan' && host.key() === cfg.crewKey;
     /** Is the plan open here the very one the cloud holds? */
     const inStep = () => st.status === 'in-step' && host.mode() === 'plan' && !behind && !quiet() && host.key() === cfg.key && host.loads() === st.loads;
@@ -768,12 +767,6 @@
       return run('connect');
     }
     function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0 }); emit(); }
-    /** A note of the planner's own put in the plan by `write()` (a week's forecast): like the crew's records, not a change of the grower's. */
-    function quietly(write) {
-      const clean = !!cfg.base && !behind && host.mode() === 'plan' && (host.key() === cfg.key || crewOnly());
-      write();
-      if (clean) keep({ crewKey: host.key() });
-    }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {
@@ -849,7 +842,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, quietly, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

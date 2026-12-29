@@ -158,6 +158,29 @@ with sync_playwright() as pw:
         check("a practice copy writes none, whatever is changed in it", practice == [1, True, 1], practice)
         pair.close()
 
+        # a plan folder two computers share
+        shelf = fresh()
+        lone = opened(shelf, "2027-06-14T08:00:00-04:00")
+        when(lone, "2027-06-14")
+        FILE = "(async () => { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Farm plan', { create: true }); return JSON.parse(await (await (await dir.getFileHandle('little-river-plan.json')).getFile()).text()).lrfNextKeep; })()"
+        lone.evaluate("(async () => { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Farm plan', { create: true }); await LRFFolder.use(dir, { keep: false }); await LRFApp.saveToFolder(); })()")
+        shelved = lone.evaluate(FILE)
+        lone.clock.fast_forward(7 * DAY)
+        lone.evaluate("LRFApp.emit('folder')")
+        when(lone, "2027-06-21")
+        lone.clock.run_for(10000)
+        lone.wait_for_timeout(500)
+        check("a week's record alone does not write the folder's file, which another computer would then ask about", lone.evaluate(FILE) == shelved and lone.evaluate("LRFFolder.info().conflict") is None)
+        lone.evaluate("LRFApp.setOwn('crates', 'bench', 'Count crates on the benches')")
+        lone.clock.run_for(10000)
+        filed = lone.evaluate(FILE)
+        for _ in range(40):   # written by the browser in its own time, whatever the page's clock says
+            if filed["savedAt"] != shelved["savedAt"]: break
+            lone.wait_for_timeout(250)
+            filed = lone.evaluate(FILE)
+        check("and it is in the file with the next change", filed["keep"].get("crates") == "bench" and sorted(filed["keep"]["waterFeed"]["forecasts"]) == ["2027-06-14", "2027-06-21"], filed["savedAt"])
+        shelf.close()
+
         # two devices and a cloud: the laptop changes the plan after the phone was closed, and the phone is the first one opened the week after
         laptop, phone = fresh(), fresh()
         phone.route("**/data/**", lambda route: route.abort())
@@ -168,7 +191,8 @@ with sync_playwright() as pw:
             one.wait_for_function(READY)
             one.evaluate("LRFSync.timing.push = 200")
             one.evaluate("([url, key, name]) => LRFApp.sync().connect(url, key, name)", [CLOUD, KEY, name])
-            one.wait_for_function(f"{IN_STEP} && Object.keys({LOG}).length === 1")
+            one.wait_for_function(f"LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && Object.keys({LOG}).length === 1")
+            check(f"{name}: in step with the cloud, the week's record is nothing to send", one.evaluate("LRFApp.sync().chefBase() !== null"))
         pocket.evaluate("LRFApp.kept()")
         pocket.close()
         sent = desk.evaluate("LRFApp.syncInfo().cloud.etag")
@@ -181,7 +205,22 @@ with sync_playwright() as pw:
         pocket.wait_for_function(f"{IN_STEP} && Object.keys({LOG}).length === 2")
         kept, now, first = pocket.evaluate(f"key => {{ const [june, next] = Object.entries({LOG}).sort().map(x => x[1].rows[key]); return [next, Object.values(LRFForecastLog.keep(null, LRFApp.state.engine, new Date()).forecasts)[0].rows[key], june]; }}", key)
         check("with a cloud, the plan another device left there is opened before the week's forecast is kept", kept == now and 0 < kept["2"] < first["3"], [kept, now, first])
-        check("and it goes there with nothing asked", pocket.evaluate("LRFApp.state.undo.length") == 0 and pocket.locator("dialog[open]").count() == 0)
+        ETAG = "LRFApp.syncInfo().cloud.etag"
+        here = lambda one: one.evaluate(f"[LRFApp.syncInfo().status, {ETAG}, Object.keys({LOG}).sort(), LRFApp.state.undo.length, document.querySelectorAll('dialog[open]').length]")
+        sent = desk.evaluate(ETAG)
+        pocket.evaluate("LRFApp.sync().run('poll')")
+        check("the record is not sent by itself: the cloud's plan is the laptop's still", here(pocket) == ["in-step", sent, ["2027-06-14", "2027-06-21"], 0, 0], [sent, here(pocket)])
+        # each device then changes the plan in turn, on devices that ask which plan to keep
+        for one, other, share in ((desk, pocket, 0.9), (pocket, desk, 0.8)):
+            sent = one.evaluate(ETAG)
+            one.evaluate(LOWER, [key, share])
+            one.wait_for_function(f"etag => LRFApp.syncInfo().status === 'conflict' || {IN_STEP} && {ETAG} !== etag", arg=sent)
+            other.wait_for_timeout(1600)   # a plan is opened by itself only on a page nobody has touched for a moment
+            other.evaluate("LRFApp.sync().run('poll')")
+            other.wait_for_function(f"etag => LRFApp.syncInfo().status === 'conflict' || {IN_STEP} && {ETAG} !== etag", arg=sent)
+            alike = one.evaluate("JSON.stringify(LRFApp.state.plan.plantings)") == other.evaluate("JSON.stringify(LRFApp.state.plan.plantings)")
+            check(f"a change on the {'laptop' if one is desk else 'phone'} reaches the other with nothing asked", alike and [here(x)[0] for x in (one, other)] == ["in-step"] * 2, [here(one), here(other)])
+        check("and the record goes with the phone's own change", here(desk)[2] == ["2027-06-14", "2027-06-21"], here(desk))
         laptop.close()
         phone.close()
 

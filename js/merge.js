@@ -2724,6 +2724,14 @@
     if (isObj(plan.lrfNextKeep)) out.lrfNextKeep = { keep: plan.lrfNextKeep.keep };
     return out;
   }
+  /** The same, without what the Forecast said each week. */
+  function unnoted(plan) {
+    const out = bare(plan), Log = forecastLog(), less = own => { const { waterFeed, ...rest } = own, book = Log.without(waterFeed); return book == null ? rest : { ...rest, waterFeed: book }; };
+    if (!Log || !isObj(out)) return out;
+    if (isObj(out.lrfNext)) out.lrfNext = less(out.lrfNext);
+    if (isObj(out.lrfNextKeep) && isObj(out.lrfNextKeep.keep)) out.lrfNextKeep = { keep: less(out.lrfNextKeep.keep) };
+    return out;
+  }
   /**
    * What one plan holds that another did not, counted in a grower's kinds: for the line that says what was taken in.
    * { added, removed, changed, recorded: { sow: n, … }, takenBack: { … }, lists: ['seedInventory', …] } — plantings added, taken
@@ -2747,7 +2755,8 @@
   }
   /**
    * Three plans as files hold them, joined: { ok: true, plan, text, same, taken, report } or { ok: false, why, report }.
-   * `same`: the joined plan is the cloud's (this device had nothing of its own to add), and `text` is then the cloud's very text.
+   * `same`: the joined plan is the cloud's (this device had nothing of its own to add), and `text` is then the cloud's very text. A week's
+   * forecast noted here is nothing to send by itself (js/app.js, contentKey): the plan is the same, and `text` holds the note.
    * `taken`: what the joined plan holds that the plan here did not (tally).
    */
   function joinTexts(startText, mineText, theirsText, options) {
@@ -2758,7 +2767,7 @@
     const Shape = shape();   // what is noted holds nothing: it is counted and said on the console
     if (Shape) Shape.record('join', Shape.notes(r.plan));
     const alike = same(bare(r.plan), bare(theirs));
-    return { ok: true, plan: alike ? theirs : r.plan, text: alike ? theirsText : JSON.stringify(r.plan), same: alike, taken: tally(mine, r.plan), report: r.report };
+    return { ok: true, plan: alike ? theirs : r.plan, text: alike ? theirsText : JSON.stringify(r.plan), same: alike || same(unnoted(r.plan), unnoted(theirs)), taken: tally(mine, r.plan), report: r.report };
   }
 
   /**
