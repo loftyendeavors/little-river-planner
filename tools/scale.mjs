@@ -40,8 +40,10 @@ const MARKS = [
   '.su-lane .su-tlbar', '.su-tlbar .ph-grow', '.su-tlbar .ph-turn', '.su-tlbar .ph-nursery',
   '.season-cursor',
   // the swatch of a key is the mark it explains
-  '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
+  '.hv-crop i', '.drag-ghost i',
+  '.np-bp-season li::before',             // the square of each kind beside the season's chart
   '.np-lt-tray',                          // a tray to sow, drawn a finger's width across
+  '.np-sup-cases i', '.np-sup-pile i', '.np-sup-kinds span::before',   // a case, a bag of mix, and the square of each kind under the pile
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.np-fm-beds > i',                      // a bed of a garden's tile on a phone's Map, a few pixels wide
   '.np-su-phone .np-su-bar', '.np-su-phone .np-su-kept .np-su-squares > i', '.np-su-phone .np-su-short .np-su-squares > i',   // a week on a phone, a few pixels wide

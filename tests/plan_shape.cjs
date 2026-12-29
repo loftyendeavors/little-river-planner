@@ -527,6 +527,7 @@
     'lrfNext.waterFeed.walks.*.soil.*.bedId': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.spot': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.feel': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.meter': 'text',              // 'above' | 'below': where the squeezed meter stood against the others on its crop
     'lrfNext.waterFeed.walks.*.soil.*.at': 'text',
     'lrfNext.waterFeed.walks.*.drain': 'map rule',
     'lrfNext.waterFeed.walks.*.drain.*': 'object rule',
@@ -1451,6 +1452,10 @@
     'seedInventory.lots[].packLabel': 'text',
     'seedInventory.lots[].packs': 'number',
     'seedInventory.lots[].packSize': 'number',
+    'seedInventory.lots[].pouredFrom': 'records',
+    'seedInventory.lots[].pouredFrom[]': 'object',
+    'seedInventory.lots[].pouredFrom[].id': 'text',
+    'seedInventory.lots[].pouredFrom[].quantity': 'number rule',
     'seedInventory.lots[].productCode': 'text',
     'seedInventory.lots[].productURL': 'text',
     'seedInventory.lots[].purchasedQuantity': 'number',

@@ -29,10 +29,12 @@
   --np-face: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-/* ── the farm's own land, very faint, behind every page but the Map (js/mapback.js, quiet) ── the page's own color lies over it, more of it the further down: words and figures stand below */
+/* ── the farm's own land, very faint, or a drawn picture in its pale colors, behind every page but the Map (js/mapback.js, quiet) ── the page's own color lies over it, more of it the further down: words and figures stand below */
 .np-quiet { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #e4ebe7; }
 .np-quiet canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .np-quiet::after { content: ""; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--np-sage) 60%, transparent), color-mix(in srgb, var(--np-sage) 68%, transparent) 240px, color-mix(in srgb, var(--np-sage) 80%, transparent)); }
+.np-quiet[data-scene]::after { background: linear-gradient(color-mix(in srgb, var(--np-sage) var(--np-veil, 15%), transparent), color-mix(in srgb, var(--np-sage) 45%, transparent)); }
+.np-quiet[data-scene="pads"] { --np-veil: 22%; }   /* the shade between the leaves is the darkest of the three */
 body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 
 /* ── a page of the new look: its letters ── */
@@ -306,8 +308,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 [data-fruit="gold"] .np-house-fruit { fill: var(--np-amb); }
 [data-fruit="plum"] .np-house-fruit { fill: var(--np-fruit-5); }
 [data-fruit="mixed"] .np-house-fruit { fill: var(--np-fruit-10); }
-/* the tops of Climate and Orders, whose pages are still drawn from css/app.css */
-.np-orders-top { padding: var(--np-space-8) var(--np-space-24) 0; }
+/* the tops of Climate, whose page is still drawn from css/app.css, and of Orders */
 .phone :is(.np-cl-top, .np-orders-top) { display: grid; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) 0; background: none; }
 .phone .np-orders-top { padding-bottom: var(--np-space-12); }
 .phone .np-cl-top #clRead { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
@@ -1118,3 +1119,12 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 
 /* On a phone no box has smaller letters than this: an iPhone enlarges the whole page when such a box is pressed, and leaves it so. */
 body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font-size: var(--np-type-16) !important; }
+/* a low window, such as a small laptop's: the days and the lines over the Nursery's list give their height to the list */
+@media (max-height: 820px) {
+  body:not(.phone) .np-week button { grid-template-rows: 28px 20px; row-gap: 0; height: 64px; line-height: 20px; }
+  body:not(.phone) .np-week button > span > b { font-size: var(--np-type-20); line-height: 28px; letter-spacing: -0.02em; }
+  body:not(.phone) .np-beside > div > .np-lines:has(> :nth-child(2)) { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  body:not(.phone) .np-line-card { min-height: 56px; padding-block: var(--np-space-4); }
+  body:not(.phone) .np-group-key { gap: var(--np-space-4); }
+  body:not(.phone) .np-group-key .np-key { min-height: var(--np-key-bar); }
+}
