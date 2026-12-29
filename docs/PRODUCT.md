@@ -16,6 +16,8 @@ One app that runs a market farm's season: what to grow where and when, what to s
 
 The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders through their link. The grower reviews orders in the planner and confirms final quantities for one QuickBooks invoice per order. Planning requests still guide demand and successions.
 
+The grower sets the delivery days, the times and the order cut-off. With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
+
 ## The jobs that must be exactly right
 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
@@ -374,6 +376,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 **The Timeline's ground** (Dec 26, 2026). Every bed is a strip across the year: green while nothing freezes, blue in the frost months, and green all year in a house. The day the page is on is one thin green line that never breaks, lighter where it crosses a crop and always under the names. What has gone by is paler, fading over about two weeks around that day, with every name still dark. A crop's color deepens as its picking comes near. The shading of every other month stays.
 
 **The Timeline's Crates tab** (Dec 28, 2026). Each flower has its own color, on the bars and in a slim band beside its name. A bar shows up to three photos of its varieties, how many crates and the varieties' names; a crop's row says its crates and its sowings. The strip on top of each group of crates is one hill of how many stand planted through the year, with the fullest week in words. Drawn in `docs/design/screen-review/round-1`.
+
+**The Nursery's Benches** (Dec 28, 2026). The benches come first, each with its trays. A tray pressed shows its crop, its sowing day, and when it moves out and where to. The season stands below as hills by kind, in the style of Today and Forecast, and sliding the day along it fills and empties the benches (`docs/design/nursery-benches/round-1/`).
 
 ## How the work runs
 
