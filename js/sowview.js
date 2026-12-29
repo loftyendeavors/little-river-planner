@@ -2345,6 +2345,17 @@
     const to = key ? cardOf().querySelector('[data-act="open"]') : back && rowOf(back) && rowOf(back).querySelector('[data-act="open"]');
     if (to) to.focus({ preventScroll: true });
   }
+  /** A job of any day, opened on that day's page: a late one stands on today's. One the list leaves out is opened where it does stand: with the sowings never done, or in the work of earlier years. */
+  function openTask(key) {
+    const t = byKey(key), now = App.today();
+    if (!t) return;
+    const on = t.due < now ? now : t.due;
+    show(on, T.monday(on));
+    if (!standing(now).includes(t)) { root.LRFTodayMissed.open(); return; }
+    if (isEarlier(t, now)) ui.shown.earlier = true;
+    openJob(key);
+    cardOf()?.scrollIntoView({ block: 'nearest' });
+  }
   /** One day, or the whole week it is in; and back to a day of that week that has work. */
   function setMode(mode) {
     if (mode === 'week') { if (ui.day) show(null, ui.week); return; }
@@ -2614,5 +2625,5 @@
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    standing: () => standing(App.today()), fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
+    standing: () => standing(App.today()), openTask, fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);
