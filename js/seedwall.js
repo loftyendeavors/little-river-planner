@@ -712,7 +712,7 @@
     ui.page = 'wall';
     draw();
   };
-  const HOW = [['1', 'Take a bin off the wall and press it here.'], ['2', 'Mark the packets that are still sealed.'], ['3', 'Tip out an old lot on a plain sheet, then hands away.'], ['4', 'Say yes to the number, and the next lot comes up.']];
+  const HOW = [['1', 'Take a bin off the wall and press it here.'], ['2', 'Lay out its new packets, labels up, and say yes.'], ['3', 'Tip out an old lot on a plain sheet, then hands away.'], ['4', 'Say yes to the number, and the next lot comes up.']];
   const WORDS = [['Yes', 'keeps the count'], ['Make it 90', 'puts it right'], ['Count again', 'looks once more'], ['Undo', 'takes it back'], ['Bin is done', 'reads you the bin']];
   /** On a phone that can hear: that glasses and headphones do for talking, which a page can't see for itself, and the answers she knows. */
   const words = () => [h('div.np-sw-hear', s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14.5A1.5 1.5 0 0 1 5.5 13H7v6H5.5A1.5 1.5 0 0 1 4 17.5ZM20 14.5a1.5 1.5 0 0 0-1.5-1.5H17v6h1.5a1.5 1.5 0 0 0 1.5-1.5Z' })), h('div', h('b', 'You talk with Scout'), h('small', 'Through glasses or headphones too'))),
