@@ -1,13 +1,15 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Loose ends (#1381): the card its key in the bar opens, and on a phone its line under More. What stands on it is worked out by
- * LRFPanels.looseEnds(); this file draws it and opens what is pressed. What needs the grower stands first, each thing by name with the
- * key that goes to where it is mended. What can wait is asked one thing at a time, and long lists are one line with their count.
+ * LRFPanels.looseEnds(); this file draws it and opens what is pressed. What needs the grower stands first, each thing by name with one
+ * key: the answer itself where the planner has one that is safe to give in one press, else the way to where it is mended. What was just
+ * answered says so with its Undo. What can wait is asked one thing at a time, and long lists are one line with their count.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, P = root.LRFParts, { h, num } = root.LRFUI;
   const MOST = 3;   // more than this at once is a list to work through, and that is walked where it is mended
-  let box = null, from = null;
+  let box = null, from = null, busy = false;
+  let given = [];   // the answers given while the card is open: [{ r, x, step }], the last one shown
   const phone = () => document.body.classList.contains('phone');
   /** What these two ask is mended on Seed as a computer has it, so on a phone they say where that is and have no key. */
   const away = r => phone() && (r.key === 'lots' || r.key === 'starts');
@@ -24,10 +26,48 @@
     for (let i = 0; i < MOST; i++) for (const { r, items } of lists) if (items[i] && out.length < MOST) out.push({ r, x: items[i] });
     return out.sort((a, b) => rows.indexOf(a.r) - rows.indexOf(b.r));
   }
+  const top = () => App.state.undo[App.state.undo.length - 1];
+  /** The last answer given here, while its step is still the last one of the plan: only then can it be taken back by itself. */
+  function lastGiven() {
+    while (given.length && given[given.length - 1].step !== top()) given.pop();
+    return given[given.length - 1] || null;
+  }
+  /** Give the answer. The plan may have moved since the card was drawn: then nothing is given, and the card is drawn as the plan is now. */
+  async function give(r, x) {
+    if (busy) return;
+    busy = true;
+    try {
+      const was = top(), at = Date.now();
+      if (await x.answer.run() && top() !== was) given.push({ r, x, step: top() });
+      else {
+        const last = App.lastChange();
+        if (!last || last.kind !== 'refused' || last.at < at) root.LRFUI.toast('The plan has changed since. Nothing was changed.');   // a refusal has already said why
+      }
+      root.LRFPanels.drawLoose();
+      await root.LRFPanels.settled();   // until the card is drawn again its keys still ask what was just answered
+    } finally {
+      busy = false;
+    }
+  }
+  function takeBack(e, last) {
+    if (busy || e.detail > 1) return;   // the second press of a double click on the answer, whose place this key has taken
+    App.undo({ forStep: last.step, quiet: true });
+  }
+  /** What was answered, in the place of the question. */
+  function givenEl(last) {
+    const undo = P.key('Undo', e => takeBack(e, last), { look: 'white', label: `Undo: ${last.x.answer.done.name}` });
+    undo.dataset.loose = last.r.key;
+    const el = rowEl(last.r, { ...last.x, ...last.x.answer.done, answer: null }, undo);
+    el.classList.add('np-end-given');
+    el.dataset.hook = 'loose-given';
+    return el;
+  }
   function rowEl(r, x, keys) {
     const crop = x.crop && App.state.engine.crop(x.crop);
+    const words = [h('b', x.name), h('small', keys ? x.detail : AWAY)];
+    // where the key is the answer, the words open the place, for another answer than the one offered
     return h('div.np-end', h('span.np-end-pic', crop ? P.tile({ varietyId: x.variety, cropId: crop.id, color: App.state.engine.cropColor(crop), label: crop.name }) : h('span.np-tile.np-sign', P.icon(r.sign || 'ends'))),
-      h('span.np-end-words', h('b', x.name), h('small', keys ? x.detail : AWAY)), keys);
+      x.answer ? h('button.np-end-words', { type: 'button', dataset: { show: r.key }, onclick: () => go(x.open) }, words) : h('span.np-end-words', words), keys);
   }
   function keyOf(words, r, press, main) {
     const el = P.key(words, press, { look: main ? 'go' : null });
@@ -47,10 +87,11 @@
     ? h('div.np-end-line', { dataset: { loose: r.key } }, h('span', h('b', r.name), h('small', AWAY)), h('span', num(r.n)))
     : h('button.np-end-line', { type: 'button', dataset: { loose: r.key }, onclick: () => go(r.open) }, h('b', r.name), h('span', num(r.n)), P.icon('right')));
   function body(rows) {
-    const needs = rows.filter(r => r.kind === 'needs'), wait = rows.filter(r => r.kind === 'minute'), asks = wait.filter(r => r.ask), first = named(needs), out = [];
+    const needs = rows.filter(r => r.kind === 'needs'), wait = rows.filter(r => r.kind === 'minute'), asks = wait.filter(r => r.ask), first = named(needs), out = [], last = lastGiven();
+    if (last) out.push(givenEl(last));
     if (needs.length) {
       const main = first.find(({ r }) => !away(r));
-      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
+      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : f.x.answer ? keyOf(phone() ? f.x.answer.phone : f.x.answer.words, f.r, () => give(f.r, f.x), f === main) : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
       const left = r => {
         const told = first.filter(f => f.r === r).length;
         return r.items ? r.n > told : !told;   // a kind with no things of its own is told by its one row
@@ -82,6 +123,7 @@
   }
   function leave() {
     box = null;
+    given = [];
     if (from) from.setAttribute('aria-expanded', 'false');
     from = null;
   }
@@ -96,5 +138,5 @@
     draw(rows);
     by.setAttribute('aria-expanded', 'true');
   }
-  root.LRFLooseEnds = { open, close, draw, isOpen: () => !!box, from: () => from };
+  root.LRFLooseEnds = { open, close, draw, isOpen: () => !!box, answered: () => !!box && !!lastGiven(), from: () => from };
 })(window);

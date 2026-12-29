@@ -491,6 +491,9 @@ first kind.
 
 - **What needs the grower stands first, by name.** Three at most, the first of every kind before the second of any, so a long kind never hides a short one. Each
   says what is wrong in one line, and its key goes to that very thing. The first key is the solid green one. What is left of a kind is one line with its count.
+- **Where one press can safely settle it, the key is the answer.** The row names the answer ("Front Field South 6 is open, 20 ft"), the key gives it, and the row then says so on a
+  tinted ground with Undo in the key's place, while the next key turns green. Only the last answer has its row. The row's words still open the place, for another answer. A thing with
+  no safe answer keeps the key that opens the place.
 - **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
 - **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed as a computer has it says so and has no key.
 
@@ -501,7 +504,7 @@ first kind.
 | Needs you (counted) | What Climate lists: a storm, a house in trouble, something left off, a house's changes that wait for a yes | Climate, at that house |
 | | What Water lists: the week's water, an extra run, a leak, a zone off, an empty tank | Water, at This week; a tank at its fill |
 | | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
-| | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
+| | Plantings with no bed yet. The answer is an open bed of the same kind and length for all of its days, with nothing to warn of | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no line can count | Seed, with the lots as the card beside the list |
 | When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |
