@@ -249,6 +249,16 @@ with sync_playwright() as pw:
     photos = "[LRFApp.state.mapImageUrl.startsWith('blob:'), LRFThumbs.count()]"
     check('the farm’s photo and its crops’ are on her phone', until(maya, f"{photos}[0] && {photos}[1] > 100") and maya.evaluate(photos)[1] == laptop.evaluate(photos)[1], [maya.evaluate(photos), laptop.evaluate(photos)])
     shot(maya, 'map')
+    # a mouse's right key, or a press held on a phone that asks for a menu so
+    asked = maya.evaluate("""() => {
+      const beds = [...document.querySelectorAll('.np-map [data-bed]')].filter(b => b.checkVisibility()), was = document.querySelectorAll('button').length;
+      for (const bed of beds) {
+        const r = bed.getBoundingClientRect();
+        bed.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }));
+      }
+      return [beds.length, document.querySelectorAll('button').length - was]; }""")
+    check('a bed there has no menu of the grower’s', asked[0] > 0 and asked[1] == 0, asked)
+    check('and no way leads off the three places', maya.evaluate("(LRFSowView.leavePhone(), document.body.classList.contains('phone'))"))
     # every bed, on a day in June and one in September: what its card says, and what can be pressed on it
     beds = maya.evaluate("""async () => {
       const out = { said: 0, money: [], keys: new Set() }, frame = () => new Promise(done => requestAnimationFrame(done));
@@ -271,6 +281,16 @@ with sync_playwright() as pw:
     check('the Map has no way to plant, arrange or set anything', not [k for k in keys if re.search('Plant$|Plant a|Open|Arrange|Find|settings|This week|Scout', k)], keys)
     check('no bed’s card says what it earns', beds['said'] > 100 and not beds['money'], beds)
     check('and it is only to look at', beds['keys'] == ['Close'], beds['keys'])
+    ground = maya.evaluate("""async () => {
+      const out = { open: 0, plant: 0 }, count = () => { out.open += document.querySelectorAll('.np-fm [data-state="open"]').length; out.plant += document.querySelectorAll('.np-fm-plant').length; };
+      LRFApp.setDate(LRFEngine.s2d('2027-12-10'));   // a week with nothing to plant or pick lists the open ground
+      await LRFMapPage.whenReady();
+      count();
+      for (const g of LRFMapPage.lay().gardens.filter(g => g.kind === 'beds')) { await LRFMapPage.garden(g.id); count(); }
+      LRFMapPage.acts().garden.close(true);
+      LRFApp.setDate(LRFEngine.s2d(LRFApp.today()));
+      return out; }""")
+    check('open ground is named there, with no key to plant it', ground['open'] > 0 and not ground['plant'], ground)
     can = maya.evaluate("""() => { const t = LRFSowView.tasks().find(x => x.state === 'open'), was = JSON.stringify(LRFApp.state.plan);
       const said = LRFApp.recordWork(t.items(), { date: LRFApp.today() });
       return [!!said, JSON.stringify(LRFApp.state.plan) === was]; }""")
@@ -311,6 +331,8 @@ with sync_playwright() as pw:
       }
       return null; }""")
     check('two jobs of one planting are late on her phone', bool(late) and sees(maya, "id => LRFSowView.tasks().filter(t => t.state === 'open' && t.due < LRFApp.today() && t.items().some(i => i.id === id)).length === 2", late['id']), late)
+    check('a sowing over two weeks late waits for the grower, and is no job of hers', maya.evaluate("!document.querySelector('[data-hook=\"tasks-mark-all\"], .np-missed')"))
+    maya.evaluate('(LRFTodayMissed.wait = 60, LRFSowView.render())')   # as if two weeks were not yet over
     maya.click('[data-hook="tasks-mark-all"]')
     maya.mouse.move(0, 0)   # a phone has no pointer lying over the days
     maya.click('#tkPop .tk-quick button:has-text("Today")')

@@ -207,7 +207,7 @@
     const ids = [...new Set(recordsOf(t).map(x => x.rec).filter(App.crew ? App.crew.mine : () => false))];
     if (!ids.length) return;
     App.crew.takeBack(...ids);
-    toast(`${t.title} is back on the list`);
+    toast(`${t.title}: taken back`);   // not "back on the list": a sowing over two weeks late has left it
   }
 
   root.LRFCrewToday = { page, can, where: whereOf, under, did, addedBy, card, over, walkCard, addKey, shut, done, tick, back, clock };

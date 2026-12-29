@@ -81,7 +81,7 @@
   const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.pic(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
   const sign = what => h('span.np-fm-sign', what);
   const plus = () => sign(Parts.icon('plus'));
-  const plantKey = () => h('span.np-fm-plant', 'Plant');
+  const plantKey = () => (App.crew ? null : h('span.np-fm-plant', 'Plant'));   // a helper's Map is to look at
   /** x: { beds: the ids it is about, number, pic, name, detail, word, day, key, state, on } */
   function row(x, press) {
     const el = h('button.np-fm-row', { type: 'button', onclick: press, dataset: { state: x.state || '', ...(x.beds && x.beds.length ? { bed: x.beds[0] } : {}) } }, x.number != null ? h('i', x.number.includes('–') ? { dataset: { run: '' } } : null, x.number) : null, x.pic, h('span', h('b', x.name), x.detail ? h('small', x.detail) : null),
