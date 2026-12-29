@@ -237,9 +237,9 @@ tryCase('a crop added to the library by the planner\'s own function fits', () =>
   return [!!c && !!c.id && !r.unknown.length && !r.wrong.length, short(r)];
 });
 
-tryCase('crop hardening days and a planting raised on a different bench fit the plan and its backup', () => {
+tryCase('crop hardening days, days fresh and a planting raised on a different bench fit the plan and its backup', () => {
   const p = FARM.plantings[0], crop = FARM.crops.find(c => c.id === p.cropId) || { id: p.cropId };
-  const plan = { ...FARM, crops: [...FARM.crops.filter(c => c.id !== p.cropId), { ...crop, hardenDays: 0, raisedOutside: true }],
+  const plan = { ...FARM, crops: [...FARM.crops.filter(c => c.id !== p.cropId), { ...crop, hardenDays: 0, freshDays: 5, raisedOutside: true }],
     plantings: [{ ...p, raisedOutside: false }, ...FARM.plantings.slice(1)] };
   const a = fitsPlan(plan), b = fitsFile(plan);
   return [a[0] && b[0], { plan: a[1], file: b[1] }];

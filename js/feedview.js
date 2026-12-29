@@ -519,7 +519,7 @@
       if (g.unsettled.length) {
         entry.disputed = true;
       }
-      const fresh = r.gallons != null ? r.gallons - (r.remainder || 0) : null;
+      const fresh = r.gallons != null ? D.wentIn(r) : null;
       const items = Object.values(r.items || {});
       for (let j = 0; j < items.length; j++) {
         const it = items[j];
@@ -662,10 +662,10 @@
         daysToFill = 0;
         pct = 0;
       } else if (lv.state === 'full' && usual != null && elapsed != null) {
-        daysToFill = Math.max(0, usual - elapsed);
-        pct = elapsed >= usual ? 0 : Math.max(4, Math.min(100, Math.round((1 - elapsed / usual) * 100)));
+        daysToFill = Math.max(0, lv.days - elapsed);
+        pct = daysToFill === 0 ? 0 : Math.max(4, Math.min(100, Math.round((lv.share - elapsed / usual) * 100)));
       } else if (lv.state === 'full' && elapsed === 0) {
-        pct = 100;
+        pct = Math.round(lv.share * 100);
       }
       const shortLabel = pair ? (t.slot === 'a' ? 'Calcium nitrate' : (D.FORMULAS[d.formula]?.name || 'The rest')) : 'Tank';
       return {
@@ -676,7 +676,9 @@
         state: lv.state,
         at: lv.at,
         lasted: lv.lasted,
+        share: lv.share,
         usual: usual,
+        days: lv.days,
         elapsed: elapsed,
         daysToFill: daysToFill,
         pct: pct,
@@ -788,16 +790,17 @@
   const holdsOldMix = tank => tank.state !== 'empty' && !!tank.oldRatio;
 
   /**
-   * Tanks marked filled. left: the gallons that stood in each, by slot, so the pounds taken off the shelf are those for the water added.
+   * Tanks marked filled. how: the water added to each, or what was left in it, as js/dosatrons.js takes them, so the pounds taken off the
+   * shelf are those for that water.
    * The mark is timed after the yes to a new recipe, so that the yes is known to have been for this fill.
    */
-  function fill(model, slots, left) {
+  function fill(model, slots, how) {
     const rawMs = Date.now(), yes = model.acceptedAnswerAt ? Date.parse(model.acceptedAnswerAt) : NaN;
     const at = new Date(Number.isFinite(yes) && rawMs <= yes ? yes + 1 : rawMs).toISOString();
-    return saveTankMark(b => D.refill(b, model.d.id, { at, entered: at, plan: App.state.plan, id: () => App.uid(), slots, left }), 'Filled · ' + nameOf(model, slots));
+    return saveTankMark(b => D.refill(b, model.d.id, { at, entered: at, plan: App.state.plan, id: () => App.uid(), slots, ...how }), 'Filled · ' + nameOf(model, slots));
   }
 
-  /** A tank marked empty: how long a fill lasts is learned from this. */
+  /** A tank marked empty, which says best how long it lasts. */
   function markEmpty(model, slot) {
     const at = new Date().toISOString();
     return saveTankMark(b => D.empty(b, model.d.id, slot, { at, entered: at, plan: App.state.plan, id: App.uid() }), 'Empty · ' + tankName(model, slot));
