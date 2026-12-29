@@ -29,7 +29,7 @@
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
     { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and when sheltered crates go out.' },
     { key: 'nursery', name: 'Nursery', line: 'The week’s sowings tray by tray, the benches, live trays and supplies. Left out, what is sown and when still stands on Today.' },
-    { key: 'restaurants', name: 'Restaurants', unseen: true },
+    { key: 'restaurants', name: 'Restaurants', line: 'The kitchens you sell to: what they ask for, their own pages, and their orders from picking to invoice.' },
     { key: 'pests', name: 'Pests and diseases', unseen: true }
   ];
   /** The keys a new plan writes. Greenhouses is not one: a new farm's first tunnel is drawn on the ground like any other garden. */

@@ -959,6 +959,8 @@
     const feature = key => root.LRFFeatures.on(state.plan, key, friendsFarm());
     /** A text that may name the nursery, as this farm says it (js/features.js trayWords). */
     const nurseryWord = text => root.LRFFeatures.trayWords(text, feature('nursery'));
+    /** What buyers want week by week (lrfNext.buyerDemand), for a screen to weigh the harvest against: nothing while Restaurants is left out. An edit is built from the plan's own list. */
+    const buyerDemand = () => (feature('restaurants') && (state.plan.lrfNext || {}).buyerDemand) || [];
     /** What a screen may draw with Towers or Crates and containers off (js/features.js view): never a filter of the plan itself. */
     const shows = (eng = state.engine) => root.LRFFeatures.view(eng, friendsFarm());
     /**
@@ -1112,6 +1114,7 @@
       setFarmDates,
       friendsFarm,
       nurseryWord,
+      buyerDemand,
       feature,
       shows,
       seenEngine,

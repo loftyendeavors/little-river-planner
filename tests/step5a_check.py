@@ -665,9 +665,13 @@ with sync_playwright() as pw:
     ctx.close()
     # a wide window made narrow on the Map, and wide again (#1392)
     ctx, page = open_page(1280, 800)
-    page.set_viewport_size({"width": 600, "height": 800}); page.wait_for_timeout(500)
+    # the Map says when it stands, on either page; a window turned while its first pictures are still coming is not what is asked here
+    def stands(phone):
+        page.wait_for_function("p => document.body.classList.contains('phone') === p && !!document.querySelector('#mapPage[data-ready]')", arg=phone, timeout=30000)
+    stands(False)
+    page.set_viewport_size({"width": 600, "height": 800}); stands(True)
     a = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
-    page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_timeout(500)
+    page.set_viewport_size({"width": 1280, "height": 800}); stands(False)
     b = page.evaluate("({ phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display })")
     check("a window made narrow is the phone’s Map; made wide again, it is the planner", a["phone"] and a["view"] == "map" and not b["phone"] and b["nav"] != "none", [a, b])
     ctx.close()
