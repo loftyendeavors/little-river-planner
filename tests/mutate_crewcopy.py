@@ -27,6 +27,7 @@ FAULTS = [
  ("a day's picking names the kitchen", C, "crops: [all('key name unit total need')]", "crops: [{ ...all('key name unit total need'), kitchens: [all('name')] }]", "for nobody by name"),
  ("the whole water book goes", C, "waterFeed: { tasks: tasksOf(plan) }", "waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), tasks: tasksOf(plan) }", "of the water, feed and climate book"),
  ("what waits for the grower is told to the crew", C, ".filter(([, x]) => x.kind === 'cant')", "", "only a job that can’t be done"),
+ ("the grower's name stays behind", C, "crew: { owner: true, upTo", "crew: { upTo", "the name the grower goes by"),
  ("the seed on hand goes", C, "copy.seedInventory = { v: 1, lots: [], adjustments: [] };", "copy.seedInventory = plan.seedInventory;", "no price, cost"),
  ("a day that has not left the farm is not sent", D, "d.day >= from || d.sent !== d.orders.length", "d.day >= from", "an earlier day that has not left yet"),
  ("a spray that is over goes with the rest", C, "Pests().holds((plan.lrfNext || {}).waterFeed, Date.now() - 24 * 3600 * 1000)", "Pests().entries((plan.lrfNext || {}).waterFeed).filter(row => row.kind === 'spray')", "a spray that still holds its beds goes"),

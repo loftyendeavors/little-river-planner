@@ -46,6 +46,7 @@
     }
 
     function crate(g, [x, y, w, h], what, tone, photo) {
+      if (!(w > 0 && h > 0)) return;   // on a page only a few pixels high there is no room for one
       const r = Math.min(w, h) * 0.24, D = pixels(g), big = Math.min(w, h) > 16;
       g.save();
       g.beginPath();

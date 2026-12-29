@@ -176,6 +176,10 @@ check('what goes out is an amount of a crop on a day, and for nobody by name', (
   const got = C.make(FARM, 'jobs', [{ day: TODAY, orders: ['Corner Bistro'], crops: [{ key: 'basil|bunch', name: 'Basil', unit: 'bunch', total: 12, need: 8, kitchens: [{ name: 'Corner Bistro', amount: 12, note: 'for a party' }] }] }]);
   return [same(got.picks, [{ day: TODAY, crops: [{ key: 'basil|bunch', name: 'Basil', unit: 'bunch', total: 12, need: 8 }] }]) && got.kind === 'jobs' && got.v === C.VERSION, got.picks];
 });
+check('the crew is told the name the grower goes by, and nothing else of the crew card', () => {
+  const got = copyOf({ ...FARM, lrfNext: { ...FARM.lrfNext, crew: { owner: 'Alex', undoFrom: 3 } } }).lrfNext.crew;
+  return [got.owner === 'Alex' && !('undoFrom' in got), got];
+});
 check('of what the crew’s records left for the grower, only a job that can’t be done is told', () => {
   const plan = { ...FARM, lrfNext: { ...FARM.lrfNext, crew: { upTo: 4, open: { a: { kind: 'cant', name: 'Maya', why: 'No seed' }, b: { kind: 'waits', name: 'Ben', why: 'The bed is gone' } } } } }, got = copyOf(plan).lrfNext.crew;
   return [got.upTo === 4 && same(Object.keys(got.open), ['a']) && got.open.a.why === 'No seed', got];
