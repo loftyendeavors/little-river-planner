@@ -194,6 +194,15 @@ jobs:
             if [ -e "$f" ]; then cp -R "$f" "$out/"; fi
           done
           test -s "$out/index.html" && test -s "$out/js/built.js" && test -s "$out/sw.js" && test -s "$out/deployed-commit.txt"
+      # the page's scripts and style sheets go up in some fifty files (tools/pack.cjs; the checks open the same: tests/b.sh, packed)
+      - name: Pack them into fewer files
+        if: steps.which.outputs.go == 'true'
+        run: |
+          set -eu
+          if [ ! -f tools/pack.cjs ]; then echo "This commit goes up as it is."; exit 0; fi
+          kit="$RUNNER_TEMP/pack"; mkdir -p "$kit"
+          (cd "$kit" && npm i --no-audit --no-fund --silent esbuild@0.28.2 > /dev/null)
+          node tools/pack.cjs "$RUNNER_TEMP/site" "$kit"
       - uses: actions/configure-pages@v5
         if: steps.which.outputs.go == 'true'
       - uses: actions/upload-pages-artifact@v3

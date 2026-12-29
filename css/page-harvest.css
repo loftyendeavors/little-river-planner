@@ -67,6 +67,10 @@
 .np-hv-band > p :is(b, small) { display: block; }
 .np-hv-band > p b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-wrap: balance; }
 .np-hv-band > p small { font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-hv-much > .np-hv-waits.np-hv-waits { display: block; }
+.np-hv-row1 > span:last-child { text-align: right; }
+.np-hv-row1 > span:last-child > .np-hv-waits { display: block; }
+.np-hv-row1 > span:last-child > .np-hv-waits:only-child { max-width: 88px; font-size: var(--np-type-15); line-height: 18px; white-space: normal; }   /* two short lines where the amount stands */
 .np-hv-why { margin: 0; color: var(--np-mut); }
 .np-hv-why:empty { display: none; }
 .np-hv-band > .np-hv-why { order: 5; flex: 1 0 100%; padding: var(--np-space-8) 0 0 var(--np-space-4); }
