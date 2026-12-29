@@ -375,10 +375,7 @@
       } });
     }
     if (photos.firstChild) {
-      const list = photos.querySelector('ul.how'), lines = list.children.length, says = photos.querySelector('p.help').textContent;
-      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', n: lines, open: async () => {
-        if (await UI.confirm({ title: 'Pictures missing', body: says, confirmLabel: 'Add photos…', detail: list })) $('photosFile').click();
-      } });
+      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', n: photos.querySelector('ul.how').children.length, open: () => root.LRFPhotos.open() });
     }
     return rows;
   }
@@ -1460,7 +1457,7 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (Ends.from() !== badge && k) Ends.draw(looseRows);
+      if ((Ends.from() !== badge && k) || Ends.answered()) Ends.draw(looseRows);   // the last answer stays in sight with its Undo
       else Ends.close();
       return atRest();
     }
