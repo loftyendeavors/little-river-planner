@@ -58,7 +58,7 @@
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
-    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', 'Map'), h('small', own.dayWord = h('span'), Parts.icon('down')));
+    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', own.dayWord = h('span'), Parts.icon('down')), own.dayNote = h('small'));
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
@@ -195,7 +195,8 @@
   function dayIs(day) {
     const t = today();
     own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
-    own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
+    const note = own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
+    own.dayNote.replaceChildren('Map', h('span', note && `, ${note.toLowerCase()}`));
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
     const open = say.open(day), from = open ? '' : say.openFrom(day);
     own.openCount.textContent = from ? `from ${from}` : open;
@@ -233,7 +234,7 @@
   // ── the question: which word the beds say. Its key names it, and gives the farm's own figure ──
   function asked() {
     const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')] }[ask];
-    own.ask.replaceChildren(...words, Parts.icon('down'));
+    own.ask.replaceChildren(h('span', ...words), Parts.icon('down'));
   }
   /** The day the menu's beds are drawn on: the page's; in winter, when too few beds are planted, the fullest. */
   function sampleBeds() {

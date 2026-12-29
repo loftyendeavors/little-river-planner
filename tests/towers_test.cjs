@@ -107,6 +107,7 @@ const ports = (from, to, scheme = 'all') => ({ v: 1, scheme, from, to });
   if (pots) is('round pots are not under a net', count([p('a', { bedId: pots.id })], 'a', perSquare(1)), 6 * +(base.ctOf(pots).plants || 1));
   const mix = nets.map((net, i) => p(`m${i}`, { net: { v: 1, per: 1, mix: 'x', ...net } })), eng = at(mix), bed = eng.bedOf(yard.id), day = E.s2d('2026-04-25');
   is('three flowers in the same six crates: each its own plants, the crates counted once', [mix.map(m => eng.calc(m).plants), eng.bedStatus(bed, day).used], [[32, 16, 16], 6]);
+  is('a week’s job of one crop has the crates it stands in, those its plantings share once', [mix, mix.map(({ net, ...m }) => m)].map(list => { const e = at(list); return Week.lines(e, e.plan, 2026).filter(l => l.section === 'plant' && l.crop.id === flower).map(l => l.containers); }), [[6], [18]]);
   is('they fit a group that has only those crates, and one more flower does not', (() => {
     const tight = { ...planWith(mix), beds: planWith(mix).beds.map(b => (b.id === yard.id ? { ...b, count: 6 } : b)) }, e = E.create(tight, Lib);
     return [mix.map(m => e.conflicts(e.planting(m.id)).length), e.fit(p('late')).ok, e.fit(p('same', { net: { ...mix[0].net } })).ok];

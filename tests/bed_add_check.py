@@ -47,10 +47,8 @@ def run(page):
         });""", bed)
 
     def details():
-        """The picked bed's details on the Map: a bed with something in it shows its small card first."""
+        """The picked bed's card on the Map."""
         page.wait_for_function("LRFMapPage.acts() && LRFMapPage.acts().face()")
-        if js("return LRFMapPage.acts().face().kind;") != "details":
-            page.get_by_role("button", name="All details", exact=True).click()
         page.wait_for_function("document.querySelectorAll('[data-hook=card-more]').length === 1")   # the card before it has faded out
 
     def open_add():
