@@ -656,4 +656,10 @@ tryCheck('a fill that brought a recipe in and its answer fit the plan’s shape,
     { shape, report: joined.report }
   ];
 });
+tryCheck('with a part left out, a Dosatron that feeds only its beds is not listed; one that also feeds a bed that shows, or nothing yet, is', () => {
+  const three = ['a', 'b', 'c'].reduce((b, x) => D.save(b, x, { name: x, ratio: 200, tanks: { a: { gallons: 20 } } }), {}), plan = { beds: [{ id: 'b1', gardenId: 'field' }, { id: 'b2', gardenId: 'house' }] };
+  const fed = D.feedPlace(D.feedPlace(three, 'garden', 'house', 'a'), 'garden', 'field', 'b'), shows = { all: false, bed: b => b.gardenId !== 'house' }, names = (b, v) => D.seen(b, plan, v).map(d => d.id).join();
+  const shared = D.feedPlace(fed, 'garden', 'house', 'b');
+  return [names(fed, shows) === 'b,c' && names(shared, shows) === 'a,b,c' && names(fed, { ...shows, all: true }) === 'a,b,c' && names(fed) === 'a,b,c', [names(fed, shows), names(shared, shows)]];
+});
 finished = true;

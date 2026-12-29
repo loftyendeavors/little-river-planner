@@ -60,7 +60,7 @@
    * A pair's two may be filled on different days and to different lines, so a row goes by the one that runs out first. */
   function rows() {
     const b = book(), out = [];
-    for (const d of D.all(b)) {
+    for (const d of D.seen(b, App.state.plan, App.shows())) {
       const line = (slots, tanks, name) => {
         const levels = tanks.map(t => D.level(b, t)).map(l => ({ ...l, day: l.state === 'full' ? Math.max(0, Math.floor((Date.now() - Date.parse(l.at)) / DAY)) : null }));
         const empty = slots.filter((_, i) => levels[i].state === 'empty'), full = levels.filter(l => l.state === 'full').sort((x, y) => y.at.localeCompare(x.at));
@@ -283,7 +283,7 @@
   function underMap(all, d) {
     const place = all.find(p => p.id === ui.garden), on = place ? place.beds.map(sourceId) : [], said = ui.said && undoes(ui.said.label) ? ui.said : null;
     const others = [...new Set(on.filter(id => id && id !== d.id))], mine = on.includes(d.id), split = place && others.length > 0, plain = all.filter(p => p.beds.every(b => sourceId(b) === '')).map(p => p.name), unsaid = all.filter(p => p.beds.some(b => sourceId(b) === null)).map(p => p.name);
-    const text = said ? said.text : split ? `${place.name} is on ${mine ? 'two Dosatrons' : list(others.map(sourceName))}.` : `Press a garden or a house to put it on ${d.name}. Press as many as share it.`;
+    const text = said ? said.text : split ? `${place.name} is on ${mine ? 'two Dosatrons' : list(others.map(sourceName))}.` : `Press a garden${App.shows().greenhouses ? ' or a house' : ''} to put it on ${d.name}. Press as many as share it.`;
     return [h('div.dv-said', h('span', { 'aria-live': 'polite' }, text),
         split && !said ? h('button.btn.primary', { type: 'button', disabled: readOnly(), dataset: { hook: 'dv-all' }, onclick: () => feed(place, place.beds.map(b => b.id), d.id, `${place.name} is fed by ${d.name}.`) }, `Put all of it on ${d.name}`) : null,
         said ? h('button.btn', { type: 'button', dataset: { hook: 'dv-place-undo' }, onclick: () => { ui.said = null; App.undo(); } }, 'Undo') : null),
@@ -351,7 +351,7 @@
           : h('p.dv-note', a.flOz != null ? `For a full tank, down to 100 ppm. Check the pH at the last dripper, and again when the water changes.` : a.why === 'water' ? 'No dose until you say which water it is on.' : noDose(a, d))]);
   }
   function setupPage() {
-    const L = D.all(book()), d = D.one(book(), ui.at) || L[0], pills = h('div.dv-pills', { role: 'group', 'aria-label': 'Dosatrons' }, L.map(x => h('button.chip', { type: 'button', 'aria-pressed': String(x === d), dataset: { hook: 'dv-pick', dosatron: x.id },
+    const L = D.seen(book(), App.state.plan, App.shows()), d = L.find(x => x.id === ui.at) || L[0], pills = h('div.dv-pills', { role: 'group', 'aria-label': 'Dosatrons' }, L.map(x => h('button.chip', { type: 'button', 'aria-pressed': String(x === d), dataset: { hook: 'dv-pick', dosatron: x.id },
       onclick: () => { ui.at = x.id; ui.garden = ''; ui.said = null; redraw(); } }, x.name)), h('button.btn.quiet', { type: 'button', onclick: add, disabled: readOnly(), dataset: { hook: 'dv-add' } }, 'Add a Dosatron'));
     if (!d) return [pills, ui.said && undoes(ui.said.label) ? h('div.dv-said', h('span', ui.said.text), h('button.btn', { type: 'button', onclick: () => { ui.said = null; App.undo(); } }, 'Undo')) : null];
     ui.at = d.id;

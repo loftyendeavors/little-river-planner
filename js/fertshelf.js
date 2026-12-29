@@ -92,13 +92,14 @@
   }
   /**
    * Every fill still to come this season, tank by tank: { id, dosatron, name, items, days, fills: [iso], missing }.
+   * shows: js/features.js view(), where the tanks of a part of the farm left out are not counted.
    * missing: '' or why nothing can be laid out: 'beds' (nothing says what it feeds) or 'pace' (never filled twice, nor run out).
    */
-  function ahead(eng, book, day, year) {
+  function ahead(eng, book, day, year, shows) {
     const end = `${Math.max(year, Number(day.slice(0, 4)))}-12-31`, farmDay = at => Q.farmDayOf(at, Q.farmTimeZone(eng.plan));
-    return D.batches(book).map(({ tank, items }) => {
-      const id = tank.id.split(':')[0], dosatron = D.one(book, id),   // a pair's second tank and a pH tank are named after their Dosatron
-         beds = D.bedsFed(book, eng.plan, id), days = spacing(book, tank), level = D.level(book, tank);
+    const idOf = tank => tank.id.split(':')[0], listed = new Set(D.seen(book, eng.plan, shows).map(d => d.id));   // a pair's second tank and a pH tank are named after their Dosatron
+    return D.batches(book).filter(({ tank }) => listed.has(idOf(tank))).map(({ tank, items }) => {
+      const id = idOf(tank), dosatron = D.one(book, id), beds = D.bedsFed(book, eng.plan, id), days = spacing(book, tank), level = D.level(book, tank);
       const row = { id: tank.id, dosatron: id, name: dosatron.name, tank: tank.name, items, days, fills: [], missing: !beds.length ? 'beds' : '' };
       const spans = beds.length ? standing(eng, beds, day, end) : [];
       const due = level.state === 'full' && level.days !== null ? plus(farmDay(level.at), level.days) : day;
@@ -137,14 +138,14 @@
   }
   /** The shelf: every kind with its pounds, its bags and its verdict. open: the Dosatrons whose mix nobody has said.
    * undosed: those whose acid has no dose until their water, or its test, is written down. says: 'count', 'again', 'dose' (the acid, while one is undosed),
-   * 'hand' (no tank takes it), 'recipe' (none takes it yet, and nothing says it is spread), 'buy', 'holds' (some fill has no day yet), 'enough' or 'done' (no fill is left). */
-  function shelf(eng, book, day, year) {
-    const tanks = ahead(eng, book, day, year), accepted = W.stockGroups(book), products = W.values(book.products), tone = tones(products);
-    const dosatrons = D.all(book), open = dosatrons.filter(d => D.tanksOf(d).some(t => !D.weigh(book, d, t.slot))),
+   * 'hand' (no tank takes it), 'recipe' (none takes it yet, and nothing says it is spread), 'buy', 'holds' (some fill has no day yet), 'enough' or 'done' (no fill is left, or only tanks of a part left out take it). */
+  function shelf(eng, book, day, year, shows) {
+    const tanks = ahead(eng, book, day, year, shows), accepted = W.stockGroups(book), products = W.values(book.products), tone = tones(products);
+    const dosatrons = D.seen(book, eng.plan, shows), resting = dosatrons.length < D.all(book).length ? D.batches(book) : [], open = dosatrons.filter(d => D.tanksOf(d).some(t => !D.weigh(book, d, t.slot))),
       undosed = dosatrons.filter(d => ['water', 'untested'].includes(D.acid(book, d)?.why)), spread = id => W.groups(book, 'spread').some(g => g.chosen.items?.[id]);
     const kinds = products.map(product => {
       const stock = W.stock(book, product.id, accepted), wrong = doubt(stock), lb = wrong ? null : Math.max(0, stock.balance), at = reach(product, lb ?? 0, tanks);
-      const says = wrong || (!at.uses.length ? (undosed.length && product.id === D.ACID ? 'dose' : (open.length || !dosatrons.length) && !spread(product.id) ? 'recipe' : 'hand') : at.out ? 'buy' : at.missing.length ? 'holds' : at.fills ? 'enough' : 'done');
+      const says = wrong || (!at.uses.length ? (undosed.length && product.id === D.ACID ? 'dose' : resting.some(t => t.items[product.id]?.lb > 0) ? 'done' : (open.length || !dosatrons.length) && !spread(product.id) ? 'recipe' : 'hand') : at.out ? 'buy' : at.missing.length ? 'holds' : at.fills ? 'enough' : 'done');
       return { id: product.id, product, tone: tone[product.id], stock, lb, bags: bagsOf(product, lb), says, ...at, soon: at.out !== null && between(day, at.out) <= SOON, now: at.out !== null && at.out <= day };
     });
     const buy = kinds.filter(x => x.says === 'buy').sort((a, b) => (a.out < b.out ? -1 : a.out > b.out ? 1 : 0));

@@ -37,7 +37,7 @@ Two builders must never build the same thing.
 A screen is drawn and approved before it is built. Each issue says which picture counts.
 
 - `docs/design/` on `main` and on the branch `design/all-together`. Start from the newest round on your subject; the branch's `docs/design/README.md` is an index, and newer rounds are not all listed in it.
-- Many approvals since December 25, 2026 are pictured in the owner's review book, which is private to one account. What was settled is written in [decisions.md](decisions.md) and PRODUCT.md. If an issue's picture is in neither place, ask the owner for it: don't build a screen from words alone.
+- Many approvals since December 25, 2026 are pictured in the owner's review book, which is private to one account. What was settled is written in [decisions/](decisions/), [decisions.md](decisions.md) and PRODUCT.md. If an issue's picture is in neither place, ask the owner for it: don't build a screen from words alone.
 
 ## Handing work in
 
