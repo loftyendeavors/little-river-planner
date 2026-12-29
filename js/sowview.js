@@ -262,7 +262,7 @@
     const shown = shownMembers(line);
     if (line.kind === 'live') { const how = App.state.engine.liveSow(line.crop), g = !how.set ? '' : how.how === 'cells' ? ` · ${num(how.cells)} cells, ${num(how.perCell, 1)} seed${how.perCell === 1 ? '' : 's'} a cell` : ` · ${num(how.grams, 1)} g a tray`; return `${plural(line.trays, 'tray')}${g}`; }
     if (line.kind === 'direct') {
-      const rowFt = shown.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = shown.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
+      const rowFt = shown.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = root.LRFCrateJob.together(App.state.engine, shown);
       return [rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(shown.reduce((n, m) => n + m.r.plants, 0), 'plant');
     }
     const b = line.batch;
