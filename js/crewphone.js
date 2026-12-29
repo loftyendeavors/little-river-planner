@@ -7,7 +7,7 @@
  *       host      { storage, kept, fetch, now(), today(), make(plan), say, changed(), told(what), forgotten() }
  *                 storage: the browser's own (localStorage); kept: a js/kept.js of this phone's; make and say: as js/crewtake.js takes them;
  *                 forgotten(): what this phone held of the farm has gone, and whatever the page keeps of it goes too
- *                 changed(): something on the page is another; told({ kind: 'held' | 'no', name, by, at }): a record that did not go in
+ *                 changed(): something on the page is another; told({ kind: 'held' | 'no', name, by, at }): a record that did not go in. held: somebody had done it, by: '' the grower
  *       phone.enter(link, sure)      'in', or 'waits' where another person's records are still to be sent from this phone (sure: let them go)
  *       phone.leave()                this is nobody's phone again: all it held goes, and what was not sent with it
  *       phone.open()                 what the phone kept is read; then phone.view() answers without a signal
@@ -238,12 +238,30 @@
       const was = log.seq;
       const had = new Set(log.records.map(r => r.seq));
       log = { seq: got.seq, records: [...log.records, ...got.records.filter(r => !had.has(r.seq))] };
-      const left = out.filter(x => !(x.seq && x.seq <= log.seq));
-      if (left.length < out.length) {
-        out = left;
+      const heard = out.filter(x => x.seq && x.seq <= log.seq);
+      if (heard.length) {
+        const first = heard.map(x => ({ x, by: isDone(x) && !heard.some(y => y.of === x.id) ? firstTo(x) : null })).filter(f => f.by);
+        out = out.filter(x => !heard.includes(x));
         keepOut();
+        for (const { x, by } of first) host.told({ kind: 'held', name: words(x.data.name, 120), ...by });
       }
       return got.seq !== was;
+    }
+    const isDone = x => x.kind === 'done' && isObj(x.data);
+    /**
+     * Who had done a job before the helper's own record of it came in: { by, at }, `by` empty for the grower; null where the record counts.
+     * The service tells it of two records that both wait for the grower. One the plan has already is passed over in the plan (js/crewtake.js).
+     */
+    function firstTo({ id, data }) {
+      const plan = based();
+      if (data.task) {
+        const { tick } = ((((plan.lrfNext || {}).waterFeed || {}).tasks || {})[data.task]) || {};
+        return tick && tick.on && tick.rec !== id ? { by: tick.who || '', at: tick.at } : null;
+      }
+      const jobs = (data.items || []).map(i => ({ i, p: plan.plantings.find(p => p.id === i.id) })).filter(j => j.p);
+      const mine = ({ p }) => (((p.workflow || {}).history) || []).some(x => x.rec === id);
+      const had = jobs.map(({ i, p }) => Week.lastRecord(p, i.kind));
+      return had.length && had.every(Boolean) && !jobs.some(mine) ? { by: had[0].who || '', at: had[0].at } : null;
     }
     /** As many as the service takes in one go, the earliest first: what is taken back must never come in before what it takes back. */
     function batch() {

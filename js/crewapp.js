@@ -141,7 +141,7 @@
   const cap = words => words.charAt(0).toUpperCase() + words.slice(1);
   function tell({ kind, name, by, at }) {
     const what = name || 'What you recorded';
-    toast(kind === 'held' ? `${what}: already done by ${by || 'somebody else'}${at ? `, ${clock(at)}` : ''}` : `${what}: this could not be recorded. Tell ${owner()}.`);
+    toast(kind === 'held' ? `${what}: already done by ${by || owner()}${at ? `, ${clock(at)}` : ''}` : `${what}: this could not be recorded. Tell ${owner()}.`);
   }
 
   /** Is the helper writing something? A page drawn again under them would lose it. */
