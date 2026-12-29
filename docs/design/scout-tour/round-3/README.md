@@ -1,6 +1,6 @@
 # Scout's tour, round 3 (December 29, 2026)
 
-**Waiting** (review book, page 212). Nothing is built. Issue #1296. Rounds 1 and 2 are on the branch `design/scout-tour-round-1`, in the look before the redesign.
+**Kept** (review book, page 212, approved Dec 29, 2026, 11:15 am). To be built with #1296. Rounds 1 and 2 are on the branch `design/scout-tour-round-1`, in the look before the redesign.
 
 **The page's question:** what do I press first?
 
