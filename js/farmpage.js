@@ -190,9 +190,13 @@
       line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
       line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
+    const choosePhotos = () => {
+      photoSheet.close();
+      $('photosFile').click();
+    };
     photoSheet = Parts.sheet('Photos', { id: 'photosSheet', hook: 'photos-sheet', close: () => photoSheet.close() },
       h('p', 'Add the photo of your farm, or your variety photos: a complete copy (.zip) or the plan folder’s thumbnails.json. Your plan is not replaced.'),
-      line('photosChooseBtn', 'Choose files', '', () => { photoSheet.close(); $('photosFile').click(); }));
+      line('photosChooseBtn', 'Choose files', '', choosePhotos));
     document.body.append(sheet, photoSheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();
