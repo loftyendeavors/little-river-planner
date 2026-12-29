@@ -227,7 +227,7 @@
       return h('header', h('h2', W.amount(units, x), worth > 0 ? h('span', dollars(worth)) : null), h('p', note), chips);
     }
     function planWeeks(d) {
-      const { e, crop, result, ok, x, sowings, want } = d;
+      const { crop, result, ok, x, sowings, want } = d;
       if (!ok) return [h('header', h('h2.np-su-none', result && result.given ? 'Planned already' : 'No amount yet')), h('p.np-su-said', { role: 'status' }, (result && result.error) || 'Choose a crop.'), result && result.unchecked ? Parts.key(`Set the yield of ${low(crop)}`, () => root.LRFCropView.open(crop.id), { hook: 'su-yield' }) : null];
       if (!sowings.length) return noneInTime(d);
       const one = st.one && sowings.find(s => s.n === st.one), { list, size } = frame(x, one ? one.firstPick : d.from, one ? one.lastPick : d.to), price = d.units > 0 ? d.worth / d.units : 0;
