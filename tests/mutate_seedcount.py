@@ -31,7 +31,9 @@ FAULTS = [
  ("seed that comes back makes an estimate sure", ", about: lot.about === true }, 'count', ctx, `Sowing", " }, 'count', ctx, `Sowing", "sowing from it"),
  ("a packet poured from an estimate is sure", "if (lots.some(l => l.about === true) &&", "if (false &&", "poured together"),
  ("a poured packet counted anew is an estimate", "&& Math.abs(held - lot.quantity) < 1e-6) lot.about", "&& held) lot.about", "poured together"),
- ("whether it is an estimate comes from the other count", "if (to.counted && Boolean(", "if (false && Boolean(", "goes with the count", "js/merge.js"),
+ ("whether it is an estimate comes from the other count", "if (to.counted) lots[i] =", "if (false) lots[i] =", "goes with the count", "js/merge.js"),
+ ("a count taken into a poured packet leaves it as sure as it was", "if (isObj(lots[i]) && partsOf(lots[i]).length)", "if (false)", "as sure as the counts", "js/merge.js"),
+ ("a packet counted as it was poured is as sure as its lots", "|| ownCount.has(lot.id) ?", "?", "as sure as the counts", "js/merge.js"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]

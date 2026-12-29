@@ -193,6 +193,18 @@ test('two devices: whether a count is an estimate goes with the count that stand
   same(says(start, count(laptop, 80)), [80, false]);
   same(says(count(phone, 84), count(laptop, 90, true)), [90, true]);
 });
+test('two devices: a packet poured here while one of its lots was counted there is as sure as the counts it is made of', () => {
+  const a = one({ quantity: 20 }), b = one({ quantity: 64 }, a.plan), was = about => withStock(b.plan, SL.countLot(b.plan.seedInventory, b.id, { quantity: 64, about }, device('before', '09')()));
+  const says = (start, held, quantity, about) => {
+    const pour = withStock(start, SL.pourLots(start.seedInventory, [a.id, b.id], held, laptop())), into = pour.seedInventory.lots.at(-1).id, count = withStock(start, SL.countLot(start.seedInventory, b.id, { quantity, about }, phone()));
+    const [x, y] = [[pour, count], [count, pour]].map(([m, t]) => { const l = lotOf(joined(start, m, t).plan, into); return [l.quantity, l.about === true]; });
+    same(x, y);
+    return x;
+  };
+  same([says(was(false), 84, 70, true), says(was(false), 84, 60, true)], [[90, true], [80, true]]);   // more than was poured, and less
+  same([says(was(true), 84, 70, false), says(was(true), 84, 60, false)], [[90, false], [80, false]]);
+  same([says(was(false), 81, 70, true), says(was(true), 81, 70, false)], [[87, false], [87, false]]);   // counted anew as it was poured
+});
 test('looking changes nothing: the farm’s stock and its needs are as they were', () => {
   const before = JSON.stringify(FARM);
   listOf(FARM); SL.countShort(listOf(FARM));

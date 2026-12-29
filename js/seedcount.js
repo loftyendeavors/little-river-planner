@@ -21,6 +21,8 @@
   // ── words ──
   const dayOf = d => (d ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
   const amount = (q, unit) => (unit === 'g' ? `${num(q, q > 0 && q < 10 ? 1 : 0)} g` : num(q));
+  /** What a row's lot holds, with "About" before an estimate. */
+  const holds = r => `${r.lot && r.lot.about === true && Number(r.lot.quantity) > 0 ? 'About ' : ''}${amount(r.lot ? Number(r.lot.quantity) : 0, r.unit)}`;
   const unitWord = unit => (unit === 'g' ? 'Grams' : 'Seeds');
   const lotWeight = r => {
     const said = /^\s*(\d+\s*\/\s*\d+|\d[\d,.]*)\s*(oz|ounces?|lbs?|pounds?|kg|g|grams?)\b/i.exec(r.lot.packLabel || '');
@@ -197,14 +199,14 @@
   }
   const under = r => [packetWords(r), r.lot && r.lot.year].filter(Boolean).join(', ');
   function card(r) {
-    const e = enough(r), q = r.lot ? Number(r.lot.quantity) : 0;
+    const e = enough(r);
     if (r.counted && !ui.again.has(r.key)) {
       return h('div.np-row', { dataset: { row: r.key, done: '1' } }, h('button.np-row-head', { type: 'button', 'aria-expanded': 'false', onclick: () => {
         ui.again.add(r.key);
         draw();
       } }, thumb(r, 44),
         h('span.np-row-name', h('b', r.name), r.need ? [e.lead ? h('small', { dataset: { kind: e.kind } }, e.lead) : null, h('small', e.rest)] : h('small', under(r))),
-        h('span.np-row-left', h('b', r.lot ? amount(q, r.unit) : 'None'), packet(share(r), 34))), lateLine(r));
+        h('span.np-row-left', h('b', r.lot ? holds(r) : 'None'), packet(share(r), 34))), lateLine(r));
     }
     const level = r.asksYear && r.packet.packs === 1 ? standing(r).level : null, typed = r.mark && r.lot, year = ui.filter === 'none' ? '' : dayOf(r.first);
     const head = [thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', r.lot ? (level != null ? `${packetWords(r)}, ${levelWords(level)}` : under(r)) : [`${amount(r.toSow, r.unit)} to sow`, year].filter(Boolean).join(', ')))];
@@ -216,7 +218,7 @@
         ui.pad = { key: r.key, what: 'left', text: '', weigh: false, from: ui.page };
         ui.page = 'pad';
         draw();
-      } }, typed ? amount(q, r.unit) : unitWord(r.unit)) : null),
+      } }, typed ? holds(r) : unitWord(r.unit)) : null),
     asks(r), r.counted && r.need ? h('p.np-say', verdict(r)) : null, lateLine(r));
   }
 
@@ -328,14 +330,14 @@
       h('td', r.lot ? h('span.np-soft', packetWords(r, true)) : cell(`A full packet of ${r.name}`, p.size ? num(p.size) : '', text => typeSize(r, text), { inputmode: 'numeric', dataset: { cell: 'size' } })),
       h('td', h('div.np-pics', unopened, pics)),
       h('td', cell(`What is left of ${r.name}`, typedAs(r), text => typeLeft(r, text), { dataset: { cell: 'left' }, 'aria-invalid': bad ? 'true' : null })),
-      h('td.np-num', r.mark ? amount(r.lot ? r.lot.quantity : 0, r.unit) : ''),
+      h('td.np-num', r.mark ? holds(r) : ''),
       h('td', r.lot ? cell(`Year on ${r.name}`, r.lot.year ? String(r.lot.year) : r.mark && r.mark.noYear ? '?' : '', text => typeYear(r, text), { inputmode: 'numeric', placeholder: 'Year', dataset: marks({ cell: 'year', asks: r.asksYear && '1' }) }) : null),
       h('td', bad ? h('p.np-wrong', { role: 'alert' }, bad) : [r.counted && e.lead ? bar(r.have / r.toSow, e.kind) : null, h('p', e.lead ? [h('b', { dataset: { kind: e.kind } }, e.lead), ` ${amount(r.have, r.unit)} for ${amount(r.toSow, r.unit)}, ${dayOf(r.first)}${e.kind === 'short' && r.onOrder ? `. ${amount(r.onOrder, r.unit)} on order` : ''}`] : e.rest)], lateLine(r)));
   }
   const HEADS = ['Variety', 'Full packet', 'Press what is left', 'Or type it', 'Amount', 'Year', 'Is there enough?'];
 
   // ── drawing: a row is made again only when something it shows has changed, so the keyboard stays where it is ──
-  const facts = r => JSON.stringify([r.lot && [r.lot.quantity, r.lot.year, r.lot.unit], r.mark, r.toSow, r.first, r.have, r.open, r.onOrder, r.late.length, ui.again.has(r.key), ui.full.get(r.key), ui.size.get(r.key), ui.have.has(r.key), ui.wrong.get(r.key), ui.filter === 'none']);
+  const facts = r => JSON.stringify([r.lot && [r.lot.quantity, r.lot.about === true, r.lot.year, r.lot.unit], r.mark, r.toSow, r.first, r.have, r.open, r.onOrder, r.late.length, ui.again.has(r.key), ui.full.get(r.key), ui.size.get(r.key), ui.have.has(r.key), ui.wrong.get(r.key), ui.filter === 'none']);
   function rowNode(r) {
     const now = facts(r), was = keep.get(r.key);
     if (was && was.facts === now) return was.node;
