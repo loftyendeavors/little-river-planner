@@ -1,6 +1,6 @@
 # Messages on the phone
 
-A private Worker (`lrf-messages`) that keeps the addresses of the farm's own phones and sends a message to one of them by Web Push. The rules a grower sees are in [docs/PRODUCT.md](../../docs/PRODUCT.md#messages-on-the-phone).
+A private Worker (`lrf-messages`) that keeps the addresses of the farm's own phones and sends a message to one of them by Web Push. The rules a grower sees are in [docs/product/shell.md](../../docs/product/shell.md#messages-on-the-phone).
 
 | File | What it is |
 |---|---|
