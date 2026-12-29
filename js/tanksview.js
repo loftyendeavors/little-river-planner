@@ -66,7 +66,7 @@
   // ── which one leads, and the order of the rest ──
   const rank = m => (!m.hasStrength ? 1e6 : m.emptySlots.length ? -1 : m.daysToFill == null ? 1e5 : m.daysToFill);
   function read(ctx) {
-    const all = D.all(book()).map(F.model), ids = all.map(m => m.d.id);
+    const all = D.seen(book(), App.state.plan, App.shows()).map(F.model), ids = all.map(m => m.d.id);
     if (!at.order || at.order.length !== ids.length || at.order.some(id => !ids.includes(id))) at.order = all.slice().sort((x, y) => rank(x) - rank(y)).map(m => m.d.id);
     const models = at.order.map(id => all.find(m => m.d.id === id)), free = models.filter(m => m.d.id !== at.done && m.hasStrength);
     const lead = models.find(m => m.d.id === at.id) || free.find(half) || free[0] || models[0] || null;

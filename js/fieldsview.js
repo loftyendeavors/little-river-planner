@@ -106,7 +106,7 @@
       draw();
     });
     [...lens.children].forEach((b, i) => named(b, 'lens.' + LENSES[i][0]));
-    return h('section.np-card.np-fl-farm', { 'aria-label': 'The farm' }, lens, box, h('p', `${SAYS[at.lens]} A house opens its own page.`));
+    return h('section.np-card.np-fl-farm', { 'aria-label': 'The farm' }, lens, box, h('p', `${SAYS[at.lens]}${App.shows().greenhouses ? ' A house opens its own page.' : ''}`));
   }
 
   // ── the zone pressed ──
