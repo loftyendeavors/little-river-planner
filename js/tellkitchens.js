@@ -2,17 +2,18 @@
 /* A planting failed: which kitchens were counting on it, the words to them, and the ones still to be told.
  *
  *   counting(before, after, id, { today })   before, after: the engine of the plan without that failure, and with it.
- *     { who, from, noneFrom, to }
+ *     { who, from, none, to, after }
  *       who       [{ id, name, lines: [{ row, amounts }] }]: every kitchen with a saved order, or told yes, in a week from this one on in
  *                 which the crop left is less than what was promised and the failure made the gap larger
  *       from      the first day from today on that has less of the crop to sell; null where none has
- *       noneFrom  the day from which there is none of it at all, null where some is left the whole time
- *       to        the last day of that, where there is some again later in the year; otherwise null
- *   letter({ crop, on, today, from, noneFrom, to, next })   the words to a kitchen, for the grower to change
- *   keep(p, who, words), tick(p, id, day), waiting(plan)    the kitchens on the failure itself: written, told or not told after all, and read
+ *       none      [{ from, to }]: every stretch in those days with none of it at all, its last day null where none comes later in the year
+ *       to        the last day the failure is felt, or of the stretch with none it ends in; null where there is none after it
+ *       after     true where the last of those stretches is over and there is still less than there was
+ *   letter({ crop, on, today, from, none, to, after, next })   the words to a kitchen, for the grower to change
+ *   keep(p, who, words), tick(p, id, day, words), waiting(plan)    the kitchens on the failure itself: written, told or not told after all, and read
  *
  * A yes that was never sent is not counted on by anyone. Of an order and a yes for one week the larger counts, as on the Kitchens page.
- * The farm's own stand counts in what was promised, and has nobody to tell.
+ * The farm's own stand, and a kitchen no longer sold to, count in what was promised and have nobody to tell.
  * No DOM and no storage in this file; it changes nothing. It runs in the browser and in Node.
  */
 (function (root, factory) {
@@ -33,7 +34,7 @@
     const of = (id, name) => {
       const known = kitchens.find(k => k.id === id) || kitchens.find(k => name && norm(k.name) === norm(name)), key = known ? known.id : 'name/' + norm(name);
       if (!known && !norm(name)) return null;
-      if (!all.has(key)) all.set(key, { id: key, name: known ? known.name : String(name).trim(), stand: !!known && (known.retail || known.kind === 'retail'), ordered: new Map(), said: new Map() });
+      if (!all.has(key)) all.set(key, { id: key, name: known ? known.name : String(name).trim(), quiet: !!known && (known.retail || known.kind === 'retail' || known.active === false), ordered: new Map(), said: new Map() });
       return all.get(key);
     };
     for (const x of Array.isArray(next.buyerDemand) ? next.buyerDemand : []) {
@@ -62,8 +63,8 @@
   }
 
   function counting(before, after, id, { today } = {}) {
-    const p = before.planting(id), r = p && before.calc(p), none = { who: [], from: null, noneFrom: null, to: null };
-    if (!r || F.useOf(before, p).personal) return none;
+    const p = before.planting(id), r = p && before.calc(p), nothing = { who: [], from: null, none: [], to: null, after: false };
+    if (!r || F.useOf(before, p).personal) return nothing;
     const year = r.first.getFullYear(), was = F.kept(before, { year, ...SELL }), now = F.kept(after, { year, ...SELL }), start = E.s2d(today);
     const rows = was.rows.filter(row => row.cropId === p.cropId), left = row => now.rows.find(x => x.key === row.key);
     const who = new Map();
@@ -77,7 +78,7 @@
         const promised = each.reduce((n, k) => n + (k.weeks.get(week) || 0), 0), gap = n => Math.max(0, promised - n);
         const short = gap(has) > EPS && gap(has) > gap(had) + EPS, gone = !(F.sendShown(has, row.unit) > 0);
         for (const k of each) {
-          if (k.stand || !k.weeks.has(week) || !(short && k.weeks.get(week) > 0 || gone)) continue;
+          if (k.quiet || !k.weeks.has(week) || !(short && k.weeks.get(week) > 0 || gone)) continue;
           if (!who.has(k.id)) who.set(k.id, { id: k.id, name: k.name, lines: [] });
           const lines = who.get(k.id).lines, line = lines.find(x => x.row.key === row.key) || lines[lines.push({ row, amounts: [] }) - 1];
           line.amounts.push(k.weeks.get(week));
@@ -88,16 +89,21 @@
     const dayOf = i => E.addDays(new Date(was.year, 0, 1), i), on = i => rows.reduce((n, row) => n + (left(row) ? left(row).days[i] : 0), 0);
     const lost = [];
     for (let i = Math.max(0, was.index(start)); i < was.days; i++) if (rows.some(row => row.days[i] > (left(row) ? left(row).days[i] : 0) + EPS)) lost.push(i);
-    const said = { who: [...who.values()].sort((a, b) => a.name.localeCompare(b.name)), from: null, noneFrom: null, to: null };
+    const said = { who: [...who.values()].sort((a, b) => a.name.localeCompare(b.name)), from: null, none: [], to: null, after: false };
     if (!lost.length) return said;
     const end = lost[lost.length - 1];
-    let bare = end + 1;
-    while (bare > lost[0] && !(on(bare - 1) > EPS)) bare--;
+    // a stretch with none can stand between two plantings, so each lost day is looked at; one goes on past the lost days until there is some again
+    for (let i = lost[0]; i <= end; i++) {
+      if (on(i) > EPS) continue;
+      const first = i;
+      while (i + 1 < was.days && !(on(i + 1) > EPS)) i++;
+      said.none.push({ from: E.d2s(dayOf(first)), to: i + 1 < was.days ? E.d2s(dayOf(i)) : null });
+    }
     let again = end + 1;
     while (again < was.days && !(on(again) > EPS)) again++;
     said.from = E.d2s(dayOf(lost[0]));
-    if (bare <= end) said.noneFrom = E.d2s(dayOf(bare));
     if (again < was.days) said.to = E.d2s(dayOf(again - 1));
+    said.after = said.none.length > 0 && on(end) > EPS;
     return said;
   }
 
@@ -107,15 +113,19 @@
    * crop: its name as it stands in a sentence. next: what goes in the bed, { again, crop, on, ready, sown }, `on` the day it is sown or
    * planted and `ready` its first pick; null where the bed is left open.
    */
-  function letter({ crop, on, today, from, noneFrom, to, next }) {
+  function letter({ crop, on, today, from, none, to, after, next }) {
     const fresh = E.dayDiff(E.s2d(today), E.s2d(on)) < 7, since = key => (key <= today ? 'today' : dayWords(key)), until = to ? ` to ${dayWords(to)}` : '';
-    const lost = !from ? '' : noneFrom === from ? `, so there won’t be any from ${since(from)}${until}`
-      : noneFrom ? `, so there will be less from ${since(from)}, and none from ${since(noneFrom)}${until}` : `, so there will be less from ${since(from)}${until}`;
+    const stretch = x => (x.from === x.to ? (x.from <= today ? 'today' : `on ${dayWords(x.from)}`) : `from ${since(x.from)}${x.to ? ` to ${dayWords(x.to)}` : none.length > 1 ? ' on' : ''}`);
+    const one = none.length === 1, atOnce = one && none[0].from === from;
+    const lost = !from ? '' : !none.length ? `there will be less from ${since(from)}${until}`
+      : atOnce ? `there won’t be any ${stretch(none[0])}${after ? `, and less after that${to ? ` until ${dayWords(to)}` : ''}` : ''}`
+      : one && !after ? `there will be less from ${since(from)}, and none ${stretch(none[0])}`
+      : `there will be less from ${since(from)}${until}, with none ${none.map(stretch).join(' or ')}`;
     const does = next && `We’re ${next.sown ? 'sowing' : 'planting'} ${next.again ? 'more' : next.crop} ${next.on <= today ? 'today' : `on ${dayWords(next.on)}`}`;
     // "pick again" is said only where there is a stretch with none that this crop ends
-    const then = !next ? '' : next.again && noneFrom === from && !to ? ` ${does} and should pick again from ${dayWords(next.ready)}.`
+    const then = !next ? '' : next.again && atOnce && !none[0].to ? ` ${does} and should pick again from ${dayWords(next.ready)}.`
       : ` ${does}${next.again ? '' : ' instead'}, ready about ${dayWords(next.ready)}.`;
-    return `Our ${crop} failed${fresh ? ' this week' : ''}${lost}.${then} Sorry for the trouble.`;
+    return `Our ${crop} failed${fresh ? ' this week' : ''}${lost && `, so ${lost}`}.${then} Sorry for the trouble.`;
   }
 
   const listOf = p => (p && p.failed && Array.isArray(p.failed.tell) ? p.failed.tell : []).filter(x => x && x.id && x.name);
@@ -124,10 +134,10 @@
     if (!p.failed || !who.length) return p;
     return { ...p, failed: { ...p.failed, tell: who.map(k => ({ id: k.id, name: k.name, ...(k.told ? { told: k.told } : {}) })), words: String(words || '') } };
   }
-  /** One kitchen told on a day, or with no day not told after all. */
-  function tick(p, id, day) {
+  /** One kitchen told on a day, or with no day not told after all; `words` where they were changed since. */
+  function tick(p, id, day, words = p.failed && p.failed.words) {
     if (!listOf(p).some(k => k.id === id)) return p;
-    return { ...p, failed: { ...p.failed, tell: listOf(p).map(({ told, ...k }) => (k.id === id ? { ...k, ...(day ? { told: day } : {}) } : { ...k, ...(told ? { told } : {}) })) } };
+    return { ...p, failed: { ...p.failed, words, tell: listOf(p).map(({ told, ...k }) => (k.id === id ? { ...k, ...(day ? { told: day } : {}) } : { ...k, ...(told ? { told } : {}) })) } };
   }
   /** Every kitchen on a failure in the plan: [{ p, id, name, told }], `told` empty for one still to be told. */
   const waiting = plan => plan.plantings.flatMap(p => listOf(p).map(k => ({ p, id: k.id, name: k.name, told: k.told || '' })));

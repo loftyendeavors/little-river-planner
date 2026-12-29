@@ -1437,9 +1437,9 @@
       then.ops = [...ops.values()];
       state.undo.splice(state.undo.indexOf(first), 1);
     }
-    /** A kitchen told that a planting failed, on a day, or with no day not told after all. */
-    function toldKitchen(id, kitchen, date) {
-      const p = state.engine.planting(id), after = p && root.LRFTellKitchens.tick(p, kitchen, date), who = p && root.LRFTellKitchens.waiting({ plantings: [p] }).find(k => k.id === kitchen);
+    /** A kitchen told that a planting failed, on a day, in these words, or with no day not told after all. */
+    function toldKitchen(id, kitchen, date, words) {
+      const p = state.engine.planting(id), after = p && root.LRFTellKitchens.tick(p, kitchen, date, words), who = p && root.LRFTellKitchens.waiting({ plantings: [p] }).find(k => k.id === kitchen);
       return !!who && after !== p && commit(`${who.name} ${date ? 'told' : 'not told'}: ${cropLabel(p)} failed`, [{ before: p, after }], { unchecked: true });
     }
 

@@ -44,7 +44,7 @@
   function wordsNow() {
     if (st.words != null) return st.words;
     const x = choice();
-    return Tell.letter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), from: st.lost.from, noneFrom: st.lost.noneFrom, to: st.lost.to,
+    return Tell.letter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), from: st.lost.from, none: st.lost.none, to: st.lost.to, after: st.lost.after,
       next: x && { again: x.again, crop: inWords(x.crop), on: E.d2s(starts(x)), ready: E.d2s(x.first), sown: ['trays', 'bed'].includes(x.start) } });
   }
 
@@ -83,7 +83,7 @@
       return turn();
     }
     const x = choice();
-    if (!App.finishFailed(st.id, { plant: x ? x.p : null, who: st.who, words: st.who.length ? wordsNow() : '' })) return null;
+    if (!App.finishFailed(st.id, { plant: x ? x.p : null, who: st.who, words: st.who.length ? wordsNow() : '' })) return box.close();   // why it was turned down is said on the card under this page
     st.over = App.state.undo[App.state.undo.length - 1];
     return turn();
   }
@@ -191,7 +191,7 @@
   }
   function told(k) {
     if (!st) return;
-    if (st.later && !k.told) App.toldKitchen(st.id, k.id, App.today());
+    if (st.later && !k.told) App.toldKitchen(st.id, k.id, App.today(), wordsNow());
     k.told = App.today();
     [...box.querySelectorAll('[data-kitchen]')].find(li => li.dataset.kitchen === k.id).replaceWith(kitchen(k));
     box.querySelector(`[data-kitchen="${CSS.escape(k.id)}"] .np-key`).focus();
