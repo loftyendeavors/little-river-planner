@@ -306,6 +306,7 @@
     careFrom = null;
     if (Care.is(next)) toToday(back);
     ask = next;
+    Care.leave();   // the card that is pressed belongs to the question before
     unsay();
     asked();
     view.setAsk(ask);

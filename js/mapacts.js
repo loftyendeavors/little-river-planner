@@ -772,7 +772,6 @@
       },
       asked() {
         if (mode) back();
-        Care.leave();
         if (garden.now && Care.is(view.ask)) closeGarden();   // what is asked now is answered on the whole farm
         garden.redraw(true);
         strip();
