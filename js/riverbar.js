@@ -1966,12 +1966,13 @@
     if (previous && !fresh(previous)) return stale(text, { spoken });
 
     if (previous && spoken) {
+      const key = previous.info.amend ? 'Save' : 'Confirm';
       if (previous.info.apply) {
         if (SPOKEN_YES.test(qClean)) {
           if (previous.voiceAsked && previous.confirmable && VOICE_CONFIRMABLE.has(previous.draft.kind)) {
             return commit(previous, { spoken: true });
           }
-          noteOnPending('Press Confirm and I’ll save it.', true);
+          noteOnPending(`Press ${key} and I’ll save it.`, true);
           return;
         }
         if (SPOKEN_NO.test(qClean)) {
@@ -1986,7 +1987,7 @@
         const freshDraft = parseDraftFor(text, true);
         if (!freshDraft && previous.voiceAsked) {
           noteOnPending(
-            'I didn’t catch a yes or a no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
+            `I didn’t catch a yes or a no, so nothing was saved. Press ${key} to save it, or tell me what to change.`,
             true
           );
           return;

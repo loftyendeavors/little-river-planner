@@ -1887,10 +1887,72 @@ def moves(browser, width):
     page.close()
 
 
+def corrects(browser, width):
+    """A harvest recorded wrong, put right by telling Scout (#770): shown first, saved by a press or a spoken yes, and put back by one Undo."""
+    page = day_page(browser, width, datetime.date(2027, 6, 25))
+    ev, body = page.evaluate, page.locator("#pbody")
+    name = lambda text: f"{text}, {width} wide"
+    log = lambda: ev("LRFApp.harvestEntries().map(x => [x.id, x.marketable, x.culls])")
+    for i, good, bad in (("first", 3, 1), ("second", 8, 2)):
+        ev("a => LRFApp.recordHarvest(a)", {"id": i, "plantingId": "p0140", "date": "2027-06-25", "thing": "", "unit": "lb", "marketable": good, "culls": bad})
+    ev("LRFRiverBar.open('')")
+    key0, start = ev("LRFApp.contentKey()"), log()
+    save, undo = body.get_by_role("button", name="Save 5 lb", exact=True), body.get_by_role("button", name="Undo", exact=True)
+
+    def ask(q):
+        page.fill("#pinput", q)
+        page.press("#pinput", "Enter")
+
+    def comes(wanted):    # whether the plan comes to hold these harvests
+        try:
+            page.wait_for_function("want => JSON.stringify(LRFApp.harvestEntries().map(x => [x.id, x.marketable, x.culls])) === want", arg=json.dumps(wanted, separators=(",", ":")), timeout=4000)
+            return True
+        except Exception:
+            return False
+
+    ask("The basil was 5 lb, not 3")
+    save.wait_for()
+    check(name("a harvest put right is shown before it is saved"), ev("LRFApp.contentKey()") == key0, body.inner_text())
+    save.click()
+    check(name("the press puts that one harvest right and leaves the other"), comes([["first", 5, 1], ["second", 8, 2]]) and undo.is_visible(), log())
+    undo.click()
+    check(name("and one Undo puts it back to the letter"), comes(start) and ev("LRFApp.contentKey()") == key0, log())
+    ask("the basil was 5 lb")
+    body.locator(".sc-stack button").nth(1).click()
+    save.click()
+    check(name("where two fit, the one picked is the one put right"), comes([["first", 3, 1], ["second", 5, 2]]), log())
+    undo.click(); comes(start)
+    # the harvest changed on another device while the change was shown
+    ask("The basil was 5 lb, not 3")
+    save.wait_for()
+    ev("""() => { const s = LRFApp.state, plan = structuredClone(s.plan); plan.lrfNext.harvestEntries.find(x => x.id === 'first').marketable = 4;
+      Object.assign(s, { plan, engine: LRFEngine.create(plan, LRFLibrary) }); }""")
+    save.click()
+    page.wait_for_timeout(300)
+    check(name("a press on an amount another device has changed since saves nothing"), log() == [["first", 4, 1], ["second", 8, 2]], log())
+    # one said out loud: she records it, "make it five" is about that one, and a yes saves it
+    ask("I picked 3 lb of basil in House B bed 3")
+    body.get_by_role("button", name=re.compile("^Confirm")).click()
+    page.wait_for_function("LRFApp.harvestEntries().length === 3")
+    page.click("#pmic")
+    page.wait_for_function("_lines.length && !_lines.at(-1).off")
+    heard = ev("_lines.length")
+    ev("hears('Make it five.')")
+    save.wait_for()
+    shown = ev("LRFApp.harvestEntries().at(-1).marketable")
+    page.wait_for_function("_film.length > 0")
+    ev("spoke()")
+    page.wait_for_function("n => _lines.length > n && !_lines.at(-1).off", arg=heard)
+    ev("hears('Yes.')")
+    page.wait_for_function("LRFApp.harvestEntries().at(-1).marketable !== 3", timeout=4000)
+    check(name("said out loud, 'it' is the harvest just recorded, and a yes saves it"), shown == 3 and [x[1] for x in log()] == [4, 8, 5], log())
+    page.close()
+
+
 with sync_playwright() as pw:
     chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     for size in [1440, 390]:
-        for part, what in [(run, "Scout"), (guide, "the day's jobs"), (moves, "moving a planting")]:
+        for part, what in [(run, "Scout"), (guide, "the day's jobs"), (moves, "moving a planting"), (corrects, "correcting a harvest")]:
             if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue
             try:
                 part(chromium, size)

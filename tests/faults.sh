@@ -130,6 +130,7 @@ map-place
 drills
 scoutneeds
 scoutmove
+scoutamend
 scoutreads
 practice
 "
@@ -253,6 +254,7 @@ script() {
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
     scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
     scoutmove) SCRIPT=$T/mutate_scoutmove.py; ARGS="$APP $F $T $PLAN" ;;   # #1159: a planting moved in words: what they settle, what is shown, what stays put (node), the press, Undo and the bed named (page)
+    scoutamend) SCRIPT=$T/mutate_scoutmove.py; ARGS="$APP $F $T $PLAN amend" ;;   # #770: a harvest put right in words: which one is meant, its unit, its culls, a question
     scoutreads) SCRIPT=$T/mutate_scoutreads.py; ARGS="$APP $F $T" ;;   # what Scout looks up about a house, the weather, harvests and a zone's week (page)
     practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;

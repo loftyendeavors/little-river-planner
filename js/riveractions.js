@@ -1372,7 +1372,7 @@ window.LRFRiverActions = (() => {
     `make (?<what>.+?) ${RIGHT}(?: ${WRONG})?`,
     `(?:(?:i|we) )?(?:picked|harvested) ${RIGHT}(?: of)? (?<what>.+?) ${WRONG}`,
   ].map(form => new RegExp(`^${form}$`));
-  const LAST_ONE = /^(?:it|this|that|(?:that|the last|my last) (?:one|harvest|pick|picking)|(?:the|my) last one)$/;
+  const LAST_ONE = /^(?:it|this|that|(?:that|the last|my last) one)$/;
   const PICKED_DAY = / (?:(?:from|on|for) )?(today|this morning|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: (?:morning|afternoon|evening))?(?= )/g;
   /**
    * What was said about a harvest on record that is wrong, or null where that isn't what was said. `qty` is what it should be, `was` what it
@@ -1390,10 +1390,10 @@ window.LRFRiverActions = (() => {
     if (!m) return null;
     const count = n => (n == null ? null : (numberWords[n] ?? Number(n))), culls = !!m.c || / culls?$/.test(m.what);
     const what = m.what.replace(/ culls?$/, '').trim();
-    return { kind: 'amend', raw: said, what: LAST_ONE.test(what) ? '' : what, qty: count(m.n), unit: units[m.unit] || '', was: count(m.n2), culls, date: days.length ? (days[0] === 'this morning' ? A.today() : dateOf(days[0], true)) : '' };
+    return { kind: 'amend', raw: said, what: LAST_ONE.test(what) ? '' : what, qty: count(m.n), unit: units[m.unit] || '', was: count(m.n2), wasUnit: units[m.unit2] || '', culls, date: days.length ? (days[0] === 'this morning' ? A.today() : dateOf(days[0], true)) : '' };
   }
-  const NOT_NAMES = new Set('the my of from in at for harvest harvests pick picking picked amount'.split(' '));
-  /** The harvests on record that these words name: every word has to belong to it, so that none is skipped. */
+  const NOT_NAMES = new Set('the my that this last of from in at for harvest harvests pick picking picked amount'.split(' '));
+  /** The harvests on record that these words name: every word has to belong to it, so that none is skipped. "The harvest" alone names each. */
   function recordedAs(what) {
     const eng = A.seenEngine(), sh = A.shows(eng);
     const words = singular(what).split(' ').filter(w => w && !NOT_NAMES.has(w));
@@ -1401,7 +1401,7 @@ window.LRFRiverActions = (() => {
       const p = eng.planting(x.plantingId);
       if (p && !sh.planting(p)) return false;
       const names = new Set(singular([x.name, eng.crop(x.cropId || p?.cropId)?.name, eng.variety(p?.varietyId)?.name, x.space, 'bed'].filter(Boolean).join(' ')).split(' '));
-      return words.length > 0 && words.every(w => names.has(w));
+      return words.every(w => names.has(w));
     });
   }
   /** Is this about a harvest on record? A sentence of the same shape about anything else is left to the rest of Scout. */
@@ -1415,9 +1415,9 @@ window.LRFRiverActions = (() => {
     const amountOf = (x, n) => `${UI.num(n, 3)} ${LRFForecast.unitWord(n, x.unit) || (n === 1 ? 'piece' : 'pieces')}`;
     const place = x => String(x.space || '').replace(' · ', ' ');
     if (!list.length) return held(!all.length ? 'No harvest of that is recorded.' : !onDay.length ? `None of that is recorded for ${dateLabel(d.date)}.` : `None of them says ${d.was}. The last one is ${all.map(x => x).sort((a, b) => a.date.localeCompare(b.date)).map(x => `${amountOf(x, x[key] || 0)}, ${dateLabel(x.date)}`).at(-1)}.`);
-    if (list.length > 1) return ask('Which harvest?', list.map(x => ({ field: 'entry', value: x.id, label: amountOf(x, x.marketable || 0) + (x.culls ? `, ${amountOf(x, x.culls)} culls` : ''), detail: `${x.name}, ${place(x)}` })), '', 'entry');
-    const [x] = list, unit = d.unit === 'each' && x.unit === 'head' ? 'head' : d.unit;
-    if (unit && unit !== x.unit) return held(`That one is recorded in ${LRFForecast.unitWord(2, x.unit) || x.unit}.`);
+    if (list.length > 1) return ask('Which harvest?', list.slice(-10).map(x => ({ field: 'entry', value: x.id, label: amountOf(x, x.marketable || 0) + (x.culls ? `, ${amountOf(x, x.culls)} culls` : ''), detail: `${x.name}, ${place(x)}` })), '', 'entry');
+    const [x] = list, sameUnit = unit => !unit || unit === x.unit || (unit === 'each' && x.unit === 'head');
+    if (!sameUnit(d.unit) || !sameUnit(d.wasUnit)) return held(`That one is recorded in ${LRFForecast.unitWord(2, x.unit) || x.unit}.`);
     if (LRFForecast.counted(x.unit) && !Number.isSafeInteger(d.qty)) return held('Use a whole number for that one.');
     if ((x[key] || 0) === d.qty) return held(`It says ${amountOf(x, d.qty)} already.`);
     const input = { plantingId: x.plantingId || '', date: x.date, thing: x.thing || '', unit: x.unit, marketable: x.marketable || 0, culls: x.culls || 0, [key]: d.qty };
@@ -1470,7 +1470,11 @@ window.LRFRiverActions = (() => {
     const t = norm(reply).replace(/^(?:actually|i meant|make it|change it to|no) /, '');
     const input = reply.trim().replace(/^(?:actually|i meant|make it|change it to|no)[,:]?\s+/i, '');
     const a = amount(input);
-    if (d.kind === 'amend' && !info.choices?.length && !a.invalid && /^\d+(?:\.\d+)?(?: ?[a-z]+)?\.?$/i.test(input)) return { ...d, qty: a.qty ?? parseFloat(input), unit: a.unit || d.unit };
+    if (d.kind === 'amend' && !info.choices?.length) {
+      // a bare amount is read as "make it" that amount
+      const said = amending(reply) || amending(`make it ${input}`);
+      return said && !said.what && !said.date && !said.culls && said.was == null ? { ...d, qty: said.qty, unit: said.unit || d.unit } : null;
+    }
     if (
       ['count', 'harvest'].includes(d.kind) &&
       !a.invalid &&
