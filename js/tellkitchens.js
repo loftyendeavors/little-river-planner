@@ -7,7 +7,7 @@
  *                 which the crop left is less than what was promised and the failure made the gap larger
  *       from      the first day from today on that has less of the crop to sell; null where none has
  *       none      [{ from, to }]: every stretch in those days with none of it at all, its last day null where none comes later in the year
- *       to        the last day the failure is felt, or of the stretch with none it ends in; null where there is none after it
+ *       to        the last day that has less, or of the stretch with none it ends in: null where none comes later in the year
  *       after     true where the last of those stretches is over and there is still less than there was
  *   letter({ crop, on, today, from, none, to, after, next })   the words to a kitchen, for the grower to change
  *   keep(p, who, words), tick(p, id, day, words), waiting(plan)    the kitchens on the failure itself: written, told or not told after all, and read
@@ -99,11 +99,11 @@
       while (i + 1 < was.days && !(on(i + 1) > EPS)) i++;
       said.none.push({ from: E.d2s(dayOf(first)), to: i + 1 < was.days ? E.d2s(dayOf(i)) : null });
     }
-    let again = end + 1;
-    while (again < was.days && !(on(again) > EPS)) again++;
+    const some = on(end) > EPS;
     said.from = E.d2s(dayOf(lost[0]));
-    if (again < was.days) said.to = E.d2s(dayOf(again - 1));
-    said.after = said.none.length > 0 && on(end) > EPS;
+    // with some left on the last lost day it ends there: days after it with none never had any
+    said.to = some ? E.d2s(dayOf(end)) : said.none[said.none.length - 1].to;
+    said.after = said.none.length > 0 && some;
     return said;
   }
 
@@ -114,13 +114,13 @@
    * planted and `ready` its first pick; null where the bed is left open.
    */
   function letter({ crop, on, today, from, none, to, after, next }) {
-    const fresh = E.dayDiff(E.s2d(today), E.s2d(on)) < 7, since = key => (key <= today ? 'today' : dayWords(key)), until = to ? ` to ${dayWords(to)}` : '';
+    const fresh = E.dayDiff(E.s2d(today), E.s2d(on)) < 7, since = key => (key <= today ? 'today' : dayWords(key));
     const stretch = x => (x.from === x.to ? (x.from <= today ? 'today' : `on ${dayWords(x.from)}`) : `from ${since(x.from)}${x.to ? ` to ${dayWords(x.to)}` : none.length > 1 ? ' on' : ''}`);
     const one = none.length === 1, atOnce = one && none[0].from === from;
-    const lost = !from ? '' : !none.length ? `there will be less from ${since(from)}${until}`
-      : atOnce ? `there won’t be any ${stretch(none[0])}${after ? `, and less after that${to ? ` until ${dayWords(to)}` : ''}` : ''}`
+    const lost = !from ? '' : !none.length ? `there will be less ${stretch({ from, to })}`
+      : atOnce ? `there won’t be any ${stretch(none[0])}${after ? `, and less after that until ${dayWords(to)}` : ''}`
       : one && !after ? `there will be less from ${since(from)}, and none ${stretch(none[0])}`
-      : `there will be less from ${since(from)}${until}, with none ${none.map(stretch).join(' or ')}`;
+      : `there will be less ${stretch({ from, to })}, with none ${none.map(stretch).join(' or ')}`;
     const does = next && `We’re ${next.sown ? 'sowing' : 'planting'} ${next.again ? 'more' : next.crop} ${next.on <= today ? 'today' : `on ${dayWords(next.on)}`}`;
     // "pick again" is said only where there is a stretch with none that this crop ends
     const then = !next ? '' : next.again && atOnce && !none[0].to ? ` ${does} and should pick again from ${dayWords(next.ready)}.`

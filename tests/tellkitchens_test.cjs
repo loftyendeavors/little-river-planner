@@ -68,6 +68,8 @@ const soon = lost({ beside: [early] });
 check('where another gives some for a while, less at first and then none', soon.from === '2027-07-13' && soon.none.length === 1 && soon.none[0].from > soon.from && !soon.none[0].to && !soon.after, soon);
 const over = lost({ beside: [second] });
 check('where another begins before the lost one would have ended, none until then and less after', JSON.stringify(over.none) === JSON.stringify([{ from: '2027-07-13', to: mid }]) && mid === '2027-08-20' && over.after && over.to === '2027-08-26', over);
+const apart = lost({ beside: [beside[0], again('late-squash', '2027-07-20')] });
+check('less ends with the lost picking, though the next one begins weeks later', apart.from === '2027-07-13' && apart.to === '2027-08-26' && !apart.none.length && late > '2027-09-01', apart);
 const between = lost({ beside: [early, second] });
 check('none between two others', between.none.length === 1 && between.none[0].from === soon.none[0].from && between.none[0].to === mid && between.from === '2027-07-13' && between.after, between);
 
@@ -82,7 +84,8 @@ check('some again later is not called picking again', say({ none: [gap('2027-07-
 const part = { none: [gap('2027-07-13', '2027-08-20')], to: '2027-08-26', after: true };
 check('none at first and less after', say(part).includes('so there won’t be any from July 13 to August 20, and less after that until August 26.'), say(part));
 check('none in the middle', say({ ...part, none: [gap('2027-08-02', '2027-08-20')] }).includes('so there will be less from July 13 to August 26, with none from August 2 to August 20.'), say({ ...part, none: [gap('2027-08-02', '2027-08-20')] }));
-check('none twice, the second time to the end', say({ none: [gap('2027-07-13', '2027-07-20'), gap('2027-08-05')] }).includes('less from July 13, with none from July 13 to July 20 or from August 5 on.'), say({ none: [gap('2027-07-13', '2027-07-20'), gap('2027-08-05')] }));
+check('none twice, the second time to the end', say({ none: [gap('2027-07-13', '2027-07-20'), gap('2027-08-05')] }).includes('less from July 13 on, with none from July 13 to July 20 or from August 5 on.'), say({ none: [gap('2027-07-13', '2027-07-20'), gap('2027-08-05')] }));
+check('less on one day', say({ none: [], to: '2027-07-13' }).includes('there will be less on July 13.'));
 check('none on one day', say({ ...part, none: [gap('2027-08-02', '2027-08-02')] }).includes('with none on August 2.'));
 check('one put in on a later day, and one failed weeks ago', say({ on: '2027-05-20', next: { ...next, on: '2027-06-20', sown: false } }).startsWith('Our summer squash failed, so') && say({ next: { ...next, on: '2027-06-20', sown: false } }).includes('We’re planting more on June 20'));
 
