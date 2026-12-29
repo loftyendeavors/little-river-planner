@@ -1653,6 +1653,13 @@
     'settings.prodK': 'text',
     'settings.prodN': 'text',
     'settings.prodP': 'text',
+    'settings.scoutGaps': 'map rule',                  // what was answered to Scout's figures, a crop and a kind to a key; an answer is joined whole (js/merge.js, joinGap)
+    'settings.scoutGaps.*': 'text|object rule',        // text: whether a kind is still offered ('on', 'off')
+    'settings.scoutGaps.*.no': 'any',             // the figure refused: a count, or a season's name
+    'settings.scoutGaps.*.took': 'any',
+    'settings.scoutGaps.*.from': 'text',
+    'settings.scoutGaps.*.short': 'text',
+    'settings.scoutGaps.*.day': 'text',
     'settings.soilK': 'number',
     'settings.soilN': 'number',
     'settings.soilP': 'number',

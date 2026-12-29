@@ -91,6 +91,7 @@ farmweek
 waterneed
 cropguide
 keeping
+gaps
 sales
 tape
 bedrow
@@ -216,6 +217,7 @@ script() {
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
     waterneed) SCRIPT=$T/mutate_waterneed.py; ARGS="$APP $F $T $PLAN" ;;   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
+    gaps) SCRIPT=$T/mutate_gaps.py; ARGS="$APP $F $T" ;;   # #1293: Scout’s figure for a crop that is missing one: where it comes from, and what was answered (js/gaps.js, node), and the fields and keys it is answered by (page)
     keeping) SCRIPT=$T/mutate_keeping.py; ARGS="$REPO $F $T" ;;   # #1308: how long a picking keeps, and which picking leaves first (js/keeping.js, node)
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)

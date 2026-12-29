@@ -23,8 +23,8 @@
     return cut = { jobs, now, wait: API.wait, missed, gone: ids.size ? new Set(jobs.filter(t => missed.includes(t) || waits(t))) : new Set() };
   }
   const tile = t => P.tile({ varietyId: t.line.variety && t.line.variety.id, cropId: t.line.crop.id, color: App.state.engine.cropColor(t.line.crop), label: t.line.name });
-  /** The next sowing of the same crop after a missed one: done already, or still to come. */
-  const nextOf = (t, m) => m.jobs.filter(x => x.sow && x.line.crop.id === t.line.crop.id && x.due > t.due && x.state !== 'skipped' && !m.missed.includes(x)).sort((a, b) => a.due.localeCompare(b.due))[0] || null;
+  /** The next sowing of the same crop after a missed one: done already, or still to come. One that is late itself may never be sown, so it stands for nothing here. */
+  const nextOf = (t, m) => m.jobs.filter(x => x.sow && x.line.crop.id === t.line.crop.id && x.due > t.due && (x.state === 'done' || (x.state !== 'skipped' && x.due >= m.now))).sort((a, b) => a.due.localeCompare(b.due))[0] || null;
   function line(m) {
     if (!m.live || !m.missed.length) return null;
     const n = m.missed.length, seen = new Map(m.missed.map(t => [t.line.crop.id, t]));
@@ -79,7 +79,7 @@
     const name = b => [b.dataset.day, b.getAttribute('aria-label') || b.textContent].join('|'), keys = () => [...dialog.querySelectorAll('.np-missed-body button')].filter(b => !b.disabled), was = keys().indexOf(document.activeElement), held = was < 0 ? '' : name(document.activeElement), at = dialog.scrollTop;
     const group = (rows, title, small, all) => (rows.length ? h('section', h('header', h('div', h('h3', title), h('p', small)), all && rows.length > 1 ? P.key(all, () => drop(rows), { look: 'pale' }) : null), rows.map(t => rowEl(t, m))) : null);
     list.replaceChildren(...[
-      group(last, 'No Later Sowing', 'No sowing of the crop after these was done or is still to come'),
+      group(last, 'No Later Sowing', 'No sowing of the crop after these is done, or planned from today on'),
       group(again, 'Sown Again Later', 'A later sowing of the same crop is done or planned', `Drop ${again.length === 2 ? 'Both' : `All ${num(again.length)}`}`)].filter(Boolean));
     dialog.querySelector('.np-missed-said').replaceChildren(...[saidEl()].filter(Boolean));
     dialog.querySelector('h2').textContent = `${num(m.missed.length)} Sowing${m.missed.length === 1 ? '' : 's'} Never Done`;

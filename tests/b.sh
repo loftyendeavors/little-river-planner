@@ -76,6 +76,7 @@ for n in "$@"; do
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
     crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure waits for Save, answers once and is taken back; days counted from; a planting's card and back
     crop-save) python3 -I $T/cropsave_check.py $APP $S/crop-save 2>&1 | tally crop-save ;;   # what waits on Crops: several figures in one step, Cancel, the ask on leaving, a change from elsewhere, a phone
+    crop-gaps) python3 -I $T/crop_gaps_check.py $APP $S/crop-gaps 2>&1 | tally crop-gaps ;;   # Scout's figure in an empty field: nothing counts before the press and Save; kept, refused, typed over, emptied, stopped; laptop and phone
     crop-save-site) python3 -I $T/cropsave_check.py $SITE $S/crop-save-site $ZIP 2>&1 | tally crop-save-built-site ;;
     crop-data-site) python3 -I $T/cropdata_check.py $SITE $S/crop-data-site $ZIP 2>&1 | tally crop-data-built-site ;;
     step3a) python3 -I $T/step3a_check.py $APP $S/step3a 2>&1 | tally step3a ;;
@@ -223,6 +224,12 @@ for n in "$@"; do
 try:
     d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('site', len(d)-len(bad), 'of', len(d), bad)
 except Exception: print('site NO RESULT', t[-300:])" ;;
+    packed) rm -rf $W/packed && mkdir -p $W/packed && for f in $(sed -n 's/^ *SERVE: //p' $REPO/.github/workflows/pages.yml); do if [ -e "$SITE/$f" ]; then cp -R "$SITE/$f" $W/packed/; fi; done
+      node $REPO/tools/pack.cjs $W/packed $SCRATCH > $W/packed.out 2>&1 && SITE=$W/packed || { echo "packed NO RESULT $(tail -2 $W/packed.out | cut -c1-300)"; continue; }
+      python3 -I $REPO/tools/site_check.py $SITE $ZIP $S/packed.png 2>&1 | tail -1 | python3 -I -c "import json,sys; t=sys.stdin.read()
+try:
+    d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('packed', len(d)-len(bad), 'of', len(d), bad)
+except Exception: print('packed NO RESULT', t[-300:])"; SITE=$REPO ;;   # the site as it is put up, in packs: opened, a backup loaded, and offline
     step3a-site) python3 -I $T/step3a_check.py $SITE $S/step3a-site $ZIP 2>&1 | tally step3a-built-site ;;
     step3b-site) python3 -I $T/step3b_check.py $SITE $S/step3b-site $ZIP 2>&1 | tally step3b-built-site ;;
     wide-site) python3 -I $T/wide_check.py $SITE $S/wide-site $ZIP 2>&1 | tally wide-and-light-built-site ;;

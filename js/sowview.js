@@ -798,8 +798,9 @@
           const kind = t.sow ? m.s.kind : t.line.kind, word = groundKind(m.r), bed = String(m.r.b.bed).replace(/^(bed|tower|container)s?\s+/i, '');
           return { id: m.p.id, kind, ground: m.r.b.id, word, name: `${cap(word)} ${bed}`, due: t.due };
         }));
-        const grounds = new Map(jobs.map(j => [j.ground, j.word]));
-        return { jobs, words: `${kinds.length > 1 ? AREA_VERB[id] : 'Finish'} ${groundWord([...grounds.values()], grounds.size)}` };
+        const grounds = new Map(jobs.map(j => [j.ground, j.word])), words = [...grounds.values()];
+        const n = words.every(w => w === 'container') ? root.LRFCrateJob.together(App.state.engine, free.flatMap(t => t.line.open)) : grounds.size;   // a group of crates is one bed of the plan
+        return { jobs, words: `${kinds.length > 1 ? AREA_VERB[id] : 'Finish'} ${groundWord(words, n)}` };
       }).filter(Boolean);
       return { name: areaOf(run[0]).name, rows: run, keys };
     });
