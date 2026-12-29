@@ -261,7 +261,7 @@ try:
         check('those minutes started there are the yes to this page’s ask, for that zone, on the day it is watered', yes() == [['south', '2027-07-03', minutes]] and not ask() and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [yes(), ask(), orders])
         tick(17 * 60000)
         stop()
-        gave = round(runs[0]['seconds'] / 60)
+        gave = int(runs[0]['seconds'] / 60 + 0.5)   # half a minute goes up, as the page rounds it; Python's own round goes to the even one
         check('a run stopped before its end stands for the minutes it gave, and the zone is asked for the rest', gave < minutes and yes() == [['south', '2027-07-03', gave]] and len(ask()) == 1 and 'Water' in south().inner_text(), [yes(), ask(), south().inner_text()])
         page.close()
 
