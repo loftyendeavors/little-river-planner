@@ -1,6 +1,6 @@
 # Water, Fertility and Health on the Map, round 9 (December 29, 2026)
 
-**The drawing to build, and the last one.** Round 8 was approved with a note (review book, page 239, Dec 29, 2026, 3:10 pm): "Excellent progress one more polish and let's roll". This is round 8 with that polish in it, shown on page 244; nothing more is waited for.
+**The drawing to build, and the last one.** Round 8 was approved with a note (review book, page 239, Dec 29, 2026, 3:10 pm): "Excellent progress one more polish and let's roll". This is round 8 with that polish in it, shown on page 245; nothing more is waited for.
 
 **What changed from round 8:** the beds on the Map are as they were approved. Everything else that shows water now has the same shape: what is left stands inside its pale ground, with the ground showing all round it.
 
