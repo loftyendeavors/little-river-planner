@@ -1,0 +1,99 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Fields and Equipment (js/fieldsview.js, js/equipmentview.js): what the two have that no other page does. Letters, colors, corners and keys are the shared
+   parts' (css/parts.css). */
+.np-fl { --np-soil-dry: #f8dccb; --np-soil-ideal: #c4decb; --np-soil-wet: #d3e3f1; height: 100%; padding: var(--np-space-12); overflow: hidden auto; }
+.np-fl:focus { outline: 0; }
+.np-fl :is(h2, h3, p, ul) { margin: 0; }
+.np-fl small { font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
+.np-fl .np-card { grid-column: auto; padding: var(--np-space-16); }
+.np-fl .np-card > header { margin: 0; min-height: 32px; }
+.np-fl .np-card > header h3 { overflow: hidden; text-overflow: ellipsis; }
+.np-fl [data-look="hot"] { color: var(--np-hot-ink); }
+.np-fl [data-look="amb"] { color: var(--np-amb-ink); }
+.np-fl [data-look="go"]:not(.np-key) { color: var(--np-g4); }
+.np-fl [data-look="blu"] { color: var(--np-blu-ink); }
+.np-fl-keys { display: flex; flex-wrap: wrap; gap: var(--np-space-8); }
+.np-fl-side, .np-fl .np-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); align-content: start; min-width: 0; }
+.np-fl-page { display: grid; grid-template-columns: 400px minmax(0, 1fr) 400px; gap: var(--np-space-12); align-items: start; }
+.np-fl-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--np-space-12); align-items: start; max-width: 2200px; }
+
+/* the zones, driest first */
+.np-fl .np-fl-needs { gap: 0; }
+.np-fl-needs > h2, .np-fl-off > h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-wrap: balance; }
+.np-fl-needs > h2 { font-size: var(--np-type-30); line-height: 36px; }
+.np-fl-needs > p { margin: var(--np-space-4) 0 var(--np-space-8); color: var(--np-mut); }
+.np-fl-keys:empty { display: none; }
+.np-fl-needs > .np-fl-keys { margin: var(--np-space-12) 0 var(--np-space-8); }
+.np-fl-zone { display: grid; grid-template-columns: minmax(0, 1fr) 128px 88px; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); margin: 0 calc(-1 * var(--np-space-8)); padding: 0 var(--np-space-8); border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-fl-zone[aria-pressed="true"] { border-color: transparent; border-radius: var(--np-corner-12); background: var(--np-g1); }
+.np-fl-zone[aria-pressed="true"] + .np-fl-zone { border-color: transparent; }
+.np-fl-zone > b { font-weight: 600; }
+.np-fl-zone > span:last-child { text-align: right; }
+.np-fl-zone > [data-look="go"] { font-weight: 600; }
+.np-fl-zone > .np-w-none { font-size: var(--np-type-13); line-height: 16px; }
+
+/* a zone on one line from dry to wet: where it stands now, on Sunday, and on Sunday with the extra run */
+.np-w-soil { position: relative; display: grid; grid-template-columns: 30% 55% 15%; height: 20px; }
+.np-w-soil > i:not([data-kind]) { margin-right: 4px; border-radius: var(--np-corner-8); background: var(--np-soil-dry); }
+.np-w-soil > i:nth-child(2) { background: var(--np-soil-ideal); }
+.np-w-soil > i:nth-child(3) { margin: 0; background: var(--np-soil-wet); }
+.np-w-soil > [data-kind] { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.np-w-soil > [data-kind="reach"] { height: 4px; transform: translateY(-50%); background: var(--np-g4); }
+.np-w-soil > [data-kind="reach"][data-tone="hot"] { background: var(--np-hot); }
+.np-w-soil > [data-kind="now"] { width: 6px; height: 32px; border-radius: var(--np-corner-8); outline: 2px solid #fff; background: var(--np-ink); }
+.np-w-soil > :is([data-kind="left"], [data-kind="more"]) { box-sizing: border-box; width: 16px; height: 16px; border: 4px solid var(--np-g4); border-radius: var(--np-corner-round); background: var(--np-sheet); }
+.np-w-soil > [data-kind="left"][data-tone="hot"] { border-color: var(--np-hot); }
+.np-w-soil > [data-kind="more"] { width: 20px; height: 20px; border: 2px solid #fff; background: var(--np-g4); }
+.np-w-none { color: var(--np-mut); }
+
+/* a thing on a line of its own */
+.np-fl-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: var(--np-key); padding: var(--np-space-8) 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+button.np-fl-line { cursor: pointer; }
+.np-fl-line > :is(p, span:first-of-type) { flex: 1; min-width: 0; }
+.np-fl-line :is(b, small) { display: block; }
+.np-fl-line > span:not(:first-of-type), .np-fl-line > small { max-width: 50%; text-align: right; }
+.np-fl-line > .np-icon { flex: none; width: 16px; height: 16px; color: var(--np-mut); }
+.np-fl-line > .np-house-pic { flex: none; width: 72px; height: 48px; }
+.np-fl .np-card:has(> .np-fl-line) { gap: 0; }
+.np-fl .np-card:has(> .np-fl-line) > :is(.np-fl-keys, small) { margin-top: var(--np-space-12); }
+.np-fl-off { box-shadow: inset 0 0 0 2px var(--np-hot); }
+.np-fl-off > header > i { margin-left: auto; padding: 0 var(--np-space-12); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/24px var(--np-face); }
+
+/* the farm */
+.np-fl-farm > .np-seg { justify-self: start; }
+.np-fl-farm > p { color: var(--np-mut); }
+.np-fl-map { position: relative; height: 360px; overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-fl-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-fl-map > svg > image { opacity: 0.7; }
+.np-fl-bed { fill: #f6f9f6; stroke: #66756d; stroke-width: 0.6; vector-effect: non-scaling-stroke; cursor: pointer; }
+.np-fl-bed[data-look="other"] { fill-opacity: 0.45; }
+.np-fl-bed[data-look="hand"] { fill: url("#npFlHand"); }
+.np-fl-bed[data-look="need"] { fill: #ee913c; }
+.np-fl-bed[data-look="more"] { fill: var(--np-blu-ink); }
+.np-fl-bed[data-look="less"] { fill: #b4d0e8; }
+.np-fl-bed[data-on] { stroke: var(--np-ink); stroke-width: 3; }
+.np-fl-map > i { position: absolute; transform: translate(-50%, -50%); min-width: 28px; padding: 0 var(--np-space-4); box-sizing: border-box; border: 2px solid #fff; border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/24px var(--np-face); text-align: center; pointer-events: none; }
+.np-fl-why { padding-left: var(--np-space-16); }
+
+@media (max-width: 1500px) {
+  .np-fl-page { grid-template-columns: 380px minmax(0, 1fr); }
+  .np-fl-page > :first-child { grid-row: 1 / span 2; }
+  .np-fl-page > :last-child { grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
+/* ── a phone ── the farm on top, a card a zone under it, the answers at the thumb */
+.np-fl[data-phone] { display: flex; flex-direction: column; padding: 0 var(--np-space-16); }
+.np-fl[data-phone] > * { flex: none; }
+.np-fl[data-phone] > .np-top { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--np-space-16)); padding: var(--np-space-16) var(--np-space-16) var(--np-space-4); background: var(--np-sage); }
+.np-fl[data-phone] > .np-fl-map { height: 208px; margin-top: var(--np-space-12); }
+.np-fl-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); align-content: start; margin: var(--np-space-12) 0; }
+.np-fl[data-phone] > .np-fl-stack { flex: 1 0 auto; }
+.np-fl-stack > .np-card { scroll-margin-top: 80px; }
+.np-fl-tile > button { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-fl .np-fl-tile { padding-block: var(--np-space-8); }
+.np-fl-tile > button > i { flex: none; width: 12px; height: 12px; border-radius: var(--np-corner-round); background: currentColor; }
+.np-fl-tile > button > span { flex: 1; min-width: 0; }
+.np-fl-tile > button :is(span b, small) { display: block; }
+.np-fl-tile > button > b { flex: none; }
+.np-fl-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-12); padding: var(--np-space-8) 0; background: linear-gradient(transparent, var(--np-sage) 12px); }
+.np-fl-thumb .np-key { box-shadow: 0 2px 8px rgb(19 36 28 / 0.12); }

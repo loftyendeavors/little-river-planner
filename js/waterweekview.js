@@ -1,13 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The farm's week of water (#858): every zone with how its soil stands from Monday to Sunday, what waits for a yes, and what a yes keeps.
  * Its figures are weekWater's and needsYou's (js/farmweek.js); nothing here works one out. js/waterweekpage.js draws it as Water's This week; Today,
- * Clocks and Houses take from it too. js/waterview.js hands it the rest: the clocks as last read, the leaks, and the ways to the other pages.
+ * Fields, Clocks and Houses take from it too. js/waterview.js hands it the rest: the clocks as last read, the leaks, and the ways to the other pages.
  * A yes is kept in the plan. Nothing here reaches a clock. */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, A = root.LRFAdviceLog, FW = root.LRFFarmWeek;
+  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, A = root.LRFAdviceLog, F = root.LRFCore, FW = root.LRFFarmWeek;
   const E = root.LRFEquipment, H = root.LRFHydrawise;
-  const { num } = UI;
+  const { h, num } = UI;
   const book = () => App.state.plan.lrfNext?.waterFeed || {};
   const now = () => new Date().toISOString();
 
@@ -136,6 +136,22 @@
       low: Math.max(0, Math.min(row.refill - 14, ...left.map(p => p[1])) - 30), line: { at: row.refill, words: `Dry line ${percent(row.refill)}`, note: row.estimated && tall > 140 ? 'an estimate' : null }, sheets, pins,
       places: here.map((d, i) => [i, weekday(d.date, 'short'), i === today ? 'strong' : null]), rows: [{ cells: left.map(([i, level]) => [i, percent(level), level < row.refill ? 'needs' : 'strong']) }] });
   }
+  /** A place on the scale from dry to wet, 0 to 100. Too dry ends at 30 and Ideal at 85, whatever a zone's own refill point is, so the zones read down one line. */
+  const placeOn = (level, refill) => 100 * (level < refill ? Math.max(0.03, 0.3 - (refill - level) / 100) : level < F.IDEAL_TOP_PCT
+    ? 0.3 + 0.55 * (level - refill) / (F.IDEAL_TOP_PCT - refill) : 0.85 + 0.15 * Math.min(1, (level - F.IDEAL_TOP_PCT) / (100 - F.IDEAL_TOP_PCT)));
+  const spot = (kind, x, tone) => h('i', { dataset: { kind, tone: tone || '' }, style: { left: x + '%' } });
+  const reach = (from, to, tone) => h('i', { dataset: { kind: 'reach', tone }, style: { left: Math.min(from, to) + '%', width: Math.abs(to - from) + '%' } });
+  /** A zone on one line: the black mark is now, the ring is Sunday on its minutes, the full ring Sunday with the extra run. */
+  function soilLine(z) {
+    const { row, ask } = z;
+    if (!row.now) return h('span.np-w-none', row.why[0]?.text || 'Not worked out');
+    const on = level => placeOn(level, row.refill), left = sundayOf(z), more = ask && (ask.answer ? row.ends : ask.ends);
+    const tone = left.level < row.refill ? 'hot' : 'good';
+    const words = `Now ${num(row.now.level, 0)}%, ${row.now.state}. Sunday ${num(left.level, 0)}%, ${left.state}` + (more ? `, or ${num(more.level, 0)}%, ${more.state}, with the extra run` : '');
+    return h('span.np-w-soil', { role: 'img', 'aria-label': words }, h('i'), h('i'), h('i'),
+      !ask?.answer && [reach(on(row.now.level), on(left.level), tone)], more && reach(on(ask.answer ? row.now.level : left.level), on(more.level), 'good'),
+      spot('now', on(row.now.level)), !ask?.answer && spot('left', on(left.level), tone), more && spot('more', on(more.level)));
+  }
   // ── an extra run, in words ──
   const FELL_BY = { estimate: ' What fell is a radar estimate, not a gauge’s reading.', forecast: ' Nobody has measured what fell: this goes by the last forecast for that day.' };
   const rainDay = item => weekday(item.reason.slice('missed-rain:'.length));
@@ -150,6 +166,12 @@
     : item.kind !== 'rainMissed' ? 'The soil goes too dry before Monday.'
       : item.short ? `Rain didn’t come${item.fellBy === 'gauge' ? ',' : ': an estimated'} ${num(item.short, 2)} in short.` : `Approved when ${rainDay(item)}’s rain seemed missing.`);
 
+  /** Opens This week with a zone's card: beside the list, or up from the foot of a phone. */
+  const seeZone = (v, id) => {
+    at.pressed = id;
+    at.sheet = v.phone;
+    v.ctx.open('This week');
+  };
   /**
    * The farm's water on Today: how many zones go too dry by Sunday, the driest of them by day, and the extra run that asks for a yes. Null
    * with no zone whose soil is worked out. { zones, dry, name, chart(tall), week: how many wait for the week's approval, extra: { count, on,
@@ -166,6 +188,21 @@
         at.pressed = v.phone ? '' : z.id;
         v.ctx.open('This week');
       } };
+  }
+  /**
+   * The ground outside, for its own page (js/fieldsview.js): its zones as the week has them, driest first, the extra run they ask for, and the gardens
+   * with no valve. The week's approval is the whole farm's, whichever page it is pressed on.
+   */
+  function forFields(ctx) {
+    const v = look(ctx), houses = F.houseIds(App.state.engine), outside = id => !houses.includes(id), under = z => (z.row.now && sundayOf(z) ? sundayOf(z).level - z.row.refill : Infinity);
+    const zones = v.zones.filter(z => outside(z.gardenId)).sort((a, b) => under(a) - under(b));
+    const mineOf = ask => freeIn(ask).filter(z => outside(z.gardenId)), ask = v.asks.find(x => x.kind === 'extra' && mineOf(x).length), mine = ask ? mineOf(ask) : [];
+    return { day: v.day, shut: v.shut, waits: v.waits.length, approveWeek: () => approveWeek(v), approved: v.week.approved ? approvedOn(v) : '',
+      extra: ask ? { ids: mine.map(z => z.id), on: dayWord(v, ask.item.on), missed: ask.item.kind === 'rainMissed', why: whyExtra(ask.item), approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined') } : null,
+      zones: zones.map(z => ({ id: z.id, gardenId: z.gardenId, gardens: z.row.gardens, name: nameOf(z), beds: book().zones?.[z.id]?.beds || [], state: z.row.now ? z.row.now.state : '', ends: z.row.now ? sundayOf(z).state : '', way: z.row.change?.way || '', minutes: minutesOf(z.row.thisWeek), clock: z.row.clock || '',
+        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer, out: isOut(z.item, z) } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
+        line: () => soilLine(z), chart: tall => weekChart(v, z, tall), open: () => seeZone(v, z.id) })),
+      byHand: v.week.byHand.filter(g => outside(g.gardenId) && gardenOf(g.gardenId) && App.shows().garden(gardenOf(g.gardenId))).map(g => ({ id: g.gardenId, name: placeOf(g.gardenId) })) };
   }
   /** What This week asks for and has no answer yet, for the count in the bar: as many as the page has cards for. An extra run no zone can take asks for nothing. */
   function needsYou(ctx) {
@@ -241,5 +278,5 @@
   };
   /** What js/waterweekpage.js draws This week with: the week as read, its words, and what each press keeps. */
   const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn };
-  root.LRFWaterWeekView = { page, week, forToday, needsYou, forClocks, settle, shortName };
+  root.LRFWaterWeekView = { page, week, forToday, forFields, needsYou, forClocks, settle, shortName };
 })(window);
