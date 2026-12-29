@@ -438,6 +438,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
   short that day, and its days and figures. Up and Down go from variety to variety with the card open.
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.
+- **Pour into one** stands beside Enter another packet where two packets or more of seed are on hand, and its form takes the packets' place: a line to tick for each, the seeds in it now, and the words to write on the packet. The poured packet, opened, names the lots in it.
 - **A recorded sowing names the packet it came from**, here and on the planting's card. Where the planting is given another variety later, its seed stays counted from the first one, and **Correct sowing** stands beside Take it back: it says what goes back on
   which packet and what comes off which, and does it as one step once that is confirmed.
 - **Seed or plugs is one switch**, on a day for all its plantings and on a planting for itself. A day whose plantings differ says so and nothing is pressed.

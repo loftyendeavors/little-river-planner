@@ -8,7 +8,7 @@ app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 FAULTS = [
  ("a picture is rounded to the nearest seed", "return packet.unit !== 'g' || q >= 10 ? Math.floor(q + 1e-9)", "return packet.unit !== 'g' || q >= 10 ? Math.round(q)", "a picture saves"),
- ("a full packet is what the lot holds now", "held: Number((log.length ? log[0].before || log[0].after : lot).quantity) || 0", "held: Number(lot.quantity) || 0", "with no packet size"),
+ ("a full packet is what the lot holds now", "held: Number(first.quantity) || 0", "held: Number(lot.quantity) || 0", "with no packet size"),
  ("1 1/2 is read as a half", "+(part[1] || 0) + part[2] / part[3]", "part[2] / part[3]", "typed:"),
  ("a weight is taken for seeds", "Math.floor(weighed[1] * packet.rate + 1e-9)", "Math.floor(+weighed[1])", "typed:"),
  ("a year is made up for a new packet", "year: packet.year || '' }, ctx)", "year: packet.year || ctx.year }, ctx)", "Cannes Mix"),
