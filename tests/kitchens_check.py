@@ -108,8 +108,8 @@ with sync_playwright() as p:
     shot("open"); fits("a card opened")
     if PHONE:   # the smallest phone: the weeks, the amount and the three keys keep to the sheet
         page.set_viewport_size({"width": 320, "height": 640})
-        inside = box.evaluate("o => [o.scrollWidth, o.clientWidth]")
-        check("on the smallest phone nothing in an opened card runs off its side", inside[0] <= inside[1], inside)
+        inside = box.evaluate("o => [o, o.querySelector('.np-kt-days')].map(x => [x.scrollWidth, x.clientWidth])")   # the weeks scroll in a box of their own
+        check("on the smallest phone nothing in an opened card runs off its side", all(a <= b for a, b in inside), inside)
         page.set_viewport_size({"width": WIDTH, "height": 844})
     short, held = (js(f"document.querySelectorAll('[data-hook=kt-week]{q}').length") for q in ("[data-short]", '[aria-pressed="true"]'))
     check("opened, the weeks it is short in are left out", short > 0 and held > 0 and js("!document.querySelector('[data-hook=kt-week][data-short][aria-pressed=\"true\"]')"), [crop, short, held])
