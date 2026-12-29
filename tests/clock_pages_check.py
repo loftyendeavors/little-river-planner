@@ -411,9 +411,11 @@ with sync_playwright() as pw:
         SVC["holdReadback"] = False
         tick(5000)
         check("read back, the row counts the minutes left", "20 of 20 minutes left" in row("Front Glass").inner_text(), row("Front Glass").inner_text())
-        row("Front Glass").locator('[data-hook="ck-stop"]').click()
+        on = page.locator('[data-hook="ck-on"]').filter(has_text="Front Glass")
+        check("a zone that waters has a card above the clocks with its minutes left and Stop", on.count() == 1 and "20 min left" in on.inner_text(), page.locator('[data-hook="ck-on"]').all_inner_texts())
+        on.locator('[data-hook="ck-on-stop"]').click()
         tick(5000)
-        check("Stop ends it", SVC["commands"][-1] == {"action": "stop", "controller": 175, "zone": 1755} and row("Front Glass").locator('[data-hook="ck-water"]').count() == 1, list(SVC["commands"]))
+        check("Stop on the card ends it as its row's Stop does, and the card goes", SVC["commands"][-1] == {"action": "stop", "controller": 175, "zone": 1755} and on.count() == 0 and row("Front Glass").locator('[data-hook="ck-water"]').count() == 1, list(SVC["commands"]))
         SVC["commands"].clear()
 
         # A clock that is offline goes on To do; a window that only looks sends nothing

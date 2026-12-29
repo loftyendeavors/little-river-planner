@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, K = root.LRFWalkLog;
-  const { h } = UI;
+  const { h, s } = UI;
   const FULL = 60;    // the minutes a bar holds, the same for every zone, so that two zones compare at a glance
   const DAYS = [1, 2, 3];
 
@@ -98,6 +98,45 @@
     return short || words;
   }
 
+  // ── what runs now ──
+  const TANK = { desk: 200, phone: 104 };   // px, the height of the soil as a tank
+  /**
+   * A running zone's soil: { now, end, dry, meter }, in percent, or null where its level is not known. The level is the one its day began with, or as read
+   * today; on it come the runs since then, and of this run the minutes that have gone out.
+   */
+  function soilOf(x) {
+    const { item, S, soil } = x, all = Math.max(item.plannedMins || 0, item.leftMins);
+    if (!soil || !(soil.perMinute > 0)) return null;
+    const began = S.nowMs() - (all - item.leftMins) * 60000, from = Math.max(began, soil.readAt || 0), went = Math.max(0, Math.min(all, (S.nowMs() - from) / 60000));
+    // a level read today has the recorded runs in it already
+    const before = soil.readAt ? x.unkept.filter(r => Date.parse(r.start) > soil.readAt).reduce((sum, r) => sum + minutesOf(r.seconds), 0) : item.todayMins;
+    const at_ = minutes => Math.min(100, Math.round(soil.level + (before + minutes) * soil.perMinute));
+    return { now: at_(went), end: at_(went + item.leftMins), dry: Math.round(soil.refill), meter: !!soil.readAt };
+  }
+  /** The soil as a tank: the water in it now, paler to where this run brings it, and a line where it is too dry. The two levels are named beside it, never on one another. */
+  function tank(soil, tall) {
+    const y = level => tall - level / 100 * tall, end = Math.max(8, Math.min(y(soil.end), tall - 32)), dry = Math.min(tall - 8, Math.max(y(soil.dry), end + 24));
+    const wave = shut_ => `M0 0${'q24 -6 48 0t48 0'.repeat(26)}${shut_ ? `V${tall + 12}H0Z` : ''}`, water = (level, look) => s('g', { 'data-look': look, transform: `translate(-20 ${y(level).toFixed(1)})` }, s('path', { d: wave(true) }), look === 'now' ? s('path', { 'data-look': 'crest', d: wave(false) }) : null);
+    const named = (level, words, top) => h('p', { style: { top: `${top}px` } }, h('b', `${level}%`), ` ${words}`);
+    return h('div.np-ck-tank', { style: { height: `${tall}px` } },
+      h('div', { role: 'img', 'aria-label': `The soil is ${soil.now}% full of usable water, ${soil.meter ? 'by the meter' : 'worked out'}. ${soil.end}% when this run is done. Under ${soil.dry}% it is too dry` },
+        s('svg', { 'aria-hidden': 'true' }, s('defs', s('linearGradient', { id: 'np-ck-soil', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 0, y2: tall }, s('stop'), s('stop', { offset: 1 }))),
+          water(soil.end, 'end'), water(soil.now, 'now'), s('line', { x1: 0, x2: '100%', y1: y(soil.dry), y2: y(soil.dry) })),
+        h('p', h('b', `${soil.now}%`), h('small', 'in the soil, ', h('span', soil.meter ? 'by the meter' : 'worked out')))),
+      h('div', s('svg', { 'aria-hidden': 'true' }, s('path', { d: `M2 ${y(soil.end)}L10 ${end}M2 ${y(soil.dry)}L10 ${dry}` })), named(soil.end, 'when done', end), named(soil.dry, 'is dry', dry)));
+  }
+  /** A card for each zone that waters now, above the clocks: the minutes left, where, until when, and its Stop, which is its row's. */
+  function runCards(v) {
+    const on = v.clocks.filter(c => c.live && !c.offline).flatMap(clock => clock.items.map(item => v.of(clock, item))).filter(x => x.item.kind === 'run');
+    return on.length ? h('div.np-ck-on', on.map(x => {
+      const { clock, item, S } = x, name = zoneName(item), garden = App.state.plan.gardens.find(g => g.id === item.zone?.gardenId), place = garden ? root.LRFHouses.short(garden) : '';
+      const [title, half] = !place || name.toLowerCase().includes(place.toLowerCase()) ? [name, clockName(clock)] : [place, name], soil = soilOf(x);
+      return h('section', { 'aria-label': `Watering now: ${title}, ${half}`, dataset: { hook: 'ck-on', station: String(item.station.relay) } }, h('p.np-ck-min', h('b', String(item.leftMins)), ' min left'),
+        h('p', h('b', title), h('small', half), h('small', `Done at ${S.formatClockTime(S.nowMs() + item.leftMins * 60000)}`)),
+        key('Stop', () => S.sendCommand(clock, 'stop', item, null, `Stop ${name}`), { hook: 'ck-on-stop', look: 'white', label: `Stop ${title}, ${half}`, shut: x.shut }), soil ? tank(soil, v.phone ? TANK.phone : TANK.desk) : null);
+    })) : null;
+  }
+
   // ── what a press does ──
   const redraw = (x, more) => {
     Object.assign(at, more);
@@ -187,7 +226,7 @@
     }, { hook: 'ck-set-up', look: 'white' });
     const more = v.week.extra ? key(`More water ${v.week.extra}?`, () => v.ctx.open('This week'), { hook: 'ck-more-water', icon: 'spark', look: 'white' }) : null;
     const off = v.clocks.filter(c => c.offline), rest = v.clocks.filter(c => !c.offline);
-    return [P.head('Water', { tabs: v.ctx.tabs, view: 'Clocks', open: v.ctx.open, keys: [h('span', { dataset: { hook: 'ck-summary' } }, onWords(v)), more, v.clocks.length ? setUp : null] }), notes(v),
+    return [P.head('Water', { tabs: v.ctx.tabs, view: 'Clocks', open: v.ctx.open, keys: [h('span', { dataset: { hook: 'ck-summary' } }, onWords(v)), more, v.clocks.length ? setUp : null] }), notes(v), at.setUp ? null : runCards(v),
       v.live.length || at.setUp ? [at.setUp ? null : dayHeads(v.ref), off.map(c => h('article.np-card.np-ck-card', { 'data-off': true }, clockPart(v, c))), rest.length ? h('article.np-card.np-ck-card', rest.map(c => clockPart(v, c))) : null, foot(v)] : empty(v)];
   }
 
@@ -237,7 +276,7 @@
   function phonePage(v) {
     const x = at.zone && v.clocks.flatMap(clock => clock.items.map(item => v.of(clock, item))).find(z => z.id === at.zone);
     if (x) return zonePage(v, x);
-    return [P.phoneHead('Water', { note: onWords(v) || null }), P.phoneSides('water'), P.phoneTabs('Water page', v.ctx.tabs, 'Clocks', v.ctx.open), notes(v),
+    return [P.phoneHead('Water', { note: onWords(v) || null }), P.phoneSides('water'), P.phoneTabs('Water page', v.ctx.tabs, 'Clocks', v.ctx.open), notes(v), runCards(v),
       v.live.length ? [[...v.clocks.filter(c => c.offline), ...v.clocks.filter(c => !c.offline)].map(c => phoneClock(v, c)), foot(v), h('p.np-ck-end', 'Zones and longest runs are set up on a computer.')] : empty(v)];
   }
   const bigFigure = (words, under) => h('p.np-ck-big', h('b', words), h('span', under));
@@ -282,7 +321,7 @@
       const said_ = week.zones.get(item.zone?.id) || {}, runs = clock.live ? hw.runs.filter(r => r && r.c === clock.id && r.relay === item.station.relay && r.start && r.confirmed !== false) : [], byDay = new Map();
       for (const r of runs) if (r.by === 'schedule') byDay.set(S.localDayKey(Date.parse(r.start)), (byDay.get(S.localDayKey(Date.parse(r.start))) || 0) + 1);
       const last = runs.filter(r => r.by === 'schedule').sort((a, b) => Date.parse(b.start) - Date.parse(a.start))[0];
-      known.set(item, { S, clock, item, shut: v.shut, id: `${clock.key}:${item.station.id}`, runs, byDay, each: minutesOf(item.station.run) || minutesOf(last?.planned || last?.seconds), dry: said_.dry, under: said_.under, answered: said_.answered, more: said_.ask || null });
+      known.set(item, { S, clock, item, shut: v.shut, id: `${clock.key}:${item.station.id}`, runs, byDay, each: minutesOf(item.station.run) || minutesOf(last?.planned || last?.seconds), soil: said_.soil, unkept: [...from.pending.ready, ...from.pending.unlinked].map(p => p.run).filter(r => runs.includes(r)), dry: said_.dry, under: said_.under, answered: said_.answered, more: said_.ask || null });
     }
     // One solid key: the driest zone that a press can water and that nobody has answered for.
     const [first] = [...known.values()].filter(x => x.dry && !x.answered && x.clock.live && !x.clock.offline && !['run', 'sent', 'fault'].includes(x.item.kind)).sort((a, b) => a.under - b.under);
