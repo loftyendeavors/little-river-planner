@@ -19,7 +19,10 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 
-here = pathlib.Path(__file__).parent
+here = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(here / "scout"))
+import service  # noqa: E402
+
 app, step, turns_file = sys.argv[1:4]
 
 
@@ -35,9 +38,11 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1440, "height": 840}, timezone_id="America/New_York")
     page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
+    service.stand_in(page)   # the houses, the weather, the picks and the water the made-up farm lacks
     page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
     page.wait_for_function("window.LRFApp?.state.ready")
     page.evaluate("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    service.set_up(page)
     page.evaluate("LRFApp.loadInventory()")
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
     page.add_script_tag(path=str(here / "scout" / "questions.js"))

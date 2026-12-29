@@ -51,7 +51,7 @@ window.LRFScoutDay = (() => {
     const now = LRFApp.today();
     const day = when === 'today' ? now : E.d2s(E.addDays(E.s2d(now), 1));
     const date = E.s2d(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-    const included = LRFSowView.tasks().filter(t => scope === 'all' || t.half === scope);
+    const included = LRFSowView.standing().filter(t => scope === 'all' || t.half === scope);
     const open = included.filter(t => t.state === 'open' || t.state === 'part');
     const rows = open.filter(t => t.due === day);
     const late = when === 'today' ? open.filter(t => !t.before && t.due < now).length : 0;

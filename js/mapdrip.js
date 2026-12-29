@@ -3,9 +3,9 @@
  * drip line where it lies, and Adjust, where the grower says how many there are and how far each lies from its row.
  *
  *   const drip = LRFMapDrip.create({ again, close, moved })     again: the card is to be drawn once more; close: it is put away; moved: the lines in Adjust lie another way
- *   drip.part(card)          what stands on a bed's card, or null: a tower, a crate or a bed of several plantings has none
  *   drip.adjust(card)        Adjust in the card's place while it is open for this planting, or null
  *   drip.lines(card)         { across, at }: the lines as the card shows them, for the same bed on the Map; null where none are known
+ *   drip.start(card)         Adjust opens for this card's planting
  *   drip.end()               Adjust goes, and what was not saved with it; false when it was not open
  *
  * card is what js/mapsay.js gives. Where rows and lines lie is js/bedlines.js; how many there are, js/waterfeed.js. What is changed in Adjust is
@@ -39,34 +39,45 @@
   /** The darker ground under a row, for a picture's <defs>. */
   const band = id => s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, [['0', '#b9dcc1'], ['0.5', '#aad4b3'], ['1', '#b9dcc1']].map(([offset, color]) => s('stop', { offset, 'stop-color': color })));
   let made = 0;
-  /** The plants of every row, over the bands of the rows and the drip lines (under), clipped by the picture's edge. k: pixels to an inch. Rows of three and more stand close and are round heads, set in between each other. */
-  function plants(R, inRow, k, wide, under) {
-    const id = `np-plant-${++made}`, close = R.n > 2, dia = span(inRow, R.gap || R.W), step = Math.max(inRow, dia), size = dia * k / 2, spots = [];
-    R.at.forEach((y, row) => {
-      for (let i = 0, x = step * (close ? 0.5 + (row % 2) / 2 : 0.5); x * k < wide + size; i++, x += step) spots.push([x * k, y * k, i * 13 + row * 29]);
+  /**
+   * The plants of every row, over the bands of the rows and the drip lines (under), clipped by the picture's edge. k: pixels to an inch. Rows of
+   * three and more stand close and are round heads, set in between each other. parts: who has which rows of it, from where to where along it.
+   */
+  function plants(R, parts, k, wide, under) {
+    const id = `np-plant-${++made}`, close = R.n > 2;
+    const sets = parts.map(p => {
+      const dia = span(p.inRow, R.gap || R.W), step = Math.max(p.inRow, dia), size = dia * k / 2, a = p.from * wide, end = p.to < 1 ? p.to * wide - size * 0.6 : wide + size, spots = [];
+      p.at.forEach((y, row) => {
+        for (let i = 0, x = step * (close ? 0.5 + (row % 2) / 2 : 0.5); a + x * k < end; i++, x += step) spots.push([a + x * k, y * k, i * 13 + row * 29]);
+      });
+      return { size, spots, pale: p.pale };
     });
     return s('svg', { class: 'np-bed-above', 'aria-hidden': 'true', style: { height: `${R.W * k}px` } },
       s('defs', {}, band(`${id}-band`), glyph(id, close)),
       under(`url(#${id}-band)`),
-      s('g', { class: 'np-plants' }, spots.map(([x, y, turn]) => s('use', { href: `#${id}`, transform: `translate(${round3(x)} ${round3(y)}) rotate(${turn}) scale(${round3(size)})` }))));
+      sets.map(({ size, spots, pale }) => s('g', { class: 'np-plants', opacity: pale ? 0.5 : null }, spots.map(([x, y, turn]) => s('use', { href: `#${id}`, transform: `translate(${round3(x)} ${round3(y)}) rotate(${turn}) scale(${round3(size)})` })))));
   }
   const inches = v => {
     const half = Math.round(v * 2) / 2;
     return `${Number.isInteger(half) ? half : half.toFixed(1)} in.`;
   };
   /**
-   * The bed from above. Every line lies on whole pixels of the screen and all are equally thick, so none is blurred or looks stronger. They are
+   * The bed from above, W wide and H high. Every line lies on whole pixels of the screen and all are equally thick, so none is blurred or looks stronger. They are
    * drawn, not boxes of the page: a browser rounds a box's edges by itself, and two lines of one thickness then differ by a pixel.
-   * chosen, choose: in Adjust one line is in hand, and each says its inches at the left.
+   * parts: { at: the inches of its rows, from, to: 0 to 1 along the bed, inRow, pale }, one for each planting. chosen: the line in hand in Adjust.
    */
-  function picture({ R, at }, inRow, { chosen, choose } = {}) {
-    const BL = root.LRFBedLines, phone = Parts.onPhone(), D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, low = root.innerHeight < 780, tall = choose ? (phone || low ? 190 : 230) : phone ? 126 : low ? 136 : 170, k = tall / R.W, wide = phone ? root.innerWidth : 364;
-    const band = Math.min(10.7, (R.gap || R.W) * 0.86) * k, thick = Math.max(1, Math.round(Math.max(1.5, Math.min(4, k * 0.72)) * D)) / D;
+  function plot({ R, at, parts, chosen }, W, H) {
+    const D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, k = H / R.W, band = Math.min(10.7, (R.gap || R.W) * 0.86) * k, thick = Math.max(1, Math.round(Math.max(1.5, Math.min(chosen == null ? 2.5 : 4, k * 0.72)) * D)) / D;
     const line = (v, i) => {
       const size = thick + (i === chosen ? Math.max(1, Math.round(D)) / D : 0);
       return s('rect', { class: 'np-drip-line', width: '100%', y: f(v * k - size / 2), height: size });
     };
-    const bed = plants(R, inRow, k, wide, fill => [R.at.map(y => s('rect', { width: '100%', y: f(y * k - band / 2), height: f(band), fill })), at.map(line)]);
+    return plants(R, parts, k, W, fill => [parts.map(p => p.at.map(y => s('rect', { x: `${p.from * 100}%`, width: `${(p.to - p.from) * 100}%`, y: f(y * k - band / 2), height: f(band), fill, opacity: p.pale ? 0.55 : null }))), at.map(line)]);
+  }
+  /** The same for Adjust, over the whole bed. choose: one line is in hand, and each says its inches at the left. */
+  function picture({ R, at }, inRow, { chosen, choose } = {}) {
+    const BL = root.LRFBedLines, phone = Parts.onPhone(), D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, low = root.innerHeight < 780, tall = choose ? (phone || low ? 190 : 230) : phone ? 126 : low ? 136 : 170, k = tall / R.W;
+    const bed = plot({ R, at, parts: [{ at: R.at, from: 0, to: 1, inRow }], chosen }, phone ? root.innerWidth : 388, tall);
     if (!choose) return bed;
     const mid = i => (at[i] + at[i + 1]) / 2 * k, off = v => inches(Math.abs(v - BL.beside(v, R)));
     return h('div.np-bed-lines', { role: 'group', 'aria-label': 'The bed’s drip lines' }, bed, at.map((v, i) => {
@@ -124,18 +135,11 @@
     /** What the grower is asked where the count is not known, or is more than a bed takes. */
     const asks = x => (x.n ? `Saved with ${x.n}, and ${most()} is the most. How many are in this bed?` : 'How many are in this bed?');
 
-    function part(card) {
-      const x = read(card), BL = root.LRFBedLines;
-      if (!x) return null;
-      const may = !App.windowState(), sure = known(x);
-      const open = () => {
-        draft = { of: x.p.id, was: null, at: null, ways: [], chosen: 0 };
-        again();
-      };
-      return [picture(x, x.inRow), h('div.np-drip-say', { dataset: { hook: 'map-drip' } }, h('p', h('b', x.n ? many(x.n) : 'Drip lines not set'), h('small', sure ? where(x) : asks(x))), may ? Parts.key(sure ? 'Adjust' : 'Say how many', open) : null),
-        sure && may && x.R.n > 1 ? sides(BL.sideOf(x.at, x.R), side => {
-          if (side !== BL.sideOf(x.at, x.R)) save(card, x, BL.onSide(side, x.R, usualOf(x), most()).at, null);
-        }) : null];
+    function start(card) {
+      const x = read(card);
+      if (!x || App.windowState()) return;
+      draft = { of: x.p.id, was: null, at: null, ways: [], chosen: 0 };
+      again();
     }
 
     const key = x => JSON.stringify([x.p.bedId, x.n, x.at, x.R.at]);
@@ -193,7 +197,7 @@
     }
     const nameOf = b => b.getAttribute('aria-label') || b.textContent;
     return {
-      part, adjust,
+      start, adjust,
       lines(card) {
         const x = read(card), at = x && (draft && open(card) && draft.at ? draft.at : x.at);
         return at && at.length ? { across: x.R.W, at } : null;
@@ -205,5 +209,5 @@
       }
     };
   }
-  root.LRFMapDrip = { create, picture, where, glyph, band, span };
+  root.LRFMapDrip = { create, plot, where, glyph, band, span };
 })(window);

@@ -130,7 +130,7 @@
     saidEl.style.top = top + 'px';
   }
   function answer(text, actions) {
-    if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
+    if (!card || !card.isConnected || !standing() || !App.state.sel || root.LRFRiverBar.placing()) return false;   // a move made on Scout's card is answered there, with its Undo
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
     // the answer belongs to one step: the last one on the undo list as it is said (none, for a change turned down)
@@ -143,7 +143,8 @@
    *  plan, is noted when it is said. */
   function note() {
     const last = App.lastChange();
-    if (last && last.at !== seen) {
+    if (root.LRFRiverBar.placing()) [seen, seenKey] = [last && last.at, ''];
+    else if (last && last.at !== seen) {
       seen = last.at; seenKey = card && card.isConnected && standing() ? keyOf(App.state.sel) : '';
     }
   }
