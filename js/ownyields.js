@@ -71,8 +71,10 @@
       if (!figures.length) return;
       out = { ...out, assumptions: put({ v: 1, crops: {}, varieties: {}, ...out.assumptions }, figures) };
     };
+    // a figure both answers name goes to the one that stands, not back to the old figure: its device may have it in use already, and then it is not written again below
+    const said = x => (stands ? stands.set.find(y => y.kind === x.kind && y.id === x.id && y.env === x.env) : null);
     // an earlier season's answer stays in use when the next season's is given
-    for (const a of sides) if (!alike(a, stands) && ((now && now.year === a.year) || yearOf(plan) <= a.year)) write(a.set.filter(x => listed(out, x) === x.to).map(x => ({ ...x, value: x.was })));
+    for (const a of sides) if (!alike(a, stands) && ((now && now.year === a.year) || yearOf(plan) <= a.year)) write(a.set.filter(x => listed(out, x) === x.to).map(x => ({ ...x, value: (said(x) || { to: x.was }).to })));
     if (stands && !sides.some(a => alike(a, stands))) write(stands.set.filter(x => listed(out, x) === x.was).map(x => ({ ...x, value: x.to })));
     return out;
   }

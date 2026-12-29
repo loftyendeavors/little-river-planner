@@ -1624,6 +1624,17 @@ tryCase('a yes to next year’s own yields on one device and the plan turned on 
     M.merge(used, at(used, Y + 1, { year: Y + 1, set: [] }, 0.96), setP(used, X2, { note: 't' })), M.merge(used, at(used, Y, yes, 1.2), setP(used, X2, { note: 't' }))].map(of);
   return [same(got, [0.96, 0.96, 1.5, 1.2, 0.96, 0.96, 1.2]), got];
 });
+tryCase('two devices that both agreed to own yields and both turned the plan: what both said stays, and where they differ the yields are those of the answer that stands', () => {
+  const Y = 2026, WAS = { beans: 1.2, kale: 6, chard: 2 }, figs = o => Object.entries(o).map(([id, to]) => ({ kind: 'crops', id, env: 'field', was: WAS[id], to }));
+  const at = (year, own, list) => ({ ...FARM, settings: { ...FARM.settings, year, ...(own ? { ownYields: { year: Y, set: own } } : {}) }, assumptions: { ...FARM.assumptions, crops: Object.fromEntries(Object.entries({ ...WAS, ...list }).map(([id, n]) => [id, { field: { yield: n } }])) } });
+  const start = at(Y, null, {}), of = own => at(Y + 1, figs(own), own), A = of({ beans: 0.96, kale: 7.8 }), B = of({ beans: 0.96, chard: 1.5 }), C = of({ beans: 0.8, kale: 7.8 });
+  const got = [[A, B], [B, A], [A, C], [C, A], [B, C], [C, B]].map(([x, y]) => {
+    const r = M.merge(start, x, y); if (!r.ok) return r.why;
+    const want = { ...WAS, ...Object.fromEntries(r.plan.settings.ownYields.set.map(f => [f.id, f.to])) }, now = Object.fromEntries(Object.keys(WAS).map(id => [id, r.plan.assumptions.crops[id].field.yield]));
+    return same(now, want) || [now, want];
+  });
+  return [got.every(x => x === true), got];
+});
 tryCase('settings.cropTypeList is taken whole so added, removed and deleted cannot contradict', () => {
   const withTypes = (plan, ctl) => ({ ...plan, settings: { ...plan.settings, cropTypeList: ctl } });
   const s = withTypes(FARM, { v: 1, added: ['kale'], removed: ['corn'], deleted: [] });
