@@ -137,7 +137,7 @@ window.LRFScoutReads = (() => {
       day: withDay ? nice(E.s2d(t.due)) : '',
       job: t.title,
       variety: t.line.variety?.name,
-      where: t.half === 'field' ? 'field' : 'nursery',
+      where: t.half === 'field' ? 'field' : A.nurseryWord('nursery'),
       plantings: members.length,
       plants: t.sow ? null : members.reduce((n, m) => n + (m.r?.plants || 0), 0) || null,
       seeds: (t.sow && t.line.unit === 'seeds' && t.line.estimate) || null,

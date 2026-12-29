@@ -99,7 +99,7 @@
   };
   function draw(host, form, list) {
     const paper = new Paper.Paper(host, { hook: 'week-sheet', form, name: 'Week', title }), jobs = Field().work(), open = Tasks().tasks().filter(isOpen);
-    const head = () => h('div.np-pr-day.np-pr-halves', h('p'), h('p', 'Nursery'), h('p', 'Field'));
+    const head = () => h('div.np-pr-day.np-pr-halves', h('p'), h('p', App.nurseryWord('Nursery')), h('p', 'Field'));
     for (const week of new Set(list.map(T.monday))) {
       const late = lateIn(week);
       paper.page(week);

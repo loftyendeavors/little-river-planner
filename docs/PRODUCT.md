@@ -385,7 +385,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Modules on and off
 
-Every module and feature can be turned on or off very easily, on the farm's page (`js/features.js`, `js/farmparts.js`). Greenhouses, Irrigation and feed, Towers, and Crates and pots have their switches; Restaurants, Nursery, and Pests and diseases follow, each in a change of its own.
+Every module and feature can be turned on or off very easily, on the farm's page (`js/features.js`, `js/farmparts.js`). Greenhouses, Irrigation and feed, Towers, Crates and pots, and Nursery have their switches; Restaurants, and Pests and diseases follow, each in a change of its own.
 
 **A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`.
 
@@ -397,6 +397,7 @@ Every module and feature can be turned on or off very easily, on the farm's page
 - **Picked means picked, not sold.** Onions pulled before the day stay in the revenue though they are sold from store after it.
 - **The day is kept in the plan** beside the switch, so the figure is the same when it is read weeks later. A part that is off with no day counts for nothing.
 - **A crop belongs to one part, so no dollar is on two switches:** a tower to Towers, a crate or pot to Crates and pots, a bed in a heated greenhouse or a tunnel to Greenhouses. Everything else, microgreens on the benches included, is on no switch that carries dollars.
+- **Nursery takes its page and its benches, not the sowing.** Left out, the Nursery page and its printed sheets, the benches, live trays' own page and every word of them go. What is sown, potted up, hardened off and planted out, and on which day, stays on Today and in the week, where a planting's nursery days read as days in trays. No date, seed or dollar moves.
 - **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
 - **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 

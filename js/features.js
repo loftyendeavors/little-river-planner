@@ -27,8 +27,8 @@
     { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true, within: 'greenhouses' },
     { key: 'water', name: 'Irrigation and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
-    { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and crates sheltered on the benches.' },
-    { key: 'nursery', name: 'Nursery', unseen: true },
+    { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and when sheltered crates go out.' },
+    { key: 'nursery', name: 'Nursery', line: 'The week’s sowings tray by tray, the benches, live trays and supplies. Left out, what is sown and when still stands on Today.' },
     { key: 'restaurants', name: 'Restaurants', unseen: true },
     { key: 'pests', name: 'Pests and diseases', unseen: true }
   ];
@@ -133,6 +133,14 @@
     const plantings = (plan.plantings || []).filter(p => !p.bedId || kept.has(p.bedId));
     return { ...plan, gardens, beds, plantings };
   }
-  root.LRFFeatures = { LIST, KEYS, friends, on, rows, blank, set, offFrom, partOf, counts, view, seenPlan };
+  /**
+   * Words about raising seedlings, for a farm with the Nursery left out: its trays are still sown on their day, so they are said by the
+   * tray and not by the place. "Sow in nursery" is "Sow in trays", "nursery days" are "tray days".
+   */
+  const trayWords = (text, nursery) => (nursery || typeof text !== 'string' ? text : text
+    .replace(/\b([Ii]n) (?:the )?[Nn]ursery\b/g, '$1 trays')
+    .replace(/\b([Nn])ursery(?= (?:days?|weeks?|tasks|figures|sow|sowing)\b)/g, (_, n) => (n === 'N' ? 'Tray' : 'tray'))
+    .replace(/\b([Nn])ursery\b/g, (_, n) => (n === 'N' ? 'Trays' : 'trays')));
+  root.LRFFeatures = { LIST, KEYS, friends, on, rows, blank, set, offFrom, partOf, counts, view, seenPlan, trayWords };
   if (typeof module === 'object' && module.exports) module.exports = root.LRFFeatures;
 })(typeof window !== 'undefined' ? window : globalThis);

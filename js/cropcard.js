@@ -158,7 +158,7 @@
   /** The line under the year: its days. `y` is what is shown, `x` what the plan has. */
   function whenCells(x, y) {
     const R = y.r, live = y !== x, inTray = y.sow || R.c.method === 'TP' || R.bulbs, shut = K.closed(x.p, x.r), cells = [];
-    if (y.sow) cells.push(mark(K.cell('Sow', day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: `Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`, why: shut.sow, key: 'sow' }), live && +y.sow !== +x.sow));
+    if (y.sow) cells.push(mark(K.cell('Sow', day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: App.nurseryWord(`Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`), why: shut.sow, key: 'sow' }), live && +y.sow !== +x.sow));
     cells.push(mark(K.cell(inTray ? 'Plant' : 'Sow', day(y.from), { under: inTray ? goes(y) : 'direct', press: a => changeDay('plant', x, a), why: shut.plant, key: 'plant' }), live && +y.from !== +x.from));
     if (!inTray && R.seeds) cells.push(mark(K.cell('Seeds', num(R.seeds), { under: rate(R), key: 'seeds' }), live && R.seeds !== x.r.seeds));
     if (!(R.harvestDays > 0)) return [...cells, K.cell('First picking', 'None', { off: true }), K.cell('Out', day(y.out), { off: true })];

@@ -1,7 +1,7 @@
-"""Greenhouses, Towers and Crates and pots left out on the farm's page (#355, #1382), on the made-up farm in a real browser.
+"""Greenhouses, Towers, Crates and pots, and Nursery left out on the farm's page (#355, #1382), on the made-up farm in a real browser.
 
 Off, no screen speaks of a tower, a crate, a container or rockwool, nor names a garden or container type that only they hold, and
-with Greenhouses off none names a house or a tunnel. Nothing is deleted or changed, an edit made while they are hidden does not
+with Greenhouses off none names a house or a tunnel, and with Nursery off none names the nursery or a bench. Nothing is deleted or changed, an edit made while they are hidden does not
 reach them, and switched on again every record is back. On a plan that holds no switch all read on. A switch says the dollars that
 go before it is pressed, nothing is in the plan until the key that names it, and the pages then say what the switch said.
 usage: python3 -I features_check.py <app-dir>
@@ -411,6 +411,49 @@ try:
               map_spaces() == spaces_on and page.evaluate('LRFSowView.tasks().length') == tasks_on and page.evaluate(RECORDS) == records,
               {'spaces': [spaces_on, map_spaces()], 'tasks': [tasks_on, page.evaluate('LRFSowView.tasks().length')]})
 
+        # ── Nursery: its page and its words go, what is sown and when stays, and no figure moves ──
+        ALL_IN = "Math.round(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() }).rows.reduce((n, r) => n + r.worth, 0))"
+        day = page.evaluate("LRFSowView.figures().list.find(l => l.kind === 'plugs' && !l.skipped).date")
+
+        def sowings():
+            """The rows of a day with trays to sow on Today, and the farm's revenue."""
+            page.evaluate(f"LRFApp.setView('sow'); LRFSowView.show('{day}')")
+            page.wait_for_timeout(250)
+            return [page.evaluate("new Set([...document.querySelectorAll('#swWrap [data-line]')].filter(x => x.getClientRects().length).map(x => x.dataset.line)).size"), page.evaluate(ALL_IN)]
+
+        def doors():
+            return page.evaluate("""[...document.querySelectorAll('.np-words .np-word')].filter(w => !w.hidden).map(w => w.dataset.word).includes('nursery')
+              || LRFFind.riverRoutes().some(r => /nursery/i.test(JSON.stringify([r.name, r.detail])))""")
+
+        sown, door = sowings(), doors()
+        switch('nursery', False)
+        after, said_all = sowings(), said
+        view('trays')
+        page.wait_for_timeout(200)
+        check('With Nursery left out its page cannot be opened and the bar and Find have no door to it', door and not doors() and page.evaluate('LRFApp.state.view') != 'trays', [door, doors(), page.evaluate('LRFApp.state.view')])
+        check('With Nursery left out Today still lists every sowing of a tray day, and the revenue is the very one', sown[0] > 0 and after == sown, [sown, after])
+        said, seen = re.compile(r'\b(nursery|bench(es)?)\b', re.I), []
+        for name in ['map', 'sow', 'timeline', 'succession', 'fields', 'water', 'climate', 'harvest', 'pick', 'seeds', 'assume']:
+            view(name)
+            seen += words(name)
+        started = page.evaluate("(() => { const e = LRFApp.state.engine; return e.plan.plantings.find(x => e.calc(x)?.sow && e.spaceKind(e.bedOf(x.bedId)) === 'bed'); })()")
+        for name in ['map', 'timeline']:
+            page.evaluate(f"LRFApp.setView('{name}'); LRFApp.select({{ type: 'planting', id: '{started['id']}' }})")
+            seen += words(name + ', a bed’s card')
+        page.evaluate('LRFApp.select(null)')
+        page.evaluate(f"LRFCropView.open('{started['cropId']}')")
+        for _ in range(page.locator('#cdSheet details:not([open]) > summary:visible').count()):
+            page.locator('#cdSheet details:not([open]) > summary:visible').first.click()
+        seen += words('a crop’s own page')
+        page.evaluate(f"LRFPaper.prepare(host => LRFWeekSheet.draw(host, 'week', ['{day}']))")
+        seen += [f'the week’s sheet: {x}' for x in page.evaluate("document.getElementById('printSheet').textContent.match(/.{0,20}(nursery|bench).{0,20}/ig) || []")]
+        check('With Nursery left out no page, crop or printed week speaks of the nursery or its benches', not seen, seen[:6])
+        said = said_all
+        switch('nursery', True)
+        view('trays')
+        page.wait_for_timeout(200)
+        check('Nursery switched on again, its page opens and its benches, trays and records are the very ones', doors() and page.evaluate('LRFApp.state.view') == 'trays' and page.evaluate(RECORDS) == records)
+
         # ── the switches: in the middle of the season, so that some is picked and some is to come ──
         page.evaluate("while (LRFApp.state.undo.length) LRFApp.undo()")
         page.wait_for_timeout(600)   # undone, and kept so before the page is opened again on a day in July
@@ -419,14 +462,13 @@ try:
         page.wait_for_function('window.LRFApp?.state.ready')
         page.wait_for_timeout(400)
         farm_page(page)
-        ALL_IN = "Math.round(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() }).rows.reduce((n, r) => n + r.worth, 0))"
         tile = lambda key: page.locator(f'[data-hook=feature-row][data-feature={key}]')
         money = lambda text: [int(x.replace(',', '')) for x in re.findall(r'\$([\d,]+)', text)]
         side = tile('greenhouses').locator('[data-hook=feature-switch]')
         before, undo0 = page.evaluate(ALL_IN), page.evaluate('LRFApp.state.undo.length')
         would = page.evaluate("['greenhouses', 'towers', 'crates'].map(k => Math.round(LRFForecast.goes(LRFApp.state.engine, k, LRFApp.today(), { year: LRFApp.planYear() }).worth))")
-        said_first = [money(tile(k).inner_text()) for k in ['greenhouses', 'towers', 'crates', 'water']]
-        check('Each switch carries the dollars that go before it is pressed, and a part no crop stands in carries none', all(would) and said_first == [[n] for n in would] + [[]], [would, said_first])
+        said_first = [money(tile(k).inner_text()) for k in ['greenhouses', 'towers', 'crates', 'water', 'nursery']]
+        check('Each switch carries the dollars that go before it is pressed, and a part no crop stands in carries none', all(would) and said_first == [[n] for n in would] + [[], []], [would, said_first])
         side.focus()
         page.keyboard.press('Enter')
         page.wait_for_timeout(200)

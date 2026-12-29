@@ -251,7 +251,7 @@
             priorGap ? 'Saved orders already account for ' + amount(priorGap) + ' of the shortage.' : null,
             attention.map(s => h('div', { style: { color: 'var(--warn)' } }, s)),
             details, proposal ? button('Review succession · ' + amount(gap), () => load(true, () => App.openAhead(proposal)), true)
-              : gap ? (row.group === 'micro' ? 'Check tray capacity in Nursery.' : 'Review the selling unit and crop in Successions.') : null));
+              : gap ? (row.group === 'micro' ? App.feature('nursery') ? 'Check tray capacity in Nursery.' : 'Check tray capacity.' : 'Review the selling unit and crop in Successions.') : null));
         }
         if (notes.length) add(main, h('h3', 'Questions and suggestions'), notes.map(n => section(h('b', n.buyer), n.text)));
       } catch (err) {

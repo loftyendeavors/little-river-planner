@@ -324,7 +324,7 @@
   const LEFT_WORDS = {
     sown: d => `Sown ${d}: left as it is`,
     standing: () => 'Standing in the ground: left as it is',
-    tray: () => 'A live tray: change it in the Nursery',
+    tray: () => (root.LRFApp.feature('nursery') ? 'A live tray: change it in the Nursery' : 'A live tray: left as it is'),
     failed: () => 'Marked failed: left as it is',
     'moves-sowing': () => 'Its sowing day would move: left as it is'
   };

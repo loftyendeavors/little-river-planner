@@ -115,7 +115,7 @@
   function ownBar(t, x, near) {
     const tone = K.toneOf(x.r), left = xOf(t, x.from), first = xOf(t, x.r.harvestDays > 0 ? x.r.first : x.out);
     const end = Math.max(left + 4, xOf(t, E.addDays(x.out, 1))), free = xOf(t, x.free || t.win.z), tray = x.sow ? xOf(t, x.sow) : left, parts = [];
-    if (x.sow) parts.push(h('i.gc-tray', { title: `In the nursery from ${day(x.sow)}`, style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
+    if (x.sow) parts.push(h('i.gc-tray', { title: App.nurseryWord(`In the nursery from ${day(x.sow)}`), style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
     const bar = h('div.gc-bar' + (t.closed.plant ? '.set' : ''), { style: { left: left + 'px', width: end - left + 'px' }, dataset: { hook: 'gc-bar' }, title: t.closed.plant || (t.still ? null : 'Pull it to move it') },
       h('i', { style: { left: 0, width: first - left + 'px', background: K.grown(tone) } }), h('i', { style: { left: first - left + 'px', right: 0, background: tone } }));
     if (!t.still && !t.closed.out && x.r.harvestDays > 0 && !x.r.tw && !K.eng().isPerennial(x.r.c)) {

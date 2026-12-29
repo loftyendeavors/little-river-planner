@@ -622,7 +622,7 @@
    */
   function jobItems(p, r, c, sow, onlyOut = null) {
     const Week = root.LRFWeek, eng = App.state.engine, today = App.today(), seedDirect = sow && sow.kind === 'field' && (sow.unit === 'seeds' || sow.unit === 'g');
-    const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'] : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
+    const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'].map(App.nurseryWord) : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
     const list = Week.steps(eng, p).filter(st => (onlyOut === true ? st.kind === 'out' : onlyOut === false ? st.kind !== 'out' : true));
     return list.map(st => {
       const w = words(st);
@@ -841,7 +841,7 @@
     const rounding = batch.mode === 'row' ? 'whole rows' : batch.mode === 'half' ? 'half trays' : batch.mode === 'tray' ? 'whole trays' : '';
     const bench = p && !r.tw && r.sow && !r.established && !p.done?.harden && r.field > r.sow;
     const choice = p?.raisedOutside == null ? 'crop' : p.raisedOutside ? 'outside' : 'cover';
-    const location = bench && field('Seedling bench', h('select', { onchange: ev => {
+    const location = bench && field(App.feature('nursery') ? 'Seedling bench' : 'Seedlings raised', h('select', { onchange: ev => {
       const v = ev.target.value, outside = v === 'crop' ? null : v === 'outside';
       if (!App.updatePlanting(p.id, { raisedOutside: outside }, v === 'crop' ? 'Use the crop’s seedling bench' : outside ? 'Raise outdoors from sowing' : 'Raise under cover')) ev.target.value = choice;
     } }, [['crop', `Crop · ${r.c.raisedOutside ? 'Outdoor' : 'Under cover'}`], ['cover', 'Under cover'], ['outside', 'Outdoor']].map(([value, label]) => h('option', { value, selected: choice === value }, label))),
@@ -879,7 +879,7 @@
       h('header.insp-head.planting', { style: { '--crop': color } },
         root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: name, size: 64, cls: 'head' }),
         h('p.eyebrow', 'Live tray batch'), h('h2', name),
-        h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
+        !App.feature('nursery') ? null : h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('section.insp-section',
         h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), stat('Expected', money(r.len * price))),
@@ -887,7 +887,7 @@
           h('li' + (sown ? '.done' : ''), h('span', sown ? 'Sown' : 'Sow'), h('b', UI.dayLong(r.field).replace(/, \d{4}$/, ''))),
           h('li', h('span', 'Ready'), h('b', UI.dayLong(r.first).replace(/, \d{4}$/, '')))),
         h('p.help', plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
-        h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
+        !App.feature('nursery') ? null : h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
       varieties.length || v ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
       App.sowingOf(p) ? h('section.insp-section', h('h3', 'Sowing'), sowingBox(p)) : null,
       plan ? null : h('div.insp-actions', h('button.btn.danger', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove batch')));
