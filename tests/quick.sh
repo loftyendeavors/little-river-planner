@@ -42,6 +42,8 @@ node $T/towers_test.cjs $APP $PLAN | named "towers and crates, backup"   # #1322
 node $T/towers_test.cjs $APP $SHIP | named "towers and crates, compact"
 node $T/towerjob_test.cjs $APP $PLAN | named "tower job, backup"   # #1322: a day's varieties laid over the towers, what that changes in the plan, and its rockwool sheets
 node $T/towerjob_test.cjs $APP $SHIP | named "tower job, compact"
+node $T/cratejob_test.cjs $APP $PLAN | named "crate job, backup"   # #1322: which plantings stand in the same crates, what a change of them does to the plan, and where each plant is drawn
+node $T/cratejob_test.cjs $APP $SHIP | named "crate job, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"

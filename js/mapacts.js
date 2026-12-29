@@ -47,13 +47,17 @@
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
     own.menu.before(drawer.el);
 
+    /** The plant key says what it plants from here: towers and crates in their own open garden, a crop everywhere else. */
+    const plantSays = g => {
+      own.plant.lastChild.lastChild.textContent = g && g.kind === 'towers' ? ' towers' : g && g.kind === 'crates' && root.LRFCratesPage.has(g.ids) ? ' crates' : ' a crop';
+    };
     const told = {
       name: (id, g) => page.words(id, g),
       headline: words => {
         const g = garden.now && garden.now.garden;
         if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
         own.about.textContent = words;
-        own.plant.lastChild.lastChild.textContent = g && g.kind === 'towers' ? ' towers' : ' a crop';
+        plantSays(g);
       },
       made: S => mover.hands(S),
       turns: () => putAway(),
@@ -72,6 +76,7 @@
         own.root.removeAttribute('data-open');
         own.name.textContent = '';
         own.about.textContent = '';
+        plantSays(null);
         if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
       },
@@ -362,17 +367,19 @@
       const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
       return b ? mover.take(b.id, now, say().plantingAt(b.id, view.day, [at[0] - b.q[0], at[1] - b.q[1]], [b.q[2], b.q[3]])) : null;
     }
-    /** The towers are planted on a page of their own, where one of them can hold several varieties: from their open garden, or from one of them. */
-    function toTowers(bed) {
+    /** Towers and crates are planted on pages of their own, where one of them can hold several varieties: from their open garden, or from one of them. */
+    function toOwnPage(bed) {
       const g = bed ? gardenOf(bed) : garden.now && garden.now.garden;
-      if (!g || g.kind !== 'towers') return false;
-      root.LRFTowersPage.open({ day: root.LRFEngine.d2s(say().dateOf[view.day]), bed: bed || '' });
+      const day = root.LRFEngine.d2s(say().dateOf[view.day]);
+      if (g && g.kind === 'towers') root.LRFTowersPage.open({ day, bed: bed || '' });
+      else if (g && g.kind === 'crates' && root.LRFCratesPage.has(g.ids)) root.LRFCratesPage.open({ day, gardens: g.ids, bed: bed || '' });
+      else return false;
       return true;
     }
     /** The crops to plant, in the drawer; bed: for one open bed. */
     function crops(bed = null) {
       view.stop();
-      if (toTowers(bed)) return;
+      if (toOwnPage(bed)) return;
       shut();
       setMode('crops');
       plant.list(bed);
