@@ -703,16 +703,18 @@ function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds,
     }
   }
   gwState.gaps = kept;
+  // A hole the window's edge cuts in two is one hole: its piece in here is listed however short, where the rest already is.
+  const goesOnBefore = kept.some(g => Date.parse(g.endAt) === startMs), goesOnAfter = kept.some(g => Date.parse(g.startAt) === endMs);
   const unique = [...new Set(obsSecs.filter(s => s >= startSec && s <= endSec))].sort((a, b) => a - b);
   if (!unique.length) {
-    if (endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, reason, checkedAt);
+    if (goesOnBefore || goesOnAfter || endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, reason, checkedAt);
     return;
   }
   const edges = [startSec, ...unique, endSec];
   for (let i = 1; i < edges.length; i++) {
     const a = edges[i - 1];
     const b = edges[i];
-    if (b - a > holeThreshold) {
+    if (b - a > holeThreshold || (i === 1 && goesOnBefore) || (i === edges.length - 1 && goesOnAfter)) {
       recordGap(gwState, a, b, reason, checkedAt);
     }
   }

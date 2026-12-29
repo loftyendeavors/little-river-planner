@@ -35,7 +35,7 @@ FAULTS = [
   ('vendor MAC is persisted in state', "const freshGatewayState = gw => ({\n  id: gw.id,\n  label: gw.label,", "const freshGatewayState = gw => ({\n  id: gw.id,\n  mac: gw.mac,\n  label: gw.label,"),
   ('corrupt day shard is overwritten as empty', "throw new Error(`Stored soil day ${date} could not be read.`);", "return { shard: { v: VERSION, gatewayId, date, observations: [] }, etag: obj.etag, exists: true };"),
   ('corrupt collector state resets silently', "throw new Error('Stored collector state could not be read.');", "return { state: freshState(cadenceSeconds), etag: obj.etag };"),
-  ('unrecoverable history hole leaves no gap record', "if (b - a > holeThreshold) {", "if (false && b - a > holeThreshold) {"),
+  ('unrecoverable history hole leaves no gap record', "if (b - a > holeThreshold || (i === 1 && goesOnBefore) || (i === edges.length - 1 && goesOnAfter)) {", "if (false) {"),
   ('unconfigured scheduled run still polls Ecowitt', "if (!appKey || !apiKey || gwConfig.invalid || !gwConfig.gateways.length) {", "if (false) {"),
   ('concurrency lock does not block second run', "if (!lockEtag) {", "if (false) {"),
   ('future sensor timestamps are accepted', "if (!Number.isSafeInteger(sec) || sec < LIMITS.minEpochSec || sec > nowSec + LIMITS.futureSkewSec) {", "if (!Number.isSafeInteger(sec) || sec < LIMITS.minEpochSec) {"),
@@ -49,6 +49,7 @@ FAULTS = [
   ('canopy sensors hide the missing hours of a soil meter', "const obsSecs = readingsForGaps(gwState, storedInWin).map(", "const obsSecs = storedInWin.map("),
   ('a gateway with canopy sensors only calls the hours it did hear missing', "return Object.keys(gwState.channels).some(isSoil) ? observations.filter(o => isSoil(o.channel)) : observations;", "return observations.filter(o => isSoil(o.channel));"),
   ('a canopy probe that dropped out marks hours the soil meter was read as missing', "stored = readingsForGaps(gwState, await readObservationsInSpan(bucket, gwState.id, win.startSec * 1000, win.endSec * 1000, null));", "stored = [];"),
+  ('the end of a gap is lost where a window cuts it', "(i === 1 && goesOnBefore) || ", ""),
   ('a day that can not be read back stops the service', "  } catch (_) {\n    stored = [];\n  }", "  } finally {}"),
   ('inverted reading time span is accepted', "if (sinceMs > untilMs) return json(400, { error: 'The start time must be before the end time.' }, origin);", "if (false) return json(400, { error: 'The start time must be before the end time.' }, origin);"),
 ]

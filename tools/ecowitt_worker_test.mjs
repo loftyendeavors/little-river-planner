@@ -703,6 +703,9 @@ async function mintTokens(nowMs) {
   const bothOut = await gapsAfter(i => i < 4 || i > 7, i => i < 6 || i > 11, 20);
   check('and an hour the soil meter did miss stays listed whole',
     bothOut.pending === 0 && bothOut.gaps === '01:45-02:10 history_failed,02:10-03:00 history_failed', bothOut);
+  const cutShort = await gapsAfter(i => i < 4 || i > 7, i => i < 8 || i > 11, 20);
+  check('nor does its end go missing where the probe was last heard just before it',
+    cutShort.pending === 0 && cutShort.gaps === '01:45-02:40 history_failed,02:40-03:00 history_failed', cutShort);
   const broken = await gapsAfter(() => true, i => i < 1 || i > 7, 12, 9);
   check('a day that can\'t be read back counts as missing, and the service goes on',
     broken.gaps.includes('history_failed'), broken);
