@@ -78,7 +78,10 @@ button.np-sw-bin:active { transform: scale(0.97); }
 .np-sw-ring .on { stroke: var(--np-g4); stroke-linecap: round; }
 .np-sw button.np-sw-ring { padding: 0; border: 0; background: none; color: inherit; }
 /* she listens: her ring says so, from across a table */
-.np-sw-scout[data-ear="on"] .np-sw-ring { background: var(--np-g1); box-shadow: 0 0 0 8px rgb(62 133 96 / 0.3); }
+.np-sw button.np-sw-ear { flex: none; width: var(--np-key); height: var(--np-key); box-shadow: 0 0 0 3px rgb(62 133 96 / 0.14); }
+.np-sw-ear > svg { width: 28px; height: 28px; }
+.np-sw[data-ear="on"] .np-sw-ring { background: var(--np-g1); box-shadow: 0 0 0 8px rgb(62 133 96 / 0.3); }
+.np-sw[data-ear="on"] .np-sw-ear { box-shadow: 0 0 0 5px rgb(62 133 96 / 0.3); }
 .np-sw-hush { width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--np-corner-round); background: var(--np-field); }
 .np-sw-hush svg { width: 20px; height: 20px; fill: var(--np-ink); }
 .np-sw-scout .np-sw-foot { padding-top: var(--np-space-16); }

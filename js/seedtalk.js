@@ -45,7 +45,8 @@
   const YES = '(?:yes|yeah|yep|yup|sure|correct|right|good|perfect|next|save it|sounds good|sounds right|thats right|that is right|looks right|looks good|looks about right|that looks right|that looks good|that looks about right|close enough|go ahead|do it|keep it|keep them|it does)';
   const SAYS = [
     ['undo', /^(?:undo(?: that| it| the last one)?|take (?:that|it) back|go back)$/],
-    ['stop', /^(?:stop(?: there| now| here| for now)?|pause|wait|hold on|hang on|thats enough|quit|im done)$/],
+    ['stop', /^(?:stop(?: there| now| here| for now)?|thats enough|quit|im done)$/],
+    ['wait', /^(?:(?:just |please )?(?:wait|hold on|hang on|pause)(?: (?:a|one) (?:minute|moment|second|sec))?|(?:just |give me )?(?:a|one) (?:minute|moment|second|sec))$/],
     ['again', /^(?:no )?(?:(?:count|try|do|look at) (?:it |that |them |this )?again|recount|again|once more)$/],
     ['other', /^(?:no )?(?:(?:its |thats |this is |that is )?(?:another|a different|the wrong|not this|not that) lot|wrong lot)$/],
     ['skip', /^(?:skip(?: it| this(?: one)?| that(?: one)?)?|next photo)$/],
@@ -58,6 +59,8 @@
     ['no', /^(?:no|nope|nah|not (?:quite|right|really)|wrong|thats (?:wrong|not right)|(?:no )+)$/]
   ];
   const LEAD = /^(?:no |yes )?(?:(?:make (?:it|that)|its|it is|there are|there were|theres|say|call it|put(?: down)?|change (?:it|that) to|more like|about|around|maybe|i (?:see|count|counted|get|got)|only|just) )*/;
+  /** A lot number is heard with its letters and figures apart: "T 7" is T7. */
+  const tight = text => plain(text).replace(/ /g, '');
   /**
    * An answer: { word } for one of the words above, { number }, or { name } for one of `names`; null for anything else, as every word
    * has to be used. "Yes, all but ten" is none of them, so it is asked again and never saved as a yes.
@@ -66,7 +69,7 @@
     const q = plain(text).replace(/^(?:(?:hey scout|scout|um+|uh+|oh|well|okay|ok|so) )+(?=.)/, '').replace(/(?: (?:please|scout|thanks|thank you))+$/, '');
     if (!q) return null;
     if (/^(?:ok|okay)$/.test(q)) return { word: 'yes' };
-    const own = q.replace(/^(?:(?:the )?next (?:one|bin)? ?(?:is )?|its |this is |now )?(?:the )?/, '').replace(/ bin$/, ''), named = names.find(n => plain(n) === own);
+    const own = q.replace(/^(?:(?:the )?next (?:one|bin)? ?(?:is )?|its |this is |now )?(?:the )?/, '').replace(/ bin$/, ''), named = names.find(n => tight(n) === tight(own));
     if (named) return { name: named };
     const word = SAYS.find(([, rule]) => rule.test(q));
     if (word) return { word: word[0] };
@@ -114,17 +117,25 @@
   }
   function answer(text) {
     const said = read(text, now.names);
+    if (said && said.word === 'wait') {
+      say('Press me when you’re ready.', true);
+      return;
+    }
     const got = said ? now.hear(said) : false;
     if (typeof got === 'string') say(got);
     if (got !== false) return;
-    if (++misses >= PATIENT) return;
+    if (++misses >= PATIENT) {
+      tell('');
+      return;
+    }
     say(`Sorry, I didn’t get that. ${now.again || now.say}`);
   }
-  function say(text) {
+  /** still: she says it and leaves it there, until she is pressed. */
+  function say(text, still) {
     hush();
     const mine = turn;
     Bar().say(text, () => {
-      if (on && mine === turn && !now.pressed) listen();
+      if (on && mine === turn && !still && !now.pressed) listen();
     });
   }
   /**
@@ -165,6 +176,18 @@
     deaf = false;
     misses = 0;
     listen();
+  }
+
+  // a phone put away or turned to another page hears nothing; on return the question still stands on the page, and she listens for its answer
+  if (root.document) {
+    root.document.addEventListener('visibilitychange', () => {
+      if (!on) return;
+      if (document.hidden) hush();
+      else if (now && !now.pressed) listen();
+    });
+    root.addEventListener('pagehide', () => {
+      if (on) hush();
+    });
   }
 
   const api = { read, at, start, stop, press, isOn: () => on, hearing: () => Bar().hearing().catch(() => 'no'), agree: () => Bar().agree() };
