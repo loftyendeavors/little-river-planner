@@ -54,7 +54,7 @@
   }
   function handCard(m) {
     if (!m.byHand.length) return null;
-    const tanks = root.LRFHousesView.feeds(m.byHand.map(g => g.id)).filter(f => f.look);
+    const tanks = root.LRFHouseSections.feeds(m.byHand.map(g => g.id)).filter(f => f.look);
     return h('section.np-card.np-fl-hand', { 'aria-label': 'Watered by hand' }, h('header', h('h3', 'Watered by hand'), h('span', 'no valve')),
       h('div.np-fl-keys', m.byHand.map(g => named(P.key(g.name, () => root.LRFWaterView.openGarden(g.id)), 'hand.' + g.id))),
       tanks.map(f => h('div.np-fl-line', h('p', h('b', f.d.name), h('small', { 'data-look': f.look }, f.say)), named(P.key('Open the fill', () => root.LRFWaterView.openDosatrons('feed', f.d.id)), 'fill.' + f.d.id))));

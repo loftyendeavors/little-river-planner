@@ -489,6 +489,7 @@
   }
   /** What stands on the benches, this week and the ones after it, against the room there is. None while they stay empty, unless it is being arranged. */
   function benchCard(m, few, always) {
+    if (!App.feature('nursery')) return null;
     const fig = root.LRFBench.figures(), poolOf = (kind, a) => {
       const wk = fig.weeks.find(w => w.week === a), x = wk && wk.pools ? wk.pools[kind] : null;
       return { used: x ? x.used : 0, cap: x ? x.cap : fig.pools[kind].cap, over: !!x && x.cap > 0 && x.over > 0.05 };

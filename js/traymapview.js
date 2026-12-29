@@ -103,7 +103,7 @@
     if (!f) return o.live ? livePics(key) : null;
     const { dm, trays } = f, said = whereText(key, trays), pics = trays.map(t => miniTray(t, dm, key));
     const words = o.words ? h('span.tm-mini-words', said) : null;
-    if (o.still || onPhone()) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
+    if (o.still || onPhone() || !App.feature('nursery')) return h('span.tm-mini', { role: 'img', 'aria-label': said, title: said }, pics, words);
     return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: show its tray map`, 'aria-label': `${said}. Show its tray map`,
       onclick: e => { e.stopPropagation(); open(root.LRFSowView.figures().list.find(l => l.key === key)); } }, pics, words);
   }

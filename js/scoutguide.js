@@ -470,7 +470,7 @@
   };
   const actOf = t => (t.sow && t.id !== 'direct' ? 'sow' : t.id);
   const areaOf = t => (t.half === 'field' ? S.areaOf(t) : null);
-  const placeOf = t => (t.half === 'field' ? areaOf(t).name : 'the nursery');
+  const placeOf = t => (t.half === 'field' ? areaOf(t).name : A.nurseryWord('the nursery'));
   /** The crop as a job's title has it. A pulling out names the crop as the plan writes it, with "plants" after it: here as in every other title. */
   function cropOf(t) {
     const crop = t.title.replace(/^(?:Direct sow|Sow|Pot up|Harden off|Plant out|Move out|Pull out) /, '');
