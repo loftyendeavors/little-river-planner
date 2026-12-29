@@ -445,6 +445,7 @@ try:
         for _ in range(page.locator('#cdSheet details:not([open]) > summary:visible').count()):
             page.locator('#cdSheet details:not([open]) > summary:visible').first.click()
         seen += words('a crop’s own page')
+        check('With Nursery left out a crop’s page still sets the days of hardening off, which date a job on Today', page.locator('#cdSheet').get_by_label('Hardening off, days').is_visible())
         page.evaluate(f"LRFPaper.prepare(host => LRFWeekSheet.draw(host, 'week', ['{day}']))")
         seen += [f'the week’s sheet: {x}' for x in page.evaluate("document.getElementById('printSheet').textContent.match(/.{0,20}(nursery|bench).{0,20}/ig) || []")]
         check('With Nursery left out no page, crop or printed week speaks of the nursery or its benches', not seen, seen[:6])

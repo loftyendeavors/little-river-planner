@@ -25,7 +25,7 @@
   const LIST = [
     { key: 'greenhouses', name: 'Greenhouses', line: 'Heated houses and tunnels: their gardens, what grows in them, and their climate.' },
     { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true, within: 'greenhouses' },
-    { key: 'water', name: 'Irrigation and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
+    { key: 'water', name: 'Irrigation and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, the fertilizer shelf.', owner: true },
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
     { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and when sheltered crates go out.' },
     { key: 'nursery', name: 'Nursery', line: 'The week’s sowings tray by tray, the benches, live trays and supplies. Left out, what is sown and when still stands on Today.' },
