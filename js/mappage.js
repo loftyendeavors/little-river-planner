@@ -344,7 +344,7 @@
   }
   function aside(box) {
     for (const n of view.names.values()) {
-      const q = box && n.text && view.screen(n.g.sheet), hit = !!q && q[0] + 1 < box[0] + box[2] && q[0] + 1 + n.w > box[0] && q[1] - 23 < box[1] + box[3] && q[1] - 7 > box[1];
+      const q = box && n.text && view.screen(n.g.sheet), left = q ? q[0] + 1 + (n.aside || 0) : 0, hit = !!q && left < box[0] + box[2] && left + n.w > box[0] && q[1] - n.up < box[1] + box[3] && q[1] - n.up + 16 > box[1];
       n.el.toggleAttribute('data-aside', hit);
     }
   }
@@ -549,15 +549,17 @@
   async function photos(say) {
     const turn = root.LRFThumbs.turn();
     if (photosFrom && photosFrom.turn === turn && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.pic(id));
+    const list = say.photos().filter(id => root.LRFThumbs.pic(id)), [varieties, tower] = await Promise.all([blobs(list), say.towers ? towerBlobs() : []]);
     photosFrom = { turn, say };
-    return studio.photos(new Map(await blobs(list)));
+    return studio.photos(new Map([...varieties, ...tower]));
   }
-  const blobs = list => Promise.all(list.map(async id => {
-    const uri = root.LRFThumbs.pic(id);
+  const blobOf = async uri => {
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
-    return [id, kept.get(uri)];
-  }));
+    return kept.get(uri);
+  };
+  const blobs = list => Promise.all(list.map(async id => [id, await blobOf(root.LRFThumbs.pic(id))]));
+  /** The pictures a tower is drawn from (js/towerpic.js). Off line before they were ever read there are none, and a tower is a round bed. */
+  const towerBlobs = () => Promise.all(Object.entries(root.LRFTowerPic.FILES).map(async ([name, uri]) => [`pictures/${name}`, await blobOf(uri)])).catch(() => []);
   /** These varieties' pictures for what the page draws itself. True: some were not there before. */
   async function pictures(ids) {
     const list = [...new Set(ids)].filter(id => root.LRFThumbs.pic(id) && !(id in studio.here));

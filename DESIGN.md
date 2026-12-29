@@ -185,6 +185,11 @@ dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the s
 **A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
 little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
 
+**Towers and crates on the Map** (`js/mapcrates.js`) stand on the garden's own green with soft hills behind them, their words in white on it. From the whole farm a row of towers
+is one real tower, as grown as its plants are, with how many there are under it. Opened, every tower stands with those that are picked the same day, on as many lines as let
+them stand tallest. A crop's crates are its photo, its name, its next day and a small square each: its photo while they are picked, green while they grow, an outline while they are
+to be planted; what is done is left out. Where a figure is asked, or beds come forward, a tower from the whole farm is a round bed again, since each then has an answer of its own.
+
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules

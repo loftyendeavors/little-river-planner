@@ -28,7 +28,7 @@
       const lay = root.LRFMapLay.read(eng, App.shows(eng), root.LRFMapSay.several(eng, App.shows(eng)));
       kept = { eng, lay, say: root.LRFMapSay.of(eng, lay) };
     }
-    if (!pen) pen = root.LRFMapDraw.make();
+    if (!pen) pen = root.LRFMapDraw.make(root.LRFTowerPic.make(), root.LRFMapCrates);
     const css = root.getComputedStyle($('mapPage'));
     pen.wear(Object.fromEntries(pen.COLORS.map(name => [name, css.getPropertyValue(`--np-map-${name}`).trim()])));
     pen.photos(id => (pictures.get(root.LRFThumbs.pic(id)) || {}).image);
