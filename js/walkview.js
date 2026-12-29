@@ -327,7 +327,7 @@
       none: 'Nothing to ask again.',
       move: 'The move',
       left: owner => `${owner} has it, and picks the week’s move.`,
-      walked: (who, at) => `${who} walked it at ${at}`,
+      walked: (who, when) => `${who} walked it ${when}`,
       waits: 'The move waits for you.',
       see: 'See the move'
     }
@@ -945,7 +945,7 @@
     function topRow({ name, part, stage, parts, back }) {
       const scoutMark = document.getElementById('priver');
       let crest = null;
-      if (scoutMark && !scoutMark.hidden && root.LRFRiverBar) {
+      if (scoutMark && !scoutMark.hidden && root.LRFRiverBar && !App.crew) {
         crest = P.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
         crest.append(document.getElementById('pmark').querySelector('svg').cloneNode(true));
         crest.classList.add('np-walk-crest');
@@ -1252,7 +1252,7 @@
       const id = stop.gardenId;
       const passed = passedOf(stop);
       const { finish } = kept(stop)?.pages || {};
-      if (!App.crew && finish && !passed.includes('finish')) return { at: 'walked', walked: { who: finish.who, at: finish.at, day }, lines: [ASK.end.walked(finish.who, clock(finish.at)) + '.', ASK.end.waits] };
+      if (!App.crew && finish && !passed.includes('finish')) return { at: 'walked', walked: { who: finish.who, at: finish.at, day }, lines: [ASK.end.walked(finish.who, 'at ' + root.LRFCrewToday.clock(finish.at)) + '.', ASK.end.waits] };
       const pages = pagesOf(stop);
       const resume = K.resumeAt(passed, [...new Set(pages.map(recordName))]);
       if (passed.length && !resume) {

@@ -308,7 +308,13 @@
       return !!label;
     };
     App.keepThumb = async (id, uri) => {
-      own(() => phone.record({ kind: 'walk', day: App.today(), data: { photo: { id, uri } } }));
+      root.LRFThumbs.putAll({ [id]: uri });
+      inside = true;   // the page is drawn again with the find itself, which is saved next: a plan that changes before that closes the walk
+      try {
+        phone.record({ kind: 'walk', day: App.today(), data: { photo: { id, uri } } });
+      } finally {
+        inside = false;
+      }
       return true;
     };
   }

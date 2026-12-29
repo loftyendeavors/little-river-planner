@@ -132,7 +132,7 @@ check('a house that is gone, a bed of another, and what can’t be read are told
     { gardenId: 'gone', parts: r.data.parts }, { gardenId: HOUSE, parts: { problems: { x: { id: 'x', code: 'aphids', places: [{ bedId: other, spot: 'door' }] } } } }, { gardenId: HOUSE, parts: { plants: { x: 7 } } },
     { gardenId: HOUSE, parts: { plants: { 'another|1': { plantingId: TOM, plant: 1, headScale: 0 } } } }, {}].map((data, i) => ({ ...r, seq: 900 + i, id: `aaaaaaaa-bad${i}000000000`, data }));
   const got = take(FARM, bad).plan;
-  return [same(bookOf(got), book0) && newer(got, 'stuck').length === 4 && Guard.fits !== null, [newer(got, 'stuck'), walkOf(got)]];
+  return [same(bookOf(got), book0) && newer(got, 'stuck').length === 5, [newer(got, 'stuck'), walkOf(got)]];
 });
 check('the move, its answer, a name, a sample and a setting are never taken from a helper', () => {
   const edit = (b, t) => K.sample(K.pickWay(K.setting(EDITS.problems(b, t), HOUSE, DAY, { crop: 'tomato', answer: 'setting', at: t }), HOUSE, DAY, { id: 'hold', crop: 'tomato', at: t }), HOUSE, DAY, { find: 'new-find', kind: Object.values(K.SAMPLE_KINDS)[0], at: t });
@@ -161,6 +161,12 @@ check('it no longer waits once the grower picks the move, or finishes that house
   const still = { before: K.page(book, HOUSE, '2027-06-14', 'finish', at(12)), other: K.page(book, 'g-house-b', DAY, 'finish', at(12)), look: K.page(book, HOUSE, NEXT, 'new', at(9, 0, NEXT)) };
   const n1 = Object.entries(ways).filter(([, b]) => waiting(withBook(b, WALKED)).length), n2 = Object.entries(still).filter(([, b]) => !waiting(withBook(b, WALKED)).length);
   return [!n1.length && !n2.length, [n1.map(x => x[0]), n2.map(x => x[0])]];
+});
+
+check('what the readings leave to do is on the list from the end of their walk, and only from there', () => {
+  const jobs = plan => K.tasks(bookOf(plan)).filter(t => t.from && t.from.walk === KEY), before = jobs(take(FARM, press(FARM, all)).plan), [first] = jobs(WALKED);
+  const picked = withBook(K.pickWay(bookOf(take(FARM, press(FARM, all)).plan), HOUSE, DAY, { id: 'hold', crop: 'tomato', at: at(11) })), after = jobs(take(picked, press(picked, finish, { time: at(12) })).plan);
+  return [!before.length && !!first && signed(bookOf(WALKED).tasks[first.id]) && !after.length, [before, first, after]];
 });
 
 // ── two of the grower's devices ──

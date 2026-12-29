@@ -624,7 +624,7 @@
   /** A house a helper walked, summed up as at the end of the grower's own walk, with the grower's part still to come. */
   function walkedPage(ctx) {
     const { who, at, day } = ctx.walked;
-    const said = day === ctx.day ? clock(at) : E.s2d(day).toLocaleDateString('en-US', { weekday: 'long' });
+    const said = day === ctx.day ? 'at ' + root.LRFCrewToday.clock(at) : 'on ' + E.s2d(day).toLocaleDateString('en-US', { weekday: 'long' });
     const rest = ctx.pages().find(x => ['worked', 'set', 'move', 'also'].includes(x.name));
     summary(ctx, { ask: ASK.end.walked(who, said), word: ctx.house.name, part: 'Walked', line: rest ? ASK.end.waits : '', key: rest ? ASK.end.see : 'Finish ' + ctx.house.name });
     ctx.onNext(() => (rest ? ctx.go(rest) : ctx.finish(() => ctx.book, ctx.house.name + ' walked')));

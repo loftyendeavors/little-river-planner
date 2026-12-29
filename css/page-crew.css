@@ -42,6 +42,8 @@ body:not(.phone) .np-crew-farm + .np-farm-card { grid-area: 3 / 2 / span 2; }
 .np-crew-sheet p { text-wrap: pretty; }
 .np-crew-sheet .np-crew-bad { color: var(--np-hot-ink); }
 .np-crew-bad:empty { display: none; }
+.np-crew-sheet .np-seg { display: flex; margin-bottom: var(--np-space-12); }
+.np-crew-sheet .np-seg > button { flex: 1; }
 .np-crew-sheet .np-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
 .np-crew-sheet .np-two > .np-key { height: var(--np-key-big); }
 .np-key[data-look="warn"] { background: var(--np-hot-soft); color: var(--np-hot-ink); }
