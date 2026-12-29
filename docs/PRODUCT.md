@@ -69,6 +69,14 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **A harvest taken back on one device is taken back,** also where the other device had only left it at that. It stays where the other device had changed what was picked.
 
+**A harvest recorded wrong is corrected where it stands** (#770). Edit, beside Take back in the window "Record a harvest", changes the amounts, the day, the planting or the product. It is the same harvest after: one step to undo, and never a second picking.
+
+- **What wasn't changed isn't judged again,** so an amount can be put right after its planting was taken out. Another day or planting is held to the same rule as a new harvest.
+- **The rest stays as it was recorded,** whose it is included. "Left at" goes with another day, planting or product, and the rows go with another planting.
+- **Nothing is written over what another device changed** while the window stood open. The window says so.
+- **Corrected on one device, taken back on the other:** the correction stays, and that is said. Where the other device recorded it again with the right amount, it counts once. Corrected on both to other amounts, the one saved first stands, and the Cloud sync window says what each device had.
+- **A helper's picking the grower has corrected is the grower's.** It keeps the helper's name, and the helper can no longer take it back.
+
 **One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.

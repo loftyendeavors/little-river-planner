@@ -353,6 +353,19 @@ with sync_playwright() as pw:
         B.click('#joinClose')
         wait_until(B, "!document.querySelector('#joinDlg')")
         settle(B)
+
+        # ── 5a2b. one harvest put right on both devices to other amounts: one stands on both, and each amount is said in words ──
+        where = 'a harvest put right on two devices'
+        FIX = "([s, date, marketable]) => { const was = LRFApp.harvestEntries().find(x => x.plantingId === s.id && x.date === date); return LRFApp.correctHarvest(was, { ...was, marketable }); }"
+        look(A); settled(A, 'in-step')
+        fixed_a = A.evaluate(FIX, [subj, day1, 13.5]); settled(A, 'in-step')
+        fixed_b = B.evaluate(FIX, [subj, day1, 14.5])
+        try: settled(B, 'in-step'); look(A)
+        except Exception as e: fixed_b = str(e)[:200]
+        pa, pb = A.evaluate(PICKS, subj), B.evaluate(PICKS, subj)
+        told = B.evaluate("(LRFApp.joined() || { rows: [] }).rows.map(r => ({ where: r.where, theirs: r.theirs || '', mine: r.mine || '', use: !!r.item }))")
+        check('a harvest put right on both devices to other amounts is one harvest on both, with the amount that was saved first', fixed_a == '' and fixed_b == '' and pa == pb == [[day1, 13.5], [day2, 6.2], [day2, 6.4]], [fixed_a, fixed_b, pa, pb])
+        check('and the page says what each device had, in amounts and not as a record', len(told) == 1 and told[0]['where'].startswith('harvest, ') and '13.5 marketable' in told[0]['theirs'] and '14.5 marketable' in told[0]['mine'] and '{' not in told[0]['theirs'] + told[0]['mine'] and not told[0]['use'], told)
         settled(B, 'in-step'); look(A)
         check('the other device holds the same pickings, once each, and the same plan', bool(subj) and A.evaluate(PICKS, subj) == pb and A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()") and A.evaluate("document.getElementById('syncStrip').hidden"), A.evaluate(PICKS, subj) if subj else None)
 

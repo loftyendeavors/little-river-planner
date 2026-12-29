@@ -287,7 +287,7 @@
       return true;
     };
     App.takeBackHarvest = (...ids) => {
-      const recs = [...new Set(App.harvestEntries().filter(x => ids.includes(x.id) && phone.mine(x.rec)).map(x => x.rec))];
+      const recs = [...new Set(App.harvestEntries().filter(x => ids.includes(x.id) && phone.mine(x.rec) && !x.updatedAt).map(x => x.rec))];
       App.crew.takeBack(...recs);
       return recs.length > 0;
     };

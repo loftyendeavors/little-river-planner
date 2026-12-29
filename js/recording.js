@@ -9,6 +9,7 @@
  *   LRFRecording.rows(eng, planting)            { rows, feet } a harvest can be recorded from, or null where it stands in no rows
  *   LRFRecording.pickRefusal(eng, planting, date, say)       why it can't have been picked that day, in words; '' when it can
  *   LRFRecording.pick(eng, input, { today, say })            -> { record } or { no: why }
+ *   LRFRecording.correct(eng, was, input, { today, now, say })   the record `was` put right, under its own id -> { record } or { no: why }
  *
  * items: [{ id, kind, date?, quantity? }]. say: { crop(planting), bed(bed), day(date) }, how the page names them.
  */
@@ -126,6 +127,17 @@
     return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
       : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
   }
+  /** Is it a day, written as one, that has come? */
+  const dayFits = (date, today) => {
+    const when = E.s2d(date);
+    return E.validDate(when) && E.d2s(when) === date && date <= today;
+  };
+  const NO_AMOUNT = 'Enter a positive harvest quantity. Use whole numbers for items sold by count.';
+  /** Can these be the amounts of a harvest: { marketable, culls }, whole for what is sold by count, and not both 0? */
+  function amountsFit({ marketable, culls }, unit) {
+    const values = [marketable, culls];
+    return values.every(v => Number.isFinite(v) && v >= 0 && (!F.counted(unit) || Number.isSafeInteger(v))) && values.some(v => v > 0);
+  }
   /**
    * The record a picking makes, or why it can't be one. `input.part`, where given: the rows picked and how far, [{ row, from, to }]
    * (js/planshape.js pickPart). It says where; the amounts alone are counted.
@@ -133,11 +145,8 @@
   function pick(eng, input, { today, say }) {
     const p = eng.planting(input.plantingId);
     const product = products(eng, p).find(x => x.thing === input.thing && x.unit === input.unit);
-    const when = E.s2d(input.date);
-    if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > today) return { no: 'Choose a planting, its selling unit and a harvest date on or before today.' };
-    const values = [input.marketable, input.culls];
-    const wrong = v => !Number.isFinite(v) || v < 0 || (F.counted(product.unit) && !Number.isSafeInteger(v));
-    if (!input.id || values.some(wrong) || !values.some(v => v > 0)) return { no: 'Enter a positive harvest quantity. Use whole numbers for items sold by count.' };
+    if (!product || !dayFits(input.date, today)) return { no: 'Choose a planting, its selling unit and a harvest date on or before today.' };
+    if (!input.id || !amountsFit(input, product.unit)) return { no: NO_AMOUNT };
     const why = pickRefusal(eng, p, input.date, say);
     if (why) return { no: why };
     const said = input.part != null;
@@ -148,5 +157,30 @@
       space: say.bed(eng.bedOf(p.bedId)), marketable: input.marketable, culls: input.culls, use: F.useOf(eng, p).use, ...(part ? { part } : {}) } };
   }
 
-  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick };
+  /**
+   * A harvest on record put right. `input`: its plantingId, date, thing, unit, marketable and culls as they should be. What was not changed is
+   * not judged again, so that an amount can be corrected after its planting was removed or came to be sold by another unit, and the rest of the
+   * record stays as it was made: what it was grown for, whose it is, the rows. The rows are those of a planting, and go with it.
+   * That it was left short was said of one product on one day, and goes with either. `updatedAt` marks it as the grower's own from here on.
+   */
+  function correct(eng, was, input, { today, now, say }) {
+    const same = keys => keys.every(k => (input[k] || '') === (was[k] || ''));
+    const samePlanting = same(['plantingId']);
+    const { marketable, culls } = input;
+    const amounts = { marketable, culls };
+    const { left, ...kept } = was;
+    if (samePlanting && same(['thing', 'unit'])) {
+      if (!amountsFit(amounts, was.unit)) return { no: NO_AMOUNT };
+      if (same(['date'])) return { record: { ...was, ...amounts, updatedAt: now } };
+      const no = dayFits(input.date, today) ? pickRefusal(eng, eng.planting(was.plantingId), input.date, say) : 'Choose a date on or before today.';
+      return no ? { no } : { record: { ...kept, ...amounts, date: input.date, updatedAt: now } };
+    }
+    const { part: asked, ...rest } = input;
+    const made = pick(eng, { ...rest, id: was.id }, { today, say });
+    if (made.no) return made;
+    const { part, use, ...record } = kept;
+    return { record: { ...record, ...made.record, ...(samePlanting && use ? { use } : {}), ...(samePlanting && part ? { part } : {}), updatedAt: now } };
+  }
+
+  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });

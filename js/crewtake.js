@@ -282,7 +282,8 @@
     if (openOf(plan)[r.of]) plan = own(plan, 'crew', answered(plan, r.of));
     const next = plan.lrfNext || {};
     const picks = next.harvestEntries || [];
-    if (picks.some(x => x.rec === r.of)) plan = own(plan, 'harvestEntries', picks.filter(x => x.rec !== r.of));
+    const sent = x => x.rec === r.of && !x.updatedAt;   // one the grower put right is the grower's
+    if (picks.some(sent)) plan = own(plan, 'harvestEntries', picks.filter(x => !sent(x)));
     for (const [id, t] of Object.entries(bookOf(plan).tasks || {})) {
       if (!isObj(t)) continue;
       if (t.rec === r.of && asSent(t) && !(isDone(t) && t.tick.who !== t.who)) plan = own(plan, 'waterFeed', Walk().removeTask(bookOf(plan), id));
@@ -353,7 +354,7 @@
 
     const known = new Set([start, other].flatMap(picksOf).map(x => x.id));
     const waits = x => listOf((waitOf(other)[x.rec] || {}).picks).some(y => y.plantingId === x.plantingId && y.unit === x.unit);
-    const picks = picksOf(side).filter(x => !come(x) || known.has(x.id) || waits(x));
+    const picks = picksOf(side).filter(x => !come(x) || known.has(x.id) || waits(x) || x.updatedAt);   // one put right here since is the grower's, and stays
     if (picks.length < picksOf(side).length) out = { ...out, harvestEntries: picks };
 
     /** One of a book's lists by id, without those gone; null where none is. */

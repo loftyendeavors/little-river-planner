@@ -29,6 +29,20 @@ faults = {
          ", SL.doneDate(p, 'field')].filter", "].filter", "assert.equal(w.pick(before), true);"),
         ("an established stand is given a first day", "week.js",
          "if (mates.some(q => q.established === true)) return { from: null, to };", "", "assert.equal(w.pick('2026-12-18'), true);"),
+        ("a corrected amount is written as a second harvest", "appplace.js",
+         "before.map((x, i) => (i === at ? record : x))", "[...before, record]", "assert.deepEqual(w.saved, [[{ ...first, marketable: 5, updatedAt: stamp(w) }, second]]);"),
+        ("a correction writes over what another device changed", "appplace.js",
+         "if (!alike(before[at], was)) return", "if (false) return", "assert.match(changed.A.correctHarvest(first, { ...first, marketable: 5 }), /changed on another device/);"),
+        ("a harvest is put on a day before the crop was started", "recording.js",
+         "? pickRefusal(eng, eng.planting(was.plantingId), input.date, say) : 'Choose", "? '' : 'Choose", "assert.match(put({ date: before }), /was not started until/);"),
+        ("a corrected amount of no harvest is written", "recording.js",
+         "if (!amountsFit(amounts, was.unit)) return { no: NO_AMOUNT };", "", "assert.ok(put({ marketable: wrong[0], culls: wrong[1] }), JSON.stringify(wrong));"),
+        ("a day that was not changed is judged again", "recording.js",
+         "if (same(['date'])) return { record: { ...was, ...amounts, updatedAt: now } };", "", "assert.equal(marked.A.correctHarvest(first, { ...first, marketable: 5 }), '');"),
+        ("what was left of one day goes with the harvest to another", "recording.js",
+         "{ record: { ...kept, ...amounts, date", "{ record: { ...was, ...amounts, date", "assert.deepEqual(day.saved[0][0], { ...bare, date: '2027-06-02', updatedAt: stamp(day) });"),
+        ("the rows of one planting go with the harvest to another", "recording.js",
+         "...(samePlanting && part ? { part } : {}), updatedAt", "...(part ? { part } : {}), updatedAt", "assert.deepEqual(['part', 'left'].filter(k => k in to), []);"),
     ],
     "page": [
         ("a saved run offers its recorded sowings for editing", "app.js",
@@ -37,7 +51,7 @@ faults = {
         ("weekly buyer demand ignores available produce", "harvestview.js",
          "gap = Math.max(0,sum - available)", "gap = sum", 'assert "14 more needed"'),
         ("quantities typed for one planting go to another", "harvestform.js",
-         "box.value = '';", "", "quantities went to another planting"),
+         "dropped = true;\n          box.value = '';", "dropped = true;", "quantities went to another planting"),
         ("a failure is marked before a recorded pick", "appwork.js",
          "if (pick && pick.date <= today && pick.date >= lo)", "if (false)", 'assert not failed_before'),
         ("the form saves a day before the crop was started", "harvestform.js",
@@ -78,8 +92,8 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
         command = ["python3", "-I", str(check), str(copy)]
     lines = check.read_text().splitlines()
     baseline = subprocess.run(command, capture_output=True, text=True, timeout=180)
-    expected = 25 if mode == "node" else 8
-    if baseline.returncode or json.loads(baseline.stdout.strip().splitlines()[-1]) != {"passed": expected, "of": expected, "failed": []}:
+    said = json.loads(baseline.stdout.strip().splitlines()[-1]) if baseline.returncode == 0 else {}
+    if not said.get("passed") or said["passed"] != said["of"] or said["failed"]:
         raise SystemExit("The unchanged check did not pass: " + baseline.stderr[-400:])
 
     for name, filename, before, after, assertion in selected:

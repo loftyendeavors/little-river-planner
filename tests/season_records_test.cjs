@@ -181,6 +181,61 @@ one('the latest pick of a planting is its own, culls only included', () => {
     assert.equal(base.A.harvestRows(none.id), null);
   });
 }
+// ── a harvest put right where it stands (#770) ──
+{
+  const now = '2027-06-05T18:00:00.000Z', RealDate = Date;
+  global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now])); } };
+  const stamp = () => now;
+  const p = farm.plantings.find(x => x.id === id), other = farm.plantings.find(x => x.id !== id && x.cropId === p.cropId && !base.A.pickRefusal(x.id, '2027-06-02') && !base.A.pickRefusal(x.id, '2027-06-04'));
+  const first = { id: 'a', plantingId: id, cropId: p.cropId, date: '2027-06-04', name: 'Head lettuce', unit: 'head', thing: '', space: 'North Field 1', marketable: 3, culls: 1, use: 'personal', who: 'Maya', rec: 'maya-1', seq: 4, at: '2027-06-04T12:00:00.000Z',
+    part: [{ row: 1, from: 0, to: 8 }] }, second = { id: 'b', plantingId: id, cropId: p.cropId, date: '2027-06-04', name: 'Head lettuce', unit: 'head', thing: '', space: 'North Field 1', marketable: 8, culls: 2 };
+  const holding = (list, plan = farm) => writer({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: list } });
+  one('an amount put right is one write: the harvest keeps its id, its place in the list and all else on it, and the one beside it is untouched', () => {
+    const w = holding([first, second]);
+    assert.equal(w.A.correctHarvest(first, { ...first, marketable: 5 }), '');
+    assert.deepEqual(w.saved, [[{ ...first, marketable: 5, updatedAt: stamp(w) }, second]]);
+  });
+  one('an amount that is none, below nothing or part of a head writes nothing, and says why', () => {
+    const w = holding([first, second]), put = change => w.A.correctHarvest(first, { ...first, ...change });
+    for (const wrong of [[0, 0], [-1, 2], [5, -1], [2.5, 0], [NaN, 1]]) assert.ok(put({ marketable: wrong[0], culls: wrong[1] }), JSON.stringify(wrong));
+    assert.equal(w.saved.length, 0);
+  });
+  one('another day is held to the days a harvest can have, and one not changed is not judged again', () => {
+    const w = holding([first, second]), put = change => w.A.correctHarvest(first, { ...first, ...change });
+    assert.match(put({ date: before }), /was not started until/);
+    for (const date of ['2027-06-06', '2027-02-30', '']) assert.ok(put({ date }), date);
+    const marked = holding([first], withPlanting({ failed: { on: '2027-06-03', at: '' } }));
+    assert.match(marked.A.correctHarvest(first, { ...first, date: '2027-06-05' }), /was marked failed on/);
+    assert.equal(w.saved.length + marked.saved.length, 0);
+    assert.equal(marked.A.correctHarvest(first, { ...first, marketable: 5 }), '');
+  });
+  one('an amount can be put right after its planting was taken out', () => {
+    const gone = holding([first], { ...farm, plantings: farm.plantings.filter(x => x.id !== id) });
+    assert.equal(gone.A.correctHarvest(first, { ...first, marketable: 5 }), '');
+  });
+  one('that it was left short was said of its day: it goes when the day is another, and stays with the amount', () => {
+    const short = { ...first, left: true }, { left, ...bare } = short, day = holding([short]), amount = holding([short]);
+    assert.equal(day.A.correctHarvest(short, { ...short, date: '2027-06-02' }), '');
+    assert.deepEqual(day.saved[0][0], { ...bare, date: '2027-06-02', updatedAt: stamp(day) });
+    amount.A.correctHarvest(short, { ...short, marketable: 5 });
+    assert.equal(amount.saved[0][0].left, true);
+  });
+  one('put on another planting it is that planting\'s: its crop and what it is grown for, without the rows of the first, and whose record it was stays', () => {
+    const w = holding([{ ...first, left: true }]);
+    assert.equal(w.A.correctHarvest({ ...first, left: true }, { ...first, plantingId: other.id }), '');
+    const [to] = w.saved[0];
+    assert.deepEqual([to.id, to.plantingId, to.marketable, to.culls, to.use, to.who, to.rec, to.seq, to.at], ['a', other.id, 3, 1, 'commercial', 'Maya', 'maya-1', 4, first.at]);
+    assert.deepEqual(['part', 'left'].filter(k => k in to), []);
+    assert.ok(w.A.correctHarvest({ ...first, left: true }, { ...first, plantingId: 'nothing-here' }));
+  });
+  one('nothing is written over a harvest that another device changed or took back since it was opened', () => {
+    const changed = holding([{ ...first, marketable: 4 }, second]), taken = holding([second]);
+    assert.match(changed.A.correctHarvest(first, { ...first, marketable: 5 }), /changed on another device/);
+    assert.match(taken.A.correctHarvest(first, { ...first, marketable: 5 }), /taken back on another device/);
+    assert.equal(changed.saved.length + taken.saved.length, 0);
+  });
+  global.Date = RealDate;
+}
 // ── the order the gardens are walked in at harvest ──
 {
   require('../js/planshape.js');
@@ -211,4 +266,4 @@ one('the latest pick of a planting is its own, culls only included', () => {
     assert.equal(steps.length, 2);
   });
 }
-console.log(JSON.stringify({passed,of:35,failed:[]}));
+console.log(JSON.stringify({passed,of:42,failed:[]}));
