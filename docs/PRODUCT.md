@@ -166,7 +166,7 @@ The order of work is `docs/ROADMAP.md` §2.
     - **The calendar ChatGPT built stays** (2:04 pm): a bird's-eye view of the season, month and week, very simple and phone first, for a busy chef with little attention to spare. Not one crop at a time, and not in the style of the interview. Claude's one-crop drawings of that day are withdrawn.
     - **The interview asks no amounts** (1:52 pm). They are typed in the week's own box on the calendar (2:01 pm).
     - **After the interview a chef lands on Season with the crops they said Yes or Maybe to** (2:15 pm; #1023).
-    - **The interview's answers reach the farm** as preferences, never demand (11:02 am, "fix it"; #994, #995). They show in Chef inbox under "What kitchens would use".
+    - **The interview's answers reach the farm** as preferences, never demand (11:02 am, "fix it"; #994, #995). They show on Kitchens, under a kitchen's name, as "What they would use".
     - **A kitchen with a share starts on Live harvest,** the sheet with the interview (#990).
     - **Made chef ready** (3:46 pm, "Polish this and make it chef ready"; #1030): the page says "Not sent yet" until the farm has the plan, and varieties read by name, not by seed packet. Claude's choice under that word, for him to keep or turn back: Season shows a typical week of each month, since a chef types a week; month totals are in the crop's details.
     - **Pheasant Group plans the season from the full seed library**, all crops and microgreens, no flowers (4:36 pm). Bok choy shows a clean stand-in photo until he has his own.

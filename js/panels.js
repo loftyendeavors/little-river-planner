@@ -1221,7 +1221,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1422,6 +1422,8 @@
       const items = page.needsYou();   // today's, so they stand before what the plan has wrong
       if (items.length) rows.push({ key, kind: 'needs', name, sign, n: items.length, go: 'Open', open: items[0].open, items: most => items.slice(0, most) });
     }
+    const asks = root.LRFKitchensPage.needsYou();
+    if (asks.length) rows.push({ key: 'kitchens', kind: 'needs', name: 'Kitchens to answer', sign: 'crate', n: asks.length, go: 'Open', open: () => root.LRFKitchensPage.open(), items: most => asks.slice(0, most) });
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
