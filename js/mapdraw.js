@@ -236,10 +236,10 @@
       l.addColorStop(1, top);
       g.save();
       if (dim) g.globalAlpha = 0.26;
-      outline(g, q, w * 0.2)();
+      outline(g, q, w * 0.24)();
       g.fillStyle = FLAT ? '#e9eeeb' : 'rgba(210,233,228,.40)';
       g.fill();
-      outline(g, f, Math.min((w - 2 * edge) * 0.22, cut / 2))();
+      outline(g, f, Math.min((w - 2 * edge) * 0.32, cut / 2))();
       g.fillStyle = l;
       g.fill();
       g.restore();
