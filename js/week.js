@@ -933,7 +933,9 @@
       for (const m of line.members) m.potted = inPots(m);   // in pots by then, so not among the plug trays (#783)
       line.trays = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && !inPots(m) && m.r.sowing.trays) || 0), 0);
       line.pots = shown.reduce((n, m) => n + ((m.r.plannedSow && m.r.sowing && !m.r.sowing.error && (line.section === 'potup' || inPots(m)) && m.r.sowing.potUpCells) || 0), 0);
-      line.containers = shown.reduce((n, m) => n + (m.r.ct ? m.r.len : 0), 0);
+      const crates = shown.filter(m => m.r.ct);
+      // several plantings of one job can stand in the same crates, and those are moved or planted once
+      line.containers = [...new Set(crates.map(m => m.r.b.id))].reduce((n, id) => n + engine.lengthTogether(engine.bedOf(id), crates.filter(m => m.r.b.id === id).map(m => ({ p: m.p, len: m.r.len }))), 0);
       line.estimate = line.stock ? open.reduce((n, m) => n + (m.s ? m.s.estimate : 0), 0) : 0;
       line.planned = line.members.map(m => d2s(m.st.planned)).sort()[0];
       line.pushed = shown.map(m => pushed(m.p, 'sow') || pushed(m.p, 'harden')).filter(Boolean);
