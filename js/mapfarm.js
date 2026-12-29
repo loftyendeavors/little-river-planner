@@ -78,7 +78,7 @@
   };
 
   // ── its pieces ──
-  const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.get(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
+  const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.pic(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
   const sign = what => h('span.np-fm-sign', what);
   const plus = () => sign(Parts.icon('plus'));
   const plantKey = () => h('span.np-fm-plant', 'Plant');
