@@ -93,7 +93,6 @@ button.np-ov-who::after { content: ""; position: absolute; inset: -14px 0; }
 .np-ov-quiet { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-ov-more { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); min-height: 24px; }
 .np-ov-more + .np-ov-more { margin-top: calc(-1 * var(--np-space-4)); }
-.np-ov-more > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-ov-more > :last-child { flex: none; }
 .np-ov-more b { font-weight: 600; }
 .np-ov-none .np-house-pic { width: 88px; height: 72px; opacity: 0.7; }

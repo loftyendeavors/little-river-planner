@@ -253,7 +253,7 @@
       const ids = [place.g.id], risk = riskOf(place), [one, ...others] = risk?.list || [];
       if (!one) return foundIn(ids);
       return [plate(one.pic, one.name, one.pill), say(one.act, one.here ? `Found here. ${one.when}` : one.when),
-        others.filter(t => t.tone !== 'none' || t.here).slice(0, FINDS).map(t => line(t.name, t.pill)), foundLines(findsIn(ids).filter(f => !risk.tells(f.code)).slice(0, 1), ids)];
+        others.filter(t => t.tone !== 'none' || t.here).sort((a, b) => b.here - a.here).slice(0, FINDS).map(t => line(t.here ? `${t.name}, found here` : t.name, t.pill)), foundLines(findsIn(ids).filter(f => !risk.tells(f.code)).slice(0, 1), ids)];
     }
 
     // ── what each section says first, and its keys ──
@@ -267,8 +267,8 @@
         return { say: asks.length ? asks[0] + (asks.length > 1 ? `, and ${num(asks.length - 1)} more` : '') : 'You move them, and mark them here', look: asks.length ? 'hot' : null };
       },
       water() {
-        const rows = week(), known = rows.filter(r => r.now), dry = known.filter(goesDry), soaked = known.filter(r => r.now.state === 'Too wet');
-        const words = dry.length ? `${plural(dry.length, 'zone')} too dry by Sunday` : !rows.length ? 'No zone is set up' : !known.length ? 'No zone is worked out yet' : soaked.length ? `${soaked.length > 1 ? `${plural(soaked.length, 'zone')} are` : `${zoneName(soaked[0])} is`} too wet, and nothing goes dry` : `No zone goes dry by Sunday${rows.length > known.length ? `, and ${num(rows.length - known.length)} not worked out` : ''}`;
+        const rows = week(), known = rows.filter(r => r.now), dry = known.filter(goesDry), soaked = known.filter(r => r.now.state === 'Too wet'), blank = rows.length > known.length ? `, and ${num(rows.length - known.length)} not worked out` : '';
+        const words = dry.length ? `${plural(dry.length, 'zone')} too dry by Sunday` : !rows.length ? 'No zone is set up' : !known.length ? 'No zone is worked out yet' : soaked.length ? `${soaked.length > 1 ? `${plural(soaked.length, 'zone')} are` : `${zoneName(soaked[0])} is`} too wet${blank || ', and nothing goes dry'}` : `No zone goes dry by Sunday${blank}`;
         return { say: words, look: dry.length ? 'hot' : soaked.length ? 'blu' : null, keys: () => [named(P.key('This week', toWeek), 'sec.water')] };
       },
       feed() {
@@ -277,7 +277,7 @@
       },
       health() {
         const told = houses().filter(p => p.g).map(p => ({ p, risk: riskOf(p) })).filter(r => r.risk), bad = told.flatMap(({ p, risk }) => risk.list.filter(t => t.tone === 'bad').map(t => ({ t, p })))[0], open = bad ? 0 : findsIn([...fields(), ...houses().map(p => p.g).filter(Boolean)].map(g => g.id)).length;
-        const words = bad ? `${bad.t.name} risk is high in ${bad.p.name}` : told.some(r => r.risk.air === 'reading') ? 'Reading last night’s air' : told.some(r => r.risk.air === 'missed') ? 'Not every disease risk could be read' : told.some(r => r.risk.air === 'running') ? 'Last night is not over yet' : open ? `${plural(open, 'find')} open from the farm walk` : told.some(r => r.risk.air === 'read') ? (told.some(r => r.risk.air === 'none') ? 'No disease risk is high where the humidity is read' : 'No disease risk is high') : told.length ? 'No house reads its humidity, so look on the walk' : 'Nothing open from the farm walk';
+        const words = bad ? `${bad.t.name} risk is high in ${bad.p.name}` : told.some(r => r.risk.air === 'reading') ? 'Reading the last nights’ air' : told.some(r => r.risk.air === 'missed') ? 'Not every disease risk could be read' : told.some(r => r.risk.air === 'running') ? 'Last night is not over yet' : open ? `${plural(open, 'find')} open from the farm walk` : told.some(r => r.risk.air === 'read') ? (told.some(r => r.risk.air === 'none') ? 'No disease risk is high where the humidity is read' : 'No disease risk is high') : told.length ? 'No house reads its humidity, so look on the walk' : 'Nothing open from the farm walk';
         return { say: words, look: bad ? 'hot' : null, keys: () => [named(P.key('Start the walk', () => root.LRFWalkView.open()), 'sec.health')] };
       }
     };

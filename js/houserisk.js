@@ -405,7 +405,7 @@
       const f = facing(id, x);
       if (!f) return null;
       const { st } = f, { threats } = f.risk, unread = st.failed || st.missed || threats.some(t => t.level === 'No reading');
-      return { air: !st.sensor ? 'none' : isEarly(st) ? 'reading' : unread ? 'missed' : st.ends !== null ? 'running' : 'read', tells: code => !!FOUND[code] && threats.some(t => t.answers.aboutState === 'found-here' && Object.keys(NAMES).some(crop => t.threatIds.includes(FOUND[code](crop)))), list: R.sortThreatsBySeverity(threats).map(t => {
+      return { air: !st.sensor ? 'none' : isEarly(st) || (st.left && unread) ? 'reading' : unread ? 'missed' : st.ends !== null ? 'running' : 'read', tells: code => !!FOUND[code] && threats.some(t => t.answers.aboutState === 'found-here' && Object.keys(NAMES).some(crop => t.threatIds.includes(FOUND[code](crop)))), list: R.sortThreatsBySeverity(threats).map(t => {
         const level = levelOf(t, st.ends), act = actionOf(t, st.ends), { pic } = wordsOf(t);
         return { id: t.id, name: t.name, tone: level.tone, pill: pill(isEarly(st) && t.level === 'No reading' ? { words: 'Reading', tone: 'none' } : level), act: act.title, when: WHO[act.kind], here: t.answers.aboutState === 'found-here', pic: pic ? picture(pic) : '' };
       }) };
