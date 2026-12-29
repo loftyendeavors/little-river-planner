@@ -18,6 +18,8 @@ The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders 
 
 The grower sets the delivery days, the times and the order cut-off. With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
 
+The grower sets the delivery days, the times and the order cut-off. With every day off there are no deliveries: a kitchen sees no day to order for, and orders already sent stay as they are.
+
 ## The jobs that must be exactly right
 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
