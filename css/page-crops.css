@@ -149,7 +149,6 @@
 .np-cr-place :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-cr-place small { font-size: var(--np-type-13); line-height: 16px; }
 .np-cr-place.here b { color: var(--np-g4); }
-.np-crops .np-cr-place small[data-now="1"] { color: var(--np-g4); font-weight: 600; }
 .np-cr-strip { grid-column: 2; display: flex; height: 48px; min-width: 0; }
 .np-cr-before { flex: 0 1 auto; display: flex; justify-content: flex-end; min-width: 0; }
 .np-cr-before > div { flex: none; display: flex; width: var(--np-cr-wait); min-width: min(100%, var(--np-cr-least)); }
@@ -167,9 +166,23 @@
 .np-cr-sg.s3.ink { color: var(--np-ink); }
 .np-crops .np-cr-sg.s3 .np-cr-f::placeholder { color: inherit; font-weight: 600; }
 .np-cr-side .np-cr-box { width: 100%; height: 40px; }
-.np-cr-weeks { grid-column: 2; height: 56px; }
-.np-cr-weeks > i { position: absolute; bottom: 0; padding: 0 1px; }
-.np-cr-weeks > i > i { display: block; height: 100%; border-radius: var(--np-corner-8) var(--np-corner-8) 0 0; }
+.np-cr-weeks { grid-column: 2; height: 48px; }
+.np-cr-weeks > div { position: absolute; top: 0; bottom: 0; }
+.np-cr-weeks > div > :is(i, button) { container-type: inline-size; display: grid; place-content: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--np-corner-8); background: var(--np-field); }
+.np-cr-weeks > div > button { background: color-mix(in oklab, var(--np-cr-deep) var(--np-cr-full), color-mix(in oklab, var(--np-cr-pale) 62%, var(--np-sheet))); color: var(--np-ink); text-align: center; }
+.np-cr-weeks button :is(b, small) { display: block; white-space: nowrap; }
+.np-cr-weeks button b { font: 600 var(--np-type-15)/20px var(--np-face); font-variant-numeric: tabular-nums; }
+.np-crops .np-cr-weeks button small { color: inherit; font-size: var(--np-type-13); line-height: 16px; }
+@container (max-width: 52px) { .np-crops:not([data-phone]) .np-cr-weeks button small { display: none; } }
+@container (max-width: 36px) { .np-cr-weeks button b { font-size: var(--np-type-13); letter-spacing: -0.03em; } }
+.np-cr-weeks button[data-now] { box-shadow: 0 0 0 2px var(--np-sheet), 0 0 0 4px var(--np-g4); }
+/* a month's weeks, over its tile and never past the ends of the row */
+.np-cr-said { position: absolute; bottom: calc(100% + var(--np-space-8)); left: 50%; z-index: 2; display: none; gap: var(--np-space-16); padding: var(--np-space-8) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-ink); color: #fff; text-align: center; white-space: nowrap; pointer-events: none; translate: calc(var(--np-cr-at) * -100%) 0; }
+.np-cr-said :is(b, small) { display: block; }
+.np-crops .np-cr-said small { color: #cfe0d5; font-size: var(--np-type-13); line-height: 16px; }
+.np-cr-weeks button:is(:hover, :focus-visible) { background: var(--np-white); box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-cr-weeks button:is(:hover, :focus-visible) + .np-cr-said { display: flex; }
+.np-cr-weeks:has(button:hover) button:not(:hover) + .np-cr-said { display: none; }
 .np-cr-under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-4) var(--np-space-24); color: var(--np-mut); }
 .np-cr-under b { color: var(--np-ink); }
 p.np-cr-add { margin-top: var(--np-space-8); }
@@ -372,6 +385,11 @@ p.np-cr-add { margin-top: var(--np-space-8); }
 .np-cr-phone-sums .np-cr-sums button { min-height: var(--np-key); text-align: left; }
 .np-crops[data-phone] .np-cr-year { grid-template-columns: 1fr; }
 .np-crops[data-phone] .np-cr-year > :is(.np-cr-place, .np-cr-strip, .np-cr-side, .np-cr-weeks) { grid-column: 1; }
+.np-crops[data-phone] .np-cr-weeks { display: grid; grid-template-columns: repeat(var(--np-cr-across), minmax(0, 1fr)); gap: var(--np-space-8) var(--np-space-4); height: auto; }
+.np-crops[data-phone] .np-cr-weeks > div { position: relative; }
+.np-crops[data-phone] .np-cr-weeks > div > :is(i, button) { height: 48px; }
+.np-crops[data-phone] .np-cr-weeks > div > small { display: block; margin-top: var(--np-space-4); line-height: 16px; text-align: center; }
+.np-crops[data-phone] .np-cr-said { gap: var(--np-space-8); padding-inline: var(--np-space-12); }
 .np-crops[data-phone] .np-cr-back { display: none; }
 .np-crops[data-phone] .np-cr-place { display: flex; justify-content: space-between; }
 .np-crops[data-phone] .np-cr-place:not(:first-child) { margin-top: var(--np-space-8); }

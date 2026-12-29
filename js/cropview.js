@@ -1110,19 +1110,42 @@
     return `Picked, ${e.by === 'year' && p.env === 'field' ? 'to the year’s end' : ENDS_BY[e.by]}`;
   }
   const turnoverBox = (m, p) => box({ key: `strip|${m.id}|${p.env}|turnover`, value: p.turnover, mine: m.hc.turnover.mine, base: 'Farm', reset: `Use ${farmFig().turnover} ${daysWord(farmFig().turnover)}`, whole: true, max: 400, label: `${full(m)}, turnover days`, save: n => setTurnover(m, p, n) });
-  /** What a crop gives each week of its year, in the unit it is sold by, every place together. This week is the strongest. */
+  /**
+   * What a crop gives in a week, a tile a month under the month's name, in the unit it is sold by and every place together: the average of
+   * the month's weeks that give any, and how many they are where some give none. A tile pointed at or pressed says each of its weeks.
+   */
   function weekly(m, Y) {
     const model = F.kept(App.seenEngine()), mine = model.rows.filter(r => r.cropId === m.id && r.total > 0), main = mine.find(r => !r.thing && r.unit === unitOf(m)) || mine.sort((a, b) => b.total - a.total)[0];
     if (!main) return null;
-    const W = [], now = model.index(F.monday(E.s2d(App.today()))), wide = 700 / E.dayDiff(Y.to, Y.from);
+    const phone = PHONE.matches, today = E.s2d(App.today()), now = model.index(F.monday(today)), figure = n => F.amount(n, main.unit, main.group).split(' ')[0];
+    const M = Y.months.map(x => ({ ...x, weeks: [] }));
+    // a week belongs to the month its Monday is in; the one the year opens in the middle of, to the first
     for (let i = model.index(F.monday(Y.from)); i < model.index(Y.to); i += 7) {
+      const d = model.date(i), k = Math.max(0, (d.getFullYear() - Y.from.getFullYear()) * 12 + d.getMonth() - Y.from.getMonth());
       let n = 0;
-      for (let k = Math.max(0, i); k < Math.min(model.days, i + 7); k++) n += main.days[k];
-      if (n > 1e-9) W.push({ i, n });
+      for (let j = Math.max(0, i); j < Math.min(model.days, i + 7); j++) n += main.days[j];
+      M[k].weeks.push({ i, n: F.shown(n) ? n : 0 });   // less than can be written is none
     }
-    const most = Math.max(...W.map(w => w.n), 1e-9), here = W.find(w => w.i === now), say = n => F.amount(n, main.unit, main.group), said = here ? `${say(here.n)} now` : `${say(most)} at most`;
-    return [h('div.np-cr-place', h('b', 'Each week'), h('small', { dataset: { now: here ? '1' : '' } }, said)),
-      h('div.np-cr-weeks', { role: 'img', 'aria-label': `What ${full(m)} gives each week: ${said}` }, W.map(w => h('i', { title: `Week of ${day(model.date(w.i))}: ${say(w.n)}`, style: { left: `${Y.at(model.date(w.i)).toFixed(2)}%`, width: `${wide.toFixed(2)}%`, height: `${Math.max(4, w.n / most * 100).toFixed(1)}%` } }, h('i', { style: { background: w === here ? 'var(--np-g4)' : tones(m)[1] } }))))];
+    for (const x of M) {
+      x.gives = x.weeks.filter(w => w.n);
+      x.each = x.gives.reduce((sum, w) => sum + w.n, 0) / (x.gives.length || 1);
+    }
+    const most = Math.max(...M.map(x => x.each));
+    if (!(most > 0)) return null;
+    // a phone has no months over the row: there it runs from the first month that gives to the last, each with its name
+    const shown = phone ? M.slice(M.findIndex(x => x.each), M.findLastIndex(x => x.each) + 1) : M, across = Math.min(shown.length, shown.length > 7 ? 6 : 7);
+    const T = tones(m), unit = F.amount(2, main.unit, main.group).split(' ').slice(1).join(' '), weeks = n => `${n} ${phone ? 'wk' : n === 1 ? 'week' : 'weeks'}`;
+    const tile = (x, k) => {
+      const place = phone ? { '--np-cr-at': ((k % across) + 0.5) / across } : { left: `${x.x.toFixed(2)}%`, width: `calc(${x.w.toFixed(2)}% - 4px)`, '--np-cr-at': (x.x + x.w / 2) / 100 }, name = phone ? h('small', x.name) : null;
+      if (!x.each) return h('div', { 'aria-hidden': 'true', style: place }, h('i'), name);
+      const some = x.gives.length < x.weeks.length, when = w => (w.i === now ? 'This week' : day(model.date(w.i)));
+      return h('div', { style: place }, h('button', { type: 'button', dataset: { key: `week|${m.id}|${x.name}`, ...(x.weeks.some(w => w.i === now) ? { now: '1' } : {}) }, style: { '--np-cr-full': `${(x.each / most * 100).toFixed(0)}%` },
+        'aria-label': `${x.name}: ${F.amount(x.each, main.unit, main.group)} a week on average. ${x.weeks.map(w => `${when(w)}, ${w.n ? figure(w.n) : 'none'}`).join('; ')}` },
+        h('b', figure(x.each)), some ? h('small', weeks(x.gives.length)) : null),
+      h('div.np-cr-said', { 'aria-hidden': 'true' }, x.weeks.map(w => h('span', h('b', w.n ? figure(w.n) : 'None'), h('small', when(w))))), name);
+    };
+    return [h('div.np-cr-place', h('b', 'Each week'), h('small', `Average${unit ? ` ${unit}` : ''}`)),
+      h('div.np-cr-weeks', { role: 'group', 'aria-label': `What ${full(m)} gives each week, on average by month`, style: { '--np-cr-pale': T[0], '--np-cr-deep': T[1], '--np-cr-across': phone ? across : null } }, shown.map(tile))];
   }
   function yearOf(m) {
     const dates = datesOf(m), Y = yearOver(m, dates), figured = !m.hc.micro && !m.cover, phone = PHONE.matches, yields = m.places.filter(p => p.cell);
