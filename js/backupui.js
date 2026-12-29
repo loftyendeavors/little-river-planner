@@ -126,7 +126,7 @@
   // One window of a browser holds the plan (js/store.js). Any other says so across the page, in every view, with the one thing to do about it.
   let taking = false;
   function windowStrip() {
-    const host = $('windowStrip'), why = App.windowState(), show = App.state.ready && !!why;
+    const host = $('windowStrip'), why = App.windowState(), show = App.state.ready && !!why && !App.crew;
     if (!host) return;
     host.hidden = !show;
     if (!show) { host.replaceChildren(); return; }

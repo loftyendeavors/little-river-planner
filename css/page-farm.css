@@ -25,6 +25,8 @@ body:not(.phone) .np-farm-card:not(.np-does) .np-farm-row { break-inside: avoid;
 .np-parts-keys { display: flex; gap: var(--np-space-8); }
 .np-parts-keys[hidden], .np-does[hidden], .np-goes[hidden] { display: none; }
 .np-does-parts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-does-stay { margin: var(--np-space-12) 0 0; font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-ink); }
+.np-does-stay[hidden] { display: none; }
 .np-does-part { position: relative; display: grid; grid-template: 24px 1fr 20px 24px / minmax(0, 1fr) auto; align-items: center; min-height: 104px; box-sizing: border-box; padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-g1); white-space: nowrap; }
 .np-does-part > svg { width: 24px; height: 24px; color: var(--np-g4); }
 .np-does-part > b { grid-area: 3 / 1 / auto / -1; overflow: hidden; text-overflow: ellipsis; font: 600 var(--np-type-15)/20px var(--np-face); }
@@ -38,6 +40,7 @@ body:not(.phone) .np-farm-card:not(.np-does) .np-farm-row { break-inside: avoid;
 .np-does-part[data-goes="true"] > :is(svg, .np-does-worth) { color: var(--np-hot-ink); }
 body:not(.phone) .np-does { grid-column: 1 / -1; display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--np-space-16); align-items: center; padding: var(--np-space-16); }
 body:not(.phone) .np-does > header { margin: 0; }
+body:not(.phone) .np-does-stay { grid-column: -2 / -1; margin: 0; }
 body:not(.phone) .np-does h2 { font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
 .np-does > header > b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 /* while a switch waits, the months and the crops stand where the other cards were */
