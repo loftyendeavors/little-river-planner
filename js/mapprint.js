@@ -34,7 +34,7 @@
       Page.studio().paint.paint(g, what, rows.spec, L, left, top, day);
       g.restore();
     } else {
-      const B = lay.box, s = Math.min((W - 40) / (B[2] - B[0]), (MOST - TOP - 60) / (B[3] - B[1])), ox = B[0] - 20 / s, oy = B[1] - (TOP + 40) / s;
+      const ends = lay.gardens.map(g => g.sheet[1] + g.sheet[3]), B = [...lay.box.slice(0, 3), Math.max(...ends)], s = Math.min((W - 40) / (B[2] - B[0]), (MOST - TOP - 60) / (B[3] - B[1])), ox = B[0] - 20 / s, oy = B[1] - (TOP + 40) / s;
       start(TOP + 60 + (B[3] - B[1]) * s);
       for (const x of lay.gardens) {
         g.save();

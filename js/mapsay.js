@@ -259,7 +259,7 @@
     // ── a garden ──
     const same = b => [b.lit ? '+' : '', b.show ? 's' : '', b.tier || '', b.on ? 'on' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
     function garden(g, day, question, front) {
-      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
+      const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, below: g.below, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
       if (g.kind === 'crates') {
         spec.lines = crateLines().map(l => l.map(c => crateSays(c, day, ask)));
         return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };

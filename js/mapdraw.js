@@ -826,8 +826,11 @@
         B = W / bays;
       const rise = lift ? 14 : shade ? Math.min(6 * k, B * 0.07) : Math.min(14 * k, Math.max(5 * k, B * 0.15)),
         top = shade ? y - 1 * k : y + (lift ? 12 : 8 * k),
-        foot = lift ? y + h : y + h + (shade ? 18 : 24) * k,
-        eave = foot - (lift ? 10 : shade ? 17 * k : 18 * k),
+        reach = (shade ? 18 : 24) * k,
+        // where another garden lies close below, the front wall is lower, so that the name there stands clear of it
+        low = G.below ? Math.min(reach, Math.max(5 * k, G.below[0] * G.S - (G.below[1] ? 32 : 25))) : reach,
+        foot = lift ? y + h : y + h + low,
+        eave = foot - (lift ? 10 : ((shade ? 17 : 18) * k * low) / reach),
         c = lift ? 26 : Math.min(7 * k, B * 0.09);
       /** One line over the roof at the height yy, from side to side; its peaks are rounded. */
       const over = (g, yy, back) => {
@@ -886,7 +889,7 @@
       if (!shade && !lift) {
         // the light from inside lies on the ground before it
         const m = (L + R) / 2,
-          w = W * 0.62,
+          w = Math.min(W * 0.62, W / 2 + 28),
           l = g.createRadialGradient(0, 0, 0, 0, 0, 1);
         l.addColorStop(0, 'rgba(255,240,184,.62)');
         l.addColorStop(0.55, 'rgba(255,244,204,.2)');

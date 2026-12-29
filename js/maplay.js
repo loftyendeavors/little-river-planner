@@ -167,6 +167,13 @@
       if (g.fold && !fields) g.tens = tensOf(g);
       for (const opens of g.tens || [g]) for (const b of opens.beds) where.set(b.id, { ...b, garden: g, opens });
     }
+    // the free ground over and under each garden, up to the next one: [how far, whether that is a house]. A house's name and front wall stand in it
+    const near = (g, side) => {
+      const [x, y, w, tall] = g.sheet, far = o => (side > 0 ? o.sheet[1] - y - tall : y - o.sheet[1] - o.sheet[3]);
+      const next = gardens.filter(o => o !== g && o.sheet[0] < x + w && o.sheet[0] + o.sheet[2] > x && far(o) >= 0).sort((a, b) => far(a) - far(b))[0];
+      return next ? [far(next), !!next.house] : null;
+    };
+    for (const g of gardens) if (g.house) Object.assign(g, { above: near(g, -1), below: near(g, 1) });
     const rooms = gardens.flatMap(g => g.tens || [g]), forms = shorter(gardens.map(g => g.name)), called = new Map(gardens.map((g, i) => [g.id, forms[i]]));
     return {
       gardens, rooms, says: g => called.get(g.id) || [g.name], box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3), ...gardens.filter(g => g.house).map(g => g.sheet[1] + g.sheet[3] + FRONT))] : null, bed: id => where.get(id),
