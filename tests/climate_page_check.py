@@ -1760,7 +1760,7 @@ with sync_playwright() as pw:
         foot: (sec.querySelector('.cw-foot')?.textContent || '').replace(/\u00a0/g, ' ').trim(),
         svgText: texts.map(x => x.t),
         ticks: [...svg.querySelectorAll('text[text-anchor=end]')].map(e => e.textContent.trim()),
-        hotZone: !!svg.querySelector('rect[fill="#fbeee6"]'),
+        hotZone: !!svg.querySelector('rect[fill="#edf1f4"]'),
         fullWidth: card ? sec.getBoundingClientRect().width >= card.getBoundingClientRect().width - 34 : false,
         dashed,
         hitLine,
