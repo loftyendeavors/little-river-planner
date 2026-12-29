@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
-import { target } from '../worker/orders/quickbooks.mjs';
+import { access, target, tokenFile } from '../worker/orders/quickbooks.mjs';
 import { callback } from '../worker/orders/connection.mjs';
 import { monday, offers } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
@@ -1108,6 +1108,14 @@ test('paid is what QuickBooks says is left, and a voided one is not called paid'
   const asked = calls.filter(c=>/Id%20in/.test(c.url));
   assert.ok(asked.length && asked.every(c=>!c.options.method && !c.options.body));
   assert.equal(await (await env.BOOK.get('orders/v1')).text(),was);
+});
+test('two that renew the QuickBooks sign-in at once both get the one that was saved, though the second is refused',async()=>{
+  const {env} = setup(), file = tokenFile(env,'sandbox/100'), put = (access,expires) => env.BOOK.put(file,JSON.stringify({refresh:'r',access,expires}));
+  await put('old',0);
+  const refused = async () => { await put('winner',Date.now()+3600000); return new Response('{}',{status:400}); };
+  assert.equal(await access(env,refused,'sandbox/100'),'winner');
+  await put('old',0);
+  assert.equal(await access(env,async()=>new Response('{}',{status:400}),'sandbox/100'),null);
 });
 test('an address QuickBooks refuses can be tried again',async()=>{
   const {signIn,settle,check,bill,farm,mails,intuit} = signedOut({production:true});

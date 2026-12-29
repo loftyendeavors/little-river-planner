@@ -1053,7 +1053,7 @@
     const stockModel = () => {
       const {app,F} = source, eng = app.state.engine;
       return root.LRFOrderStock.read({stock:data.stock.map((s,index)=>({...s,index})),orders:data.orders,picks:picksOf(app,F),keepsOf:id=>id ? root.LRFKeeping.daysOf(eng,id) : root.LRFKeeping.MOST,
-        today:localDay(),week:mondayOf(localDay())});
+        today:localDay(),week:mondayOf(localDay()),uses:data.uses});
     };
     const lotOf = (model=stockModel()) => [...model.old,...model.free,...model.done].find(g=>g.id===lot.id);
     // What one costs the kitchen it is offered to. Two kitchens can have two prices, so another kitchen's is never quoted.
@@ -1086,11 +1086,15 @@
     // What QuickBooks says is paid, asked when Invoices opens and at most every few minutes. Without an answer nothing is called paid.
     let paid = {}, paidAt = 0;
     async function askPaid() {
-      if (!data?.quickbooks || data.mode==='off' || busy || Date.now()-paidAt<300000 || !data.orders.some(o=>o.invoice?.state==='created')) return;
+      if (!data?.quickbooks || data.mode==='off') { paid = {}; return; }
+      if (busy || Date.now()-paidAt<300000 || !data.orders.some(o=>o.invoice?.state==='created')) return;
       paidAt = Date.now();
       try {
         paid = (await call({action:'invoice-paid'})).paid || {};
-      } catch { paidAt -= 240000; return; }
+      } catch {
+        paid = {};
+        paidAt -= 240000;
+      }
       if (host.isConnected && tab==='bills' && !busy && !modal) paint();
     }
     function billsTab() {

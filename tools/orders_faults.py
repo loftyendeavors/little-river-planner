@@ -136,6 +136,8 @@ faults = [
     # No day on read as any day on an order; and days with no time to choose.
     ("book.mjs", "check(rule.days.includes(weekday(day)),", "check(!rule.days.length || rule.days.includes(weekday(day)),"),
     ("book.mjs", "(times.length || !days.length)", "true"),
+    # A renewal refused because another came first.
+    ("quickbooks.mjs", "const token = res.ok && await keep(", "if (!res.ok) return null;\n  const token = await keep("),
     # A chef's link let through to the setting.
     ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
 ]

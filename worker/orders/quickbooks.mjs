@@ -54,14 +54,17 @@ export async function access(env, send, where = target(env)) {
   const refresh = saved?.refresh || env.QBO_REFRESH_TOKEN;
   if (!refresh || !env.QBO_CLIENT_ID || !env.QBO_CLIENT_SECRET) return null;
   const res = await send(refreshURL, form(env,{ grant_type:'refresh_token',refresh_token:refresh }));
-  if (!res.ok) return null;
-  const token = await keep(env,where,await res.json(),{
+  const token = res.ok && await keep(env,where,await res.json(),{
     onlyIf:old ? {etagMatches:old.etag} : new Headers({'if-none-match':'*'})
   });
   if (token) return token;
-  // Another press renewed it a moment earlier: use what it saved.
-  const won = await env.BOOK.get(name), now = won && await won.json();
-  return now?.expires > Date.now()+90000 ? now.access : null;
+  // Another request renewed it a moment earlier, and QuickBooks may refuse the second: use what the first saved, once it has saved it.
+  for (const wait of [0,1000]) {
+    if (wait) await new Promise(done => setTimeout(done,wait));
+    const won = await env.BOOK.get(name), now = won && await won.json();
+    if (now?.expires > Date.now()+90000) return now.access;
+  }
+  return null;
 }
 export async function exchange(env, where, code, uri, send) {
   const res = await send(refreshURL, form(env,{ grant_type:'authorization_code',code,redirect_uri:uri }));
