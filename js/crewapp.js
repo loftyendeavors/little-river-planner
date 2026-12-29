@@ -146,6 +146,7 @@
 
   /** Is the helper writing something? A page drawn again under them would lose it. */
   function writing() {
+    if (document.querySelector('dialog.np-walk[open]')) return true;   // a plan that changes under the walk closes it
     const el = document.activeElement;
     return !!el && el.matches('input:not([type="checkbox"], [type="radio"]), textarea, select');
   }
@@ -180,6 +181,8 @@
   /** What is a house's or a clock's to set is not on a helper's phone, so its pages and cards close, as they do on a farm without them. */
   function show(plan) {
     shown = plan;
+    const photos = Object.entries(phone.photos()).filter(([id]) => !root.LRFThumbs.get(id));
+    if (photos.length) root.LRFThumbs.putAll(Object.fromEntries(photos));
     App.showCopy({ ...plan, settings: { ...plan.settings, features: { ...(plan.settings || {}).features, climate: false, water: false } } });
   }
   function enter(sure) {
@@ -288,6 +291,26 @@
       return recs.length > 0;
     };
     App.undo = () => App.crew.takeBack(...picked.splice(0));
+    // The walk writes in the plan's own book, as it does in the grower's planner. Here each save of it goes as the readings that are another after it.
+    App.saveWaterFeed = (next, label) => {
+      const book = (App.state.plan.lrfNext || {}).waterFeed || {};
+      const { walks, done, undone } = root.LRFCrewWalk.changes(book, next);
+      const nameOf = id => (App.state.plan.gardens.find(g => g.id === id) || {}).name || '';
+      const list = [
+        ...walks.map(({ gardenId, day, parts, jobs }) => ({ kind: 'walk', day, data: { name: nameOf(gardenId), gardenId, parts, ...(jobs.length ? { jobs } : {}) } })),
+        ...done.map(t => ({ kind: 'done', job: `task|${t.id}`.slice(0, 200), data: { task: t.id, name: t.text } }))
+      ];
+      const back = undone.map(t => ((book.tasks[t.id] || {}).tick || {}).rec).filter(phone.mine);
+      if (list.length || back.length) own(() => {
+        for (const r of list) phone.record({ day: App.today(), ...r });
+        back.forEach(phone.takeBack);
+      });
+      return !!label;
+    };
+    App.keepThumb = async (id, uri) => {
+      own(() => phone.record({ kind: 'walk', day: App.today(), data: { photo: { id, uri } } }));
+      return true;
+    };
   }
   async function start() {
     if (link && !stored('lrf-crew') && (await spared().catch(() => false))) {
@@ -307,6 +330,7 @@
     for (const [on, name] of [[document, 'visibilitychange'], [root, 'online'], [root, 'pageshow']]) on.addEventListener(name, look);
     setInterval(look, EVERY);
     document.addEventListener('focusout', () => setTimeout(changed));
+    root.addEventListener('lrf:walk-closed', () => setTimeout(changed));
     root.addEventListener('storage', e => phone.heard(e.key));
   }
 
@@ -316,6 +340,13 @@
     store: { readOnly: 'crew', backend: 'memory', failing: '', full: '', pending: false, held: false, count: 0, save: () => {}, saveNow: none, loadBlob: none, saveBlob: none, clearBlob: none, release: () => {}, retry: none, raw: () => null, takeOver: none },
     owner,
     picks: () => (phone.view() || {}).picks || null,
+    /** Is this helper let in to walk the houses, and does the farm have a walk? */
+    walks: () => (phone.state().me || {}).kind === 'walk' && !!(phone.view() || {}).asks,
+    /** What the farm's readings make the walk ask in each house. They are of one day: on another only what the houses themselves ask is asked. */
+    walk(day) {
+      const { asks } = phone.view() || {};
+      return asks && asks.day === day ? asks.stops : {};
+    },
     record: (...records) => own(() => records.map(r => phone.record({ day: App.today(), ...r }))),
     takeBack: (...ids) => own(() => ids.forEach(phone.takeBack)),
     mine: phone.mine,

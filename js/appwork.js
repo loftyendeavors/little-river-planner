@@ -940,6 +940,7 @@
       state.redo.length = 0;
       adopt(got.plan);
       if (got.before) keepPlanOfRecord(got.before);
+      for (const { id, uri } of got.photos) if (!Thumbs.get(id)) keepThumb(id, uri);
       return true;
     }
     /** What the crew sent that waits for the grower's answer, oldest first. */

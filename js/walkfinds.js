@@ -229,8 +229,8 @@
     if (to) ctx.go(to);
   }
 
-  /** What a lab can say of a find: a tissue report for a feeding sign, a name for a disease or for what the grower can't name. */
-  const sampleKind = code => (G.problems?.[code]?.element ? 'tissue' : code === 'unknown' || F.PROBLEMS[code]?.kind === 'disease' ? 'disease' : '');
+  /** What a lab can say of a find: a tissue report for a feeding sign, a name for a disease or for what the grower can't name. Nothing on a helper's phone: the grower sends the sample and reads the report. */
+  const sampleKind = code => (App.crew ? '' : G.problems?.[code]?.element ? 'tissue' : code === 'unknown' || F.PROBLEMS[code]?.kind === 'disease' ? 'disease' : '');
   const sampleKeyOf = (ctx, had, code) => Object.entries(ctx.walk?.samples || {}).find(([, row]) => had && row?.find === had.key && row.kind === sampleKind(code))?.[0] || '';
   /** A find of today taken out of the book, with the samples that were taken for it. */
   function without(ctx, had) {
@@ -764,7 +764,7 @@
     const plate = beds ? h('div.np-walk-tag.np-walk-found', { 'data-foot': true }, h('p', said), beds) : h('p.np-walk-tag', { 'data-foot': true }, said);
     const result = Walk.kit.labWaits(ctx, item) ? P.key('Lab result', () => ctx.go('lab:' + key), { look: 'white', big: true }) : null;
     if (result) result.dataset.hook = 'walk-lab';
-    const nameIt = isUnnamed(item) ? P.key(ASK.names.own, () => {
+    const nameIt = isUnnamed(item) && !App.crew ? P.key(ASK.names.own, () => {
       ctx.session.naming = { asked: key };
       ctx.go('names:' + key);
     }, { look: 'white', big: true }) : null;
