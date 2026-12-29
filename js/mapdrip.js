@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* A bed's drip lines on its card (#1490): the bed from above, its rows running from left to right with the plants at their spacing and every
+/* A bed's drip lines on its card (#1490): the bed from above, its rows running from left to right, a dot for each plant at its spacing, and every
  * drip line where it lies, and Adjust, where the grower says how many there are and how far each lies from its row.
  *
  *   const drip = LRFMapDrip.create({ again, close, moved })     again: the card is to be drawn once more; close: it is put away; moved: the lines in Adjust lie another way
@@ -17,45 +17,67 @@
   const { round3 } = root.LRFSpring;
 
   // ── the picture ──
-  const LEAF = 'M0 0C-.2-.14-.36-.52 0-1C.32-.58.2-.16 0 0Z';
-  /** A round head from above: its edge in nine soft waves. */
-  const HEAD = (() => {
-    const at = (i, r) => {
-      const a = i / 18 * 2 * Math.PI;
-      return `${round3(Math.sin(a) * r)} ${round3(-Math.cos(a) * r)}`;
-    };
-    return `M${at(17, 0.86)}${Array.from({ length: 9 }, (_, i) => `Q${at(2 * i, 1.16)} ${at(2 * i + 1, 0.86)}`).join('')}Z`;
-  })();
-  /** How wide across a plant is drawn, in inches: its spacing in the row, held small enough for the gap between rows. */
+  /** The room a plant is drawn with, in inches across: its spacing in the row, held small enough for the gap between rows. */
   const span = (inRow, gap) => Math.max(1.6, Math.min(10.5, inRow * 0.9, gap * 0.78));
-  /** One plant from above in a circle of radius 1, for a picture's <defs>: a <use> of #id draws it. A rosette, or a round head where rows stand close. */
-  function glyph(id, close) {
-    const use = (what, turn, scale, fill) => s('use', { href: `#${id}-${what}`, transform: `rotate(${turn}) scale(${scale})`, fill });
-    const one = close ? [use('head', 0, 1, '#5ead6a'), use('head', 20, 0.7, '#8bca8c'), use('head', 0, 0.42, '#c0e8b0'), s('circle', { r: 0.2, fill: '#def4cb' })]
-      : [...[0, 1, 2, 3, 4, 5, 6].map(i => use('leaf', i * 360 / 7, 1, `url(#${id}-deep)`)), ...[0, 1, 2, 3, 4].map(i => use('leaf', 26 + i * 72, 0.62, `url(#${id}-pale)`)), s('circle', { r: 0.11, fill: '#c5efc6' })];
-    const fade = (name, from, to) => s('linearGradient', { id: `${id}-${name}`, x1: 0, y1: 1, x2: 0, y2: 0 }, s('stop', { offset: 0, 'stop-color': from }), s('stop', { offset: 1, 'stop-color': to }));
-    return [s('path', { id: `${id}-leaf`, d: LEAF }), s('path', { id: `${id}-head`, d: HEAD }), fade('deep', '#2c7a50', '#4f9c6d'), fade('pale', '#4c9a6c', '#93d3a5'), s('g', { id }, one)];
-  }
-  /** The darker ground under a row, for a picture's <defs>. */
-  const band = id => s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, [['0', '#b9dcc1'], ['0.5', '#aad4b3'], ['1', '#b9dcc1']].map(([offset, color]) => s('stop', { offset, 'stop-color': color })));
+  const DOT = 0.56;   // of its room, how much the plant's own dot takes
   let made = 0;
   /**
-   * The plants of every row, over the bands of the rows and the drip lines (under), clipped by the picture's edge. k: pixels to an inch. Rows of
-   * three and more stand close and are round heads, set in between each other. parts: who has which rows of it, from where to where along it.
+   * One dot a plant, and the pale room round it, as two layers: the drip lines lie over the room and under the dots, so a line right on its row is
+   * still seen between the plants. sets: { spots: [[x, y, how faint, 0 to 1, where it fades]], size: half the room's width, pale }.
    */
-  function plants(R, parts, k, wide, under) {
-    const id = `np-plant-${++made}`, close = R.n > 2;
-    const sets = parts.map(p => {
-      const dia = span(p.inRow, R.gap || R.W), step = Math.max(p.inRow, dia), size = dia * k / 2, a = p.from * wide, end = p.to < 1 ? p.to * wide - size * 0.6 : wide + size, spots = [];
-      p.at.forEach((y, row) => {
-        for (let i = 0, x = step * (close ? 0.5 + (row % 2) / 2 : 0.5); a + x * k < end; i++, x += step) spots.push([a + x * k, y * k, i * 13 + row * 29]);
-      });
-      return { size, spots, pale: p.pale };
+  function dots(sets) {
+    const id = `np-dot-${++made}`, layer = (name, share, fill) => s('g', { class: name }, sets.map(({ spots, size, pale }) => s('g', { opacity: pale ? 0.45 : null }, spots.map(([x, y, faint]) => s('circle', { cx: round3(x), cy: round3(y), r: round3(size * share), fill, opacity: faint || null })))));
+    return {
+      shade: s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': '#2f8a58' }), s('stop', { offset: 1, 'stop-color': '#185535' })),
+      rooms: layer('np-dot-room', 1), plants: layer('np-dots', DOT, `url(#${id})`)
+    };
+  }
+  /**
+   * Where the plants of one planting stand, in pixels. Three rows and more are set in between each other. Seed closer than span's least is drawn
+   * a little wider than it stands: its inches are written.
+   */
+  function stand(p, R, k, wide) {
+    const dia = span(p.inRow, R.gap || R.W), step = Math.max(p.inRow, dia) * k, size = dia * k / 2, from = p.from * wide, end = p.to < 1 ? p.to * wide - size * 0.6 : wide + size;
+    const rows = p.at.map((y, row) => {
+      const spots = [];
+      for (let x = from + Math.max(size + 2, step / 2) + (R.n > 2 ? (row % 2) * step / 2 : 0); x < end; x += step) spots.push([x, y * k]);
+      return spots;
     });
-    return s('svg', { class: 'np-bed-above', 'aria-hidden': 'true', style: { height: `${R.W * k}px` } },
-      s('defs', {}, band(`${id}-band`), glyph(id, close)),
-      under(`url(#${id}-band)`),
-      sets.map(({ size, spots, pale }) => s('g', { class: 'np-plants', opacity: pale ? 0.5 : null }, spots.map(([x, y, turn]) => s('use', { href: `#${id}`, transform: `translate(${round3(x)} ${round3(y)}) rotate(${turn}) scale(${round3(size)})` })))));
+    return { rows, spots: rows.flat(), size, step, pale: p.pale };
+  }
+
+  // ── its inches ──
+  const TAG = 20, said = v => `${UI.num(v, 1)} in.`;
+  const tag = (x, y, wide, word) => s('g', { class: 'np-inch' }, s('rect', { x: round3(x), y: round3(y - TAG / 2), width: wide, height: TAG, rx: TAG / 2 }), s('text', { x: round3(x + wide / 2), y: round3(y + 4.5), 'text-anchor': 'middle' }, word));
+  const tagWide = word => Math.ceil(root.LRFMapDraw.width(word, 13, 600)) + 14;
+  const bracket = d => s('path', { class: 'np-inch-line', d });
+  /**
+   * From plant to plant and from row to row, for a bed with one planting. The first stands where it hides neither plants nor drip lines if there is
+   * such a place; the second at the right, in ground the dots leave free (room: how much). Plants too close for a bracket have the words alone.
+   */
+  function measures(p, S, at, k, W, H) {
+    const across = p.at.length > 1 && p.rowSp > 0, end = Math.min(W, p.to * W), short = W - end > 80, lines = at.map(v => v * k), ys = p.at.map(v => v * k), out = [];
+    const near = (y, list) => Math.min(...list.map(v => Math.abs(v - y)), 999);
+    let room = 0;
+    if (across) {
+      const word = said(p.rowSp), wide = tagWide(word), [a, b] = ys, beside = b - a < TAG + 18;   // too low for the words on the bracket: they stand beside it
+      const x = short ? end + 14 : W - 12 - wide + (beside ? -8 : wide / 2), mids = Array.from({ length: Math.max(1, Math.floor((b - a - TAG - 10) / 2)) }, (_, i) => (a + b) / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2));
+      const y = beside ? (a + b) / 2 : mids.find(v => near(v, lines) > TAG / 2 + 2) || (a + b) / 2;
+      out.push(bracket(`M${round3(x - 5)} ${round3(a)}H${round3(x)}V${round3(b)}H${round3(x - 5)}`), tag(beside ? x + 8 : short ? Math.max(x - wide / 2, end) : x - wide / 2, y, wide, word));
+      room = short ? 0 : W - x + (beside ? 12 : wide / 2 + 6);
+    }
+    const limit = end - room, free = S.size * DOT, clear = ({ y }) => Math.min(0, near(y, ys) - free - TAG / 2 + 2) + Math.min(0, near(y, lines) - TAG / 2 - 2);
+    const spots = [...ys.slice(1).map((y, i) => ({ y: (y + ys[i]) / 2, row: i, way: -1 })), { y: ys[0] - S.size - 14, row: 0, way: 1 }, { y: ys[ys.length - 1] + S.size + 14, row: ys.length - 1, way: -1 }].filter(o => o.y >= TAG / 2 + 3 && o.y <= H - TAG / 2 - 3);
+    const o = (spots.length ? spots : [{ y: H / 2, row: 0, way: -1 }]).reduce((best, v) => (clear(v) > clear(best) + 0.5 ? v : best)), row = S.rows[o.row].map(v => v[0]);
+    const i = ys.length > 1 && row[2] < limit ? 1 : 0, [a, b] = [row[i], row[i + 1]], word = said(p.inRow), wide = tagWide(word), on = b - a >= wide + 4;
+    if (b - a >= 14 && near(o.y, ys) > free + 5 && (on ? b : b + 8 + wide) < limit) {
+      const tick = o.y + o.way * Math.max(4, Math.min(10, near(o.y, ys) - S.size - 2));
+      out.push(bracket(`M${round3(a)} ${round3(tick)}V${round3(o.y)}H${round3(b)}${on ? `V${round3(tick)}` : `V${round3(tick)}M${round3(b)} ${round3(o.y)}h8`}`), tag(on ? (a + b - wide) / 2 : b + 8, o.y, wide, word));
+    } else {
+      const apart = `${word} apart`, all = tagWide(apart);
+      if (all + 24 < limit) out.push(tag(p.from * W + 12, o.y, all, apart));
+    }
+    return { room, marks: out };
   }
   const inches = v => {
     const half = Math.round(v * 2) / 2;
@@ -64,7 +86,8 @@
   /**
    * The bed from above, W wide and H high. Every line lies on whole pixels of the screen and all are equally thick, so none is blurred or looks stronger. They are
    * drawn, not boxes of the page: a browser rounds a box's edges by itself, and two lines of one thickness then differ by a pixel.
-   * parts: { at: the inches of its rows, from, to: 0 to 1 along the bed, inRow, pale }, one for each planting. chosen: the line in hand in Adjust.
+   * parts: { at: the inches of its rows, from, to: 0 to 1 along the bed, inRow, rowSp, pale }, one for each planting; one alone has its inches written.
+   * chosen: the line in hand in Adjust.
    */
   function plot({ R, at, parts, chosen }, W, H) {
     const D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, k = H / R.W, band = Math.min(10.7, (R.gap || R.W) * 0.86) * k, thick = Math.max(1, Math.round(Math.max(1.5, Math.min(chosen == null ? 2.5 : 4, k * 0.72)) * D)) / D;
@@ -72,12 +95,21 @@
       const size = thick + (i === chosen ? Math.max(1, Math.round(D)) / D : 0);
       return s('rect', { class: 'np-drip-line', width: '100%', y: f(v * k - size / 2), height: size });
     };
-    return plants(R, parts, k, W, fill => [parts.map(p => p.at.map(y => s('rect', { x: `${p.from * 100}%`, width: `${(p.to - p.from) * 100}%`, y: f(y * k - band / 2), height: f(band), fill, opacity: p.pale ? 0.55 : null }))), at.map(line)]);
+    const sets = parts.map(p => stand(p, R, k, W)), { room, marks } = parts.length === 1 ? measures(parts[0], sets[0], at, k, W, H) : { room: 0, marks: [] };
+    if (parts.length === 1 && parts[0].to >= 1) {   // it runs on past the picture: whole plants, fainter toward the end, which is before the inches between the rows
+      const end = W - room - sets[0].size;
+      sets[0].spots = sets[0].spots.filter(v => v[0] <= end).map(([x, y]) => [x, y, x > end - 60 ? round3(0.2 + 0.8 * (end - x) / 60) : 0]);
+    }
+    const { shade, rooms, plants } = dots(sets);
+    return s('svg', { class: 'np-bed-above', 'aria-hidden': 'true', style: { height: `${H}px` } },
+      s('defs', {}, shade),
+      parts.map(p => p.at.map(y => s('rect', { class: 'np-bed-row', x: `${p.from * 100}%`, width: `${(p.to - p.from) * 100}%`, y: f(y * k - band / 2), height: f(band), opacity: p.pale ? 0.55 : null }))),
+      rooms, at.map(line), plants, marks);
   }
   /** The same for Adjust, over the whole bed. choose: one line is in hand, and each says its inches at the left. */
-  function picture({ R, at }, inRow, { chosen, choose } = {}) {
+  function picture({ R, at, inRow, rowSp }, { chosen, choose } = {}) {
     const BL = root.LRFBedLines, phone = Parts.onPhone(), D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, low = root.innerHeight < 780, tall = choose ? (phone || low ? 190 : 230) : phone ? 126 : low ? 136 : 170, k = tall / R.W;
-    const bed = plot({ R, at, parts: [{ at: R.at, from: 0, to: 1, inRow }], chosen }, phone ? root.innerWidth : 388, tall);
+    const bed = plot({ R, at, parts: [{ at: R.at, from: 0, to: 1, inRow, rowSp }], chosen }, (phone ? root.innerWidth - 32 : 380) - (choose ? 66 : 0), tall);
     if (!choose) return bed;
     const mid = i => (at[i] + at[i + 1]) / 2 * k, off = v => inches(Math.abs(v - BL.beside(v, R)));
     return h('div.np-bed-lines', { role: 'group', 'aria-label': 'The bed’s drip lines' }, bed, at.map((v, i) => {
@@ -104,7 +136,7 @@
       const eng = App.state.engine, p = card.planting && card.date && eng.planting(card.planting), bed = p && eng.bedOf(p.bedId);
       if (!p || !eng.isSoilBed(bed) || eng.isPool(bed)) return null;
       const T = root.LRFBedLines.tapeOf(eng, p, { date: card.date }), R = T.R || root.LRFBedLines.rowsAcross(eng, bed, p);
-      return R.n ? { p, T, R, n: T.n, at: T.at, inRow: +eng.calc(p).inRow || 12, date: card.date } : null;
+      return R.n ? { p, T, R, n: T.n, at: T.at, inRow: +eng.calc(p).inRow || 12, rowSp: +eng.calc(p).rowSp || 0, date: card.date } : null;
     }
     const most = () => root.LRFWaterFeed.MOST_LINES, known = x => x.n > 0 && x.n <= most();
     const usualOf = x => (App.state.engine.crop(x.p.cropId) || {}).tapeLines;
@@ -170,7 +202,7 @@
             draft = null;
             again();
           }, { icon: 'left', label: 'Back' }), h('p', h('b', 'Drip lines'), h('small', `${card.name}, ${card.place}`)), root.LRFMapCard.close(close)),
-          at ? picture({ R, at }, x.inRow, { chosen, choose: i => change(() => { draft.chosen = i; })() }) : picture(x, x.inRow),
+          at ? picture({ ...x, at }, { chosen, choose: i => change(() => { draft.chosen = i; })() }) : picture(x),
           at ? null : h('p.np-drip-ask', asks(x)),
           at && R.n > 1 ? sides(BL.sideOf(at, R), side => change(() => side === BL.sideOf(at, R) || lay(BL.onSide(side, R, usualOf(x), most()).at))()) : null,
           h('div.np-drip-row', h('b', 'Lines in this bed'), Parts.segment('Lines in this bed', Array.from({ length: most() }, (_, i) => [i + 1, String(i + 1)]), at ? at.length : 0, n => change(() => (at && at.length === n) || lay(BL.laid(BL.usual(n, R), R)))())),
@@ -209,5 +241,5 @@
       }
     };
   }
-  root.LRFMapDrip = { create, plot, where, glyph, band, span };
+  root.LRFMapDrip = { create, plot, where, dots, span };
 })(window);

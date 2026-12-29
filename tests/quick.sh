@@ -153,6 +153,7 @@ node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup"   #
 node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact"
 TZ=Europe/Berlin node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact, Auckland"
+node $T/winterlight_test.cjs $REPO | named "winter light"   # #351: the likely first pick of a house tomato sown in winter (js/winterlight.js)
 node $T/cropclock_test.cjs $REPO | named "crop clock"   # #351: shadow-mode crop clock thermal and photothermal rules (js/cropclock.js)
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
