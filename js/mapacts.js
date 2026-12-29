@@ -33,7 +33,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Drip = root.LRFMapDrip, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -43,17 +43,21 @@
     const { own, view, studio } = page, say = () => page.say(), lay = () => page.lay();
     /** face: what the drawer holds: { kind: 'bed' | 'crate' | 'details', bed, planting, day, crate, back }. mode: '', 'week', 'open', 'find', 'crop', 'crops', 'garden',
      *  or the kind of the tool in hand: 'plant', 'move', 'arrange'. muted: the planner's pick is the tool's own doing, and nothing opens for it. */
-    let mode = '', tool = null, sought = null, muted = false, face = null, opened = 0, asked = null, sowing = '', keyboard = false, fromPage = false, cameFrom = null;   // cameFrom: on a phone, the garden the grower comes back to after planting or moving
+    let mode = '', tool = null, sought = null, muted = false, face = null, opened = 0, asked = null, sowing = '', keyboard = false, fromPage = false, cameFrom = null, only = '';   // only: the one kind of job This week shows; cameFrom: on a phone, the garden the grower comes back to after planting or moving
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
     own.menu.before(drawer.el);
 
+    /** The plant key says what it plants from here: towers and crates in their own open garden, a crop everywhere else. */
+    const plantSays = g => {
+      own.plant.lastChild.lastChild.textContent = g && g.kind === 'towers' ? ' towers' : g && g.kind === 'crates' && root.LRFCratesPage.has(g.ids) ? ' crates' : ' a crop';
+    };
     const told = {
       name: (id, g) => page.words(id, g),
       headline: words => {
         const g = garden.now && garden.now.garden;
         if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
         own.about.textContent = words;
-        own.plant.lastChild.lastChild.textContent = g && g.kind === 'towers' ? ' towers' : ' a crop';
+        plantSays(g);
       },
       made: S => mover.hands(S),
       turns: () => putAway(),
@@ -72,6 +76,7 @@
         own.root.removeAttribute('data-open');
         own.name.textContent = '';
         own.about.textContent = '';
+        plantSays(null);
         if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
       },
@@ -114,7 +119,7 @@
       if (!['week', 'open', 'crop', 'run'].includes(mode)) return null;
       const kept = {}, kind = mode, what = sought, run = kind === 'run' && planned();
       return day => {
-        if (kept.day !== day || kept.say !== say()) Object.assign(kept, { day, say: say(), front: say().inFront(kind, day, run || (what && say().spot(what.crop, what.variety, day))) });
+        if (kept.day !== day || kept.say !== say()) Object.assign(kept, { day, say: say(), front: say().inFront(kind, day, run || (kind === 'week' ? only : what && say().spot(what.crop, what.variety, day))) });
         return kept.front;
       };
     };
@@ -129,6 +134,7 @@
       mode = next;
       if (was && was !== by) was.end();
       if (mode !== 'crop') sought = null;
+      only = '';
       page.unsay();
       view.setFront(front());
       garden.redraw();
@@ -153,11 +159,17 @@
       }
       strip.of = tool;
       const made = tool && tool.strip(), on = tool ? !!made : !!f && !phone();
-      if (made) clear(own.doing).append(...made);
+      if (made) {
+        clear(own.doing).append(...made);
+        own.doing.removeAttribute('data-week');
+      }
       if (tool) tool.fresh();
       else if (on) {
-        clear(own.doing).append(h('p', h('b', f.title), h('small', f.note)), h('div.np-keys', mode === 'week' ? [key('Week before', () => page.day(view.day - 7)), key('Next week', () => page.day(view.day + 7))] : null,
-          mode === 'crop' ? key('Find another', find) : null, key('Close', back)));
+        own.doing.toggleAttribute('data-week', mode === 'week');
+        if (mode === 'week') {
+          if (week.parts[0].parentNode !== own.doing) clear(own.doing).append(...week.parts);
+          week.say(f, say().dateOf[view.day]);
+        } else clear(own.doing).append(h('p', h('b', f.title), h('small', f.note)), h('div.np-keys', mode === 'crop' ? key('Find another', find) : null, key('Close', back)));
       }
       if (on === strip.on) return;
       strip.on = on;
@@ -167,6 +179,12 @@
       strip.goes.go({ k: on ? 1 : 0 }, { d: LEN.small });
     }
     strip.on = false;
+    const week = Week.create({ close: back, by: days => page.day(view.day + days), only: kind => {
+      only = kind;
+      view.setFront(front());
+      garden.redraw();
+      strip();
+    } });
     strip.comes = new Spring({ k: 0 }, [[own.doing, v => ({ transform: move(0, (1 - v.k) * (phone() ? 200 : 90)), opacity: phone() ? '1' : String(round3(clamp(v.k * 1.4))) })]]);
     strip.goes = new Spring({ k: 0 }, [[own.foot, v => (phone() ? { transform: 'none', opacity: '1' } : { transform: move(0, v.k * 90), opacity: String(round3(clamp(1 - v.k * 1.4))) })]]);
     own.doing.inert = true;
@@ -349,17 +367,19 @@
       const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
       return b ? mover.take(b.id, now, say().plantingAt(b.id, view.day, [at[0] - b.q[0], at[1] - b.q[1]], [b.q[2], b.q[3]])) : null;
     }
-    /** The towers are planted on a page of their own, where one of them can hold several varieties: from their open garden, or from one of them. */
-    function toTowers(bed) {
+    /** Towers and crates are planted on pages of their own, where one of them can hold several varieties: from their open garden, or from one of them. */
+    function toOwnPage(bed) {
       const g = bed ? gardenOf(bed) : garden.now && garden.now.garden;
-      if (!g || g.kind !== 'towers') return false;
-      root.LRFTowersPage.open({ day: root.LRFEngine.d2s(say().dateOf[view.day]), bed: bed || '' });
+      const day = root.LRFEngine.d2s(say().dateOf[view.day]);
+      if (g && g.kind === 'towers') root.LRFTowersPage.open({ day, bed: bed || '' });
+      else if (g && g.kind === 'crates' && root.LRFCratesPage.has(g.ids)) root.LRFCratesPage.open({ day, gardens: g.ids, bed: bed || '' });
+      else return false;
       return true;
     }
     /** The crops to plant, in the drawer; bed: for one open bed. */
     function crops(bed = null) {
       view.stop();
-      if (toTowers(bed)) return;
+      if (toOwnPage(bed)) return;
       shut();
       setMode('crops');
       plant.list(bed);

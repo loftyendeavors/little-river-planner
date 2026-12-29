@@ -318,7 +318,7 @@
   .np-sums .np-stack { display: none; }
 }
 .phone .view-sow:has(.np-veil) { container-type: normal; }
-.phone:has(.np-veil) > .np-foot { z-index: -1; }   /* the card lies over the whole screen, not over the page that scrolls */
+.phone[data-view="sow"]:has(.np-veil) > .np-foot { z-index: -1; }   /* on Today the card lies over the whole screen, not over the page that scrolls; on the Map it stays drawn behind, and the bar answers */
 /* ── on a phone ── the jobs are the page: what sets one apart stands under its name, and the ring is at the thumb */
 .np-today[data-phone] { display: flex; flex-direction: column; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); }
 .np-today[data-phone][data-week] { padding-bottom: 0; }

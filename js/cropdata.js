@@ -166,10 +166,17 @@
   const studies = new WeakMap();
   const FRESH = () => ({ n: 0, worth: 0, places: new Map(), varieties: new Map(), units: new Map(), from: null, to: null, own: 0 });
   const SPOT = () => ({ n: 0, worth: 0, spans: [], firsts: [], lasts: [], per: new Map() });
+  /** The part of its crates a flower fills, by its plants: all of them where it has them to itself. */
+  function ofItsCrates(eng, r) {
+    const mix = eng.sharedCrates(r.planting);
+    if (!mix || !(r.plants > 0)) return 1;
+    const all = mix.ids.map(id => eng.calc(eng.planting(id))).filter(x => x && x.field <= r.last && r.field <= x.last).reduce((n, x) => n + x.plants, 0);
+    return Math.min(1, r.plants / Math.max(1, all));
+  }
   /** What a planting covers, to say what one foot, site or container of it comes to. */
   function measure(eng, r) {
     if (r.tw) return ['a site', r.usedSites || r.plants || 0];
-    if (r.ct) return ['a container', r.len || 0];
+    if (r.ct) return ['a container', (r.len || 0) * ofItsCrates(eng, r)];
     if (r.rack) return ['a tray', r.len || 0];
     return ['a bed foot', (r.physicalLength || r.len || 0) * (r.totalRows > 0 && r.rows > 0 ? Math.min(1, r.rows / r.totalRows) : 1)];
   }
