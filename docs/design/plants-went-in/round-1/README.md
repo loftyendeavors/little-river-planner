@@ -13,7 +13,7 @@ For #784 and #787. The stills are the planner itself, running this branch on the
 
 1. **A full stand is one press, as before.** The count stands under More, where the seed used stands for a sowing. Each box holds the planned number until it is typed over.
 2. **The words under the boxes say what the count changes** before it is recorded: the forecast now and before, and that the space stays booked. The key repeats the number: "Planted out, 40".
-3. **Only the forecast moves.** Seed, trays, bed, dates and spacing stay as they were. A crop forecast by the foot keeps its forecast whatever is typed, and says so; one grown in trays has no box.
+3. **Only the forecast moves.** Seed, trays, bed, dates and spacing stay as they were. A crop forecast by the foot keeps its forecast unless none went in, and says so; one grown in trays has no box.
 4. **None is an answer of its own.** A 0 forecasts nothing; a planting nobody counted is a full stand.
 5. **One press goes back whole.** Only a job recorded by more than one press asks, on its own row, naming each place, when it was recorded and the seed recorded for it. Nothing is written before the answer.
 

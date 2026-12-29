@@ -63,6 +63,11 @@ tryCase('a crop counted by the foot keeps its yield whatever went in', () => {
   const some = record(FARM, p.id, 'field', { date: E.d2s(e.calc(p).planned), plants: 1 });
   return [eng(some).setOut(planting(some, p.id)) === 1 && near(units(some, p.id), units(FARM, p.id)), [p.id, units(some, p.id)]];
 });
+tryCase('none set out forecasts nothing in any crop, by the foot too, and it isn’t listed as a crop with no yield set', () => {
+  const e = eng(FARM), of = basis => FARM.plantings.find(q => { const r = e.calc(q), y = r && e.yieldOf(q, r); return y && y.basis === basis && y.units > 0 && W.canCount(e, q) && !(q.done || {}).field; });
+  const list = ['ft', 'plant', 'container'].map(of).filter(Boolean), none = list.map(p => { const plan = record(FARM, p.id, 'field', { date: E.d2s(e.calc(p).planned), plants: 0 }); return [p.id, units(plan, p.id), F.build(eng(plan), { year: 2027 }).unset.some(u => u.p.id === p.id)]; });
+  return [list.length > 1 && none.every(([, n, unset]) => n === 0 && !unset), none];
+});
 tryCase('plugs put in later: the count goes up and the day it went in stays, and back at 60 it is a full stand', () => {
   const more = recount(forty, ID, 52, '2027-04-20'), whole = recount(more, ID, 60, '2027-04-22');
   return [near(units(more, ID), 46.8) && planting(more, ID).done.field === IN && facts(more, ID) === facts(forty, ID) && near(units(whole, ID), 54) && eng(whole).setOut(planting(whole, ID)) === null && line(more).at === line(forty).at, line(more)];

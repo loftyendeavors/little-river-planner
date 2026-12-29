@@ -1343,9 +1343,9 @@
     if (list.length < 2) return null;
     const row = ({ at, items }) => {
       const members = t.line.members.filter(m => items.some(i => i.id === m.p.id)), when = at ? new Date(at) : null, day0 = when && E.d2s(when);
-      const { returned, lost } = unit ? App.previewTakeBack(items) : {};
+      const { returned, lost, stays } = unit ? App.previewTakeBack(items) : {};
       return { items, place: placesText(members), when: day0 === App.today() ? when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : shortDay(day0 || (t.sow ? members[0].s : members[0].st).done),
-        seed: !unit ? '' : returned ? `${amountText(returned, unit)} back${lost ? `, ${amountText(lost, unit)} from a lot that is gone` : ''}` : lost ? 'its seed lot is gone' : 'no counted seed' };
+        seed: !unit ? '' : stays === items.length ? 'can’t go back yet' : returned ? `${amountText(returned, unit)} back${lost ? `, ${amountText(lost, unit)} from a lot that is gone` : ''}` : lost ? 'its seed lot is gone' : 'no counted seed' };
     };
     const all = row({ at: '', items: list.flatMap(x => x.items) });
     return { list: list.map(row), all };

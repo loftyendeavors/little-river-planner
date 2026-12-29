@@ -8,10 +8,11 @@ app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 E, W, F, SV, TD, C = "js/engine.js", "js/week.js", "js/forecast.js", "js/sowview.js", "js/today.js", "js/card.js"
 NODE = [
- ("the forecast goes by the plan whatever went in", E, "const stood = basis === 'plant' ? setOut(p) : null", "const stood = null"),
+ ("the forecast goes by the plan whatever went in", E, "const went = setOut(p),", "const went = null,"),
  ("none set out counts as a full stand", E, "Number.isInteger(n) && n >= 0 ? n : null", "Number.isInteger(n) && n > 0 ? n : null"),
- ("a crop counted by the foot follows the plants", E, "count = basis !== 'plant' ? r.len : stood != null ? stood : r.plants;", "count = setOut(p) != null ? setOut(p) : basis !== 'plant' ? r.len : r.plants;"),
+ ("a crop counted by the foot follows the plants", E, "count = stood != null ? stood : basis !== 'plant' ? r.len : r.plants;", "count = went != null ? went : basis !== 'plant' ? r.len : r.plants;"),
  ("a count outlives the planting out it was made for", E, "const n = doneOf(p, 'field') ? (lastWorkRecord(p, 'field') || {}).plants : null;", "const n = ((p.workflow || {}).history || []).map(x => x.plants).filter(x => x != null).pop();"),
+ ("none set out still gives a crop counted by the foot its yield", E, "basis === 'plant' || went === 0 ? went : null", "basis === 'plant' ? went : null"),
  ("none set out is listed as a crop with no yield", F, "if (y.stood === 0) continue;", ""),
  ("a part of a plant is taken", W, "if (!Number.isInteger(plants) || plants < 0)", "if (!(plants >= 0))"),
  ("a count is taken for any job", W, "if (kind !== 'field' || !canCount(engine, p))", "if (false)"),

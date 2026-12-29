@@ -2913,7 +2913,7 @@
       const saved = variety(p.varietyId), v = saved && saved.cropId === p.cropId ? saved : null, env = liveTray ? '' : envOf(r.b);
       const fromV = !own && v && env ? listedYield('varieties', v.id, env) : null, fromC = !own && fromV == null && env ? listedYield('crops', p.cropId, env) : null, mine = fromV != null ? fromV : fromC;
       const basis = r.rack ? 'tray' : r.ct ? (p.yieldBasis === 'container' ? 'container' : 'plant') : c.yBasis === 'ft' && !r.tw ? 'ft' : 'plant';
-      const stood = basis === 'plant' ? setOut(p) : null, count = basis !== 'plant' ? r.len : stood != null ? stood : r.plants;
+      const went = setOut(p), stood = basis === 'plant' || went === 0 ? went : null, count = stood != null ? stood : basis !== 'plant' ? r.len : r.plants;   // none set out gives nothing, by the foot too
       // A planting's own yield is a total, as it always was, and is worked out as it always was. A figure that follows the list is in
       // the crop's pattern: a total, or what is picked each week (then a longer harvest gives more, and a shorter one less).
       const pattern = liveTray ? 'spread' : rule.pattern || 'spread', weekly = pattern === 'weekly' && !own, nominal = nominalDays(c);
@@ -3104,7 +3104,7 @@
         const age = y.age ? standAge(p, r, start.getFullYear()) : null, young = age ? age.share / 100 : 1;
         const there = pickedDays(r, t.pattern) + ahead, days = t.days ? Math.min(t.days, there) : there, nominal = t.days || Math.max(1, r.expectedHarvestDays + ahead), weekly = t.pattern === 'weekly';
         const each = weekly ? t.yield * days / 7 : t.yield, cut = weekly ? 1 : clamp(days / Math.max(1, nominal), 0, 1), k = t.counted ? t.weighs : 1;
-        return { thing: t.id, name: t.name, from: t.from, basis: y.basis, count: y.count * part, per: each * k, mk: y.mk, part: cut, units: y.count * part * each * k * y.mk * cut * young, unit: t.unit, set: true, own: false,
+        return { thing: t.id, name: t.name, from: t.from, basis: y.basis, count: y.count * part, ...(y.stood != null ? { stood: y.stood } : {}), per: each * k, mk: y.mk, part: cut, units: y.count * part * each * k * y.mk * cut * young, unit: t.unit, set: true, own: false,
           price: t.price, pattern: t.pattern, perWeek: weekly ? t.yield * k : null, nominal, by: 'thing', keep: y.keep, first: start, last: addDays(start, Math.max(0, Math.min(days, r.harvestDays + ahead) - 1)), slice: part, ...(ahead ? { ahead } : {}), ...(t.before && r.harvestDays > 0 ? { asked: t.before } : {}), ...(age ? { age } : {}) };
       };
       const there = list.find(t => t.from === 'place' && t.place === env);
