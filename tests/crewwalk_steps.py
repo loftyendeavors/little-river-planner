@@ -153,3 +153,30 @@ def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, sig
     check('the move and the end of the house are the grower’s, her readings stay hers', bool(told[0]) and told[1:] == [None, 'Maya'], told)
     looks = sees(maya, f"() => !!{BOOK}.walks?.['g-house-a|2027-06-28']")
     check('what the grower chose is not on her phone', looks and maya.evaluate(f"!{BOOK}.walks['g-house-a|2027-06-28'].picks"), maya.evaluate(f"{BOOK}.walks['g-house-a|2027-06-28']"))
+
+    # ── a house sprayed while her walk is open ──
+    maya.evaluate('LRFWalkView.open()')
+    maya.wait_for_selector('[data-garden="g-house-b"] [data-hook="walk-house"]')
+    press(maya, '[data-garden="g-house-b"] [data-hook="walk-house"]')
+    laptop.evaluate("""() => LRFApp.saveWaterFeed(LRFPestLog.save(LRFApp.state.plan.lrfNext.waterFeed || {}, { id: 'sprayed-b', kind: 'spray', day: '2027-06-28', places: [{ gardenId: 'g-house-b', bedIds: [] }], product: 'radiant', name: 'Radiant', start: '08:00', end: '08:30', rei: 4, phi: 1, at: new Date().toISOString() }), 'sprayed')""")
+    came = False
+    for _ in range(8):
+        laptop.clock.fast_forward(20000)
+        laptop.evaluate("LRFApp.sync().run('look')")
+        maya.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        if sees(maya, "() => !!LRFApp.crew.newestBook().pests"):
+            came = True
+            break
+    check('the spray reaches her phone while the walk holds the page still', came and maya.evaluate("!(LRFApp.state.plan.lrfNext.waterFeed.pests || {}).log?.['sprayed-b'] && !!document.querySelector('[data-hook=walk]')"))
+    press(maya, '[data-hook="walk-next"]')
+    kept = maya.inner_text('[data-hook="walk"]').replace('\xa0', ' ')
+    shot(maya, 'walk-kept')
+    check('and is said before she goes on in that house, with another house offered first', 'Keep Out Until 12:30 pm' in kept and maya.locator('[data-hook="walk-other"]').inner_text() != 'Back to the walk' and maya.locator('[data-hook="walk-anyway"]').count() == 1, kept)
+    press(maya, '[data-hook="walk-back"]')
+    order = maya.evaluate("[...document.querySelectorAll('.np-walk-house')].map(x => [x.dataset.garden, !!x.querySelector('[data-hook=walk-held]')])")
+    check('on the list it stands last, with until when', order[-1] == ['g-house-b', True] and not [x for x in order[:-1] if x[1]], order)
+    press(maya, '[data-garden="g-house-b"] [data-hook="walk-house"]')
+    check('opened again, it is said again before the first question', maya.locator('[data-hook="walk-kept"]').count() == 1)
+    went = press(maya, '[data-hook="walk-anyway"]')
+    check('and it stops nothing', bool(went) and maya.locator('[data-hook="walk-kept"]').count() == 0, went)
+    press(maya, '[data-hook="walk-close"]')
