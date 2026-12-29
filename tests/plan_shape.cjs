@@ -657,6 +657,10 @@
     'lrfNext.waterFeed.tasks.*.id': 'text',
     'lrfNext.waterFeed.tasks.*.source': 'text',
     'lrfNext.waterFeed.tasks.*.created': 'text',
+    'lrfNext.waterFeed.tasks.*.who': 'text',          // #482: who of the crew added it, and the record it came by (body.who is who is to do it)
+    'lrfNext.waterFeed.tasks.*.rec': 'text',
+    'lrfNext.waterFeed.tasks.*.seq': 'number',        // that record's number, and when its words were sent
+    'lrfNext.waterFeed.tasks.*.at': 'text',
     'lrfNext.waterFeed.tasks.*.from': 'object',
     'lrfNext.waterFeed.tasks.*.from.walk': 'text',
     'lrfNext.waterFeed.tasks.*.from.key': 'text',
@@ -679,6 +683,9 @@
     'lrfNext.waterFeed.tasks.*.tick.on': 'null|text',
     'lrfNext.waterFeed.tasks.*.tick.with': 'text',
     'lrfNext.waterFeed.tasks.*.tick.at': 'text',
+    'lrfNext.waterFeed.tasks.*.tick.who': 'text',     // #482
+    'lrfNext.waterFeed.tasks.*.tick.rec': 'text',
+    'lrfNext.waterFeed.tasks.*.tick.seq': 'number',
     'lrfNext.waterFeed.standard': 'object',        // each kind chosen by itself: one key each, joined key by key
     'lrfNext.waterFeed.standard.tapes': 'text',
     'lrfNext.waterFeed.standard.regulators': 'text',
@@ -1006,6 +1013,35 @@
     'lrfNext.attic': 'text quiet',
     'lrfNext.backup': 'null|text quiet',
     'lrfNext.crates': 'text',
+    // #482: what the crew recorded on their own phones: the number of the last record taken in (js/crewtake.js), and what waits for the owner's answer
+    'lrfNext.crew': 'object rule',
+    'lrfNext.crew.upTo': 'number rule',
+    'lrfNext.crew.undoFrom': 'number rule',   // after two devices were joined: what was taken back since that number is read once more
+    'lrfNext.crew.open': 'map',
+    'lrfNext.crew.open.*': 'object whole',
+    'lrfNext.crew.open.*.kind': 'text',
+    'lrfNext.crew.open.*.what': 'text',      // the kind of record that could not be done
+    'lrfNext.crew.open.*.job': 'text',       // the row of Today it was said on
+    'lrfNext.crew.open.*.name': 'text',
+    'lrfNext.crew.open.*.who': 'text',
+    'lrfNext.crew.open.*.at': 'text',
+    'lrfNext.crew.open.*.day': 'text',
+    'lrfNext.crew.open.*.seq': 'number',     // the record's own number, which two devices are joined by
+    'lrfNext.crew.open.*.why': 'text',
+    'lrfNext.crew.open.*.more': 'text',
+    'lrfNext.crew.open.*.task': 'text',      // a To do of a house or a field, by its id
+    'lrfNext.crew.open.*.items': 'lines one',
+    'lrfNext.crew.open.*.items[]': 'object',
+    'lrfNext.crew.open.*.items[].id': 'text',
+    'lrfNext.crew.open.*.items[].kind': 'text',
+    'lrfNext.crew.open.*.items[].due': 'text',
+    'lrfNext.crew.open.*.picks': 'lines one',
+    'lrfNext.crew.open.*.picks[]': 'object',
+    'lrfNext.crew.open.*.picks[].plantingId': 'text',
+    'lrfNext.crew.open.*.picks[].name': 'text',
+    'lrfNext.crew.open.*.picks[].unit': 'text',
+    'lrfNext.crew.open.*.picks[].marketable': 'number',
+    'lrfNext.crew.open.*.picks[].culls': 'number',
     'lrfNext.facts': 'map',
     'lrfNext.facts.*': 'map',
     'lrfNext.facts.*.*': 'object whole',
@@ -1043,6 +1079,9 @@
     'lrfNext.harvestEntries[].part[].row': 'number',   // from 1, among the planting's own rows
     'lrfNext.harvestEntries[].part[].from': 'number',
     'lrfNext.harvestEntries[].part[].to': 'number',
+    'lrfNext.harvestEntries[].who': 'text',         // #482: who of the crew picked it, and the record it came by
+    'lrfNext.harvestEntries[].rec': 'text',
+    'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',
     'lrfNext.buyerDemand[].id': 'text',
@@ -1329,6 +1368,8 @@
     'plantings[].workflow.history[].note': 'text',
     'plantings[].workflow.history[].planned': 'text',
     'plantings[].workflow.history[].previousActual': 'null|text',
+    'plantings[].workflow.history[].who': 'text',      // #482: who of the crew recorded it, and the record it came by; none on the owner's own
+    'plantings[].workflow.history[].rec': 'text',
     'plantings[].workflow.history[].sowingReview': 'object',
     'plantings[].workflow.history[].sowingReview.batchId': 'text',
     'plantings[].workflow.history[].sowingReview.unit': 'text',
