@@ -158,6 +158,7 @@ node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#4
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
+node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out

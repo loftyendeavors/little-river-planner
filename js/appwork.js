@@ -18,6 +18,7 @@
       isSample,
       planYear,
       cropLabel,
+      bedLabel,
       withOps,
       adopt,
       commit,
@@ -831,41 +832,13 @@
       const p = state.engine.planting(id);
       return p ? sowingStep(`${cropLabel(p)}: more sown, taken back`, ctx => ({ before: p, ...SL.takeBackAgain(state.engine, inventoryNow(), p, batchId, ctx) })) : null;
     }
-    /**
-     * Several sowings as one undoable step. Each planting is worked exactly as it would be alone, with the seed stock
-     * carried from one to the next, so two plantings of a variety draw the same lots down in turn. A planting that
-     * cannot be done (a date that contradicts work already recorded, say) is left alone and reported; the rest go ahead.
-     * With `stays` (one day recorded for all, jobStays below), a job an earlier one of the step has pushed past that day is left open.
-     */
+    /** Several jobs as one undoable step (js/recording.js): what it writes, with the seed they draw between them. */
+    const Recording = root.LRFRecording;
     function workOps(items, work, stays) {
-      const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() }, ops = [], done = [], failed = [];
-      let inventory = inventoryNow(), touched = false;
-      // two jobs of one planting in one step (Mark all done: its sowing and its hardening off) are worked one after the other on the
-      // planting as the first left it, and give one change, so that neither record is lost
-      const at = new Map(), pushed = new Set(), waiting = [];
-      for (const item of (stays ? inJobOrder(items || []) : items || [])) {
-        const was = at.has(item.id) ? ops[at.get(item.id)].after : state.engine.planting(item.id);
-        if (!was) continue;
-        const due = stays && pushed.has(item.id) ? stays(item, was) : null;
-        if (due) { waiting.push({ id: was.id, kind: item.kind, due }); continue; }
-        try {
-          const result = work(was, item, inventory, ctx);
-          if (at.has(item.id)) ops[at.get(item.id)].after = result.planting; else { at.set(item.id, ops.length); ops.push({ before: was, after: result.planting }); }
-          if (result.inventory) { inventory = result.inventory; touched = true; }
-          if (result.moved) pushed.add(item.id);
-          done.push({ id: was.id, ...result });
-        } catch (error) { failed.push({ id: was.id, label: cropLabel(was), why: error.message || 'It could not be recorded.' }); }
-      }
-      state.engine.keepTraySlots(ops.map(op => op.after), ctx.now).forEach((p, i) => { ops[i].after = p; });
-      if (touched) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
+      const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
+      const { ops, done, failed, waiting, inventory } = Recording.jobs(state.engine, inventoryNow(), items, work, { ctx, label: cropLabel, stays });
+      if (inventory) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
       return { ops, done, failed, waiting };
-    }
-    /** The jobs of each planting in the order they are done, whatever order the list gave them; each planting keeps its places in it. */
-    function inJobOrder(items) {
-      const mine = new Map();
-      for (const item of items) { if (!mine.has(item.id)) mine.set(item.id, []); mine.get(item.id).push(item); }
-      for (const list of mine.values()) list.sort((a, b) => Week.ORDER.indexOf(a.kind) - Week.ORDER.indexOf(b.kind));
-      return items.map(item => mine.get(item.id).shift());
     }
     function sowingSteps(label, items, work, stays) {
       const block = (items || []).some(item => { const p = state.engine.planting(item.id); return !!p && !!sowingOf(p); }) ? stockBlock() : '';
@@ -893,18 +866,35 @@
       const year = +(plan.settings && plan.settings.year) || planYear();
       return mods.save.snapshot(`Plan of record ${year} (before the first work was recorded)`, { plan, why: 'record:' + year, supersede: true });
     }
-    // an item may carry a day of its own ("Mark all done", each on the day it was due); otherwise the day given for all of them
-    const jobWork = input => (p, item, inventory, ctx) => Week.record(state.engine, inventory, p, item.kind, { date: item.date || input.date, quantity: item.quantity, note: input.note, follow: input.follow }, ctx);
-    // Catching up never finishes work that is still to come (#779). With one day for all, where an earlier job of the step has pushed a
-    // planting, its next job's day is read again from the planting as pushed; one now after the day recorded stays open. Not for an item
-    // with a day of its own, nor where the grower says the later jobs were done that day too (input.together), nor when nothing may move.
-    const jobStays = input => (!input || !input.date || input.together || input.follow === false ? null : (item, pushed) => {
-      if (item.date) return null;
-      const was = Week.step(state.engine, state.engine.planting(item.id), item.kind), st = Week.step(state.engine, pushed, item.kind);
-      if (!was || !st || st.done) return null;
-      const due = E.d2s(st.planned);
-      return due > input.date && st.planned > was.planned ? due : null;
-    });
+    // What the crew recorded on their own phones (js/crewtake.js). It is their work, not a step of the grower's, so Undo is not offered it:
+    // a job is taken back where it stands, as one recorded on another device is.
+    const CrewTake = root.LRFCrewTake;
+    /** Put the crew's records in the plan. `seq`: the number the service's list has come to. True when the plan changed. */
+    function takeCrew(records, seq) {
+      const before = state.plan;
+      const got = CrewTake.take(before, records, {
+        engine: state.engine,
+        make: plan => E.create(plan, Lib),
+        today: todayText(),
+        year: planYear(),
+        stock: stockBlock() ? null : inventoryNow(),
+        say: { crop: p => cropLabel(p), bed: b => bedLabel(b), day },
+        seq
+      });
+      if (got.plan === before) return false;
+      state.redo.length = 0;
+      adopt(got.plan);
+      if (got.before) keepPlanOfRecord(got.before);
+      return true;
+    }
+    /** What the crew sent that waits for the grower's answer, oldest first. */
+    const crewOpen = () => CrewTake.open(state.plan, state.engine);
+    /** One of those answered: it leaves the list, as one undoable step. */
+    function answerCrew(id, label) {
+      if (!crewOpen().some(x => x.id === id)) return false;
+      return commit(label, [{ kind: 'own', key: 'crew', before: state.plan.lrfNext.crew, after: CrewTake.answered(state.plan, id) }], { page: true });
+    }
+    const jobWork = input => Recording.jobWork(state.engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
     /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note?, together? }. */
     function recordWork(items, input) {
@@ -1588,6 +1578,9 @@
       takeBackSeason,
       planSowings,
       takeBackSowings,
+      takeCrew,
+      crewOpen,
+      answerCrew,
       trayRecords,
       saveTrays,
       removeTrays,
