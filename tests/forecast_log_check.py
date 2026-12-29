@@ -173,11 +173,8 @@ with sync_playwright() as pw:
         check("a week's record alone does not write the folder's file, which another computer would then ask about", lone.evaluate(FILE) == shelved and lone.evaluate("LRFFolder.info().conflict") is None)
         lone.evaluate("LRFApp.setOwn('crates', 'bench', 'Count crates on the benches')")
         lone.clock.run_for(10000)
+        lone.wait_for_function("was => LRFFolder.info().savedAt !== was", arg=shelved["savedAt"])   # written by the browser in its own time, and not to be read while it is being replaced
         filed = lone.evaluate(FILE)
-        for _ in range(40):   # written by the browser in its own time, whatever the page's clock says
-            if filed["savedAt"] != shelved["savedAt"]: break
-            lone.wait_for_timeout(250)
-            filed = lone.evaluate(FILE)
         check("and it is in the file with the next change", filed["keep"].get("crates") == "bench" and sorted(filed["keep"]["waterFeed"]["forecasts"]) == ["2027-06-14", "2027-06-21"], filed["savedAt"])
 
         # a box of the card, open while the week's record is written: taken out first, as a week gone by would draw the card again

@@ -59,7 +59,7 @@ with sync_playwright() as pw:
         wait = lambda ms=500: page.wait_for_timeout(ms)
         IDS = "['p0001', 'p0002']"
         STATE = f"return Object.fromEntries({IDS}.map(id => {{ const p = S.engine.planting(id); return [id, {{ done: p.done || {{}}, date: p.date, harden: E.d2s(W.step(S.engine, p, 'harden').planned) }}]; }}));"
-        PLAN = "return JSON.stringify(S.plan);"
+        PLAN = "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);"
         TOAST = "return (document.querySelector('.toast') || {}).textContent || '';"
         # every other late job is skipped, so that the group holds these two plantings alone
         js(f"""A.setView('sow'); const other = V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due < A.today() && !t.items().some(i => {IDS}.includes(i.id))).flatMap(t => t.items());
@@ -106,9 +106,9 @@ with sync_playwright() as pw:
         page.close()   # one window at a time may change the plan
         page = at(4, 29)
         def step(items, date="2027-04-29"):
-            return js(f"""const items = {json.dumps(items)}, input = {{ date: '{date}' }}, plan = JSON.stringify(S.plan), say = l => l.map(w => w.id + ' ' + w.kind + ' ' + w.due).sort();
+            return js(f"""const items = {json.dumps(items)}, input = {{ date: '{date}' }}, plan = JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), say = l => l.map(w => w.id + ' ' + w.kind + ' ' + w.due).sort();
               const pre = A.previewWork(items, input), res = A.recordWork(items, input); const done = res.done.map(r => r.id + ' ' + r.kind).sort(), out = {{ pre: say(pre.waiting), saved: say(res.waiting), done, n: pre.n }};
-              A.undo(); out.back = JSON.stringify(S.plan) === plan; return out;""")
+              A.undo(); out.back = JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === plan; return out;""")
         def agrees(name, items, done, open_):
             r = step(items)
             check("catching up: " + name, r["pre"] == r["saved"] and r["back"] and r["n"] == len(r["done"]) and r["done"] == sorted(done) and [x.rsplit(" ", 1)[0] for x in r["saved"]] == sorted(open_), r)
@@ -186,7 +186,7 @@ with sync_playwright() as pw:
         js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
         wait = lambda ms=600: page.wait_for_timeout(ms)
         IDS = "['p0092', 'p0093']"
-        PLAN = "return JSON.stringify(S.plan);"
+        PLAN = "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);"
         DAYS = f"return {IDS}.map(id => Object.fromEntries(W.steps(S.engine, S.engine.planting(id)).filter(s => s.kind !== 'sow' && s.kind !== 'move' && s.kind !== 'out').map(s => [s.kind, E.d2s(s.planned)])));"
         js("A.setView('sow'); for (const id of " + IDS + ") A.recordWork([{ id, kind: 'sow' }], { date: '2027-04-16' }); V.setScope('nursery'); return null;"); wait(900)
         key = lambda kind: js(f"return (V.tasks().find(t => !t.sow && t.line.kind === '{kind}' && t.line.members.some(m => m.p.id === 'p0092')) || {{}}).key || null;")
@@ -299,18 +299,18 @@ with sync_playwright() as pw:
         own amount from the older lot first, as a step of its own; not pressed, nothing changes."""
         ps = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
           for (const t of V.tasks().filter(t => !t.sow && open(t) && t.due === today && t.half === 'nursery')) for (const i of t.items()) if (late.has(i.id)) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p);
-            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, key: s.key, need: s.estimate, sow: s.kind, planned: E.d2s(s.planned), said: LRFUI.DAYS[s.planned.getDay()] + ' ' + LRFUI.day(s.planned), plan: JSON.stringify(S.plan) }; }
+            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, key: s.key, need: s.estimate, sow: s.kind, planned: E.d2s(s.planned), said: LRFUI.DAYS[s.planned.getDay()] + ' ' + LRFUI.day(s.planned), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }; }
           return null;""")
         check("the panel: today's nursery work holds a planting whose sowing is late and was never recorded, counted in seeds, for the check", ps, ps)
         if not ps: return
         old, new = ps["need"] // 3, ps["need"] * 2
         lots = "((S.plan.seedInventory || {}).lots || []).filter(l => l.key === " + json.dumps(ps["key"]) + " && l.deleted !== true).map(l => ({ id: l.id, year: l.year, q: Number(l.quantity) })).sort((a, b) => a.year - b.year)"
         js(f"""A.editStock('Seed for the check', (lib, ctx) => SL.addLot(SL.addLot(lib, {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {new}, status: 'usable', year: 2026 }}, ctx), {{ key: {json.dumps(ps['key'])}, unit: 'seeds', quantity: {old}, status: 'usable', year: 2025 }}, ctx), 'check'); return null;""")
-        given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan) }};")
+        given = js(f"return {{ lots: {lots}, plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }};")
         js(f"A.setView('timeline'); A.select({{ type: 'planting', id: {json.dumps(ps['id'])} }}); LRFTimelineCard.more(); $('toast').classList.remove('show'); $('toast').textContent = '';"); wait(700)
         tick = page.locator(f'#jobList li[data-job="{ps["kind"]}"] [data-hook="job-record"]')
         if tick.count(): tick.click(); wait(300); page.locator('#jobList [data-job="save"]').click(); wait(800)
-        step = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, done: (p.done || {{}})[{json.dumps(ps['kind'])}] || null, plan: JSON.stringify(S.plan) }};")
+        step = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ toast: $('toast').textContent, acts: [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].map(b => b.textContent), lots: {lots}, done: (p.done || {{}})[{json.dumps(ps['kind'])}] || null, plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }};")
         check("the panel: a later step recorded there says, in Tasks' words, that the sowing never recorded now counts as done and its seed stays in stock, offers Undo and Take seed off stock, and no seed has come off",
               step["done"] == first["today"] and "1 sowing never recorded now counts as done; its seed stays in stock" in step["toast"] and step["acts"] == ["Undo", "Take seed off stock"] and step["lots"] == given["lots"], step)
         offer = page.locator('#toast [data-hook="toast-action"]', has_text="Take seed off stock")
@@ -323,12 +323,12 @@ with sync_playwright() as pw:
               took["toast"].startswith(f"1 sowing recorded on {ps['said']}, the day it was planned · {ps['need']:,} seeds off stock") and "not from a counted lot" not in took["toast"] and took["acts"] == ["Undo"]
               and not page.locator('[data-hook="toast-action"]', has_text="Take seed off stock").count(), took)
         js("A.undo();"); wait(400)
-        u1 = js(f"return {{ plan: JSON.stringify(S.plan), lots: {lots} }};")
+        u1 = js(f"return {{ plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), lots: {lots} }};")
         check("the panel: one Undo gives back the plan and the lots as the step left them", u1["plan"] == step["plan"] and u1["lots"] == given["lots"])
         js("A.undo();"); wait(400)
-        check("the panel: a second Undo gives back the plan as it was before the step", js("return JSON.stringify(S.plan);") == given["plan"])
+        check("the panel: a second Undo gives back the plan as it was before the step", js("return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == given["plan"])
         js("A.undo();"); wait(400)   # and the lots the check gave
-        check("the panel: the plan is exactly as the check found it", js("return JSON.stringify(S.plan);") == ps["plan"])
+        check("the panel: the plan is exactly as the check found it", js("return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == ps["plan"])
     S_date = lambda plan, pid: next(p["date"] for p in json.loads(plan)["plantings"] if p["id"] == pid)
     def panel_more():
         """The panel's answer (the reviewer of #133): its own Undo pressed; a stale offer pressed after the step was undone from the
@@ -336,7 +336,7 @@ with sync_playwright() as pw:
         the sowing is recorded on."""
         ps = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = new Set(V.tasks().filter(t => t.sow && open(t) && t.due < today).flatMap(t => t.items().map(i => i.id)));
           for (const t of V.tasks().filter(t => !t.sow && open(t) && t.due === today && t.half === 'nursery')) for (const i of t.items()) if (late.has(i.id)) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p);
-            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, sow: s.kind, planned: E.d2s(s.planned), plan: JSON.stringify(S.plan) }; }
+            if (s.stockUnit === 'seeds' && s.estimate >= 3) return { id: i.id, kind: i.kind, sow: s.kind, planned: E.d2s(s.planned), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }; }
           return null;""")
         if not ps: return
         def record(pid, kind, day=None):
@@ -354,13 +354,13 @@ with sync_playwright() as pw:
         check("the panel: its answer with two buttons still stands at 12 s, with both", held["acts"] == ["Undo", "Take seed off stock"], held)
         undo_b = page.locator('#toast [data-hook="toast-action"]', has_text="Undo")
         if undo_b.count() and undo_b.first.is_visible(): undo_b.first.click(); wait(600)
-        check("the panel: the answer's own Undo, pressed, takes the step back: the plan is as it was", js("return JSON.stringify(S.plan);") == ps["plan"])
+        check("the panel: the answer's own Undo, pressed, takes the step back: the plan is as it was", js("return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == ps["plan"])
         # undone from the header while the answer shows: a stale Take seed off stock pressed then records nothing
         record(ps["id"], ps["kind"])
         js("window.__offer = [...document.querySelectorAll('#toast [data-hook=\"toast-action\"]')].find(b => b.textContent === 'Take seed off stock') || null;")
         page.locator("#undoBtn").click(); wait(600)
         js("if (window.__offer) window.__offer.click();"); wait(600)
-        st = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ had: !!window.__offer, sown: (p.done || {{}})[{json.dumps(ps['sow'])}] || null, plan: JSON.stringify(S.plan) }};")
+        st = js(f"const p = S.engine.planting({json.dumps(ps['id'])}); return {{ had: !!window.__offer, sown: (p.done || {{}})[{json.dumps(ps['sow'])}] || null, plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }};")
         check("the panel: a stale Take seed off stock pressed after the step was undone from the header records no sowing and changes nothing", st["had"] and st["sown"] is None and st["plan"] == ps["plan"], {k: st[k] for k in ("had", "sown")})
         # a sowing skipped, and a sowing recorded: not said, not offered
         for how in ("skipped", "recorded"):
@@ -368,11 +368,11 @@ with sync_playwright() as pw:
             record(ps["id"], ps["kind"]); b = js(ANS)
             check(f"the panel: a sowing {how} is not said after a later step, and nothing is offered", b["toast"] != "" and "never recorded" not in b["toast"] and b["acts"] == ["Undo"], b)
             js("A.undo(); A.undo();"); wait(400)
-        check("the panel: the plan is as found, after the sowing skipped and recorded", js("return JSON.stringify(S.plan);") == ps["plan"])
+        check("the panel: the plan is as found, after the sowing skipped and recorded", js("return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == ps["plan"])
         # a day typed before the planned sowing: the sowing is recorded on that day, and said so
         ea = js("""const today = A.today(), open = t => t.state === 'open' || t.state === 'part';
           for (const t of V.tasks().filter(t => t.half === 'nursery' && !t.sow && open(t) && t.due > today)) for (const i of t.items()) { const p = S.engine.planting(i.id), s = SL.sowing(S.engine, p), r = S.engine.calc(p);
-            if (r && !r.tw && s && !s.done && !s.sown && s.stockUnit === 'seeds' && E.d2s(s.planned) > today && SL.onTasks(S.engine, p, A.planYear())) return { id: i.id, kind: i.kind, sow: s.kind, day: E.d2s(E.addDays(E.s2d(today), -2)), plan: JSON.stringify(S.plan) }; }
+            if (r && !r.tw && s && !s.done && !s.sown && s.stockUnit === 'seeds' && E.d2s(s.planned) > today && SL.onTasks(S.engine, p, A.planYear())) return { id: i.id, kind: i.kind, sow: s.kind, day: E.d2s(E.addDays(E.s2d(today), -2)), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) }; }
           return null;""")
         check("the panel: a planting whose sowing is planned after today has a later step to record now, for the check", ea, ea)
         if ea:
@@ -382,7 +382,7 @@ with sync_playwright() as pw:
             er = js(f"const p = S.engine.planting({json.dumps(ea['id'])}); return {{ day: (p.done || {{}})[{json.dumps(ea['sow'])}] || null, toast: $('toast').textContent }};")
             check("the panel: a day typed before the planned sowing is the day the sowing is recorded on, and the answer says it is the day of the step that followed", er["day"] == ea["day"] and "the day of the step that followed" in er["toast"], {**er, "want": ea["day"]})
             js("A.undo(); A.undo();"); wait(400)
-            check("the panel: the plan is exactly as found, after the day typed early", js("return JSON.stringify(S.plan);") == ea["plan"])
+            check("the panel: the plan is exactly as found, after the day typed early", js("return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == ea["plan"])
 
     # ── the view ──
     go(page, 'sow'); wait(700)

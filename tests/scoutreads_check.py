@@ -67,7 +67,7 @@ with sync_playwright() as pw:
     def text(selector):
         return " ".join(page.locator(selector).first.inner_text().split())
 
-    before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+    before = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
     house = page.evaluate("""async () => {
       const own = window.fetch;
       const pages = ['crops', 'map', 'crops', 'map'];
@@ -141,7 +141,7 @@ with sync_playwright() as pw:
     check("a misheard house is offered back", "House A" in read("house", "House Eh").get("near", []))
     held = read("zone", "North Field west")
     check("a zone on hold says so", "on hold" in held["approval"] and held["minutesADay"] == 30, held)
-    check("looking changed nothing in the plan", page.evaluate("JSON.stringify(LRFApp.state.plan)") == before)
+    check("looking changed nothing in the plan", page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == before)
 
     # ── an old reading, a week that waits, and what is off ──
     service.STATE["age"] = 200

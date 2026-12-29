@@ -392,6 +392,8 @@ What has gone wrong before, so that it does not again.
   handler and reads the state there. Reading it after the mouse call returns is a race.
 - **A mouse event carries whole pixels**: move the pointer to whole pixels before comparing what lies under it.
 - **A check that undoes what it did compares records**, and says so if their order may differ.
+- **A check that compares the whole plan before and after leaves out what the Forecast said each week**
+  (`LRFForecastLog.without`): that record is written once the page is quiet, so it can fall between the two.
 - **"Is it in view" can pass on the app folder and fail on the built site**: after a backup is loaded, a notice goes away a
   few seconds later and everything under it moves up. Hold what was scrolled into place.
 - **A selector for "the nth tile" is scoped to its view.**
