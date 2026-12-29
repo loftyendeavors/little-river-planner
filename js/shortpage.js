@@ -194,7 +194,7 @@
   function card(w, found) {
     const looking = low(w) && !m.found.has(w), shorts = m.weeks.filter(low).length, fill = m.fill && m.fill.least === least() ? m.fill : null;
     const title = !low(w) ? 'Enough To Pick' : found ? `Plant ${capital(plural(found.n, m.job.kind))}` : looking ? 'Looking For Room' : 'Nothing Fits This Week';
-    const why = !low(w) ? `${amount(w.have)}, picked from:` : looking || found ? '' : `${w.have > 0.5 ? `${amount(w.have)} to pick. ` : ''}No ${m.job.kind}s are open in time for ${m.job.n === 1 ? 'it' : `all ${num(m.job.n)}`}.`;
+    const why = !low(w) ? `${amount(w.have)}, picked from:` : looking || found ? '' : `${w.have > 0.5 ? `${amount(w.have)} to pick. ` : ''}${m.job.personal ? `These ${m.job.kind}s are for personal use, and a week here counts what is grown to sell.` : `No ${m.job.kind}s are open in time for ${m.job.n === 1 ? 'it' : `all ${num(m.job.n)}`}.`}`;
     return h('section.np-sw-card', { 'aria-label': 'The week pressed', 'aria-busy': String(looking) }, h('header', h('small', `Week of ${said(w.from)}`), h('h2', title)), why ? h('p', why) : null, h('div.np-sw-body', found ? filling(found, w) : low(w) ? null : pickedFrom(w)),
       h('div.np-sw-keys', found ? P.key('Plant It', () => plant([found], `${plural(found.n, m.job.kind)} of ${cropWord(m.job.cropId)} for the week of ${said(w.from)}`), { hook: 'short-plant' }) : null,
         fill && fill.filled ? P.key(fill.filled < shorts ? `Fill ${num(fill.filled)} Of ${num(shorts)} Short Weeks` : `Fill ${shorts === 1 ? 'The Short Week' : `All ${num(shorts)} Short Weeks`}`, () => plant(fill.plantings, `Short weeks of ${cropWord(m.job.cropId)} filled`), { hook: 'short-fill' }) : null));
@@ -235,12 +235,12 @@
     $('shortWrap').scrollTop = 0;
   }
   // ── the ways in ──
-  /** Where a planting of a tower or a crate is found again: { day } or { day, bed, set }. Null for any other, for one nothing is picked from, and where the year has no weeks left to fill. */
+  /** Where a planting of a tower or a crate is found again: { day } or { day, bed, set }. Null for any other, for one nothing is sold from, and where the year has no weeks left to fill. */
   function whereIs(p) {
     const eng = App.state.engine, r = p && eng.calc(p), crop = r && eng.crop(p.cropId);
     if (!r || crop.micro || !(r.harvestDays > 0) || !E.validDate(r.field)) return null;
     const day = E.d2s(E.validDate(r.planned) ? r.planned : r.field);
-    const left = job => job && weeksFor(job.cropId);   // the crop the page is about is the one the day's towers, or the set, have most of
+    const left = job => job && !job.personal && weeksFor(job.cropId);   // the crop the page is about is the one the day's towers, or the set, have most of
     if (eng.isTower(r.b)) return left(Short.jobOf(eng, { day, set: null })) ? { day } : null;
     if (!Crates.groupsOf(eng).some(b => b.id === p.bedId)) return null;
     const set = Crates.sets(eng, Crates.byDay(eng, p.bedId).get(day)).find(x => x.flowers.some(f => f.id === p.id));

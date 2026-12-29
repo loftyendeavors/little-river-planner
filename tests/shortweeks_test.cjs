@@ -77,6 +77,22 @@ const crate = Short.jobOf(eng, { day: snap.day, set: snap.set }), group = ask(en
 is('a set of crates keeps its crates and its plants', [more.n, plantsOf(more.next, more.list.map(x => x.p))], [snap.set.n, plantsOf(eng, snap.set.flowers.map(f => f.p))]);
 is('and adds what the Forecast then counts', round(has(more.next, crate.cropId, group.weeks)), round(group.weeks.map((w, k) => w.have + more.own[k])));
 is('its plugs are counted in whole trays', Short.starts(more).trays.map(t => [t.cells > 0, Number.isInteger(t.n)]), [[true, true]]);
+// the set in a group of its own that is full, beside an open group of the same crates: it goes there whole, or not at all where that group is smaller
+{
+  const n = snap.set.n, open = count => {
+    const beds = [...plan.beds, ...[['test-full', n], ['test-beside', count]].map(([id, count]) => ({ ...bed, id, bed: id, count }))].filter(b => b.id === 'test-full' || b.id === 'test-beside' || !eng.isCt(b));
+    const kept = snap.set.flowers.map(f => ({ ...f.p, bedId: 'test-full' })), long = { ...kept[0], id: 'test-long', date: `${YEAR}-08-01`, sowOn: undefined, ft: n };
+    const e = E.create({ ...plan, beds, plantings: [...kept, long] }, Lib), from = Short.jobOf(e, { day: snap.day, set: Crates.sets(e, Crates.byDay(e, 'test-full').get(snap.day))[0] });
+    const got = Short.plantOn(e, from, `${YEAR}-08-01`, { today: TODAY, after: ops => withOps(e.plan, ops) });
+    return got && [got.beds[0], plantsOf(got.next, got.list.map(x => x.p)) === plantsOf(e, kept)];
+  };
+  is('a full group sends its set to one that holds all of it, never to a smaller one', [open(n), open(n - 1)], [['test-beside', true], null]);
+}
+// towers for personal use, of a crop that is also sold: the weeks count what is sold, so they fill none
+{
+  const mine = E.create({ ...plan, plantings: plan.plantings.map(p => (source.includes(p) ? { ...p, use: 'personal' } : p)) }, Lib), own = Short.jobOf(mine, { day: DAY }), { finder, weeks: all } = ask(mine, own);
+  is('towers for personal use fill no week of what is sold', [own.personal, job.personal, all.length > 0, all.some(w => finder.best(w)), end(finder.fill(100)).filled], [true, false, true, false, 0]);
+}
 // crates sheltered until a day in spring, planted again in summer, stand outdoors, and the first planting's own note stays with it
 const spring = [...stands].flatMap(([day, list]) => Crates.sets(eng, list).map(set => ({ day, set }))).find(x => x.set.flowers[0].p.shelter && x.set.flowers[0].p.out && x.set.flowers[0].p.note), hut = spring.set.flowers[0].p;
 const summer = Short.plantOn(eng, Short.jobOf(eng, spring), E.d2s(E.addDays(E.s2d(hut.out), 21)), { today: '2027-01-05', after: ops => withOps(plan, ops) }).list[0].p;

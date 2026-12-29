@@ -34,7 +34,7 @@
     const all = stands.flatMap(x => x.list).map(p => ({ p, r: eng.calc(p) })), list = all.filter(x => x.r && x.r.harvestDays > 0);
     if (!list.length) return null;
     const cropId = main(list.map(x => [x.p.cropId, x.r.plants])), mine = list.filter(x => x.p.cropId === cropId), first = early(mine, x => x.r.first);
-    return { kind: set ? 'crate' : 'tower', cropId, day, n: set ? set.n : towers.length, bed: set ? set.bed.id : towers[0].id, stands, kinds: inside({ list: all }), first, lasts: E.dayDiff(late(mine, x => x.r.last), first) };
+    return { kind: set ? 'crate' : 'tower', cropId, day, n: set ? set.n : towers.length, bed: set ? set.bed.id : towers[0].id, stands, kinds: inside({ list: all }), personal: mine.every(x => F.useOf(eng, x.p).personal), first, lasts: E.dayDiff(late(mine, x => x.r.last), first) };
   }
 
   // ── one planting of it ──
@@ -59,23 +59,23 @@
     const all = Towers.towersOf(eng), at = Math.max(0, all.findIndex(t => t.id === job.bed)), open = [...all.slice(at), ...all.slice(0, at)], out = [], beds = [];
     for (const { total, list } of job.stands) {
       let made = null;
-      while (!made && open.length) {
-        const i = open.findIndex(t => t.total === total);
-        if (i < 0) return null;
-        const [t] = open.splice(i, 1), copies = list.map(p => copy(eng, p, t.id, off));
-        if (copies.some(p => !p)) continue;
+      for (const t of open.filter(x => x.total === total)) {
+        const copies = list.map(p => copy(eng, p, t.id, off));
+        if (copies.some(p => !p)) continue;   // it can still take one that grows for fewer days
         made = copies.map((p, k) => (list[k].ports ? { ...p, ports: list[k].ports } : p));   // those that share a tower keep the ports they had
         beds.push(t.id);
+        open.splice(open.indexOf(t), 1);
+        break;
       }
       if (!made) return null;
       out.push(...made);
     }
     return { list: out, beds };
   }
-  /** In the job's own group of crates, or another whose crates are of that size. Flowers that share crates share the new ones, and those only with each other. */
+  /** In the job's own group of crates, or another whose crates are of that size and as many as the job takes: Rails.propose would fill a smaller group and say it is all there. Flowers that share crates share the new ones, and those only with each other. */
   function inCrates(eng, job, off) {
     const own = eng.bedOf(job.bed), size = b => String(eng.ctDims(eng.ctOf(b))), [{ list }] = job.stands;
-    for (const bed of [own, ...Crates.groupsOf(eng).filter(b => b.id !== own.id && size(b) === size(own))]) {
+    for (const bed of [own, ...Crates.groupsOf(eng).filter(b => b.id !== own.id && size(b) === size(own) && eng.capOf(b) >= job.n)]) {
       const copies = list.map(p => copy(eng, { ...p, ft: eng.calc(p).len }, bed.id, off));
       if (copies.some(p => !p)) continue;
       const mix = `mix-${copies[0].id}`;
@@ -103,10 +103,10 @@
     const last = whole ? Math.max(+some[some.length - 1].to, +until) : +until;
     return list.filter(w => w.to >= now && w.from >= some[0].from && +w.from <= last);
   }
-  /** What a planting adds to each of these weeks, as the Forecast would count it: a list as long as weeks. */
+  /** What a planting adds to each of these weeks of what is grown to sell, as the Forecast would count it: a list as long as weeks. What is for personal use adds nothing, as the weeks don't count it either. */
   function addsTo(planting, job, row, weeks, year) {
     const only = { ...planting.next, plan: { ...planting.next.plan, plantings: planting.list.map(x => x.p) } };
-    const mine = [F.build(only, { year, use: 'commercial' }), F.build(only, { year })].map(m => m.rows.find(r => r.cropId === job.cropId && r.unit === row.unit && !r.thing)).find(r => r && r.total > TINY);
+    const mine = F.build(only, { year, use: 'commercial' }).rows.find(r => r.cropId === job.cropId && r.unit === row.unit && !r.thing);
     return weeks.map(w => (mine ? F.sum(mine.days, w.i0, w.i1) : 0));
   }
   /** What is picked in one week, by where it stands, the most first: [{ gardenId, bed, n }]. A garden's towers and beds count together, a group of crates by itself. */
