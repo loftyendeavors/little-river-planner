@@ -74,6 +74,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 56 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 4.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
+| Feed at the dripper in bags | N 70 to 90, P 47 to 50, K 120 to 144, Ca 144 to 150, Mg 40 to 60, S 50 to 50 ppm; then N 100 to 120, P 47 to 50, K 150 to 350, Ca 150 to 160, Mg 40 to 60, S 50 to 60 ppm; then N 150 to 190, P 47 to 50, K 200 to 350, Ca 150 to 200, Mg 50 to 60, S 60 to 60 ppm | sourced, opened | 2026-12-28 | UF/IFAS HS796 (hydroponic tomatoes, "a suitable base" for cucumbers and peppers); Ohio State HYG-1437 (hydroponic tomato feed) (Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet) |
+| Days from planting each feed starts | 0, 14, 35 | starting value | 2026-12-28 | Starting value: the recipes go by cluster, taken as one a week with the first open at planting |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 | Top plants before crop ends | 42 days | sourced, not yet opened | 2026-12-15 | Produce Grower, "Tomatoes 101, part II"; CropKing (4 to 6 weeks before the crop ends) |
 
@@ -127,6 +129,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 60 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.25 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (1.6 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
+| Feed at the dripper in bags | N 70 to 90, P 47 to 50, K 120 to 144, Ca 144 to 150, Mg 40 to 60, S 50 to 50 ppm; then N 100 to 120, P 47 to 50, K 150 to 350, Ca 150 to 160, Mg 40 to 60, S 50 to 60 ppm; then N 150 to 190, P 47 to 50, K 200 to 350, Ca 150 to 200, Mg 50 to 60, S 60 to 60 ppm | sourced, opened | 2026-12-28 | UF/IFAS HS796 (hydroponic tomatoes, "a suitable base" for cucumbers and peppers); Ohio State HYG-1437 (hydroponic tomato feed) (Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet. A tomato recipe: no published table by stage was found for peppers) |
+| Days from planting each feed starts | 0, 14, 35 | starting value | 2026-12-28 | Starting value: the recipes go by cluster, taken as one a week with the first open at planting |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 
 ## Cucumber
@@ -181,6 +185,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Days to full canopy water use | 35 days | starting value | 2026-12-15 | Starting value, no source |
 | Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 3.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow | starting value | 2026-12-15 | Starting value, no source |
+| Feed at the dripper in bags | N no figure, P 47 to 50, K 120 to 144, Ca 144 to 150, Mg 40 to 60, S 50 to 50 ppm; then N no figure, P 47 to 50, K 150 to 350, Ca 150 to 160, Mg 40 to 60, S 50 to 60 ppm; then N 150 to 190, P 47 to 50, K 200 to 350, Ca 150 to 200, Mg 50 to 60, S 60 to 60 ppm | sourced, opened | 2026-12-28 | UF/IFAS HS796 (hydroponic tomatoes, "a suitable base" for cucumbers and peppers); Ohio State HYG-1437 (hydroponic tomato feed) (Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet. A tomato recipe: none by stage was found for cucumbers, which need more nitrogen early by a figure the source does not give) |
+| Days from planting each feed starts | 0, 14, 35 | starting value | 2026-12-28 | Starting value: the recipes go by cluster, taken as one a week with the first open at planting |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | The planner’s farm model (#441) |
 
 ## Water use only (not steered)
@@ -293,6 +299,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **UF/IFAS (cracking)** (`ufIfasCracking`)
 - **MSU P2975 and UF/IFAS (catfacing)** (`msuUfCatface`)
 - **UMass and NCSU (blotchy ripening)** (`umassNcsuBlotchy`)
+- **UF/IFAS HS796 (hydroponic tomatoes, "a suitable base" for cucumbers and peppers)** (`ufIfasHydroponic`): <https://ask.ifas.ufl.edu/publication/CV216/pdf>
+- **Ohio State HYG-1437 (hydroponic tomato feed)** (`ohioHydroponic`): <https://ohioline.osu.edu/factsheet/HYG-1437>
 - **Disease risk notes (issue #349)** (`issue349`)
 - **UMD Extension (thrips in greenhouse and high tunnel vegetables, 2021)** (`umdThrips`): <https://extension.umd.edu/resource/thrips-damage-greenhouse-and-high-tunnel-vegetables-widespread-and-serious-year-2021>
 - **UConn and UMass Extension (scouting vegetable bedding plants and transplants)** (`uconnUmassScouting`): <https://ipm.cahnr.uconn.edu/scouting-guidelines-and-biological-control-options-for-vegetable-bedding-plants-and-transplants/>
