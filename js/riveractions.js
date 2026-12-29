@@ -1420,7 +1420,7 @@ window.LRFRiverActions = (() => {
     if (!sameUnit(d.unit) || !sameUnit(d.wasUnit)) return held(`That one is recorded in ${LRFForecast.unitWord(2, x.unit) || x.unit}.`);
     if (LRFForecast.counted(x.unit) && !Number.isSafeInteger(d.qty)) return held('Use a whole number for that one.');
     if ((x[key] || 0) === d.qty) return held(`It says ${amountOf(x, d.qty)} already.`);
-    const input = { plantingId: x.plantingId || '', date: x.date, thing: x.thing || '', unit: x.unit, marketable: x.marketable || 0, culls: x.culls || 0, [key]: d.qty };
+    const input = { marketable: x.marketable || 0, culls: x.culls || 0, [key]: d.qty };
     if (!(input.marketable + input.culls > 0)) return held('Nothing was picked? Then take it back under Record a harvest.');
     return action(
       `${x.name}, ${place(x)}`,

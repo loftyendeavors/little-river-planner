@@ -1,6 +1,6 @@
 # Correct a harvest where it stands, round 2
 
-Drawn December 29, 2026, for #770, after round 1 was sent back: "Just make this simplified even further and doable with scout". **Not kept yet.**
+Drawn December 29, 2026, for #770, after round 1 was sent back: "Just make this simplified even further and doable with scout". **Approved** December 29, 2026, 4:32 pm, with "Needs visual refinement"; the refined look is `round-3/`.
 
 ## What it is
 - No second window. Under "Recorded on this day", the amount of each harvest is its key. Pressing it opens the amounts in that row, already marked: type 5 over 3 and save, or press Enter.

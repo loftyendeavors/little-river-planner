@@ -986,9 +986,8 @@
         return r ? { what: place(r), where: `harvest, ${on(r)}`, note: x.removedBy === 'mine' ? 'Taken back here and corrected on the other device: it stays, as corrected.' : 'Taken back on the other device and corrected here: it stays, as corrected.' } : null;
       }
       if (x.kind !== 'same-box' || ![x.mine, x.theirs].every(r => r && r.unit)) return null;
-      // only what the two say otherwise goes beside the amounts
-      const said = (r, o) => [place(r) === place(o) ? '' : place(r), r.date === o.date ? '' : on(r), r.name === o.name && r.unit === o.unit ? '' : r.unit, `${UI.num(r.marketable, 3)} marketable, ${UI.num(r.culls, 3)} culls`].filter(Boolean).join(' · ');
-      return { what: place(x.theirs), where: `harvest, ${on(x.theirs)}, in ${x.theirs.unit}`, theirs: said(x.theirs, x.mine), mine: said(x.mine, x.theirs), item: null };
+      const said = r => `${UI.num(r.marketable, 3)} marketable, ${UI.num(r.culls, 3)} culls`;
+      return { what: place(x.theirs), where: `harvest, ${on(x.theirs)}, in ${x.theirs.unit}`, theirs: said(x.theirs), mine: said(x.mine), item: null };
     }
     /** What the last join could not keep as each device left it, for the Cloud sync window: one row a thing, with "Use mine" where this device's value can be put back by one change. */
     function differed(report) {

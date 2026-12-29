@@ -243,15 +243,16 @@
       return keepHarvests(on ? 'Leave a harvest as it is' : 'Go on with a harvest', before.map(x => (x === was ? (on ? { ...rest, left: true } : rest) : x)));
     }
     /**
-     * A harvest on record put right in its place, as one change: its id stays, and it is never out of the plan in between. `was` is the record as
-     * the grower saw it: where it is another by now (corrected or taken back on another device), nothing is written over it.
+     * The amounts of a harvest on record, { marketable, culls }, put right in its place, as one change: its id stays, and it is never out of
+     * the plan in between. `was` is the record as the grower saw it: where it is another by now (corrected or taken back on another device),
+     * nothing is written over it.
      * Returns '' once it is saved, or why it isn't.
      */
-    function correctHarvest(was, input) {
+    function correctHarvest(was, amounts) {
       const before = harvestEntries(), at = before.findIndex(x => x.id === was.id), alike = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
       if (at < 0) return 'It was taken back on another device in the meantime. Nothing was saved.';
       if (!alike(before[at], was)) return 'It was changed on another device in the meantime. Close this and open it again to see how it stands.';
-      const { record, no } = Recording.correct(state.engine, was, input, { today: todayText(), now: new Date().toISOString(), say });
+      const { record, no } = Recording.correct(was, amounts, new Date().toISOString());
       if (no) return no;
       return keepHarvests('Correct a harvest', before.map((x, i) => (i === at ? record : x))) ? '' : (state.last && state.last.text) || 'It could not be saved.';
     }

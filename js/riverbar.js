@@ -1102,11 +1102,13 @@
   }
 
   /** One harvest, its amount before and after. */
-  const amendNodes = ({ name, where, day: on, from, to, culls }) => [
-    h('h2.sc-h', `${name}, ${where}`),
-    h('p.sc-d', `${culls ? 'Culls,' : 'Picked'} ${on === A.today() ? 'today' : fullDate(E.s2d(on))}`),
-    h('div.sc-was', h('s', from), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', to)),
-  ];
+  function amendNodes({ id, name, where, day: on, from, to, culls }) {
+    const x = A.harvestEntries().find(e => e.id === id), eng = A.seenEngine(), of = eng.crop(x?.cropId);
+    return [
+      h('div.sc-pick', thumb(of, null, ''), h('div', h('h2.sc-h', name), h('p.sc-d', `${where}, ${culls ? 'culls' : 'picked'} ${on === A.today() ? 'today' : fullDate(E.s2d(on))}`))),
+      h('div.sc-amount', h('s', from), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', to)),
+    ];
+  }
 
   function commit(previous, opts = {}) {
     // A move is shown again where it stood when anything changed since; pressed twice, the second press is nothing.
@@ -1168,7 +1170,7 @@
       const acts = [makeBtn('Undo', () => undo(step), { small: true })];
       if (info.amend) {
         const unsaved = A.lastChange()?.stored === false;
-        return updateTurn([...amendNodes(info.amend), h('div.sc-acts', h('b', 'Saved.'), acts), unsaved && h('p.sc-d', 'Saving failed. Check the farm’s page before leaving.')], { kind: 'info', spoken: !!opts.spoken, speech: commitSpeech(draft, unsaved) });
+        return updateTurn([...amendNodes(info.amend), h('div.sc-acts.sc-lead', h('b', '✓ Saved'), acts), unsaved && h('p.sc-d', 'Saving failed. Check the farm’s page before leaving.')], { kind: 'info', spoken: !!opts.spoken, speech: commitSpeech(draft, unsaved) });
       }
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
@@ -1226,7 +1228,7 @@
         )
       );
     } else if (info.amend) {
-      nodes.push(h('div.sc-press', h('div.sc-acts', makeBtn(`Save ${info.amend.to}`, () => commit(current), { primary: true, small: true }), makeBtn('Leave it', leaveReview, { quiet: true, small: true }))));
+      nodes.push(h('div.sc-acts.sc-lead', makeBtn(`Save ${info.amend.to}`, () => commit(current), { primary: true }), makeBtn('Leave it', leaveReview, { quiet: true })));
     } else {
       for (const [name, value] of info.rows || []) {
         nodes.push(h('div.sc-kv', h('span', name), h('b', value)));

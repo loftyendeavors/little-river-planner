@@ -141,24 +141,39 @@ button.np-hv-strip { cursor: pointer; }
 
 /* ── its windows: a harvest in full, the order that is walked, the phone's other ways ── */
 .np-hv-form { display: grid; gap: var(--np-space-12); }
-:is(.np-hv-form, .np-hv-fix) label { display: grid; gap: var(--np-space-4); min-width: 0; }
-:is(.np-hv-form, .np-hv-fix) label > span { color: var(--np-mut); }
-.np-dialog :is(.np-hv-form, .np-hv-fix) :is(input, select), .np-dialog .np-hv-day { box-sizing: border-box; width: 100%; height: var(--np-key); min-height: 0; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); box-shadow: none; background-color: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); letter-spacing: 0; }
+.np-hv-form label { display: grid; gap: var(--np-space-4); min-width: 0; }
+.np-hv-form label > span { color: var(--np-mut); }
+.np-dialog .np-hv-form :is(input, select), .np-dialog .np-hv-day { box-sizing: border-box; width: 100%; height: var(--np-key); min-height: 0; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); box-shadow: none; background-color: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); letter-spacing: 0; }
 .np-dialog .np-hv-form select, .np-dialog .np-hv-day { padding-right: var(--np-space-32); text-overflow: ellipsis; }
-.np-dialog :is(.np-hv-form, .np-hv-fix) :is(input, select):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--np-g4); }
-:is(.np-hv-form, .np-hv-fix) > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
+.np-dialog .np-hv-form :is(input, select):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-hv-form > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
 .np-dialog > .np-hv-why { padding-top: var(--np-space-12); }
 .np-dialog > .np-hv-why:empty { padding: 0; }
-.np-hv-day-entries h3 { padding-top: var(--np-space-16); font: 600 var(--np-type-16)/20px var(--np-face); }
-.np-hv-day-entries p { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-8) 0; border-bottom: 1px solid var(--np-line); }
-.np-hv-day-entries p > span { flex: 1; min-width: 0; }
-.np-hv-day-entries p :is(b, small) { display: block; font: 400 var(--np-type-15)/20px var(--np-face); }
-.np-hv-day-entries p b { color: var(--np-ink); font-weight: 600; }
-.np-hv-day-entries p > .np-key { padding: 0 var(--np-space-12); }
-.np-hv-day-entries p > .np-key + .np-key { margin-left: calc(-1 * var(--np-space-4)); }
+.np-hv-day-entries h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--np-space-8); padding: var(--np-space-24) 0 var(--np-space-4); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-hv-day-entries small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-hv-day-entries > p { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-8) 0; }
+.np-hv-day-entries > p + p { border-top: 1px solid var(--np-line); }
+.np-hv-day-entries :is(p, header) > span:not(.np-tile) { flex: 1; min-width: 0; }
+.np-hv-day-entries :is(p, header) > span > :is(b, small) { display: block; }
+.np-hv-day-entries :is(p, header) > span > b { color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-hv-day-entries .np-icon[data-icon="tick"] { width: 16px; height: 16px; margin: 0 var(--np-space-4) 0 0; vertical-align: -3px; color: var(--np-g4); }
+.np-hv-day-entries > p > .np-key { padding: 0 var(--np-space-12); }
+/* a value that can be changed has an outline */
+.np-hv-day-entries > p > .np-key:has(> b) { min-width: 88px; gap: var(--np-space-4); align-items: baseline; padding: var(--np-space-12); background: var(--np-white); box-shadow: inset 0 0 0 1px var(--np-edge); }
+.np-hv-day-entries > p > .np-key > b { font: 600 var(--np-type-20)/24px var(--np-face); font-variant-numeric: tabular-nums; }
+.np-hv-fix { display: grid; gap: var(--np-space-16); margin: var(--np-space-8) 0; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-g1); }
+.np-hv-fix > header { display: flex; align-items: center; gap: var(--np-space-12); padding: 0; }
+.np-hv-fix > header small { color: var(--np-mut-land); }
+.np-hv-fix > div { display: flex; align-items: center; gap: var(--np-space-8); }
+.np-hv-fix .np-hv-amount { flex: 1 1 auto; justify-content: center; margin: 0; }
+.np-hv-fix .np-hv-culls { flex: none; display: flex; gap: var(--np-space-4); align-self: stretch; align-items: center; box-sizing: border-box; padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-hv-fix .np-hv-culls:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np .np-hv-culls input { width: calc(var(--np-chars) * 1ch + 2px); min-width: 0; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); text-align: right; appearance: textfield; }
+.np-hv-fix input::-webkit-inner-spin-button, .np-hv-fix input::-webkit-outer-spin-button { margin: 0; appearance: none; }
+.np .np-hv-culls input::placeholder { color: var(--np-edge); opacity: 1; }
+.np-hv-fix > footer { display: flex; gap: var(--np-space-8); padding: 0; border: 0; }
+.np-hv-fix > footer > .np-key:last-child { flex: 1; }
 .pick-sheet > footer > .np-key { flex: 1; }
-.np-hv-fix { display: grid; gap: var(--np-space-12); padding: var(--np-space-12) 0; border-bottom: 1px solid var(--np-line); }
-.np-hv-fix > b { color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-hv-walk { display: grid; }
 .np-hv-walk > button { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-hv-walk > button:first-child { border-top: 0; }
@@ -198,7 +213,7 @@ button.np-hv-strip { cursor: pointer; }
 body.phone .np-hv-amount input { height: 56px; font-size: var(--np-type-48) !important; line-height: 56px; }   /* over the size every box on a phone is given (css/app.css) */
 body.phone .np-hv-amount[data-long="true"] input { font-size: var(--np-type-30) !important; }
 .phone .np-hv-amount[data-long="true"] ~ p > b { font-size: var(--np-type-16); }
-body.phone :is(:is(.np-hv-form, .np-hv-fix) :is(input, select), .np-hv-day) { font-size: var(--np-type-16) !important; }
+body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np-type-16) !important; }
 .phone .np-hv-amount > small { font: 400 var(--np-type-16)/20px var(--np-face); }
 .phone .np-hv-band > p:not(.np-hv-why) { min-width: 0; margin: 0 0 0 var(--np-space-12); text-align: right; }
 .phone .np-hv-band > p small { font: 400 var(--np-type-15)/20px var(--np-face); }

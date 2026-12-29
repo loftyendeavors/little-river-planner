@@ -52,29 +52,32 @@
    * at: { id, step } of the row that is open (id) or that was just put right (step, the change Undo takes back). again(at): draw the list anew.
    */
   function recorded(x, at, again, say) {
-    const name = h('b', placeSaid(x)), amounts = amountsSaid({ ...x, culls: 0 }) || '0', step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
+    const pic = P.tile({ cropId: x.cropId, label: x.name }), place = String(x.space || '').replace(' · ', ' '), unit = F.unitWord(2, x.unit), step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
     const takeBack = P.key('Take back', () => {
       if (!App.takeBackHarvest(x.id)) return;
       again({});
       say('Harvest entry taken back.');
     }, { hook: 'pick-back' });
     // a helper's phone takes back what it recorded, and corrects nothing
-    if (App.crew) return h('p', h('span', name, h('small', amountsSaid(x))), takeBack);
+    if (App.crew) return h('p', pic, h('span', h('b', placeSaid(x)), h('small', amountsSaid(x))), takeBack);
     if (at.id !== x.id || at.step) {
-      const mine = at.id === x.id && step;
-      return h('p', h('span', name, mine ? h('small', `Was ${at.was}`) : x.culls > 0 ? h('small', amountsSaid({ ...x, marketable: 0 })) : null),
+      const mine = at.id === x.id && step, culled = x.culls > 0 ? amountsSaid({ ...x, marketable: 0 }) : '';
+      return h('p', pic, h('span', h('b', x.name), h('small', mine ? [P.icon('tick'), `Was ${at.was}`] : [place, culled].filter(Boolean).join(', '))),
         mine ? P.key('Undo', () => {
           App.undo({ forStep: step, quiet: true });
           again({});
         }, { look: 'quiet', hook: 'pick-undo' }) : null,
-        P.key(amounts, () => again({ id: x.id }), { icon: 'pen', label: `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, hook: 'pick-edit' }));
+        P.key([h('b', num(x.marketable || 0, 3)), h('small', F.unitWord(x.marketable || 0, x.unit))], () => again({ id: x.id }), { label: `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, hook: 'pick-edit' }));
     }
-    const boxes = [amountBox('Correct amount'), amountBox('Correct culls')], unit = F.unitWord(2, x.unit), counted = F.counted(x.unit), why = h('p.np-hv-why', { role: 'status' });
+    const boxes = [amountBox('Correct amount'), amountBox('Correct culls')], counted = F.counted(x.unit), why = h('p.np-hv-why', { role: 'status' });
+    const wide = box => box.style.setProperty('--np-chars', String(Math.max(1, box.value.length)));   // as wide as what stands in it
     const save = P.key('Save', keep, { look: 'go', hook: 'pick-correct', shut: true });
-    const asked = () => ({ plantingId: x.plantingId || '', date: x.date, thing: x.thing || '', unit: x.unit, marketable: boxes[0].valueAsNumber || 0, culls: boxes[1].valueAsNumber || 0 });
+    const asked = () => ({ unit: x.unit, marketable: boxes[0].valueAsNumber || 0, culls: boxes[1].valueAsNumber || 0 });
     function look() {
       const now = asked(), typed = boxes.every(box => box.validity.valid), some = now.marketable + now.culls > 0;
       why.textContent = !typed ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : some ? '' : 'Nothing was picked? Then take it back.';
+      boxes.forEach(wide);
+      save.replaceChildren(typed && some ? `Save ${amountsSaid(now.marketable > 0 ? { ...now, culls: 0 } : now)}` : 'Save');
       save.disabled = !typed || !some || (now.marketable === (x.marketable || 0) && now.culls === (x.culls || 0));
     }
     function keep() {
@@ -85,11 +88,13 @@
         save.disabled = true;
         return;
       }
-      again({ id: x.id, step: App.state.undo.at(-1), was: amountsSaid(x) });
+      again({ id: x.id, step: App.state.undo.at(-1), was: amountsSaid(asked().marketable === x.marketable ? { ...x, marketable: 0 } : { ...x, culls: asked().culls === x.culls ? 0 : x.culls }) || '0' });
     }
     [x.marketable, x.culls].forEach((n, i) => {
       const box = boxes[i];
       box.value = String(n || '');
+      box.placeholder = '0';
+      wide(box);
       box.step = counted ? '1' : 'any';
       box.oninput = look;
       box.onfocus = () => box.select();
@@ -100,7 +105,8 @@
         again({});
       };
     });
-    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, name, h('div', field(['Picked', unit].filter(Boolean).join(', '), boxes[0]), field(['Culls', unit].filter(Boolean).join(', '), boxes[1])), why, h('div', takeBack, save));
+    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, h('header', pic, h('span', h('b', x.name), h('small', place))),
+      h('div', h('label.np-hv-amount', boxes[0], unit ? h('small', unit) : null), h('label.np-hv-culls', boxes[1], h('small', [unit, 'culls'].filter(Boolean).join(' ')))), why, h('footer', takeBack, save));
   }
 
   function open({ date: from, planting: first, product: wanted, amount: given, week, saved } = {}) {
@@ -157,7 +163,7 @@
     function entries(at = {}) {
       const sh = App.shows(eng), all = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId))).filter(x => x.date === date.value);
       clear(history);
-      if (all.length) add(history, h('h3', 'Recorded on this day'), all.map(x => recorded(x, at, entries, words => {
+      if (all.length) add(history, h('h3', 'Recorded on this day', App.crew ? null : h('small', 'Press an amount to correct it')), all.map(x => recorded(x, at, entries, words => {
         status.textContent = words;
       })));
       const row = history.querySelector('.np-hv-fix');

@@ -44,8 +44,8 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **A harvest recorded wrong is corrected where it stands** (#770). In the window "Record a harvest", the amount of each harvest of the day is its key: pressed, it opens the amount and the culls in that row, with Take back beside Save. It is the same harvest after: one step to undo, and never a second picking. Scout does the same from one sentence ("The basil was 5 lb, not 3"), shown before and after, and saved on a press or a spoken yes. A wrong day or bed is taken back and recorded again.
 
-- **What wasn't changed isn't judged again,** so an amount can be put right after its planting was taken out. Another day or planting is held to the same rule as a new harvest.
-- **The rest stays as it was recorded,** whose it is included. "Left at" goes with another day, planting or product, and the rows go with another planting.
+- **What wasn't changed isn't judged again,** so an amount can be put right after its planting was taken out.
+- **The rest stays as it was recorded:** the day, the bed, the rows, whose it is, and that it was left short.
 - **Nothing is written over what another device changed** while the window stood open. The window says so.
 - **Corrected on one device, taken back on the other:** the correction stays, and that is said. Where the other device recorded it again with the right amount, it counts once. Corrected on both to other amounts, the one saved first stands, and the Cloud sync window says what each device had.
 - **A helper's picking the grower has corrected is the grower's.** It keeps the helper's name, and the helper can no longer take it back.

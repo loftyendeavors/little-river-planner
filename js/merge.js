@@ -277,8 +277,7 @@
   }
   /**
    * A harvest put right on one device (js/recording.js `correct` stamps it) while the other did no more than say something about it: the
-   * correction stands, whichever side saved first, and takes what was said along where it is still of that planting, product and day. Without
-   * this the cloud's copy would stand whole, and the mistyped amount could come back.
+   * correction stands, whichever side saved first, and takes what was said along. Without this the cloud's copy would stand whole, and the mistyped amount could come back.
    */
   function joinPick(ctx, pat, path, s, m, t) {
     const put = x => isObj(x) && (isObj(s) ? x.updatedAt !== s.updatedAt : typeof x.updatedAt === 'string');   // or a correction undone
@@ -286,7 +285,6 @@
     const [right, other] = put(m) ? [m, t] : [t, m];
     // a harvest neither began from (a helper's, taken in on both) is as it was sent on the side that did not put it right
     if (isObj(s) && !untouched(pat, s, other)) return joinWhole(ctx, path, s, m, t);
-    if (pickKey(right) !== pickKey(other)) return right;
     const out = { ...right }, was = isObj(s) ? s : {};
     for (const k of SAID) if (same(right[k], was[k]) && !same(other[k], was[k])) {
       if (other[k] === undefined) delete out[k]; else out[k] = other[k];
@@ -904,11 +902,11 @@
     if (lrfNext === plan.lrfNext && keep === plan.lrfNextKeep?.keep) return plan;
     return { ...plan, ...(lrfNext !== plan.lrfNext ? { lrfNext } : {}), ...(keep !== plan.lrfNextKeep?.keep ? { lrfNextKeep: { ...plan.lrfNextKeep, keep } } : {}) };
   }
-  /** A new picking on one device, or one put on another planting there, anchors the planting when another device edited its place or dates offline. */
+  /** A new picking on one device anchors the planting when another device edited its place or dates offline. */
   function settleHarvests(ctx, start, mine, theirs, plan) {
     const entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
-    const placesOf = p => new Map(entries(p).map(x => [x.id, x.plantingId])), base = placesOf(start), saved = placesOf(plan);
-    const newPicks = p => new Set(entries(p).filter(x => base.get(x.id) !== x.plantingId && saved.get(x.id) === x.plantingId).map(x => x.plantingId));
+    const baseIds = new Set(entries(start).map(x => x.id)), savedIds = new Set(entries(plan).map(x => x.id));
+    const newPicks = p => new Set(entries(p).filter(x => !baseIds.has(x.id) && savedIds.has(x.id)).map(x => x.plantingId));
     const m = newPicks(mine), t = newPicks(theirs);
     if (!m.size && !t.size) return plan;
     const plantings = listOf(plan,'plantings').slice();

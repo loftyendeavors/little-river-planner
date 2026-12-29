@@ -139,7 +139,7 @@ def run(page):
     keep.click()
     if PHONE: page.set_viewport_size({"width": WIDTH, "height": 844})
     check("the amount put right is the same harvest with the same id, in one step; the other is untouched, and the day comes to 13 lb and 3 of culls", of_day() == [["first", 5, 1], ["second", 8, 2]] and week() == 13 and js("LRFApp.state.undo.length") == steps + 1, [of_day(), week()])
-    said = window.locator(".np-hv-day-entries").inner_text(); check("the day's list says the new amounts, and what it was", all(x in said for x in ("5 lb", "8 lb", "3 lb")), said)
+    said = " ".join(window.locator(".np-hv-day-entries").inner_text().split()); check("the day's list says the new amounts, and what it was", all(x in said for x in ("5 lb", "8 lb", "3 lb")), said)
     hook("pick-undo").click(); check("one Undo beside it gives it back as it was", entries() == before and week() == 11 and hook("pick-undo").count() == 0, of_day())
     edit(); hook("pick-back").click(); gone = of_day(); js("LRFApp.undo()"); check("Take back stands in the row for one that was never picked", gone == [["second", 8, 2]] and entries() == before, gone)
     window.get_by_role("button", name="Close").click()

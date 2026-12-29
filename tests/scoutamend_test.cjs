@@ -37,9 +37,9 @@ let log = [], calls = 0;
 const A = (global.LRFApp = {
   state: { ready: true, unreadable: false, date: E.s2d(TODAY), undo: [], plan, engine: eng }, feature: () => true, nurseryWord: x => x, today: () => TODAY, planYear: () => 2027, seenEngine: () => eng,
   isSample: () => false, windowState: () => null, joined: () => null, syncInfo: () => null, stockBlock: () => '', shows: () => ({ planting: () => true }), harvestEntries: () => log,
-  correctHarvest(was, input) {
+  correctHarvest(was, amounts) {
     calls++;
-    const { record, no } = Recording.correct(eng, was, input, { today: TODAY, now: TODAY + 'T18:00:00.000Z', say });
+    const { record, no } = Recording.correct(was, amounts, TODAY + 'T18:00:00.000Z');
     if (no) return no;
     log = log.map(x => (x.id === was.id ? record : x));
     return '';

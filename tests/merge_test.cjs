@@ -1286,8 +1286,6 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const said = { left: true, use: 'personal', part: R13 };
     return eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('first', said)]), r => same(got(r), [right('first', said)]) && !r.report.items.length);
   });
-  tryCase('a picking put on another day on one device and left short on the other: it was left on the day it was, so the correction stands without it', () =>
-    eachWay(first(), make => make(FARM, [right('first', { date: '2027-07-05' })]), make => make(FARM, [pick('first', { left: true })]), r => same(got(r), [right('first', { date: '2027-07-05' })]) && !r.report.items.length));
   tryCase('a correction undone on one device while the other left the picking short: it is undone, and left short', () =>
     eachWay(make => make(FARM, [right('first')]), make => make(FARM, [pick('first')]), make => make(FARM, [right('first', { left: true })]), r => same(got(r), [pick('first', { left: true })]) && !r.report.items.length));
   tryCase('a helper\'s picking taken in on both devices and put right on one, left short on the other: the correction stands and it is left, whichever saved first', () => {
@@ -1311,8 +1309,6 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('first'), pick('second', { marketable: 12 })]), r => got(r).length === 2 && total(r) === 24 && !r.report.items.length));
   tryCase('two pickings the start held, each put right to the same amount on one device and taken back on the other, are never one', () =>
     eachWay(make => make(FARM, [pick('one'), pick('two', { marketable: 4 })]), make => make(FARM, [right('one')]), make => make(FARM, [right('two')]), r => got(r).length === 2 && !twice(r).length && items(r, 'kept').length === 2));
-  tryCase('a picking put on another planting on one device while the other moved that planting: the planting stays where the picking was made', () =>
-    eachWay(first(), make => make(FARM, [right('first', { plantingId: X2, cropId: planting(FARM, X2).cropId })]), (make, s) => setP(s, X2, { date: '2027-08-08' }), r => planting(r.plan, X2).date === planting(FARM, X2).date && items(r, 'move-not-applied').length === 1));
   // #739: taking back the last row takes the key out of the plan (js/app.js, an 'own' op whose after is null)
   tryCase('a harvest or buyer demand added offline is kept alone when the other device takes back the last row, in both join orders, in a plan and in a file', () => {
     const order = (id, week, amount) => ({ id, buyerId: 'name/harbor market', buyer: 'Harbor Market', week, product: 'lettuce_head|head', cropId: 'lettuce_head', name: 'Head lettuce', unit: 'head', amount });
