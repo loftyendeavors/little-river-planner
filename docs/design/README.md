@@ -52,6 +52,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Growing: climate, each house's page, water, fields | branch `design/growing-round-1` | **Kept** (9:54 pm) | #1306 |
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
+| Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 

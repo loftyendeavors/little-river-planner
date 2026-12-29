@@ -1663,6 +1663,7 @@
     }
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
     for (const [id, rec] of mapOf(book, 'probePlacements')) add(['probePlacements', id].join('.'), rec);
+    for (const part of ['log', 'products']) for (const [id, rec] of mapOf(isObj(book) ? book.pests : null, part)) add(['pests', part, id].join('.'), rec);
     return out;
   }
   /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
@@ -1937,6 +1938,24 @@
   }
   const joinLater = joinByTime(1);
   const joinEarlier = joinByTime(-1);
+  /**
+   * One look, spray or release, or one product's label, changed on both sides (js/pestlog.js): whole from the later time, but what stands
+   * beside it is no change of what was done or of the label's figures. A note added offline would else put back the hours to stay out that
+   * the other phone put right, or bring back an entry the other took out; and an order pressed on one would be lost to a count put right on
+   * the other.
+   */
+  const joinBesides = beside => function (ctx, pat, path, s, m, t) {
+    const done = x => Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'at' && !beside.includes(k)));
+    if (![s, m, t].every(isObj)) return joinLater(ctx, pat, path, s, m, t);
+    const mine = !same(done(m), done(s)), theirs = !same(done(t), done(s));
+    if ((mine && theirs) || takenAt(m) === null || takenAt(t) === null) return joinLater(ctx, pat, path, s, m, t);
+    const late = takenAt(m) > takenAt(t) ? m : t, out = { ...(mine ? m : theirs ? t : late), at: late.at };
+    for (const k of beside) {
+      const from = same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;
+      if (from[k] === undefined) delete out[k]; else out[k] = from[k];
+    }
+    return out;
+  };
   const PROBLEM_NAMING = ['code', 'namedBy', 'namedAt', 'keptUnknown'];
   function namedAtMs(rec) {
     const ms = isObj(rec) && typeof rec.namedAt === 'string' ? Date.parse(rec.namedAt) : NaN;
@@ -2494,7 +2513,7 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return t;
   }
-  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
+  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests'];
 
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = {
@@ -2573,7 +2592,13 @@
     'lrfNext.waterFeed.tasks.*': joinKept,
     'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
-    'lrfNext.waterFeed.tasks.*.tick': joinLater
+    'lrfNext.waterFeed.tasks.*.tick': joinLater,
+    // #1551: a look, a spray, a release or a product's label is one act, so never half from each phone (js/pestlog.js)
+    'lrfNext.waterFeed.pests': joinMissing,
+    'lrfNext.waterFeed.pests.log': joinMissing,
+    'lrfNext.waterFeed.pests.log.*': joinBesides(['note', 'by', 'ordered']),
+    'lrfNext.waterFeed.pests.products': joinMissing,
+    'lrfNext.waterFeed.pests.products.*': joinBesides(['name', 'off'])
   };
   const STARRED_RULES = Object.keys(RULES).filter(p => p.includes('*')).map(p => [p.split('.'), p]);
   /**

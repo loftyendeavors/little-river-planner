@@ -23,7 +23,9 @@
   /* another page that rests on the houses' days and the forecast while it is open, as Water's week does */
   let borrower = null;      // { open(): is it on screen, read(): there is something new }
   const lent = () => !!(App.state.ready && on() && borrower?.open());
-  const whole = () => shown() || lent();   // the days are read, not only what a card stands on
+  let once = 0;             // look-ups that wait for one reading of everything and draw nothing (readNow)
+  const drawing = () => shown() || lent();
+  const whole = () => drawing() || once > 0;   // the days are read, not only what a card stands on
   const has = () => !!live.now && !!live.status && live.status.configured === true;   // the houses have been read on this sign-in
   const watched = () => (whole() || beside()) && !document.hidden;
   const phone = () => document.body.classList.contains('phone');
@@ -50,8 +52,10 @@
     over.setDate(over.getDate() + 1);
     return at < over.getTime() + STATUS_EVERY;
   }
-  /** After a change has gone out. With the window hidden it waits, and is then the first thing done. */
+  /** After a change has gone out. With the window hidden it waits, and is then the first thing done: one under way, asked for before the change, is not taken. */
   function rereadAfter() {
+    asked += 1;
+    busy = false;
     live.at = 0;
     load(true);
   }
@@ -91,8 +95,10 @@
     if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
     await Promise.all(jobs);
   }
+  let under = null;         // the reading under way, for who waits for it
   /** Read the houses, at most every 5 minutes unless asked to (the "Read" pill); and again in 5 minutes while the page is watched. */
-  async function load(force) {
+  const load = force => (under = readAll(force));
+  async function readAll(force) {
     clearTimeout(timer);
     if (!watched()) return;
     const key = Service.signIn();
@@ -110,7 +116,7 @@
       return;
     }
     const full = whole(), last = full ? live.at : live.lookedAt, wait = last + EVERY - Date.now();
-    if (busy && !force) return;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
+    if (busy && !force) return under;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
     if (!force && last && wait > 0) {
       timer = setTimeout(load, wait);
       render();
@@ -758,7 +764,7 @@
     clearTimeout(timer);
     clearInterval(tick);
     tick = 0;
-    if (!busy) return;
+    if (!busy || once > 0) return;   // a look-up still waits for the one under way
     /* a reading under way asks for nothing more, and is begun anew when the page is looked at again */
     asked += 1;
     busy = false;
@@ -781,9 +787,10 @@
       return;
     }
     // from one page to the other what is under way was asked for the page that is left
-    if (!watched() || full !== whole()) stop();
-    full = whole();
-    if (!watched()) return;
+    const open = (drawing() || beside()) && !document.hidden;   // a look-up is no page: it starts no clock, and what it reads is not counted as read for one
+    if (!open || full !== drawing()) stop();
+    full = drawing();
+    if (!open) return;
     if (shown() && !R) build();
     if (!tick) {
       tick = setInterval(render, 60000);
@@ -908,6 +915,53 @@
     const bare = root.LRFHousesData.filter(r => r.offController).map(r => [r, root.LRFWaterSeason.resolveGarden(eng, r)]).filter(([, g]) => g).map(([r, g]) => ({ id: r.id, name: H.short(g), bare: true, setup: setup(r.id) }));
     return { houses: [...houses, ...bare] };
   }
+  /**
+   * The houses, their last seven days and the forecast, read now unless that was done in the last 5 minutes, for a look-up that draws nothing:
+   * { houses, weather } as this page has them, or { gap } with why there is nothing. weather: { made, old, out, tonight, days, flags },
+   * null with no forecast ahead. Today's high and low are the whole day's, read and forecast; a later day's are its hours'.
+   */
+  async function readNow() {
+    if (!on()) return { gap: 'Climate is off on this farm.' };
+    once += 1;
+    try {
+      await load();
+      if (Date.now() - live.at >= EVERY) await load();   // the one under way read only what Today's card stands on, so the days are still as they were last read, or not read at all
+    } finally {
+      once -= 1;
+    }
+    if (live.status && live.status.configured !== true) return { gap: 'The greenhouse service is not joined to this farm yet.' };
+    if (!live.now || Date.now() - live.at >= EVERY) return { gap: 'The greenhouse readings can’t be read right now.' };   // the days stay old where the window was hidden while they were asked for
+    const now = Date.now(), today = H.dateKey(now), byDay = new Map();
+    if (!shown() || !K.S) {   // an open Climate page has just drawn them
+      if (!R) build();
+      readIn();   // with each house's settings on it: what waits for a yes is counted from these same houses
+      drawn = NaN;   // no record equals it, so Climate draws them anew when it is opened
+    }
+    const source = K.wxSource();
+    for (const r of WX.long) if (r.tempF !== null && r.ms >= now - HOUR / 2) byDay.set(H.dateKey(r.ms), [...(byDay.get(H.dateKey(r.ms)) || []), r]);
+    const most = (rows, key) => rows.reduce((top, r) => (r[key] === null ? top : Math.max(top ?? r[key], r[key])), null), round = v => (v === null ? null : Math.round(v));
+    const days = [...byDay].filter(([date, rows]) => date === today || rows.length >= 23).map(([date, rows]) => {
+      const temps = date === today ? K.OUT.filter(p => H.dateKey(p.ms) === today).map(p => p.v) : rows.map(r => r.tempF);
+      return { date, highF: round(Math.max(...temps)), lowF: round(Math.min(...temps)), rainPct: round(most(rows, 'popPct')), gustMph: round(most(rows, 'gustMph')) };
+    });
+    return { houses: sortedHouses(), weather: !source?.ahead || !days.length ? null
+      : { made: Date.parse(live.weather.madeAt) || null, old: source.old, out: round(K.outAt(now)), tonight: lowTonight(now), days, flags: wxFlags(live.weather, WX.rows, now).map(f => f.text) } };
+  }
+  /**
+   * One house's day and the night that ended on its morning (5 pm to 7 am, as the greenhouse service counts a night): { day, low, high, night, nightLow },
+   * each null where the service has none. low, high and nightLow are the hours it was coldest and warmest, in ms. The last seven days are what this page
+   * holds; an earlier one is asked for, and so is one last read before it was over.
+   */
+  async function houseDay(id, date) {
+    const noon = new Date(date + 'T12:00:00'), before = H.dateKey(noon.setDate(noon.getDate() - 1)), q = `?house=${encodeURIComponent(id)}&date=`, today = H.dateKey(Date.now());
+    const hoursOf = async d => (!hoursWanted(id, d, today) && (live.hours[id] || {})[d]) || get('/houses/hours' + q + d);
+    const [hours, eve, night] = await Promise.all([hoursOf(date), hoursOf(before).catch(() => null), (live.night[id] || {}).date === date ? live.night[id] : get('/houses/night' + q + date)]);   // without the evening's hours the night's low has no hour
+    const inDay = (list, day, from, to) => (Array.isArray(list) ? list : []).filter(p => p && p.date === day && p.hour >= from && p.hour < to && Number.isFinite(p.t));
+    const at = (list, value, most) => list.length ? K.pointMs(...(p => [p.date, p.hour + ':00'])(list.reduce((a, b) => (most ? value(b) > value(a) : value(b) < value(a)) ? b : a))) : null;
+    const low = p => Math.min(p.t, p.tmin ?? p.t), high = p => Math.max(p.t, p.tmax ?? p.t), whole = inDay(hours, date, 0, 24), cold = night && Number.isFinite(night.lowF) ? night : null;
+    return { day: H.day(hours, date, null, Date.now()), low: at(whole, low), high: at(whole, high, true), night: cold, nightLow: cold && eve && at([...inDay(eve, before, 17, 24), ...inDay(hours, date, 0, 7)], low) };
+  }
+  root.LRFClimateReads = { readNow, houseDay };   // for a look-up
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
     borrower = page;

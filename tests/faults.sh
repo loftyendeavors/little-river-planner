@@ -81,6 +81,7 @@ fertshelf
 gardentests
 labtests
 walk
+pests
 crewtake
 kitchenasks
 crewcopy
@@ -126,6 +127,7 @@ map-place
 drills
 scoutneeds
 scoutmove
+scoutreads
 practice
 "
 # the script of a set and what it is given; F is the folder its copies are made in
@@ -203,6 +205,7 @@ script() {
     gardentests) SCRIPT=$T/mutate_gardentests.py; ARGS="$APP $F $T $PLAN" ;;   # a garden's tests: the lab's range and the pounds to feed (node), and the page (page)
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
+    pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)
     crewcopy) SCRIPT=$T/mutate_crewcopy.py; ARGS="$APP $F $T $PLAN" ;;   # #482: the plan as the crew may see it: nothing private in it, and the same jobs from it (node)
@@ -244,6 +247,7 @@ script() {
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
     scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
     scoutmove) SCRIPT=$T/mutate_scoutmove.py; ARGS="$APP $F $T $PLAN" ;;   # #1159: a planting moved in words: what they settle, what is shown, what stays put (node), the press, Undo and the bed named (page)
+    scoutreads) SCRIPT=$T/mutate_scoutreads.py; ARGS="$APP $F $T" ;;   # what Scout looks up about a house, the weather, harvests and a zone's week (page)
     practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;
   esac

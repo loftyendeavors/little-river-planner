@@ -6,6 +6,10 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 faults = [
+    ("book.mjs", "book.uses.splice(i,1);", "book.uses.pop();"),
+    ("book.mjs", "check(i >= 0, 'This is already taken back.', 409);", "if (i < 0) return;"),
+    ("quickbooks.mjs", "total > 0 && left >= 0 && left < total", "left >= 0 && left <= total"),
+    ("quickbooks.mjs", "found.find(x => String(x.Id) === o.invoice.id)", "found[0]"),
     ("book.mjs", "pool.stock = Math.min(pool.demand,Math.max(0,s.free));", "pool.stock = pool.demand;"),
     ("book.mjs", "approved:0,reservationReason:decisions[i]", "approved:l.requested,reservationReason:decisions[i]"),
     ("book.mjs", "s.byDay?.[o.day]?.stock??0", "n"),
@@ -132,6 +136,8 @@ faults = [
     # No day on read as any day on an order; and days with no time to choose.
     ("book.mjs", "check(rule.days.includes(weekday(day)),", "check(!rule.days.length || rule.days.includes(weekday(day)),"),
     ("book.mjs", "(times.length || !days.length)", "true"),
+    # A renewal refused because another came first.
+    ("quickbooks.mjs", "const token = res.ok && await keep(", "if (!res.ok) return null;\n  const token = await keep("),
     # A chef's link let through to the setting.
     ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
 ]

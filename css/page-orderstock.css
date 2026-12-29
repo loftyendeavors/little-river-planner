@@ -44,6 +44,7 @@
 .np-iv-facts { display: flex; flex-wrap: wrap; gap: var(--np-space-4) var(--np-space-16); color: var(--np-mut); font-size: var(--np-type-15); }
 .np-iv-facts b { color: var(--np-ink); }
 .np-iv-facts .late b { color: inherit; }
+.np-iv-used { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-4) var(--np-space-16); color: var(--np-mut); font-size: var(--np-type-15); }
 .np-orders .np-iv-one > h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-iv-to-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-12); }
 .np-iv-to-who > button { min-height: 68px; padding: var(--np-space-12) var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
