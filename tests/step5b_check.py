@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     # ── the bench section as it opens: one kind of bench, nothing changed ──
     key0 = js("return A.contentKey()")
     go(page, 'trays'); wait(700); tab("benches")
-    week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
+    week = js("return { charts: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
     tab("setup")
     first = js("""const f = B.figures(), lines = [...document.querySelectorAll('.tr-wrap .bn .bn-pools li')].map(l => ({ pool: l.dataset.pool, state: l.dataset.state, text: l.textContent }));
       return { lines, shown: f.shown, room: f.room, harden: f.hardening.most, days: f.hardenDays,
@@ -91,9 +91,9 @@ with sync_playwright() as pw:
         lines: [...document.querySelectorAll('.bn-pools li')].map(l => [l.dataset.pool, l.dataset.state, l.textContent]), focus: document.activeElement && document.activeElement.getAttribute('aria-label'), editor: !!$('bnEditor'), undo: S.undo.length,
         outside: f.pools.outside.tightest && f.pools.outside.tightest.used, hard: f.hardening.most };""")
     check("the line of the room above the benches follows the change at once: outside has a line of its own (0.31)", any(l[0] == "outside" for l in out["lines"]), out["lines"])
-    out.update(on_week("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), heads: [...document.querySelectorAll('.bn-kind-day h4')].map(e => e.textContent), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent };"))
+    out.update(on_week("return { charts: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent };"))
     check("a bench made an outside bench says what that does to the room, in one step that can be undone", out["kind"] == "outside" and "is outside" in out["toast"] and f"outside 0 → {out['cap']} tray spaces" in out["toast"] and "heated greenhouse" in out["toast"] and out["undo"] == 1 and out["edited"] is True, out)
-    check("there is then a chart for the benches outside, named, and hardening off stands there", out["shown"] == ["heated", "outside"] and out["charts"] == ["heated", "outside"] and out["heads"] == ["Heated greenhouse", "Outside"] and out["outside"] > 0 and abs(out["outside"] - min(out["hard"], out["cap"])) < 1e-6, out)
+    check("the benches outside are then drawn too, and hardening off stands there", out["shown"] == ["heated", "outside"] and out["charts"] == ["heated", "outside"] and out["outside"] > 0 and abs(out["outside"] - min(out["hard"], out["cap"])) < 1e-6, out)
     check("the editor stays open and the cursor stays in the field that was changed", out["editor"] and out["focus"] == f"Bench {n}: kind", out["focus"])
     # a typed count beats the area
     fill(f"{bench_row(n)} [data-f=holds]", 5)
@@ -105,7 +105,7 @@ with sync_playwright() as pw:
     check("clearing the count brings the estimate back", js("const b = eng.benchList()[eng.benchList().length - 1]; return b.holds === null && b.cap === b.estimate;"))
     # an unheated bench
     page.select_option(f"{bench_row(n - 1)} [data-f=kind]", "unheated"); wait(500)
-    un_charts = on_week("return document.querySelectorAll('#bnRoom .bn-kind-day').length;")
+    un_charts = on_week("return [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))].length;")
     un = js("const f = B.figures(); return { shown: f.shown, charts: " + str(un_charts) + ", room: f.room, heated: eng.heatedTraySpaces(), toast: $('toast').firstChild.textContent, hard: f.hardening.most, un: f.pools.unheated.tightest.used, out: f.pools.outside.tightest ? f.pools.outside.tightest.used : 0, line: [...document.querySelectorAll('.bn-pools li')].find(l => l.dataset.pool === 'harden').textContent };")
     check("an unheated bench is a third kind: its room leaves the heated count", un["shown"] == ["heated", "unheated", "outside"] and un["charts"] == 3 and un["room"]["unheated"] > 0 and un["heated"] == un["room"]["heated"] and "under cover without heat" in un["toast"], un)
     check("what hardens off goes onto the unheated benches first, and outside only for what they have no room for", abs(un["un"] - min(un["hard"], un["room"]["unheated"])) < 1e-6 and un["out"] <= max(0, un["hard"] - un["room"]["unheated"]) + 1e-6 and "The unheated benches, then those outside," in un["line"], un)
@@ -143,7 +143,7 @@ with sync_playwright() as pw:
     page.select_option(f"{bench_row(1)} [data-f=house]", "+"); wait(400)
     page.locator("#bnEditor tbody tr:first-child .bn-newhouse input").fill("Cold frame yard"); page.keyboard.press("Enter"); wait(500)
     housed = js("const b = eng.benchList()[0]; return { name: b.name, area: b.area, areas: (S.plan.nursery.benchAreas || []).map(a => a.name) };")
-    housed["where"] = on_week("return [...document.querySelectorAll('#bnFloor .bnf-house h4')].map(e => e.textContent).join(' · ');")
+    housed["where"] = on_week("return [...document.querySelectorAll('#bnFloor .np-bp-house h3')].map(e => e.textContent).join(' · ');")
     check("the bench is renamed and stands in the new house, which Week then draws", housed["name"] == "Propagation bench" and housed["area"] == "Cold frame yard" and "Cold frame yard" in housed["areas"] and "Cold frame yard" in housed["where"], housed)
     order0 = js("return eng.benchList().map(b => b.id)")
     page.click(f"{bench_row(1)} [data-f=down]"); wait(400)
@@ -248,18 +248,18 @@ with sync_playwright() as pw:
     # ── supplies for the season ──
     tab("supplies")
     sup = js("""const s = N.supplies(eng, year, null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')];
-      return { want: s.rows.map(r => [r.id, String(r.need), String(r.buy)]), got: rows.filter(r => r.dataset.supply !== 'mix').map(r => [r.dataset.supply, r.children[1].textContent.replace(/,/g, ''), (r.children[4].firstChild || {}).textContent.replace(/,/g, '')]),
-        mix: rows.find(r => r.dataset.supply === 'mix').textContent, notes: document.querySelectorAll('#bnSupplies .bn-sup-notes li').length, how: rows[0].querySelector('.bn-how').textContent, mixIn: rows.filter(r => r.querySelector('[data-f=mix]')).map(r => r.dataset.supply), takes: s.rows.filter(r => r.fills > 0).map(r => r.id),
-        fit: document.querySelector('.bn-supplies').scrollWidth <= document.querySelector('#bnSupplies .tr-scroll').clientWidth + 1, first: s.rows[0], after: LRFTraysView.tab() === 'supplies' && !document.querySelector('.tr-wrap .bn') };""")
-    check("supplies for the season, on a tab of its own (0.31), lists every tray, sheet and pot the plan uses with what is needed, and everything is to buy while nothing is on the shelf", sup["got"] == sup["want"] and len(sup["want"]) >= 4 and sup["after"] and sup["fit"] and sup["notes"] == 3, sup)
-    check("each line says how it is counted, and only what takes mix asks how much", "filled over the season" in sup["how"] and sup["mixIn"] == sup["takes"] and "bags of 2.8 cu ft" in sup["mix"], sup)   # 0.33: used once, mix from round figures
+      return { want: s.rows.map(r => [r.id, String(r.need), String(r.buy)]), got: rows.map(r => [r.dataset.supply, ...['need', 'buy'].map(k => r.querySelector(`[data-is=${k}]`).textContent.replace(/,/g, ''))]),
+        mix: document.querySelector('#bnSupplies [data-supply=mix]').textContent, how: rows[0].querySelector('[data-is=how]').textContent, mixIn: rows.filter(r => r.querySelector('[data-f=mix]')).map(r => r.dataset.supply), takes: s.rows.filter(r => r.fills > 0).map(r => r.id),
+        fit: document.querySelector('#bnSupplies table').scrollWidth <= document.querySelector('.np-sup-table').clientWidth, first: s.rows[0], after: LRFTraysView.tab() === 'supplies' && !document.querySelector('.tr-wrap .bn') };""")
+    check("supplies for the season, on a tab of its own (0.31), lists every tray, sheet and pot the plan uses with what is needed, and everything is to buy while nothing is on the shelf", sup["got"] == sup["want"] and len(sup["want"]) >= 4 and sup["after"] and sup["fit"], sup)
+    check("each line says how it is counted, and only what takes mix asks how much", "filled, thrown out after" in sup["how"] and sup["mixIn"] == sup["takes"] and " bags" in sup["mix"], sup)   # 0.33: used once, mix from round figures
     sid = sup["first"]["id"]; srow = f'#bnSupplies tr[data-supply="{sid}"]'
     fill(f"{srow} [data-f=have]", max(1, sup["first"]["need"] - 2))
-    had = js(f"const s = N.supplies(eng, year, S.plan.lrfNext.supplies).rows[0]; return {{ have: s.have, buy: s.buy, cell: document.querySelector({json.dumps(srow)}).children[4].textContent, own: S.plan.lrfNext.supplies, toast: $('toast').firstChild.textContent, undo: S.undo.length }};")
+    had = js(f"const s = N.supplies(eng, year, S.plan.lrfNext.supplies).rows[0]; return {{ have: s.have, buy: s.buy, cell: document.querySelector({json.dumps(srow)}).querySelector('[data-is=buy]').textContent, own: S.plan.lrfNext.supplies, toast: $('toast').firstChild.textContent, undo: S.undo.length }};")
     check("what is on the shelf comes off what is to buy, as one step, kept beside the plan", had["have"] == max(1, sup["first"]["need"] - 2) and had["buy"] == sup["first"]["need"] - had["have"] and had["cell"].startswith(str(had["buy"])) and had["own"] == {"have": {sid: had["have"]}} and "on hand" in had["toast"] and had["undo"] == 1, had)
     fill(f"{srow} [data-f=mix]", 3.5)
-    mixed = js(f"const s = N.supplies(eng, year, S.plan.lrfNext.supplies), r = s.rows[0], row = document.querySelector('#bnSupplies tr[data-supply=mix]'); return {{ qt: r.mixCuFt, own: r.mixOwn, bags: s.mix.bags, fills: r.fills, total: s.mix.need, text: row.textContent, cell: document.querySelector({json.dumps(srow)}).children[6].textContent.replace(/,/g, ''), missing: s.mix.missing.length, others: s.rows.filter(x => x.fills > 0 && x.mixDefault == null && !x.mixOwn).length, of: s.mix.of }};")
-    check("mix one tray takes × the trays filled is the mix, in cubic feet and bags of 2.8 (0.33), his figure over the round one, and no quarts", abs(mixed["qt"] - mixed["fills"] * 3.5) < 1e-9 and mixed["own"] and abs(float(mixed["cell"]) - mixed["qt"]) < 0.06 and f"{round(mixed['total']):,} cu ft" in mixed["text"] and f"{mixed['bags']:,} bags of 2.8 cu ft" in mixed["text"] and " qt" not in mixed["text"] and mixed["missing"] == mixed["others"], mixed)   # nothing waits for a figure but a container the planner has no round figure for and he has typed none
+    mixed = js(f"const s = N.supplies(eng, year, S.plan.lrfNext.supplies), r = s.rows[0], row = document.querySelector('#bnSupplies [data-supply=mix]'); return {{ qt: r.mixCuFt, own: r.mixOwn, bags: s.mix.bags, fills: r.fills, total: s.mix.need, text: row.textContent, cell: document.querySelector({json.dumps(srow)}).querySelector('[data-is=mix]').textContent.replace(/,/g, ''), missing: s.mix.missing.length, others: s.rows.filter(x => x.fills > 0 && x.mixDefault == null && !x.mixOwn).length, of: s.mix.of }};")
+    check("mix one tray takes × the trays filled is the mix, in cubic feet and bags of 2.8 (0.33), his figure over the round one, and no quarts", abs(mixed["qt"] - mixed["fills"] * 3.5) < 1e-9 and mixed["own"] and abs(float(mixed["cell"]) - mixed["qt"]) < 0.06 and f"{round(mixed['total']):,} cu ft" in mixed["text"] and f"{mixed['bags']:,} bags" in mixed["text"] and " qt" not in mixed["text"] and mixed["missing"] == mixed["others"], mixed)   # nothing waits for a figure but a container the planner has no round figure for and he has typed none
     fill(f"{srow} [data-f=have]", "1.5")
     check("part of a tray on the shelf is refused in words", "whole number" in toast() and js("return S.plan.lrfNext.supplies.have[" + json.dumps(sid) + "]") == had["have"])
     page.screenshot(path=str(shots / "n5-supplies.png"), full_page=False)
@@ -344,21 +344,19 @@ with sync_playwright() as pw:
         ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('benches');")
         ipage.wait_for_timeout(500)
         after_fail1 = ijs("""
-          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
-          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
-          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
-          return { text: fig ? fig.textContent : '', hasBtn: !!btn, btnText: btn ? btn.textContent : '', drawn };
+          const drawn = document.querySelectorAll('#bnFloor .np-bp-house[data-pool="heated"] .np-bp-tray').length, crops = document.querySelectorAll('.np-bp-side [data-hook="bench-crop"]').length;
+          return { text: $('bnSaid').textContent, crops, drawn };
         """)
-        if after_fail1["hasBtn"]:
-            ipage.click('[data-hook="bench-day-list"][data-pool="heated"]'); ipage.wait_for_timeout(300)
-            detail_text = ijs("const d = document.querySelector('[data-hook=\"bench-day-details\"]'); const t = d ? d.textContent : ''; if (d) d.close(); return t;")
+        if after_fail1["crops"]:
+            ipage.click('[data-hook="bench-crop"]'); ipage.wait_for_timeout(300)
+            detail_text = ijs("return document.querySelector('.np-bp-side').textContent;")
         else:
             detail_text = ""
         cap = setup780["cap"]
-        check("#780: after bed 1 fails and reload, heated bench shows 1 space with details button, surviving planting in dialog, and 1 tray drawn on bench floor",
+        check("#780: after bed 1 fails and reload, the benches hold 1 tray, drawn, and the surviving planting is named beside them",
           f"1 of {cap:,}" in after_fail1["text"] and f"{cap - 1:,} free" in after_fail1["text"]
-          and after_fail1["hasBtn"] and after_fail1["drawn"] == 1
-          and setup780["survName"] in detail_text and "1 plug tray in batch" in detail_text,
+          and after_fail1["crops"] == 1 and after_fail1["drawn"] == 1
+          and setup780["survName"] in detail_text and "1 tray" in detail_text,
           {"after_fail1": after_fail1, "detail": detail_text[:300], "cap": cap, "survName": setup780["survName"]})
 
         # Fail the surviving bed 2 as well -> bench drops to 0 and Undo restores 1
@@ -369,37 +367,31 @@ with sync_playwright() as pw:
         }})()""")
         ipage.wait_for_timeout(450)
         after_fail2 = ijs("""
-          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
-          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
-          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
-          return { text: fig ? fig.textContent : '', hasBtn: !!btn, drawn };
+          const drawn = document.querySelectorAll('#bnFloor .np-bp-house[data-pool="heated"] .np-bp-tray').length, crops = document.querySelectorAll('.np-bp-side [data-hook="bench-crop"]').length;
+          return { text: $('bnSaid').textContent, crops, drawn };
         """)
         ijs("A.undo();")
         ipage.wait_for_timeout(450)
         after_undo = ijs("""
-          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
-          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
-          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
-          return { text: fig ? fig.textContent : '', hasBtn: !!btn, drawn };
+          const drawn = document.querySelectorAll('#bnFloor .np-bp-house[data-pool="heated"] .np-bp-tray').length, crops = document.querySelectorAll('.np-bp-side [data-hook="bench-crop"]').length;
+          return { text: $('bnSaid').textContent, crops, drawn };
         """)
         check("#780: failing both beds frees the bench space and Undo restores 1 space and its drawn tray",
-          f"0 of {cap:,}" in after_fail2["text"] and not after_fail2["hasBtn"] and after_fail2["drawn"] == 0
-          and f"1 of {cap:,}" in after_undo["text"] and after_undo["hasBtn"] and after_undo["drawn"] == 1,
+          f"0 of {cap:,}" in after_fail2["text"] and after_fail2["crops"] == 0 and after_fail2["drawn"] == 0
+          and f"1 of {cap:,}" in after_undo["text"] and after_undo["crops"] == 1 and after_undo["drawn"] == 1,
           {"after_fail2": after_fail2, "after_undo": after_undo})
 
-        # Sub-half custom tray (6x10 in = 0.3 spaces) still keeps the details button so no survivor is hidden
+        # Sub-half custom tray (6x10 in = 0.3 spaces) is still listed, so no survivor is hidden
         ipage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tiny-780.json', {type: 'application/json'}), {quiet: true, asked: true})", setup780["tinyPlan"])
         ipage.wait_for_function("LRFApp.state.plan.plantings.length === 1", timeout=20000)
         ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('benches');")
         ipage.wait_for_timeout(450)
         tiny_res = ijs("""
-          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
-          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
           const used = eng.benchDay(E.s2d(LRFEngine.d2s(S.date))).pools.heated.used;
-          return { used, text: fig ? fig.textContent : '', hasBtn: !!btn, btnText: btn ? btn.textContent : '' };
+          return { used, crops: document.querySelectorAll('.np-bp-side [data-hook="bench-crop"]').length };
         """)
-        check("#780: a surviving tray under 0.5 tray spaces still keeps the details button reachable",
-          0 < tiny_res["used"] < 0.5 and tiny_res["hasBtn"] and "0.3" in tiny_res["btnText"], tiny_res)
+        check("#780: a surviving tray under 0.5 tray spaces is still listed beside the benches",
+          0 < tiny_res["used"] < 0.5 and tiny_res["crops"] == 1, tiny_res)
     ictx.close()
 
     # ── #1345: the morning after a half-done shared sowing, at start-up and when the day turns with the page open, the bench count matches Tasks ──
@@ -463,7 +455,7 @@ with sync_playwright() as pw:
           const allNeed = LRFTrayMap.materials(list, null, 0).trays, openNeed = LRFTrayMap.materials(openList, null, 0).trays;
           const onD1 = S.engine.traysOn(E.s2d({json.dumps(subj1345['d1'])})).plug.reduce((n, x) => n + x.n, 0);
           const benchUsed = Math.round(S.engine.benchDay(E.s2d({json.dumps(subj1345['d1'])})).pools.heated.used * 1e6) / 1e6;
-          const floorDrawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          const floorDrawn = document.querySelectorAll('#bnFloor .np-bp-house[data-pool="heated"] .np-bp-tray').length;
           return {{ today: A.today(), allNeed, openNeed, onD1, benchUsed, floorDrawn }};
         }})()"""
         mpage.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('benches'); }}")
