@@ -1,0 +1,181 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Scout's figure for a crop that is missing one: what it is, where it comes from, and what it would move. Rules only, nothing drawn.
+ *
+ * An offer is a sentence about the plan and never part of it. Nothing here writes: `keepOps` and `refuseOps` give the steps that the
+ * page saves when the grower presses. So no date, seed count, watering or forecast can count a figure nobody has taken.
+ *
+ * Three figures are offered: the days in the nursery, the season and the drip lines. What was counted, weighed or read, a price, a yield,
+ * a label's figure and a set point are never offered: a guess there would be read as something that happened.
+ *
+ * Where a figure may come from, best first:
+ *   1. days the farm typed for the crop's own varieties, where they agree
+ *   2. the crop's closest relatives, those that share its word: figures typed on this farm before the crop list's, and only where all agree
+ *   3. the saved page of the seller, for the varieties planted, where one sentence says it outright
+ * Where a relative and a page disagree both are named, and `sure` is false: such a figure is never taken with others in one press.
+ *
+ * What the grower answered is in the plan, at settings.scoutGaps: `<crop>|<field>` holds { no: figure } for one refused and
+ * { took, from, day } for one kept, and `ask|<field>` whether to go on offering that kind ('on', 'off'). A key to an answer, so that
+ * two devices are joined answer by answer.
+ */
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'), require('./cropdata.js'));
+  else root.LRFGaps = factory(root.LRFEngine, root.LRFCropData);
+})(typeof self !== 'undefined' ? self : this, function (E, D) {
+  'use strict';
+  const FIELDS = ['nursery', 'season', 'drip'];
+  const NAME = { nursery: 'nursery days', season: 'seasons', drip: 'drip lines' };
+  const MOST_DAYS = 120;   // no seedling of a market crop stands longer in a tray
+
+  // ───────────────────────── relatives ─────────────────────────
+  // A word that names no crop, and crops that share a word with one they do not grow like
+  const NO_WORD = new Set(['mix', 'green', 'flower', 'herb', 'bulb', 'plant', 'root', 'grass', 'seed', 'lily', 'berry', 'crop']);
+  const APART = /\b(sweet ?potato|sweet pea|black[- ]eyed pea|fava bean|broad bean|(malabar|new zealand|water) spinach|jerusalem artichoke)/i;
+  /** The word a crop goes by: "tomato" for Tomatoes (Grape), "pepper" for Seasoning Pepper. */
+  function wordOf(c) {
+    const name = String(c.name || '').replace(/\(.*$/, '').split(',')[0].trim();
+    const apart = APART.exec(name);
+    if (apart) return apart[1].toLowerCase();
+    const word = (name.toLowerCase().match(/[a-z]+$/) || [''])[0].replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^s])s$/, '$1');
+    return NO_WORD.has(word) ? '' : word;
+  }
+  /** The crops that share its word. Of two families it is another crop, whatever it is called. */
+  function kinOf(eng, c) {
+    const word = wordOf(c), family = x => String(x.family || '').trim().toLowerCase();
+    if (!word) return [];
+    return eng.crops().filter(x => x.id !== c.id && !x.micro && !eng.isCoverCrop(x) && wordOf(x) === word && (!family(x) || !family(c) || family(x) === family(c)));
+  }
+
+  // ───────────────────────── a seller's page ─────────────────────────
+  const WEEKS = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*weeks?\s+(?:before|prior\s+to)\s+(?:planting|transplanting|setting|moving)\b/gi;
+  const AFTER_FROST = /after (?:(?:all|the|any) )*(?:danger of (?:a )?frost|(?:last|final|spring) (?:spring )?frost)/i;
+  const EARLY = /as (?:early|soon) as (?:the )?(?:soil|ground) can be worked/i;
+  // A page for a hardy crop may still say "after danger of frost" of its direct sowing: one that speaks of cold or cool weather too says no season
+  const HARDY = /cold[- ](?:hardy|toleran)|frost[- ]toleran|cool[- ](?:weather|season|warm)|hardy annual|hardiness zones: biennial|in early spring/i;
+  /** What one page says outright: weeks: [least, most] from sowing to planting out, season: 'warm' or 'cool'. Null where it doesn't, or says two things. */
+  function pageSays(text) {
+    const page = String(text || '').replace(/\s+/g, ' ');
+    const spans = [...page.matchAll(WEEKS)].map(m => [+m[1], +(m[2] || m[1])]).filter(([a, b]) => a > 0 && b >= a && b * 7 <= MOST_DAYS);
+    const one = spans.length && spans.every(s => s[0] === spans[0][0] && s[1] === spans[0][1]) ? spans[0] : null;
+    const late = AFTER_FROST.test(page), early = EARLY.test(page);
+    return { weeks: one, season: late && !early && !HARDY.test(page) ? 'warm' : early && !late ? 'cool' : null };
+  }
+
+  // ───────────────────────── the figure itself ─────────────────────────
+  const own = (eng, c) => D.ownRec(eng.plan, c.id) || {};
+  const nurseryOf = c => (D.raised(c) && +c.gh > 0 ? Math.round(+c.gh * 7) : null);
+  const HAS = {
+    nursery: { value: (eng, c) => nurseryOf(c), mine: (eng, c) => +own(eng, c).gh > 0 },
+    season: { value: (eng, c) => { const s = eng.fieldSeasonFor(c); return s === 'none' ? null : s; }, mine: (eng, c) => !!own(eng, c).fieldSeason },
+    drip: { value: (eng, c) => (+c.tapeLines > 0 ? +c.tapeLines : null), mine: (eng, c) => +own(eng, c).tapeLines > 0 }
+  };
+  const inSoil = (eng, m) => {
+    const beds = (eng.plan.plantings || []).filter(p => p.cropId === m.id).map(p => eng.bedOf(p.bedId)).filter(Boolean);
+    return beds.length ? beds.some(b => eng.isSoilBed(b)) : m.places.some(p => p.env !== 'tower');
+  };
+  /** Is a figure missing that this crop needs? `m`: the crop as js/cropdata.js gives it. */
+  function blank(eng, m, field) {
+    const c = m.c;
+    if (c.micro || m.cover || HAS[field].value(eng, c) != null) return false;
+    if (field === 'nursery') { const at = m.places.filter(p => p.env !== 'tower'); return D.raised(c) && at.length > 0 && at.every(p => !p.nursery); }
+    if (field === 'season') return !eng.isPerennial(c);   // one that stands for years is planted once: the field's opening day is not asked of it
+    return inSoil(eng, m);
+  }
+  const agree = list => (list.length && list.every(x => x === list[0]) ? list[0] : null);
+
+  function fromVarieties(eng, m) {
+    const days = eng.varietiesOf(m.id).map(D.varietyDays).filter(d => d.one > 0).map(d => d.one), value = agree(days);
+    return value == null ? null : { value, kind: 'variety', words: 'as on its varieties' };
+  }
+  function fromKin(eng, m, field) {
+    const have = kinOf(eng, m.c).map(c => ({ c, value: HAS[field].value(eng, c), mine: HAS[field].mine(eng, c) })).filter(x => x.value != null);
+    const typed = have.filter(x => x.mine), from = typed.length ? typed : have, value = agree(from.map(x => x.value));
+    if (value == null) return null;
+    // named by the one the farm grows most: that is the figure the grower knows
+    const grown = id => (eng.plan.plantings || []).filter(p => p.cropId === id).length, [{ c }] = from.sort((a, b) => grown(b.c.id) - grown(a.c.id));
+    return { value, kind: typed.length ? 'kin' : 'list', words: typed.length ? `as on ${c.name}` : `as ${c.name} in the crop list` };
+  }
+  /** The pages of the varieties planted; of a crop with none planted, of all it has. `pages`: variety id → text. */
+  function fromPages(eng, m, field, pages, seller) {
+    const all = eng.varietiesOf(m.id), planted = all.filter(v => m.used.has(v.id)), read = (planted.length ? planted : all).filter(v => pages.get(v.id)).map(v => ({ v, says: pageSays(pages.get(v.id)) }));
+    const said = read.filter(x => (field === 'nursery' ? x.says.weeks : x.says.season));
+    if (!said.length) return null;
+    const { v } = said[0], name = seller(v), at = { kind: 'page', variety: v.id, url: v.url || '' }, page = name ? `${name} page` : 'the seller’s page';
+    if (field === 'season') {
+      const value = agree(said.map(x => x.says.season));
+      return value ? { ...at, value, words: `${page}, ${value === 'warm' ? 'after last frost' : 'once soil can be worked'}` } : null;
+    }
+    // several varieties: the weeks all of them allow, and the middle of those
+    const lo = Math.max(...said.map(x => x.says.weeks[0])), hi = Math.min(...said.map(x => x.says.weeks[1]));
+    return lo > hi ? null : { ...at, value: Math.round((lo + hi) / 2 * 7), least: lo * 7, most: hi * 7, words: `${page}, ${lo === hi ? lo : `${lo} to ${hi}`} ${hi === 1 ? 'week' : 'weeks'}` };
+  }
+  /**
+   * The figure for one empty field, or null: { crop, field, value, words, url, sure }. `words` says where it comes from.
+   * `pages` (variety id → text) are the seller's pages read so far, `seller(variety)` its short name with its 's.
+   */
+  function figure(eng, m, field, { pages = new Map(), seller = v => v.supplier || '' } = {}) {
+    if (!blank(eng, m, field)) return null;
+    const near = (field === 'nursery' && fromVarieties(eng, m)) || fromKin(eng, m, field), page = field === 'drip' ? null : fromPages(eng, m, field, pages, seller);
+    const best = near || page;
+    if (!best) return null;
+    const differ = !!near && !!page && (field === 'nursery' ? near.value < page.least || near.value > page.most : near.value !== page.value);
+    return { crop: m.id, field, value: best.value, kind: best.kind, words: differ ? `${near.words}. ${page.words}` : best.words, url: page && (differ || best === page) ? page.url : '', sure: !differ };
+  }
+
+  // ───────────────────────── what was answered ─────────────────────────
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const kept = plan => (isObj(plan.settings) && isObj(plan.settings.scoutGaps) ? plan.settings.scoutGaps : {});
+  const answer = (plan, crop, field) => { const a = kept(plan)[`${crop}|${field}`]; return isObj(a) ? a : {}; };
+  const stopped = (plan, field) => kept(plan)[`ask|${field}`] === 'off';
+  /** The figures to show for a crop: not one refused before (the same figure from another crop is the same answer), nor a kind that was stopped. */
+  function offers(eng, m, options) {
+    return FIELDS.filter(field => !stopped(eng.plan, field)).map(field => figure(eng, m, field, options)).filter(o => o && answer(eng.plan, o.crop, o.field).no !== o.value);
+  }
+  /** Where a figure in force came from, when it was taken from Scout and has not been changed since: { from, day }, or null. */
+  function taken(eng, c, field) {
+    const a = answer(eng.plan, c.id, field);
+    return a.took != null && a.took === HAS[field].value(eng, c) ? { from: String(a.from || ''), day: String(a.day || '') } : null;
+  }
+  /** The kind to ask about, once: refused on two crops or more, and never answered. */
+  function toAsk(plan) {
+    const all = kept(plan);
+    return FIELDS.find(field => all[`ask|${field}`] == null && Object.keys(all).filter(key => key.endsWith(`|${field}`) && isObj(all[key]) && all[key].no != null).length > 1) || null;
+  }
+
+  // ───────────────────────── the steps a press makes ─────────────────────────
+  const settled = (plan, change) => D.settingsOps(plan, { scoutGaps: { ...kept(plan), ...change } }) || [];
+  const CHANGE = { nursery: n => ({ gh: n / 7, startDays: n }), season: v => ({ fieldSeason: v }), drip: n => ({ tapeLines: n }) };
+  /** Write the figure on the crop's record, with where it came from and the day it was taken. */
+  function keepOps(eng, o, day) {
+    const ops = D.cropOps(eng, eng.crop(o.crop), CHANGE[o.field](o.value));
+    return ops && [...ops, ...settled(eng.plan, { [`${o.crop}|${o.field}`]: { took: o.value, from: o.words, day } })];
+  }
+  const refuseOps = (plan, list) => settled(plan, Object.fromEntries(list.map(o => [`${o.crop}|${o.field}`, { no: o.value }])));
+  const askOps = (plan, field, on) => settled(plan, { [`ask|${field}`]: on ? 'on' : 'off' });
+
+  // ───────────────────────── what it would move ─────────────────────────
+  /**
+   * The plan before a figure and after it, planting by planting: how many are sown, planted, picked or cleared on another day, how much
+   * seed is drawn, how many plants stand, and the double bookings. `worth(eng)`: the season's projected revenue. Nothing here is a guess: both plans are worked out.
+   */
+  function moves(before, after, worth) {
+    const out = { dates: 0, sown: 0, first: 0, seeds: 0, booked: 0, dollars: 0, plants: 0 }, at = d => (d ? +d : 0);
+    const pairs = eng => { let n = 0; for (const p of eng.plan.plantings || []) { const r = p.bedId && eng.calc(p); if (r) n += eng.conflicts(p, r).filter(x => !x.rest).length; } return n / 2; };
+    for (const p of before.plan.plantings || []) {
+      const a = before.calc(p), q = after.planting(p.id), b = q && after.calc(q);
+      if (!a || !b) { if (!a !== !b) out.dates++; continue; }
+      if (['sow', 'start', 'first', 'last'].some(key => at(a[key]) !== at(b[key]))) out.dates++;
+      if (!a.sow && b.sow) out.sown++;
+      const by = a.first && b.first ? E.dayDiff(b.first, a.first) : 0;
+      if (Math.abs(by) > Math.abs(out.first)) out.first = by;
+      out.seeds += (b.seeds || 0) - (a.seeds || 0);
+      out.plants += (b.plants || 0) - (a.plants || 0);
+    }
+    out.booked = pairs(after) - pairs(before);
+    out.dollars = worth ? worth(after) - worth(before) : 0;
+    out.any = !!(out.dates || out.booked || Math.abs(out.seeds) >= 0.5 || Math.abs(out.plants) >= 0.5 || Math.abs(out.dollars) >= 0.5);
+    return out;
+  }
+
+  return { FIELDS, NAME, wordOf, kinOf, pageSays, blank, figure, offers, taken, stopped, toAsk, keepOps, refuseOps, askOps, moves };
+});
