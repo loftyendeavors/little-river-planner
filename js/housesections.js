@@ -43,10 +43,16 @@
   function feeds(ids) {
     const b = App.state.plan.lrfNext?.waterFeed || {};
     return D.all(b).filter(d => !ids || D.bedsFed(b, App.state.plan, d.id).some(bed => ids.includes(bed.gardenId))).map(d => {
-      const levels = D.tanksOf(d).map(t => D.level(b, t)), empty = levels.filter(l => l.state === 'empty').length, filled = levels.filter(l => l.state === 'full').map(l => l.at).sort().at(-1), usual = D.usualDays(levels.find(l => l.lasted.length)?.lasted);
-      const gone = filled ? Math.max(0, Math.floor((Date.now() - Date.parse(filled)) / 864e5)) : null, left = usual === null || gone === null ? null : usual - gone;
+      const levels = D.tanksOf(d).map(t => D.level(b, t)), empty = levels.some(l => l.state === 'empty');
       if (empty) return { d, rank: 0, look: 'hot', say: levels.length < 2 ? 'Fill it today' : 'Fill both today', more: D.outOfStep(b, d) ? 'The two are out of step' : 'Plain water until then' };
-      if (left !== null) return { d, rank: 1 + Math.max(0, left), look: left < 1 ? 'amb' : null, say: left < 1 ? 'Due for a fill' : `About ${plural(left, 'day')} left`, more: `Day ${num(gone)} of about ${num(usual)}` };
+      // Each tank runs from its own fill, for as long as what was put in it lasts: the first to run out is the one that counts.
+      const filled = levels.filter(l => l.state === 'full').map(l => ({ days: l.days, gone: Math.max(0, Math.floor((Date.now() - Date.parse(l.at)) / 864e5)) }));
+      const next = filled.filter(l => l.days !== null).sort((x, y) => x.days - x.gone - (y.days - y.gone))[0];
+      if (next) {
+        const left = Math.max(0, next.days - next.gone);
+        return { d, rank: 1 + left, look: left < 1 ? 'amb' : null, say: left < 1 ? 'Due for a fill' : `About ${plural(left, 'day')} left`, more: `Day ${num(next.gone)} of about ${num(next.days)}` };
+      }
+      const gone = filled.length ? Math.max(...filled.map(l => l.gone)) : null;
       return { d, rank: UNKNOWN, look: null, say: gone === null ? 'Fill not marked yet' : gone ? `Filled ${plural(gone, 'day')} ago` : 'Filled today', more: gone === null ? 'Mark it at the next fill' : 'How long it lasts is not known yet' };
     }).sort((x, y) => x.rank - y.rank);
   }

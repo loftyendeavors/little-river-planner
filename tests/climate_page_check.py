@@ -2028,6 +2028,21 @@ with sync_playwright() as pw:
     until(page, "() => document.querySelector('.np-rk')?.textContent.includes('could not be read')")
     unread = page.evaluate(RISK)["levels"]
     check("with no record of its nights a house's diseases read No reading, never Low", unread["tomato-gray-mold"] == unread["tomato-leaf-mold"] == unread["tomato-septoria"] == "No reading", unread)
+    # pairs of tanks that last ten days: filled to half five days ago; the second filled nine days after the first; both filled full yesterday
+    tanks = page.evaluate("""() => { const A = LRFApp, D = LRFDosatrons; let book = A.state.plan.lrfNext?.waterFeed || {}, n = 0;
+      const when = day => ({ at: day + 'T12:00:00.000Z', entered: day + 'T12:00:00.000Z' }), fill = (id, day, more) => { book = D.refill(book, id, { id: () => 'fill' + ++n, ...when(day), ...more }); };
+      for (const id of ['half', 'pair', 'full']) {
+        book = D.save(book, id, { name: id, formula: 'tomato', water: 'well', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } });
+        fill(id, '2027-08-01');
+        for (const slot of ['a', 'b']) book = D.empty(book, id, slot, { id: 'out' + ++n, ...when('2027-08-11') });
+      }
+      fill('half', '2027-08-17', { water: { a: { added: 2.5, byDays: null }, b: { added: 2.5, byDays: null } } });
+      fill('pair', '2027-08-12', { slots: ['a'] });
+      fill('pair', '2027-08-21', { slots: ['b'] });
+      fill('full', '2027-08-21');
+      A.saveWaterFeed(book, 'Tanks filled');
+      return LRFHouseSections.feeds().filter(f => ['half', 'pair', 'full'].includes(f.d.id)).map(f => [f.d.id, f.say, LRFFeedView.model(f.d).daysToFill]); }""")
+    check("a tank is due by its own fill and by what was put in it, on the houses page as on Feed", {t[0]: t[1:] for t in tanks} == {"half": ["Due for a fill", 0], "pair": ["Due for a fill", 0], "full": ["About 9 days left", 9]}, tanks)
     context.close()
     service.update({"damp": False, "no_hours": False, "now_at": None})
     check("no script error", not errors, errors[:4])
