@@ -1062,7 +1062,13 @@
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
         open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message),
-        crew: { upTo: () => root.LRFCrewTake.upTo(state.plan), since: () => root.LRFCrewTake.since(state.plan), take: takeCrew }
+        crew: {
+          upTo: () => root.LRFCrewTake.upTo(state.plan),
+          since: () => root.LRFCrewTake.since(state.plan),
+          take: takeCrew,
+          copies: () => root.LRFCrew.copies(),
+          ready: () => root.LRFCrew.ready()
+        }
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
       // the photos are counted into what is sent: wait until the ones kept here have been read
