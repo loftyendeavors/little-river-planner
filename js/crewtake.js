@@ -225,7 +225,7 @@
       const input = { id: `pick-${r.id}-${i + 1}`, plantingId: x.plantingId, date: day, thing: x.thing || '', unit: x.unit, marketable: x.marketable, culls: x.culls || 0, ...(x.part ? { part: x.part } : {}) };
       const made = Recording.pick(eng, input, { today: o.today, say: o.say });
       if (made.record) {
-        got.push(numbered(r, made.record));
+        got.push({ ...numbered(r, made.record), at: r.at });
         return;
       }
       const p = eng.planting(x.plantingId);

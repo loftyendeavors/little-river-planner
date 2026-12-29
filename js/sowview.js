@@ -617,8 +617,8 @@
   }
   const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length
     ? [...actions, { label: 'Review stock', run: () => reviewStock(summary.affected) }] : actions);
-  /** The day the ground a planting goes into is free, when another planting still holds it on the day it goes in. */
-  function bedText(t) {
+  /** The day the ground a planting goes into is free, when another planting still holds it on the day it goes in: '' where none does, 'never' where that one stays all season. */
+  function bedFreeOn(t) {
     if (t.id !== 'plant' && t.id !== 'direct') return '';
     const eng = App.state.engine;
     let until = null, stays = false;
@@ -628,7 +628,11 @@
         if (o.through === Infinity) stays = true; else if (!until || o.through > until) until = o.through;
       }
     }
-    return stays ? 'Bed not free: what is in it stays all season' : until ? `Bed not free until ${shortDay(E.d2s(E.addDays(until, 1)))}` : '';
+    return stays ? 'never' : until ? E.d2s(E.addDays(until, 1)) : '';
+  }
+  function bedText(t) {
+    const free = bedFreeOn(t);
+    return free === 'never' ? 'Bed not free: what is in it stays all season' : free ? `Bed not free until ${shortDay(free)}` : '';
   }
   /** Early/late planting-date flag for open sowing and planting tasks, kept brief so it stays on one line on a phone. */
   function seasonFlag(t) {
@@ -1264,6 +1268,7 @@
   }
   /** Record a task as done on a day, and say what that did. */
   function finishTick(t, date, seedQty) {
+    if (App.crew) return root.LRFCrewToday.done([{ t, items: t.items() }], date);
     const items = seedItems(t, seedQty), now = App.today(), before = where(items.map(i => i.id)), off = diff(date, t.due), unit = stockUnitOf(t), ids = items.map(i => i.id), was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date })));
     const beforeEngine = App.state.engine;
     const done = App.recordWork(items, { date, follow: true });
@@ -1290,6 +1295,7 @@
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '') + (done.failed.length ? ` · ${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '');
   /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
   function takeBack(t) {
+    if (App.crew) return root.LRFCrewToday.back(t);
     const l = t.line, unit = stockUnitOf(t);
     if (t.state === 'skipped') { if (App.skipWork(membersOf(t).filter(m => Week.skipOf(m.p, m.kind)).map(m => ({ id: m.p.id, kind: m.kind })), null)) UI.toast(`${t.title} is back on the list`, { label: 'Undo', run: App.undo }); return; }
     const done = t.sow ? App.takeBackSowings(l.members.filter(m => m.s.done).map(m => m.p.id)) : App.takeBackWork(l.members.filter(m => m.st.done).map(m => ({ id: m.p.id, kind: l.kind })));
@@ -1353,6 +1359,12 @@
     if (each) date = App.today();
     if (!items.length) { if (area) UI.toast(`Nothing recorded. ${leftText(area.left)}`); return; }
     const taskItems = list.map(t => ({ t, items: itemsOf(t) }));
+    if (App.crew) {
+      // every row goes in as a record of its own, worked after the one before it: the earlier jobs go first, and one they push past the day is not sent
+      const waiting = each ? [] : App.previewWork(items, { date, follow: true }, { impact: false }).waiting, open = new Set(waiting.map(w => `${w.id}|${w.kind}`));
+      const rows = taskItems.map(x => ({ ...x, ...(each ? { day: x.t.due } : {}), items: x.items.filter(i => !open.has(`${i.id}|${i.kind}`)) })).filter(x => x.items.length), nth = x => Math.min(...x.items.map(i => Week.ORDER.indexOf(i.kind)));
+      return root.LRFCrewToday.done(rows.sort((a, b) => nth(a) - nth(b)), date, waitingText(waiting));
+    }
     const now = App.today(), before = where(items.map(i => i.id)), ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
     const done = App.recordWork(items, { date, follow: true, together });
     if (!done) return;
@@ -1853,7 +1865,7 @@
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
-    const tie = p.mode === 'all' && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
+    const tie = p.mode === 'all' && !App.crew && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
     if (!tie) p.together = false;
     // the plan changed under the calendar: the day pressed fits now, or no longer does
     if (p.over && !pastChosen() && (p.mode !== 'delay' || fitOf(t, p.over).ok)) p.over = null;
@@ -1989,6 +2001,7 @@
     else openPage('pick');
   }
   function harvestForm() {
+    if (App.crew) return openPage('pick');   // a helper picks from the day's list
     wake();
     if (completion) render();
     if (isPhone()) {
@@ -2115,7 +2128,7 @@
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },
     // what Today draws its jobs from (js/today.js)
-    page: todayPage, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
+    page: todayPage, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), freeOn: bedFreeOn, areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
     place: t => (t.id === 'out' ? outPlace(t.line) : t.id === 'live' ? goesTo(t)[0] : placesText(shownMembers(t.line))), after: t => outNext(t.line), picked: key => ui.mapPick[key],
     typed: key => (ui.adjust && ui.adjust.key === key ? ui.adjust.value : null), type: (key, value) => { ui.adjust = { key, ids: openIds(byKey(key)), value }; },
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
@@ -2140,10 +2153,11 @@
     const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
     const one = t => {
       const season = t.id.startsWith('season-'), walked = t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) : null;
-      if (season ? root.LRFClimateSeason.retired(t.id) || !t.due : !walked && !leaks.has(t.id) && !t.gardenId) return null;
+      const kept = book.tasks[t.id] || {};
+      if (season ? root.LRFClimateSeason.retired(t.id) || !t.due : !walked && !leaks.has(t.id) && !t.gardenId && !kept.rec) return null;   // one a helper added is on the list, also with no place
       const due = t.due || (walked ? plus(T.monday(walked), 6) : null), bed = t.bedId && eng.bedOf(t.bedId), garden = bed ? eng.gardenOf(bed) : App.state.plan.gardens.find(g => g.id === t.gardenId);
       if (season ? !shows.greenhouses : !(bed ? shows.bed(bed) : shows.garden(garden))) return null;
-      return { ...t, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
+      return { ...t, rec: kept.rec || null, who: kept.rec ? kept.who : '', tick: kept.tick || null, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
     const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
     return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : []);
@@ -2162,6 +2176,7 @@
     });
   }
   function tickHouse(t, now) {
+    if (App.crew) return root.LRFCrewToday.tick(t);
     App.saveWaterFeed(root.LRFWalkLog.tick(farmBook(), t.id, t.done ? null : now, new Date().toISOString()), `${t.text}: ${t.done ? 'not done' : 'done'}`);
   }
   function houseList(jobs) {
@@ -2282,7 +2297,7 @@
     else if (act === 'open') {
       if (t && isOpen(t)) { openJob(ui.open === t.key ? null : t.key); }
     }
-    else if (act === 'shut') { root.LRFTodayPutOff.drop(); openJob(null); }
+    else if (act === 'shut') { root.LRFTodayPutOff.drop(); if (App.crew) root.LRFCrewToday.shut(); openJob(null); }
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
     else if (act === 'card-more') { ui.more = ui.more === key ? null : key; ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
@@ -2322,6 +2337,7 @@
   /** A job's card opened, or its row on a wide screen's week; null closes it. On a phone the card lies over the page and takes the focus. */
   function openJob(key) {
     const back = ui.open;
+    if (App.crew) UI.hideToast();   // the card is a helper's whole answer to the job: no message lies over its keys
     ui.open = key; ui.adjust = null; ui.more = null;
     render();
     if (!isPhone()) return;
@@ -2403,6 +2419,7 @@
       if (ui.pop) closePop();
       else if (onNursery() && root.LRFNurseryWeek.escape()) return;
       else if (ui.adjust) { ui.adjust = null; render(); }
+      else if (App.crew && root.LRFCrewToday.shut()) render();
       else if (ui.open) openJob(null);
       else if (root.LRFTodayPutOff.on()) { root.LRFTodayPutOff.drop(); render(); }
       return;
@@ -2466,7 +2483,7 @@
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
   let fullHere = false, phonePage = '', begun = false;   // phonePage: the one other page a phone has been sent to (climate, water, orders). begun: the planner has shown its first page, Today on a phone; from then on any door may open the Map or Seed
   function fitPhone() {
-    const small = !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
+    const small = !!App.crew || !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
     list.toggle('phone', phone);
     list.toggle('full-here', small && fullHere);
     if (phone !== was) App.emit('phone');
@@ -2482,7 +2499,11 @@
     App.setView(view, () => openPage(view));
     if (App.state.view !== view) phonePage = was;   // the page being left asks first, and is still the one that is up
   }
-  function leavePhone() { fullHere = true; fitPhone(); }
+  function leavePhone() {
+    if (App.crew) return;   // a helper has the phone's pages at any width
+    fullHere = true;
+    fitPhone();
+  }
   function toPhone() {
     fullHere = false;
     fitPhone();

@@ -132,13 +132,13 @@ sh tests/b.sh sowing             # one browser check by name
 sh tests/run.sh                  # everything
 ```
 
-Work reaches `main` only through a pull request whose checks have passed. The site is published from the newest commit on `main` that passed them all. `js/built.js` and `sw.js` are written during publishing and are never committed.
+Work reaches `main` only through a pull request whose checks have passed. The site is published once a day, from the newest commit on `main` that passed them all and was there for that evening's walk. `js/built.js` and `sw.js` are written during publishing and are never committed.
 
 | To find out | Read |
 |---|---|
 | Where to begin, for a new builder | [docs/START-HERE.md](docs/START-HERE.md) |
 | What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
-| What was decided, and when | [docs/decisions.md](docs/decisions.md) |
+| What was decided, and when | [docs/decisions/](docs/decisions/), and [docs/decisions.md](docs/decisions.md) up to December 29, 2026 |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |
 | How a screen should look and read | [DESIGN.md](DESIGN.md), [docs/glossary.md](docs/glossary.md) |
 | What each greenhouse crop needs | [docs/crop-guide.md](docs/crop-guide.md) |

@@ -165,7 +165,7 @@
   }
   /** Ids for the harvests that one press writes, one for each planting: they share a stem, so that Take back knows them. */
   const idsOf = (id, n) => (n === 1 ? [id] : Array.from({ length: n }, (_, i) => `${id}~${i + 1}`));
-  const stem = h => h.id.replace(/~\d+$/, '');
+  const stem = h => h.rec || h.id.replace(/~\d+$/, '');   // a helper's record of one press names all it wrote
   /** The line's last picking of today: every harvest its press wrote. */
   const together = line => line.now.filter(h => stem(h) === stem(line.now[line.now.length - 1]));
   /**

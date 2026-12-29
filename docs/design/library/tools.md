@@ -45,10 +45,12 @@ The planner is plain JavaScript and CSS with no framework. Most of these tools h
 | `frontend-design` | Installed | **Use every round**, at the start. Its list of tell-tale AI habits describes the planner today: identical rounded cards, one corner size, the same soft shadow under each |
 | `make-interfaces-feel-better` | Installed | **Use every round**, at the end: corners that nest, press feedback, figures that don't jump |
 | `modern-web-guidance` | Installed | **Use every build.** What browsers can do now, with fallbacks |
-| `web-animation-design`, `emil-design-engineering` | Installed | **Use every round with movement.** Not opened on December 23 |
+| `web-animation-design` | Installed | Use for a round with movement where `emil-design-eng` leaves a question open. Not opened on December 23 |
+| `emil-design-eng` | In this repository, `.claude/skills/`, since December 29, 2026. MIT | **Use every round with movement**, and when building it. Whether a thing should move at all, then how. `DESIGN.md` wins on times and curves |
+| `mobile-native` | In this repository, `.claude/skills/`, since December 29, 2026. MIT | **Use every round and build a phone shows.** Eleven faults that make a page feel wrong on a phone, each with its fix |
 | `design-critique`, `accessibility-review` | Installed | Use once before "keep it" |
 | [Emil Kowalski's `apple-design`](https://github.com/emilkowalski/skills) | Not installed. MIT | **Add.** Apple's rules for springs, drags and sheets, put into web terms |
-| [Impeccable](https://github.com/pbakaus/impeccable) | Not installed. Apache 2.0 | **Trial.** In [one maker's test](https://www.subframe.com/tips/best-claude-code-skills-for-ui-design) of four skills it was the only one that changed the look. It brings a program of its own, so it is read before it is run |
+| [Impeccable](https://github.com/pbakaus/impeccable) | Not installed. Apache 2.0 | Skip. Read December 29, 2026: it downloads and runs a program, checks every edit with it, and brings its own way of approving a design |
 | taste-skill | Not installed | Skip. Overlaps with Impeccable |
 
 Until December 23 the round procedure (`lrf-design-round`) named none of these skills. That is the cheapest thing to mend.

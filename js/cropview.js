@@ -1923,14 +1923,65 @@
   }
 
   // ───────────────────────── what Loose ends lists for this page ─────────────────────────
+  const endAsked = L => L.filter(m => m.issues.some(i => i.kind === 'end' && i.env === 'heated'));
+  /** The crops with a planting in the heated houses that this last picking day would end on another day than now. */
+  function endMoves(md) {
+    const { plan, engine } = App.state, after = E.create({ ...plan, settings: { ...plan.settings, lastPicking: { ...plan.settings.lastPicking, v: 1, heated: md } } }, engine.lib);
+    const ends = (eng, p) => +(eng.calc(p) || {}).last;
+    return new Set(plan.plantings.filter(p => ends(engine, p) !== ends(after, p) && engine.calc(p)).map(p => p.cropId));
+  }
+  /** The farm's one last picking day in the heated houses, asked in a window of its own. The crops it moves are
+   *  worked out from the day and named, since it also moves one whose own record ends its picking on another day. */
+  function askEnd() {
+    const year = crops().year, held = h('p', { dataset: { hook: 'loose-end-moves' } });
+    const input = h('input', { type: 'date', value: E.d2s(D.thanksgiving(year)), min: `${year}-01-01`, max: `${year}-12-31`, dataset: { hook: 'loose-end-date' } });
+    const status = h('p.help', { role: 'status' });
+    const says = () => {
+      const date = E.s2d(input.value), right = E.validDate(date) && date.getFullYear() === year;
+      status.textContent = !right ? `Choose a day in ${year}.` : +date === +D.thanksgiving(year) ? 'Thanksgiving.' : '';
+      if (right) {
+        const ids = endMoves(input.value.slice(5)), moved = crops().list.filter(m => ids.has(m.id)).map(shownName);
+        held.textContent = moved.length ? `Picked until then: ${moved.join(' · ')}` : 'No planting’s last picking moves.';
+      }
+      return right;
+    };
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    const save = async () => {
+      if (!says()) {
+        input.focus();
+        return;
+      }
+      const md = input.value.slice(5);
+      close();
+      await setFarmEnd(md);
+    };
+    input.addEventListener('input', says);
+    input.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      save();
+    });
+    const dialog = h('dialog.dialog.loose-pull-dlg', { dataset: { hook: 'loose-end-dlg' }, oncancel: e => { e.preventDefault(); close(); } },
+      h('h2', 'When do you stop picking in the heated houses?'),
+      h('label.field', h('span', 'Last picking'), input), status, held,
+      h('div.dialog-actions', h('button.btn', { type: 'button', onclick: close }, 'Cancel'), h('button.btn.primary', { type: 'button', dataset: { hook: 'loose-end-save' }, onclick: save }, 'Set the day')));
+    says();
+    document.body.append(dialog);
+    dialog.showModal();
+  }
   /** All of it can wait: none is counted on the header's button. */
   function loose() {
     const n = Check.count(), L = crops().list, with_ = kinds => L.filter(m => m.issues.some(i => kinds.includes(i.kind))).length;
     const guide = with_(['from', 'raise']), open0 = with_(['price', 'yield', 'product']), look = with_(['end', 'nursery', 'early', 'held']);
     const row0 = (key, name, count) => ({ key, kind: 'minute', name, n: count, open: check });
+    // the first of the crops to look at is asked about by name where one answer settles its whole kind
+    const [first] = endAsked(L), question = first && { name: `When do you stop picking ${root.LRFMapSay.cropWord(first.c.name).toLowerCase()}?`, detail: `${num(look)} ${look === 1 ? 'crop' : 'crops'} to check`, crop: first.id, go: 'Set the day', run: askEnd };
     return [
       n.figures || n.guessed ? row0('differ', 'Plantings with figures of their own', n.figures || n.guessed) : null,
-      look ? row0('look', 'Crop figures that want a look', look) : null,
+      look ? { ...row0('look', 'Crop figures that want a look', look), question } : null,
       open0 ? row0('yields', 'Yields not checked, and crops with no price', open0) : null,
       guide ? row0('guide', 'Published guidance not yet used', guide) : null
     ].filter(Boolean);

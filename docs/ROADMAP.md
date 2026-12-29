@@ -7,7 +7,7 @@ The one page of what the planner is building next and in what order. The owner's
 ## Where things stand
 
 - The core jobs are built: map and layout, Timeline and successions, nursery (bench room, sowing tab, tray map, crew sheets), Tasks, seeds and the swap, forecast, sync with record-by-record joining, snapshots, invite links (trial), Features, the chef planning sheet and chef links.
-- **The redesign comes first:** every kept page is built before the owner tries the planner with his own hands (Dec 26).
+- **The redesign goes on, and the owner uses the planner on real work every week meanwhile,** from the January 6 sowing on (Dec 29). What the owner finds goes before new pages.
 - The first sowing of the season, House A's tomatoes, is **January 6, 2027**; the rest starts February 6. House A is planted **the week of March 15**.
 - **Water:** the clocks and their pages, Feed, meters, leaks, the season chart, the bed balance (#799) and the week's sizing (#800) are built. The meters' own scale, the week's approval and the feed rule are not, so the Feed and meter screens leave those parts blank or say "estimated".
 - **Walk:** how the plants look, second signs and stems, leaks, the midday check and problems, in the new look. What is left is on #1442.
@@ -21,7 +21,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 
 | Item | Who | When |
 |---|---|---|
-| #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | after the redesign |
+| #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | from January 6 |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | after the redesign |
 
 ## 2. One steering loop, from the walk to the valve
@@ -169,7 +169,7 @@ Part of "Done when" on every issue above.
 - **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Scout's tour in the app (#1296), in place of the set-up film (#345). Drawn first; built once the pages it visits have their new look.
+- Scout's tour in the app (#1296), in place of the set-up film (#345). Its drawing is kept (Dec 29, 2026, `docs/design/scout-tour/round-3/`); built when a building place is free.
 
 ## Rules of this page
 

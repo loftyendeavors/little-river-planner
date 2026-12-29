@@ -103,3 +103,14 @@ check('a command to run carries seconds', JSON.stringify(H.command('run', { id: 
 check('a suspension carries the day it ends', H.command('suspend', { id: 11 }, { id: 101 }, 3, now).until === now / 1000 + 3 * 86400 && H.command('suspendall', { id: 11 }, null, 1, now).zone === undefined);
 const refused = fn => { try { fn(); return false; } catch (_) { return true; } };
 check('minutes and days out of range are refused in a sentence', refused(() => H.command('run', { id: 11 }, { id: 101 }, 0.5)) && refused(() => H.command('run', { id: 11 }, { id: 101 }, 300)) && refused(() => H.command('suspend', { id: 11 }, { id: 101 }, 0)) && refused(() => H.command('run', { id: 11 }, { id: 101 }, '')));
+
+// with a part of the farm left out, a zone of it does not show: here every zone of garden g2
+const inHouse = [{ ...zones[0] }, { ...zones[1], gardenId: 'g2' }, { ...zones[2], controller: 'House clock', station: 1, gardenId: 'g2' }], shown = z => z.gardenId !== 'g2';
+const two2 = { ...status, controllers: [{ ...status.controllers[0], waiting: [{ zone: 102 }, { relay: 1 }, { text: 'the whole clock' }] }, { id: 33, name: 'House clock', zones: [{ id: 301, relay: 1, name: 'H' }] }] };
+const listed = H.seen(two2, inHouse, shown);
+check('a clock lists its stations but those of a part left out, says how many those are, and holds back the changes waiting for them', listed.controllers.length === 1 && listed.controllers[0].zones.map(s => s.relay).join() === '1,3'
+  && listed.controllers[0].leftOut === 1 && listed.controllers[0].waiting.map(w => w.relay || w.text).join() === '1,the whole clock', listed);
+check('a clock left with no zone goes, read or not, and one with a station no zone names stays', H.seen({ controllers: [{ id: 33, name: 'House clock', zones: [] }] }, inHouse, shown).controllers.length === 0
+  && H.seen({ controllers: [{ id: 33, name: 'House clock', zones: [{ id: 301, relay: 1 }, { id: 302, relay: 2 }] }] }, inHouse, shown).controllers[0].zones.map(s => s.id).join() === '302');
+check('the runs of a station left out are not offered, and with every zone shown the status is the very one', H.seenRuns([run('s:1', 1, a.start, 60), run('s:2', 2, a.start, 60), run('s:3', 3, a.start, 60)], inHouse, shown).map(r => r.relay).join() === '1,3'
+  && H.seen(two2, inHouse, () => true) === two2);
