@@ -17,6 +17,8 @@
   /** The longest side a photo is read for labels at: a code on a packet is a few hundredths of a table wide. */
   const CODES = 4096;
   const EYES = 'lrf-next:seed-eyes';
+  /** At the end of the planner's address: open on the set-up of a count. */
+  const LINK = '#seedwall';
   const page = () => $('wallPage');
   const isOpen = () => !page().hidden;
   const fresh = () => ({ page: 'wall', bin: '', lot: '', sealed: null, queue: [], shot: null, typing: false, steps: [], left: new Map(), pick: false, own: new Set(), aside: new Map(), heard: null, sheets: [], sheet: 0, more: new Set(), flip: new Set(), sizes: new Map() });
@@ -693,17 +695,18 @@
   const EYE = { phone: ['Phone on a stand', 'Counts as you work'], photos: ['Meta glasses', 'Counts your photos'] };
   const eyeKeys = () => h('div.np-sw-eyes', { role: 'group', 'aria-label': 'How Scout sees the table' }, Object.entries(EYE).map(([id, [name, say]]) => h('button', { type: 'button', 'aria-pressed': String(eyes() === id), onclick: () => chooseEyes(id) },
     h('span.pic', h('img', { src: pictureOf(id === 'phone' ? 'seed-eye-phone' : 'seed-eye-glasses'), alt: '' }), h('u', tick())), h('b', name), h('small', say))));
-  const start = () => {
-    const b = key('Count with Scout', () => {
-      ui.page = 'start';
-      ui.bin = '';
-      ui.lot = '';
-      Talk.hearing().then(got => {
-        ears = got;
-        if (isOpen() && ui.page === 'start') draw();
-      });
-      draw();
+  function toStart() {
+    ui.page = 'start';
+    ui.bin = '';
+    ui.lot = '';
+    Talk.hearing().then(got => {
+      ears = got;
+      if (isOpen() && ui.page === 'start') draw();
     });
+    draw();
+  }
+  const start = () => {
+    const b = key('Count with Scout', toStart);
     b.classList.add('np-sw-start');
     b.prepend(h('span.np-sw-crest', crest()));
     return b;
@@ -843,7 +846,14 @@
     return h('section.np-sw-open', { 'aria-label': bin.name }, h('div.np-sw-shot', r ? [byEye(r) || (ui.shot && ui.shot.kept) ? [view(), shelfShot(r)] : [levelCard(r)]] : shortList(bin)),
       h('div.np-sw-about', h('header', h('h2', bin.name), h('small', bin.lots.length ? `${bin.lots.length - toDo(bin).length} of ${bin.lots.length} lots counted` : 'No seed entered')), old.length ? h('div', h('h4', 'Old lots'), old.map(row)) : null, sealed.length ? h('div', h('h4', 'Sealed packets'), sealed.map(row)) : null));
   }
-  const setUp = () => h('section.np-sw-open.start', h('div.np-sw-go', h('h2', 'Count with Scout'), eyeKeys()), h('div.np-sw-more', h('section.np-sw-phone', h('b', eyes() === 'photos' ? 'Photos from your glasses' : 'Open it on your phone'), h('p', eyes() === 'photos' ? 'One photo of each lot, tipped out beside its packet. Choose the photos of one bin at a time.' : 'On your phone open Seed, then Count seed and By photo. The wall here fills in as you count.'), eyes() === 'photos' ? key('Choose photos', addPhotos) : null), how()));
+  /** The address of this page as a code, for the phone's own camera. The planner opened from a file has none that a phone could open. */
+  function phoneCode() {
+    if (!/^http/.test(root.location.protocol)) return null;
+    const rows = root.LRFQrCode.make(root.location.origin + root.location.pathname + LINK), n = rows.length;
+    return s('svg', { viewBox: `0 0 ${n} ${n}`, class: 'np-sw-qr', role: 'img', 'aria-label': 'A code that opens this page on your phone', 'shape-rendering': 'crispEdges' }, s('path', { d: rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1Z` : '')).join('')).join('') }));
+  }
+  const setUp = () => h('section.np-sw-open.start', h('div.np-sw-go', h('h2', 'Count with Scout'), eyeKeys()), h('div.np-sw-more', eyes() === 'photos' ? h('section.np-sw-phone', h('b', 'Photos from your glasses'), h('p', 'One photo of each lot, tipped out beside its packet. Choose the photos of one bin at a time.'), key('Choose photos', addPhotos)) :
+    h('section.np-sw-phone', { dataset: { hook: 'wall-phone' } }, phoneCode(), h('div', h('b', 'Open it on your phone'), h('p', 'Point its camera at the code, or open Seed, Count seed and By photo there. The wall here fills in as you count.'))), how()));
   function desk() {
     const [n, of] = progress(), short = bins.reduce((sum, b) => sum + b.short.length, 0);
     return [h('header.np-sw-head', h('h1', 'Seed wall'), h('p.np-sw-sums', ui.pick && ui.queue.length ? [h('b', num(ui.queue.length)), ' photos to count. Which bin are they of?'] : [h('b', num(n)), ` of ${of} bins counted, `, h('b', num(short)), ` ${short === 1 ? 'variety' : 'varieties'} short`]),
@@ -1026,7 +1036,17 @@
     const to = back && (back.isConnected ? back : back.id && $(back.id));
     if (to) to.focus({ preventScroll: true });
   }
+  /** A phone that was shown the code opens here, once it holds a plan with seed in it: before that its sign-in must stay in sight. */
+  let linked = root.location.hash === LINK;
+  if (linked) root.history.replaceState(null, '', root.location.pathname + root.location.search);
+  function follow() {
+    if (!linked || !App.state.ready || !App.inventoryNow().lots.length) return;
+    linked = false;
+    open();
+    toStart();
+  }
   function init() {
+    for (const event of ['view', 'plan', 'sync']) App.on(event, () => setTimeout(follow));   // after the page itself has come to where it opens
     App.on('plan', () => {
       if (!isOpen() || busy) return;
       read();

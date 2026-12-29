@@ -198,6 +198,16 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     page.click('#wallPage .np-sw-row:has-text("T3")'); photos(page, ["c.png"], '#wallPage button:has-text("Add its photo")'); right(page)
     page.click('#wallPage .np-sw-row:has-text("T4")'); away = page.locator('#wallPage :text("Does that look right?")').count(); page.click('#wallPage .np-sw-row:has-text("T3")')
     check("computer: a photo taken for one lot stays with it while another is looked at", away == 0 and "31 seeds" in page.locator("#wallPage .np-sw-said").inner_text() and lots(page)["T3"] == [60, False], lots(page))
+    # the code on the set-up opens the same page on a phone
+    page.click('#wallPage .np-key:has-text("Count with Scout")'); page.click('#wallPage .np-sw-eyes button:has-text("Phone on a stand")'); page.wait_for_selector('#wallPage .np-sw-qr'); shot(page, "desk-3-code")
+    link = page.evaluate("""async () => { const svg = document.querySelector('#wallPage .np-sw-qr').cloneNode(true), c = document.createElement('canvas'); svg.setAttribute('width', 400); svg.setAttribute('height', 400); svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const img = new Image(); img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.outerHTML); await img.decode(); c.width = c.height = 480; const p = c.getContext('2d'); p.fillStyle = '#fff'; p.fillRect(0, 0, 480, 480); p.drawImage(img, 40, 40);
+      await new Promise((done, no) => { const el = document.createElement('script'); el.src = 'readers/zxing.js'; el.onload = done; el.onerror = no; document.head.append(el); });
+      ZXingWASM.prepareZXingModule({ overrides: { locateFile: () => 'readers/zxing.wasm' } }); return ((await ZXingWASM.readBarcodes(p.getImageData(0, 0, 480, 480)))[0] || {}).text; }""")
+    phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True).new_page(); phone.on("pageerror", lambda e: errors.append(str(e)))
+    phone.context.route(lambda u: not u.startswith(("http://127.0.0.1", "blob:")), lambda r: r.abort()); phone.goto(link or URL)
+    phone.wait_for_selector('#wallPage :text("Phone on a stand")')
+    check("computer: the code opens the set-up of a count on a phone", link == URL + "#seedwall" and "#" not in phone.url, [link, phone.url])
     check("no photo leaves the device", not asked, asked)
     browser.close()
 

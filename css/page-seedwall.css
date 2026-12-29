@@ -203,9 +203,12 @@ button.np-sw-bin:active { transform: scale(0.97); }
 .np-sw-go .np-sw-eyes { min-height: 0; gap: var(--np-space-16); }
 .np-sw-go .np-sw-eyes button { grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; background: var(--np-field); }
 .np-sw-go .np-sw-eyes .pic { aspect-ratio: auto; min-height: 0; }
-.np-sw-more { flex: none; display: grid; grid-template-columns: 2fr 3fr; gap: var(--np-space-16); }
+.np-sw-more { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-16); }
 .np-sw-more > * { padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-field); }
 .np-sw-phone { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--np-space-12); }
+.np-sw-phone:has(.np-sw-qr) { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--np-space-16); }
+.np-sw-qr { flex: none; width: 132px; height: 132px; padding: var(--np-space-12); border-radius: var(--np-corner-12); background: #fff; fill: #000; }
+.np-sw-qr + div { text-wrap: pretty; }
 .np-sw-phone b { font: 600 var(--np-type-16)/20px var(--np-face); }
 @media (min-width: 1700px) {
   .np-sw-desk { grid-template-columns: 780px minmax(0, 1fr); }
