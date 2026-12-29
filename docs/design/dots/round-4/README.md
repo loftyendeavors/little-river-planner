@@ -1,6 +1,6 @@
 # Harvest in green pillars (round 4, December 29, 2026)
 
-Round 3's Harvest was sent back the same day: "make it classy and beautiful and simple". The polished Clocks was **kept** as drawn. This is Harvest from scratch; it waits in the review book, page 231.
+Round 3's Harvest was sent back the same day: "make it classy and beautiful and simple". The polished Clocks was **kept** as drawn. This is Harvest from scratch; it waits in the review book, page 232.
 
 | Still | What it shows |
 |---|---|
