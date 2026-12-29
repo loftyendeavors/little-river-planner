@@ -26,7 +26,7 @@ jobs:
        (contains(github.event.comment.body, 'review by') ||
         (github.event.action == 'edited' &&
          contains(github.event.changes.body.from, 'review by'))))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LRF_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

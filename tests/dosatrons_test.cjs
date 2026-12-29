@@ -148,6 +148,31 @@ check('filled, emptied and filled again in one minute: two fills, the tank full,
 const twice = D.refill(fed, 'd2', { id, at: '2027-07-01T08:00:05.000Z', entered: at('01') }), phones = { ...twice, reports: { ...twice.reports, ...D.refill(fed, 'd2', { id, at: '2027-07-01T08:03:00.000Z', entered: at('01') }).reports } };
 check('two phones that had not met, each marking the same fill, are one fill', W.groups(phones, 'refill').length === 1);
 check('a fill that lasted 9, 10 and 12 days usually lasts about 10', D.usualDays([9, 10, 12]) === 10 && D.usualDays([0.2]) === 1 && D.usualDays([]) === null);
+// how full a fill leaves a tank, and how long a tank lasts: a 20 gallon tank of 17-5-17
+const front = b => D.level(b, D.tankOf(b, 'd2')), on = (day, how) => ({ id, at: `${day}T08:00:00.000Z`, entered: `${day}T08:00:00.000Z`, ...how });
+const added = (day, water, byDays) => on(day, { water: { a: { added: water, byDays } } }), dry = (b, day) => D.empty(b, 'd2', 'a', { ...on(day), id: id() });
+const known = D.refill(dry(D.refill(fed, 'd2', on('2027-03-01', { left: { a: 0 } })), '2027-03-16'), 'd2', on('2027-03-16', { left: { a: 0 } })), part = D.refill(known, 'd2', added('2027-03-29', 15, 2.4));
+const partRow = Object.values(part.reports).find(r => r.added), wasFull = front(known), nowPart = front(part);
+check('15 gallons on 2.4 leave a 20 gallon tank at 87%, which lasts 13 days where a full one lasts 15', wasFull.days === 15 && wasFull.share === 1 && nowPart.gallons === 17.4 && near(nowPart.share, 0.87, 1e-9) && nowPart.days === 13 && nowPart.state === 'full', nowPart);
+check('a part fill weighs the water added, and the stock is as strong as before', near(partRow.items.cm.lb, 14.73, 0.01) && near(W.stockConcentration(D.fed(part, d2, 'whole', 200).stock, 200).n, 100, 0.01), partRow);
+check('what only the days say was left is not written down as seen, and teaches nothing about the days', partRow.remainder === null && partRow.added === 15 && nowPart.lasted.length === 1, partRow);
+check('a part fill that runs out counts for the full tank it was part of', front(dry(part, '2027-04-11')).lasted.map(x => Math.round(x * 10) / 10).join() === '15,14.9' && front(dry(part, '2027-04-11')).ran === 13, front(dry(part, '2027-04-11')));
+const once = D.refill(fed, 'd2', on('2027-03-01', { left: { a: 0 } })), second = D.refill(once, 'd2', added('2027-03-10', 12, null));
+check('12 gallons used in 9 days is a tank of 20 in 15, with nobody marking it empty', front(once).days === null && front(second).lasted.length === 1 && near(front(second).lasted[0], 15, 1e-9) && front(second).share === 1, front(second));
+const thirsty = D.refill(second, 'd2', added('2027-03-16', 18, 12));
+check('more water than the days left room for: the tank is full, and it is learned that it lasts less', front(thirsty).gallons === 20 && front(thirsty).lasted.length === 2 && near(front(thirsty).lasted[1], 6 / 0.9, 1e-9), front(thirsty));
+check('a second fill the same day, and a tank that stood over the winter, say nothing about how long one lasts', front(D.refill(once, 'd2', on('2027-03-01', { at: '2027-03-01T15:00:00.000Z', left: { a: 5 } }))).lasted.length === 0
+  && front(D.refill(once, 'd2', on('2028-03-01', { left: { a: 0 } }))).lasted.length === 0);
+const poured = D.refill(D.save(known, 'd2', { ...d2, ppm: 200 }), 'd2', on('2027-03-20', { left: { a: 0 } }));
+check('a tank tipped out for another mix says nothing about how long one lasts', front(poured).lasted.length === 1 && front(poured).days === 15, front(poured));
+const unweighed = { ...second, reports: Object.fromEntries(Object.entries(second.reports).map(([k, { items, ...r }]) => [k, r])) };
+const saysFull = (() => { try { return front(unweighed); } catch (e) { return String(e); } })();
+check('fills written down without their fertilizers: the tank still says that it is full, and nothing is learned from them', saysFull.state === 'full' && saysFull.lasted.length === 0, saysFull);
+check('a fill with nobody saying what was left says nothing about how long one lasts', front(D.refill(once, 'd2', on('2027-03-10'))).lasted.length === 0, front(D.refill(once, 'd2', on('2027-03-10'))));
+const halved = D.refill(dry(once, '2027-03-16'), 'd2', added('2027-03-16', 10, 0)), halfRow = Object.values(halved.reports).find(r => r.gallons === 10);
+check('10 gallons in a tank marked empty leave it half full, on nothing left, which was seen', halfRow?.remainder === 0 && !('added' in halfRow) && front(halved).share === 0.5 && front(halved).days === 8, [halfRow, front(halved)]);
+check('more water than a tank holds, and none at all, are refused', refused(() => D.refill(once, 'd2', added('2027-03-10', 21, 0)), /gallons of water/) && refused(() => D.refill(once, 'd2', added('2027-03-10', 0, 3)), /gallons of water/));
+check('water on top of another mix is refused, as it is for a tank filled to its line', refused(() => D.refill(D.save(once, 'd2', { ...d2, ppm: 200 }), 'd2', added('2027-03-10', 12, 8)), /mixed another way/));
 const ran = D.fed(book, d1, 'whole', 200), alone = D.fed(book, d2, 'part', 200, 40);
 check('a watering through a pair carries both tanks: 117 ppm N, from one Dosatron', ran.tankId === 'd1' && Object.keys(ran.stock).length === 3 && near(W.stockConcentration(ran.stock, ran.ratio).n, 116.8, 0.2)
   && alone.treated === 40 && refused(() => D.fed(book, of(''), 'whole', 200), /Choose what goes in/), ran);
@@ -252,6 +277,7 @@ check('a pair’s two mixes and the waterings that carried both are one feed, ne
 })());
 
 // 5. the plan's shape, its guard, its join and a backup's summary
+run = D.refill(run, 'd2', mark('26', { water: { a: { added: 5, byDays: 3 } } }));
 const plan = withBook(farm, run), opt = { crops: Lib.crops };
 const shape = SH.check(plan);
 check('every field of the record is one the plan’s shape names, with a value of its type', !shape.unknown.length && !shape.wrong.length, shape);
