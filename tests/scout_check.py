@@ -31,7 +31,7 @@ SEEN = """() => {
   }
   const tasks = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state))
     .map(t => ({ due: t.due, half: t.half, sow: !!t.sow, title: t.title, crop: t.line.crop?.name || '', variety: t.line.variety?.name || '' }));
-  window.facts = LRFScoutQuestions.facts(LRFApp.state.engine, LRFEngine, { tasks, stock, planned });
+  window.facts = LRFScoutQuestions.facts(LRFApp.state.engine, LRFEngine, { tasks, stock, planned, more: window.scoutFacts });
   return LRFScoutQuestions.list.map(q => ({ id: q.id, by: q.by, ask: LRFScoutQuestions.asked(q, facts) }));
 }"""
 passed, failed, waiting = 0, [], []

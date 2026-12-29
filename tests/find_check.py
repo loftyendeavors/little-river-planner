@@ -414,7 +414,7 @@ def run_page(page):
     check("⌘K opens Find; so does “/” where no box has the focus; in a box “/” is typed; on Seeds “/” stays the page's own search",
           meta and slash and not in_box["open"] and in_box["value"] == "/" and not seeds_slash["open"] and seeds_slash["focus"] == "sdSearch", [meta, slash, in_box, seeds_slash])
     page.evaluate("LRFApp.setView('map'); document.activeElement.blur()")
-    page.evaluate("LRFChanges.open()"); page.wait_for_timeout(300)
+    page.evaluate("document.body.append(LRFParts.sheet('Another window', { id: 'otherWindow', shut: 'otherShut', close: () => document.getElementById('otherWindow').remove() })); document.getElementById('otherWindow').showModal()"); page.wait_for_timeout(300)
     sheet = page.evaluate("!!document.querySelector('dialog[open]')")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     over = page.evaluate("__fd.open()")

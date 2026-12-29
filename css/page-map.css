@@ -110,8 +110,9 @@
 .np-map-beds button { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; }
 .np-map-beds .np-line-on { box-shadow: 0 0 0 3px var(--np-g2); }
 .np-map-beds .np-line-on[data-pick] { box-shadow: 0 0 0 5px var(--np-g2); }
-:is([data-kind="rows"], [data-kind="crates"], [data-kind="towers"]) > .np-map-beds button:hover { box-shadow: 0 0 0 2px var(--np-g2); }
-:is([data-kind="rows"], [data-kind="crates"], [data-kind="towers"]) > .np-map-beds button[data-on] { box-shadow: 0 0 0 3.5px var(--np-g2); }
+[data-kind="crates"] > .np-map-beds button::before { content: ""; position: absolute; inset: -8px; border-radius: var(--np-corner-18); }   /* its ring stands clear of its name and its squares */
+:is([data-kind="rows"], [data-kind="towers"]) > .np-map-beds button:hover, [data-kind="crates"] > .np-map-beds button:hover::before { box-shadow: 0 0 0 2px var(--np-g2); }
+:is([data-kind="rows"], [data-kind="towers"]) > .np-map-beds button[data-on], [data-kind="crates"] > .np-map-beds button[data-on]::before { box-shadow: 0 0 0 3.5px var(--np-g2); }
 [data-kind="towers"] > .np-map-beds button { border-radius: var(--np-corner-round); }
 .np-day-line { position: absolute; left: 0; top: 4px; bottom: 4px; width: 0; z-index: 3; pointer-events: none; will-change: transform; }
 .np-day-line::before { content: ""; position: absolute; left: -0.75px; top: 0; bottom: 0; width: 1.5px; background: var(--np-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.72); }

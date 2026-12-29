@@ -61,6 +61,7 @@
   root.LRFHarvestPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
+  root.LRFShortPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
@@ -90,7 +91,7 @@
   const Parts = root.LRFParts, pagesOf = word => Parts.pagesUnder(word.dataset.word).map(([view]) => view);
   /** The word a page is open under, with the page's own tab. */
   const placeOf = view => {
-    if (view === 'towers' || view === 'crates') return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; part of the plan, with no tab of its own
+    if (['towers', 'crates', 'short'].includes(view)) return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; part of the plan, with no tab of its own
     const tab = nav.querySelector(`[data-view-btn="${view}"]`);
     return tab && { tab, word: nav.querySelector(`[data-word="${Parts.wordOf(view)}"]`) };
   };
