@@ -27,8 +27,9 @@
   const HILL = { w: 190, h: 58, top: 18, foot: 54 }, SILENT = 100 * 6e4;   // SILENT: with no reading for this long the hill is broken
   /** The last 24 hours read, [{ ms, v }], as one small hill, darker toward now, with its high and its low. */
   function dayHill(name, read) {
-    const parts = read.reduce((all, p) => (all.length && p.ms - all.at(-1).at(-1).ms < SILENT ? all.at(-1).push(p) : all.push([p]), all), []).filter(part => part.length > 1);
-    const by = parts.flat().sort((a, b) => a.v - b.v), low = by[0], high = by.at(-1), from = Date.now() - 24 * 36e5;
+    const parts = read.reduce((all, p) => (all.length && p.ms - all.at(-1).at(-1).ms < SILENT ? all.at(-1).push(p) : all.push([p]), all), [])
+      .map(part => (part.length > 1 ? part : [part[0], { ...part[0], ms: part[0].ms + 6e4 }]));   // a reading alone between two gaps is a short stroke
+    const by = [...read].sort((a, b) => a.v - b.v), low = by[0], high = by.at(-1), from = Date.now() - 24 * 36e5;
     const X = p => 2 + (p.ms - from) / (24 * 36e5) * (HILL.w - 4), Y = p => 36 - (p.v - low.v) / (high.v - low.v || 1) * (36 - HILL.top);
     // Through every reading, turning evenly.
     const line = part => part.slice(1).reduce((d, p, i) => {
