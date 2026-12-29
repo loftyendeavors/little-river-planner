@@ -509,6 +509,7 @@
       ui.lot = '';
       Talk.hearing().then(got => {
         ears = got;
+        if (isOpen() && ui.page === 'start') draw();
       });
       draw();
     });
@@ -539,6 +540,10 @@
     draw();
   };
   const HOW = [['1', 'Take a bin off the wall and press it here.'], ['2', 'Mark the packets that are still sealed.'], ['3', 'Tip out an old lot on a plain sheet, then hands away.'], ['4', 'Say yes to the number, and the next lot comes up.']];
+  const WORDS = [['Yes', 'keeps the count'], ['Make it 90', 'puts it right'], ['Count again', 'looks once more'], ['Undo', 'takes it back'], ['Bin is done', 'reads you the bin']];
+  /** On a phone that can hear: that glasses and headphones do for talking, which a page can't see for itself, and the answers she knows. */
+  const words = () => [h('div.np-sw-hear', s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14.5A1.5 1.5 0 0 1 5.5 13H7v6H5.5A1.5 1.5 0 0 1 4 17.5ZM20 14.5a1.5 1.5 0 0 0-1.5-1.5H17v6h1.5a1.5 1.5 0 0 0 1.5-1.5Z' })), h('div', h('b', 'You talk with Scout'), h('small', 'Through glasses or headphones too'))),
+    h('section.np-sw-words', h('h3', 'What you can say'), h('dl', WORDS.map(([a, b]) => h('div', h('dt', a), h('dd', b)))))];
   const how = () => h('section.np-sw-how', h('ol', HOW.map(([, words]) => h('li', words))));
   const progress = () => {
     const some = bins.filter(b => b.lots.length);
@@ -550,7 +555,7 @@
       if (ui.pick) return [Parts.phoneHead('Which bin?', { ...HEAD(), note: photos ? `${photos} photo${photos === 1 ? '' : 's'} to count` : 'Press the one on your table' }), h('div.np-sw-body', wall())];
       return [Parts.phoneHead('Seed wall', { note: `${n} of ${of} bins counted`, back: close, keys: Parts.key('List', toList, { look: 'white' }), scout: null }), h('div.np-sw-body', bins.length ? wall() : h('p.np-sw-rest', 'No seed is entered yet.')), foot(key('Add photos', addPhotos, 'white'), start())];
     },
-    start: () => [Parts.phoneHead('Count with Scout', HEAD()), h('div.np-sw-body', eyeKeys(), how()), foot(key(eyes() === 'photos' ? 'Choose photos' : 'Start', begin))],
+    start: () => [Parts.phoneHead('Count with Scout', HEAD()), h('div.np-sw-body', eyeKeys(), ears === 'no' ? how() : words()), foot(key(eyes() === 'photos' ? 'Choose photos' : 'Start', begin))],
     ears: () => [Parts.phoneHead('Count with Scout', HEAD()), h('div.np-sw-body', eyeKeys()), scout({ ask: 'Answer out loud?', note: 'What you say goes to your farm’s own cloud to be written down. It isn’t kept.' }, key('No', goOn, 'white'), key('Use the microphone', () => {
       Talk.agree();
       goOn();
@@ -650,6 +655,12 @@
     if (line && text) line.textContent = text;
   }
   const lotAloud = r => (r.lot.lotNumber && binOf(ui.bin).lots.some(x => x !== r && x.name === r.name) ? `, lot ${r.lot.lotNumber.split('').join(' ')}` : '');
+  /** A finished bin read out: each variety and what is left of it, where there are few enough to be listened to. */
+  function binAloud(bin) {
+    const by = new Map();
+    for (const r of bin.lots) if (!by.has(r.stockKey)) by.set(r.stockKey, r);
+    return `${bin.name} is done.${by.size > 6 ? '' : [...by.values()].map(r => ` ${r.name}, ${r.have > 0 ? `${bin.lots.some(x => x.stockKey === r.stockKey && x.lot.about && x.lot.quantity > 0) ? 'about ' : ''}${r.unit === 'g' ? `${amount(r.have, 'g')}rams` : num(r.have)}` : 'none'}.`).join('')}`;
+  }
   /** What Scout says where the page stands now, and what each answer does: always what one of the keys in sight does. */
   function turnNow() {
     const bin = binOf(ui.bin), r = ui.lot ? lotOf(ui.lot) : null, shot = ui.shot, id = [ui.page, ui.bin, ui.lot, ui.steps.length].join('|');
@@ -664,7 +675,7 @@
     };
     if (ui.typing) return null;
     if (ui.page === 'wall' && ui.pick) return { id: `pick|${ui.steps.length}`, say: 'Which bin is on your table?', names: names(waiting.map(b => b.name)), hear: use({}, byName) };
-    if (ui.page === 'done') return waiting.length ? { id, say: `${bin.name} is done. Which bin is next?`, names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName) } : { id, say: 'That was the last one. Every bin is counted.' };
+    if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName) } : { id, say: `${binAloud(bin)} That was the last one. Every bin is counted.` };
     if (ui.page === 'sort') {
       const n = ui.sealed.size;
       return { id, say: n ? `${bin.name}. ${n === 1 ? 'One packet is' : `${n} packets are`} down as still sealed. Is that right?` : `${bin.name}. Are any of these packets still sealed?`, again: 'Press the ones that are sealed, or say none.', hear: use({
@@ -694,7 +705,7 @@
     if (n != null) return { id: `${id}|${asked}|${shot.said ?? ''}`, say: shot.said != null ? `${num(n)}. Is that right?` : stray() ? `${num(n)} for ${r.name}${lotAloud(r)}. Does that look right?` : `${num(n)}. Does that look right?`, again: 'Say yes, or how many.', hear: use({ yes, no: () => 'How many, then?', again: stray() ? null : recount, other: pickLot, skip: stray() ? nextPhoto : null, none: () => another(0) }, number) };
     if (shot && shot.busy) return { id: `${id}|busy` };
     if (shot && shot.why && !(shot.live && shot.why === 'none')) return stray() ? { id: `${id}|${asked}`, say: `${WHY[shot.why][0]}. How many are there, or shall I skip it?`, hear: use({ skip: ui.queue.length ? nextPhoto : null, yes: ui.queue.length ? nextPhoto : null, other: pickLot }, number) } : { id: `${id}|${asked}`, say: `${WHY[shot.why][0]}. ${WHY[shot.why][1]}.` };
-    return { id: `${id}|tip`, say: `Tip out ${r.name}${lotAloud(r)}.` };
+    return { id: `${id}|tip`, say: `Tip out ${r.name}${lotAloud(r)}.`, pressed: true, again: 'Say none left, another lot, bin is done, or how many.', hear: use({ none: () => pressLevel(0), other: pickLot, done: finish }, number) };
   }
 
   // ── drawing ──
@@ -734,7 +745,8 @@
       if (over) over.remove();
       if (ui.shot && ui.shot.canvas) eyeBox.append(seen);
     }
-    if (tell.textContent !== say) tell.textContent = say;
+    const heardAloud = Talk.isOn() ? '' : say;   // Scout says it herself
+    if (tell.textContent !== heardAloud) tell.textContent = heardAloud;
     const now = el.querySelector('.np-sw-wall, .np-sw-body');
     if (now && scrolls && now.className === scrolls.className) now.scrollTop = down;
     if (!el.contains(document.activeElement)) {

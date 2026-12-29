@@ -124,12 +124,13 @@
     hush();
     const mine = turn;
     Bar().say(text, () => {
-      if (on && mine === turn) listen();
+      if (on && mine === turn && !now.pressed) listen();
     });
   }
   /**
    * Where the page stands now: { id, say, hear, names, again }. A turn already said is not said again when the page is only drawn anew.
    * hear(answer) does what was answered, and gives false for one it has no use for, or what she asks next; without it nothing is listened for.
+   * pressed: she listens only once she is pressed, as while seed is poured, where nothing is asked and any noise would be taken for a word.
    */
   function at(next) {
     if (!on || (now && next && now.id === next.id)) {

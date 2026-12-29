@@ -1,5 +1,6 @@
 """Count seed by photo (js/seedwall.js), gone through as a grower does: on a phone one bin from a pile of photos, with a photo that is of no
-lot, one that is of another lot than the one named, and Undo; then on a computer the wall with that bin open and a photo for one lot.
+lot, one that is of another lot than the one named, and Undo; the same out loud, with what Scout says and hears stood in for; then on a computer the wall with that bin
+open and a photo for one lot.
 
 usage: python3 -I seed_wall_check.py <app-dir> [<folder for pictures>]
 """
@@ -102,6 +103,32 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     ended = page.locator('#wallPage :text("Which bin is next?")').count() > 0 and grams()[0] == 0
     page.click('#wallPage .np-key:text-is("Undo")')
     check("the last lot that is not there ends the bin, and Undo brings it back", ended and grams() == [2, False], [ended, grams()])
+    page.context.close()
+
+    # ── a phone, out loud: nothing is pressed from the bin's name to its end ──
+    page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page.evaluate("""() => { window.said = []; window.heard = []; const B = LRFRiverBar; B.warm = () => {}; B.hearing = async () => 'ask'; B.agree = () => { window.agreed = true; };
+      B.say = (text, done) => { said.push(text); const t = setTimeout(() => done(true), 30); LRFScoutDay.stop = () => clearTimeout(t); };
+      B.ear = on => { const t = setInterval(() => { if (heard.length) { clearInterval(t); on.words(heard.shift()); } }, 20); return () => clearInterval(t); }; }""")
+    page.evaluate("LRFSeedWall.open()"); page.click('#wallPage .np-key:has-text("Count with Scout")')
+    page.click('#wallPage .np-sw-eyes button:has-text("Meta glasses")'); page.wait_for_selector('#wallPage :text("What you can say")'); shot(page, "loud-1-start")
+    page.click('#wallPage .np-key:text-is("Choose photos")')
+    check("the microphone is asked for before it is used", page.locator('#wallPage :text("Answer out loud?")').count() > 0 and not page.evaluate("window.agreed")); shot(page, "loud-2-ask")
+    photos(page, ["b.png", "c.png"], '#wallPage .np-key:text-is("Use the microphone")')
+    heard = lambda words, then: (page.evaluate("w => { heard.push(w); }", words), page.wait_for_function("t => said[said.length - 1].includes(t)", arg=then))
+    page.wait_for_function("said.length > 0"); name = page.locator(f'#wallPage [data-bin="{crop}"] b').inner_text().replace("\n", " ")
+    heard(name, "still sealed")
+    heard("yes", "47"); shot(page, "loud-3-count")
+    check("she asks about the count, and nothing is saved yet", "Does that look right?" in page.evaluate("said[said.length - 1]") and lots(page)["T2"][1] is False and lots(page)["T3"][1] is False, page.evaluate("said"))
+    heard("yes, all but a few", "Sorry")
+    check("an answer she can use only in part saves nothing", lots(page)["T2"][1] is False and lots(page)["T3"][1] is False, lots(page))
+    heard("make it ninety", "90. Is that right?"); heard("yes", "31"); heard("looks good", "How full is")
+    check("a number said is said back, then saved, and the next photo is counted without a press", sorted([lots(page)["T2"], lots(page)["T3"]]) == [[31, True], [90, True]], lots(page))
+    heard("three quarters", "is done")
+    check("the bin is read out at its end", "about 90" in page.evaluate("said[said.length - 1]") and "Which bin is next?" in page.evaluate("said[said.length - 1]"), page.evaluate("said[said.length - 1]")); shot(page, "loud-4-done")
+    heard("undo", "How full is")
+    page.click('#wallPage [aria-label="Pause"]'); quiet = page.evaluate("said.length"); page.evaluate("heard.push('yes')"); page.wait_for_timeout(300)
+    check("after Pause she neither speaks nor hears", page.evaluate("said.length") == quiet and page.evaluate("heard.length") == 1 and lots(page)["T4"] == [700, False], page.evaluate("said.slice(-2)"))
     page.context.close()
 
     # ── a computer: the wall and the open bin side by side ──
