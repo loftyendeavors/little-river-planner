@@ -125,8 +125,9 @@ with sync_playwright() as pw:
     check("when a newer build is ready the farm's name carries a dot, its page says so, and the window says it with “Reload”",
           quiet["dot"] in ("none", "normal") and "newer" not in quiet["words"] and waiting["dot"] not in ("none", "normal") and "newer" in waiting["words"]
           and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == ["Reload"], [quiet, waiting, told])
-    # “Show me” goes to the page the line is about, and the card is out of the way
-    js("localStorage.setItem('lrf.changes.seen', '0.1')")
+    # “Show me” goes to the page the line is about, and the card is out of the way. The line is written here: on a branch the latest
+    # builds are its own commits, and none of those need name a page this farm has
+    js("LRFChanges.builds[0].did = 'Timeline: the rows are easier to read'; localStorage.setItem('lrf.changes.seen', '0.1')")
     press_build(); press('[data-hook="changes-show"]')
     went = js("return { open: !!$('changesDlg'), view: A.state.view, farm: $('farmView').getClientRects().length > 0 }")
     check("“Show me” closes the card and leaves the farm's page for the page the line is about", not went["open"] and not went["farm"], went)

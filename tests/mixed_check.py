@@ -102,7 +102,7 @@ with sync_playwright() as pw:
     again = js("return ask()")
     check("the next variety for that bed is asked too, and offered a third of it", bool(again) and again["ways"][0][0] == "length" and "All 3 take" in again["ways"][0][2] and js("return S.undo.length") == 1, again)
     click("#shareAsk [data-way=length]", 600)
-    two = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') }", sub)
+    two = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') || (document.querySelector('[data-hook=card-said-text]') || {}).textContent || '' }", sub)
     third = sub["cap"] / 3
     check("split again: three equal shares, exact to the bed, one more step", len(two["list"]) == 3 and all(abs(x["len"] - third) < 1e-6 for x in two["list"]) and abs(two["list"][2]["a1"] - sub["cap"]) < 1e-6 and two["undo"] == 2 and "as each of the 3 has" in two["toast"], two)
     drop(2)
@@ -191,7 +191,10 @@ with sync_playwright() as pw:
     check("undone, the plan is as it was", js("return A.contentKey()") == key0)
 
     # ══ replace ══
+    held = js("return eng.calc(eng.planting(arg.id)).plants", sub)
     drop(0); click("#shareAsk [data-way=replace]", 600)
+    counted = js("const w = A.waitingOne(arg.id); return w && w.wait.plants", sub)
+    check("what is replaced takes its count of plants along, so that no bed is offered it that would hold more", held > 0 and counted == held, [held, counted])
     rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
     mine = [x for x in rp["waiting"] if x["id"] == sub["id"]]
     check("“Replace”: the newcomer has the whole bed and the crop that was there has left it, in one step", len(rp["list"]) == 1 and rp["list"][0]["id"] != sub["id"] and abs(rp["list"][0]["len"] - sub["cap"]) < 1e-6 and rp["undo"] == 1 and rp["n"] == start["n"] and rp["label"].startswith("Replace "), rp)

@@ -80,7 +80,7 @@
         const rows = kinds && kinds.length ? kinds.map(k => row(c, day, k)) : [row(c, day), ...(unfolded === c.crop.id ? c.kinds.map(k => row(c, day, k)) : [])], here = (kinds && kinds.length ? kinds : c.kinds.length ? c.kinds : [undefined]).some(k => ask().answer(load(c, k), day, want).whole);
         groups[!here ? 2 : c.crop.method === 'TP' ? 1 : 0].push(...rows);
       }
-      const none = !groups[0].length && !groups[1].length, heads = [`Sow in the bed ${today ? 'today' : said(say().dateOf[day])}`, 'Set out plants you have started', none ? `Nothing goes in on ${said(say().dateOf[day])}. Press a crop for its first day` : want ? 'Not in this bed' : 'Not on this day'];
+      const none = !groups[0].length && !groups[1].length, heads = [['Sow in the bed ', h('b', today ? 'today' : said(say().dateOf[day]))], 'Set out plants you have started', none ? `Nothing goes in on ${said(say().dateOf[day])}. Press a crop for its first day` : want ? 'Not in this bed' : 'Not on this day'];
       const waits = waiting(q), parts = [...(waits.length ? [h('h4', 'Waiting for a bed'), ...waits] : []), ...groups.flatMap((g, i) => (g.length ? [h('h4', heads[i]), ...g] : []))];
       finder.fill(parts.length ? parts : [h('p', q ? `No crop matches “${words.trim()}”.` : 'No crop on your list yet. Type one to find it in the library.')]);
       finder.list.scrollTop = at;

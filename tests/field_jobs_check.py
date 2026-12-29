@@ -8,6 +8,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 WIDTH = int(os.environ.get("WIDTH", "390")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -45,7 +46,7 @@ def open_on(browser, month, day, late=None, until=None):
     and `until` leaves what was due from that day on unrecorded."""
     fake = ("(() => { const R = Date, off = new R(2027, %d, %d, 10).getTime() - R.now(); class D extends R { constructor(...a) "
             "{ if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();" % (month - 1, day))
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, has_touch=WIDTH < 700); ctx.add_init_script(fake); page = ctx.new_page()
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, has_touch=WIDTH < 700); ctx.add_init_script(LATE_STAY); ctx.add_init_script(fake); page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     page.evaluate("async () => { await LRFApp.loadInventory(); }")

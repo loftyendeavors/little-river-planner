@@ -136,12 +136,14 @@
     }
     /**
      * Put a waiting planting on a bed. A free bed takes it whole. A soil bed that is held then by one crop, or only partly free, asks how
-     * the bed is to be shared (`pick` answers without asking: 'free', or { id: 'length' | 'rows', n }). Resolves to the planting, or null.
+     * the bed is to be shared (`pick` answers without asking: 'free', or { id: 'length' | 'rows', n }; 'whole' takes a free bed or nothing).
+     * `said`: the page that asked says it where it was pressed, so nothing is selected and no message is shown. Resolves to the planting, or null.
      */
-    async function placeWaiting(id, bedId, aim = {}, pick) {
+    async function placeWaiting(id, bedId, aim = {}, pick, said = false) {
       const eng = state.engine, w = waitingOne(id), bed = eng.bedOf(bedId);
       if (!w || !bed) return null;
       const result = previewWaiting(id, { bedId, ...aim });
+      if (pick === 'whole' && result.state !== 'ok') return null;
       if (result.state === 'blocked') { toast(result.why === 'held' ? heldSaid(bed, result, { waitingId: id }, E.s2d(w.date)) : result.text); return null; }
       let ops, p;
       if (result.state === 'ok' || !eng.isSoilBed(bed) || pick === 'free') { if (!result.p || result.state === 'split') return null; p = result.p; ops = [{ before: null, after: p }]; }
@@ -156,6 +158,7 @@
       ops.push(waitingOp(waiting().filter(x => x.id !== id)));
       const what = cropLabel(p), shared = ops.length > 2;
       if (!commit(shared ? `Place ${what}, sharing ${bedLabel(bed)}` : `Place ${what}`, ops, { page: true })) return null;
+      if (said) return p;
       select({ type: 'planting', id: p.id });
       const r = state.engine.calc(p), unit = state.engine.capUnit(bed), f = state.engine.footprint(p, r);
       const size = f && f.rows && f.rows.count < f.rows.total ? ` · ${f.rows.count} of ${f.rows.total} rows` : r.partial ? ` · ${UI.num(r.physicalLength, 1)} ${unit}` : '';
@@ -472,7 +475,7 @@
       const run = p.run && runs().find(x => x.id === p.run.id);
       if (run?.kind === 'containers') w.ft = r.physicalLength;
       if (run?.kind === 'bench') w.trays = r.physicalLength;
-      w.wait = { why: options.why || 'It was taken out of its bed', from: bed.id };
+      w.wait = { why: options.why || 'It was taken out of its bed', from: bed.id, plants: r.plants };
       const ops = [{ before: p, after: null }];
       // the ones it stood with take up its ground: two or more in equal shares; one alone, the whole bed again where it held the full width
       const others = eng.isSoilBed(bed) ? Rails.mates(eng, p).filter(x => x.p.id !== p.id) : [];

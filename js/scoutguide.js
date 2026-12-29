@@ -503,7 +503,7 @@
     return got ? [got.n] : [];
   }
   const isOpen = t => (t.state === 'open' || t.state === 'part') && t.items().length;
-  const dueNow = now => S.tasks().filter(t => isOpen(t) && !t.before && t.due <= now);
+  const dueNow = now => S.standing().filter(t => isOpen(t) && !t.before && t.due <= now);
 
   /** What recording it would do to the rest of the plan: said as a person would, and as figures for the screen. */
   function warned(info) {
