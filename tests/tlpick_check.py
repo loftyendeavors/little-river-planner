@@ -330,7 +330,7 @@ def run(pw):
 
     # ── open ground: the crop chosen is planted as it is drawn, one planting and one step; Undo leaves the plan as it was, to the letter ──
     ground = js("""A.select(null); A.setView('timeline'); await sleep(200);
-      const o = LRFSuccession.openings(S.engine).find(o => o.whole && o.garden.type === 'field' && LRFSuccession.fits(S.engine, o).length > 3), was = JSON.stringify(S.plan), n = S.plan.plantings.length, steps = S.undo.length;
+      const o = LRFSuccession.openings(S.engine).find(o => o.whole && o.garden.type === 'field' && LRFSuccession.fits(S.engine, o).length > 3), was = JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), n = S.plan.plantings.length, steps = S.undo.length;
       A.select({ type: 'opening', id: o.id, bedId: o.bed.id });
       for (let i = 0; i < 60 && !hook('tl-fit-plan'); i++) await sleep(100);
       const others = document.querySelectorAll('[data-hook="tl-fit"]'); if (others.length > 1) others[1].click(); await sleep(150);

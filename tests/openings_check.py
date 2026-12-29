@@ -99,7 +99,7 @@ def run_page(page):
     load(page)
     go(page, 'timeline')
     page.wait_for_timeout(500)
-    plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+    plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
 
     # ── reached from the menu of the Timeline's head ──
     on_timeline(page, hook("openings-open"), 600)
@@ -248,7 +248,7 @@ def run_page(page):
 
     # nothing of the plan moved by looking, and nothing of the list was put in the plan
     check("looking, filtering and showing change nothing in the plan, and the list's choices are kept by the browser, not the plan",
-          page.evaluate("JSON.stringify(LRFApp.state.plan)") == plan0 and "openings" not in json.dumps(json.loads(plan0).get("lrfNext") or {}) and page.evaluate("!!localStorage.getItem('lrf-next:openings')"))
+          page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == plan0 and "openings" not in json.dumps(json.loads(plan0).get("lrfNext") or {}) and page.evaluate("!!localStorage.getItem('lrf-next:openings')"))
 
     # ── Plant: the panel's own "Add planting", answered on the row, with Undo ──
     page.evaluate("__op.list().scrollTop = 0")
@@ -257,7 +257,7 @@ def run_page(page):
     plant = None
     if target_row:
         crop_id, oid = target_row["fits"][0]["crop"], target_row["id"]
-        before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+        before = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
         # first, what the opening's own panel makes of it: picked there, "Add planting", taken back
         page.evaluate("__op.panel = null")
         press(page, hook("openings-done"), 200)
@@ -270,7 +270,7 @@ def run_page(page):
         panel = page.evaluate("n => { const p = LRFApp.state.plan.plantings.slice(n); return p.length === 1 ? (({ id, ...rest }) => rest)(p[0]) : null; }", n0)
         page.evaluate("LRFApp.undo(); LRFApp.select(null); document.getElementById('toast').classList.remove('show')")
         page.wait_for_timeout(250)
-        panel_back = page.evaluate("JSON.stringify(LRFApp.state.plan)") == before
+        panel_back = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == before
         # then from the list
         page.evaluate("LRFApp.setView('timeline')")
         on_timeline(page, hook("openings-open"), 500)
@@ -287,7 +287,7 @@ def run_page(page):
               plant["gone"] and "Undo" in plant["answer"] and plant["sheet"] and not plant["toast"] and not plant["saidElsewhere"], plant)
         page.screenshot(path=str(shots / "openings-planted.png"))
         press(page, hook("openings-undo"), 400)
-        undone = page.evaluate("b => ({ same: JSON.stringify(LRFApp.state.plan) === b, row: !!document.querySelector('[data-hook=\"openings-row\"][data-opening=\"' + %s + '\"]'), answer: !!document.querySelector('[data-hook=\"openings-answer\"]') })" % json.dumps(oid), before)
+        undone = page.evaluate("b => ({ same: JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === b, row: !!document.querySelector('[data-hook=\"openings-row\"][data-opening=\"' + %s + '\"]'), answer: !!document.querySelector('[data-hook=\"openings-answer\"]') })" % json.dumps(oid), before)
         check("one Undo gives the plan back exactly (its records compared), and the opening back on the list", undone["same"] and undone["row"] and not undone["answer"], undone)
         # a double-click on Plant is one Plant: the Undo that comes where Plant was takes no press in a double-click's time
         fill_all(page)
@@ -298,7 +298,7 @@ def run_page(page):
         check("a double-click on Plant plants once, and the answer stands with its Undo", dbl["added"] == 1 and dbl["answer"], dbl)
         page.wait_for_timeout(500)
         press(page, hook("openings-undo"), 400)
-        check("its Undo, pressed after that moment, takes it back", page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before))
+        check("its Undo, pressed after that moment, takes it back", page.evaluate("b => JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === b", before))
     else:
         check("Plant puts in the very planting the opening's panel's Add planting makes (bed, dates, feet, variety), and moves no other planting", False, "no opening with a crop that fits")
         check("Plant is answered once, on the row, with Undo, and the list is drawn again without that opening", False, "no subject")
@@ -428,7 +428,7 @@ def run_page(page):
     # Rule 4: Plant from Forecast week closes Openings and brings you back to that week in Forecast with its new amount and Undo
     planted = None
     if shown:
-        before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+        before = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
         press(page, f'{hook("openings-row")}[data-opening="{shown[0]}"] {hook("openings-plant")}', 600)
         landed = page.evaluate("""w => { const m = LRFHarvestView.model(), r = m.rows.find(r => r.key === w.key);
           const amt = r ? LRFForecast.sendShown(LRFForecast.sum(r.days, m.index(LRFEngine.s2d(w.from)), m.index(LRFEngine.s2d(w.to))), w.unit) : 0;
@@ -440,7 +440,7 @@ def run_page(page):
         undid_click = press(page, hook("fc-from-undo"), 500)
         if not undid_click:
             page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
-        undid_same = page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before)
+        undid_same = page.evaluate("b => JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === b", before)
         reopen = True if page.evaluate("__op.shown()") else press(page, hook("fc-openings"), 600)
         planted = {"landed": landed, "want": want[shown[0]]["n"] if shown[0] in want else None, "said": want[shown[0]]["said"] if shown[0] in want else "", "undid": undid_click and undid_same, "reopen": reopen}
     check("Plant on a Forecast week brings you back to that week in Forecast with its new amount and one Undo that takes it back",
@@ -479,7 +479,7 @@ def run_page(page):
                 break
         else:
             return None
-        before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+        before = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
         bed = page.evaluate("id => __op.find(id).bed.id", oid)
         page.evaluate("b => LRFApp.setUse('bed', [b], 'personal')", bed)
         go(page, 'harvest'); page.wait_for_timeout(500)
@@ -491,7 +491,7 @@ def run_page(page):
         press(page, hook("openings-done"), 200)
         choose(page, '#hvUse [data-hv-use="all"]', 300)
         page.evaluate("LRFApp.undo()")
-        return [bed, len(ids), len(expect), oid in ids, sorted(ids) == sorted(expect), page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before)]
+        return [bed, len(ids), len(expect), oid in ids, sorted(ids) == sorted(expect), page.evaluate("b => JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === b", before)]
     for empty, what in ((False, "a bed with plantings"), (True, "an empty bed")):
         got_p = marked(empty)
         check(f"read as commercial, a week is not supplied by {what} marked for personal use", bool(got_p) and bool(got_p[1]) and not got_p[3] and got_p[4] and got_p[5], got_p)
@@ -538,7 +538,7 @@ def run_june2(browser):
     page.wait_for_function("LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory", timeout=15000)
     go(page, 'harvest')
     page.wait_for_timeout(700)
-    plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+    plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
 
     SUPPLY = """w => { const e = LRFApp.state.engine, F = LRFForecast, E = LRFEngine, S = LRFSuccession, crop = e.crop(w.crop), a = E.s2d(w.from), z = E.s2d(w.to), year = LRFApp.planYear();
       const use = w.use || 'commercial', cutIso = LRFApp.today();
@@ -813,7 +813,7 @@ def run_june2(browser):
 
     # 9. Opening, looking, closing and Undoing leave the plan unchanged
     check("opening, looking, closing and Undoing on June 2, 2027 leave the plan unchanged",
-          page.evaluate("JSON.stringify(LRFApp.state.plan)") == plan0)
+          page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == plan0)
     ctx.close()
 
 

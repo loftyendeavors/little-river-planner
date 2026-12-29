@@ -263,7 +263,7 @@ faults = {
          "const counted=f.feed.counted;\n    const area=", "const counted=f.feed.waterings?null:f.feed.counted;\n    const area=",
          "With no tank mix recorded, the logged watering stands as the feed"),
         ("unticked, a bed's panel still leads into the garden's records", "panels.js",
-         "if (g.id && App.state.plan.lrfNext?.waterFeed && root.LRFWaterView.on()) host.append(", "if (g.id && App.state.plan.lrfNext?.waterFeed) host.append(",
+         "if (g.id && root.LRFPlanIO.hasWaterFeed(App.state.plan.lrfNext?.waterFeed) && root.LRFWaterView.on()) host.append(", "if (g.id && root.LRFPlanIO.hasWaterFeed(App.state.plan.lrfNext?.waterFeed)) host.append(",
          "Switched off, a bed’s panel has no way in"),
         ("unticked, a refill that is due is still counted in the work to do on Tasks", "sowview.js",
          "const feedDue = isNow && root.LRFWaterView.on() ? ", "const feedDue = isNow ? ",
