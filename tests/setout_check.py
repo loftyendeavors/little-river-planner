@@ -1,6 +1,6 @@
 """The plants that went in, and which recorded sowing goes back (js/today.js, js/sowview.js, js/card.js) in a real browser on the
-made-up farm: a count typed on a planting-out job, one for each planting of a group, put right on the planting's card, and still there
-after a reload; a finished job recorded by two presses asks which goes back, and one recorded by a single press does not.
+made-up farm: a planting-out job's bed slid along to where its plants end (js/bedrow.js), one for each planting of a group, put right on
+the planting's card, and still there after a reload; a finished job recorded by two presses is two lines, each with its own Undo.
 usage: python3 -I setout_check.py <app-dir> <shots-dir>     env: WIDTH=1707
 """
 import functools, http.server, json, os, sys, threading
@@ -34,10 +34,19 @@ def tools(page):
     def today():
         js("A.setView('sow'); V.show(now);")
         page.wait_for_timeout(350)
+    def slide(share, at=0, let_go=True):
+        """From the grip at the plants' end to that share of the bed; with let_go False the page takes the finger over, as when it scrolls."""
+        bed = page.locator(".np-bedrow-bed").nth(at)
+        bed.scroll_into_view_if_needed()
+        b, stood = bed.bounding_box(), int(bed.get_attribute("aria-valuenow")) / int(bed.get_attribute("aria-valuemax"))
+        x, y = b["x"] + b["width"] * stood, b["y"] + b["height"] / 2
+        page.mouse.move(x - 3, y); page.mouse.down(); page.mouse.move(b["x"] + b["width"] * share - 3, y, steps=5)
+        if not let_go: page.evaluate("i => document.querySelectorAll('.np-bedrow-bed')[i].dispatchEvent(new PointerEvent('pointercancel'))", at)
+        page.mouse.up(); page.wait_for_timeout(150)
     def unfold():
         fold = hook("tasks-done-fold").first
         if fold.count() and fold.get_attribute("aria-expanded") != "true": press("tasks-done-fold")
-    return js, hook, press, line, today, unfold
+    return js, hook, press, line, today, unfold, slide
 
 def catch_up(js):
     """Everything due before today is recorded on its own day, so that today's plants are there to set out."""
@@ -45,20 +54,30 @@ def catch_up(js):
       for (const t of l) if (A.recordWork(t.items(), { date: t.due, follow: false, unchecked: true })) did++; if (!did) break; } LRFUI.hideToast();""")
 
 def counts(page):
-    js, hook, press, line, today, unfold = tools(page)
+    js, hook, press, line, today, unfold, slide = tools(page)
     catch_up(js); today()
     key, was = js("return [jobOf('p0001', false).key, heads('p0001')];")
     before = js("return JSON.stringify(S.plan.plantings);")
-    press("tasks-open", line(key)); press("tasks-card-more")
-    box = hook("tasks-plants-input").first
-    check("the box holds the planned number, so a full stand needs nothing typed", box.input_value() == "60", box.input_value())
-    box.fill("4o")
-    check("what is no whole number can't be recorded", hook("tasks-card-done").is_disabled())
-    box.fill("40")
+    press("tasks-open", line(key))
+    box, go, gives = hook("bedrow-input").first, hook("tasks-card-done"), hook("tasks-plants-gives")
+    check("the bed opens full, so a full stand is one press", box.input_value() == "60" and not hook("bedrow-less").is_visible() and "54" in gives.inner_text(), [box.input_value(), gives.inner_text()])
+    slide(2 / 3, let_go=False)
+    check("a finger that scrolls the page over the bed answers nothing", box.input_value() == "60", box.input_value())
+    slide(0.68)
+    check("slid along, it stops at a whole rank of the two rows", box.input_value() == "40", box.input_value())
+    hook("bedrow-less").click()
+    odd = int(box.input_value())
+    check("one fewer goes by a single plant", odd == 39, odd)
+    box.fill("4o"); box.press("Enter")
+    check("what is no whole number is not kept", box.input_value() == str(odd) and str(odd) in go.inner_text(), [box.input_value(), go.inner_text()])
+    box.fill("40"); box.press("Enter")
+    check("the key and the line under the bed go by the figure", "40" in go.inner_text() and "36" in gives.inner_text(), [go.inner_text(), gives.inner_text()])
+    press("tasks-card-more")
+    check("opening More keeps it", box.input_value() == "40", box.input_value())
     page.screenshot(path=str(shots / f"count-{WIDTH}.png"))
-    check("typing alone writes nothing", js("return JSON.stringify(S.plan.plantings);") == before)
+    check("setting it alone writes nothing", js("return JSON.stringify(S.plan.plantings);") == before)
     press("tasks-card-done"); page.wait_for_timeout(700)
-    check("40 typed is 40 recorded, and the forecast goes by them", js("return [went('p0001'), heads('p0001')];") == [40, 36] and was == 54, [was, js("return [went('p0001'), heads('p0001')];")])
+    check("40 on the bed is 40 recorded, and the forecast goes by them", js("return [went('p0001'), heads('p0001')];") == [40, 36] and was == 54, [was, js("return [went('p0001'), heads('p0001')];")])
     unfold()
     check("the finished job says how many went in", "40 of 60" in page.locator(line(key)).inner_text(), page.locator(line(key)).inner_text())
     js("A.undo();")
@@ -69,10 +88,10 @@ def counts(page):
     # put right on the planting's own card
     def card():
         js("A.setView('map'); A.select({ type: 'planting', id: 'p0001' });"); page.wait_for_timeout(600)
-        if not hook("card-plants-in").count(): press("gc-worth")
-        return hook("card-plants-in").first
+        if not hook("card-count").locator("[data-hook=\"bedrow-input\"]").count(): press("gc-worth")
+        return hook("card-count").locator("[data-hook=\"bedrow-input\"]").first
     def put(n):
-        field = card(); field.fill(str(n)); field.dispatch_event("change"); page.wait_for_timeout(400)
+        card().fill(str(n)); press("card-plants-save")
     put(0)
     check("none is an answer of its own: nothing is forecast", js("return [went('p0001'), heads('p0001')];") == [0, 0], js("return [went('p0001'), heads('p0001')];"))
     put(52)
@@ -81,19 +100,55 @@ def counts(page):
     check("the count is there after a reload", js("return went('p0001');") == 52, js("return went('p0001');"))
     put(60)
     check("back at the planned number it is a full stand", js("return went('p0001');") is None)
+    card(); slide(0.5)
+    check("the card's bed slides too, and writes nothing before its key", hook("card-count").locator("[data-hook=\"bedrow-input\"]").first.input_value() == "30" and js("return went('p0001');") is None, hook("card-count").locator("[data-hook=\"bedrow-input\"]").first.input_value())
 
 def group(page):
-    js, hook, press, line, today, unfold = tools(page)
+    js, hook, press, line, today, unfold, slide = tools(page)
     catch_up(js); today()
     key = js("return jobOf('p0148', false).key;")
-    press("tasks-open", line(key)); press("tasks-card-more")
-    boxes = hook("tasks-plants-input")
-    check("each planting of a job has a box of its own", boxes.count() == 2 and [boxes.nth(i).input_value() for i in (0, 1)] == ["36", "36"], boxes.count())
-    boxes.nth(1).fill("30"); press("tasks-card-done"); page.wait_for_timeout(700)
+    press("tasks-open", line(key))
+    boxes = hook("bedrow-input")
+    check("each planting of a job has a bed of its own", [boxes.nth(i).input_value() for i in range(boxes.count())] == ["36", "36"], boxes.count())
+    slide(30 / 36, at=1)
+    check("the key adds them up", "66" in hook("tasks-card-done").inner_text(), hook("tasks-card-done").inner_text())
+    press("tasks-card-done"); page.wait_for_timeout(700)
     check("one counted short leaves the other a full stand", js("return ['p0148', 'p0155'].map(went);") == [None, 30], js("return ['p0148', 'p0155'].map(went);"))
 
-def which(page):
-    js, hook, press, line, today, unfold = tools(page)
+def scout(page):
+    """Scout asks about the one bed left to plant out; what the grower says is handed to her ear, and her voice is a list."""
+    js, hook, press, line, today, unfold, slide = tools(page)
+    catch_up(js)
+    js("""const s = { base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' }, sync = A.sync();
+      A.linkService = () => s; A.sync = () => ({ ...sync, riverEnabled: () => true }); LRFRiverWalk.state = async () => 'unavailable'; localStorage.setItem('lrf-scout-clips', 'yes');
+      const said = window._said = [], ears = window._ears = [];
+      window.LRFScoutVoice = { wake() {}, warm() {}, canHear: () => true, say(s, text, done) { said.push({ text, done }); return () => {}; },
+        hear(s, on) { const ear = { on, off: false }; ears.push(ear); queueMicrotask(on.began); return Object.assign(() => { if (!ear.off) { ear.off = true; on.ended(undefined, false); } }, { finish() {} }); } };
+      for (const t of V.tasks().filter(t => t.due === now && t.state === 'open' && !t.line.members.some(m => m.p.id === 'p0001'))) A.recordWork(t.items(), { date: now, follow: false, unchecked: true });""")
+    today(); press("guide-start")
+    def tell(words):
+        n = page.evaluate("() => { _said.at(-1).done(true); return _said.length; }"); page.wait_for_timeout(150)
+        page.evaluate("t => { const l = _ears.at(-1); l.off = true; l.on.ended(undefined, true); l.on.heard(t, false); }", words)
+        page.wait_for_function("n => _said.length > n", arg=n); page.wait_for_timeout(100)
+        return hook("guide-ask").inner_text()
+    bed = lambda: page.locator(".np-asked:not([data-leaving])").inner_text()
+    plain = hook("guide-ask").inner_text()
+    ask = tell("Only forty went in")
+    page.screenshot(path=str(shots / f"scout-{WIDTH}.png"))
+    check("Scout shows the number she heard on the bed, and asks before it is saved", "40" in ask and "60" in ask and "40 of 60" in bed() and js("return P('p0001').done?.field || null;") is None, [ask, bed()])
+    check("no brings her first question back, with the bed full", tell("No") == plain and "40 of" not in bed(), bed())
+    check("a number of another bed is not taken for this one", tell("40 of the 80 went in") == plain, hook("guide-ask").inner_text())
+    ask = tell("I was five short")
+    check("short is counted from the plan", "55" in ask, ask)
+    tell("Yes")
+    check("yes saves it", js("return [went('p0001'), P('p0001').done.field];") == [55, "2027-04-14"], js("return [went('p0001'), P('p0001').done.field];"))
+    heard = page.evaluate("""() => Object.entries({ 'Only fifty-four went in.': 'count 54', 'None went in': 'count 0', 'All but six.': 'short 6', 'one hundred and four plants went in': 'count 104',
+      'Only two trays': '', 'I planted 40, the rest tomorrow': '', '40 or 50': '', "40 didn't go in": '', 'Yes, all but the basil': '', 'Yes, all 60': '' })
+      .filter(([says, want]) => { const a = LRFScoutGuide.read(says) || {}; return want !== (a.count != null ? `count ${a.count}` : a.short != null ? `short ${a.short}` : ''); })""")
+    check("a number counts only where every word is understood", not heard, heard)
+
+def presses(page):
+    js, hook, press, line, today, unfold, slide = tools(page)
     today()
     both = "['p0148', 'p0155']"
     state = lambda: js(f"return [{both}.map(id => !!(P(id).done || {{}}).sow), A.inventoryNow().lots.filter(l => l.key === 'v:' + P('p0148').varietyId && !l.deleted).reduce((n, l) => n + l.quantity, 0)];")
@@ -103,34 +158,27 @@ def which(page):
     js("A.recordWork(V.tasks().find(t => t.key === arg).items(), { date: now, follow: true });", key)
     done, plan = state(), js("return JSON.stringify([S.plan.plantings, A.inventoryNow()]);")
     check("both sowings are recorded, 49 seeds each", done[0] == [True, True] and start[1] - done[1] == 98, [start, done])
-    ask = hook("tasks-which-ask")
-    def undo_key(): today(); unfold(); press("tasks-undo", line(key))
-    undo_key()
-    page.screenshot(path=str(shots / f"which-{WIDTH}.png"))
-    words = ask.inner_text() if ask.count() else ""
-    check("a job recorded by two presses asks which goes back, with each one's seed", words.count("49 seeds") == 2 and "98 seeds" in words, words)
-    check("and the question is on the screen", ask.count() == 1 and page.evaluate("() => { const b = document.querySelector('[data-hook=tasks-which-all]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }"))
-    press("tasks-which-no")
-    check("leaving them changes nothing and puts the question away", ask.count() == 0 and js("return JSON.stringify([S.plan.plantings, A.inventoryNow()]);") == plan)
+    undo = page.locator(f'{line(key)} [data-hook="tasks-undo"]')
+    def lines(): today(); unfold(); return undo.count()
+    check("a job recorded by two presses is two lines, each with its place", lines() == 2 and len({undo.nth(i).get_attribute("aria-label") for i in (0, 1)}) == 2, undo.count())
+    page.screenshot(path=str(shots / f"undo-{WIDTH}.png"))
     for at, left in ((1, [True, False]), (0, [False, True])):
-        undo_key(); press("tasks-which", at=at)
+        lines(); undo.nth(at).click(); page.wait_for_timeout(350)
         got = state()
-        check(f"number {at + 1} alone goes back with its own seed, and the other stands", got[0] == left and got[1] == done[1] + 49, got)
+        check(f"line {at + 1} alone goes back with its own seed, and the other stands", got[0] == left and got[1] == done[1] + 49, got)
         js("A.undo();")
         check("one Undo restores the plan and the seed exactly", js("return JSON.stringify([S.plan.plantings, A.inventoryNow()]);") == plan)
-    undo_key(); press("tasks-which-all")
-    check("both go back in one step", state() == start, [start, state()])
-    js("A.undo(); const key = 'v:' + P('p0148').varietyId; for (const l of A.inventoryNow().lots.filter(l => l.key === key && !l.deleted)) A.editStock('a lot deleted', (inv, ctx) => LRFSeedLib.deleteLot(inv, l.id, ctx));")
-    undo_key()
-    check("where the lot is gone, no seed is promised back", "49 seeds back" not in ask.inner_text() and "gone" in ask.inner_text(), ask.inner_text())
+    js("V.desk.takeBack([arg]);", key)
+    check("taken back with no line named, the last press goes and the first stands", state()[0] == [True, False], state())
     js("while (S.undo.length) A.undo();")
     js("A.recordWork(jobOf('p0148', true).items(), { date: now, follow: true });")
-    undo_key()
-    check("sown in one press, one press takes both back without a question", ask.count() == 0 and state() == start, state())
+    check("sown in one press, it is one line", lines() == 1, undo.count())
+    undo.click(); page.wait_for_timeout(350)
+    check("and one press takes both back", state() == start, state())
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
-    for part, day in ((counts, "2027-04-14T10:00:00-04:00"), (group, "2027-04-19T07:30:00-04:00"), (which, "2027-03-29T07:40:00-04:00")):
+    for part, day in ((counts, "2027-04-14T10:00:00-04:00"), (group, "2027-04-19T07:30:00-04:00"), (scout, "2027-04-14T10:00:00-04:00"), (presses, "2027-03-29T07:40:00-04:00")):
         ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
         page = ctx.new_page()
         page.set_default_timeout(10000)

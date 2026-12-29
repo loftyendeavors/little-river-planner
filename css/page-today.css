@@ -63,6 +63,8 @@
 .np-asked > div:last-of-type { flex: 999 1 220px; min-width: 0; padding: var(--np-space-16) var(--np-space-24); }
 .np-asked h3 { margin-bottom: var(--np-space-4); font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
 .np-asked p { color: var(--np-mut); }
+.np-asked .np-bedrow-bed { margin-top: var(--np-space-16); }
+.np-asked:has(.np-bedrow-bed) > .np-asked-pics { align-self: stretch; height: auto; min-height: 168px; }
 .np-asked p b { color: var(--np-ink); }
 .np-asked > .np-late-tag { position: absolute; top: var(--np-space-12); left: var(--np-space-12); border-radius: var(--np-corner-8); pointer-events: none; }
 .np-asked-pics { position: relative; flex: 1 1 352px; display: grid; grid-template-columns: min(168px, 47%) minmax(0, 1fr); gap: 2px; min-width: 0; height: 168px; }
@@ -133,6 +135,8 @@
 /* the card of the job that is pressed */
 .np-job-card { display: flex; flex-direction: column; gap: var(--np-space-12); }
 .np-job-card > * { flex: none; }
+.np-job-beds { display: grid; gap: var(--np-space-12); margin: var(--np-space-4) 0; }
+.np-job-beds > .np-bedrow + .np-bedrow { margin-top: var(--np-space-8); }
 .np-job-card > header { display: flex; align-items: center; gap: var(--np-space-12); margin: 0; }
 .np-job-card > header p { flex: 1; min-width: 0; }
 .np-job-card > header :is(b, small) { display: block; }
@@ -140,6 +144,9 @@
 .np-link { padding: 0; border: 0; background: none; color: var(--np-g4); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 /* a job put off: its bed, the days it could go to, and what a day changes */
 .np-off { display: grid; gap: var(--np-space-8); }
+.np-off > p:has(> span) { display: flex; justify-content: space-between; gap: var(--np-space-12); }
+.np-off > p > span[data-look="go"] { color: var(--np-g4); }
+.np-off > p > span[data-look="hot"] { color: var(--np-hot-ink); }
 .np-off-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-8); }
 .np-off-key { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 72px; min-width: 0; padding: var(--np-space-8) var(--np-space-4); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-off-key b { font-weight: 600; }
@@ -197,24 +204,6 @@
 .np-card-more { display: grid; gap: var(--np-space-12); margin-top: auto; border-top: 1px solid var(--np-line); padding-top: var(--np-space-4); }
 .np-more-line { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-more-line span { flex: 1; color: var(--np-mut); }
-/* the plants that went in, a box a planting */
-.np-went { display: grid; gap: var(--np-space-8); }
-.np-went label { display: grid; grid-template-columns: minmax(0, 1fr) 96px 56px; align-items: center; gap: var(--np-space-12); }
-.np-went label:not(:has(> span)) { grid-template-columns: 96px 1fr; }
-.np-went .np-input { text-align: right; font-weight: 600; }
-.np-went .np-input[aria-invalid="true"] { border-color: var(--np-hot); }
-.np-went small { font: 400 var(--np-type-13)/16px var(--np-face); }
-.np-went > small { min-height: 32px; }
-/* a finished job recorded at more than one time: which of them goes back */
-.np-do:has(> .np-which) { max-height: none; padding-bottom: var(--np-space-12); }
-.np-which { flex-basis: 100%; display: grid; gap: var(--np-space-8); padding-left: var(--np-space-32); }
-.np-which > p { color: var(--np-mut); }
-.np-which > button:not(.np-key) { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); min-height: var(--np-key); padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; transition: background var(--speed-press) var(--ease); }
-.np-which > button:not(.np-key):active { background: var(--np-g1); }
-.np-which > button span { color: var(--np-mut); text-align: right; }
-.np-which > .np-key { justify-self: start; }
-[data-phone] .np-which { padding-left: 0; }
-.tk-row > .np-which { padding: 0 var(--np-space-16) var(--np-space-16) calc(var(--np-space-32) + var(--np-space-24)); }
 /* beside the work: what is coming, the benches, the tanks */
 .np-soon { display: flex; flex-direction: column; }
 .np-soon > div { flex: 1; display: flex; flex-direction: column; }

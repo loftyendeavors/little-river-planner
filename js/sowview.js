@@ -703,9 +703,9 @@
     if (!inp) return false;
     if (!t.sow) {
       const went = wentRead(t, ui.adjust.value);
-      if (went.ok && went.same) return false;
+      if (went.same) return false;
       inp.focus();
-      UI.toast('The plants that went in are typed and not recorded. Press Planted out on that job’s card first.');
+      UI.toast(`${num(went.n)} of ${num(went.of)} plants set and not recorded. Press the green key on that job’s card first.`);
       return true;
     }
     const rs = rowStock(t), r = SL.typedAmount(rs, ui.adjust.value);
@@ -716,24 +716,15 @@
   }
   // ── the plants that went in, counted planting by planting where fewer or more were set out than planned ──
   const countable = t => (t.id === 'plant' && !t.sow && !App.crew ? (t.line.open || []).filter(m => Week.canCount(App.state.engine, m.p)) : []);
-  /** The counts typed on a job's card, { planting id: text }, read: { ok, same, value: { id: plants }, n, words }. One left alone is a full stand. */
-  function wentRead(t, typed) {
-    const eng = App.state.engine, F = root.LRFForecast, value = {}, plan = {}, list = countable(t);
-    for (const m of list) {
-      const text = typed && typed[m.p.id];
-      plan[m.p.id] = Math.round(m.r.plants);
-      value[m.p.id] = text == null ? plan[m.p.id] : /^\d{1,6}$/.test(String(text).trim()) ? +text : NaN;
-    }
-    if (Object.values(value).some(Number.isNaN)) return { ok: false, words: 'Type how many went in, as a whole number.' };
-    const sum = x => Object.values(x).reduce((k, v) => k + v, 0), n = sum(value), of = sum(plan), same = list.every(m => value[m.p.id] === plan[m.p.id]);
-    if (same) return { ok: true, same, value, n, words: 'All of them, as planned.' };
-    const ys = list.map(m => [Week.yieldWith(eng, m.p, plan[m.p.id]), Week.yieldWith(eng, m.p, value[m.p.id])]), first = ys[0][0], counted = ys.every(([y]) => y && y.set && y.unit === first.unit), units = k => ys.reduce((s, y) => s + y[k].units, 0);
-    const amount = (k, bare) => { const said = F.amount(units(k), first.unit, 'produce'); return bare ? said.split(' ')[0] : said; };
-    const picks = !counted ? '' : ys.every(([a, b]) => a.units === b.units) ? 'The forecast goes by the bed’s length, so it stays.' : n === 0 ? 'Nothing is forecast from them.' : `The forecast is ${amount(1)} in place of ${amount(0, true)}.`;
-    return { ok: true, same, value, n, words: [n === 0 ? 'None went in.' : n > of ? `${num(n)}, ${num(n - of)} more than planned.` : `${num(n)} of ${num(of)}.`, picks, 'The space stays booked as planned.'].filter(Boolean).join(' ') };
+  /** The counts set on a job's card, { planting id: plants }, read: { same, value, n, of, gives }. One left alone is a full stand; `gives` is what they are expected to give, '' where no yield is counted. */
+  function wentRead(t, set) {
+    const eng = App.state.engine, value = {}, list = countable(t), planned = m => Math.round(m.r.plants), sum = f => list.reduce((k, m) => k + f(m), 0);
+    for (const m of list) value[m.p.id] = set?.[m.p.id] ?? planned(m);
+    const n = sum(m => value[m.p.id]), ys = list.map(m => Week.yieldWith(eng, m.p, value[m.p.id])), [first] = ys, counted = ys.every(y => y && y.set && y.unit === first.unit);
+    return { same: list.every(m => value[m.p.id] === planned(m)), value, n, of: sum(planned), gives: !counted ? '' : n ? root.LRFForecast.amount(ys.reduce((k, y) => k + y.units, 0), first.unit, 'produce') : 'Nothing to pick' };
   }
-  /** What was counted into a finished job, or null where every planting of it is a full stand. */
-  const wentIn = t => (t.id === 'plant' && !App.crew ? wentOf(t.line.members.filter(m => m.st && m.st.done)) : null);
+  /** What was counted into a finished job, or into the plantings of one press of it; null where every one is a full stand. */
+  const wentIn = (t, press) => (t.id === 'plant' && !App.crew ? wentOf(t.line.members.filter(m => m.st && m.st.done && (!press || press.items.some(i => i.id === m.p.id)))) : null);
   function wentOf(done) {
     const eng = App.state.engine, counts = done.map(m => eng.setOut(eng.planting(m.p.id)));
     if (counts.every(n => n == null)) return null;
@@ -766,7 +757,6 @@
         trayPics(t),
         flag ? h('span.tk-flag', sf ? { title: sf.full } : null, WARN(), flag) : null,
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
-      open ? null : root.LRFToday.whichEl(t, ui),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         ((!t.sow && carried(l)) || { where: [] }).where.map(text => h('p.tk-stand', text)),
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
@@ -1333,31 +1323,19 @@
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '') + (done.failed.length ? ` · ${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '');
   const madeItems = t => t.line.members.filter(m => (t.sow ? m.s : m.st).done).map(m => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind }));
-  /**
-   * What a finished job was recorded by, where that was more than one press: [{ items, place, when, seed }], the seed read from what each one
-   * drew. Null where one press recorded it all: that is taken back whole, without a question.
-   */
-  function recordedAs(t) {
+  /** The presses a finished job was recorded by, the first one first: [{ items, place }]. Null where one press recorded it all. */
+  function pressesOf(t) {
     if (App.crew || isOpen(t) || t.state === 'skipped') return null;
-    const eng = App.state.engine, list = Week.presses(eng, madeItems(t)), unit = stockUnitOf(t);
-    if (list.length < 2) return null;
-    const row = ({ at, items }) => {
-      const members = t.line.members.filter(m => items.some(i => i.id === m.p.id)), when = at ? new Date(at) : null, day0 = when && E.d2s(when);
-      const { returned, lost, stays } = unit ? App.previewTakeBack(items) : {};
-      return { items, place: placesText(members), when: day0 === App.today() ? when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : shortDay(day0 || (t.sow ? members[0].s : members[0].st).done),
-        seed: !unit ? '' : stays === items.length ? 'can’t go back yet' : returned ? `${amountText(returned, unit)} back${lost ? `, ${amountText(lost, unit)} from a lot that is gone` : ''}` : lost ? 'its seed lot is gone' : 'no counted seed' };
-    };
-    const all = row({ at: '', items: list.flatMap(x => x.items) });
-    return { list: list.map(row), all };
+    const list = Week.presses(App.state.engine, madeItems(t));
+    return list.length < 2 ? null : list.map(({ items }) => ({ items, place: placesText(t.line.members.filter(m => items.some(i => i.id === m.p.id))) }));
   }
-  /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
+  /** Untick a done task: its day is cleared, and what it took or pushed goes back; `items` names some of it. A skipped task comes back onto the list. */
   function takeBack(t, items) {
     if (App.crew) return root.LRFCrewToday.back(t);
-    if (!items && recordedAs(t)) { ui.which = ui.which === t.key ? null : t.key; render(); const ask = document.querySelector('.np-which'); if (ask) ask.scrollIntoView({ block: 'nearest' }); return; }
-    const unit = stockUnitOf(t), some = items && items.length < madeItems(t).length ? `, ${placesText(t.line.members.filter(m => items.some(i => i.id === m.p.id)))},` : '';
-    ui.which = null;
+    items = items || madeItems(t);
+    const unit = stockUnitOf(t), some = items.length < madeItems(t).length ? `, ${placesText(t.line.members.filter(m => items.some(i => i.id === m.p.id)))},` : '';
     if (t.state === 'skipped') { if (App.skipWork(membersOf(t).filter(m => Week.skipOf(m.p, m.kind)).map(m => ({ id: m.p.id, kind: m.kind })), null)) UI.toast(`${t.title} is back on the list`, { label: 'Undo', run: App.undo }); return; }
-    const back = items || madeItems(t), done = t.sow ? App.takeBackSowings(back.map(i => i.id)) : App.takeBackWork(back);
+    const done = t.sow ? App.takeBackSowings(items.map(i => i.id)) : App.takeBackWork(items);
     if (done) UI.toast(`${t.title}${some} taken back${done.returned && unit ? ` · ${amountText(done.returned, unit)} returned to stock` : ''}${done.lost && unit ? ` · ${amountText(done.lost, unit)} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
   }
   /** Put a task off to a day, on purpose, and say what moved with it. */
@@ -1389,8 +1367,8 @@
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
-    if (!isOpen(t)) { if (completion) render(); takeBack(t); return; }
-    const typed = !ui.adjust || ui.adjust.key !== t.key ? null : t.sow ? SL.typedAmount(rowStock(t), ui.adjust.value) : wentRead(t, ui.adjust.value);
+    if (!isOpen(t)) { if (completion) render(); if (App.crew) takeBack(t); else takeBackLast([t.key]); return; }
+    const typed = !ui.adjust || ui.adjust.key !== t.key ? null : t.sow ? SL.typedAmount(rowStock(t), ui.adjust.value) : { ok: true, value: wentRead(t, ui.adjust.value).value };
     if (typed ? !typed.ok : seedWaiting([t])) return;
     const now = App.today(), used = typed ? typed.value : null;
     if (t.due < now) { openPop('done', t, null, null, used); return; }
@@ -1980,7 +1958,7 @@
   /** One day on screen, or a whole week (day null). What the lists hold comes in with a small rise when it changes. */
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
-    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = false; ui.which = null;
+    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = false;
     ui.adjust = null;
     if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
@@ -2190,7 +2168,8 @@
     page: todayPage, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), freeOn: bedFreeOn, areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
     place: t => (t.id === 'out' ? outPlace(t.line) : t.id === 'live' ? goesTo(t)[0] : placesText(shownMembers(t.line))), after: t => outNext(t.line), picked: key => ui.mapPick[key],
     typed: key => (ui.adjust && ui.adjust.key === key ? ui.adjust.value : null), type: (key, value) => { ui.adjust = { key, ids: openIds(byKey(key)), value }; },
-    plants: t => countable(t).map(m => ({ id: m.p.id, place: memberPlace(m), planned: Math.round(m.r.plants) })), wentRead, wentIn, recordedAs,
+    /** The beds a job sets plants out in, for js/bedrow.js. A tower's plants stand all round it, so two rows of them are shown. */
+    beds: t => countable(t).map(m => ({ id: m.p.id, place: memberPlace(m), crop: m.r.c, variety: App.state.engine.variety(m.p.varietyId), planned: Math.round(m.r.plants), rows: m.r.tw ? 2 : Math.max(1, m.r.rows || 1) })), wentRead, wentIn, pressesOf,
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
     offWait, offCheck, offInstead, offSave, review, shutJob: () => { ui.open = null; ui.adjust = null; },
     calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
@@ -2293,7 +2272,7 @@
     return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, missed: live() ? missed : [], own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
       unsown: k && k < now ? [...every, ...missed].filter(t => isOpen(t) && t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
-      open: ui.open, more: ui.more, which: ui.which, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
+      open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
   }
   /** The whole week's lists, Nursery and Field, under Today's head on a wide screen. A phone has a card a day (js/today.js). */
   function weekLists(now) {
@@ -2354,18 +2333,17 @@
       if (act !== 'tick') for (const x of listHost().querySelectorAll('.tk-said, .np-hot[role="status"]')) x.remove();
     }
     if (act === 'tick') { if (t) tick(t, row); }
-    else if (act === 'which') {
-      // read again at the press: the plan may have changed since the question was drawn
+    else if (act === 'back') {
+      // read again at the press: the plan may have changed since the line was drawn
       const ids = new Set(JSON.parse(el.dataset.ids)), items = t ? madeItems(t).filter(i => ids.has(i.id)) : [];
-      if (items.length) takeBack(t, items); else { ui.which = null; render(); }
+      if (items.length) takeBack(t, items); else render();
     }
-    else if (act === 'which-no') { ui.which = null; render(); }
     else if (act === 'open') {
       if (t && isOpen(t)) { openJob(ui.open === t.key ? null : t.key); }
     }
     else if (act === 'shut') { root.LRFTodayPutOff.drop(); if (App.crew) root.LRFCrewToday.shut(); openJob(null); }
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
-    else if (act === 'card-more') { ui.more = ui.more === key ? null : key; ui.adjust = null; render(); }
+    else if (act === 'card-more') { ui.more = ui.more === key ? null : key; if (t && t.sow) ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
     else if (act === 'harvest') recordHarvest();
     else if (act === 'step') { if (ui.day) viewDay(plus(ui.day, +el.dataset.by)); else viewWeek(plus(ui.week, 7 * el.dataset.by)); }
@@ -2404,7 +2382,7 @@
   function openJob(key) {
     const back = ui.open;
     if (App.crew) UI.hideToast();   // the card is a helper's whole answer to the job: no message lies over its keys
-    ui.open = key; ui.adjust = null; ui.more = null; ui.which = null;
+    ui.open = key; ui.adjust = null; ui.more = null;
     render();
     if (!isPhone()) return;
     const to = key ? cardOf().querySelector('[data-act="open"]') : back && rowOf(back) && rowOf(back).querySelector('[data-act="open"]');
@@ -2495,7 +2473,6 @@
       if (document.querySelector('dialog[open]')) return;
       if (ui.pop) closePop();
       else if (onNursery() && root.LRFNurseryWeek.escape()) return;
-      else if (ui.which) { ui.which = null; render(); }
       else if (ui.adjust) { ui.adjust = null; render(); }
       else if (App.crew && root.LRFCrewToday.shut()) render();
       else if (ui.open) openJob(null);

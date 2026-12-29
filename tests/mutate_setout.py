@@ -6,7 +6,7 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
-E, W, F, SV, TD, C = "js/engine.js", "js/week.js", "js/forecast.js", "js/sowview.js", "js/today.js", "js/card.js"
+E, W, F, SV, TD, C, B, G = "js/engine.js", "js/week.js", "js/forecast.js", "js/sowview.js", "js/today.js", "js/card.js", "js/bedrow.js", "js/scoutguide.js"
 NODE = [
  ("the forecast goes by the plan whatever went in", E, "const went = setOut(p),", "const went = null,"),
  ("none set out counts as a full stand", E, "Number.isInteger(n) && n >= 0 ? n : null", "Number.isInteger(n) && n > 0 ? n : null"),
@@ -24,16 +24,21 @@ NODE = [
  ("two presses are taken for one", W, "press = at && out.find(x => x.at === at);", "press = out[0];"),
 ]
 PAGE = [
- ("the number typed is not what is recorded", SV, "return t.items().map(i => ({ ...i, plants: seedQty[i.id] }));", "return t.items();"),
+ ("the bed's number is not what is recorded", SV, "return t.items().map(i => ({ ...i, plants: seedQty[i.id] }));", "return t.items();"),
  ("a group's counts all go to its first planting", SV, "plants: seedQty[i.id] }));", "plants: Object.values(seedQty)[0] }));"),
- ("words can be recorded as a count", TD, "      go.disabled = !r.ok;\n      words.textContent = r.words;", "      words.textContent = r.words;"),
- ("the finished job doesn't say how many", TD, "${went ? `, ${num(went.n)} of ${num(went.of)} plants` : ''}", ""),
- ("the card's box changes nothing", C, "const x = App.recountPlants(p.id, count.value.trim() === '' ? NaN : Number(count.value));", "const x = null;"),
- ("two presses go back without a question", SV, "if (!items && recordedAs(t))", "if (false)"),
- ("one press is asked about too", SV, "if (list.length < 2) return null;", ""),
- ("one chosen takes both back", SV, "const back = items || madeItems(t)", "const back = madeItems(t)"),
- ("the question opens out of sight", SV, "if (ask) ask.scrollIntoView({ block: 'nearest' });", ""),
- ("a lot that is gone is promised back", SV, "lost ? 'its seed lot is gone' : 'no counted seed'", "'49 seeds back'"),
+ ("a finger that scrolls leaves its number behind", B, "if (hold) put(hold.was);", ""),
+ ("the bed stops between two plants of a rank", B, "all = Math.ceil(planned / rows);", "all = planned / rows * 60;"),
+ ("words can stand as a count", B, "input.addEventListener('blur', draw);", ""),
+ ("opening More empties the bed's answer", SV, "if (t && t.sow) ui.adjust = null; render();", "ui.adjust = null; render();"),
+ ("Scout saves a number without asking", G, "    stood(n);\n    put('');", "    stood(n);\n    save(date, null, n);"),
+ ("Scout forgets the number at the yes", G, "a.date ? null : run.sure, run.sure?.count);", "a.date ? null : run.sure);"),
+ ("Scout takes another bed's number", G, "if (of != null && of !== planned) return miss();", ""),
+ ("a word she doesn't know is passed over", G, "if (rest.some(w => !SOME.has(w)) || ", "if ("),
+ ("the finished job doesn't say how many", TD, "some = went ? `${num(went.n)} of ${num(went.of)} plants` : '';", "some = '';"),
+ ("the card's key changes nothing", C, "const x = App.recountPlants(p.id, n);", "const x = null;"),
+ ("two presses stand on one line", SV, "return list.length < 2 ? null : list.map", "return list.length ? null : list.map"),
+ ("one line's Undo takes both back", SV, "items = items || madeItems(t);", "items = madeItems(t);"),
+ ("with no line named, the first press goes back", SV, "(r.at > x ? r.at : x), '')", "(!x || r.at < x ? r.at : x), '')"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (PAGE if mode == "page" else NODE) if not words or any(w in f[0].lower() for w in words)]

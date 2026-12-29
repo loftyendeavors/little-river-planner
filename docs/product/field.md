@@ -68,6 +68,14 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
 
+## The plants that went in
+
+- **The bed is the control** (approved Dec 29, 2026; `docs/design/plants-went-in/round-2/`, #784). A planting-out job on Today shows its plants in their rows. The grower slides to where they end, types the figure, or goes one up or down. A job of several beds has one for each.
+- **A full bed is one press.** A count is kept only where it differs from the plan; none is a count too.
+- **What follows a count is the forecast, and nothing else.** Bed, seed, days and the planned number stay. A crop counted by the foot of bed keeps its forecast unless none went in.
+- **It is put right on the planting's card,** after a miscount or when plugs fill the gaps, and the day it went in stays.
+- **Work recorded at two times is two lines, each with its own Undo** (#787). Work recorded in one press goes back in one press.
+
 ## When a planting fails
 
 Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out (`js/bedchoices.js`); the page and the save are not built yet (#1721).

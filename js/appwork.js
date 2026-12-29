@@ -1068,11 +1068,6 @@
     }
     /** Take recorded jobs back, as one step: items [{ id, kind }]. */
     const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
-    /** What taking those jobs back would put on the shelf, with nothing taken back: { returned, lost }, from the lots each one drew, and `stays`, how many can't go back yet. */
-    function previewTakeBack(items) {
-      const { done, failed } = workOps(items, (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx)), sum = key => Math.round(done.reduce((n, r) => n + (r[key] || 0), 0) * 1e6) / 1e6;
-      return { returned: sum('returned'), lost: sum('lost'), stays: failed.length };
-    }
     /** Put right how many plants went in. One undoable step; null where nothing changed. */
     function recountPlants(id, plants) {
       const p = state.engine.planting(id), ctx = { now: new Date().toISOString(), today: todayText() };
@@ -1705,7 +1700,6 @@
       recordWork,
       previewWork,
       takeBackWork,
-      previewTakeBack,
       recountPlants,
       delayCheck,
       delayWork,

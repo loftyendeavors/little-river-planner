@@ -45,6 +45,28 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .view .np-head :is(.np-pop, .np-tl-menu) { --np-mut: #4d5f55; --np-hot-ink: #b8390a; }
 .np :where(b, h1, h3) { font-weight: 600; }
 .np :where(h1, h3, p) { margin: 0; }
+/* a planting's bed, slid along to where its plants end (js/bedrow.js) */
+.np-bedrow { display: grid; gap: var(--np-space-12); }
+.np-bedrow-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); }
+.np-bedrow-top > b { margin-right: auto; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-bedrow-n { flex: none; display: flex; align-items: baseline; gap: var(--np-space-8); cursor: text; }
+.np-bedrow:not([data-named]) .np-bedrow-n { margin-right: auto; }
+.np-bedrow .np-bedrow-n input { width: calc(var(--np-chars) * (1ch - 0.03em) + 2px); height: 52px; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: var(--np-corner-8); box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-48)/52px var(--np-face) !important; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.np-bedrow[data-named] .np-bedrow-n input { height: 36px; font: 600 var(--np-type-30)/36px var(--np-face) !important; text-align: right; }
+.np-bedrow .np-bedrow-top .np-bedrow-n span { font: 400 var(--np-type-16)/20px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.np-bedrow:not([data-touched]) .np-key { visibility: hidden; }
+.np-bedrow[data-named]:not([data-touched]) .np-key { display: none; }
+.np-bedrow-bed { position: relative; min-height: 46px; border-radius: var(--np-corner-12); background: #e6ebe4; }
+.np-bedrow > .np-bedrow-bed { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.np-bedrow-in { position: absolute; inset: 0 auto 0 0; width: var(--np-stood); overflow: hidden; border-radius: var(--np-corner-12) 0 0 var(--np-corner-12); background: #c3e0bf; }
+.np-bedrow-in canvas { display: block; max-width: none; }
+.np-bedrow-grip { position: absolute; top: -6px; bottom: -6px; left: clamp(6px, var(--np-stood), calc(100% - 6px)); display: grid; place-items: center; width: 20px; margin-left: -10px; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 1px 2px rgb(19 36 28 / 0.2), 0 3px 10px rgb(19 36 28 / 0.24); transition: transform var(--speed-press) var(--ease); }
+.np-bedrow-grip::before { content: ""; width: 3px; height: 40%; border-radius: var(--np-corner-round); background: var(--np-g4); }
+.np-bedrow-bed:active .np-bedrow-grip { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .np-bedrow-grip { transition: none; } }
+.np-bedrow-say { display: flex; justify-content: space-between; gap: var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-bedrow-say b { color: var(--np-ink); font-weight: 600; }
+
 .np :focus-visible, .np-bar :focus-visible { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: 2px; }
 .np-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
