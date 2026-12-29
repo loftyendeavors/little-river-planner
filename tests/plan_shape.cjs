@@ -1252,6 +1252,7 @@
     'lrfNext.waiting[].wait.gardens[]': 'text',
     'lrfNext.waiting[].wait.k': 'number',
     'lrfNext.waiting[].wait.of': 'number',
+    'lrfNext.waiting[].wait.plants': 'number',
     'lrfNext.waiting[].wait.s': 'text',
     'lrfNext.waiting[].wait.why': 'text',
 
