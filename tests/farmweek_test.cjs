@@ -1196,6 +1196,7 @@ t('weekWater (#702): each zone says which way its water goes, by how many inches
   assert.deepStrictEqual(changeOf('a1'), { way: 'less', inches: -0.18, lot: false }, 'the same 42 min a day with Thursday off');
   assert.strictEqual(rowOf(farmWater({ ...monday28(), reports: {} }), 'o1').change, null, 'no run of last week is known');
   assert.deepStrictEqual([rowOf({ rows }, 'o1').refill, rowOf({ rows }, 'o1').now.short, rowOf({ rows }, 'o2').now.short], [50, 0.08, 0]);
+  assert.deepStrictEqual([rowOf({ rows }, 'o1').now.perMinute, rowOf({ rows }, 'o1').now.readAt], [0.625, null], 'a minute at 0.45 in an hour, in soil that holds 1.2 in, and no reading today');
 });
 t('approving the week (#702): one record of every zone and when; the approved figures stand through the week whatever is read later; approving again replaces it, Undo restores the one before, and the book holds no send', () => {
   const book = monday28(), water = farmWater(book), once = yes28(book, water);
@@ -1261,6 +1262,7 @@ t('needsYou (#702): on the day of an approved extra run the zone counts it still
   assert.strictEqual(standing(both).ends.level, standing(morning).ends.level);
   assert.deepStrictEqual([standing(morning).now.state, standing(morning).now.level], ['Too dry', standing(without).now.level]);
   assert.notStrictEqual(standing(morning).now.level, saturday(morning).now.level, 'the squeeze is read');
+  assert.deepStrictEqual([standing(morning).now.readAt, saturday(morning).now.readAt], [Date.parse(at(JUL3)), null], 'and the hour it was taken');
   assert.ok(standing(morning).ends.level > standing(without).ends.level + 30);
 });
 t('needsYou (#702): a zone whose first known run of the week is Thursday’s keeps the minutes approved for the days before it', () => {

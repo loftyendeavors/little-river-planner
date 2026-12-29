@@ -168,6 +168,7 @@ for n in "$@"; do
     phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near
+    tour) python3 -I $T/tour_check.py $APP 2>&1 | tally tour ;;   # #1296: Scout's tour, every stop pressed at 1280 and 390, left and taken up again, the plan the same after
     practice) python3 -I $T/practice_check.py $APP 2>&1 | tally practice ;;   # #1314: a practice copy: nothing stored, synced or sent but Scout's voice; about two minutes, as fast as she speaks
     scoutvoice) python3 -I $T/scoutvoice_check.py $APP 2>&1 | tally scoutvoice ;;   # #1216: Scout's voice and the live line on the page, with a made-up microphone
     scout) python3 -I $T/scout_check.py $APP 2>&1 | tally scout ;;   # Scout's test questions, answered with no AI (tests/scout/)

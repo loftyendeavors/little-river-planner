@@ -106,6 +106,8 @@ faults = {
         ("leak takes a mark made again for water coming in", "farmcore.js", " || end.scale !== start.scale", "", "leak rise"),
         ("leak calls a line weak because a mark was made again", "farmcore.js", "if (scale !== before.scale) {", "if (false) {", "leak weak"),
         ("the week reads yesterday's meter by today's mark", "farmweek.js", "Q.bandsFor(p, rDay, pFrac", "Q.bandsFor(p, day, pFrac", "#1012 soil meters"),
+        ("a minute of water counts for an hour", "farmweek.js", "perMinute: round(rate / 60 / tawIn", "perMinute: round(rate / tawIn", "weekWater (#702): each zone says which way"),
+        ("today's reading loses its hour", "farmweek.js", "readAt: finite(readToday?.ms) ? readToday.ms : null", "readAt: null", "needsYou (#702): on the day of an approved extra run"),
         ("the season chart takes the wettest bed", "waterseason.js", "Math.min.apply(null, levels)", "Math.max.apply(null, levels)", "the season chart reads"),
         ("the season chart lets a deep meter set a bed", "waterseason.js", " && !Q.isDeepMeter(pl) &&", " &&", "the season chart reads"),
         ("the season chart reads every day by the last mark", "waterseason.js", "bandsOn(pl, dateIso).pct(sensorVal)", "bandsOn(pl, planYear + '-12-31').pct(sensorVal)", "the season chart reads"),

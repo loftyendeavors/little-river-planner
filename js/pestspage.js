@@ -151,13 +151,13 @@
   const state = x => (x ? h('em', { dataset: { tone: x.tone } }, x.words) : null);
   const card = (title, body, right) => h('section.np-card', { 'aria-label': title }, h('header', h('h3', title), right || null), body);
 
-  /** The one card in orange: who may not go in, and until when. */
-  function keepOut(m = read()) {
+  /** The one card in orange: who may not go in, and until when. keys: false leaves out Enter Its Label, where its window can't open. */
+  function keepOut(m = read(), { keys = true } = {}) {
     return m.out.map(x => {
       const { ended } = Log.hours(x.row), when = x.row.day === m.today ? (ended > new Date(m.now).setHours(12, 0, 0, 0) ? 'sprayed this afternoon' : 'sprayed this morning') : `sprayed ${dayWord(x.row.day)}`;
       const done = x.until === null ? 0 : Math.max(0, Math.min(1, (m.now - ended) / (x.until - ended)));
       return h('section.np-pest-out', { dataset: { hook: 'pest-out', id: x.id } }, h('span', `${whereWords(x.row)}, ${when}`), h('b', x.until === null ? 'Keep Out Until Its Label Is Read' : `Keep Out Until ${until(x.until)}`),
-        x.until === null ? (App.crew ? null : P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' })) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
+        x.until === null ? (App.crew || !keys ? null : P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' })) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
     });
   }
   const save = (next, label) => {

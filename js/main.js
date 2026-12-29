@@ -5,6 +5,7 @@
   // said to whoever opens the browser's tools to look at the code
   console.info('Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026, all rights reserved. This code is not open source: do not copy, reuse or host it without written permission.');
   const failStart = error => {
+    if (root.LRFErrLog) root.LRFErrLog.tell(error);   // caught here, so the listeners there never hear of it
     const raw = (error && error.message) || (typeof error === 'string' ? error : error != null ? String(error) : '') || 'unexpected error';
     const body = document.getElementById('inspectorBody');
     if (body) {
@@ -361,5 +362,5 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(() => root.LRFTour.begin()).then(dropStartWatch, failStart);
 })(window);

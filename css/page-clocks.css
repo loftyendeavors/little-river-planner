@@ -34,6 +34,31 @@
 .np-ck-wait { display: flex; align-items: center; gap: var(--np-space-12); }
 .np-ck-none { padding: var(--np-space-12) 0; color: var(--np-mut); }
 
+/* ── what waters now ── one card a zone, its soil a tank that fills */
+.np-ck-on { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: var(--np-space-12); }
+.np-ck-on > section { display: grid; grid-template-columns: 168px minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: var(--np-space-12) var(--np-space-24); padding: var(--np-space-16) var(--np-space-24); border-radius: var(--np-corner-18); background: radial-gradient(110% 150% at 90% -10%, #2f7684 0, transparent 58%), linear-gradient(165deg, #17505e, #0a2b36 82%); color: var(--np-white); }
+.np-ck-on section > p > :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; }
+.np-ck-on section > p > b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-ck-on section > p > small { color: #cfe3e6; }
+.np-ck-on section > .np-ck-min { font: 600 var(--np-type-20)/48px var(--np-face); white-space: nowrap; }
+.np-ck-on section > .np-ck-min > b { display: inline; font-size: var(--np-type-48); letter-spacing: -0.03em; }
+.np-ck-on section > .np-key { justify-self: start; align-self: end; min-width: 104px; }
+.np-ck-tank { grid-area: 1 / 2 / 4 / 3; align-self: center; display: grid; grid-template-columns: minmax(0, 1fr) 128px; }
+.np-ck-tank > div { position: relative; }
+.np-ck-tank > div:first-child { overflow: hidden; border-radius: var(--np-corner-12); background: rgb(255 255 255 / 12%); }
+.np-ck-tank svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-ck-tank stop { stop-color: #3f97de; }
+.np-ck-tank stop + stop { stop-color: #17509a; }
+.np-ck-tank g[data-look="end"] { fill: #a9d6f4; opacity: 0.55; }
+.np-ck-tank g[data-look="now"] { fill: url(#np-ck-soil); }
+.np-ck-tank path[data-look="crest"] { fill: none; stroke: var(--np-white); stroke-width: 2.5; }
+.np-ck-tank line { stroke: #0a2b36; stroke-width: 2; opacity: 0.75; }
+.np-ck-tank > div + div path { fill: none; stroke: #cfe3e6; stroke-width: 1.5; }
+.np-ck-tank > div:first-child > p { position: absolute; left: var(--np-space-16); bottom: var(--np-space-12); display: flex; align-items: center; gap: var(--np-space-8); }
+.np-ck-tank > div:first-child b { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.02em; }
+.np-ck-tank > div + div > p { position: absolute; left: 14px; font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; transform: translateY(-50%); }
+.np-ck-tank > div:first-child small { font: 400 var(--np-type-13)/16px var(--np-face); }
+
 /* ── a zone's row ── its keys are 40 to see and as high as the row to press */
 .np-ck-row { position: relative; display: grid; grid-template-columns: var(--np-ck-row); column-gap: var(--np-space-16); align-items: center; height: 48px; }
 .np-ck-row + .np-ck-row::before { content: ""; position: absolute; top: 0; left: 0; right: calc(var(--np-ck-days) + var(--np-space-16)); height: 1px; background: var(--np-line); }
@@ -127,6 +152,11 @@
 [data-phone] .np-ck-foot { flex-wrap: wrap; }
 [data-phone] .np-ck-foot > p { flex: 1; }
 .np-ck-end { color: var(--np-mut-land); text-align: center; }
+[data-phone] .np-ck-on > section { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; padding: var(--np-space-16); }
+[data-phone] .np-ck-on section > p:not(.np-ck-min) { grid-area: 2 / 1 / 3 / 3; }
+[data-phone] .np-ck-on section > .np-key { grid-area: 1 / 2 / 2 / 3; }
+[data-phone] .np-ck-tank { grid-area: 3 / 1 / 4 / 3; grid-template-columns: minmax(0, 1fr) 132px; }
+[data-phone] .np-ck-tank small > span { display: block; }
 /* a zone's own page */
 .np-ck-now { display: grid; gap: var(--np-space-12); padding: var(--np-space-16); }
 .np-ck-now > h3 { font: 600 var(--np-type-20)/24px var(--np-face); }
