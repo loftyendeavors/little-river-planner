@@ -1,6 +1,8 @@
 # Water, Fertility and Health on the Map, round 4 (December 29, 2026)
 
-**The drawing to build.** Round 3 was approved (review book, page 221, Dec 29, 2026, 12:44 pm, "The mix, as drawn") with one note: "This still needs to read more clearly as a measure of water in each bed will jsut take some visual tweaking". This round is that tweak and nothing else. It is in the review book to look at; the build doesn't wait for a second answer.
+**Sent back** (review book, page 233, Dec 29, 2026, 1:52 pm): "The but tone it down it's cheesy looks cartoon lab beakers, make it smooth sleek and fit". Drawn again in `../round-5/`.
+
+Round 3 was approved (review book, page 221, Dec 29, 2026, 12:44 pm, "The mix, as drawn") with one note: "This still needs to read more clearly as a measure of water in each bed will jsut take some visual tweaking". This round is that tweak and nothing else.
 
 **What changed from round 3**
 
