@@ -448,10 +448,10 @@
     if (!p.done || !p.done.field || !root.LRFWeek.canCount(e, p)) return null;
     let n = was;
     const save = root.LRFParts.key('Save', () => {
-      const x = App.recountPlants(p.id, n);
+      const forecast = () => { const q = eng().planting(p.id); return root.LRFCardKit.forecastOf([{ p: q, r: eng().calc(q) }]); }, before = forecast(), x = App.recountPlants(p.id, n);
       if (!x) { draw(); return; }
-      const y = e.yieldOf(p, r), now = eng().yieldOf(eng().planting(p.id));
-      UI.toast(`${App.cropLabel(p)}: ${plural(x.now == null ? planned : x.now, 'plant')} went in${y && y.set && y.units !== now.units ? ` · ${root.LRFForecast.amount(now.units, now.unit, 'produce')} forecast, was ${root.LRFForecast.amount(y.units, y.unit, 'produce')}` : ''}`, { label: 'Undo', run: App.undo });
+      const now = forecast();
+      UI.toast(`${App.cropLabel(p)}: ${plural(x.now == null ? planned : x.now, 'plant')} went in${now !== before ? ` · ${now} forecast, was ${before}` : ''}`, { label: 'Undo', run: App.undo });
     }, { look: 'go', hook: 'card-plants-save' });
     save.hidden = true;
     return h('div.card-sow.card-count', { dataset: { hook: 'card-count' } }, root.LRFBedRow.control({ crop: r.c, variety: e.variety(p.varietyId), planned, rows: r.tw ? 2 : Math.max(1, r.rows || 1), value: was, change: to => {

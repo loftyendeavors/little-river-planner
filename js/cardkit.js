@@ -206,6 +206,8 @@
     for (const s of list.flatMap(x => soldParts(x.p, x.r) || [])) sums.set(s.unit, (sums.get(s.unit) || 0) + s.units);
     return [...sums].map(([unit, units]) => root.LRFForecast.amount(units, unit, 'produce')).join(' + ');
   }
+  /** The same in words where every one of them has its yields; '' where one doesn't, since a sum without it says too little. */
+  const forecastOf = list => (list.every(x => soldParts(x.p, x.r)?.every(s => s.set)) ? together(list) : '');
 
   // ── colour: the crop's own, deepened until it is seen on what it is drawn on ──
   let pen = null;
@@ -313,6 +315,6 @@
   const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
 
   root.LRFCardKit = { eng, plantsSaid, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, same, read, outOf, freeOf, clashes, cross, refused, stops, nearest, pushed, closed,
-    shortName, niceName, joined, inch, halfNumber, cash, placeName, soldParts, worth, together, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
+    shortName, niceName, joined, inch, halfNumber, cash, placeName, soldParts, worth, together, forecastOf, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
     svgEl, art, CREST, MIC, DOWN, cell, sincePlan, dayDiffWords, day };
 })(window);

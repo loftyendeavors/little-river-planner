@@ -81,7 +81,7 @@
     return but || rest.some(w => /^(?:short|missing|fewer|less)$/.test(w)) ? { short: n } : { count: n };
   }
   /**
-   * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. A part may say how many plants it is: `count` or `short`, with its day. Every word after a "yes" has
+   * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. A part may say how many plants it is: `count` or `short`, with its day, and `yes` where it began with one. Every word after a "yes" has
    * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` and
    * `unit` are the number the grower put to it ("all ten trays"), for the run to hold against its question.
    */
@@ -92,7 +92,7 @@
     if (WAIT.test(q)) return { wait: true };
     if (NO.test(q)) return { no: true };
     const plants = plantsSaid(q.replace(DAY, ' ').replace(/ +/g, ' ').trim()), day = plants && R.dateOf(q.replace(FIGURE, ' '), true);
-    if (plants && day !== 'invalid' && (q.match(DAY) || []).length < 2) return { part: true, ...plants, date: day || '' };
+    if (plants && day !== 'invalid' && (q.match(DAY) || []).length < 2) return { part: true, ...(YES.test(q) ? { yes: true } : {}), ...plants, date: day || '' };
     if (PART.test(q.replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})\\b`, 'g'), 'all'))) return { part: true };
     if (!YES.test(q)) return null;
     const [said, second] = q.matchAll(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})(?: (tray|sheet|bed|container|job|kind)s?)?\\b`, 'g'));
@@ -335,7 +335,12 @@
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
     if (a.all !== undefined && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
-    if (a.part && run.view.planned && (a.count ?? a.short) != null) return heardOf(a);
+    if (a.part && run.view.planned && (a.count ?? a.short) != null) {
+      const { planned } = run.view, n = a.count ?? planned - a.short;
+      if ((a.of ?? planned) !== planned || n < 0 || n > 2 * planned) return miss();
+      if (!(a.yes && asked && n === run.sure?.count)) return heardOf(n, a.date, asked);
+      a = { yes: true, date: a.date };                 // "yes, 40", to "40 of the 60. Shall I save that?"
+    }
     if (a.no && run.sure?.heard) {                     // she heard it wrong: the bed is full again, and the question stands
       run.sure = null;
       stood(null);
@@ -353,17 +358,19 @@
   }
   const heardCount = () => run?.sure?.count ?? null;
   const stood = n => root.LRFTodayAsked.stand(n);
-  /** "Only 40 went in": shown on the bed, and asked once more, for a number is easily heard wrong. */
-  function heardOf({ count, short, of, date }) {
-    const { planned } = run.view, n = count ?? planned - short;
-    if (of != null && of !== planned) return miss();
-    if (n === planned) return save(date, null);
-    if (n < 0 || n > 2 * planned) return miss();
-    const says = n > planned ? `${n}, with ${planned} planned` : n ? `${n} of the ${planned}` : `none of the ${planned}`;
+  /** "Only 40 went in": shown on the bed, and asked once more, for a number is easily heard wrong. One put right keeps the day said with the one before. */
+  function heardOf(n, day, asked) {
+    const date = day || run.sure?.date || '';
+    if (n === run.view.planned && asked && !run.sure) return save(date, null);
+    askOf(n, date);
+    put('');
+  }
+  function askOf(n, date) {
+    const { planned } = run.view, now = A.today(), of = n > planned ? `${n}, with ${planned} planned` : n === planned ? `all ${n}` : n ? `${n} of the ${planned}` : `none of the ${planned}`;
+    const says = of + (date && date !== now ? `, ${onDay(date, now)}` : '');
     run.sure = { heard: true, count: n, date, ask: `${cap(says)}. Shall I save that?`, title: `Save ${says}?`, yes: n ? `Yes, ${n} planted` : 'Yes, none', no: 'No' };
     run.misses = 0;
     stood(n);
-    put('');
   }
   function save(date, sure, count) {
     const { q, view } = run;
@@ -378,6 +385,7 @@
     if (got.stop) return finish(got.stop, true, got.note);
     if (got.changed) {
       const now = q.look();
+      stood(null);
       return now.gone ? next('') : open(q, now, 'That one has changed.', 'This one changed');
     }
     if (got.warn) {
@@ -387,6 +395,7 @@
     }
     if (got.refused && got.again) {
       run.sure = null;
+      if (count != null) askOf(count, '');             // the day is refused, and not the number the bed shows
       return put(got.refused, got.note);
     }
     run.marks.set(q, got.refused ? 'later' : 'done');
@@ -506,6 +515,7 @@
     if (iso === E.d2s(E.addDays(E.s2d(now), -1))) return 'yesterday';
     return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   };
+  const onDay = (iso, now) => (dayName(iso, now) === 'yesterday' ? 'yesterday' : `on ${dayName(iso, now)}`);
   const dayOf = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const longDay = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   // the key's words, the question, and the question once more, shorter. {it} is what the job is about.
@@ -658,7 +668,7 @@
         A.undo({ forStep: step, quiet: true });
         return { refused: 'I couldn’t put all of that down, so nothing was saved.', note: 'Not saved. Check Tasks' };
       }
-      return { step, note: date === today ? '' : `Saved for ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
+      return { step, note: date === today ? '' : `Saved for ${dayName(date, today) === 'yesterday' ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${onDay(date, today)}.` };
     }
     return { look, save, late, items: [...mine] };
   }

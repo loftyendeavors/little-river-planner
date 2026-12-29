@@ -82,6 +82,13 @@ def counts(page):
     check("the finished job says how many went in", "40 of 60" in page.locator(line(key)).inner_text(), page.locator(line(key)).inner_text())
     js("A.undo();")
     check("one Undo gives the plan back as it was", js("return JSON.stringify(S.plan.plantings);") == before)
+    # a second thing sold from the bed takes its share, here as in the Forecast: 36 heads less three tenths
+    js("""const c = P('p0001').cropId, had = S.plan.assumptions || null, next = JSON.parse(JSON.stringify(had || { v: 1 })), sell = next.sell ||= {};
+      sell[c] = { ...sell[c], things: { hearts: { id: 'hearts', n: 1, name: 'Hearts', from: 'bed', share: 30, yield: 1, unit: 'bunch', price: 2 } } }; A.commit('Hearts', [{ kind: 'assume', before: had, after: next }], { unchecked: true });""")
+    today(); press("tasks-open", line(key)); box.fill("40"); box.press("Enter")
+    both = "return S.engine.soldOf({ ...P('p0001'), done: { field: now }, workflow: { history: [{ action: 'complete', kind: 'field', plants: 40 }] } }).map(x => LRFForecast.amount(x.units, x.unit, 'produce'));"
+    check("of a crop that sells two things, the job says what the Forecast counts of each", len(js(both)) == 2 and all(x in gives.inner_text() for x in js(both)) and "36" not in gives.inner_text(), [js(both), gives.inner_text()])
+    js("A.undo();")
     today(); press("tasks-tick", line(key)); page.wait_for_timeout(700)
     check("a press on the ring is a full stand, with no count kept", js("return [went('p0001'), heads('p0001')];") == [None, 54], js("return [went('p0001'), heads('p0001')];"))
 
@@ -140,8 +147,16 @@ def scout(page):
     check("a number of another bed is not taken for this one", tell("40 of the 80 went in") == plain, hook("guide-ask").inner_text())
     ask = tell("I was five short")
     check("short is counted from the plan", "55" in ask, ask)
-    tell("Yes")
-    check("yes saves it", js("return [went('p0001'), P('p0001').done.field];") == [55, "2027-04-14"], js("return [went('p0001'), P('p0001').done.field];"))
+    ask = tell("Yes, tomorrow")
+    check("a day that hasn't come saves nothing, and what she asks next is what the bed shows", "55" in ask and "55 of 60" in bed() and js("return P('p0001').done?.field || null;") is None, [ask, bed()])
+    ask = tell("Only 40 went in yesterday")
+    check("she says the day where it isn't today", "yesterday" in ask, ask)
+    ask = tell("No, 14")
+    check("a number put right keeps the day already said", "14" in ask and "yesterday" in ask and "14 of 60" in bed(), [ask, bed()])
+    ask = tell("No, sixty")
+    check("put right to all of them, the day still stands and the bed is full", "yesterday" in ask and "14 of" not in bed(), [ask, bed()])
+    tell("No, 14"); tell("Yes, 14"); tell("Yes")   # the second yes is to the first picking that moves with the day
+    check("yes with her own number saves it, on the day she asked about", js("return [went('p0001'), P('p0001').done?.field];") == [14, "2027-04-13"], js("return [went('p0001'), P('p0001').done?.field];"))
     heard = page.evaluate("""() => Object.entries({ 'Only fifty-four went in.': 'count 54', 'None went in': 'count 0', 'All but six.': 'short 6', 'one hundred and four plants went in': 'count 104',
       'Only two trays': '', 'I planted 40, the rest tomorrow': '', '40 or 50': '', "40 didn't go in": '', 'Yes, all but the basil': '', 'Yes, all 60': '' })
       .filter(([says, want]) => { const a = LRFScoutGuide.read(says) || {}; return want !== (a.count != null ? `count ${a.count}` : a.short != null ? `short ${a.short}` : ''); })""")
@@ -162,6 +177,10 @@ def presses(page):
     def lines(): today(); unfold(); return undo.count()
     check("a job recorded by two presses is two lines, each with its place", lines() == 2 and len({undo.nth(i).get_attribute("aria-label") for i in (0, 1)}) == 2, undo.count())
     page.screenshot(path=str(shots / f"undo-{WIDTH}.png"))
+    js("P('p0155').workflow.history.at(-1).who = 'Ana';"); lines()
+    says = [page.locator(line(key)).nth(i).inner_text() for i in (0, 1)]
+    check("where a helper made one of them, her name is on that line alone, beside its place", ["Ana" in x for x in says] == [False, True] and "A 2" in says[1] and "A 1" in says[0], says)
+    js("delete P('p0155').workflow.history.at(-1).who;")
     for at, left in ((1, [True, False]), (0, [False, True])):
         lines(); undo.nth(at).click(); page.wait_for_timeout(350)
         got = state()

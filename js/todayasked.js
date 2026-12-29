@@ -28,7 +28,7 @@
     if (!bed) return;
     const { planned } = bed;
     bed.stand(count ?? planned);
-    bed.figure.textContent = count == null ? `${num(planned)} plants` : `${num(count)} of ${num(planned)} plants`;
+    bed.figure.textContent = count == null || count === planned ? `${num(planned)} plants` : `${num(count)} of ${num(planned)} plants`;
   }
 
   const upNow = () => document.querySelector('.np-asked:not([data-leaving])');

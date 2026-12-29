@@ -506,11 +506,8 @@
     const st = step(engine, p, 'field'), s = st && st.seed ? SL.sowing(engine, p) : null, r = st && engine.calc(p);
     return !!r && r.plants > 0 && !r.rack && !(s && (s.unit === 'seeds' || s.unit === 'g'));
   }
-  /** Its forecast with that many plants set out, as engine.yieldOf gives it: the plan's own days, so that two counts differ by their plants alone. */
-  function yieldWith(engine, p, plants) {
-    const history = [{ action: 'complete', kind: 'field', plants }];
-    return engine.yieldOf({ ...p, done: { ...(p.done || {}), field: d2s(engine.calc(p).planned) }, workflow: { history } }, engine.calc(p));
-  }
+  /** The planting as it would be with that many plants set out, for its forecast: on the plan's own day, so that two counts differ by their plants alone. */
+  const withCount = (engine, p, plants) => ({ ...p, done: { ...(p.done || {}), field: d2s(engine.calc(p).planned) }, workflow: { history: [{ action: 'complete', kind: 'field', plants }] } });
   /** A count as it is kept with the planting out: null where it is what the spacing plans, since a full stand says nothing more. */
   function counted(engine, p, kind, plants) {
     if (kind !== 'field' || !canCount(engine, p)) throw new Error('Plants are counted when they are set out in their bed.');
@@ -1032,5 +1029,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, canCount, yieldWith, recount, presses, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, canCount, withCount, recount, presses, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
 });

@@ -291,8 +291,8 @@
   }
   /** A done job: when, and the way back. `press`: one of the presses that recorded it, where there was more than one (pressesOf). */
   function doneEl(t, m, inDay, press) {
-    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t), went = skipped ? null : Desk().wentIn(t, press), some = went ? `${num(went.n)} of ${num(went.of)} plants` : '';
-    const says = by ? byWords(by) : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : press ? [press.place, some].filter(Boolean).join(', ') : inDay ? `${skipped ? 'Skipped, ' : ''}${some ? `${some}, ` : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}${some ? `, ${some}` : ''}`;
+    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t, press), went = skipped ? null : Desk().wentIn(t, press), some = went ? `${num(went.n)} of ${num(went.of)} plants` : '';
+    const says = by ? [press && press.place, some, byWords(by)].filter(Boolean).join(', ') : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : press ? [press.place, some].filter(Boolean).join(', ') : inDay ? `${skipped ? 'Skipped, ' : ''}${some ? `${some}, ` : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}${some ? `, ${some}` : ''}`;
     return h('div.np-do', { dataset: lineData(t) }, h('span.np-did', { 'data-skipped': skipped }, skipped ? null : P.icon('tick')),
       h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', says))),
       App.crew && !by?.own ? null : act('Undo', press ? { act: 'back', ids: JSON.stringify(press.items.map(i => i.id)), hook: 'tasks-undo' } : { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}${press ? `, ${press.place}` : ''}` }));

@@ -720,8 +720,8 @@
   function wentRead(t, set) {
     const eng = App.state.engine, value = {}, list = countable(t), planned = m => Math.round(m.r.plants), sum = f => list.reduce((k, m) => k + f(m), 0);
     for (const m of list) value[m.p.id] = set?.[m.p.id] ?? planned(m);
-    const n = sum(m => value[m.p.id]), ys = list.map(m => Week.yieldWith(eng, m.p, value[m.p.id])), [first] = ys, counted = ys.every(y => y && y.set && y.unit === first.unit);
-    return { same: list.every(m => value[m.p.id] === planned(m)), value, n, of: sum(planned), gives: !counted ? '' : n ? root.LRFForecast.amount(ys.reduce((k, y) => k + y.units, 0), first.unit, 'produce') : 'Nothing to pick' };
+    const n = sum(m => value[m.p.id]), gives = root.LRFCardKit.forecastOf(list.filter(m => !n || value[m.p.id]).map(m => ({ p: Week.withCount(eng, m.p, value[m.p.id]), r: m.r })));
+    return { same: list.every(m => value[m.p.id] === planned(m)), value, n, of: sum(planned), gives: gives && !n ? 'Nothing to pick' : gives };
   }
   /** What was counted into a finished job, or into the plantings of one press of it; null where every one is a full stand. */
   const wentIn = (t, press) => (t.id === 'plant' && !App.crew ? wentOf(t.line.members.filter(m => m.st && m.st.done && (!press || press.items.some(i => i.id === m.p.id)))) : null);
