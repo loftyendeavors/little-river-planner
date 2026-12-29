@@ -1,0 +1,83 @@
+/* The drawing's own sheet, on the steps and colors of css/parts.css. */
+.kit-host > :not(.np-kit) { display: none !important; }
+.np-kit { padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+.np-kit :is(h2, h3, p) { margin: 0; }
+.np-kit :is(h2, h3, .np-head nav button, .np-key, .kit-yes b, .kit-done b) { text-transform: capitalize; }
+.np-kit button { cursor: pointer; }
+.np-kit small { font-size: var(--np-type-15); color: var(--np-mut); }
+.np-kit h2, .np-kit h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-kit .np-head { margin-bottom: var(--np-space-8); }
+.kit-mut { color: var(--np-mut); font-size: var(--np-type-13); line-height: 16px; }
+
+/* a kitchen is a row: its name at the left, its asks beside it */
+.kit-board { display: grid; gap: var(--np-space-8); max-width: 1660px; }
+.kit-kitchen { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: var(--np-space-8); padding: var(--np-space-8); border-radius: var(--np-corner-18); background: color-mix(in srgb, var(--np-tray) 62%, transparent); }
+.kit-kitchen > header { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0 0 var(--np-space-8); font-size: var(--np-type-15); line-height: 20px; }
+.kit-name { display: flex; align-items: center; gap: var(--np-space-4); padding: 0; border: 0; background: none; color: var(--np-ink); text-align: left; }
+.kit-name svg { width: 16px; height: 16px; color: var(--np-mut-land); }
+.kit-kitchen em { color: var(--np-hot-land); font-style: normal; font-weight: 600; }
+.kit-kitchen > header > p { margin: var(--np-space-4) 0 var(--np-space-8); color: var(--np-mut-land); font-size: var(--np-type-13); line-height: 18px; }
+.kit-kitchen > header > small { color: var(--np-mut-land); }
+.kit-kitchen > header > .np-key { align-self: stretch; min-height: 40px; margin-top: auto; padding: 0 var(--np-space-8); font-size: var(--np-type-15); white-space: nowrap; }
+.kit-kitchen > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--np-space-8); align-items: start; }
+
+/* an ask: its photo, what it is, the answer, and under them a square a week */
+.kit-ask { position: relative; min-width: 0; height: 96px; border-radius: var(--np-corner-12); background: var(--np-sheet); }
+.kit-ask[data-on] { box-shadow: 0 0 0 2px var(--np-g4); }
+.kit-face { display: grid; grid-template: 1fr auto / 60px minmax(0, 1fr); column-gap: 10px; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.kit-photo { grid-row: 1 / 3; display: grid; place-items: center; overflow: hidden; border-radius: var(--np-corner-12) 0 0 var(--np-corner-12); background: var(--np-field); color: var(--np-g3); }
+.kit-photo > .thumb { width: 100% !important; height: 100% !important; border-radius: 0 !important; }
+.kit-photo img { width: 100%; height: 100%; object-fit: cover; }
+.kit-photo > svg { width: 28px; height: 28px; }
+.kit-what { min-width: 0; padding: 10px 86px 0 0; }
+.kit-what > :is(b, small) { display: block; white-space: nowrap; }
+.kit-what b { font-size: var(--np-type-15); letter-spacing: -0.01em; }
+.kit-what small { font-size: var(--np-type-13); line-height: 16px; }
+.kit-weeks { display: flex; justify-content: space-between; max-width: 260px; padding: 0 10px 10px 0; }
+.kit-weeks > span { display: grid; gap: 2px; }
+.kit-weeks small { color: var(--np-mut); font-size: var(--np-type-13); line-height: 16px; }
+.kit-weeks [data-off] small { visibility: hidden; }
+.kit-weeks i { display: flex; gap: 2px; }
+.np-kit u { width: 9px; height: 9px; box-sizing: border-box; border-radius: 3px; background: var(--np-field); text-decoration: none; }
+.np-kit u[data-is="have"] { background: var(--np-g3); }
+.np-kit u[data-is="short"] { border: 2px solid var(--np-hot); background: none; }
+.kit-ask[data-done="no"] .kit-photo, .kit-ask[data-done="no"] .kit-weeks { opacity: 0.45; }
+.kit-key { display: flex; margin-left: auto !important; align-items: center; gap: 6px; color: var(--np-mut-land); font-size: var(--np-type-15); }
+body:not(.phone) .kit-key + * { margin-left: var(--np-space-16) !important; }
+.kit-key u { width: 12px; height: 12px; border-radius: 4px; }
+.kit-key u + u, .kit-key u:nth-of-type(2) { margin-left: var(--np-space-12); }
+:is(.kit-yes, .kit-done) { position: absolute; top: 6px; right: 6px; display: grid; place-content: center; width: 80px; height: 40px; padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-g4); font: 600 var(--np-type-15)/18px var(--np-face); text-align: center; }
+.kit-ask :is(.kit-yes, .kit-done) small { font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.kit-done { box-sizing: border-box; background: none; color: var(--np-mut); }
+.kit-done[data-is="yes"] { background: var(--np-g1); color: var(--np-g4); }
+
+/* a card pressed, and the words that go */
+.kit-open { position: absolute; z-index: 5; top: calc(100% + 8px); left: 0; display: grid; gap: var(--np-space-12); width: 480px; padding: var(--np-space-16); box-sizing: border-box; border-radius: var(--np-corner-18); background: var(--np-white); box-shadow: 0 2px 6px rgb(27 58 42 / 0.1), 0 20px 48px rgb(27 58 42 / 0.24); color: var(--np-ink); }
+.kit-ask:is(:nth-child(5n), :nth-child(5n + 4)) .kit-open { left: auto; right: 0; }
+.kit-open[data-up] { top: auto; bottom: calc(100% + 8px); }
+.kit-open header { display: flex; align-items: center; gap: var(--np-space-8); }
+.kit-open h3 { flex: 1; }
+.kit-open footer { display: flex; gap: var(--np-space-8); }
+.kit-open footer .np-key:first-child { flex: 1; }
+.kit-amount { display: flex; align-items: center; gap: var(--np-space-8); height: 40px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-kit .kit-amount input { width: 4ch; min-height: 0; padding: 0; border: 0 !important; background: none; box-shadow: none; font: 600 var(--np-type-16)/24px var(--np-face); text-align: right; appearance: textfield; }
+.kit-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--np-space-4); }
+.kit-days button { display: grid; justify-items: center; padding: 6px 0; border: 0; border-radius: var(--np-corner-8); background: var(--np-g1); color: var(--np-g4); font-family: var(--np-face); }
+.kit-days small { color: inherit; font-size: var(--np-type-13); line-height: 16px; }
+.kit-days b { font-size: var(--np-type-16); line-height: 20px; }
+.kit-days [data-short] { background: var(--np-hot-soft); color: var(--np-hot-ink); }
+.kit-days [aria-pressed="false"]:not([data-short]) { background: var(--np-field); color: var(--np-mut); }
+.np-kit .kit-tell p { margin: 0; color: var(--np-ink); font-size: var(--np-type-15); line-height: 22px; white-space: pre-line; }
+
+@media (max-width: 1500px) { .kit-kitchen { grid-template-columns: 208px minmax(0, 1fr); } .kit-kitchen > div { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kit-ask:is(:nth-child(5n), :nth-child(5n + 4)) .kit-open { right: auto; left: 0; } .kit-ask:nth-child(3n) .kit-open { left: auto; right: 0; } }
+.phone .np-kit { padding: var(--np-space-12) var(--np-space-12) 88px; }
+.phone .kit-board { margin-top: var(--np-space-8); }
+.phone .kit-kitchen { display: block; padding: var(--np-space-4); }
+.phone .kit-kitchen > header { flex-flow: row wrap; align-items: center; gap: 0 var(--np-space-12); padding: var(--np-space-8); }
+.phone .kit-kitchen > header > p { display: none; }
+.phone .kit-name { width: 100%; }
+.phone .kit-kitchen > header > .np-key { align-self: center; margin: 0 0 0 auto; padding: 0 var(--np-space-12); }
+.phone .kit-kitchen > div { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-4); }
+.phone .kit-face { grid-template-columns: 72px minmax(0, 1fr); }
+.phone .kit-key { margin: var(--np-space-4) var(--np-space-8) 0 !important; }
+.phone .kit-open { position: fixed; inset: auto 0 var(--np-foot) !important; width: auto; border-radius: 24px 24px 0 0; box-shadow: 0 0 0 100vmax rgb(10 30 20 / 0.36); z-index: 50; }
