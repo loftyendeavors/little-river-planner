@@ -933,14 +933,14 @@
       } catch (_) { /* storage unavailable */ }
       return null;
     };
-    let lateAt = 0, askedFrom = 0;
+    let lateAt = 0;
     /** The number the service's list is asked for from: lower than the plan's own while a photo of the crew's is still to be kept here. */
     function crewSince() {
       const from = CrewTake.since(state.plan), late = latePhoto();
-      return askedFrom = Number.isInteger(late) && Date.now() - lateAt > LATE_AGAIN ? Math.min(from, late - 1) : from;
+      return Number.isInteger(late) && Date.now() - lateAt > LATE_AGAIN ? Math.min(from, late - 1) : from;
     }
-    async function keepCrewPhotos(records) {
-      const from = askedFrom, was = latePhoto();
+    async function keepCrewPhotos(records, from) {
+      const was = latePhoto();
       for (const r of records) {
         const x = r.kind === 'walk' && r.data && r.data.photo ? root.LRFCrewWalk.photo(r.data) : null;
         if (x && !Thumbs.get(x.id)) await keepThumb(x.id, x.uri);
@@ -950,8 +950,8 @@
       lateAt = Date.now();
       latePhoto(left.length ? Math.min(...left) : null);
     }
-    /** Put the crew's records in the plan. `seq`: the number the service's list has come to. True when the plan changed. */
-    function takeCrew(records, seq) {
+    /** Put the crew's records in the plan. `seq`: the number the service's list has come to, `from`: the one it was asked for from. True when the plan changed. */
+    function takeCrew(records, seq, from) {
       const before = state.plan;
       const got = CrewTake.take(before, records, {
         engine: state.engine,
@@ -963,13 +963,13 @@
         seq
       });
       if (got.plan === before) {
-        keepCrewPhotos(records);
+        keepCrewPhotos(records, from);
         return false;
       }
       state.redo.length = 0;
       adopt(got.plan);
       if (got.before) keepPlanOfRecord(got.before);
-      keepCrewPhotos(records);
+      keepCrewPhotos(records, from);
       return true;
     }
     /** What the crew sent that waits for the grower's answer, oldest first. */

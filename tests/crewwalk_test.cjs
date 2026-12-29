@@ -169,8 +169,8 @@ check('a photo is handed on to be kept, and only a photo', () => {
 check('a photo there was no room for is asked for again, and one whose find has not come, for a day', () => {
   const uri = 'data:image/jpeg;base64,/9j/4AAQ', r = (seq, id, time) => ({ seq, id: `aaaaaaaa-photo-${seq}00000`, kind: 'walk', at: time, data: { photo: { id, uri } } });
   const list = [r(7, 'walk-1111', at(9)), r(5, 'walk-new-find', at(9)), { seq: 1, kind: 'done', data: {} }], book = EDITS.problems(book0, at(9)), ask = (has, now) => CW.unkept(list, { book, has: id => has.includes(id), now: Date.parse(now) });
-  const got = [ask([], at(10)), ask(['walk-new-find'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10, 0, NEXT)), ask([], at(10, 0, NEXT))];
-  return [got.join() === '5,7,7,,5', got];
+  const got = [ask([], at(10)), ask(['walk-new-find'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10, 0, NEXT)), ask([], at(10, 0, NEXT)), CW.unkept(list.map(x => ({ ...x, got: at(20) })), { book: book0, has: () => true, now: Date.parse(at(10, 0, '2027-06-22')) })];
+  return [got.join() === '5,7,7,,5,5', got];
 });
 
 // ── the move waits ──

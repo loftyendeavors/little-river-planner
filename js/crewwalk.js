@@ -177,13 +177,13 @@
   const DAYS = 86400000;
   /**
    * A photo comes as a record of its own, before its find. One this browser has no room for is asked for again as long as the service holds it, and
-   * one whose find has not come for a day: a plan opened from another device in between takes out a photo that nothing names.
+   * one whose find has not come for a day after it came in, since a phone that was offline sends them hours apart: a plan opened from another device in between takes out a photo that nothing names.
    */
   function unkept(records, { book, has, now }) {
     const named = Walk().photoIds(book);
     const late = records.filter(r => {
       const x = r.kind === 'walk' && isObj(r.data) && r.data.photo ? photo(r.data) : null;
-      return !!x && (named.has(x.id) ? !has(x.id) : now - Date.parse(r.at) < DAYS);
+      return !!x && (named.has(x.id) ? !has(x.id) : now - Date.parse(r.got || r.at) < DAYS);
     });
     return late.length ? Math.min(...late.map(r => r.seq)) : null;
   }

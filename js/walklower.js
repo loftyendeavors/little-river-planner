@@ -88,6 +88,7 @@
       show();
     }, { big: true });
     all.dataset.hook = 'walk-lower-all';
+    all.disabled = theirs.size === rows.length;
     const page = ctx.page({ fill: true, part: ASK.lowered.part, see: card, ask: WORDS.which, left: all, own: true });
 
     function show() {

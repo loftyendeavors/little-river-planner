@@ -70,7 +70,7 @@
  *                   { ok: false, why } when the plans could not be joined (the page then asks), with `stop: true` when the
  *                   joined plan could not be saved here (nothing else happens).
  *   taken({ from, savedAt, taken, report, same })   say what was taken in
- *   crew: { upTo(), since(), take(records, seq) }   what the crew recorded on their own phones (js/crewtake.js): the number of the last record the plan
+ *   crew: { upTo(), since(), take(records, seq, from) }   what the crew recorded on their own phones (js/crewtake.js): the number of the last record the plan
  *                   here holds, the number they are asked for from (a lower one after a join), and those since put in it at once; true when that
  *                   changed the plan. Left out: the crew's records are not asked for.
  *         copies()  the plan open here as the crew may see it (js/crew.js): { m, key, texts() -> { jobs, walk } }. `m`: how much a copy leaves out, as a
@@ -530,14 +530,14 @@
         return;
       }
       try {
-        const got = await call('GET', `/crew/log?since=${st.crew.seq < upTo ? 0 : host.crew.since()}`);
+        const from = st.crew.seq < upTo ? 0 : host.crew.since(), got = await call('GET', `/crew/log?since=${from}`);
         if (!inStep()) return;
         if (busy()) {
           schedule('crew', timing.idle);
           return;
         }
         st.crewNote = '';
-        if (!host.crew.take(got.records || [], got.seq)) return;
+        if (!host.crew.take(got.records || [], got.seq, from)) return;
       } catch (error) {
         st.crewNote = (error && error.message) || 'What the crew sent could not be read.';
         return;
