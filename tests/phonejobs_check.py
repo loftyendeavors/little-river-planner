@@ -24,7 +24,7 @@ DAYS = [(date.fromisoformat(TODAY) + timedelta(days=i)).isoformat() for i in ran
 FRIDAY = DAYS[3]
 CROPS = [("lettuce_head", "Lettuce", "head", 2.75, 105), ("cucumber", "Cucumbers", "lb", 2.25, 24), ("tomato_cherry", "Cherry tomatoes", "lb", 6, 16), ("basil", "Basil", "lb", 12, 3)]
 PRICE = {c[0]: (c[2], round(c[3] * 100)) for c in CROPS}
-KITCHENS = {"guest": "Marguerite Kitchen", "dune": "Dune House"}
+KITCHENS = {"guest": "Marguerite Kitchen", "dune": "Dune House", "north": "Northside Table"}
 sheet = lambda id: {"v": 1, "updated": TODAY, "farm": {"name": "Example Farm"}, "restaurant": {"id": id, "name": KITCHENS[id]}, "mondays": ["2027-07-26"], "trays": {"mixes": []},
     "crops": [{"id": i, "kind": "veg", "name": n, "unit": u, "min": 0.5 if u == "lb" else 1, "price": p, "weekly": [cap], "photo": "", "varieties": []} for i, n, u, p, cap in CROPS]}
 node = subprocess.Popen(["node", str(HERE / "orders_service.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -32,8 +32,8 @@ def ask(**line):
     node.stdin.write(json.dumps({"now": NOW, **line}) + "\n"); node.stdin.flush()
     return json.loads(node.stdout.readline())
 ask(setup={k: sheet(k) for k in KITCHENS})
-EARLY, LATE = {"from": "13:00", "to": "14:00"}, {"from": "15:00", "to": "16:30"}
-got = ask(path="/farm", harvest=[], input={"action": "delivery-save", "revision": ask(path="/farm", input={"action": "list"}, harvest=[])["revision"], "delivery": {"days": [2, 5], "times": [EARLY, LATE], "by": "20:00", "before": 0}})
+EARLY, LATE, FIRST = {"from": "13:00", "to": "14:00"}, {"from": "15:00", "to": "16:30"}, {"from": "11:00", "to": "12:00"}
+got = ask(path="/farm", harvest=[], input={"action": "delivery-save", "revision": ask(path="/farm", input={"action": "list"}, harvest=[])["revision"], "delivery": {"days": [2, 5, 6], "times": [FIRST, EARLY, LATE], "by": "20:00", "before": 0}})
 if "error" in got: raise SystemExit("The made-up delivery times were refused: " + got["error"])
 def order(kitchen, day, time, *lines):
     got = ask(path="/kitchen", kitchen=kitchen, input={"action": "submit", "id": str(uuid.uuid4()), "day": day, "time": time, "note": "Ring for Marguerite",
@@ -42,11 +42,14 @@ def order(kitchen, day, time, *lines):
 order("guest", TODAY, LATE, ("lettuce_head", 40), ("cucumber", 6))
 order("guest", FRIDAY, LATE, ("basil", 1))
 order("dune", FRIDAY, EARLY, ("lettuce_head", 12), ("basil", 0.5))
-PRIVATE = ["Marguerite", "Dune House", "Corner Bistro", "7.25", "4417", "Maya", "1 minute", "Radiant"]
+# two that nobody has answered yet: one earlier than what is agreed for its day, and one with a day to itself
+order("north", FRIDAY, FIRST, ("basil", 0.5))
+order("north", DAYS[4], FIRST, ("basil", 0.5))
+PRIVATE = ["Marguerite", "Dune House", "Northside", "Corner Bistro", "7.25", "4417", "Maya", "1 minute", "Radiant"]
 
 # into the plan, by the planner's own ways: a note on a job, To dos somebody typed, a walk's finds and its change of the water, a leak, a spray
 PUT = """today => {
-  const A = LRFApp, K = LRFWalkLog, V = LRFSowView, at = new Date().toISOString(), g = A.state.plan.gardens.find(x => x.id === 'g-house-a'), bed = A.state.plan.beds.find(b => b.gardenId === g.id);
+  const A = LRFApp, K = LRFWalkLog, V = LRFSowView, at = new Date().toISOString(), g = A.state.plan.gardens.find(x => x.id === 'g-house-a'), [bed, other] = A.state.plan.beds.filter(b => b.gardenId === g.id);
   const book = () => A.state.plan.lrfNext?.waterFeed || {}, walk = `${g.id}|${today}`;
   let b = K.task(book(), { id: 'typed-1', text: 'Call the well driller', note: 'Marguerite wants basil at 7.25. The gate code is 4417', gardenId: g.id, date: today, at });
   b = K.task(b, { id: 'typed-2', text: 'Bring the ladder', note: 'Maya has it', bedId: bed.id, gardenId: g.id, due: '2027-07-24', date: '2027-07-20', at });
@@ -56,8 +59,9 @@ PUT = """today => {
   // another of the walk's jobs, in words the grower put in place of the planner's
   b = K.walkTask(b, { id: `walk|${walk}|find:f2|thrips`, text: 'Treat the thrips', note: '', gardenId: g.id, bedId: bed.id, date: today, at, from: { walk, key: 'find:f2' } });
   b = K.task(b, { id: `walk|${walk}|find:f2|thrips`, text: 'Thrips first', gardenId: g.id, bedId: bed.id, date: today, at });
-  // a bed with a planting out that is late, and the beds the lettuce is picked from, sprayed this morning
-  const late = V.standing().find(t => t.id === 'plant' && t.state === 'open' && t.due < today && !t.before && /^Shade House/.test(V.desk.place(t))), places = [V.desk.members(late)[0].r.b, ...V.lettuce].map(x => ({ gardenId: x.gardenId, bedIds: [x.id] }));
+  b = K.task(b, { id: 'typed-4', text: 'Fix the bed label', bedId: other.id, gardenId: g.id, date: today, at });
+  // a bed of a house, a bed with a planting out that is late, and the beds the lettuce is picked from, sprayed this morning
+  const late = V.standing().find(t => t.id === 'plant' && t.state === 'open' && t.due < today && !t.before && /^Shade House/.test(V.desk.place(t))), places = [bed, V.desk.members(late)[0].r.b, ...V.lettuce].map(x => ({ gardenId: x.gardenId, bedIds: [x.id] }));
   b = LRFPestLog.save(b, { id: 'spray-1', kind: 'spray', day: today, places, product: 'radiant', name: 'Radiant', start: '08:55', end: '09:25', why: 'thrips', rei: 4, phi: 1, by: 'Maya', at });
   A.saveWaterFeed(b, 'Made-up To dos');
   A.noteWork(late.items(), 'Maya: the gate code is 4417');
@@ -98,7 +102,7 @@ with sync_playwright() as p:
     js(JOIN)
     # the kitchens' orders are approved, as the farm answers them
     for _ in range(3):
-        view = ask(path="/farm", input={"action": "list"}, harvest=book["harvest"]); one = next(o for o in view["orders"] if o["state"] == "pending")
+        view = ask(path="/farm", input={"action": "list"}, harvest=book["harvest"]); one = next(o for o in view["orders"] if o["state"] == "pending" and o["buyer"] != "north")
         got = ask(path="/farm", harvest=book["harvest"], input={"action": "reserve", "buyer": one["buyer"], "year": "2027", "key": one["key"], "revision": view["revision"], "decisions": ["approve" for _ in one["lines"]], "amounts": [x["requested"] for x in one["lines"]]})
         if "error" in got: raise SystemExit("The made-up order was not approved: " + got["error"])
     js(JOIN); js("LRFSowView.setScope('all')")
@@ -128,7 +132,8 @@ with sync_playwright() as p:
         check(f"{day}: the same ones late and done", mine == theirs, [sorted(set(mine[k]) ^ set(theirs[k])) for k in (0, 1)] + [[len(x) for x in mine + theirs]])
         places = [(r["name"], r["under"]) for r in drawn if r["kind"] != "live"]
         off = [j for j in jobs if j["state"] != "done" and j["name"] != "Greenhouse job" and j["place"] != "Live trays" and not any(n == j["name"] and u.endswith(j["place"].split(", keep out")[0]) for n, u in places)]
-        check(f"{day}: at the same places", not off, off[:5])
+        bench = {r["name"] for r in drawn if r["kind"] in ("plugs", "rockwool", "potup", "harden")}
+        check(f"{day}: at the same places, and what is done at the bench at the nursery", not [j for j in off if j["place"] != "Nursery" or j["name"] not in bench] and (day != TODAY or any(j["place"] == "Nursery" for j in off)), off[:5])
         # a crop by its name on Today; a roof by the garden the job is in, and a sowing or potting up is at the bench
         roof = lambda r: True if r["kind"] in ("plugs", "rockwool", "live", "potup") else False if r["kind"] == "harden" else next((t != "field" for g, t in GARDENS if f", {g}" in f', {r["under"]}'), None)
         told = lambda r: [j for j in jobs if (j["name"], j["state"] == "done") == (as_page(r)[0], False)]
@@ -146,6 +151,8 @@ with sync_playwright() as p:
     name = js("k => LRFToday.nameOf(LRFSowView.tasks().find(t => t.key === k))", late_key)
     out = [j for j in first if "keep out until 1:25 pm on Jul 27" in j["place"]]
     check("a job in a sprayed bed says until when to keep out, and one elsewhere does not", any(j["name"] == name for j in out) and all(any(g in j["place"] for g in sprayed) for j in out) and not any("keep out" in j["place"] for j in of[DAYS[1]]), [name, sprayed, out[:6]])
+    mine = {j["name"]: "keep out until 1:25 pm on Jul 27" in j["place"] for j in first}
+    check("a To do or a walk's job in that bed says so too, and one that names only the house, but not one in the bed beside it", [mine.get(n) for n in ("Treat the aphids", "Thrips first", "Bring the ladder", "Call the well driller", "Fix the bed label")] == [True, True, True, True, False], [j for j in first if j["name"] in ("Treat the aphids", "Bring the ladder", "Call the well driller", "Fix the bed label")])
     check("a To do of a coming day is on that day", [d for d in DAYS if any(j["name"] == "Order more clips" for j in of[d])] == ["2027-07-29"], [[j["name"] for j in of[d][:6]] for d in DAYS])
     lettuce = [j for j in first if j["name"] == "Pick Lettuce"]
     check("a crop that may not be picked yet says so in place of its amount, and is not the next job", lettuce and all(not j["n"] and "pick before Jul 29" in j["place"] and [x["state"] for x in first].index("done") - 1 >= first.index(j) > min(i for i, x in enumerate(first) if x["state"] == "todo") for j in lettuce), lettuce)
@@ -155,7 +162,7 @@ with sync_playwright() as p:
     check("a price, a chef's name, a note, what was sprayed and how a clock is set are nowhere on it", not [w for w in PRIVATE if w.lower() in text.lower()], [w for w in PRIVATE if w.lower() in text.lower()])
     fields = {k for d in got["days"] for j in d["jobs"] for k in j}
     check("a job holds nothing but what it is named to hold", fields == {"name", "n", "unit", "place", "state", "since", "crop", "by", "inside"} and {k for d in got["days"] for k in d} == {"day", "out", "jobs"}, fields)
-    check("the hour of a day's first delivery is on it, and stands on what is still to be picked for that day", {d["day"]: d["out"] for d in got["days"] if "out" in d} == {TODAY: "15:00", FRIDAY: "13:00"} and all(j.get("by") == (None if j["state"] == "done" or not j["name"].startswith("Pick ") else {TODAY: "15:00", FRIDAY: "13:00"}[day]) for day in DAYS for j in of[day]), [d.get("out") for d in got["days"]])
+    check("the hour of a day's first agreed delivery is on it, not that of a request, and stands on what is still to be picked for that day", {d["day"]: d["out"] for d in got["days"] if "out" in d} == {TODAY: "15:00", FRIDAY: "13:00"} and all(j.get("by") == (None if j["state"] == "done" or not j["name"].startswith("Pick ") else {TODAY: "15:00", FRIDAY: "13:00"}[day]) for day in DAYS for j in of[day]), [d.get("out") for d in got["days"]])
     SERVICE = """import { isDeepStrictEqual } from 'node:util'; import worker from '%s/worker/lrf-plan-sync.js'; import { fakeBucket } from '%s/tools/fake_r2.mjs';
       const page = await new Response(process.stdin).text(), env = { PLAN: fakeBucket().bucket, SYNC_KEY: 'x' }, ask = (path, method, token, body, more = {}) => worker.fetch(new Request('https://s.example/' + path, { method, body, headers: { origin: 'http://localhost', ...(token ? { authorization: 'Bearer ' + token } : {}), ...more } }), env);
       Date.now = () => Date.parse(JSON.parse(page).made) + 1000; const { token } = await (await ask('login', 'POST', '', '{"key":"x"}')).json(), { etag } = (await (await ask('plan', 'PUT', token, 'PLAN', { 'x-lrf-base': 'none', 'x-lrf-meta': encodeURIComponent('{"savedAt":"2027-07-27"}') })).json()).plan;

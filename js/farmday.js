@@ -13,7 +13,8 @@
  * What a page holds is named in make() and nowhere else, so whatever else a job carries stays on the farm. Never on it: a price, an order or whose it
  * is, a supplier, the seed on hand, a note, who did a job, a delivery but for the hour of the day's first, a lab result, and how a house or a clock is set.
  *
- * The jobs, their amounts and their places come from the functions Today and the harvest sheet draw them with, so the page can't say another thing.
+ * The jobs, their amounts and their places come from the functions Today and the harvest sheet draw them with, so the page can't say another thing. Only where a job at the
+ * bench is differs: it is done in the nursery, and Today names the beds its plants go to.
  */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
@@ -23,7 +24,7 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
   const VERSION = 1, DAYS = 7, STATES = ['todo', 'late', 'done'];
-  const MOST = { name: 120, n: 20, unit: 30, place: 200, crop: 60 };   // letters, as the service takes them (worker/lrf-plan-sync.js FARMDAY)
+  const MOST = { name: 120, n: 20, unit: 30, place: 400, crop: 60 };   // letters, as the service takes them (worker/lrf-plan-sync.js FARMDAY)
   const DAY = /^\d{4}-\d\d-\d\d$/, HOUR = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   /** One line of plain words. What is longer than the page takes is cut, and shows that it is. */
@@ -47,20 +48,30 @@
     const eng = root.LRFApp.state.engine, gardens = ids.map(id => eng.plan.gardens.find(g => g.id === id)).filter(Boolean), kind = g => (g.growingEnvironment?.v === 1 ? g.growingEnvironment.kind : g.type);
     return gardens.some(g => eng.openGround(g)) ? false : gardens.length && gardens.every(g => ['greenhouse', 'tunnel', 'heated', 'unheated'].includes(kind(g))) ? true : undefined;
   }
-  /** A job of a planting, as its line on Today says it, with the hours to keep out of its beds, which Today says over its list. A live tray's place there is the kitchen it is grown for, which stays on the farm. */
+  /** A place with the hours to keep out of it. Where the two are longer than the page takes, it is the place that is cut, never the hours. */
+  const kept = (place, out) => (out ? [words(place, Math.max(1, MOST.place - out.length - 2)), out].filter(Boolean).join(', ') : place);
+  /**
+   * A job of a planting, as its line on Today says it, with the hours to keep out of its beds, which Today says over its list. A job at the bench is at
+   * the nursery: its line names the beds its plants go to weeks later. A live tray's names the kitchen it is grown for, which stays on the farm.
+   */
   function planted(t, state, day) {
     const { LRFToday: Today, LRFSowView: Sow, LRFPestSay: Say } = root, [n, unit] = Today.amountOf(t), field = t.half === 'field', beds = field ? Sow.desk.members(t).map(m => m.r.b).filter(Boolean) : [];
     const out = state === 'done' || !field ? '' : Say.keepOut(beds, day);
-    return { name: Today.nameOf(t), n, unit, place: [t.id === 'live' ? 'Live trays' : Today.placeOf(t), out].filter(Boolean).join(', '), state, since: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
+    return { name: Today.nameOf(t), n, unit, place: t.id === 'live' ? 'Live trays' : field ? kept(Today.placeOf(t), out) : root.LRFApp.nurseryWord('Nursery'), state, since: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
   }
   /**
    * What a job of a house or a field is called away from the farm: what Today calls it, a job somebody typed in their own words. Two kinds say how a house
    * or a clock is to be set, which stays on the farm: those of the greenhouse season, and of a walk whatever isn't work with the hands (its key says which).
    */
-  const WORK = /^(work|sign|find|set|soil|roots|sample|name):/;
+  const WORK = /^(work|move|sign|find|set|soil|roots|sample|name):/;
   const called = t => (t.kind === 'season' || (t.from && !WORK.test(t.from.key)) ? 'Greenhouse job' : t.text);
-  /** The hour of the first delivery of a day that has not left the farm: what is picked for that day has to be ready by then. */
-  const first = of => (of ? of.orders.filter(o => o.time && !o.dispatchedAt).map(o => o.time.from).sort()[0] : undefined);
+  /** Such a job, with the hours to keep out of its bed, or of any bed of its garden where it names none. */
+  function housed(t, day) {
+    const { plan, engine: eng } = root.LRFApp.state, bed = t.bedId && eng.bedOf(t.bedId), id = bed ? bed.gardenId : t.gardenId, beds = bed ? [bed] : id ? [{ gardenId: id }, ...plan.beds.filter(b => b.gardenId === id)] : [];
+    return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
+  }
+  /** The hour of the first delivery of a day that has not left the farm: what is picked for that day has to be ready by then. A request still to be answered is no delivery. */
+  const first = of => (of ? of.orders.filter(o => ['reserved', 'final'].includes(o.state) && o.time && !o.dispatchedAt).map(o => o.time.from).sort()[0] : undefined);
   /** What the kitchens have asked for on a day, as the harvest sheet has it: how much, and where it stands. Never who asked. */
   function picks(day, told) {
     const { LRFHarvestPage: Sheet, LRFForecast: F, LRFUI: UI } = root, of = told.days.find(d => d.day === day);
@@ -68,7 +79,7 @@
     const gone = of.sent === of.orders.length, by = first(of), eng = root.LRFApp.state.engine;
     return Sheet.sheetOf(day, told).ordered.filter(x => x.done || !gone).map(x => {
       const n = x.done ? x.have : x.need, shut = x.waits && x.waits.all;
-      return { name: `Pick ${x.name}`, ...(shut ? {} : { n: UI.num(n, 3), unit: F.unitWord(n, x.unit, x.group) || 'each' }), place: [x.garden === null ? '' : Sheet.where(x), x.waits ? x.waits.paper.replace(/^Keep/, 'keep') : ''].filter(Boolean).join(', '), state: x.done ? 'done' : 'todo', waits: !!shut,
+      return { name: `Pick ${x.name}`, ...(shut ? {} : { n: UI.num(n, 3), unit: F.unitWord(n, x.unit, x.group) || 'each' }), place: kept(x.garden === null ? '' : Sheet.where(x), x.waits ? x.waits.paper.replace(/^Keep/, 'keep') : ''), state: x.done ? 'done' : 'todo', waits: !!shut,
         crop: root.LRFTrays.short(eng.crop(x.cropId)?.name || ''), by: x.done ? '' : by, inside: x.garden === null ? undefined : roofed([x.garden]) };
     });
   }
@@ -77,7 +88,7 @@
     const today = App.today(), told = Orders && Orders.enabled(App) ? Sheet.deliveries() : { view: null, days: [] };
     const days = Array.from({ length: DAYS }, (_, i) => {
       const day = E.d2s(E.addDays(E.s2d(today), i)), at = Sow.desk.on(day), cut = picks(day, told);
-      const house = at.house.map(t => ({ name: called(t), place: t.place, state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, inside: t.kind === 'season' ? true : roofed([t.bedId ? App.state.engine.gardenOf(App.state.engine.bedOf(t.bedId))?.id : t.gardenId].filter(Boolean)) }));
+      const house = at.house.map(t => housed(t, day));
       const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, inside: roofed(x.gardens || []) }));
       // what can't be begun yet, for a spray, never stands first
       const all = [...at.late.map(t => planted(t, 'late', day)), ...cut.filter(x => !x.waits), ...pests, ...at.own.map(t => planted(t, 'todo', day)), ...house, ...cut.filter(x => x.waits), ...at.done.map(t => planted(t, 'done', day))];

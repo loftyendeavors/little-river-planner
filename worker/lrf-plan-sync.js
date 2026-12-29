@@ -2237,7 +2237,7 @@ async function crewOwner(request, bucket, origin, path, url, now) {
 
 // ── the next seven days' jobs, for the widget on the grower's own iPhone ──
 // Kept: farmday/key (a digest of its one key, and when it was made) and farmday/record (the newest page; js/farmday.js makes it). The plan is never read for it.
-const FARMDAY = { key: 'farmday/key', record: 'farmday/record', days: 7, body: 96 * 1024, words: { name: 120, n: 20, unit: 30, place: 200, crop: 60 }, states: ['todo', 'late', 'done'], tool: 'farm_day' };
+const FARMDAY = { key: 'farmday/key', record: 'farmday/record', days: 7, body: 96 * 1024, words: { name: 120, n: 20, unit: 30, place: 400, crop: 60 }, states: ['todo', 'late', 'done'], tool: 'farm_day' };
 const FARMDAY_TOKEN = /^Bearer d1\.([A-Za-z0-9_-]{43})$/;
 const farmdayHash = async key => b64url(await sha('lrf-plan-sync farm day key v1\n' + key));
 const isDay = value => typeof value === 'string' && realDay(value), isHour = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
