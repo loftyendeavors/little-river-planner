@@ -1885,7 +1885,7 @@
   function answer(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
-    if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
+    if (p.bench) { root.LRFTraysView.benchesOn(k); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
@@ -1972,7 +1972,13 @@
   }
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
-  function harvestSheet() {
+  /** Record harvest, as Today has it: the harvest sheet on the days at hand, and the window for a day gone by, which the sheet doesn't record. */
+  function recordHarvest() {
+    const now = App.today();
+    if (ui.day ? ui.day < now : ui.week < T.monday(now)) harvestForm();
+    else openPage('pick');
+  }
+  function harvestForm() {
     wake();
     if (completion) render();
     if (isPhone()) {
@@ -2267,7 +2273,7 @@
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
     else if (act === 'card-more') { ui.more = ui.more === key ? null : key; ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
-    else if (act === 'harvest') harvestSheet();
+    else if (act === 'harvest') recordHarvest();
     else if (act === 'step') { if (ui.day) viewDay(plus(ui.day, +el.dataset.by)); else viewWeek(plus(ui.week, 7 * el.dataset.by)); }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t) && t.id !== 'out') skipTask(t); }
@@ -2631,5 +2637,5 @@
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    fitPhone, leavePhone, toPhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
+    fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

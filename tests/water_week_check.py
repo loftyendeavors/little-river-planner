@@ -108,6 +108,8 @@ try:
         # ── Monday: the week as one ──
         page = farm(MONDAY)
         kept = lambda: page.evaluate(KEPT, MONDAY[0])
+        bar = lambda: page.evaluate("LRFPanels.settled().then(() => [LRFPanels.looseEnds(false).find(r => r.key === 'water')?.n || 0, document.querySelectorAll('#waterView :is([data-hook=ww-approve-week], [data-hook=ww-approve], [data-hook=ww-approve-other], [data-hook=ww-see-leak], [data-hook=wf-water-todo])').length, +document.querySelector('#settleBadge b').textContent])")
+        waits = bar()
         card = zone(page, 'south')
         check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-ww-totals').count('28') == 1, words(page, card))
         if PHONE:
@@ -119,6 +121,8 @@ try:
         hook(page, 'ww-approve-week').click()
         check('one press approves every zone, each with its own minutes a day', kept()['zones'] == {'south': 37, 'north': 21, 'east': 10}, kept())
         check('approving writes no watering', kept()['runs'] == 21)
+        after = bar()
+        check('Loose ends in the bar counts as many as Water asks, and one fewer once the week is approved', waits[0] == waits[1] > 0 and after[0] == after[1] == waits[0] - 1 and after[2] == waits[2] - 1, [waits, after])
         hook(page, 'ww-week-undo').click()
         check('Undo takes the approval back and the week waits again', kept()['zones'] is None and hook(page, 'ww-approve-week').count() == 1, kept())
         check('nothing runs over the side of the page on Monday', fits(page))

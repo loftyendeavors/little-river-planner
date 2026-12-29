@@ -374,8 +374,7 @@
     const { session, house, engine, day } = ctx;
     if (session.soilAsk === undefined) session.soilAsk = FW.walkAsks(engine, house.id, day, FW.weekOpts(engine, day)).soil;
     const kept = Object.values(ctx.walk?.soil || {}).find(row => row.bedId && row.spot);
-    // The jobs after a squeeze read the odd meter as the low one: dry soil proves it right, damp soil calls for a reseat. A meter above the others isn't asked about.
-    const live = session.soilAsk?.pctFull < session.soilAsk?.others ? session.soilAsk : null;
+    const live = session.soilAsk;
     return kept && !(live && live.bedId === kept.bedId && live.spot === kept.spot) ? { bedId: kept.bedId, spot: kept.spot } : live;
   }
 
@@ -429,7 +428,7 @@
         if (before && (before === 'dry') !== (picked === 'dry')) {
           for (const p of metersOf(next)) if (p.spot === at.spot && p.steppedOut?.since === ctx.day) next = Q.reseatProbe(next, p.id, { now }).book;
         }
-        const meter = ask.others == null ? undefined : { pctFull: ask.pctFull, dryLine: ask.dryLine };
+        const meter = ask.others == null ? undefined : { pctFull: ask.pctFull, dryLine: ask.dryLine, others: ask.others };
         return K.soil(next, ctx.house.id, ctx.day, { ...at, feel: picked, meter, at: now });
       }, 'Soil check saved', () => ctx.next());
     });

@@ -13,7 +13,6 @@
   const K = root.LRFWalkLog;
   const J = root.LRFWalkJobs;
   const FW = root.LRFFarmWeek;
-  const Q = root.LRFEquipment;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
   if (!Walk || !App || !UI || !P || !E || !A || !F || !K || !J || !FW) return;
@@ -96,25 +95,6 @@
       .sort((a, b) => Boolean(b.from) - Boolean(a.from) || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
   }
 
-  /**
-   * A meter that disagreed with the hand is left out of the week until "Reseat the soil meter" is ticked: from then on it counts again.
-   * The tick taken off on the same walk sets it aside as it was.
-   */
-  function reseat(ctx, book, task, done, now) {
-    const [bedId, spot] = task.from.key.slice('soil:'.length).split('|');
-    if (book.walks?.[task.from.walk]?.soil?.['bed:' + bedId + '|' + spot]?.feel === 'dry') return book;
-    const aside = ctx.session.aside ||= new Map();
-    for (const p of Q.activePlacements(book).filter(p => p.gardenId === ctx.house.id && p.bedId === bedId && p.spot === spot && p.endAt == null)) {
-      if (done && p.steppedOut) {
-        aside.set(p.id, p.steppedOut);
-        book = Q.reseatProbe(book, p.id, { now }).book;
-      } else if (!done && !p.steppedOut && aside.has(p.id)) {
-        book = Q.stepOutProbe(book, p.id, aside.get(p.id), { now }).book;
-      }
-    }
-    return book;
-  }
-
   function donePage(ctx) {
     const items = dueOf(ctx);
     ctx.session.doneSeen = true;
@@ -130,10 +110,7 @@
     const page = overRoom(ctx, rows, { ask: ASK.done.ask });
     const withTicks = () => {
       const at = stamp();
-      return items.filter(t => ticked.has(t.id) !== Boolean(t.done)).reduce((book, t) => {
-        const done = ticked.has(t.id), next = K.tick(book, t.id, done ? ctx.day : null, at);
-        return kindOf(t) === 'soil' ? reseat(ctx, next, t, done, at) : next;
-      }, ctx.book);
+      return items.filter(t => ticked.has(t.id) !== Boolean(t.done)).reduce((book, t) => K.tick(book, t.id, ticked.has(t.id) ? ctx.day : null, at), ctx.book);
     };
     // Where the farm week holds no plan for the house and every job is ticked, this page ends it.
     const last = () => !planOf(ctx) && !weekOf(ctx, withTicks()).open;

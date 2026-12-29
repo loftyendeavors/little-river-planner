@@ -142,6 +142,9 @@
   const whyExtra = item => (item.came ? `It was approved when ${rainDay(item)}’s rain seemed not to have come. The newest figure says it did.`
     : item.kind === 'rainMissed' && !item.short ? `It was approved when ${rainDay(item)}’s rain seemed not to have come.` : item.kind === 'rainMissed' ? `The week was approved with ${rainDay(item)}’s rain counted in. Without it the soil goes under its dry line before Monday.${FELL_BY[item.fellBy] || ''}`
       : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
+  const weekTitle = v => (v.week.approved ? 'New in the week' : 'The week’s water');
+  const taskTitle = task => (task.kind === 'zone-off' ? 'Zone off' : 'Check the flow');
+  const extraTitle = ({ zones }) => (zones.length === 1 ? nameOf(zones[0]) : `${zones.length} zones`);
   const spanOf = figures => (lo => hi => (lo === hi ? `+${num(lo)} min` : `+${num(lo)} to ${num(hi)} min`))(Math.min(...figures))(Math.max(...figures));
   const cause = item => (item.came ? `${rainDay(item)}’s rain came after all.`
     : item.kind !== 'rainMissed' ? 'The soil goes too dry before Monday.'
@@ -163,6 +166,23 @@
         at.pressed = v.phone ? '' : z.id;
         v.ctx.open('This week');
       } };
+  }
+  /** What This week asks for and has no answer yet, for the count in the bar: as many as the page has cards for. An extra run no zone can take asks for nothing. */
+  function needsYou(ctx) {
+    const v = look(ctx);
+    const words = {
+      week: ask => [weekTitle(v), `${count(ask.zoneIds.length, 'zone')} to approve`],
+      extra: ask => [extraTitle(ask), `Asks for an extra run ${dayWord(v, ask.item.on)}`, ask.zones.length === 1 ? ask.zones[0].id : ''],
+      leak: ask => [ask.leak.name, ctx.leakWords(ask.leak).verdict, ask.key],
+      task: ask => [taskTitle(ask.task), ask.task.text]
+    };
+    return v.asks.filter(ask => ask.kind !== 'extra' || freeIn(ask).length).map(ask => {
+      const [name, detail, press_] = words[ask.kind](ask);
+      return { name, detail, open: () => {
+        at.pressed = v.phone ? '' : press_ || '';
+        ctx.open('This week');
+      } };
+    });
   }
   const farmDay = at => E.farmDayOf(Date.parse(at), E.farmTimeZone(App.state.plan));
   /** Whether a yes was given on the day it is for. An extra run is asked for the day before, so such a yes is a Start on Clocks. */
@@ -221,5 +241,5 @@
   };
   /** What js/waterweekpage.js draws This week with: the week as read, its words, and what each press keeps. */
   const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn };
-  root.LRFWaterWeekView = { page, week, forToday, forClocks, settle, shortName };
+  root.LRFWaterWeekView = { page, week, forToday, needsYou, forClocks, settle, shortName };
 })(window);
