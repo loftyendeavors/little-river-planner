@@ -36,5 +36,5 @@ body:has(#pcard:not([hidden]), #pguide:not([hidden])) .np-tour { visibility: hid
 body.phone.np-touring[data-view] .np-toast { --toast-bottom: calc(var(--np-tour-tall, 226px) + 92px); bottom: calc(var(--np-tour-tall, 226px) + 92px); }
 .toast-action.np-tour-lift { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--np-g4); }
 .np-tour-light[data-foot] { box-shadow: 0 0 0 3px var(--np-g4); }
-/* The job is back in its list to see, so the line that says so would only cover the next stop. */
-.np-touring .np-toast:not(:has(.toast-action)) { display: none; }
+/* In the practice copy the job is back in its list to see, so the line that says so would only cover the next stop. On the real plan a note can be a warning, and is always seen. */
+.practice.np-touring .np-toast:not(:has(.toast-action)) { display: none; }

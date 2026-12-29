@@ -156,6 +156,8 @@ def run(p, width):
     ev("() => { localStorage.removeItem('lrf-next:tour'); LRFApp.state.plan.lrfNext.source = 'new'; LRFSowView.openPage('sow'); LRFApp.emit('view'); }")
     hook("tour-show").wait_for()
     picture("offer")
+    ev("LRFUI.toast('Your last change isn’t saved yet')")
+    check(name("while she asks, a warning about the real plan is seen"), page.locator(".np-toast", has_text="isn’t saved yet").is_visible())
     ev("LRFSowView.openPage('timeline')")
     gone = page.locator(".np-tour").count()
     ev("LRFSowView.openPage('sow')")
