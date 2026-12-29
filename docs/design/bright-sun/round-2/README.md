@@ -1,6 +1,6 @@
 # The planner in bright sun, round 2 (December 29, 2026)
 
-Round 1's first form, one job at a time, was picked, with "I like this just give it a visual polish". The jobs, words, sizes, safeguards and way in are round 1's, and so are its reasons and noon figures (`../round-1/README.md`). Drawn only; it waits in the review book.
+Round 1's first form, one job at a time, was picked, with "I like this just give it a visual polish". The jobs, words, sizes, safeguards and way in are round 1's, and so are its reasons and noon figures (`../round-1/README.md`). Drawn only; it waits in the review book, page 253.
 
 `sun.html` is the working drawing: one page to press through on a phone, every state side by side on a computer.
 
