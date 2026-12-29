@@ -77,8 +77,10 @@
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
     own.sample = h('p.np-map-sample', { hidden: true }, 'Sample layout');
     own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve, own.sample, Parts.key('Close', () => season(false), { look: 'white' }),
-      h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
+      h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), own.back = small('backdrop', 'Background', () => back.near(own.back)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
 
+    own.back.setAttribute('aria-haspopup', 'dialog');
+    own.back.setAttribute('aria-expanded', 'false');
     own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
     own.map = h('div.np-farm-map', { tabindex: 0, role: 'application', 'aria-label': 'The farm. The arrow keys go from bed to bed, up and down from garden to garden, Enter opens.', dataset: { hook: 'new-map' } });
     own.heard = h('p.np-heard', { 'aria-live': 'polite' });

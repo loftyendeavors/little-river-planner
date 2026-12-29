@@ -251,7 +251,7 @@ def run(browser, open_pages, close_page):
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
       return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
-    TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
+    TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.getAttribute('aria-label') || t.textContent : null;"
     hovers = {}
     for v, sel in (("map", "#mapPage [title]"), ("timeline", "#tlHead [title]"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)

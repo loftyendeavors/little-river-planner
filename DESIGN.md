@@ -91,6 +91,7 @@ swipe, a hold or a drag. A slide to send only for the large climate and water ch
 
 **Charts.** What rises and falls along one line and helps decide something is drawn as hills, by one part (`LRFParts.land`, `js/landchart.js`): a night, a week, a season, a
 field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
+A crop's weeks in the Forecast are one bar: its color runs from the middle of one week to the middle of the next, deepest in the crop's own fullest week, and a figure stands once, in the middle of the weeks it holds for. A pointed week says its own. Where the color says what kind of week it is (picked, under, still to come), it changes at the week's edge.
 
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
@@ -174,9 +175,9 @@ On a phone one tower fills the page: its sections are numbered from the top and 
 **Crates** (`js/cratespage.js`, `js/cratepic.js`, `css/page-crates.css`) are drawn from above, three at a time and to scale, with the net over them and a round photo of the flower where each plant stands; the whole row lies small under them, with a green window on the three. Beside them each flower has its count and a choice of every other square, one or two to a square, and small drawings of the ways the flowers can share the crates. Crates planted alike on one day are one key at the top.
 On a phone one crate fills the page between its neighbors. The flower in hand is bright and the others faint, and what is planted is drawn as young plants.
 
-**What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
+**What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapscene.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone. A drawn picture (lily pads, a river valley, a carved swell) needs no place, and while it is chosen its pale version lies there instead.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
-The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
+The light comes from the top. On the light greens words are ink, on Deep green, Terraced fields and the drawn pictures they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
 dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot) is white and does not change with the ground.
 **A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
 little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
@@ -310,14 +311,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
 - **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
-  recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
+  recorded. A card with nothing to tell is not drawn, Coming up in four weeks with no job and the benches with no tray among them. How hot a shut house would get is never said, because the estimate counts no vent.
 - **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
   late from the next Monday; one with no day is never late.
 - **What the season asks for** (`js/todayseason.js`): the zones too dry by Sunday, the driest by day, with a yes to the extra run they need; the crops that run out, with the bed that
-  fills their weeks and the last day to sow it; the revenue a week. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
+  fills their weeks and the last day to sow it; the revenue a week. The chart of what runs out stands in whole months, its figures by month adding up to the total as the Forecast rounds
+  it, and each sowing is named at its fullest week by its ground and the day it is sown. They are drawn on the land chart. Water stands on the day while it asks. Before the year's first picking, with no
   house that needs the grower, Running out leads over both columns with Tonight and Revenue under it, from two weeks before its last day to sow. On a phone it is a card then, by months, and a line for the rest of the year.
   Which bed fits is worked out by `js/weekstofill.js`, a little at a time, for this page and the Forecast.
-- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds, the room on the benches, and
+- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, the open beds as a short list (which bed, from when, what fits), the walk's finds, the room on the benches once trays stand there, and
   what the season asks for. The number on its tab counts the cards that ask
   for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
   each is one line at the foot of the page.
@@ -385,6 +387,7 @@ closes with "Done". All four are built again (`js/nurseryweek.js`, `js/benchpage
   between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
 - **The pick sheet** (`js/picksheet.js`): a crop named once at 15, its gardens under it in the order they are walked, a line to write what came in, and each kitchen a soft column. Past four kitchens
   they are named under the crop. A kitchen's slip has its name at 30.
+- **The week's sheet** (`js/weeksheet.js`): a row a day, its date at 30, the nursery beside the field, the trays to fill drawn 19 wide with their cells under them. A crop is said once a day.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.
@@ -527,7 +530,7 @@ check on the day it no longer matches anything:
   grows with its tile.
 - **Sizes in points**: the printed sheets. Paper is not a screen.
 - **Space inside the parts listed under "Leave alone"**: the Forecast table, the bench chart and the supplies
-  table, the printed week. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
+  table. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,
   the flourish of a tick.

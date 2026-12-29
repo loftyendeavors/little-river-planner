@@ -1046,25 +1046,7 @@ ul.moves b { font-weight: 600; color: var(--ink); }
 
 .au-new.au-crops { color: var(--warn); }
 
-/* ── the week: every job of a planting, ticked on the day it was done (preview 0.26) ── */
 #wkPrint { white-space: nowrap; }
-/* what a late job pushes, said before it is recorded */
-
-/* the printed week: a sheet to carry, a box for each job */
-.wkp { white-space: normal; font: 10.5pt/1.3 Georgia, "Times New Roman", serif; color: #000; }
-.wkp h1 { font: 700 17pt/1.1 Georgia, serif; margin: 0 0 2pt; }
-.wkp h2 { font: 700 12pt/1.2 Georgia, serif; margin: 14pt 0 4pt; }
-.wkp-sub { margin: 0 0 8pt; font-size: 9.5pt; }
-.wkp table { width: 100%; border-collapse: collapse; }
-.wkp th, .wkp td { text-align: left; vertical-align: top; padding: 3pt 5pt 3pt 0; border-bottom: 0.5pt solid #999; }
-.wkp thead th { font: 700 8pt/1.2 Arial, Helvetica, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1pt solid #000; }
-.wkp tr.wkp-head th { font: 700 10.5pt/1.2 Georgia, serif; padding-top: 9pt; border-bottom: 1pt solid #000; }
-.wkp td span { color: #333; }
-.wkp-box { width: 16pt; font-size: 13pt; line-height: 1; }
-.wkp-day { width: 44pt; white-space: nowrap; }
-.wkp-done { width: 58pt; border-bottom: 0.5pt solid #000 !important; }
-.wkp tr { break-inside: avoid; }
-.wkp-foot { margin-top: 10pt; font-size: 9pt; color: #333; }
 
 /* ── a phone: the week is the whole page ── */
 body.phone .library, body.phone .inspector, body.phone .season, body.phone .bn { display: none !important; }
@@ -1244,7 +1226,6 @@ tr.au-none td { padding: var(--space-16) var(--space-12); color: var(--ink-2); f
 body.phone .bn-line { display: none; }
 
 /* Tasks: which half, beside how far ahead; the kinds on a row of their own; each half under a rule of its own */
-.wkp tr.wkp-half th { font: 700 12.5pt/1.2 Georgia, serif; padding-top: 12pt; border-bottom: 1.5pt solid #000; text-transform: uppercase; letter-spacing: 0.05em; }
 
 /* ── "Saved": the panel's own word that a change was taken (panels.js), under the heading of a planting's, a space's and the layout's panel ── */
 .insp-saved { position: sticky; top: 0; z-index: 3; margin: 0; padding: var(--space-4) var(--space-12); min-height: 28px; font-size: var(--type-13); line-height: 17px; color: var(--muted); background: var(--surface); border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
@@ -2169,9 +2150,7 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .su-row-head,
   .su-run .row-word,
   .su-weeks-head h4,
-  .sw-h,
-  .wkp thead th,
-  .wkp tr.wkp-half th) { text-transform: none; letter-spacing: 0; }
+  .sw-h) { text-transform: none; letter-spacing: 0; }
 :is(.as-head h2,
   .bn h3,
   .bn-edit-head h3,
@@ -2359,7 +2338,7 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 .card-title h2 { font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.025em; }
 
 /* ── 6. the pages that are read: a sheet on the ground ── */
-.as th, .au th, .wkp thead th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
+.as th, .au th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
 .as td, .as th { border-bottom-color: var(--line-soft); }
 .eyebrow { font: 500 var(--type-13) var(--body); color: var(--muted); }
 .frame-figs { color: var(--muted); }
@@ -2666,7 +2645,7 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
-:is(.as, .au, .wkp, .bn-edit, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
+:is(.as, .au, .bn-edit, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
 /* on a phone the plates stand closer to the edge */
 body.phone { --gap-plate: var(--space-4); }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
@@ -2747,7 +2726,6 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .tk-main:has(> .tk-trays):has(> :is(.tk-put.late, .tk-when)) small, .tk-main:has(> .tk-trays):is(:hover, :has(> .tk-put:focus-visible)) small { visibility: hidden; }
 .tk-fill-head .tk-sec-name { white-space: nowrap; }
 .sow-trays { padding: var(--space-4) var(--space-8); border-top: 1px solid var(--line-soft); }
-.tm-mini.print { display: inline-flex; gap: 1pt; padding: 0; margin-right: 4pt; vertical-align: middle; }
 
 /* ── On the benches (Bench room): each house a floor seen from above, each bench to scale, with the trays the day's count puts on it ── */
 @media screen {
@@ -3432,46 +3410,14 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo :is(h2,h3,p,dl,dd){margin:0}
 .fo :is(b,h2,h3){font-weight:600}
 .fo h3{font-size:var(--type-24);line-height:1.1;overflow-wrap:anywhere}
-.fo-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.fo-top{display:flex;align-items:stretch;gap:var(--space-8);margin:var(--space-12) 0}
-.fo .fo-top>button{padding:0 var(--space-16)}
-.fo .fo-tabs{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#d3dfd7;border-radius:var(--corner-12);padding:var(--space-4)}
-.fo .fo-tabs button{min-height:36px;padding:0;background:none;box-shadow:none;color:var(--ink-2)}
-.fo-day{display:flex;align-items:center;gap:var(--space-8);padding:0 var(--space-8) 0 var(--space-16);min-height:40px;border-top:1px solid var(--line-soft)}
-.fo-day:first-child{border-top:0}
-.fo-day small{flex:1}
-.fo .fo-day button{width:36px;padding:0;background:none;box-shadow:none}
-.fo .fo-find{display:block;width:calc(100% - 16px);margin:var(--space-8)}
-.fo .fo-order{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;justify-content:stretch;gap:var(--space-4) var(--space-12);text-align:left;border-radius:0;border-top:1px solid var(--line-soft);background:none;padding:var(--space-8) var(--space-16);box-shadow:none;font-weight:400;white-space:normal}
-.fo-order>:nth-child(even){justify-self:end}
-.fo-crops{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}
-.fo-crop{display:inline-flex;align-items:center;gap:var(--space-4);white-space:nowrap;color:var(--ink-2)}
-.fo-order .fo-dot{align-self:end;line-height:24px;font-size:var(--type-13)}
-.fo-det>header{display:flex;gap:var(--space-8);align-items:flex-start;margin-bottom:8px}
-.fo-det>header>div{flex:1;min-width:0}
-.fo-det>header h3{font-size:var(--type-18)}
-.fo-det>header p{display:flex;flex-wrap:wrap;gap:0 var(--space-12);color:var(--ink-2);font-size:var(--type-13);margin-top:var(--space-4)}
-.fo .fo-back{display:none}
-.fo-grid{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto auto;column-gap:var(--space-12)}
-.fo-ln{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;min-height:56px;padding:var(--space-4) 0;border-top:1px solid var(--line-soft)}
 .fo-nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-12);overflow-wrap:anywhere}
 .fo-nm>b{flex:1 0 100%}
 .fo-nm small{white-space:nowrap}
-.fo-q{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-8);text-align:right}
-.fo-q small{white-space:nowrap;text-align:left;min-width:56px}
-.view-orders .fo .fo-q input{width:64px;text-align:center;font-size:var(--type-18);padding:0 var(--space-4)}
-.fo-am{text-align:right;font-weight:600;min-width:64px}
 .fo .fo-act{width:44px;min-height:var(--control-phone);padding:0;flex:none;color:var(--muted)}
 .fo .fo-act.late{color:var(--flag-deep)}
-.fo .fo-tick:not(.late){border-radius:var(--corner-pill);color:var(--line)}
-.fo .fo-tick[aria-pressed=true]{background:var(--good);color:var(--raised);box-shadow:none}
-.fo-ln.no>:is(.fo-pic,.fo-q,.fo-am),.fo-ln.no .fo-nm>b{opacity:.5}
-.fo-det>footer{position:sticky;bottom:0;z-index:2;background:var(--raised);border-top:1px solid var(--line-soft);margin:0 calc(-1 * var(--space-16)) calc(-1 * var(--space-16));padding:var(--space-12) var(--space-16);border-radius:0 0 var(--corner-20) var(--corner-20)}
-.fo-det>footer>p{margin-bottom:8px}
 .fo-foot{display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:center}
 .fo-foot>p{flex:1 0 100%}
 .fo-det>.fo-foot{margin-top:12px}
-.fo .fo-fill:disabled{opacity:1;color:var(--ink);background:linear-gradient(90deg,#a9cdb5 var(--done,0%),#e4ebe6 var(--done,0%))}
 .fo-bar{display:flex;align-items:center;gap:var(--space-12);margin-bottom:12px}
 .fo-bar>:last-child:is(button){margin-left:auto}
 .fo-prod{display:flex;gap:var(--space-12);align-items:center;min-width:0}
@@ -3488,18 +3434,11 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 :is(.fo-key,.fo-meter) .f{background:#cfe5d5}
 :is(.fo-key,.fo-meter) .o{background:#b9c4bd}
 :is(.fo-key,.fo-meter) .h{background:#f0a07f}
-.fo-say{display:flex;gap:var(--space-8);align-items:center;background:var(--ink);color:var(--raised);border-radius:var(--corner-12);padding:var(--space-4) var(--space-4) var(--space-4) var(--space-16);min-height:44px;margin-bottom:12px}
-.fo-say>span{flex:1;min-width:0}
-.fo .fo-say button{background:#ffffff22;color:var(--raised);box-shadow:none}
-.fo :is(.fo-end,.fo-bar,.bc-h){--muted:#33463b;--flag-deep:#9e3007}   /* these stand on the page itself, where the land shows through: darker words */
-.fo-end{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);padding:var(--space-8) 0}
-.fo .fo-end button{color:var(--muted);font-size:var(--type-13)}
+.fo :is(.fo-bar,.bc-h){--muted:#33463b;--flag-deep:#9e3007}   /* these stand on the page itself, where the land shows through: darker words */
 .fo small{font-size:var(--type-13);color:var(--muted)}
 .fo svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .fo :is(.late,small.late){color:var(--flag-deep)}
 .fo :is(.good,small.good){color:var(--good)}
-.fo .amber{color:var(--warn)}
-.fo .off{color:var(--muted)}
 .fo button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);min-height:36px;padding:0 var(--space-12);border:0;border-radius:var(--corner-8);background:var(--raised);box-shadow:inset 0 0 0 1px var(--line);font-weight:600;white-space:nowrap;touch-action:manipulation;transition:transform var(--speed-press) var(--ease)}
 .fo button:active:not(:disabled){transform:scale(.97)}
 .fo button:disabled{opacity:.42;cursor:default}
@@ -3513,33 +3452,19 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo input[type=number]{appearance:textfield}
 .fo input::-webkit-inner-spin-button,.fo input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .fo [aria-invalid=true]{color:var(--bad)}
-.fo .fo-tabs [aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:0 1px 3px #13241c22}
-.fo-tabs em{font-style:normal;font-size:var(--type-13);background:var(--flag-deep);color:var(--raised);border-radius:var(--corner-pill);min-width:20px;padding:0 var(--space-4);line-height:20px;text-align:center}
 .fo-card{background:var(--raised);border-radius:var(--corner-20);box-shadow:var(--shadow-card)}
-.fo-two{display:grid;grid-template-columns:minmax(340px,5fr) 8fr;gap:var(--space-16);align-items:start}
 .fo-none h3{margin-bottom:8px;color:var(--ink)}
 .fo-none{padding:var(--space-32);text-align:center;color:var(--muted)}
 .fo-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12)}
 .fo-wrap{flex-wrap:wrap;justify-content:flex-start;margin-top:var(--space-12)}
-.fo-list>:last-child{border-radius:0 0 var(--corner-20) var(--corner-20)}
-.fo .fo-order[aria-pressed=true]{background:#fff8f4;box-shadow:inset 4px 0 0 var(--flag)}
-.fo .fo-more{width:100%;min-height:48px;box-shadow:none;border-top:1px solid var(--line-soft)}
 .fo-pic{display:inline-grid;flex:none;width:var(--pic);height:var(--pic)}
 .fo-det{padding:var(--space-16)}
-.fo-dot{font-weight:600;white-space:nowrap}
-.fo-dot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:var(--corner-pill);background:currentColor;margin-right:var(--space-8)}
-.fo .fo-note{color:var(--ink-2);margin:0 0 var(--space-8);overflow-wrap:anywhere}
 .fo-step{display:flex;border-radius:var(--corner-12);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .fo .fo-step button{min-height:48px;width:48px;padding:0;font-size:var(--type-24);box-shadow:none;background:#eef3ef;border-radius:0}
 .fo-step label{display:flex;align-items:center;justify-content:center;gap:var(--space-4);flex:1;padding:0 var(--space-8);min-width:0}
 .view-orders .fo .fo-step input[type=number]{width:64px;min-width:0;min-height:var(--control-phone);border:0;border-radius:0;box-shadow:none;padding:0;text-align:right;font-size:var(--type-18);background:none}
 .fo-step:focus-within{box-shadow:inset 0 0 0 2px var(--flag)}
 .fo button.late{background:var(--flag-soft);color:var(--flag-deep);box-shadow:none}
-.fo-final{display:flex;justify-content:space-between;border-top:1px solid var(--line-soft);padding:var(--space-16) 0;font-size:var(--type-18)}
-.fo-inv{display:flex;gap:var(--space-8);align-items:center;flex-wrap:wrap;padding-bottom:var(--space-16)}
-.fo-inv>div{display:grid;flex:1;min-width:160px}
-.fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
-.fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
 .fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
 .view-orders .fo .fo-wideline input{width:100%;font-size:var(--type-13)}
 .fo-part{border-top:1px solid var(--line-soft);margin-top:var(--space-12);padding-top:var(--space-12)}
@@ -3597,9 +3522,6 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .bc-three{grid-template-columns:1fr 1fr}
  .bc-three>:first-child{grid-column:1/-1}
 }
-@media (max-width:1100px){
- .bc:has(~.fo-two[data-opened]){display:none}
-}
 /* QuickBooks (Orders): one dialog. */
 .fo-dialog.ig{width:min(480px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0;border-radius:var(--corner-20);gap:0;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto}
 .fo-dialog.ig::backdrop{background:#13241c66}
@@ -3633,31 +3555,10 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo .fo-halves button{min-height:var(--control-phone)}
 .fo .fo-halves button[aria-pressed=true]{background:#e0efe4;color:var(--good)}
 .fo p[role=status]:empty{display:none}
-.fo-warn,.fo-deficit,.fo .fo-result{background:var(--flag-soft);color:#913b1a;border-radius:var(--corner-12);padding:var(--space-12);margin:0 0 var(--space-12)}
+.fo-deficit{background:var(--flag-soft);color:#913b1a;border-radius:var(--corner-12);padding:var(--space-12);margin:0 0 var(--space-12)}
 .fo-deficit small{display:block;color:inherit}
-.fo .fo-result{background:#deece1;color:#204d32}
-@media (max-width:1100px){
- .fo-two{grid-template-columns:minmax(0,1fr)}
- .fo-two:not([data-opened])>.fo-det,.fo-two[data-opened]>.fo-list{display:none}
- .fo .fo-back{display:inline-flex;width:36px;min-height:var(--control-phone);padding:0;background:none;box-shadow:none}
-}
 @media (max-width:720px){
- :is(.fo-top,.fo-bar){flex-wrap:wrap;gap:var(--space-4)}   /* on a narrow phone the last key takes a line of its own, and nothing runs off the page's side */
- .fo .fo-tabs{flex:1 1 auto;grid-template-columns:repeat(2,auto)}
- .fo .fo-tabs button{font-size:var(--type-13);gap:var(--space-4);padding:0 var(--space-4)}
- .fo-tabs svg,.fo-wide{display:none}
- .fo .fo-top>button{padding:0 var(--space-8);font-size:var(--type-13);gap:var(--space-4);margin-left:auto}
- .fo-grid{column-gap:var(--space-8)}
- .view-orders .fo .fo-q input{width:52px}
- .fo-q{flex-direction:column;gap:0}
- .fo-q small{min-width:0}
- .fo-q small:empty{display:none}
- .fo-am{min-width:52px}
- .fo-end{flex-wrap:wrap}
- .fo-end small{flex:1 0 100%}
- .fo-inv>div:first-child{min-width:120px}
- .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}
- .fo-ln.no:has(select)>:is(.fo-q,.fo-am){display:none}
+ .fo-bar{flex-wrap:wrap;gap:var(--space-4)}
  .fo-iv{grid-template-columns:40px minmax(0,1fr) auto auto;column-gap:var(--space-8);padding:var(--space-8) var(--space-12)}
  .fo-iv>:is(.fo-pic,button,span){grid-row:1/3}
  .fo-iv>.fo-mt{grid-area:2/2}
@@ -3669,10 +3570,6 @@ body[data-view="orders"] :is(.library,.inspector,.season,.view-sow) { display: n
 body[data-view="orders"] .work { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
 body[data-view="orders"] .stage { grid-template-rows: minmax(0,1fr); }
 body[data-view="orders"] .view-orders { display: block; overflow: auto; overscroll-behavior: contain; }
-.view-orders > .fo { width: min(100%,1248px); margin: auto; padding: var(--space-12) var(--space-24) var(--space-32); }
-@media (max-width: 720px) {
-  .view-orders > .fo { padding: 0 var(--space-16) calc(var(--space-24) + env(safe-area-inset-bottom)); }
-}
 
 /* ── water, feed and crop steering: shared pieces (js/watercharts.js, docs/design/water-and-steering/STYLE.md, #857) ── */
 :root {

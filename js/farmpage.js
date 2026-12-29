@@ -27,8 +27,9 @@
   };
   const place = h('button.np-set.np-set-door', { type: 'button', id: 'farmPlace', 'aria-haspopup': 'dialog', dataset: { hook: 'farm-place' }, onclick: e => root.LRFFarmPlace.open(e.currentTarget) }, h('span'), Parts.icon('right'));
   const behind = h('button.np-set.np-set-door', { type: 'button', id: 'farmBehind', dataset: { hook: 'farm-behind' }, onclick: () => {
+    if (Parts.onPhone()) return root.LRFMapBack.choose(() => drawFarm());
     App.setView('map');
-    root.LRFMapPage.behind();
+    return root.LRFMapPage.behind();
   } }, h('span'), Parts.icon('right'));
   const gardens = h('button.np-set.np-set-door', { type: 'button', id: 'farmGardens', dataset: { hook: 'farm-gardens' }, onclick: () => root.LRFGardenMaker.open() }, h('span', 'Make a garden'), Parts.icon('right'));
   const days = new Map(), frostFree = h('small');
@@ -71,6 +72,7 @@
     if (refused || document.activeElement !== inputs.year) inputs.year.value = App.planYear();
     place.firstChild.textContent = root.LRFFarmPlace.words();
     behind.firstChild.textContent = root.LRFMapBack.word();
+    behind.labels[0].textContent = Parts.onPhone() ? 'Background' : 'Behind the Map';
     for (const f of FD.FIELDS) days.get(f.key).textContent = FD.word(dates[f.key]);
   }
 

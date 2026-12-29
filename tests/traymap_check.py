@@ -352,9 +352,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check("a row's tray opens that tray in the Nursery", page.evaluate("k => [LRFApp.state.view, LRFTraysView.tab(), [...document.querySelectorAll('[data-hook=\"nursery-group\"][data-on] [data-hook=\"nursery-job\"]')].some(r => r.dataset.line === k)]", seen["last"][0]) == ["trays", "week", True])
     ink = page.evaluate("""(() => { const pid = LRFSowView.figures().list.find(l => LRFTrayMap.inTrays(l) && l.date === LRFApp.today() && l.group).members[0].p.id;
-      const sheet = document.createElement('div'); sheet.append(LRFSowView.sheet());
-      return { sheet: sheet.querySelectorAll('.tm-mini.print').length, pid }; })()""")
-    check("the week's printed sheet draws each tray sowing's trays in ink", ink["sheet"] > 0, ink)
+      const iso = LRFApp.today(), sheet = LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [iso]));
+      return { sheet: sheet.querySelectorAll(`[data-hook=week-row][data-day="${iso}"] .np-pr-fill svg`).length, want: LRFTrayMapView.dayTrays(iso).filter(t => t.parts.some(p => p.state === 'open')).length, pid }; })()""")
+    check("the week's printed sheet draws every tray of a day to be filled", ink["sheet"] == ink["want"] > 0, ink)
     page.evaluate("LRFApp.setView('timeline')")
     page.wait_for_timeout(300)
     page.evaluate("pid => { LRFApp.select({ type: 'planting', id: pid }); LRFTimelineCard.more(); }", ink["pid"])
@@ -1028,9 +1028,6 @@ with sync_playwright() as p:
           LRFPaper.prepare(host => LRFNurserySheet.draw(host, 'drawn', ['2027-03-29']));
           const pReady = [...document.querySelectorAll('#printSheet .np-sheet-seeds [data-seed]')].find(el => el.dataset.seed === c.name);
           const pBand = [...document.querySelectorAll('#printSheet .np-sheet-label')].find(el => el.dataset.line === c.key);
-          const wk = document.createElement('div');
-          wk.append(LRFSowView.sheet());
-          const wkRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(c.name) && tr.textContent.includes('Tower Line A'));
           return {
             onHand: st.onHand || 0,
             state: line && line.state,
@@ -1046,7 +1043,6 @@ with sync_playwright() as p:
             readyFlag: readySeed && readySeed.querySelector('.np-hot') ? readySeed.querySelector('.np-hot').textContent : '',
             printReadyAmt: pReady ? pReady.children[2].textContent : '',
             printBandText: pBand ? pBand.textContent : '',
-            wkText: wkRow ? wkRow.textContent : '',
           };
         }"""
 
@@ -1091,8 +1087,7 @@ with sync_playwright() as p:
               nu_a1["readyAmt"] == "49"
               and nu_a1["printReadyAmt"] == "49"
               and "rows 1 to 14" in nu_a1["nuWhere"].lower()
-              and "Rows 1 to 14" in nu_a1["printBandText"] and "49 seeds left, 49 done" in nu_a1["printBandText"]
-              and "49 seeds left" in nu_a1["wkText"] and "Tower Line A 2" in nu_a1["wkText"] and "Tower Line A 1, 2" not in nu_a1["wkText"],
+              and "Rows 1 to 14" in nu_a1["printBandText"] and "49 seeds left, 49 done" in nu_a1["printBandText"],
               nu_a1)
 
         # Finishing A2 (p0155) uses 49 more seeds leaving 2,402 and preserves 98 in completed history (including after reload)
@@ -1112,8 +1107,7 @@ with sync_playwright() as p:
               and done_both["state"] == "done"
               and done_both["amount"] == 98 and done_both["doneAmount"] == 98
               and done_both["printReadyAmt"] == ""
-              and "98 seeds" in done_both["printBandText"] and "Sown" in done_both["printBandText"]
-              and "98 seeds" in done_both["wkText"] and "Tower Line A 1, 2" in done_both["wkText"],
+              and "98 seeds" in done_both["printBandText"] and "Sown" in done_both["printBandText"],
               done_both)
         sp.context.close()
 
@@ -1201,9 +1195,7 @@ with sync_playwright() as p:
         check("#679 sowing: finished sowing line with one member ticked and one closed by later work names both towers to match its 98-seed doneAmount",
               later_sow["state"] == "done"
               and later_sow["doneAmount"] == 98
-              and "Tower Line A 1, 2" in later_sow["tkSub"]
-              and "98 seeds" in later_sow["wkText"]
-              and "Tower Line A 1, 2" in later_sow["wkText"],
+              and "Tower Line A 1, 2" in later_sow["tkSub"],
               later_sow)
         sp4.context.close()
     else:

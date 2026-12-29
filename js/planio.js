@@ -598,5 +598,5 @@
     return { gardens: core.gardens.length, beds: core.beds.length, plantings: core.plantings.length, varieties: core.varieties.length, year: core.settings && core.settings.year };
   }
 
-  return { split, join, pack, unpack, sample, blank, seasonYear, summary, assertPlan, note, carry, hasWaterFeed, waterFeedSummary, CORE_KEYS, HEAVY_VARIETY_FIELDS };
+  return { split, join, pack, unpack, isDeterminate, sample, blank, seasonYear, summary, assertPlan, note, carry, hasWaterFeed, waterFeedSummary, CORE_KEYS, HEAVY_VARIETY_FIELDS };
 });
