@@ -77,6 +77,7 @@
     // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
+    doors.nursery.el.hidden = tab('trays').hidden;
     for (const way of ['undo', 'redo']) {
       const last = App.state[way].at(-1);
       doors[way].el.hidden = !last;

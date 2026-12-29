@@ -134,6 +134,7 @@
   // ── the benches ──
   const SQUARES = 264;   // the most little trays drawn; over that each square stands for more than one
   function benches(now, high) {
+    if (!App.feature('nursery')) return null;
     const fig = root.LRFBench.figures(), week = fig.weeks.find(w => w.week === root.LRFTrays.monday(now)), kind = fig.shown[0];
     if (!kind) return null;
     const pool = (week && week.pools && week.pools[kind]) || { used: 0, cap: fig.pools[kind].cap }, { used, cap } = pool;

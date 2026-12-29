@@ -131,12 +131,23 @@
     }
   }
 
+  /** Its tab stands while Nursery is one of the farm's parts (js/features.js); the page is left when it is switched off. */
+  function follow() {
+    const yes = App.feature('nursery');
+    document.querySelector('[data-view-btn="trays"]').hidden = !yes;
+    if (yes) return;
+    clear($('trWrap'));
+    clear($('nuHead'));
+    if (App.state.view === 'trays') App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
+  }
+
   function init() {
     // on This week the list draws the page (js/sowview.js)
     const own = () => {
       if (App.state.view !== 'trays') document.body.toggleAttribute('data-nursery-full', false);
       if (App.state.view !== 'trays' || tab !== 'week') render();
     };
+    for (const on of ['plan', 'view']) App.on(on, () => App.state.ready && follow());
     App.on('plan', own);
     App.on('view', () => {
       if (App.state.view !== 'trays') root.LRFNurseryWeek.forget();

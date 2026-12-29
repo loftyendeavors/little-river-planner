@@ -1078,12 +1078,12 @@
   function upcoming(now) {
     const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = standing(now).filter(isOpen);
     return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming', from } },
-      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', name)), h('i')),
+      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', App.nurseryWord(name))), h('i')),
       [1, 2, 3, 4].map(i => {
         const a = plus(from, 7 * i), z = plus(a, 6), w = diff(a, cur) / 7, inWeek = all.filter(t => t.due >= a && t.due <= z);
         return h('button.tk-up-row', { type: 'button', dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } },
           h('span.tk-up-wk', h('b', w === 1 ? 'Next week' : span(a, UI.MONTHS)), h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
-          GROUPS.map(([id, name]) => upCell(name, inWeek.filter(t => t.half === id))), CHEV());
+          GROUPS.map(([id, name]) => upCell(App.nurseryWord(name), inWeek.filter(t => t.half === id))), CHEV());
       }));
   }
 
@@ -2004,7 +2004,7 @@
   }
   /** One half's list: its name, what of it is late, how much is done, and its rows. */
   function listEl(gi, lead, stock, now) {
-    const [id, name] = GROUPS[gi], isNow = live(), s = onScreen(id);
+    const [id, called] = GROUPS[gi], name = App.nurseryWord(called), isNow = live(), s = onScreen(id);
     const left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;
     if (ring) fillRing(ring, id, n / (left + n), 62.83);
     // beside today's figures, what is late, once: a press opens the Late line and brings it into view
@@ -2012,7 +2012,7 @@
     const fill = id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
     const shorts = shortBanner(id, stock, now);
     return h('section.tk-list', { dataset: { half: id }, 'aria-label': name },
-      h('header', h('h3', name), id === 'nursery' ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
+      h('header', h('h3', name), id === 'nursery' && App.feature('nursery') ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
       h('div.tk-body' + (swapped ? '.swap' : ''), fill, shorts, weekBody(id, name, stock, now)));
   }
   /** From Tasks to the Nursery: the same week, by the tray, each drawn as it is filled. */
@@ -2229,7 +2229,7 @@
       houseList(houseJobs(now)),
       isNow ? root.LRFWaterView.tasks() : null,
       upcoming(now),
-      Bench.line(ui.week));
+      App.feature('nursery') ? Bench.line(ui.week) : null);
   }
   function draw() {
     cancelCompletion();

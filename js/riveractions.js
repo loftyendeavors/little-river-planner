@@ -840,7 +840,7 @@ window.LRFRiverActions = (() => {
   };
   const jobRows = (rows, items) => [
     [rows.length === 1 ? rows[0].title + ' · ' + taskName(rows[0]) : rows.length + ' jobs', dateLabel(rows[0].due)],
-    [rows[0].half === 'field' ? 'Field' : 'Nursery', items.length + ' planting' + (items.length === 1 ? '' : 's')],
+    [rows[0].half === 'field' ? 'Field' : A.nurseryWord('Nursery'), items.length + ' planting' + (items.length === 1 ? '' : 's')],
     [rows[0].sow ? 'For' : 'Where', where(...rows)],
   ];
   const checked = items => fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
@@ -1287,7 +1287,7 @@ window.LRFRiverActions = (() => {
   /** Why a planting isn't moved by words, and where it is changed instead; null where it can be moved. */
   function staysPut(p, r, eng = A.state.engine) {
     const stop = (heading, hint, page = 'map') => ({ heading, hint, page });
-    if (p.liveTray || eng.isPool(r.b)) return stop('Live trays follow weekly demand', 'Change it under Live trays, in the Nursery.', 'trays');
+    if (p.liveTray || eng.isPool(r.b)) return stop('Live trays follow weekly demand', ...(A.feature('nursery') ? ['Change it under Live trays, in the Nursery.', 'trays'] : ['']));
     if (p.run && A.runs().some(run => run.id === p.run.id)) return stop('It is one of a succession', 'Move it under Successions, where the rest can follow.', 'succession');
     // What is recorded is history: the last thing that was done is the one that stands in the way.
     const picked = A.harvestEntries().filter(x => x.plantingId === p.id).map(x => x.date).sort()[0];

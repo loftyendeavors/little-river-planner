@@ -109,7 +109,7 @@ for (const [how, cloud] of [['switched on', onAgain], ['put back by Undo', plan]
   check(`one part ${how} on a device while another is left out on a second: the first is on, and the second keeps its day and what was picked of it`,
     m.ok && Feat.offFrom(m.plan, 'towers') === null && Feat.offFrom(m.plan, 'crates') === '2027-08-20' && near(worthOf(forecast(m.plan)), worthOf(forecast(left('crates', '2027-08-20')))), m.ok ? m.plan.settings : m);
 }
-const waiting = ['nursery', 'restaurants', 'pests'], unsaid = ['greenhouses', ...waiting];
+const waiting = ['restaurants', 'pests'], unsaid = ['greenhouses', 'nursery', ...waiting];
 check('the parts whose switch is not on the page yet are not offered, and a new plan has them and its houses on', !Feat.rows(false).some(f => waiting.includes(f.key)) && unsaid.every(k => Feat.on(blank, k) && !(k in Feat.blank())) && unsaid.every(k => Feat.LIST.some(f => f.key === k)));
 
 // ── the farm given ──
