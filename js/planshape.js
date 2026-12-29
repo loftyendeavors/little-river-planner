@@ -506,6 +506,17 @@
     return { lat: fine(lat), lon: fine(lon), name: letters(record.name, 60) };
   }
 
+  /**
+   * The farm's phone number (settings.phone), as it may be read: its digits, 10 to 15 of them, without the 1 that a number in the
+   * United States or Canada can begin with; '' for a record that is none. It is what a kitchen's page is given to text.
+   * @param {*} record
+   * @returns {string}
+   */
+  function phone(record) {
+    const digits = typeof record === 'string' ? record.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') : '';
+    return digits.length >= 10 && digits.length <= 15 ? digits : '';
+  }
+
   // ── where a harvest was picked, and the order the gardens are walked in at harvest ──
   /**
    * The rows a harvest came from (lrfNext.harvestEntries[].part), as they may be read: [{ row, from, to }] in the order of the
@@ -593,6 +604,7 @@
     }
     for (const v of Array.isArray(plan.varieties) ? plan.varieties : []) if (given(v.short) && !notNumber(v.short) && !shortName(v.short)) note(`varieties.${v.id}.short`, `a variety's short name that is left out (${String(v.short).slice(0, 40)})`);
     if (isObj(plan.settings) && given(plan.settings.place) && !notNumber(plan.settings.place) && !place(plan.settings.place)) note('settings.place', 'a place for the farm that is left out');
+    if (isObj(plan.settings) && given(plan.settings.phone) && !phone(plan.settings.phone)) note('settings.phone', 'a phone number for the farm that is left out');
     const walk = isObj(plan.settings) ? plan.settings.harvestOrder : undefined;
     if (given(walk) && !notNumber(walk) && !(Array.isArray(walk) && walk.every(id => typeof id === 'string'))) note('settings.harvestOrder', 'a harvest order that is not a list of gardens');
     const plantingIds = idSet(plan.plantings);
@@ -1271,7 +1283,7 @@
   /** { 'start-up': { checks, holds, notes, last }, join: … } — a copy. */
   const counts = () => JSON.parse(JSON.stringify(seen));
 
-  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName, place, pickPart, harvestOrder };
+  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName, place, phone, pickPart, harvestOrder };
   root.LRFPlanShape = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

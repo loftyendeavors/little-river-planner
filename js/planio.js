@@ -116,7 +116,7 @@
     const map = core.map || {}, image = map.imageFile;
     out.map = { ftPerPx: map.ftPerPx, imgW: map.imgW, imgH: map.imgH, towerShape: map.towerShape, towerGap: map.towerGap, imageFile: image ? { name: image.name, mime: image.mime, sha256: image.sha256 } : undefined };
     out.settings = { ...core.settings };
-    delete out.settings.weather; delete out.settings.whiteboard; delete out.settings.place;   // where the farm is stays out of a page anyone can open
+    delete out.settings.weather; delete out.settings.whiteboard; delete out.settings.place; delete out.settings.phone;   // where the farm is and its phone number stay out of a page anyone can open
     return { ...out, varieties, bedTemplates: beds.templates, beds: beds.rows, plantingTemplates: plantings.templates, plantings: plantings.rows };
   }
   /** compact plan -> core plan. */
@@ -441,6 +441,11 @@
     if (place && !(next.settings && next.settings.place !== undefined)) {
       plan.settings = { ...(plan.settings || {}), place };
       notes.push('where your farm is');
+    }
+    const phone = shapeApi().phone(prev.settings && prev.settings.phone);
+    if (phone && !(next.settings && next.settings.phone !== undefined)) {
+      plan.settings = { ...(plan.settings || {}), phone };
+      notes.push('your phone number');
     }
     // the order walked at harvest, of the gardens the backup has
     const there = new Set((next.gardens || []).map(g => g && g.id)), walk = prev.settings && Array.isArray(prev.settings.harvestOrder) ? prev.settings.harvestOrder.filter(id => there.has(id)) : [];

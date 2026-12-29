@@ -296,6 +296,11 @@ async function thrown(fn) {
     && JSON.stringify(moves.plan.settings.place) === JSON.stringify(elsewhere) && !moves.notes.length
     && !('place' in none.plan.settings) && !none.notes.length && !('place' in nextPlan.settings),
     { stays: stays.plan.settings, moves: moves.plan.settings, none: none.plan.settings });
+  const rings = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, phone: mine } }, { ...nextPlan, settings: { year: 2027, ...theirs } });
+  const keptPhone = rings('5085550123', {}), ownPhone = rings('5085550123', { phone: '5085550199' }), noPhone = rings('555', {});
+  check('PlanIO.carry keeps the farm’s phone number in the same way',
+    keptPhone.plan.settings.phone === '5085550123' && keptPhone.notes.includes('your phone number') && ownPhone.plan.settings.phone === '5085550199' && !ownPhone.notes.length && !('phone' in noPhone.plan.settings) && !noPhone.notes.length,
+    { kept: keptPhone.plan.settings, own: ownPhone.plan.settings, none: noPhone.plan.settings });
   // 11c. So does the order the gardens are walked in at harvest, without the gardens the plan that comes in doesn't have
   const walked = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, harvestOrder: mine } }, { ...nextPlan, gardens: [{ id: 'a' }, { id: 'b' }], settings: { year: 2027, ...theirs } });
   const kept = walked(['b', 'gone', 'a'], {}), own = walked(['b', 'a'], { harvestOrder: ['a', 'b'] }), noList = walked('b', {}), noneLeft = walked(['gone'], {});

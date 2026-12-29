@@ -88,6 +88,8 @@ faults = [
     ("js/chefsnap.js", "item.weekly = Array.from({ length: weeks },", "if (false) item.weekly = Array.from({ length: weeks },"),
     ("js/chefsnap.js", "if (Number.isFinite(vp) && vp > 0) item.price = vp;", ""),
     ("lrf-plan-sync.js", "        item.weekly = v.weekly;\n", ""),
+    ("lrf-plan-sync.js", ", ...(s.farm.phone && { phone: s.farm.phone })", ""),
+    ("lrf-plan-sync.js", " && /^\\d{10,15}$/.test(s.farm.phone)", ""),
     ("lrf-plan-sync.js", "      if (v.price !== undefined) item.price = price(v.price);\n", ""),
     ("book.mjs", "const hasWeekly = v.weekly != null;", "const hasWeekly = false;"),
     ("book.mjs", "const vMin = hasWeekly && vCap > 0 ? Math.min(min, vCap) : min;", "const vMin = min;"),

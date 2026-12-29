@@ -25,6 +25,12 @@
     farm: h('input.np-set', { type: 'text', maxlength: 60, id: 'farmName', dataset: { hook: 'farm-page-name' }, onchange: () => named({ farm: inputs.farm.value }), onblur: () => drawFarm() }),
     year: h('input.np-set', { type: 'number', min: 2000, max: 2100, step: 1, id: 'farmYear', dataset: { hook: 'farm-page-year' }, onchange: () => named({ year: inputs.year.valueAsNumber }), onblur: () => drawFarm() }),
   };
+  // Only a farm whose kitchens have pages is asked for it: they are who sees it.
+  const phone = h('input.np-set', { type: 'tel', maxlength: 24, id: 'farmPhone', autocomplete: 'off', placeholder: 'Kitchens can text it', title: 'Every kitchen with a page sees this number, on its key Text the farm. Left empty, there is no key.', dataset: { hook: 'farm-page-phone' }, onchange: () => {
+    if (!App.setPhone(phone.value)) drawFarm(true);
+  }, onblur: () => drawFarm() });
+  const phoneRow = h('div.np-farm-row', h('label', { for: 'farmPhone' }, 'Phone'), phone);
+  const spoken = digits => (digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits);
   const place = h('button.np-set.np-set-door', { type: 'button', id: 'farmPlace', 'aria-haspopup': 'dialog', dataset: { hook: 'farm-place' }, onclick: e => root.LRFFarmPlace.open(e.currentTarget) }, h('span'), Parts.icon('right'));
   const behind = h('button.np-set.np-set-door', { type: 'button', id: 'farmBehind', dataset: { hook: 'farm-behind' }, onclick: () => {
     if (Parts.onPhone()) return root.LRFMapBack.choose(() => drawFarm());
@@ -61,7 +67,7 @@
   const setting = (name, control) => h('div.np-farm-row', h('label', { for: control.id }, name), control);
   function farmRows() {
     for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
-    return [setting('Name', inputs.farm), setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
+    return [setting('Name', inputs.farm), phoneRow, setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
   }
   /** A box being typed in is left alone, unless what it holds was refused; it is drawn again as it is left. */
   function drawFarm(refused) {
@@ -70,6 +76,8 @@
     frostFree.textContent = known ? `${E.dayDiff(first, last)} days without frost` : 'The frost dates are not set';
     if (refused || document.activeElement !== inputs.farm) inputs.farm.value = (App.state.plan.settings || {}).farm || '';
     if (refused || document.activeElement !== inputs.year) inputs.year.value = App.planYear();
+    if (refused || document.activeElement !== phone) phone.value = spoken(root.LRFPlanShape.phone((App.state.plan.settings || {}).phone));
+    phoneRow.hidden = !root.LRFHarvestView.chefShown();
     place.firstChild.textContent = root.LRFFarmPlace.words();
     behind.firstChild.textContent = root.LRFMapBack.word();
     behind.labels[0].textContent = Parts.onPhone() ? 'Background' : 'Behind the Map';

@@ -1012,6 +1012,19 @@
       return commit(place ? 'Set where the farm is' : 'Take away where the farm is', [{ kind: 'settings', before: state.plan.settings, after: place ? { ...rest, place } : rest }], { unchecked: true });
     }
     /**
+     * The farm's phone number, as typed, or '' to take it away. Every kitchen with a page is given it, to text the farm
+     * (js/cheflinks.js). One step, one Undo.
+     */
+    function setPhone(typed) {
+      const { phone: had, ...rest } = state.plan.settings || {}, phone = root.LRFPlanShape.phone(typed);
+      if (String(typed).trim() && !phone) return refuse('A phone number with its area code, such as (508) 555-0123.');
+      if (phone === root.LRFPlanShape.phone(had) && (phone || had === undefined)) return false;
+      const label = phone ? 'Set the farm’s phone number' : 'Take away the farm’s phone number';
+      if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: phone ? { ...rest, phone } : rest }], { unchecked: true })) return false;
+      toast(phone ? 'Kitchens with a page can text this number' : 'Kitchens no longer see a number', { label: 'Undo', run: undo });
+      return true;
+    }
+    /**
      * The order the gardens are walked in at harvest, as a list of their ids, or null to go by the farm's own order of its gardens
      * again. One step, one Undo. It is only an order: no date, room or figure reads it.
      */
@@ -1116,6 +1129,7 @@
       setFeature,
       setFeatures,
       setFarmInfo,
+      setPhone,
       setPlace,
       setHarvestOrder,
       setGardenType,

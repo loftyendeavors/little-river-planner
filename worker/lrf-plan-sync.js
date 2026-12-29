@@ -1308,7 +1308,8 @@ function chefFood(s) {
   const mixes = s.trays ? s.trays.mixes.map(line) : [];
   unique([...crops, ...mixes]);
   requireField(mixes.every(m => m.weekly.every(Number.isInteger)));
-  const sheet = { v: 1, updated: checkDate(s.updated), farm: { name: label(s.farm.name) },
+  requireField(s.farm.phone === undefined || typeof s.farm.phone === 'string' && /^\d{10,15}$/.test(s.farm.phone));
+  const sheet = { v: 1, updated: checkDate(s.updated), farm: { name: label(s.farm.name), ...(s.farm.phone && { phone: s.farm.phone }) },
     restaurant: { id: id(s.restaurant.id), name: label(s.restaurant.name) }, mondays, crops, kinds: ['veg','micro'] };
   if (mixes.length) sheet.trays = { mixes };
   if (crops.some(c => c.kind === 'flower')) sheet.kinds.push('flower');
