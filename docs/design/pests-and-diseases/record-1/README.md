@@ -1,6 +1,6 @@
 # Writing down a look, a spray or a release, round 1
 
-Drawn December 29, 2026, for #1551, the first step of the Pests page (#1307). **Waiting for an answer in the review book.** Nothing is built.
+Drawn December 29, 2026, for #1551, the first step of the Pests page (#1307). **Kept:** approved in the review book on December 29, 2026, 7:36 am.
 
 The page kept on December 25 has a key, "Log a spray or release", and a tab, "Releases and sprays". What opens behind them was not drawn in the new look. This round draws it, on a phone and a computer.
 
