@@ -1,6 +1,6 @@
 # Kitchens, round 3: one card that sums it up, and one press (Dec 28, 2026)
 
-**It waits for a yes. Nothing here is built.** Round 2 was sent back with "one more improvement on this concept". The concept stands: an ask is its weeks. Two things held it back: the pressed ask showed the same weeks a second time in a card at the side, and nothing on the page summed the kitchen up.
+**Sent back: "Needs rethinking". Round 4 starts again. Nothing here is built.** Round 2 was sent back with "one more improvement on this concept". The concept stands: an ask is its weeks. Two things held it back: the pressed ask showed the same weeks a second time in a card at the side, and nothing on the page summed the kitchen up.
 
 What round 1 settled about where each of today's functions goes, the four points of #1308 and the saved record stands in `../round-1/README.md`; how a week reads stands in `../round-2/README.md`. Neither is repeated here.
 
