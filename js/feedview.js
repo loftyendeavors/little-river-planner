@@ -3,14 +3,15 @@
  * suggested for it. js/tanksview.js, the Feed page, is drawn from this.
  * Here too is the page behind "Recipes and stock": the ppm at the dripper with the readings under it, the pH tank and the recipe record.
  *
- * Reads only what the planner keeps (dosatrons.js, waterfeed.js, equipment.js, labtests.js, advicelog.js) and, where it is there,
- * LRFCore.feedGuide (#856). A Dosatron is always a hand job: nothing is sent.
+ * Reads only what the planner keeps (dosatrons.js, waterfeed.js, equipment.js, labtests.js, advicelog.js) and what js/farmcore.js works out
+ * of it (feedGuide). A Dosatron is always a hand job: nothing is sent.
  */
 (function (root) {
   'use strict';
 
   const App = root.LRFApp;
   const UI = root.LRFUI;
+  const P = root.LRFParts;
   const W = root.LRFWaterFeed;
   const D = root.LRFDosatrons;
   const WC = root.LRFWaterCharts;
@@ -25,16 +26,7 @@
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-  const CORE_ELEMENTS = [
-    { symbol: 'N', name: 'Nitrogen', match: /nitrogen|\bno3\b|\bnh4\b|\btotal n\b|^n$/i },
-    { symbol: 'P', name: 'Phosphorus', match: /phosphor|\bpo4\b|\bp2o5\b|^p$/i },
-    { symbol: 'K', name: 'Potassium', match: /potass|\bk2o\b|^k$/i },
-    { symbol: 'Ca', name: 'Calcium', match: /calcium|^ca$/i },
-    { symbol: 'Mg', name: 'Magnesium', match: /magnes|^mg$/i }
-  ];
-  const EXTRA_ELEMENTS = {
-    S: { symbol: 'S', name: 'Sulfur', match: /sulf|\bso4\b|^s$/i }
-  };
+  const ELEMENT_NAMES = { N: 'Nitrogen', P: 'Phosphorus', K: 'Potassium', Ca: 'Calcium', Mg: 'Magnesium', S: 'Sulfur' };
 
   let svgSeq = 0;
 
@@ -278,24 +270,6 @@
     return wrap;
   }
 
-  /** Safely query LRFCore.feedGuide (#856) when it exists on the page; null until #856 merges. */
-  function readFeedGuide(d, b) {
-    if (!root.LRFCore || typeof root.LRFCore.feedGuide !== 'function') {
-      return null;
-    }
-    try {
-      const ctx = {
-        plan: App.state.plan,
-        engine: App.state.engine,
-        book: b,
-        waterFeed: b
-      };
-      return root.LRFCore.feedGuide(ctx, d.id, todayIso()) || null;
-    } catch {
-      return null;
-    }
-  }
-
   function feedsSummary(b, d) {
     const plan = App.state.plan;
     const fedBeds = D.bedsFed(b, plan, d.id);
@@ -335,6 +309,10 @@
   function recipeLine(b, d, pair) {
     const ratioStr = '1:' + num(d.ratio);
     const phTail = d.ph ? ' · pH' : '';
+    if (pair && d.recipe) {
+      const ids = [...new Set(['a', 'b'].flatMap(slot => Object.keys(d.recipe[slot])))];
+      return ids.map(id => b.products?.[id]?.name || id).join(' · ') + ' · ' + ratioStr + phTail;
+    }
     if (pair) {
       const f = D.FORMULAS[d.formula];
       if (!f) {
@@ -473,36 +451,10 @@
     };
   }
 
-  /** Collect saved feed recipe answers/proposals from advicelog (book.weeks.*.changes['feed|recipe|<id>']). */
-  function readAdviceEntries(b, d) {
-    const out = [];
-    const weeks = b?.weeks || {};
-    const targetKey = 'feed|recipe|' + d.id;
-    const entries = Object.values(weeks);
-    for (let i = 0; i < entries.length; i++) {
-      const w = entries[i];
-      if (!w || !w.changes || !w.changes[targetKey]) {
-        continue;
-      }
-      const ch = w.changes[targetKey];
-      const fate = A && typeof A.fateOf === 'function' ? A.fateOf(ch) : (ch.answer?.fate || 'proposed');
-      const stamp = ch.answer?.at || ch.proposal?.at || '';
-      const text = ch.proposal?.to || ch.answer?.to || '';
-      out.push({
-        key: w.week + '|' + targetKey,
-        week: w.week || '',
-        at: stamp,
-        dateLabel: formatFullDate(stamp),
-        text: String(text || 'Recipe change'),
-        fate: fate,
-        from: ch.proposal?.from || ''
-      });
-    }
-    out.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
-    return out;
-  }
+  /** The answers given to recipes suggested for a Dosatron, oldest first. One taken back is no answer. */
+  const readAdviceEntries = (b, d) => A.feedAnswers(b, d.id).filter(x => x.fate !== 'open').map(x => ({ at: x.at, dateLabel: formatFullDate(x.at), text: String(x.to || 'Recipe change'), fate: x.fate }));
 
-  /** Build recipe record rows from recorded refills + advicelog feed suggestions/answers + active feedGuide suggestion. */
+  /** The recipe record: every fill, every answer to a suggested recipe, and the one that waits for an answer. */
   function buildRecipeRecord(b, d, guide, adviceEntries) {
     const rows = [];
     const refills = W.groups(b, 'refill').filter(g => D.feedOf(g.chosen.tankId) === d.id);
@@ -513,20 +465,18 @@
       const r = g.chosen;
       const bucket = String(r.at || '').slice(0, 16);
       if (!grouped.has(bucket)) {
-        grouped.set(bucket, { at: r.at, ratio: r.ratio || d.ratio, parts: [], disputed: false });
+        grouped.set(bucket, { at: r.at, ratio: r.ratio || d.ratio, parts: [], disputed: false, suggested: false });
       }
       const entry = grouped.get(bucket);
       if (g.unsettled.length) {
         entry.disputed = true;
       }
       const fresh = r.gallons != null ? D.wentIn(r) : null;
-      const items = Object.values(r.items || {});
-      for (let j = 0; j < items.length; j++) {
-        const it = items[j];
-        if (!it) {
-          continue;
-        }
-        const perGal = fresh > 0 && Number.isFinite(it.lb) ? it.lb / fresh : null;
+      // where the recipe came in with a fill, what was weighed may also have made up for the stock that was left, so the recipe itself is read
+      const mix = r.mix && D.atScale(r.mix, entry.ratio);
+      entry.suggested = entry.suggested || D.isNewRecipe(r);
+      for (const [id, it] of Object.entries(r.items || {})) {
+        const perGal = mix ? mix[id] || 0 : fresh > 0 && Number.isFinite(it.lb) ? it.lb / fresh : null;
         entry.parts.push({ name: it.name, perGal: perGal, lb: it.lb });
       }
     }
@@ -554,7 +504,7 @@
         dateLabel: formatFullDate(fe.at),
         text: desc,
         sub: sub,
-        outcome: fe.disputed ? 'Under review' : i === 0 ? 'Set by you' : same ? 'No suggestion' : 'Set by you',
+        outcome: fe.disputed ? 'Under review' : fe.suggested ? 'As suggested' : same ? 'No suggestion' : 'Set by you',
         tone: fe.disputed ? 'warn' : i === 0 ? 'muted' : 'muted',
         backedBy: ''
       });
@@ -562,8 +512,8 @@
 
     for (let i = 0; i < adviceEntries.length; i++) {
       const ae = adviceEntries[i];
-      const outcome = ae.fate === 'approved' ? 'Accepted' : ae.fate === 'declined' ? 'Denied' : 'Waiting for you';
-      const tone = ae.fate === 'approved' ? 'good' : ae.fate === 'declined' ? 'muted' : 'waiting';
+      const outcome = ae.fate === 'approved' ? 'Accepted' : 'Denied';
+      const tone = ae.fate === 'approved' ? 'good' : 'muted';
       rows.push({
         at: ae.at,
         dateLabel: ae.dateLabel,
@@ -575,79 +525,41 @@
       });
     }
 
-    if (guide && guide.suggestion) {
-      const sug = guide.suggestion;
-      const sugSummary = suggestionSummaryText(sug);
-      const alreadyAnswered = adviceEntries.some(ae => ae.text === sugSummary && (ae.fate === 'approved' || ae.fate === 'declined'));
-      if (!alreadyAnswered) {
-        const basisWord = sug.basis === 'one' ? ' (one reading)' : ' (readings agree)';
-        rows.push({
-          at: '9999-12-31T23:59:59Z',
-          dateLabel: sug.atFill ? formatFullDate(sug.atFill) : 'Next fill',
-          text: 'Suggested: ' + sugSummary + basisWord,
-          sub: '',
-          outcome: 'Waiting for you',
-          tone: 'waiting',
-          backedBy: sug.backsIt || ''
-        });
-      }
+    const sug = guide?.suggestion;
+    if (sug?.answer === 'waiting') {
+      rows.push({
+        at: '9999-12-31T23:59:59Z',
+        dateLabel: 'Next fill',
+        text: 'Suggested: ' + suggestionSummaryText(sug) + ' (' + BASIS_WORDS[sug.basis].toLowerCase() + ')',
+        sub: '',
+        outcome: 'Waiting for you',
+        tone: 'waiting',
+        backedBy: sug.backsIt || ''
+      });
     }
 
     rows.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
     return rows;
   }
 
-  function suggestionSummaryText(sug) {
-    if (!sug || !Array.isArray(sug.recipe) || !sug.recipe.length) {
-      return 'new recipe at the fill';
-    }
-    return sug.recipe.map(item => {
-      const tankWord = item.tank ? ', tank ' + item.tank : '';
-      const rateWord = item.lbPerGal != null ? ' ' + formatRateLb(item.lbPerGal) + ' a gallon of stock' : '';
-      return String(item.product || 'amendment') + rateWord + tankWord;
-    }).join('; ');
-  }
+  const BASIS_WORDS = { one: 'One reading', agree: 'Readings agree', soil: 'The soil test and the water' };
+  /** What a suggested recipe changes: each product's new pounds a gallon of stock, and what they take the place of. */
+  const suggestionSummaryText = sug => sug.recipe.map(x => x.product + (x.to ? ' ' + formatRateLb(x.to) + ' a gallon of stock' : ' left out') + (x.from && x.to ? ' in place of ' + formatRateLb(x.from) : '') + ', tank ' + x.tank).join('; ');
 
   /** The tank a suggested product goes in. */
-  const suggestedSlot = (item, pair) => (pair && (item.tank === 2 || item.tank === 'b') ? 'b' : 'a');
+  const suggestedSlot = item => (item.tank === 2 ? 'b' : 'a');
 
-  function suggestionHeadline(sug, d) {
-    if (!sug || !Array.isArray(sug.recipe) || !sug.recipe.length) {
-      return '';
-    }
-    return sug.recipe.map(item => {
-      const tankIdx = item.tank === 2 || item.tank === 'b' ? 'b' : 'a';
-      const tankGal = d.tanks?.[tankIdx]?.gallons || d.tanks?.a?.gallons;
-      const lbText = item.lbFullTank != null ? '+' + formatLb(item.lbFullTank) : '';
-      const tankLabel = item.tank ? ' in tank ' + item.tank : '';
-      const galText = tankGal ? ', for its full ' + formatGal(tankGal) : '';
-      return (lbText ? lbText + ' ' : '') + String(item.product || '') + tankLabel + galText;
-    }).join(' · ');
-  }
+  const suggestionHeadline = (sug, d) => sug.recipe.map(x => (x.lbFullTank < 0 ? '−' : '+') + formatLb(Math.abs(x.lbFullTank)) + ' ' + x.product + ' in tank ' + x.tank + ', for its full ' + formatGal(d.tanks[suggestedSlot(x)].gallons)).join(' · ');
 
-  function safeOldMix(b, d, t) {
-    if (!D.mixOf(b, d, t.slot)) {
-      return null;
-    }
-    const reports = b.reports || {};
-    let clean = null;
-    for (const [id, r] of Object.entries(reports)) {
-      if (r && r.kind === 'refill' && r.tankId === t.id && !r.items) {
-        if (!clean) {
-          clean = Object.assign({}, reports);
-        }
-        delete clean[id];
-      }
-    }
-    return D.oldMix(clean ? Object.assign({}, b, { reports: clean }) : b, d, t.slot);
-  }
+  /** The gallons that fill a tank, by its days: at least one, and all of it where its level is not known. */
+  const roomIn = (gallons, pct) => (pct == null ? gallons : Math.max(Math.min(1, gallons), Math.round(gallons * (1 - pct / 100) * 10) / 10));
 
   function buildModel(d, b) {
     const pair = D.isPair(d);
     const tanks = D.tanksOf(d);
     const phTank = D.phTankOf(d);
     const hasStrength = tanks.every(t => !!D.mixOf(b, d, t.slot));
-    const guide = hasStrength ? readFeedGuide(d, b) : null;
+    const guide = hasStrength ? root.LRFCore.feedGuide({ engine: App.state.engine, book: b }, d.id, todayIso()) : null;
     const feeds = feedsSummary(b, d);
     const adviceEntries = readAdviceEntries(b, d);
     const strengthN = hasStrength ? D.strength(b, d).n : null;
@@ -668,6 +580,7 @@
         pct = Math.round(lv.share * 100);
       }
       const shortLabel = pair ? (t.slot === 'a' ? 'Calcium nitrate' : (D.FORMULAS[d.formula]?.name || 'The rest')) : 'Tank';
+      const room = roomIn(t.gallons, pct);
       return {
         index: idx + 1,
         slot: t.slot,
@@ -682,57 +595,17 @@
         elapsed: elapsed,
         daysToFill: daysToFill,
         pct: pct,
-        oldRatio: safeOldMix(b, d, t)
+        room: room,
+        least: D.leastWater(b, d, t.slot, t.gallons - room),   // the water a new recipe needs over what is left; null where that is too strong for it
+        oldRatio: D.oldMix(b, d, t.slot)
       };
     });
 
     const emptySlots = tankStates.filter(ts => ts.state === 'empty').map(ts => ts.slot);
     const knownDays = tankStates.map(ts => ts.daysToFill).filter(x => x != null);
-    let daysToFill = emptySlots.length ? 0 : knownDays.length ? Math.min.apply(null, knownDays) : null;
-    // filled today, it goes by its own days: the day advised was for this fill
-    if (guide && guide.fillDay && !emptySlots.length && !tankStates.every(ts => ts.elapsed === 0)) {
-      const diff = Math.round((Date.parse(guide.fillDay + 'T12:00:00Z') - Date.parse(todayIso() + 'T12:00:00Z')) / DAY);
-      if (Number.isFinite(diff)) {
-        daysToFill = Math.max(0, diff);
-      }
-    }
-
-    // an amendment belongs to one tank, so filling the other one leaves it standing
-    const amended = new Set((guide?.suggestion?.recipe || []).map(item => suggestedSlot(item, pair)));
-    const lastFills = tanks.filter(t => !amended.size || amended.has(t.slot)).map(t => W.lastMix(b, t.id)?.chosen.at || '');
-    const lastFeedRefillAt = lastFills.sort()[0] || null;
-    const lastFeedRefillMs = lastFeedRefillAt ? Date.parse(lastFeedRefillAt) : NaN;
-
-    let pendingSuggestion = null;
-    let acceptedSuggestion = null;
-    let acceptedAnswerAt = null;
-    if (guide && guide.suggestion) {
-      const sugText = suggestionSummaryText(guide.suggestion);
-      let latestAnswer = null;
-      let latestAnswerRank = -Infinity;
-      for (let i = 0; i < adviceEntries.length; i++) {
-        const ae = adviceEntries[i];
-        if (ae.text !== sugText || (ae.fate !== 'approved' && ae.fate !== 'declined')) {
-          continue;
-        }
-        const ms = Date.parse(ae.at);
-        const rank = Number.isFinite(ms) ? ms : i;
-        if (!latestAnswer || rank >= latestAnswerRank) {
-          latestAnswer = ae;
-          latestAnswerRank = rank;
-        }
-      }
-      if (!latestAnswer) {
-        pendingSuggestion = guide.suggestion;
-      } else if (latestAnswer.fate === 'approved') {
-        const approvedMs = Date.parse(latestAnswer.at);
-        const refilledAfter = Number.isFinite(approvedMs) && Number.isFinite(lastFeedRefillMs) && lastFeedRefillMs > approvedMs;
-        if (!refilledAfter) {
-          acceptedSuggestion = guide.suggestion;
-          acceptedAnswerAt = latestAnswer.at;
-        }
-      }
-    }
+    const daysToFill = emptySlots.length ? 0 : knownDays.length ? Math.min.apply(null, knownDays) : null;
+    const lastFeedRefillAt = tanks.map(t => W.lastMix(b, t.id)?.chosen.at || '').sort().at(-1) || null;
+    const suggestion = guide?.suggestion || null, accepted = suggestion?.answer === 'accepted';
 
     const outOfStep = D.outOfStep(b, d);
     const readings = gatherReadings(b, d, feeds.gardenIds);
@@ -746,9 +619,9 @@
       phTank: phTank,
       hasStrength: hasStrength,
       guide: guide,
-      pendingSuggestion: pendingSuggestion,
-      acceptedSuggestion: acceptedSuggestion,
-      acceptedAnswerAt: acceptedAnswerAt,
+      pendingSuggestion: accepted ? null : suggestion,
+      acceptedSuggestion: accepted ? suggestion : null,
+      acceptedAnswerAt: accepted ? suggestion.at : null,
       lastFeedRefillAt: lastFeedRefillAt,
       adviceEntries: adviceEntries,
       tankStates: tankStates,
@@ -765,7 +638,6 @@
   }
 
   // ── what a press writes down ──
-  /** Marks are reports: undoing one voids it, so a late upload from another device cannot bring it back. */
   function saveTankMark(nextFn, label) {
     const was = book();
     let after;
@@ -775,19 +647,14 @@
       UI.toast(error.message);
       return false;
     }
-    const fresh = Object.values(after.reports || {}).filter(r => !was.reports?.[r.id]);
-    const undo = { ...after, voids: { ...after.voids, ...Object.fromEntries(fresh.map(r => [r.id, true])) } };
-    for (const r of fresh) {
-      if (!W.groups(was, r.kind).some(g => g.id === r.job)) undo.cancelled = { ...undo.cancelled, [r.job]: true };
-    }
-    return App.saveWaterFeed(after, label, undo);
+    return App.saveWaterFeed(after, label, D.undoMarks(was, after));
   }
 
   /** A tank's name in a save's words: "House B, tank 1", and a Dosatron of one tank by its own name. */
   const tankName = (model, slot) => model.d.name + (slot === 'ph' ? ', pH' : model.pair ? ', tank ' + (slot === 'a' ? 1 : 2) : '');
   const nameOf = (model, slots) => (slots.length > 1 ? model.d.name + ', both tanks' : tankName(model, slots[0]));
-  /** Stock left from another mix, in a tank that still holds some: the new mix may not go on top of it. */
-  const holdsOldMix = tank => tank.state !== 'empty' && !!tank.oldRatio;
+  /** Stock left from another mix, or too strong for the recipe said yes to, in a tank that still holds some: the new mix may not go on top of it. */
+  const holdsOldMix = tank => tank.state !== 'empty' && (!!tank.oldRatio || tank.least === null);
 
   /**
    * Tanks marked filled. how: the water added to each, or what was left in it, as js/dosatrons.js takes them, so the pounds taken off the
@@ -822,12 +689,9 @@
     const sug = model.pendingSuggestion || model.acceptedSuggestion;
     const rawMs = Date.now(), filled = model.lastFeedRefillAt ? Date.parse(model.lastFeedRefillAt) : NaN;
     const at = new Date(Number.isFinite(filled) && rawMs <= filled ? filled + 1 : rawMs).toISOString();
-    const day = todayIso(), to = suggestionSummaryText(sug);
-    const gid = D.gardenOf(book(), App.state.plan, model.d.id) || model.feeds.gardenIds[0] || ('dosatron:' + model.d.id);
-    const change = { module: 'feed', what: 'recipe', unitId: model.d.id, to, at };
     try {
-      const asked = A.propose(book(), gid, day, { ...change, from: model.recipe });
-      return App.saveWaterFeed(A.answerChange(asked, gid, day, { ...change, fate }), answerLabel(model, fate));
+      const next = A.answerFeed(book(), D.gardenOf(book(), App.state.plan, model.d.id) || A.FARM, todayIso(), { dosatronId: model.d.id, fate, from: model.recipe, to: suggestionSummaryText(sug), recipe: sug.next, basis: sug.basis, seen: sug.seen, formulaAt: model.d.formulaAt, at });
+      return App.saveWaterFeed(next, answerLabel(model, fate));
     } catch (error) {
       UI.toast(error.message);
       return false;
@@ -841,83 +705,19 @@
     }
   }
 
-  /* ── Build elements list for ppmChart and the readings bar ── */
+  /** Each element for the chart and for the readings under it, with what a suggested recipe would change of it. */
   function resolveElements(model) {
-    const shownSuggestion = model.pendingSuggestion || model.acceptedSuggestion;
-    if (model.guide && Array.isArray(model.guide.elements) && model.guide.elements.length) {
-      const changeMap = new Map();
-      if (shownSuggestion && Array.isArray(shownSuggestion.change)) {
-        for (let i = 0; i < shownSuggestion.change.length; i++) {
-          const ch = shownSuggestion.change[i];
-          changeMap.set(ch.el, Number(ch.ppm) || 0);
-        }
-      }
-      return {
-        fromGuide: true,
-        chartElements: model.guide.elements.map(item => {
-          const delta = changeMap.get(item.el) || 0;
-          return {
-            symbol: item.el,
-            before: item.ppm,
-            after: item.ppm + delta,
-            aim: Array.isArray(item.aim) ? item.aim : null,
-            trend: item.heading || 'no test'
-          };
-        }),
-        items: model.guide.elements.map(item => ({
-          symbol: item.el,
-          name: (CORE_ELEMENTS.find(c => c.symbol === item.el) || EXTRA_ELEMENTS[item.el] || { name: item.el }).name,
-          ppm: item.ppm,
-          aim: Array.isArray(item.aim) ? item.aim : null,
-          heading: item.heading || 'no test',
-          basis: Array.isArray(item.basis) ? item.basis : [],
-          delta: changeMap.get(item.el) || 0
-        }))
-      };
-    }
-
-    // Before #856 merges: only elemental N is already computed by dosatrons.js (strength.n).
-    // P, K, Ca, Mg wait on #856 — shown as empty readings ("— · No test"), never guessed or faked as 0 ppm.
-    const chartElements = model.strengthN != null && Number.isFinite(model.strengthN)
-      ? [{ symbol: 'N', before: model.strengthN, after: model.strengthN, trend: 'no test' }]
-      : [];
-    const items = CORE_ELEMENTS.map(el => ({
-      symbol: el.symbol,
-      name: el.name,
-      ppm: el.symbol === 'N' && model.strengthN != null ? model.strengthN : null,
-      aim: null,
-      heading: 'no test',
-      basis: [],
-      delta: 0
-    }));
-    return {
-      fromGuide: false,
-      chartElements: chartElements,
-      items: items
-    };
+    const change = Object.fromEntries((model.pendingSuggestion || model.acceptedSuggestion)?.change.map(x => [x.el, x.ppm]) || []);
+    return model.guide.elements.map(item => ({ ...item, symbol: item.el, name: ELEMENT_NAMES[item.el], delta: change[item.el] || 0 }));
   }
 
   function elementReadingLines(model, item) {
-    const lines = [];
-    if (item.basis && item.basis.length) {
-      for (let i = 0; i < item.basis.length; i++) {
-        const b = item.basis[i];
-        lines.push((b.date ? formatFullDate(b.date) + ' · ' : '') + (b.text || b.kind || 'Reading'));
-      }
-    }
-    const meta = CORE_ELEMENTS.find(c => c.symbol === item.symbol) || EXTRA_ELEMENTS[item.symbol];
-    if (meta && model.readings.labs.length) {
-      for (let i = 0; i < model.readings.labs.length; i++) {
-        const test = model.readings.labs[i];
-        const rows = Array.isArray(test.readings) ? test.readings : [];
-        for (let j = 0; j < rows.length; j++) {
-          const r = rows[j];
-          const label = String(r.analyte || r.name || '');
-          if (meta.match.test(label)) {
-            const valText = r.value != null ? num(r.value, 2) + (r.unit ? ' ' + r.unit : '') : 'recorded';
-            const kindLabel = (LT && LT.KINDS && LT.KINDS[test.kind]) || test.kind || 'Lab test';
-            lines.push(formatFullDate(test.date) + ' · ' + kindLabel + ': ' + label + ' ' + valText);
-          }
+    const lines = item.basis.map(x => (x.date ? formatFullDate(x.date) + ' · ' : '') + x.text), counted = new Set(item.basis.map(x => x.kind + x.date));
+    // a test that counts is among the readings above, so only the rest follow
+    for (const test of model.readings.labs) {
+      for (const r of counted.has(test.kind + test.date) ? [] : test.readings || []) {
+        if (LT.elementOf(r.analyte) === item.symbol) {
+          lines.push(formatFullDate(test.date) + ' · ' + (LT.KINDS[test.kind] || 'Lab test') + ': ' + r.analyte + ' ' + (r.value != null ? num(r.value, 2) + (r.unit ? ' ' + r.unit : '') : 'recorded'));
         }
       }
     }
@@ -954,18 +754,18 @@
 
   /* ── Autopilot / ppm chart card ── */
   function renderPpmCard(model, phone) {
-    const resolved = resolveElements(model);
+    const items = resolveElements(model);
     const pending = model.pendingSuggestion;
     const accepted = model.acceptedSuggestion;
     const sug = pending || accepted;
     const basisPillText = sug
-      ? (sug.basis === 'one' ? 'Based on one reading' : 'Readings agree')
-      : resolved.fromGuide
-        ? 'No change at this fill'
-        : 'No test yet';
+      ? BASIS_WORDS[sug.basis]
+      : model.d.autopilot === false
+        ? 'Same recipe every fill'
+        : 'No change at this fill';
 
     const headTitle = sug ? 'Autopilot' : 'At the dripper';
-    const fillWhen = sug ? (sug.atFill ? formatFullDate(sug.atFill) : model.daysToFill ? 'in ' + num(model.daysToFill) + (model.daysToFill === 1 ? ' day' : ' days') : 'today') : '';
+    const fillWhen = model.daysToFill ? 'in ' + num(model.daysToFill) + (model.daysToFill === 1 ? ' day' : ' days') : 'today';
     const headSub = pending
       ? ('· at the fill, ' + fillWhen)
       : accepted
@@ -973,10 +773,11 @@
         : '· current recipe';
 
     const chartWidth = phone ? 316 : 470;
-    const chartEl = resolved.chartElements.length && WC && typeof WC.ppmChart === 'function'
+    const charted = items.filter(x => x.ppm != null);
+    const chartEl = charted.length
       ? WC.ppmChart({
           width: chartWidth,
-          elements: resolved.chartElements,
+          elements: charted.map(x => ({ symbol: x.symbol, before: x.ppm, after: x.ppm + x.delta, aim: x.aim, trend: x.heading })),
           basis: sug ? sug.basis : 'agree',
           showNowRow: true,
           title: sug ? 'ppm at the dripper, after the fill' : 'ppm at the dripper, current recipe',
@@ -984,48 +785,31 @@
         })
       : h('p.fd-empty-reading', 'No ppm reading yet.');
 
-    // press-for-why buttons right under the chart (compact symbols when chart shows all elements; full empty-reading chips before #856)
     const chips = h('div.fd-el-chips', { role: 'group', 'aria-label': 'Readings by element' },
-      resolved.fromGuide ? h('span.fd-why-label', 'Readings · press for why') : null,
-      resolved.items.map(item => {
+      h('span.fd-why-label', 'Readings · press for why'),
+      items.map(item => {
         const open = ui.whyEl === item.symbol;
-        const ppmText = item.ppm != null ? Math.round(item.ppm) + ' ppm' : '—';
-        const stateText = trendWord(item.heading);
-        if (resolved.fromGuide) {
-          return h('button.fd-el-chip.fd-el-chip--compact', {
-            type: 'button',
-            'aria-pressed': String(open),
-            'aria-label': item.name + ' readings, ' + stateText,
-            dataset: { hook: 'feed-el-why', element: item.symbol },
-            onclick: () => {
-              ui.whyEl = open ? '' : item.symbol;
-              redraw();
-            }
-          }, h('strong.fd-el-sym', item.symbol));
-        }
-        return h('button.fd-el-chip', {
+        return h('button.fd-el-chip.fd-el-chip--compact', {
           type: 'button',
           'aria-pressed': String(open),
+          'aria-label': item.name + ' readings, ' + trendWord(item.heading),
           dataset: { hook: 'feed-el-why', element: item.symbol },
           onclick: () => {
             ui.whyEl = open ? '' : item.symbol;
             redraw();
           }
-        },
-          h('strong.fd-el-sym', item.symbol),
-          h('span.fd-el-ppm', ppmText),
-          h('span.fd-el-state' + (item.heading === 'disagree' ? '.fd-el-state--warn' : ''), stateText));
+        }, h('strong.fd-el-sym', item.symbol));
       }));
 
     let whyBox = null;
     if (ui.whyEl) {
-      const picked = resolved.items.find(x => x.symbol === ui.whyEl);
+      const picked = items.find(x => x.symbol === ui.whyEl);
       if (picked) {
         const lines = elementReadingLines(model, picked);
         whyBox = h('div.fd-why-box', { dataset: { hook: 'feed-why-panel' } },
           h('div.fd-why-head',
             h('strong', picked.name + ' (' + picked.symbol + ')'),
-            h('span.fd-why-ppm', picked.ppm != null ? Math.round(picked.ppm) + ' ppm now' : 'ppm not yet computed')),
+            h('span.fd-why-ppm', picked.ppm != null ? Math.round(picked.ppm) + ' ppm now' : picked.why)),
           lines.length
             ? h('ul.fd-why-list', lines.map(line => h('li', line)))
             : h('p.fd-note', 'No test recorded for this Dosatron’s gardens yet.'));
@@ -1061,11 +845,10 @@
       h('div.fd-ppm-head',
         h('strong.fd-ppm-title', headTitle),
         h('span.fd-ppm-sub', headSub)),
-      h('span.fd-basis-pill' + (sug && sug.basis === 'agree' ? '.fd-basis-pill--agree' : ''), basisPillText),
+      h('div.fd-ppm-state',
+        h('span.fd-basis-pill' + (sug && sug.basis === 'agree' ? '.fd-basis-pill--agree' : ''), basisPillText),
+        autopilotKey(model)),
       h('div.fd-ppm-wrap', chartEl),
-      !resolved.fromGuide
-        ? h('p.fd-note', 'Nitrogen ppm is worked out from this recipe. P, K, Ca and Mg ppm, crop aims, headings and fill suggestions show here once tests and feed tracking are active.')
-        : null,
       chips,
       whyBox,
       sug ? h('p.fd-sug-summary', suggestionHeadline(sug, model.d)) : null,
@@ -1082,7 +865,7 @@
       return null;
     }
     const b = book(), acid = D.acid(b, model.d), level = D.level(b, model.phTank);
-    const old = level.state !== 'empty' && !!safeOldMix(b, model.d, model.phTank), asking = old && ui.askOldPh === model.d.id;
+    const old = level.state !== 'empty' && !!D.oldMix(b, model.d, 'ph'), asking = old && ui.askOldPh === model.d.id;
     const NO_DOSE = { water: 'Water not set', untested: 'Alkalinity not tested', low: 'No acid needed' };
     const doseText = acid.flOz != null ? num(Math.round(acid.flOz)) + ' fl oz' : NO_DOSE[acid.why] || 'Ask water lab';
     const press = (label, hook, act, kind, shut) => {
@@ -1158,11 +941,10 @@
   }
 
   function renderPhoneReadings(model) {
-    const resolved = resolveElements(model);
     const wp = model.weeklyPounds;
     return h('section.fd-phone-readings.wc-card', { dataset: { hook: 'feed-readings' } },
       h('h3.fd-sec-title', 'Readings'),
-      h('ul.fd-read-list', resolved.items.map(item => {
+      h('ul.fd-read-list', resolveElements(model).map(item => {
         const lines = elementReadingLines(model, item);
         return h('li.fd-read-row',
           h('div.fd-read-head',
@@ -1183,6 +965,17 @@
           : wp.mixCount > 0 && wp.mixedN != null
             ? h('p.fd-note', mixedThisWeekLine(wp))
             : h('p.fd-note', 'No waterings or tank mixes recorded this week.')));
+  }
+
+  /** Whether a new recipe is suggested when one of a pair's tanks is due. Off, the same recipe goes in at every fill. */
+  function autopilotKey(model) {
+    if (!model.pair || !model.hasStrength) return null;
+    const on = model.d.autopilot !== false, key = P.toggle('Suggest a recipe at the fill', () => {
+      App.saveWaterFeed(D.save(book(), model.d.id, { ...D.one(book(), model.d.id), autopilot: !on }), 'Autopilot ' + (on ? 'off' : 'on') + ' · ' + model.d.name);
+    }, on);
+    key.dataset.hook = 'feed-autopilot';
+    key.disabled = readOnly();
+    return h('label.fd-autopilot', 'Suggest changes', key);
   }
 
   /** The page behind "Recipes and stock", one Dosatron at a time. */

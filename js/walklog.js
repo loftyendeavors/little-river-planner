@@ -1304,10 +1304,10 @@
     }
     return out;
   }
-  /** One walk as weekPlan's `checkin`. */
+  /** One walk as weekPlan's `checkin`. A squeeze keeps its time: water run after it comes on top of what the hand felt. */
   function checkinOf(walk) {
     const turgor = rows(walk.turgor).filter(r => F.TURGOR.includes(r.answer)).map(r => ({ ...untimed(r), date: r.date || walk.date }));
-    const out = { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil).map(untimed),
+    const out = { id: walk.gardenId + '|' + walk.date, date: walk.date, gardenId: walk.gardenId, entries: rows(walk.plants).map(untimed), soil: rows(walk.soil),
       problems: rows(walk.problems).map(untimed), drain: drainOf(walk), leaks: rows(walk.leaks).map(untimed), turgor };
     if (rows(walk.set).some(r => r.answer === 'dropping')) {
       out.blossomDrop = true;

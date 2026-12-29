@@ -17,8 +17,29 @@ import tempfile
 
 app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
+F = "farmcore.js"
 faults = {
     "node": [
+        ("one reading earns the whole feed step", F, "gap * (e.readings > 1 ? 0.5 : 0.25)", "gap * 0.5", "one low potassium test adds"),
+        ("beds in the ground are given the recipe for bags", F, "o.method !== 'soil' && G.crops[o.crop]?.feed", "G.crops[o.crop]?.feed", "a feed’s ppm stands beside"),
+        ("readings that disagree count for the higher", F, "up.length && down.length ? 'disagree' : ", "", "readings that disagree"),
+        ("a drain reading points by itself", F, "rows.concat(pointed ? drain : [])", "rows.concat(drain)", "one low potassium test adds"),
+        ("a recipe is suggested over a tank with days left", F, "t.days <= FEED_RULE.dueDays", "t.days <= 99", "readings that disagree"),
+        ("a Dosatron off autopilot is still given a recipe", F, "d.autopilot === false || !ahead.due", "!ahead.due", "readings that disagree"),
+        ("a salt nobody has is suggested", F, "way > 0 && !book.products?.[salt]) none", "false) none", "a step is held back"),
+        ("a salt brings more of what is already high", F, "else if (against) none", "else if (false) none", "a step is held back"),
+        ("a salt is judged by the feed's own total, unknown or not", F, "holds[x.el] > 0", "more[x.el] - was[x.el] > 0", "a salt is held back by what it holds itself"),
+        ("a pour-through is read as the drain", F, "c.method === 'drain'", "c.method !== 'lab'", "only a drain check"),
+        ("a tank filled today is asked about for the other one's sake", F, " || !open.includes(slot)) continue", ") continue", "nothing is asked about a tank that was filled today"),
+        ("a tank nobody knows the days of is never asked about", F, "(t.days === null && !t.today)", "false", "nothing is asked about a tank that was filled today"),
+        ("a second bed's test of the same day is not new", F, "tests.filter(t => t.date === newest.date && has(t))", "[newest]", "a recipe from a soil test that was said no to"),
+        ("a refused soil recipe comes back with the week's water", F, "soil.seen.some(isNew) && ", "", "a recipe from a soil test that was said no to"),
+        ("a change of a few percent counts as a heading", F, "Math.abs(moved) > FEED_RULE.changed ? Math.sign(moved) : 0", "Math.sign(moved)", "a test with no range of its own"),
+        ("a reading a yes was given for counts again after the fill", F, "(c.yes.seen || []).includes(r.id)", "false", "a recipe said yes to"),
+        ("a reading still at the lab at a yes is lost", F, "(c.yes.seen || []).includes(r.id)", "true", "a recipe said yes to"),
+        ("a recipe said no to is asked again", F, "!no || !(no.seen || []).includes(id)", "true", "a recipe said no to"),
+        ("the soil test’s potassium is not read for the recipe", F, "soilK: soil.k,", "soilK: null,", "a tomato in the ground gets its potassium"),
+        ("the soil’s own nitrate is not taken off", F, "FEED_RULE.seasonN - soil.nitrate * 2", "FEED_RULE.seasonN", "a tomato in the ground gets the week’s nitrogen"),
         ("a day's use stretches how a crop grows up with its season", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date) * 135 / Math.max(daysBetween(planted, out || date), 1), planted, null, null, trained)", "how grown a crop is"),
         ("the walk's account takes House A for half grown in July", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date) / 2, planted, out, null, trained)", "the walk's account of the soil takes House A"),
         ("a crop that stays past the table falls off early", "farmcore.js", "bedCropStage(crop, daysBetween(planted, date), planted, out, null, trained)", "bedCropStage(crop, daysBetween(planted, date), planted, null, null, trained)", "FAO-56 Kc follows the crop"),
@@ -653,6 +674,12 @@ faults = {
          "const silent = Boolean(house.silent) || (false && hasNow && (",
          "#1012 expected example 1"),
         ("#702 a day off is not counted in which way the water goes", "farmweek.js", "(plan.minutesADay * (7 - plan.skipDays.length) - lastMinutes)", "(plan.minutesADay * 7 - lastMinutes)", "weekWater (#702): each zone says"),
+        ("a squeeze loses its time on the way to the week", "walklog.js", "soil: rows(walk.soil),", "soil: rows(walk.soil).map(untimed),", "a valve run after the walk"),
+        ("a run after a squeeze is not counted", "farmcore.js", "FEEL[o.feel] * raw - after", "FEEL[o.feel] * raw", "water run after a squeeze"),
+        ("a run before a squeeze comes on top of it", "farmcore.js", "Date.parse(r.at) > Date.parse(o.at)", "Date.parse(r.at) !== Date.parse(o.at)", "water run after a squeeze"),
+        ("a day's runs lose their times", "farmweek.js", "...(runsByDay.has(d) ? { runs: runsByDay.get(d) } : {})", "", "a valve run after the walk"),
+        ("of two squeezes in a day the one the record lists last is read", "farmcore.js", " || (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0);", ";", "a valve run after the walk"),
+        ("water lost to a leak is counted after a squeeze", "farmcore.js", "day.runs.filter(r => !lostWater(book, zoneId, r.at, tz))", "day.runs", "leak repair day credits only water"),
     ],
     # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
     "move": [

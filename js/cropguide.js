@@ -105,6 +105,14 @@
     umassNcsuBlotchy: {
       name: 'UMass and NCSU (blotchy ripening)'
     },
+    ufIfasHydroponic: {
+      name: 'UF/IFAS HS796 (hydroponic tomatoes, "a suitable base" for cucumbers and peppers)',
+      url: 'https://ask.ifas.ufl.edu/publication/CV216/pdf'
+    },
+    ohioHydroponic: {
+      name: 'Ohio State HYG-1437 (hydroponic tomato feed)',
+      url: 'https://ohioline.osu.edu/factsheet/HYG-1437'
+    },
     issue349: {
       name: 'Disease risk notes (issue #349)'
     },
@@ -572,6 +580,28 @@
           source: 'Starting value, no source',
           checked: '2026-12-15',
           kind: 'starting'
+        },
+        aim: {
+          label: 'Feed at the dripper in bags',
+          value: [
+            { N: [70, 90], P: [47, 50], K: [120, 144], Ca: [144, 150], Mg: [40, 60], S: [50, 50] },
+            { N: [100, 120], P: [47, 50], K: [150, 350], Ca: [150, 160], Mg: [40, 60], S: [50, 60] },
+            { N: [150, 190], P: [47, 50], K: [200, 350], Ca: [150, 200], Mg: [50, 60], S: [60, 60] }
+          ],
+          unit: 'ppm',
+          source: ['ufIfasHydroponic', 'ohioHydroponic'],
+          sourceDetail: 'Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet',
+          checked: '2026-12-28',
+          kind: 'sourced',
+          opened: true
+        },
+        aimDays: {
+          label: 'Days from planting each feed starts',
+          value: [0, 14, 35],
+          unit: 'days',
+          source: 'Starting value: the recipes go by cluster, taken as one a week with the first open at planting',
+          checked: '2026-12-28',
+          kind: 'starting'
         }
       },
       levers: {
@@ -787,6 +817,28 @@
           ],
           source: 'Starting value, no source',
           checked: '2026-12-15',
+          kind: 'starting'
+        },
+        aim: {
+          label: 'Feed at the dripper in bags',
+          value: [
+            { N: [70, 90], P: [47, 50], K: [120, 144], Ca: [144, 150], Mg: [40, 60], S: [50, 50] },
+            { N: [100, 120], P: [47, 50], K: [150, 350], Ca: [150, 160], Mg: [40, 60], S: [50, 60] },
+            { N: [150, 190], P: [47, 50], K: [200, 350], Ca: [150, 200], Mg: [50, 60], S: [60, 60] }
+          ],
+          unit: 'ppm',
+          source: ['ufIfasHydroponic', 'ohioHydroponic'],
+          sourceDetail: 'Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet. A tomato recipe: no published table by stage was found for peppers',
+          checked: '2026-12-28',
+          kind: 'sourced',
+          opened: true
+        },
+        aimDays: {
+          label: 'Days from planting each feed starts',
+          value: [0, 14, 35],
+          unit: 'days',
+          source: 'Starting value: the recipes go by cluster, taken as one a week with the first open at planting',
+          checked: '2026-12-28',
           kind: 'starting'
         }
       },
@@ -1007,6 +1059,28 @@
           ],
           source: 'Starting value, no source',
           checked: '2026-12-15',
+          kind: 'starting'
+        },
+        aim: {
+          label: 'Feed at the dripper in bags',
+          value: [
+            { N: null, P: [47, 50], K: [120, 144], Ca: [144, 150], Mg: [40, 60], S: [50, 50] },
+            { N: null, P: [47, 50], K: [150, 350], Ca: [150, 160], Mg: [40, 60], S: [50, 60] },
+            { N: [150, 190], P: [47, 50], K: [200, 350], Ca: [150, 200], Mg: [50, 60], S: [60, 60] }
+          ],
+          unit: 'ppm',
+          source: ['ufIfasHydroponic', 'ohioHydroponic'],
+          sourceDetail: 'Lowest to highest of the two published recipes, as elements in the water at the plant; for bags, where the feed is the whole diet. A tomato recipe: none by stage was found for cucumbers, which need more nitrogen early by a figure the source does not give',
+          checked: '2026-12-28',
+          kind: 'sourced',
+          opened: true
+        },
+        aimDays: {
+          label: 'Days from planting each feed starts',
+          value: [0, 14, 35],
+          unit: 'days',
+          source: 'Starting value: the recipes go by cluster, taken as one a week with the first open at planting',
+          checked: '2026-12-28',
           kind: 'starting'
         }
       },

@@ -57,13 +57,13 @@ const out = later => new Set(words(copyOf(whole(later))).filter(w => typeof w ==
 
 check('no price, cost, order, customer, supplier, note, lab result or setting of a house is in it', () => {
   const PRIVATE = /price|cost|customer|supplier|sku|url|buy|note|sale|share$|mk$|lab|soil|compost|prod|seedUse|seedInventory|lots|liquidFeed|liveTrayPlans|planId|rowId|settings\.place|webImport|photo|runs|facts|houses/i;
-  // how much of a crop is fit to sell, and how a mix is shared out, are growing figures that an amount to pick is worked from
-  const FINE = /^crops\[\]\.mk$|^assumptions\.sell\.\*\.(things\.\*\.)?share$/;
+  // how much of a crop is fit to sell, and how a mix is shared out, are growing figures that an amount to pick is worked from; whether the farm shows its houses at all is a switch
+  const FINE = /^settings\.features\.greenhouses$|^crops\[\]\.mk$|^assumptions\.sell\.\*\.(things\.\*\.)?share$/;
   const got = [...out()], bad = got.filter(w => PRIVATE.test(w) && !FINE.test(w));
   return [got.length > 200 && !bad.length, got.length, bad];
 });
 check('of the water, feed and climate book nothing goes but the To dos', () => {
-  const got = [...out()].filter(w => /waterFeed|climate|houses/i.test(w) && !/^lrfNext\.waterFeed\.tasks|^settings\.features\.climate$/.test(w));
+  const got = [...out()].filter(w => /waterFeed|climate|houses/i.test(w) && !/^lrfNext\.waterFeed\.tasks|^settings\.features\.(climate|greenhouses)$/.test(w));
   return [!got.length, got];
 });
 check('what the plan comes to hold later stays on the farm, wherever it is put', () => {
@@ -77,6 +77,11 @@ check('a figure that comes to hold records stays behind', () => {
 check('no kitchen’s name is in it, and no price a planting was made at', () => {
   const text = JSON.stringify(copyOf(FARM)), names = (FARM.customers || []).map(c => c.name).filter(Boolean);
   return [names.length > 0 && !names.some(n => text.includes(n)) && !/"(price|prices|customerId|notes?|supplier|url|seedUse)":/.test(text), names];
+});
+check('a part of the farm that is left out is left out on a helper’s phone', () => {
+  const P = req('features.js'), off = P.rows(false).map(f => f.key), copy = copyOf({ ...FARM, settings: off.reduce((s, key) => P.set(s, key, false, '2026-05-01'), FARM.settings) });
+  const on = off.filter(key => P.on(copy, key, false));
+  return [off.length > 3 && !on.length, on];
 });
 check('making it leaves the plan as it was', () => {
   const before = JSON.stringify(FARM), copy = copyOf(FARM);
