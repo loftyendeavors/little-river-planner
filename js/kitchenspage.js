@@ -340,7 +340,7 @@
   function draw(anew) {
     if (!here()) return;
     // taken out of the plan by an undo, or its link is not read here
-    if (One.id() && !One.busy() && !kitchens().some(k => k.id === One.id())) {
+    if (One.id() && (!buyerOf(One.id()) || (!One.busy() && !kitchens().some(k => k.id === One.id())))) {
       One.close();
       return;
     }

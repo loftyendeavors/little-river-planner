@@ -2,7 +2,8 @@
 
 Only the farm's connection and the chef service stand in; the asks are read, answered and saved by the planner's own code. A kitchen is
 answered with one key, a card is opened and its weeks changed, and the note is read before it goes. No kitchen is told before Send, and
-one note that could not be sent leaves the answers waiting. Forecast, Orders, Loose ends and a second window lead here.
+one note that could not be sent leaves the answers waiting. Forecast, Orders and Loose ends lead here. A kitchen's own page (js/kitchenpage.js)
+is made, changed, told by a note and turned off, with only one of its two writes going through once.
 usage: python3 -I kitchens_check.py <app-dir> <shots-dir>     env: WIDTH=390
 """
 import functools, http.server, json, os, sys, threading
@@ -36,7 +37,7 @@ def note(lines, words):
     return "\n".join([f"Season planning · {len(lines)} crops", *lines, *([f"“{words}”"] if words else [])])
 INBOX = {"batches": [], "choices": [{"restaurant": {"id": "guest", "name": "Guest Kitchen"}, "year": 2027, "at": "2027-01-03T10:00:00Z", "items": [{"name": "Arugula", "answer": "yes", "varieties": []}]}],
          "conversations": [{"restaurant": {"id": k, "name": n}, "year": 2027, "notes": [{"id": "n-" + k, "side": "chef", "planning": True, "at": "2027-01-04T10:00:00Z", "text": note(lines, words)}]} for k, (n, lines, words) in LISTS.items() if lines]}
-PAGES = [{"account": k, "year": "2027", "paused": k == "harbor"} for k in LISTS if k != "ferry"]
+PAGES = [{"account": k, "year": "2027", "paused": k == "guest"} for k in LISTS if k != "ferry"]
 # The farm's connection and the chef service stand in; every reading, answer and saving is the planner's own.
 JOIN = """([inbox, pages, people]) => {
   const A = LRFApp, L = LRFChefLinks, base = location.origin + '/';
@@ -46,8 +47,16 @@ JOIN = """([inbox, pages, people]) => {
   A.syncInfo = () => ({ configured: true });
   L.owner = () => true; L.available = () => true; L.waiting = () => ''; L.schedule = () => {};
   L.inbox = async () => ({ ...structuredClone(inboxNow), signature: JSON.stringify(inboxNow), valid: () => true });
-  L.pages = async () => pages;
-  L.manage = async buyer => ({ url: 'made-up', reply: async (text, id) => {
+  window.links = Object.fromEntries(pages.map(x => [x.account, { ...x, setup: { mode: 'live', kinds: ['veg', 'micro'], hidden: [] } }]));
+  window.saves = [];
+  L.pages = async () => structuredClone(Object.values(links));
+  L.manage = async buyer => ({ ...(links[buyer.id] ? { url: base + 'r/' + 'x'.repeat(43), setup: structuredClone(links[buyer.id].setup), paused: links[buyer.id].paused } : {}),
+    save: async setup => {
+      if (window.breaks) throw new Error(window.breaks);
+      saves.push({ to: buyer.id, setup, share: LRFApp.state.plan.customers.find(c => c.id === buyer.id).share });
+      links[buyer.id] = { account: buyer.id, year: '2027', paused: false, setup };
+    },
+    withdraw: async () => { delete links[buyer.id]; }, reply: async (text, id) => {
     if (window.breaks) throw new Error(window.breaks);
     told.push({ to: buyer.id, text, id });
     const talk = inboxNow.conversations.find(c => c.restaurant.id === buyer.id);
@@ -155,4 +164,81 @@ with sync_playwright() as p:
         page.locator('.np-kitchens .np-head [data-page="stock"]').click()
         page.wait_for_function("LRFApp.state.view === 'orders' && document.querySelector('.np-orders-top [data-page=stock][aria-current], .np-orders-top [data-page=stock][aria-pressed=true]')")
         check("Inventory opens on its own page", True)
+
+    # ── a kitchen's own page ──
+    js("LRFSowView.openPage('kitchens')")
+    share = lambda k: js(f"LRFApp.state.plan.customers.find(c => c.id === '{k}').share")
+    main = page.locator('[data-hook="kt-main"]')
+    crops = lambda: js("[...document.querySelectorAll('[data-hook=kt-crop]:not([data-off])')].map(x => x.dataset.crop)")
+    row("ferry").locator('[data-hook="kt-make"]').click(); page.wait_for_selector('[data-hook="kt-crop"]')
+    seen = crops()
+    check("a kitchen with no page opens on Season Planning, with every crop planned", len(seen) > 20 and page.locator('[data-at="mode/planned"]').get_attribute("aria-pressed") == "true" and page.locator('[data-hook="kt-share"]').count() == 0, len(seen))
+    page.locator('[data-at="mode/live"]').click()
+    check("on Live Harvest with no share it would see nothing, so no page can be made", crops() == [] and main.is_disabled() and "nothing" in page.locator('[data-hook="kt-says"]').inner_text())
+    box = page.locator("#ktShare"); box.fill("10"); box.press("Tab")
+    small = page.evaluate("[...document.querySelectorAll('[data-hook=kt-crop]:not([data-off]) small')].map(x => x.textContent).join('|')")
+    check("a share fills its sheet, and nothing is saved before the key", len(crops()) > 10 and share("ferry") == 0 and js("saves.length") == 0, [len(crops()), share("ferry")])
+    box.fill("40"); box.press("Tab")
+    check("a larger share shows larger amounts", page.evaluate("[...document.querySelectorAll('[data-hook=kt-crop]:not([data-off]) small')].map(x => x.textContent).join('|')") != small)
+    shot("own"); fits("a kitchen's own page")
+    # what is on screen is the sheet the kitchen is sent
+    same = js("""() => { const d = { mode: 'live', kinds: ['veg', 'micro'], hidden: [] }, A = LRFApp, plan = { ...A.state.plan, customers: A.state.plan.customers.map(c => (c.id === 'ferry' ? { ...c, share: 40 } : c)) };
+      const out = LRFChefLinks.buildSheet(plan, A.state.engine, 'ferry', undefined, d);
+      return [new Set([...out.crops, ...(out.trays?.mixes || [])].map(c => c.id.split('_').length ? c.name : '')).size, document.querySelectorAll('[data-hook=kt-crop]:not([data-off])').length]; }""")
+    check("it shows as many crops as the sheet the kitchen would be sent", abs(same[0] - same[1]) <= 1, same)
+    first, many = js("""() => { const list = LRFChefLinks.catalog(LRFApp.state.plan, LRFApp.state.engine, LRFForecast.kept(LRFApp.state.engine, { use: 'commercial' }), 'planned'), on = [...document.querySelectorAll('[data-hook=kt-crop]:not([data-off])')].map(x => x.dataset.crop);
+      return [on[0], list.find(c => on.slice(1).includes(c.id) && c.varieties.length > 1).id]; }""")
+    card = lambda c: page.locator(f'[data-hook="kt-crop"][data-crop="{c}"]')
+    card(first).locator('[data-hook="kt-show"]').first.click()
+    check("a crop switched off is not seen", first not in crops())
+    card(many).locator('[data-hook="kt-crop-open"]').click()
+    page.wait_for_selector('[data-hook="kt-varieties"]'); fits("a crop opened")
+    page.locator('[data-hook="kt-varieties"] [data-hook="kt-show"]').first.click()
+    page.keyboard.press("Escape")
+    check("Escape closes the crop and gives the keyboard back to it", page.locator('[data-hook="kt-varieties"]').count() == 0 and js("document.activeElement.dataset.at") == f"crop/{many}")
+    main.click(); page.wait_for_selector('[data-hook="kt-link"]')
+    made = js("saves[0]")
+    check("one key keeps the share in the plan and the choices with the page, then offers the link", js("saves.length") == 1 and made["to"] == "ferry" and made["share"] == 40 and share("ferry") == 40 and made["setup"]["mode"] == "live" and first in made["setup"]["hidden"] and len(made["setup"]["hidden"]) == 2, made)
+    page.wait_for_function("!document.querySelector('[data-hook=kt-copy]').disabled"); fits("the link")
+    page.locator('[data-hook="kt-link"]').press("Escape")
+
+    # the share goes through and the page does not
+    js("window.breaks = 'no'")
+    box = page.locator("#ktShare"); box.fill("50"); box.press("Tab")
+    page.locator("#ktWrap .np-kt-kind[data-kind=flower]").click()
+    main.click(); page.wait_for_selector('[data-hook="kt-changes"]'); fits("what changes"); shot("changes")
+    changes = page.locator('[data-hook="kt-changes"] li').all_inner_texts()
+    page.locator('[data-hook="kt-update"]').click(); page.wait_for_selector('[data-hook="kt-changes"] [role="alert"]')
+    said = page.locator('[data-hook="kt-changes"] [role="alert"]').inner_text()
+    left = page.locator('[data-hook="kt-changes"] li').all_inner_texts()
+    check("where only the share went through it says so, and the rest is still to save", len(changes) == 2 and "share is saved" in said and share("ferry") == 50 and len(left) == 1 and "Flowers" in left[0], [changes, said, left])
+    js("window.breaks = ''; links.ferry.setup = { mode: 'planned', kinds: ['veg'], hidden: [] }")
+    page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("/somewhere else/.test(document.querySelector('#ktWrap [role=alert]')?.textContent || '')")
+    check("a page changed on another device is not written over unseen", js("saves.length") == 1)
+    page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("!document.querySelector('[data-hook=kt-changes]')")
+    check("seen, it is saved", js("saves.length") == 2 and js("saves[1].setup.kinds.includes('flower') && saves[1].setup.mode === 'live'"))
+
+    # notes: a refused one keeps its words and its name
+    if PHONE: page.locator("#ktWrap .np-tabs button").last.click()
+    js("window.breaks = 'no'")
+    words = page.locator('[data-hook="kt-note"]'); words.fill("Welcome!"); page.locator('[data-hook="kt-note-send"]').click()
+    page.wait_for_selector('#ktWrap .np-kt-talk [role="alert"]')
+    js("""window.breaks = ''; inboxNow.conversations.push({ restaurant: { id: 'ferry', name: 'Ferry Landing' }, year: 2027, notes: [] })""")
+    check("a note that could not be sent keeps its words", words.input_value() == "Welcome!")
+    page.locator('[data-hook="kt-note-send"]').click(); page.wait_for_selector("#ktWrap .np-kt-talk [role=log] p[data-you]")
+    check("sent, though its answer was lost on the way, it stands among the notes and the box is empty", "Welcome!" in page.locator("#ktWrap [role=log]").inner_text() and words.input_value() == "")
+    if PHONE: page.locator("#ktWrap .np-tabs button").first.click()
+
+    # turned off, only after it has asked
+    main.click(); page.wait_for_function("document.querySelector('[data-hook=kt-off]')")
+    page.locator('[data-hook="kt-off"]').click(); page.wait_for_selector('[data-hook="kt-turn-off"]')
+    check("turning a page off asks first", js("!!links.ferry"))
+    page.locator('[data-hook="kt-off-yes"]').click(); page.wait_for_function("!links.ferry && !document.querySelector('[data-hook=kt-turn-off]')")
+    page.go_back(); page.wait_for_selector('[data-hook="kt-kitchen"]')
+    check("Back leads to the board, where it has no page again", "No page yet" in head("ferry"), head("ferry"))
+    page.locator('[data-hook="kt-new"]').click(); page.locator('[data-hook="kt-fresh"] input').fill("marsh table"); page.locator('[data-hook="kt-next"]').click()
+    check("a second kitchen by the same name is refused", page.locator('[data-hook="kt-fresh"] [role="alert"]').count() == 1)
+    page.locator('[data-hook="kt-fresh"] input').fill("Tide Room"); fits("New kitchen"); page.locator('[data-hook="kt-next"]').click()
+    page.wait_for_selector('[data-hook="kt-crop"]')
+    check("a new kitchen leads on to its own page", "Tide Room" in page.locator("#ktWrap h1").inner_text() and js("LRFApp.state.plan.customers.some(c => c.name === 'Tide Room' && c.share === 0)"))
 finish()

@@ -29,6 +29,17 @@ check('a Season Planning list is read crop by crop: the amount, the months, the 
   assert.deepEqual([husk.crop, husk.row, husk.weeks.length], ['', null, 0]);
   assert.deepEqual([lettuce.apart, lettuce.weeks.every(w => !w.short)], [true, true], 'pounds are not held against heads');
 });
+check('a crop left off a kitchen’s page says why, and one on it is named by the line it is ordered by', () => {
+  const p = { ...plan(), customers: [{ id: 'marsh', name: 'Marsh Table', kind: 'wholesale', share: 20 }] }, eng = E.create(p, Lib), model = F.kept(eng, { use: 'commercial' });
+  const sheet = share => {
+    const told = [], out = Links.buildSheet({ ...p, customers: [{ ...p.customers[0], share }] }, eng, 'marsh', model, { mode: 'live', hidden: [], kinds: ['veg', 'micro', 'flower'] }, told);
+    return { told, ids: [...out.crops, ...(out.trays?.mixes || [])].map(c => c.id).sort() };
+  };
+  const some = sheet(20), none = sheet(0);
+  assert.deepEqual(some.told.filter(x => x.id).map(x => x.id).sort(), some.ids);
+  assert.ok(some.ids.length > 20 && none.ids.length === 0, 'no share, and nothing is on it');
+  assert.ok(some.told.some(x => x.why === 'little') && !some.told.some(x => !x.id && !x.why), JSON.stringify(some.told.filter(x => x.why)));
+});
 check('a week is short under 80% of what is asked, and an open ask is every week there is some', () => {
   const kitchens = look({ conversations: [MARSH] }), carrots = of(kitchens, 'marsh', 'Carrots'), cilantro = of(kitchens, 'marsh', 'Cilantro');
   assert.deepEqual(carrots.weeks.map(w => [w.key.slice(5), w.have, w.short]), [['07-05', 38, false], ['07-12', 38, false], ['07-19', 26, false], ['07-26', 16, false], ['08-02', 0, true], ['08-09', 0, true], ['08-16', 0, true], ['08-23', 0, true], ['08-30', 0, true]]);

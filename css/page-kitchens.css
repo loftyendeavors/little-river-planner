@@ -95,15 +95,15 @@
 .np-kt-way[aria-pressed="true"] { background: var(--np-g1); color: var(--np-g4); }
 .np-kt-side .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; background: var(--np-field); }
 .np-kt-side .np-seg button { padding: 0; }
-.np-kt-bar { display: flex; gap: 2px; width: 100%; height: 12px; overflow: hidden; border-radius: 6px; }
+.np-kt-bar { display: flex; gap: 2px; width: 100%; height: 12px; overflow: hidden; border-radius: var(--np-corner-round); }
 .np-kt-bar i { flex: 0 1 0; background: var(--np-field); }
 .np-kt-bar i:first-child { background: var(--np-g4); }
 .np-kt-bar i:nth-child(2) { background: var(--np-g2); }
 .np-kt-worth b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-kt-talk { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
 .np-kt-talk [role="log"] { display: grid; gap: var(--np-space-4); max-height: 340px; overflow-y: auto; }
-.np-kt-talk [role="log"] > :is(p:not(.np-kt-say), details) { justify-self: start; box-sizing: border-box; max-width: 94%; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12) var(--np-corner-12) var(--np-corner-12) 4px; background: var(--np-field); white-space: pre-line; overflow-wrap: anywhere; }
-.np-kt-talk [role="log"] > p[data-you] { justify-self: end; border-radius: var(--np-corner-12) var(--np-corner-12) 4px; background: var(--np-g1); }
+.np-kt-talk [role="log"] > :is(p:not(.np-kt-say), details) { justify-self: start; box-sizing: border-box; max-width: 94%; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12) var(--np-corner-12) var(--np-corner-12) 0; background: var(--np-field); white-space: pre-line; overflow-wrap: anywhere; }
+.np-kt-talk [role="log"] > p[data-you] { justify-self: end; border-radius: var(--np-corner-12) var(--np-corner-12) 0; background: var(--np-g1); }
 .np-kt-talk [role="log"] small { color: var(--np-mut); font-size: var(--np-type-13); white-space: nowrap; }
 .np-kt-write { display: flex; align-items: end; gap: var(--np-space-8); }
 .np .np-kt-write textarea { flex: 1; box-sizing: border-box; width: 0; min-width: 0; height: 48px; min-height: 48px; padding: var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); box-shadow: none; color: var(--np-ink); font: 400 var(--np-type-15)/22px var(--np-face); resize: none; field-sizing: content; max-height: 160px; }
@@ -142,7 +142,7 @@
 .np-kt-pop li strong { font-weight: 600; }
 .np .np-kt-pop > input { box-sizing: border-box; width: 100%; height: 48px; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); box-shadow: none; color: var(--np-ink); font: 400 var(--np-type-16)/24px var(--np-face); }
 .np .np-kt-pop > textarea { box-sizing: border-box; width: 100%; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); font: 400 var(--np-type-13)/16px var(--np-face); overflow-wrap: anywhere; }
-.np-kt-bubble { padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 4px; background: var(--np-g1); line-height: 22px; }
+.np-kt-bubble { padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 0; background: var(--np-g1); line-height: 22px; }
 .np-kitchens .np-kt-bubble em { display: block; color: var(--np-g4); font-style: normal; font-weight: 600; }
 .np-kt-row { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-4) 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-kt-row span { flex: 1; }

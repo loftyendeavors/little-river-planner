@@ -119,7 +119,7 @@
   // ── saving, the link and the notes ──
   const wrong = message => Object.assign(new Error(message), { code: 'setup' });
   async function doing(what, act, fail) {
-    const id = st.id;
+    const id = st.id, { name } = buyer();
     if (st.busy) return;
     st.busy = what;
     st.trouble = '';
@@ -127,7 +127,9 @@
     try {
       await act();
     } catch (err) {
-      if (st.id === id) st.trouble = err?.code === 'setup' ? err.message : fail();
+      const why = err?.code === 'setup' ? err.message : fail();
+      if (st.id === id) st.trouble = why;
+      else toast(`${name}: ${why || 'the note could not be sent.'}`);   // its page was left meanwhile
     }
     st.busy = '';
     host.draw();
@@ -209,12 +211,17 @@
     note.id ||= root.crypto.randomUUID();
     note.trouble = '';
     doing('note', async () => {
-      const link = await Links.manage(buyer());
-      if (!link.reply || link.paused) throw new Error();
-      const got = await link.reply(note.text.trim(), note.id);
-      if (!Array.isArray(got?.notes)) throw new Error();
-      notes.delete(id);
+      let failed = null;
+      try {
+        const link = await Links.manage(buyer());
+        if (!link.reply || link.paused) throw new Error();
+        await link.reply(note.text.trim(), note.id);
+      } catch (err) {
+        failed = err;
+      }
       await host.load(true);
+      if (failed && !host.notesOf(id).some(n => n.id === note.id)) throw failed;   // it may have arrived though its answer was lost
+      notes.delete(id);
     }, () => {
       note.trouble = 'It could not be sent. Try again in a moment.';
       return '';
@@ -246,12 +253,12 @@
     Object.assign(key.dataset, { at, hook: 'kt-show' });
     return key;
   }
-  const window_ = (title, hook, ...body) => h('div.np-kt-open.np-kt-pop', { role: 'dialog', 'aria-label': title, tabIndex: -1, dataset: { hook } },
+  const over = (title, { hook }, ...body) => h('div.np-kt-open.np-kt-pop', { role: 'dialog', 'aria-label': title, tabIndex: -1, dataset: { hook } },
     h('header', h('h3', title), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })), body, st.trouble ? h('p.np-kt-say', { role: 'alert' }, st.trouble) : null);
   /** A crop pressed: its varieties, each shown or not, and everything the kitchen sees of it. */
   function varieties(c, d, got) {
     const own = (Object.keys(buyer().shares || {}).includes(c.id) && Number(buyer().shares[c.id]) > 0) ? Number(buyer().shares[c.id]) : 0;
-    return window_(plain(c.name), 'kt-varieties',
+    return over(plain(c.name), { hook: 'kt-varieties' },
       c.varieties.length ? h('ul', c.varieties.map(v => h('li', photo(c, 40, v.id), h('b', v.name), turn(`Show ${v.name}`, () => showVariety(c, v.id), cropOn(c, d) && !d.hidden.includes(v.id), `variety/${v.id}`)))) : h('p.np-kt-say', 'One kind, with no varieties to choose from.'),
       cropOn(c, d) ? (got?.lines || []).map(line => h('p.np-kt-say', `They see up to ${amount(line)}, ${season(line)}, at ${price(line.price)} ${PER[line.unit] || 'each'}.`)) : null,
       d.mode === 'live' && own ? h('p.np-kt-say', `This crop has a share of its own, ${num(own)}%.`) : null);
@@ -260,7 +267,7 @@
   // ── the left column ──
   function which(d) {
     const live = d.mode === 'live';
-    const side = (on, name, words, to) => h('button.np-kt-way', { type: 'button', 'aria-pressed': String(on), dataset: { at: `mode/${to}`, hook: `kt-mode-${to}` }, onclick: () => on || choose({ mode: to }) }, h('b', name), h('small', words));
+    const side = (on, name, words, to) => h('button.np-kt-way', { type: 'button', 'aria-pressed': String(on), dataset: { at: `mode/${to}` }, onclick: () => on || choose({ mode: to }) }, h('b', name), h('small', words));
     return h('section.np-kt-side', h('h3', 'Their page'), h('div.np-kt-ways', side(live, 'Live harvest', 'Their share each week, priced', 'live'), side(!live, 'Season planning', 'Pictures to pick from, no prices', 'planned')),
       live ? null : P.segment('Crops to pick from', [['planned', 'Planned crops'], ['library', 'All seed']], d.mode, to => choose({ mode: to })));
   }
@@ -296,7 +303,7 @@
 
   // ── the windows over the page ──
   function told(list, none) {
-    return window_('What changes', 'kt-changes', h('ul', list.map(([name, was, is]) => h('li', h('b', name), h('s', was), P.icon('right'), h('strong', is)))),
+    return over('What changes', { hook: 'kt-changes' }, h('ul', list.map(([name, was, is]) => h('li', h('b', name), h('s', was), P.icon('right'), h('strong', is)))),
       list.some(([name]) => name === 'Share') ? h('p.np-kt-say', 'The other kitchens’ pages follow the new share.') : null, none ? h('p.np-kt-say', none) : null,
       h('footer', P.key(st.busy === 'save' ? 'Updating…' : 'Update their page', save, { look: 'go', shut: !!st.busy || !!none, hook: 'kt-update' }), P.key('Leave it as it was', () => {
         drafts.delete(st.id);
@@ -305,15 +312,15 @@
   }
   function share() {
     const wait = !st.link, name = buyer().name, whole = `${letter()} ${st.link}`;
-    const row = (title, words, icon, press, hook, off) => h('button.np-kt-row', { type: 'button', disabled: off, dataset: { hook }, onclick: press }, h('span', h('b', title), h('small', words)), P.icon(icon));
-    return window_('Share their link', 'kt-link', h('p.np-kt-bubble', letter(), h('em', wait && !st.trouble ? 'Reading their link…' : `${name}’s private link`)),
+    const row = (title, words, icon, press, { hook }, off) => h('button.np-kt-row', { type: 'button', disabled: off, dataset: { hook }, onclick: press }, h('span', h('b', title), h('small', words)), P.icon(icon));
+    return over('Share their link', { hook: 'kt-link' }, h('p.np-kt-bubble', letter(), h('em', wait && !st.trouble ? 'Reading their link…' : `${name}’s private link`)),
       h('footer', P.key('Text it', () => {
         root.location.href = `sms:?&body=${encodeURIComponent(whole)}`;
       }, { look: 'go', shut: wait }), P.key('Copy', () => copy(whole, `Copied. Send it only to ${name}`), { icon: 'copy', shut: wait, hook: 'kt-copy' })),
-      row('Copy the short link', 'For a phone that has opened it before', 'copy', () => copy(shortLink(), 'Short link copied'), 'kt-short', wait),
-      row('Turn off their page', 'Their requests and notes go with it. It asks first', 'right', () => pop('off'), 'kt-off', false));
+      row('Copy the short link', 'For a phone that has opened it before', 'copy', () => copy(shortLink(), 'Short link copied'), { hook: 'kt-short' }, wait),
+      row('Turn off their page', 'Their requests and notes go with it. It asks first', 'right', () => pop('off'), { hook: 'kt-off' }, false));
   }
-  const off = () => window_(`Turn off ${buyer().name}’s page?`, 'kt-turn-off', h('p', 'Their link stops working, and their requests and notes are removed. This can’t be undone.'),
+  const off = () => over(`Turn off ${buyer().name}’s page?`, { hook: 'kt-turn-off' }, h('p', 'Their link stops working, and their requests and notes are removed. This can’t be undone.'),
     h('footer', P.key(st.busy === 'off' ? 'Turning it off…' : 'Turn off their page', turnOff, { look: 'go', shut: !!st.busy, hook: 'kt-off-yes' }), P.key('Keep it on', shut, { shut: !!st.busy })));
 
   // ── the page ──
@@ -331,9 +338,9 @@
     const main = !page || page.paused ? P.key(busy ? 'One moment…' : page ? 'Turn their page back on' : 'Make their page', save, { look: 'go', shut: !!st.busy || !!none, hook: 'kt-main' })
       : diff.length ? P.key(`Save ${plural(diff.length, 'change')}`, () => (st.pop === 'told' ? back() : pop('told')), { look: 'go', hook: 'kt-main' }) : P.key('Share their link', () => (st.pop === 'share' ? back() : openLink()), { look: 'white', hook: 'kt-main' });
     main.dataset.at = 'main';
-    const over = st.pop === 'told' && diff.length ? told(diff, none) : st.pop === 'share' && page ? share() : st.pop === 'off' && page ? off() : null;
+    const box = st.pop === 'told' && diff.length ? told(diff, none) : st.pop === 'share' && page ? share() : st.pop === 'off' && page ? off() : null;
     // what keeps the page from being made, or went wrong with no window open to say it
-    const says = !over && !st.crop && (st.trouble || (!page || page.paused || diff.length ? none : '')) ? h('div.np-kt-status', h('p', { role: 'status', dataset: { hook: 'kt-says' } }, st.trouble || none)) : null;
+    const says = !box && !st.crop && (st.trouble || (!page || page.paused || diff.length ? none : '')) ? h('div.np-kt-status', h('p', { role: 'status', dataset: { hook: 'kt-says' } }, st.trouble || none)) : null;
     const shown = list.filter(c => d.kinds.includes(c.kind) && (!term || [c.name, ...c.varieties.map(v => v.name)].some(x => x.toLowerCase().includes(term))));
     shown.sort((a, b) => !seen(a, d, held) - !seen(b, d, held));
     const tools = h('div.np-kt-tools', h('h3', `They see ${plural(total, 'crop')}`), h('div', { role: 'group', 'aria-label': 'Kinds they see' }, KINDS.map(([id, words]) => h('button.np-kt-kind', { type: 'button', 'aria-pressed': String(d.kinds.includes(id)), dataset: { at: `kind/${id}`, hook: 'kt-kind', kind: id },
@@ -344,13 +351,13 @@
       } })));
     const crops = h('section', tools, h('div.np-kt-crops', shown.map(c => crop(c, d, held))), shown.length ? null : h('p.np-kt-say', term ? 'No crop by that name.' : 'No crop of these kinds.'));
     if (!small) {
-      return [h('header.np-head', P.key('', close, { icon: 'left', look: 'white', label: 'Back to Kitchens' }), h('h1', name), h('span.np-kt-is', page ? page.paused ? 'Their page is paused' : 'Their page is on' : 'No page yet'), h('div.np-keys', main, over)), says,
+      return [h('header.np-head', P.key('', close, { icon: 'left', look: 'white', label: 'Back to Kitchens' }), h('h1', name), h('span.np-kt-is', page ? page.paused ? 'Their page is paused' : 'Their page is on' : 'No page yet'), h('div.np-keys', main, box)), says,
         h('div.np-kt-in', h('aside', which(d), live ? part(d, held, list) : null, talk()), crops)];
     }
     return [P.phoneHead(name, { back: close }), P.phoneTabs(name, [['sees', 'What they see'], ['notes', 'Notes']], st.tab, tab => {
       Object.assign(st, { tab, crop: '', pop: '' });
       host.draw();
-    }), h('div.np-kt-in', st.tab === 'notes' ? talk() : [h('div.np-kt-main', main), says, which(d), live ? part(d, held, list) : null, crops]), over];
+    }), h('div.np-kt-in', st.tab === 'notes' ? talk() : [h('div.np-kt-main', main), says, which(d), live ? part(d, held, list) : null, crops]), box];
   }
 
   // ── open and shut ──
