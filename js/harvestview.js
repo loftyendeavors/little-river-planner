@@ -68,7 +68,7 @@
     if (!kept || kept.from !== kitchens.batches || kept.today !== today) ledgers.set(eng, kept = { ...root.LRFAsked.read(model('commercial'), eng, { batches: kitchens.batches, today }), from: kitchens.batches, today });
     return kept;
   }
-  const canAsk = () => ((App.state.plan.lrfNext || {}).buyerDemand || []).length > 0 || !!(root.LRFChefInbox && chefShown());
+  const canAsk = () => App.buyerDemand().length > 0 || !!(root.LRFChefInbox && chefShown());
   const onAsked = () => page === 'asked' && canAsk();
   /** The harvest records the forecast stands beside: of a part switched off, what was picked before that day, as the forecast counts it. */
   function countedEntries() {
@@ -162,7 +162,7 @@
   }
   // Inside another page's frame (the Claude page) a download or a print is refused without a word, so those buttons are not offered there.
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
-  const chefOwner = () => !framed && App.syncInfo().configured && !App.friendsFarm() && (!root.LRFChefLinks || root.LRFChefLinks.owner());
+  const chefOwner = () => !framed && App.feature('restaurants') && App.syncInfo().configured && !App.friendsFarm() && (!root.LRFChefLinks || root.LRFChefLinks.owner());
   const chefReady = () => chefOwner() && !!App.sync()?.chefOrigin?.() && (!root.LRFChefLinks || root.LRFChefLinks.available());
   // #990: a second window of the owner's farm has no chefOrigin while held, so keep the buttons there so its message can be read.
   const chefShown = () => chefReady() || (chefOwner() && !!App.windowState());
@@ -201,7 +201,7 @@
     const eng = App.state.engine;
     const m = model('commercial'), left = model().personal, wk = thisWeek(m), weeks = F.periods(m, 'week'), at = weeks.findIndex(c => c.key === wk.key), s = F.season(m);
     const send = sendModel(eng, m);
-    const buyerList = F.buyers(App.state.plan);
+    const buyerList = App.feature('restaurants') ? F.buyers(App.state.plan) : [];
     const ranges = [['this', `Week of ${day(wk.start)}`, () => ({ cols: [wk], grain: 'week' })], ['four', 'The next four weeks', () => ({ cols: weeks.slice(at, at + 4), grain: 'week' })],
       ['weeks', 'The whole season, week by week', () => ({ cols: s ? F.periods(m, 'week', s.i0, s.i1) : [], grain: 'week' })], ['months', 'The whole season, month by month', () => ({ cols: s ? F.periods(m, 'month', s.i0, s.i1) : [], grain: 'month' })]];
     const buyerSelect = h('select', { id: 'hvShareFor', dataset: { hook: 'fc-share-for' } },
@@ -414,7 +414,7 @@
     const dialog = h('dialog.dialog.wide', { id: 'hvShare', oncancel: e => { e.preventDefault(); close(); } },
       h('h2', 'A list to send'), h('p', 'What the plan expects to have, as plain text for an email or a text message. Quantities are rounded down, never up.'),
       left ? h('p.dlg-hint', { id: 'hvShareOwn' }, `${num(left)} planting${left === 1 ? '' : 's'} marked for personal use ${left === 1 ? 'is' : 'are'} left out of this list.`) : null,
-      h('div.hv-opts', h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect), range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
+      h('div.hv-opts', App.feature('restaurants') ? h('label', { htmlFor: 'hvShareFor' }, 'For', buyerSelect) : null, range, kind, h('label', varieties, 'Name the varieties'), h('label', prices, 'Show prices')),
       scopeNote,
       chef,
       sheet,
@@ -479,7 +479,7 @@
     dialog.showModal();
   }
   function buyerDemand(row, week) {
-    return (App.state.plan.lrfNext?.buyerDemand || []).filter(x => x.product === row.key && x.week === week);
+    return App.buyerDemand().filter(x => x.product === row.key && x.week === week);
   }
   // Orders have one Monday key even across New Year. Add the two calendar slices before rounding a selling unit.
   function weeklySupply(commercial, row, week) {
@@ -933,7 +933,7 @@
       gone > 1e-9 ? h('p.hv-openings', { dataset: { hook: 'fc-from-gone' } }, `${F.amount(gone, row.unit, row.group)} of it is from a part of the farm that is now left out.`) : null,
       openingsSlot,
       planning?.fields,
-      grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
+      grain === 'week' && App.feature('restaurants') ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
       h('div.dialog-actions',
         planning?.button,
         h('span.grow'),
@@ -1532,7 +1532,7 @@
     showKey.id = 'hvShowKey'; showKey.dataset.hook = 'fc-show';
     moreKey.id = 'hvMoreKey'; moreKey.dataset.hook = 'fc-more-menu';
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', () => recordedHarvest(), { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
-      line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } })];
+      App.feature('restaurants') ? line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }) : null];
     const send = P.key('Send a list', () => share(), { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
