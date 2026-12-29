@@ -248,8 +248,12 @@
   function enabled(app) {
     return root.self === root.top && visible(app) && app.sync()?.ordersEnabled?.() === true;
   }
-  function open(app) {
+  // The tab another page asked for, until the book is on the page to show it.
+  let wanted = '';
+  /** tab: 'stock' for Inventory, 'bills' for Invoices; Orders itself without it. */
+  function open(app,tab) {
     if (!enabled(app)) return;
+    wanted = tab || '';
     if (document.body.classList.contains('phone')) root.LRFSowView.openPage('orders');
     else app.setView('orders');
   }
@@ -265,18 +269,6 @@
     // The planner's own head stands over the orders, which are drawn again without it.
     const top = document.createElement('div');
     top.className = 'np np-orders-top';
-    let kitchensOpen = false;
-    function kitchens() {
-      const P = root.LRFParts, h = root.LRFUI.h;
-      const door = (words,small,press) => h('button',{type:'button',onclick:()=>{ kitchensOpen = false; head(); press(); }},h('b',words),h('small',small));
-      const doors = [root.LRFChefInbox && door('Chef inbox','What kitchens have asked for',()=>root.LRFHarvestView.openInbox()),
-        root.LRFChefSetup && door('Chef links','What each kitchen sees',()=>root.LRFChefSetup.open())].filter(Boolean);
-      if (!doors.length) return null;
-      const key = P.key('Kitchens',()=>{ kitchensOpen = !kitchensOpen; head(); },{look:'white',hook:'orders-kitchens'});
-      key.setAttribute('aria-haspopup','true');
-      key.setAttribute('aria-expanded',String(kitchensOpen));
-      return h('div.np-or-menu',key,kitchensOpen ? h('div.np-pop',{role:'group','aria-label':'Kitchens'},doors) : null);
-    }
     function head() {
       const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
@@ -293,20 +285,9 @@
       tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock',aged],['bills','Invoices']);
       top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:on.tab,
         open:view=>['stock','bills','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
-        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days(),kitchens()]}));
+        keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days()]}));
     }
     app.on('phone',head);
-    document.addEventListener('pointerdown',e=>{
-      if (!kitchensOpen || e.target.closest?.('.np-or-menu')) return;
-      kitchensOpen = false;
-      head();
-    });
-    top.addEventListener('keydown',e=>{
-      if (e.key!=='Escape' || !kitchensOpen) return;
-      kitchensOpen = false;
-      head();
-      top.querySelector('.np-or-menu > button')?.focus();
-    });
     let checking = false;
     let lastRead = 0;
     function counters(told) {
@@ -366,6 +347,10 @@
     app.on('view',()=>{
       const returning = source && app.state.view==='orders';
       sync();
+      if (wanted && source?.show && app.state.view==='orders') {
+        source.show(wanted);
+        wanted = '';
+      }
       if (returning && source) source.resume?.();
     });
     app.on('sync',()=>{

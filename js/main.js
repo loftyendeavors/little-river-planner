@@ -58,6 +58,7 @@
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
+  root.LRFKitchensPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
   root.LRFAhead.init();

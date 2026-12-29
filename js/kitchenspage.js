@@ -148,7 +148,7 @@
 
   // ── a card ──
   const amountOf = a => (a.weeks.length || a.amount ? K.amountWords(a.weeks.length ? a.weeks.map(w => w.asked) : [a.amount], a.unit, a.group) : '') || 'Any amount';
-  const saysOf = a => (a.row ? amountOf(a) : a.crop ? 'Not in your plan' : 'You don’t grow it');
+  const saysOf = a => (!a.row ? (a.crop ? 'Not in your plan' : 'You don’t grow it') : a.more ? (a.amount ? `${amountOf(a)}, or more` : 'More, no amount given') : amountOf(a));
   function photo(a, size) {
     const c = a.crop && App.state.engine.crop(a.crop), v = c && App.state.engine.varietiesOf(a.crop)[0];
     return h('span.np-kt-photo', c ? root.LRFThumbs.el({ varietyId: v && v.id, cropId: a.crop, color: App.state.engine.cropColor(c), label: c.name, size }) : P.icon('field'));
@@ -187,17 +187,18 @@
     $('ktWrap').querySelector('.np-kt-open')?.focus({ preventScroll: true });
   }
   const picksOf = (a, c) => a.weeks.filter((w, i) => (c.weeks ? c.weeks.has(w.key) : !weeksOf(a, c.amount)[i].short)).map(w => w.key);
-  /** Successions for the first weeks the farm is short, with what is missing in the worst of them. */
-  function planMore(a, weeks) {
-    const at = weeks.findIndex(w => w.short), run = [];
-    for (let i = at; i < weeks.length && weeks[i].short; i++) run.push(weeks[i]);
-    const want = Math.max(...run.map(w => (ui.card.amount || w.asked) - w.have));
-    shut();
-    App.openAhead({ mode: 'succession', by: 'amount', cropId: a.row.cropId, thing: a.row.thing || '', from: run[0].key, to: E.d2s(E.addDays(E.s2d(run[run.length - 1].key), 6)), ...(want > 0 ? { want: Number(want.toFixed(2)) } : {}) });
+  /** What Successions opens on: the first weeks the farm is short, with what is missing in the worst of them. Null where it can't plan the crop in this unit. */
+  function moreOf(a, weeks) {
+    const run = [], missing = w => (ui.card.amount || w.asked) - w.have;
+    if (!a.row || a.apart) return null;
+    for (let i = weeks.findIndex(w => w.short); i >= 0 && i < weeks.length && weeks[i].short; i++) run.push(weeks[i]);
+    if (!run.length) return null;
+    const week = { key: run[0].key, end: E.addDays(E.s2d(run[run.length - 1].key), 6) }, gap = Number(Math.max(...run.map(missing)).toFixed(2));
+    return gap > 0 ? root.LRFChefInbox.succession({ row: a.row, week, gap }, App.state.engine, root.LRFHarvestView.plannable) : null;
   }
   function openedCard(a) {
     const c = ui.card, weeks = weeksOf(a, c.amount), picks = picksOf(a, c), unit = F.unitWord(2, a.unit, a.group) || '';
-    const asked = c.amount || a.amount, plan = a.row && !a.apart && weeks.some(w => w.short && (c.amount || w.asked) > w.have) && root.LRFHarvestView.plannable(a.row);
+    const asked = c.amount || a.amount, plan = moreOf(a, weeks);
     const turn = key => {
       const next = new Set(picks);
       if (!next.delete(key)) next.add(key);
@@ -205,7 +206,7 @@
       draw();
     };
     const have = w => (w.have < 10 ? num(w.have, 1) : num(w.have, 0));
-    const notes = [a.words ? `They asked for ${a.words}.` : '', a.apart ? `You count it in ${F.unitWord(2, a.row.unit, a.row.group) || 'pieces'}, so the amounts can’t be compared.` : '',
+    const notes = [a.more ? 'They want more and gave no amount. Ask them how much.' : '', a.words ? `They asked for ${a.words}.` : '', a.apart ? `You count it in ${F.unitWord(2, a.row.unit, a.row.group) || 'pieces'}, so the amounts can’t be compared.` : '',
       a.was ? `You answered “${DONE[a.was.answer]}” before they changed what they ask for.` : '', a.answer?.told ? `They were told on ${shortDay(a.answer.told)}.` : ''].filter(Boolean);
     return h('div.np-kt-open', { role: 'dialog', 'aria-label': a.name, tabIndex: -1, dataset: { hook: 'kt-open' } },
       h('header', h('h3', a.name), asked ? h('label.np-kt-amount', h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: c.typed ?? String(asked), 'aria-label': `Amount a week${unit ? `, ${unit}` : ''}`, dataset: { at: 'amount' },
@@ -217,7 +218,10 @@
       notes.map(x => h('p.np-kt-say', x)),
       a.weeks.length ? h('div.np-kt-days', weeks.map(w => h('button', { type: 'button', 'aria-pressed': String(picks.includes(w.key)), 'data-short': w.short, 'aria-label': `Week of ${shortDay(w.key)}, you have ${have(w)}${w.short ? ', short' : ''}`, dataset: { at: `week/${w.key}`, hook: 'kt-week' }, onclick: () => turn(w.key) },
         h('small', shortDay(w.key)), h('b', have(w))))) : null,
-      a.weeks.length ? h('div.np-kt-under', h('p', 'What you have each week. Press a week to leave it out.'), plan ? P.key('Plan more', () => planMore(a, weeks), { look: 'quiet', hook: 'kt-plan' }) : null) : null,
+      a.weeks.length ? h('div.np-kt-under', h('p', 'What you have each week. Press a week to leave it out.'), plan ? P.key('Plan more', () => {
+        shut();
+        App.openAhead(plan);
+      }, { look: 'quiet', hook: 'kt-plan' }) : null) : null,
       h('footer', a.weeks.length ? P.key(`Approve ${plural(picks.length, 'week')}`, () => answer(a, 'yes', { weeks: picks, amount: c.amount }), { look: 'go', shut: !picks.length, hook: 'kt-approve' }) : null,
         P.key('Hold', () => answer(a, 'hold'), { hook: 'kt-hold' }), P.key('Decline', () => answer(a, 'no'), { hook: 'kt-decline' })));
   }

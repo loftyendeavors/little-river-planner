@@ -93,7 +93,8 @@
     }
     return row;
   }
-  function open(initial, writing = false) {
+  /** initial: the kitchen it opens on. writing: on its notes. creating: on the form for a new one. */
+  function open(initial, writing = false, creating = false) {
     const body = h('div.chef-stack');
     const status = h('div.chef-status', { role: 'status' });
     const header = h('div.chef-meta');
@@ -574,7 +575,8 @@
     narrow.addEventListener('change', reflow);
     document.body.append(panel);
     panel.showModal();
-    load(initial, writing);
+    if (creating && !Links.waiting()) create(initial);
+    else load(initial, writing);
   }
   root.LRFChefSetup = { open };
 })(window);
