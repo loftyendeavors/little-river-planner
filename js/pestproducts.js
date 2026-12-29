@@ -37,16 +37,19 @@
 
   /**
    * What is offered for a place: { offered, left }. place: { covered, food, only }: under cover or not; whether any food crop stands there; the one
-   * crop's key where all of it is one crop. own: the farm's products (LRFPestLog.products). A row's `own` is true where its figures are the farm's.
+   * crop's key where all of it is one crop. own: the farm's products (LRFPestLog.products). A row's `seen` says which of
+   * its figures the grower has read off the label, and `own` is true where that is all of them.
    */
   function offer(kind, own, place) {
     const known = kind === 'spray' ? SPRAYS : RELEASES, mine = own.filter(x => x.kind === kind), rows = [];
     for (const x of known.filter(k => !k.place || k.place === (place.covered ? 'cover' : 'field'))) {
       const had = mine.find(p => p.id === x.id);
       if (had && had.off) continue;
-      rows.push({ ...x, ...(had ? { name: had.name, epa: had.epa, rei: had.rei ?? null, phi: x.byCrop ? null : had.phi ?? null, own: true } : {}) });
+      // each figure is the farm's own only where the grower has read that one; the other stays the published one, and is said to be
+      const seen = { rei: had?.rei != null, phi: !x.byCrop && had?.phi != null };
+      rows.push({ ...x, ...(had && { name: had.name, epa: had.epa }), rei: seen.rei ? had.rei : x.rei, phi: seen.phi ? had.phi : x.phi, seen, own: seen.rei && (seen.phi || !!x.byCrop) });
     }
-    for (const x of mine) if (!x.off && !known.some(k => k.id === x.id)) rows.push({ use: '', treats: [], ...x, rei: x.rei ?? null, phi: x.phi ?? null, own: true });
+    for (const x of mine) if (!x.off && !known.some(k => k.id === x.id)) rows.push({ use: '', treats: [], ...x, rei: x.rei ?? null, phi: x.phi ?? null, seen: { rei: true, phi: true }, own: true });
     const out = x => (x.flowers ? place.food : !!x.not && x.not.includes(place.only));
     return { offered: rows.filter(x => !out(x)), left: rows.filter(out) };
   }

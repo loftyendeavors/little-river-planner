@@ -69,7 +69,9 @@ def run(page):
     check("saved untouched, a published figure is not taken for one read off the label", own() is None, own())
     page.locator('[data-product="oso"]').click(); hook("pest-read").click(); hook("pest-close").click()
     js("id => LRFPestForm.edit(id)", row["id"]); hook("pest-rei").fill("12"); save()
-    check("a figure put right on the last spray is the farm's own from then on", (own() or {}).get("rei") == 12 and (own() or {}).get("phi") == 0, own())
+    check("a figure put right on the last spray is the farm's own from then on", (own() or {}).get("rei") == 12 and own().get("phi") is None, own())
+    write("spray", "g-house-a", "oso"); hook("pest-read").click(); save()
+    check("both are, once the grower says the label reads so", own().get("rei") == 12 and own().get("phi") == 0, own()); js("LRFApp.undo(); LRFPestsPage.draw()")
     write("spray", "g-house-a", "oso"); check("and is offered next time", hook("pest-rei").input_value() == "12", hook("pest-rei").input_value()); hook("pest-close").click()
     js("id => LRFPestForm.edit(id)", row["id"]); hook("pest-rei").fill("4"); save()
     beds = next(x for x in entries() if x.get("name") == "Radiant")["places"][0]["bedIds"]
@@ -97,6 +99,13 @@ def run(page):
     check("a week later the page asks to look again", hook("pest-again").count() == 1, words("#pestsWrap")); hook("pest-again").click(); hook("pest-nothing").click(); page.wait_for_selector(".np-pest-win", state="detached")
     check("nothing there is one press, is kept, and answers it", any(x.get("none") for x in entries()) and hook("pest-again").count() == 0, entries())
     page.clock.set_system_time(f"{DAY}T14:10:00Z"); js("LRFApp.undo(); LRFPestsPage.draw()")
+
+    # two sprays in one house, one with no label
+    js("""() => { const A = LRFApp, L = LRFPestLog; let b = A.state.plan.lrfNext.waterFeed;
+        b = L.save(b, { id: 'blank', kind: 'spray', day: '2027-06-28', places: [{ gardenId: 'g-house-a', bedIds: [] }], product: 'x', name: 'Other', start: '07:00', end: '07:10', at: '2027-06-28T11:10:00Z' });
+        b = L.save(b, { id: 'old', kind: 'look', day: '2027-06-20', places: [{ gardenId: 'g-house-a', bedIds: [LRFPestsPage.bedsOf('g-house-a')[2]] }], code: 'mites', again: '2027-06-27', at: '2027-06-20T11:10:00Z' });
+        A.saveWaterFeed(b, 'two'); LRFPestsPage.draw(); }""")
+    check("a look in a house with an unread label names no hour", "After its label is read" in words("#pestsWrap") and "After 1:" not in words("#pestsWrap"), words("#pestsWrap")); js("LRFApp.undo(); LRFPestsPage.draw()")
 
     # what a second find, a closed bed and a late night must not do
     js("""() => { const A = LRFApp, L = LRFPestLog, at = new Date().toISOString(); let b = A.state.plan.lrfNext.waterFeed;

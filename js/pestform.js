@@ -104,7 +104,7 @@
     const place = Page.kindOf(now.gardenId, now.day), { offered, left } = Products.offer(now.kind, Log.products(book()), place), spray = now.kind === 'spray';
     const row = x => h('button.np-pest-prod', { type: 'button', dataset: { hook: 'pest-product', product: x.id }, onclick: () => take(x) }, h('p', h('b', x.name), x.use ? h('small', x.use) : null),
       !spray ? P.icon('right') : x.rei === null || (x.phi === null && !x.byCrop) ? h('span', { dataset: { no: '' } }, 'Label not entered')
-        : [h('span', { 'data-long': x.rei > 4, 'data-seen': !x.own }, `${num(x.rei)} h`), h('span', { 'data-seen': !x.own || x.byCrop }, x.byCrop ? 'By crop' : `${num(x.phi)} ${x.phi === 1 ? 'day' : 'days'}`)]);
+        : [h('span', { 'data-long': x.rei > 4, 'data-seen': !x.seen.rei }, `${num(x.rei)} h`), h('span', { 'data-seen': !x.seen.phi }, x.byCrop ? 'By crop' : `${num(x.phi)} ${x.phi === 1 ? 'day' : 'days'}`)]);
     const names = left.map((x, i) => (i && !spray ? Page.low(x.name) : x.name)), why = spray ? (place.covered ? 'their labels rule out food crops in a greenhouse' : 'their labels are for flowers') : 'they don’t suit tomatoes';
     stage(spray ? 'What Did You Spray?' : 'What Did You Release?', placeNote(), h('section.np-card', { 'data-spray': spray },
       h('div.np-pest-cols', h('span', 'What you use'), spray ? [h('span', 'Keep out'), h('span', 'To picking')] : null), offered.map(row),
@@ -124,7 +124,7 @@
     const find = findsHere().find(f => (x.treats || []).includes(f.code));
     Object.assign(now, { product: x, name: x.name, by: mine?.by || '', how: last?.how || '', why: now.why || find?.code || '', beds: now.beds || Page.bedsOf(now.gardenId).filter(standsIn), note: '' });
     if (!now.beds.length) now.beds = Page.bedsOf(now.gardenId);
-    if (now.kind === 'spray') Object.assign(now, { start: five(began), end: five(ended), rei: x.rei, phi: x.phi, mixed: null, used: null, unit: last?.used?.unit || 'oz', read: false });
+    if (now.kind === 'spray') Object.assign(now, { start: five(began), end: five(ended), rei: x.rei, phi: x.phi, mixed: null, used: null, unit: last?.used?.unit || 'oz', read: [], same: false });
     else {
       const form = last?.form || x.form || 'sachets';
       Object.assign(now, { form, count: last?.count ?? null, came: 'alive', weeks: last ? last.weeks : x.weeks ?? null, lead: last?.lead ?? Products.LEAD });
@@ -176,10 +176,7 @@
   };
   const field = (key, attrs, unit) => h('label.np-pest-val', h('input', { value: now[key] ?? '', ...attrs, oninput: e => set(key, e.target.value) }), unit ? h('small', unit) : null);
   const amount = (key, label, unit, attrs) => h('label.np-pest-val', h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: now[key] ?? '', placeholder: '–', 'aria-label': label, ...attrs, oninput: e => {
-    if (key === 'rei' || key === 'phi') {   // a figure typed is one the grower has read
-      now.read = true;
-      box.querySelector('.np-pest-read')?.remove();
-    }
+    if ((key === 'rei' || key === 'phi') && !now.read.includes(key)) now.read.push(key);   // a figure typed is one the grower has read
     set(key, e.target.value === '' ? null : e.target.valueAsNumber);
   } }), unit);
   const dayField = () => ask('Day', h('label.np-pest-val', h('input', { type: 'date', value: now.day, max: App.today(), 'aria-label': 'Day', dataset: { hook: 'pest-day' }, onchange: e => {
@@ -230,11 +227,11 @@
   }
   function sprayForm() {
     const x = now.product;
-    const hint = now.editing ? '' : x.byCrop ? 'Days to picking differ from crop to crop: read them off your label.' : x.own ? 'From your label, as you entered it.' : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
-    const same = x.own || now.editing || (x.rei === null && x.phi === null) ? null : h('button.np-pest-read', { type: 'button', 'aria-pressed': String(now.read), dataset: { hook: 'pest-read' }, onclick: () => {
-      now.read = !now.read;
-      same.setAttribute('aria-pressed', String(now.read));
-    } }, h('i', P.icon('tick')), 'My label says the same');
+    const hint = now.editing ? '' : x.byCrop ? 'Days to picking differ from crop to crop: read them off your label.' : x.own ? `From your label, as you entered it.${x.phi === 0 ? '' : ' Days to picking can differ from crop to crop.'}` : x.rei === null && x.phi === null ? 'Read both off your label. Until you do, the page says to keep out.' : 'Published figures. Check them against your own label.';
+    const same = x.own || now.editing || (x.rei === null && x.phi === null) ? null : h('button.np-pest-read', { type: 'button', 'aria-pressed': String(now.same), dataset: { hook: 'pest-read' }, onclick: () => {
+      now.same = !now.same;
+      same.setAttribute('aria-pressed', String(now.same));
+    } }, h('i', P.icon('tick')), 'My label says this');
     stage(now.name || 'A Spray', placeNote(), h('section.np-card', nameField(), beds(), dayField(),
       ask('When', field('start', { type: 'time', 'aria-label': 'Began', dataset: { hook: 'pest-start' } }), h('i', 'to'), field('end', { type: 'time', 'aria-label': 'Ended', dataset: { hook: 'pest-end' } })),
       asked('Label', h('div.np-pest-label', h('div', amount('rei', 'Hours to keep out', h('small', 'hours to keep out'), { dataset: { hook: 'pest-rei' } }), amount('phi', 'Days to picking', h('small', 'days to picking'), { step: 1, dataset: { hook: 'pest-phi' } })), hint ? h('small', hint) : null, same)),
@@ -352,8 +349,8 @@
       words = `${row.name}: ${now.kind} written down`;
       // A label the grower has read is the farm's own from now on, and stands in gray no more. An older entry put right changes nothing for the next
       const had = Log.products(next).find(x => x.id === row.product), known = [...Products.SPRAYS, ...Products.RELEASES].find(x => x.id === row.product);
-      const newest = !Log.entries(next).some(x => x.product === row.product && x.id !== row.id && x.day > row.day), read = now.kind === 'spray' && now.read && (newest || !had);
-      if (read || (!had && !known)) next = Log.product(next, { ...had, id: row.product, kind: now.kind, name: had?.name || row.name, rei: read ? row.rei ?? had?.rei : undefined, phi: read && !known?.byCrop ? row.phi ?? had?.phi : undefined, at: stamp() });
+      const newest = !Log.entries(next).some(x => x.product === row.product && x.id !== row.id && x.day > row.day), read = key => now.kind === 'spray' && (now.same || now.read.includes(key)) && (newest || !had), figure = key => (read(key) ? row[key] : null) ?? had?.[key];
+      if (read('rei') || read('phi') || (!had && !known)) next = Log.product(next, { ...had, id: row.product, kind: now.kind, name: had?.name || row.name, rei: figure('rei'), phi: known?.byCrop ? undefined : figure('phi'), at: stamp() });
     }
     for (const x of now.photos) if (x.uri && !x.kept) {
       x.kept = await App.keepThumb(x.id, x.uri);
@@ -386,7 +383,7 @@
     if (!place || row.places.length > 1 || !Page.bedsOf(place.gardenId).length) return toast('This entry names places that are no longer on the plan.', { label: 'Take Out', run: () => {
       if (App.saveWaterFeed(Log.remove(book(), id, App.today(), stamp()), 'Entry taken out')) toast('Entry taken out', { label: 'Undo', run: App.undo });
     } });
-    start({ ...row, step: row.none ? 'clean' : row.kind === 'look' ? 'found' : row.kind, chosen: true, editing: row, gardenId: place.gardenId, beds: place.bedIds.length ? place.bedIds : Page.bedsOf(place.gardenId), product: { id: row.product, treats: [] },
+    start({ ...row, read: [], step: row.none ? 'clean' : row.kind === 'look' ? 'found' : row.kind, chosen: true, editing: row, gardenId: place.gardenId, beds: place.bedIds.length ? place.bedIds : Page.bedsOf(place.gardenId), product: { id: row.product, treats: [] },
       mixed: row.mixed?.n ?? null, used: row.used?.n ?? null, unit: row.used?.unit || 'oz', photos: (row.photos || []).map(x => ({ id: x, uri: Thumbs.get(x), kept: true })) });
   }
   root.LRFPestForm = { open, look, edit };
