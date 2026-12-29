@@ -26,6 +26,7 @@ PAGE = [
     ("a day last read before it was over is given whole", CV, "(!hoursWanted(id, d, today) && (live.hours[id] || {})[d])", "(live.hours[id] || {})[d]"),
     ("old readings pass while the window is hidden", CV, "if (!live.now || Date.now() - live.at >= EVERY) return", "if (!live.now) return"),
     ("a total of two crops goes by the first one's name", SR, ".sort();   // \"tomatoes\"", ".sort().slice(0, 1);   // \"tomatoes\""),
+    ("soil nobody can tell is given with no forecast", SR, "told = W.days.length > 0", "told = true"),
     ("a zone on hold and run by hand waits for a yes", SR, "W.zoneIds.includes(r.zoneId) ?", "is.state !== 'held' ?"),
     ("weather that has been is answered with the forecast", SR, "if (on < today) return", "if (false) return"),
     ("culls are counted as picked", SR, "rows.get(key).amount += x.marketable;", "rows.get(key).amount += x.marketable + x.culls;"),

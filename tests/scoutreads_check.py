@@ -148,6 +148,9 @@ with sync_playwright() as pw:
     old.evaluate("LRFApp.setView('sow')")   # Today is open, and is having its own card's few readings read
     got = read("house", "House A", on=old)
     check("an old reading says so, and from when", got["now"].get("needsALook") == "No signal" and got["now"]["readAt"] == "Jun 27, 2027, 8:40 AM" and got["night"]["lowF"] == night["lowF"], got)
+    old.evaluate("() => { LRFFarmWeek.weekOpts = () => ({ forecast: null, clocks: { controllers: [{ name: 'Farm' }] } }); LRFApp.saveWaterFeed({ ...LRFApp.state.plan.lrfNext.waterFeed }, ''); }")
+    blind = read("zone", "House A", on=old)
+    check("with no forecast an approved zone has its minutes, and its soil can't be told", blind.get("approval") == "approved" and blind["minutesADay"] == service.FACTS["minutesA"] and "Can’t tell" in blind.get("soilNow", "") and "usableWaterNowPct" not in blind and not any("usableWaterPct" in d or "rainInches" in d for d in blind["days"]), blind)
     old.evaluate("""() => { const A = LRFApp, days = Array.from({ length: 7 }, (_, i) => ({ date: '2027-06-' + (21 + i), et0In: 0.2, rainIn: 0, light: 'mixed' }));
       LRFFarmWeek.weekOpts = () => ({ forecast: { sun: 0.6, days }, clocks: { controllers: [{ name: 'Farm' }] } });
       A.saveWaterFeed(LRFAdviceLog.undoApproval(A.state.plan.lrfNext.waterFeed, '2027-06-27', { at: '2027-06-27T15:00:00.000Z' }), 'Taken back'); }""")

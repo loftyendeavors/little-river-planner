@@ -328,7 +328,7 @@ window.LRFScoutReads = (() => {
   /** One water zone's week, as Water's This week has it. */
   async function zone(name, day) {
     if (!page('water')) return { gap: 'Water is off on this farm.' };
-    await LRFClimateReads.readNow();   // the week rests on the forecast and the houses' days; with neither, its zones say so themselves
+    await LRFClimateReads.readNow();   // the week rests on the forecast and the houses' days
     const V = LRFZoneReads, W = LRFWaterReads.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
     if (on < W.monday || on > sunday) return { gap: 'Only this week’s water is worked out.' };
     const gardens = r => r.gardens.map(id => eng.plan.gardens.find(g => g.id === id)).filter(g => g && sh.garden(g));
@@ -337,6 +337,7 @@ window.LRFScoutReads = (() => {
     if (!rows.length) return { gap: 'No water zone is set up yet.' };
     if (mine.length !== 1) return { gap: mine.length ? 'More than one water zone goes by that name.' : 'No water zone has that name.', near: (mine.length ? mine.map(title) : offered(name, names)).slice(0, MOST.names) };
     const r = mine[0], is = r.thisWeek, was = r.lastWeek, beds = (A.state.plan.lrfNext?.waterFeed?.zones?.[r.zoneId]?.beds || []).map(id => eng.bedOf(id)).filter(Boolean), pct = v => (Number.isFinite(v) ? Math.round(v) : null);
+    const told = W.days.length > 0;   // with no forecast the soil is a guess from the day the week was approved, so nobody can say how it stands
     return tidy({
       zone: title(r).slice(0, 80),
       beds: beds.slice(0, MOST.names).map(b => label(eng, b)),
@@ -349,11 +350,11 @@ window.LRFScoutReads = (() => {
       runsADay: is.runsADay,
       minutesARun: is.minutesARun,
       lastWeekMinutesADay: was?.minutesADay,
-      soilNow: r.now?.state,
-      usableWaterNowPct: pct(r.now?.level),
+      soilNow: told ? r.now?.state : 'Can’t tell, there is no forecast',
+      usableWaterNowPct: told ? pct(r.now?.level) : null,
       tooDryUnderPct: pct(r.refill),
-      why: fits(r.why[0]?.text),
-      days: r.days.filter(d => d.date >= W.monday).map(d => tidy({ day: named(E.s2d(d.date)), minutes: Number.isFinite(d.minutes) ? Math.round(d.minutes * 10) / 10 : null, rainInches: Number.isFinite(d.rain) ? Math.round(d.rain * 100) / 100 : null, usableWaterPct: pct(d.date === W.day ? r.now?.level : d.pctFull) })),
+      why: told ? fits(r.why[0]?.text) : null,
+      days: r.days.filter(d => d.date >= W.monday).map(d => tidy({ day: named(E.s2d(d.date)), minutes: Number.isFinite(d.minutes) ? Math.round(d.minutes * 10) / 10 : null, rainInches: told && Number.isFinite(d.rain) ? Math.round(d.rain * 100) / 100 : null, usableWaterPct: told ? pct(d.date === W.day ? r.now?.level : d.pctFull) : null })),
       gap: is.minutesADay == null ? 'No minutes are set for that zone.' : '',
     });
   }
