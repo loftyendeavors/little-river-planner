@@ -1121,9 +1121,17 @@ for (const joins of [false, true]) {
   ja.while = async () => { ja.while = null; plus(ja, 'meanwhile'); await ja.sync.run('change'); sentMeanwhile = [ids(JSON.parse(await wj.text('plan'))).includes('meanwhile'), copiesOf()]; };
   plus(ja, 'before-it'); await ja.sync.run('change');
   check('a plan changed while a copy is made ready does not wait for it, and the crew has that one next', same(sentMeanwhile, [true, 12]) && (await copy('walk')).ids.includes('meanwhile') && copiesOf() === 14, [sentMeanwhile, copiesOf()]);
+  let once = true;
+  wj.fetch = async (url, init) => {
+    if (once && String(url).endsWith('/crew/copy/jobs')) { once = false; plus(ja, 'while-it-goes'); await ja.sync.run('change'); }
+    return real(url, init);
+  };
+  plus(ja, 'before-that'); await ja.sync.run('change'); wj.fetch = real;
+  check('nor does one changed while a copy is on its way, and no look is waited for', (await copy('jobs')).ids.includes('while-it-goes') && (await copy('walk')).ids.includes('while-it-goes') && ja.sync.info().crewNote === '', ja.sync.info().crewNote);
+  const sentBy = copiesOf();
   ja.while = async () => { ja.while = null; plus(ja, 'not-sent'); };
-  ja.told = 'other'; await ja.sync.run('poll');
-  check('nor does one go that holds a change the cloud has not', copiesOf() === 14 && !(await copy('jobs')).ids.includes('not-sent'), copiesOf());
+  ja.told = ja.picks = 'six bunches'; await ja.sync.run('poll');
+  check('no copy goes that holds a change the cloud has not', copiesOf() === sentBy && !(await copy('jobs')).ids.includes('not-sent'), copiesOf() - sentBy);
   await ja.sync.run('change'); jb.told = ''; await jb.sync.run('poll');
   jb.picks = 'none'; await jb.sync.run('poll'); plus(jb, 'from-the-other-device'); await jb.sync.run('change'); const theirs = copiesOf();
   plus(ja, 'not-sent-yet'); ja.told = ja.picks = 'three bunches'; i = await ja.sync.run('poll');
