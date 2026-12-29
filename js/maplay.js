@@ -282,5 +282,5 @@
       order: rows.map(r => r.id), boxes: rows.map((r, i) => [r.id, [pad, pad + i * p, w - 2 * pad, thick]]) };
   }
 
-  root.LRFMapLay = { read, whole, open, openRows, ranks, THICK };
+  root.LRFMapLay = { read, whole, open, openRows, ranks, shorter, THICK };
 })(window);

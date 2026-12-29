@@ -1460,7 +1460,7 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (Ends.from() !== badge && k) Ends.draw(looseRows);
+      if ((Ends.from() !== badge && k) || Ends.answered()) Ends.draw(looseRows);   // the last answer stays in sight with its Undo
       else Ends.close();
       return atRest();
     }

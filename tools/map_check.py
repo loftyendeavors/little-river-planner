@@ -585,12 +585,12 @@ def run(page, width):
     js("LRFApp.setView('map')"); page.wait_for_timeout(120)
     # Loose ends in the header opens two lists in a side panel, and in the mode those panels are the layout's own. A press on either leaves the
     # layout first, so the list is there to see. Pressed from the page's own script, so it is tried whether or not this plan has anything to count.
-    js("(() => { const p = T.plan().plantings.find(x => x.bedId); if (p) LRFApp.sendToWait(p.id); })()"); page.wait_for_timeout(400)   # one planting waits for a bed, put back below
+    js("(() => { const p = T.plan().plantings.find(x => x.bedId); if (p) LRFApp.sendToWait(p.id); })()"); page.wait_for_timeout(400)   # one planting waits for a bed, put back below; where its row's key plants it, the row's words open the place
     for row, what in (('ground', 'to settle'), ('wait', 'to place')):
         js("LRFMapEdit.open({})"); page.wait_for_timeout(150)
         during = js("LRFMapEdit.on()")
         js("(() => { const e = document.getElementById('settleBadge'); if (e) e.click(); })()"); page.wait_for_timeout(250); gone = js("!LRFMapEdit.on()")
-        js("(() => { const r = document.querySelector('#looseList [data-loose=\"%s\"]'); if (r) r.click(); })()" % row); page.wait_for_timeout(900)
+        js("(() => { const r = document.querySelector('#looseList [data-show=\"%s\"]') || document.querySelector('#looseList [data-loose=\"%s\"]'); if (r) r.click(); })()" % (row, row)); page.wait_for_timeout(900)
         after = js("({ on: LRFMapEdit.on(), layout: !!document.body.dataset.layout, view: LRFApp.state.view, waits: document.querySelectorAll('.np-map-list [data-waiting]').length, walk: LRFCard.walking(), n: LRFPanels.settleCount() })")
         ok = during and gone and not after['on'] and not after['layout'] and after['view'] == 'map' and (after['waits'] == 1 if row == 'wait' else after['walk'] or not after['n'])
         check(tag + 'while the layout is edited, a press on Loose ends leaves the layout, and what its row %s opens is there to see' % what, ok, {'during': during, 'gone': gone, 'after': after})
