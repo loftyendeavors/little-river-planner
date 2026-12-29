@@ -1554,7 +1554,11 @@
       return updateLot(inventory, lotId, { year: patch.year }, 'details', ctx);
     }
     if (said.quantity !== undefined) { patch.quantity = said.quantity; patch.about = said.about === true; }
-    return markCounted(updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId, was, ctx, said.year ? false : said.noYear);
+    const counted = said.quantity !== undefined, after = updateLot(inventory, lotId, patch, counted ? 'count' : 'details', ctx, 'Seed count') || lib, lot = findLot(after, lotId);
+    // A poured packet found to hold just what its lots were said to is counted all the same: with a line in the log, a join with another
+    // device goes by this count and not by those lots (js/merge.js).
+    if (counted && after === lib && partsOf(lot).length) logged(lib, 'count', lot, { ...lot, updatedAt: ctx.now }, 'Seed count', ctx);
+    return markCounted(after, lotId, was, ctx, said.year ? false : said.noYear);
   }
   /** "None" where nothing is entered: nothing to change, and it is remembered. */
   const countNone = (inventory, rowKey, ctx) => markCounted(readable(inventory), rowKey, null, ctx);

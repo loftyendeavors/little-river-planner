@@ -12,7 +12,7 @@ FAULTS = [
  ("1 1/2 is read as a half", "+(part[1] || 0) + part[2] / part[3]", "part[2] / part[3]", "typed:"),
  ("a weight is taken for seeds", "Math.floor(weighed[1] * packet.rate + 1e-9)", "Math.floor(+weighed[1])", "typed:"),
  ("a year is made up for a new packet", "year: packet.year || '' }, ctx)", "year: packet.year || ctx.year }, ctx)", "Cannes Mix"),
- ("a count that confirms the figure is not remembered", "updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId", "updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, said.quantity === was ? '' : lotId", "counted is remembered"),
+ ("a count that confirms the figure is not remembered", "return markCounted(after, lotId, was", "return markCounted(after, said.quantity === was ? '' : lotId, was", "counted is remembered"),
  ("a new count wipes the one before", "lib.counts = { ...(lib.counts || {}), [`${ctx.year}-${next}`]", "lib.counts = { [`${ctx.year}-${next}`]", "counted is remembered"),
  ("Enough is said with a packet still to count", "r.short = same && !r.open ?", "r.short = same ?", "enough is not said"),
  ("one lot stands for all of its variety", "trim6((held.get(`${r.stockKey}|${r.unit}`) || 0) + (Number(r.lot.quantity) || 0))", "Number(r.lot.quantity) || 0", "enough is not said"),
@@ -33,6 +33,9 @@ FAULTS = [
  ("a poured packet counted anew is an estimate", "&& Math.abs(held - lot.quantity) < 1e-6) lot.about", "&& held) lot.about", "poured together"),
  ("whether it is an estimate comes from the other count", "if (to.counted) lots[i] =", "if (false) lots[i] =", "goes with the count", "js/merge.js"),
  ("a count taken into a poured packet leaves it as sure as it was", "if (isObj(lots[i]) && partsOf(lots[i]).length)", "if (false)", "as sure as the counts", "js/merge.js"),
+ ("a lot the packet holds no seed of still makes it an estimate", "num(quantity) > 1e-6 && byId.has(id)", "byId.has(id)", "the second packet is no estimate", "js/merge.js"),
+ ("a poured packet counted at what it was said to hold leaves no trace", "if (counted && after === lib &&", "if (false &&", "as sure as the counts"),
+ ("a year alone is a count", "counted ? 'count' : 'details', ctx, 'Seed count'", "'count', ctx, 'Seed count'", "as sure as the counts"),
  ("a packet counted as it was poured is as sure as its lots", "|| ownCount.has(lot.id) ?", "?", "as sure as the counts", "js/merge.js"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
