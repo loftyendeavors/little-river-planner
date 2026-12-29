@@ -1,6 +1,6 @@
 # Water, Fertility and Health on the Map, round 6 (December 29, 2026)
 
-**Waiting** (review book, page 235, with a choice of three looks). The page itself is approved (round 3); this round is only how the beds look.
+**Sent back** (the project's chat, Dec 29, 2026, 2:36 pm; review book, page 235): "Still don't love any of these I'm sorry. Like seeing it per bed". Drawn again in `../round-7/`. The page itself is approved (round 3); this round was only how the beds look.
 
 **The ask** (review book, Dec 29, 2026, 2:16 pm, on round 5): "I'm sorry to say but these need another revision, reference our design library".
 

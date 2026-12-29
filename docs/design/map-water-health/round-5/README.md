@@ -1,6 +1,6 @@
 # Water, Fertility and Health on the Map, round 5 (December 29, 2026)
 
-**Sent back** (review book, page 234, Dec 29, 2026, 2:16 pm): "I'm sorry to say but these need another revision, reference our design library". Drawn again in `../round-6/`. The page itself is approved (round 3); this round was only how the beds look.
+**Sent back** (review book, page 234, Dec 29, 2026, 2:16 pm): "I'm sorry to say but these need another revision, reference our design library". Drawn again in `../round-6/`, then `../round-7/`. The page itself is approved (round 3); this round was only how the beds look.
 
 **The ask** (review book, Dec 29, 2026, 1:52 pm, on round 4): "The but tone it down it's cheesy looks cartoon lab beakers, make it smooth sleek and fit".
 
