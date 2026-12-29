@@ -98,6 +98,7 @@ SET_UP = """async picks => {
 }"""
 FACTS = {
     "lowA": round(night("a", "2027-06-27")["lowF"]),
+    "lowB": round(night("b", "2027-06-27")["lowF"]),
     "nowB": round(MEAN["b"] + 9.6),
     "minutesA": 31,        # a day in the approved week, from 24 the week before
     "rain": 70,

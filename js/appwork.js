@@ -1179,7 +1179,7 @@
     function buyerRisksBetween(beforePlan, beforeEngine, afterPlan, afterEngine, p) {
       const F = root.LRFForecast;
       if (!F || !p) return [];
-      if (F.useOf(beforeEngine, p).personal) return [];
+      if (F.useOf(beforeEngine, p).personal || !mods.assume.feature('restaurants')) return [];
       const records = commitmentRecords(beforePlan);
       if (!records.length) return [];
       const beforeSeen = seenFor(beforePlan, beforeEngine);

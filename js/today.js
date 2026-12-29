@@ -105,7 +105,7 @@
   }
   /** What the day or week on screen holds, in a few words: "4 left, 2 late". */
   function noteOf(m) {
-    const left = m.own.length + m.house.filter(t => !t.done).length, late = m.late.length;
+    const left = m.own.length + m.house.filter(t => !t.done).length + (m.day && m.live ? root.LRFPestSay.jobs().length : 0), late = m.late.length;
     const words = !m.live && !m.later ? (m.done.length ? `${jobs(m.done.length)} done` : 'Nothing recorded') : left ? (m.done.length && m.live ? `${num(left)} left` : jobs(left)) : m.done.length ? 'All done' : 'No jobs';
     if (m.held?.length) return [words, late ? [', ', h('b.np-hot', `${num(late)} late`)] : '', `, ${num(m.held.length)} on hold`];
     return late ? [`${words}, `, h('b.np-hot', `${num(late)} late`)] : words;
@@ -313,7 +313,7 @@
   // ── the list ──
   function noneWords(m) {
     if (!m.live && !m.later) return m.done.length ? '' : 'Nothing was recorded on this day.';
-    if (m.own.length || m.held?.length || m.house.some(t => !t.done)) return '';
+    if (m.own.length || m.held?.length || m.house.some(t => !t.done) || (m.live && root.LRFPestSay.jobs().length)) return '';
     const when = m.live ? 'today' : `on ${weekday(m.day)}`;
     if (m.late.length) return `Nothing is due ${when} but what is late.`;
     return m.done.length ? (m.skipped ? `Nothing is left for ${when}.` : `Everything for ${when} is done.`) : `Nothing is planned ${when}.`;
@@ -380,7 +380,7 @@
   function workCard(m) {
     if (unplanted(m)) return firstCard();
     const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m);
-    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, rows), foot);
+    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot);
   }
 
   // ── a job's card ──
@@ -565,7 +565,7 @@
       if (ahead && m.done.length + house.length) body.push(h('section.np-wk-day', h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.week), dataset: { act: 'fold', half: 'week', hook: 'tasks-done-fold' } }, `${recorded([...m.done, ...house])}${m.live ? ' this week' : ''}`, P.icon('down')), m.shown.week ? h('div', days.map(k => kindsEl(m, `did-${k}`, m.done.filter(t => t.on === k), true)), house.map(houseEl)) : null));
       if (body.length < 2) body.push(h('section.np-wk-day', h('p.np-do-rest', ahead ? 'Nothing is planned this week.' : 'Nothing was recorded this week.')));
     }
-    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), newsEl(m), body, h('div.np-farm-col', soonCard(m)), underEl(), over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
+    return [headOf(m), stripOf(m), m.live ? root.LRFPestSay.outCards() : null, leadEl(m), missedEl(m), newsEl(m), body, h('div.np-farm-col', soonCard(m)), underEl(), over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
   }
 
   // ── the page ──
@@ -580,13 +580,14 @@
   const newsEl = m => (m.live ? root.LRFCrewNews.card() : null);
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = Crew()?.over(m, partsOf) || PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
+    const out = m.live ? root.LRFPestSay.outCards() : null;   // who may not go in stands before the work
     const asking = askedOf(m).length > 0;   // a phone has room for the job she asks about and the next few, so the days, the crew's news and the totals wait till she is done
-    if (phone()) return [headOf(m), asking ? null : stripOf(m), leadEl(m), asking ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, asking ? null : newsEl(m), workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
+    if (phone()) return [headOf(m), asking ? null : stripOf(m), out, leadEl(m), asking ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, asking ? null : newsEl(m), workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
-    if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, newsEl(m), workCard(m), nextCard(m)), farmEl(m, over))];
+    if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, out, newsEl(m), workCard(m), nextCard(m)), farmEl(m, over))];
     const beside = sidesOf(dayCards(m), over);
-    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, newsEl(m), workCard(m)), beside)];
+    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, out, newsEl(m), workCard(m)), beside)];
   }
   const colsOf = beside => (beside.some(el => el.matches('.np-day-wide')) ? 3 : beside.length + 1);
   /** The columns beside the work. A card that wants two of them has both, with the others in a row under it, unless a job's card (over) has the first. */
@@ -701,7 +702,7 @@
     if (large()) m.farm = false;
     if (!m.live || !m.day || phone()) Arrange.stop();
     if (!root.LRFTodayMissed.on() && ((!m.day && !phone()) || Arrange.on() || (m.farm && !phone()))) PutOff.drop();
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : phone() ? weekEl(m) : [headOf(m), stripOf(m), leadEl(m), root.LRFTodayMissed.line(m)]));
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : phone() ? weekEl(m) : [headOf(m), stripOf(m), m.live ? root.LRFPestSay.outCards() : null, leadEl(m), root.LRFTodayMissed.line(m)]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
     root.LRFTodayMissed.refresh();

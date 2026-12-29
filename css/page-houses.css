@@ -140,10 +140,10 @@ button.np-ov-door { cursor: pointer; }
 .np-ov #np-ov-now stop:first-child { stop-color: #58a3e0; }
 .np-ov #np-ov-past stop { stop-color: #8fb9dc; }
 .np-ov #np-ov-past stop:first-child { stop-color: #b5d3ea; }
-.np-ov #np-ov-dry stop { stop-color: #d9622f; }
-.np-ov #np-ov-dry stop:first-child { stop-color: #f4a47b; }
-.np-ov #np-ov-sun stop { stop-color: #f8ecd6; }
-.np-ov #np-ov-sun stop:first-child { stop-color: #f4c98b; }
+.np-ov #np-ov-dry stop { stop-color: #c8400c; }
+.np-ov #np-ov-dry stop:first-child { stop-color: #e2733c; }
+.np-ov #np-ov-sun stop { stop-color: #e3efeb; }
+.np-ov #np-ov-sun stop:first-child { stop-color: #86c6c2; }
 .np-ov-pillars > div { position: relative; display: flex; gap: var(--np-space-8); }
 .np-ov-pillars svg { display: block; flex: 1 1 0; min-width: 0; width: 0; height: 88px; border-radius: var(--np-corner-round); background: linear-gradient(#e9f0ec, #dfe9e3); }
 .np-ov-pillars path { fill: url(#np-ov-now); }

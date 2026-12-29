@@ -1,0 +1,50 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=../../../../css/fonts.css><link rel=stylesheet href=../../../../css/parts.css><link rel=stylesheet href=draw.css>
+<style>
+.lock{color:#fff;padding:0;background:#0d2a20}.lock .sky{position:absolute;inset:0}
+.lock .clock{position:relative;text-align:center;padding-top:72px}.lock .clock p{font:600 20px/24px var(--np-face)}.lock .clock h1{font:600 88px/92px var(--np-face);letter-spacing:-.04em}
+.lock .msgs{position:absolute;left:12px;right:12px;bottom:88px;display:grid;gap:8px}
+.msg{display:grid;grid-template-columns:40px 1fr auto;gap:0 12px;padding:12px;border-radius:20px;background:#f4f7f3f0;color:var(--np-ink)}
+.msg .app{width:40px;height:40px;border-radius:10px;background:var(--np-g4);display:grid;place-items:center;color:#fff;grid-row:1/3}.msg .app svg{width:24px;height:24px}
+.msg b{font-size:16px}.msg time{color:var(--np-mut);font-size:13px}.msg p{grid-column:2/4;font-size:15px;line-height:19px}
+.sw{width:48px;height:28px;border-radius:99px;background:var(--np-edge);position:relative;flex:none}.sw:after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;left:3px;top:3px;background:#fff}.sw.on{background:var(--np-g3)}.sw.on:after{left:23px}
+.pick{display:grid;grid-template-columns:28px 1fr;gap:0 12px;padding:16px;border-radius:18px;background:var(--np-sheet)}.pick i{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--np-edge);grid-row:1/3}
+.pick.on{background:var(--np-g4);color:#fff}.pick.on i{box-shadow:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M8 14.5l4 4 8-9' fill='none' stroke='%231f6b41' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.pick p{margin-top:4px;color:var(--np-mut)}.pick.on p{color:#dbead9}
+.lbl{font:600 15px/20px var(--np-face);color:var(--np-mut-land);margin:4px 0 -4px}
+</style>
+<svg width=0 height=0 style=position:absolute><symbol id=leaf viewBox="0 0 24 24"><path d="M12 21v-9M12 13c0-5-3-7-8-7 0 5 3 7 8 7zM12 11c0-4 3-6 8-6 0 5-3 7-8 7"/></symbol>
+<symbol id=back viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.500 6.500"/></symbol><symbol id=house viewBox="0 0 24 24"><path d="M3 20V11a9 7 0 0 1 18 0v9zM12 4v16M3 12h18"/></symbol>
+<symbol id=drop viewBox="0 0 24 24"><path d="M12 3c4 5 6 7.500 6 11a6 6 0 0 1-12 0c0-3.500 2-6 6-11z"/></symbol><symbol id=fork viewBox="0 0 24 24"><path d="M5 9h14l-1.500 11h-11zM8.500 9a3.500 4 0 0 1 7 0"/></symbol><symbol id=moon viewBox="0 0 24 24"><path d="M19 14.500A8 8 0 0 1 9.500 5a8 8 0 1 0 9.500 9.500z"/></symbol><symbol id=tick viewBox="0 0 24 24"><rect x=4 y=5 width=16 height=15 rx=3 /><path d="M8 12.500l3 3 5-6"/></symbol></svg>
+<div class=sheet id=msg-1-lock>
+ <div class=form><h2>A night emergency</h2><p class=what>Comes at any hour. A press opens House A.</p><div class="ph lock"><svg class=sky viewBox="0 0 390 844" preserveAspectRatio=none><defs><linearGradient id=n x2=0 y2=1><stop stop-color=#07211b /><stop offset=1 stop-color=#1d4a3c /></linearGradient></defs><rect width=390 height=844 fill=url(#n) /><circle cx=300 cy=300 r=26 fill=#e8efe6 opacity=.85 /><path d="M0 470C90 420 170 500 260 450S390 440 390 440V844H0z" fill=#1f5a45 /><path d="M0 560C110 510 200 600 300 545S390 540 390 540V844H0z" fill=#16402f /><path d="M0 660C120 610 230 700 390 640V844H0z" fill=#0c3325 /></svg>
+ <div class=clock><p>Thursday, April 8</p><h1>2:20</h1></div><div class=msgs><div class=msg><span class=app><svg class=i><use href=#leaf /></svg></span><b>House A Is 36°F</b><time>now</time><p>It fell below its 38°F limit at 2:10 am. The heat isn't firing.</p></div></div></div></div>
+ <div class=form><h2>A day, with everything on</h2><p class=what>These three are off until you choose them.</p><div class="ph lock"><svg class=sky viewBox="0 0 390 844" preserveAspectRatio=none><defs><linearGradient id=d x2=0 y2=1><stop stop-color=#7dba97 /><stop offset=1 stop-color=#bfe0cb /></linearGradient></defs><rect width=390 height=844 fill=#4f9068 /><path d="M0 330C90 280 170 360 260 310S390 300 390 300V844H0z" fill=#3f8261 /><path d="M0 460C110 410 200 500 300 445S390 440 390 440V844H0z" fill=#2f7d57 /><path d="M0 600C120 550 230 640 390 580V844H0z" fill=#0c3325 /></svg>
+ <div class=clock><p>Wednesday, June 9</p><h1>7:02</h1></div><div class=msgs>
+ <div class=msg><span class=app><svg class=i><use href=#leaf /></svg></span><b>Corner Bistro Wants 20 lb</b><time>7:01 am</time><p>Summer squash, the week of July 12. Press to answer.</p></div>
+ <div class=msg><span class=app><svg class=i><use href=#leaf /></svg></span><b>North Field Runs Dry Friday</b><time>7:00 am</time><p>Zone 3 has water for two more days. No rain is forecast.</p></div>
+ <div class=msg><span class=app><svg class=i><use href=#leaf /></svg></span><b>3 Jobs Today</b><time>7:00 am</time><p>Sow Juniper Rose and Kestrel Brook, plant out Copper Drift.</p></div></div></div></div>
+</div>
+<div class=sheet id=msg-2-forms>
+ <div class=form><h2>A. One choice</h2><p class=what>How much you want to hear. Each says what it holds.</p><div class=ph><div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Messages</h1></div>
+  <div class="pick on"><i></i><b class=t20>Emergencies Only</b><p>A house near freezing, heat that isn't firing, an alarm, no readings, vents open in a wind warning. At any hour.</p></div>
+  <div class=pick><i></i><b class=t20>What Needs Me Too</b><p>A new order, a zone running dry, a damp night, a change of heat to approve. From 6 am to 8 pm.</p></div>
+  <div class=pick><i></i><b class=t20>And the Day's Jobs</b><p>One message at 7 am with what there is to do.</p></div>
+  <div class=card><div class=row style="min-height:0;padding:0"><div><b>This iPhone</b><span class=mut>Last one April 8</span></div><button class=key>Send a Test</button></div></div>
+  <p class="foot mut" style="padding:0 4px 8px;color:var(--np-mut-land)">A phone can miss a message. Emails and the house's own alarm stay on.</p></div></div>
+ <div class=form><h2>B. A switch for each</h2><p class=what>Every kind by itself, in a list.</p><div class=ph><div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Messages</h1></div>
+  <p class=lbl>At any hour</p><div class=card style="padding:4px 16px"><div class=row><span class=pic><svg class=i><use href=#house /></svg></span><div><b>House Emergencies</b><span class=mut>Cold, heat, alarm, wind</span></div><span class="sw on"></span></div></div>
+  <p class=lbl>From 6 am to 8 pm</p><div class=card style="padding:4px 16px">
+  <div class=row><span class=pic><svg class=i><use href=#fork /></svg></span><div><b>A New Order</b><span class=mut>A kitchen asks or changes</span></div><span class=sw></span></div>
+  <div class=row><span class="pic" data-b><svg class=i><use href=#drop /></svg></span><div><b>A Zone Running Dry</b><span class=mut>Two days ahead</span></div><span class=sw></span></div>
+  <div class=row><span class=pic><svg class=i><use href=#moon /></svg></span><div><b>A Damp Night Ahead</b><span class=mut>Leaf mold weather</span></div><span class=sw></span></div>
+  <div class=row><span class=pic><svg class=i><use href=#house /></svg></span><div><b>A Change of Heat</b><span class=mut>A new set point to approve</span></div><span class=sw></span></div>
+  <div class=row><span class=pic><svg class=i><use href=#tick /></svg></span><div><b>The Day's Jobs</b><span class=mut>One message at 7 am</span></div><span class=sw></span></div></div>
+  <button class="go pale foot">Send a Test</button></div></div>
+ <div class=form><h2>C. A picture of the day</h2><p class=what>When a message may come, over one day and night.</p><div class=ph><div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Messages</h1></div>
+  <div class=card style="padding:0;overflow:hidden;flex:1;position:relative"><svg viewBox="0 0 358 740" preserveAspectRatio=none style="position:absolute;inset:0;width:100%;height:100%"><rect width=358 height=740 fill=#dbead9 /><path d="M0 0H358V178C250 212 110 150 0 188z" fill=#0c3325 /><path d="M0 740H358V560C250 528 110 590 0 552z" fill=#0c3325 /></svg>
+  <div style="position:absolute;inset:0;padding:20px;color:#fff"><b class=t20>Night</b><p>Emergencies only</p></div>
+  <div style="position:absolute;left:20px;right:20px;top:216px"><b class=hot style="color:var(--np-g4)">6 am</b><p class=t20 style="margin:8px 0 12px">Day</p>
+   <div style="display:grid;gap:8px"><div class=key style="background:#fcfdfa;display:flex;align-items:center;justify-content:space-between">The day's jobs, 7 am<span class="sw"></span></div><div class=key style="background:#fcfdfa;display:flex;align-items:center;justify-content:space-between">Orders<span class="sw"></span></div><div class=key style="background:#fcfdfa;display:flex;align-items:center;justify-content:space-between">Water and damp nights<span class="sw"></span></div></div><p style="margin-top:20px"><b class=grn>8 pm</b></p></div>
+  <div style="position:absolute;left:20px;bottom:20px;color:#fff"><b class=t20>Night</b><p>Emergencies only</p></div></div>
+  <button class="go pale">Send a Test</button></div></div>
+</div>

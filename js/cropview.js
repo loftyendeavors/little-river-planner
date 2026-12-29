@@ -738,7 +738,7 @@
   const listed = m => m.lines.slice(1).filter((line, i, L) => line.unit !== m.hc.unit.value && L.findIndex(x => x.unit === line.unit) === i);
 
   // ── the season: what there is to sell of a crop, week by week ──
-  const TONES = { produce: ['#cfe3d2', '#8fc3a0', '#57a074', '#2f8058'], micro: ['#ead6a6', '#dcbb74', '#cda04a', '#bd8a26'], flower: ['#ecc6d5', '#d994b0', '#c66d91', '#b8527c'] };
+  const TONES = { produce: ['#cfe3d2', '#8fc3a0', '#57a074', '#2f8058'], micro: ['#cfe9e6', '#9bd3cf', '#64b1b0', '#358a8c'], flower: ['#d3dfec', '#a3bad4', '#7391b5', '#4d6e98'] };
   const tones = m => TONES[cropKind(m)] || TONES.produce;
   const seasons = new WeakMap();
   /** Every other month is shaded behind the bars; and the day it is, as a share of the width, while it is in the picture. */
