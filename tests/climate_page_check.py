@@ -2028,6 +2028,11 @@ with sync_playwright() as pw:
     until(page, "() => document.querySelector('.np-rk')?.textContent.includes('could not be read')")
     unread = page.evaluate(RISK)["levels"]
     check("with no record of its nights a house's diseases read No reading, never Low", unread["tomato-gray-mold"] == unread["tomato-leaf-mold"] == unread["tomato-septoria"] == "No reading", unread)
+    page.evaluate("LRFApp.setFeature('pests', false)")
+    until(page, "() => !document.querySelector('.np-rk')")
+    check("with Pests and diseases left out the house's page stands without its disease risk", page.locator(".np-hs-grid").count() > 0 and not page.evaluate("/disease risk/i.test(document.querySelector('.np-hs-grid').parentElement.innerText)"))
+    page.evaluate("LRFApp.setFeature('pests', true)")
+    until(page, "() => !!document.querySelector('.np-rk')")
     # pairs of tanks that last ten days: filled to half five days ago; the second filled nine days after the first; both filled full yesterday
     tanks = page.evaluate("""() => { const A = LRFApp, D = LRFDosatrons; let book = A.state.plan.lrfNext?.waterFeed || {}, n = 0;
       const when = day => ({ at: day + 'T12:00:00.000Z', entered: day + 'T12:00:00.000Z' }), fill = (id, day, more) => { book = D.refill(book, id, { id: () => 'fill' + ++n, ...when(day), ...more }); };

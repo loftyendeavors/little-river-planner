@@ -1947,7 +1947,7 @@
     }
 
     const insight = root.LRFScoutGrow.request(text);
-    if (insight && !previous) return grow(insight, state, undefined, undefined, text, spoken);
+    if (insight && !previous && root.LRFScoutGrow.offered(insight.index, A)) return grow(insight, state, undefined, undefined, text, spoken);
     const daily = root.LRFScoutDay.request(text);
     if (
       !previous &&

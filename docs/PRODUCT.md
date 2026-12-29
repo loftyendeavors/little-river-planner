@@ -392,7 +392,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
 
 ## Modules on and off
 
-Every module and feature can be turned on or off very easily, on the farm's page (`js/features.js`, `js/farmparts.js`). Greenhouses, Irrigation and feed, Towers, Crates and pots, Nursery, and Restaurants have their switches; Pests and diseases follows in a change of its own.
+Every module and feature can be turned on or off very easily, on the farm's page (`js/features.js`, `js/farmparts.js`). The parts with a switch are Greenhouses, Irrigation and feed, Towers, Crates and pots, Nursery, Restaurants, and Pests and diseases.
 
 **A part left out in mid-season:** what is already picked stays counted, and only what is to come leaves projected revenue (Dec 24, 2026; #1382). The rules are in `js/features.js` and `js/forecast.js`.
 
@@ -407,6 +407,7 @@ Every module and feature can be turned on or off very easily, on the farm's page
 - **Water and feed list what the parts that are on use.** A Dosatron that feeds only beds of a part left out, a clock's zone in it, and a clock left with no other zone are not listed, asked about, counted or bought for. One shared with a part that is on stays, and so does one that feeds nothing yet or a station no zone names. Nothing is sent or stopped: a clock keeps the watering it holds, a valve keeps its station, and a key for the whole clock says that it reaches the zones not listed too.
 - **Nursery takes its page and its benches, not the sowing.** Left out, the Nursery page and its printed sheets, the benches, live trays' own page and every word of them go. What is sown, potted up, hardened off and planted out, and on which day, stays on Today and in the week, where a planting's nursery days read as days in trays. No date, seed or dollar moves.
 - **Restaurants takes Orders and Kitchens, not the harvest.** Left out, both pages go, and with them the invoices, buyer demand, Asked on the Forecast, and the kitchens' columns of the pick sheet. What there is to pick, to sell and to send as a list stays, for no one by name. It closes no kitchen's own page: before the switch is saved, the farm's page says that they stay open and that what they send waits unseen. Live trays stay with the Nursery and keep the names of those who take them.
+- **Pests and diseases takes its page and the disease risk, not what a spray still forbids.** Left out, the Pests page goes, with the disease risk of the houses and the reminders to look again, to order and to hang the next. A keep out or a wait to pick that still runs goes on being said until it ends, and the farm's page says so before the switch is saved. The farm walk still asks what is found, and its finds stay among the jobs, since a problem seen has to be mended. Its switch is on the page only while Greenhouse climate or Irrigation and feed is on, because its page stands among theirs.
 - **Nursery, Irrigation and feed, Restaurants, and Pests and diseases carry no dollars:** leaving one out takes its pages away and no crop.
 - **Orders already taken stay.** One the farm can no longer cover shows short; nothing is canceled for the grower.
 

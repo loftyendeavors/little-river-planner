@@ -188,10 +188,11 @@ body:not(.phone) .np-farm-page[data-goes] > .np-farm-card:not(.np-does) { displa
 .phone .np-does > header { display: flex; justify-content: space-between; }
 .phone .np-does > header > b { font: 400 var(--np-type-15)/24px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
 .phone .np-does-parts { display: block; }
-.phone .np-does-part { display: grid; grid-template: 48px / 24px minmax(0, 1fr) auto 48px; gap: var(--np-space-12); min-height: 48px; padding: 0; border-top: 1px solid var(--np-line); border-radius: 0; background: none; }
+.phone .np-does-part { display: grid; grid-template: 48px / 24px auto minmax(0, 1fr) 48px; gap: var(--np-space-12); min-height: 48px; padding: 0; border-top: 1px solid var(--np-line); border-radius: 0; background: none; }
 .phone .np-does-part:first-child { border-top: 0; }
 .phone .np-does-part > :is(b, small, .np-does-worth) { grid-area: auto; }
-.phone .np-does-part > small { font-size: var(--np-type-15); line-height: 20px; }
+.phone .np-does-part > :is(small, .np-does-worth) { text-align: right; }
+.phone .np-does-part > small { font-size: var(--np-type-15); line-height: 20px; white-space: normal; }
 .phone .np-does-part:not([data-on="false"]) > small:has(+ b:not(:empty)) { display: none; }
 .phone .np-does-part > .np-does-worth { font-size: var(--np-type-15); line-height: 20px; }
 .phone .np-does-part > .np-does-worth:empty { display: none; }

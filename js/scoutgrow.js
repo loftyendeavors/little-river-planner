@@ -43,7 +43,7 @@ window.LRFScoutGrow = (() => {
       .replace(/^please /, '')
       .replace(/ please$/, '');
     const rule = rules.find(([key]) => q === key);
-    if (rule) return { rule };
+    if (rule) return { rule, index: crop.includes(rule[1]) ? crop.indexOf(rule[1]) : crop.indexOf('Crop steering') };   // Autopilot is how a crop is steered
     const index = questions.findIndex((re) => re.test(q));
     if (index < 0) return null;
     // One bed is a different question from a whole house, and has its own answer.
@@ -64,7 +64,7 @@ window.LRFScoutGrow = (() => {
   const few = (names, n = 3) => names.slice(0, n).join(', ') + (names.length > n ? ' + ' + (names.length - n) + ' more' : '');
   const pageFor = ['map', 'climate', 'water', 'water', 'climate', 'water'];
   function offered(i, app) {
-    return (pageFor[i] === 'map' || app.feature(pageFor[i])) && (i !== 2 || app.feature('climate'));
+    return (pageFor[i] === 'map' || app.feature(pageFor[i])) && (i !== 2 || app.feature('climate')) && (i !== 4 || app.feature('pests'));
   }
   function choices(eng) {
     const ids = new Set(C.houseIds(eng));
