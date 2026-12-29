@@ -133,6 +133,7 @@ node $T/seed_count_test.cjs $APP $PLAN $FARM/inventory.json | named "seed count"
 node $T/seed_orders_test.cjs $APP $PLAN | named "seed orders"   # what an order and a delivery write, a part delivery, two devices joined
 node $T/seed_pour_test.cjs $APP $PLAN | named "packets poured into one"   # what the packet goes by, seed taken back after, two devices joined
 node $T/seed_eye_test.cjs $APP | named "seed counted in a photo"   # loose seed on paper, on a table, in the shade, touching; and what is never offered: nothing, a heap, print
+node $T/seed_talk_test.cjs $APP | named "seed counted out loud"   # what is taken for a yes, a number or a bin, and what is asked again
 node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape"   # the plan's shape written down (plan_shape.cjs), held to itself, to the merge's own rules and to the farm and the planner's own edits
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
 node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" "$REPO/tools/order_stock_test.mjs" "$REPO/tools/order_bills_test.mjs" "$REPO/tools/order_days_test.mjs" > "$W/orders.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
