@@ -28,7 +28,7 @@ NODE = [
     ("a part takes the whole farm's crops", FC, "      if (only && only.part && only.part !== side) continue;\n", ""),
     ("what a part takes is kept as the plan's own forecast", FC, "options.only ? [options.only.part, options.only.from] : null]", "null]"),
     ("crops for the farm's own table go too", FC, "use: options.use || 'commercial' }, m = kept(eng, { ...asked, only", "use: options.use || 'all' }, m = kept(eng, { ...asked, only"),
-    ("a switch is offered before the page has it", FE, "LIST.filter(f => !f.unseen && ", "LIST.filter(f => "),
+    ("Pests is offered on a farm with no page to put it on", FE, " && !(plan && f.needs && !f.needs.some(key => on(plan, key, friend)))", ""),
     ("a new plan starts with its greenhouses off", FE, "const KEYS = ['water', 'climate', 'towers', 'crates'];", "const KEYS = ['water', 'climate', 'towers', 'crates', 'greenhouses'];"),
 ]
 

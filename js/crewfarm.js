@@ -64,7 +64,7 @@
       return;
     }
     rows.replaceChildren(...(people && people.length ? [row(owner() || 'You', 'Only you move jobs and crops', owner() ? 'You' : 'Add your name', nameSheet, { hook: 'crew-owner' })] : []),
-      ...(people || []).map(p => row(p.name, 'Jobs', seenWords(p), () => personSheet(p), { hook: 'crew-person' })),
+      ...(people || []).map(p => row(p.name, MAY[p.kind] || MAY.jobs, seenWords(p), () => personSheet(p), { hook: 'crew-person' })),
       ...(people ? [row('Add someone', null, '', addSheet, { hook: 'crew-new' })] : []));
   }
   function draw() {
@@ -108,7 +108,26 @@
     input.focus();
   }
 
+  const MAY = { jobs: 'Jobs', walk: 'Jobs and the walk' };
+  const sees = kind => (kind === 'walk' ? 'Sees today’s jobs, what to pick and the Map. Walks the houses, and the week’s move waits for you.' : 'Sees today’s jobs, what to pick and the Map.');
+  /** What somebody may do, as a choice, with what it means under it. Only a farm whose houses are walked has one to make. */
+  function mayPick(kind, choose) {
+    const pick = h('div');
+    const words = h('p.np-crew-ink');
+    const draw = now => {
+      words.textContent = sees(now);
+      pick.replaceChildren(P.segment('What they can do', Object.entries(MAY), now, async next => {
+        if (next === now) return;
+        draw(next);
+        if (await choose(next) === false) draw(now);
+      }));
+    };
+    draw(kind);
+    return App.feature('water') || kind === 'walk' ? [pick, words] : [words];
+  }
+
   function addSheet() {
+    let kind = 'jobs';
     const name = nameInput('', { hook: 'crew-name' });
     const mine = nameInput('', { hook: 'crew-owner-name' });
     const said = problem();
@@ -120,7 +139,7 @@
     const go = P.key(P.onPhone() ? 'Text the link' : 'Copy the link', () => waits(go, said, async () => {
       const who = clean(name.value);
       if (!owner()) App.setCrewOwner(clean(mine.value));
-      const got = await crew().letIn(who, 'jobs');
+      const got = await crew().letIn(who, kind);
       ask();
       box.close();
       linkSheet(who, got);
@@ -129,7 +148,7 @@
     mine.addEventListener('input', ready);
     ready();
     const box = show('Add someone', null, [field('Name', name), owner() ? null : field('Your name, as they’ll read it', mine),
-      h('p.np-crew-ink', 'Sees today’s jobs, what to pick and the Map.'), h('p', 'Never sees prices, revenue, orders or your own notes. Never moves a job, a crop or a house’s climate.'), said, go, last]);
+      mayPick(kind, next => (kind = next)), h('p', 'Never sees prices, revenue, orders or your own notes. Never moves a job, a crop or a house’s climate.'), said, go, last]);
     name.focus();
   }
 
@@ -177,6 +196,17 @@
 
   function personSheet(p) {
     const said = problem();
+    async function change(kind) {
+      said.textContent = '';
+      try {
+        await crew().change(p.id, { kind });
+      } catch (error) {
+        said.textContent = why(error);
+        return false;
+      }
+      ask();
+      return true;
+    }
     const fresh = P.key('Send a new link', () => waits(fresh, said, async () => {
       const got = await crew().newKey(p.id);
       box.close();
@@ -188,7 +218,7 @@
       toast(`${p.name} is off the crew`);
       await ask();
     }), { look: 'warn', hook: 'crew-take-off' });
-    const box = show(p.name, p.seen ? `Last on ${seenWords(p).replace('Today', 'today')}` : 'The link is not opened yet', [h('p.np-crew-ink', 'Sees today’s jobs, what to pick and the Map.'),
+    const box = show(p.name, p.seen ? `Last on ${seenWords(p).replace('Today', 'today')}` : 'The link is not opened yet', [mayPick(p.kind, change),
       h('p', 'Never sees prices, revenue, orders or your own notes. Never moves a job, a crop or a house’s climate.'), said, h('div.np-two', fresh, off),
       h('p', `A new link ends the old one. Taken off, ${p.name}’s phone is shut out at once, and what ${p.name} did stays.`)]);
   }

@@ -102,6 +102,7 @@ A crop's weeks in the Forecast are one bar: its color runs from the middle of on
   give way by themselves, the ones that matter last.
 - **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
+- **Figures are never drawn as dots,** in rows, rings or fields: they have to be counted. A solid shape that fills or rises says the same at a glance. One mark for "now", a plant at its spacing on a bed and the row marks on the Map's beds are not figures and stay.
 - **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
 **On a phone** (700 wide or less) every page has the same top and the same distances: 16 at every edge, 12 from one row or card to the next, 16 inside a card.

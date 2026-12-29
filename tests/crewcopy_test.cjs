@@ -185,6 +185,22 @@ check('of what the crew’s records left for the grower, only a job that can’t
   return [got.upTo === 4 && same(Object.keys(got.open), ['a']) && got.open.a.why === 'No seed', got];
 });
 
+// ── the farm walk ──
+/** The filled plan as one kind of helper is sent it, with what the walk asks filled the same way. */
+const walkCopy = (later, kind = 'walk') => C.make(whole(later), kind, null, { day: 'day', stops: { house: { leaks: [{ name: 'leak', zoneIds: ['z'], why: 'why', minutes: 'private', signs: [{ kind: 'rise', bedId: 'b', say: 'private' }] }], turgor: [], soil: { bedId: 'b', spot: 'middle', reading: 'private' } } } });
+check('who walks the houses is sent what was read there and by whom, and of a valve only its name and beds', () => {
+  const { walks, zones } = walkCopy().plan.lrfNext.waterFeed, zone = zones.any;
+  return [['plants', 'soil', 'problems', 'answers', 'turgor', 'leaks', 'lowered', 'steps', 'pages'].every(part => walks.any[part].any.who) && same(Object.keys(zone).sort(), ['beds', 'gardenId', 'id', 'name']), [walks.any, zone]];
+});
+check('the week’s move and its answer, samples, a note under a find and what readings stand behind a question stay on the farm', () => {
+  const got = walkCopy(true), { walks } = got.plan.lrfNext.waterFeed, said = JSON.stringify([walks, got.asks]);
+  return [!/later:|note|private|settings|probe/i.test(said) && !['picks', 'set', 'samples', 'suggestions'].some(part => part in walks.any) && got.asks.stops.house.leaks[0].why === 'why' && got.asks.stops.house.soil.bedId === 'b', [walks, got.asks]];
+});
+check('a helper with the jobs alone is sent none of it', () => {
+  const got = walkCopy(false, 'jobs');
+  return [same(Object.keys(got.plan.lrfNext.waterFeed), ['tasks']) && !('asks' in got), [got.plan.lrfNext.waterFeed, got.asks]];
+});
+
 // ── what the grower's own device sends (js/crew.js), with the order book as js/orders.js reads it ──
 /** js/crew.js on a stand-in app: an order book with a day last week that has left the farm, one that has not, today's and next week's. */
 function desk(o = {}) {
@@ -197,7 +213,8 @@ function desk(o = {}) {
   global.LRFOrders = { deliveryDays: real.deliveryDays, enabled: () => o.orders !== false, lastBook: () => d.book,
     wanted: () => { d.worked += 1; return new Map([['basil|bunch', { name: 'Basil', unit: 'bunch', total: 12, need: 8, kitchens: [{ name: 'Corner Bistro', amount: 12 }] }]]); },
     readBook: async () => { d.asked += 1; if (d.down) throw new Error('down'); d.book = book; } };
-  global.LRFApp = { state: { plan: FARM }, today: () => TODAY };
+  global.LRFApp = { state: { plan: FARM }, today: () => TODAY, feature: () => o.water !== false };
+  global.LRFWalkView = { asks: () => { d.read = (d.read || 0) + 1; return { house: { leaks: [{ name: 'North' }], turgor: [] } }; } };
   delete require.cache[require.resolve(path.join(APP, 'js', 'crew.js'))];
   req('crew.js');
   d.copies = () => global.LRFCrew.copies();
@@ -219,7 +236,10 @@ async function sent() {
   // one desk at a time: js/crew.js reads the order book that is loaded now
   const none = desk({ orders: false });
   check('a farm with no restaurants’ orders sends the jobs with no book asked for', () => [none.asked === 0 && JSON.parse(none.copies().texts().jobs).picks === null, none.asked]);
+  check('what the walk asks goes to whoever walks, and is worked again only as the hour or the plan is another', () => [walk.asks.day === TODAY && walk.asks.stops.house.leaks[0].name === 'North' && !('asks' in jobs) && d.read === 1, [walk.asks, d.read]]);
   const before = none.asked, fine = await none.ready();
   check('and is always ready to', () => [fine === true && none.asked === before, fine]);
+  const dry = desk({ water: false });
+  check('a farm that steers no water has no walk to send', () => [JSON.parse(dry.copies().texts().walk).asks === null && !dry.read, dry.read]);
 }
 sent().catch(error => { fail.push(String(error && error.stack || error).slice(0, 400)); }).finally(() => { finished = true; });

@@ -2,9 +2,10 @@
 /* The plan as a helper may see it (#482): made on the grower's own device from the plan open there, and all of the plan that a helper's
  * phone is ever sent. No screen attached, and nothing fetched or saved.
  *
- *   LRFCrewCopy.make(plan, kind, picks) -> { v, kind, plan, picks }
+ *   LRFCrewCopy.make(plan, kind, picks, asks) -> { v, kind, plan, picks, asks }
  *       kind    'jobs' or 'walk'
  *       picks   how much of each crop goes out on a day, [{ day, crops: [{ key, name, unit, total, need }] }], or null where no restaurant orders
+ *       asks    for the farm walk alone, what a day's readings make it ask: { day, stops: { gardenId: { leaks, turgor, soil } } }, or null
  *   LRFCrewCopy.KINDS       what a helper may be let in for: the jobs, or the jobs and the farm walk
  *   LRFCrewCopy.VERSION     one more whenever a copy leaves out something the one before it held, or tells something nobody may miss: the service keeps no older planner's over it
  *
@@ -80,7 +81,7 @@
       workflow: { ...all('failureDate outcome'), history: [{ ...all('action at corrected date kind planned previousActual rec who'), follow: all('days from sowOn to'), before: { ...all('date sow sowOn'), jobs: { '*': all('date held late push') } }, traySlot: all('cells cols cropOut from group keep medium more rows shared to') }] }
     }],
     settings: { ...all(`bedTopIn benchTrays buffer farm firstCoolField firstWarmField frostFirst frostLast germ harvestOrder houseKeeps lastOutdoorField microV2
-      timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates greenhouses map nursery restaurants spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },
+      timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates greenhouses map nursery pests restaurants spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },
     varieties: [{ ...all(`id active catalogDtm catalogDtmMax catalogDtmText catalogHarvestStage catalogMaturityBasis catalogSourceChoice cropId deleted depth dtm dtm2 dtmBasis dtmFrom dtmMax dtmMin germ gh harvestMode hw inRow latin maturitySource name rowSp rowsPerBed seedsPerFt seedsPerG seedsPerLb seedsPerOz
       seedsPerPacket short spc stub summerOK timingMode towerSitePreferenceEnabled towerUsedSites _basisFromText _catalogTextBasis _determinate _pageTextBasis`), timingEnvironmentReviewed: { '*': true },
       environmentDefaults: { v: true, field: IN_A_PLACE, greenhouse: IN_A_PLACE } }]
@@ -90,6 +91,33 @@
 
   /** A spray that still holds its beds: where, when, with what, for what, and the figures of its label. Who sprayed, how much, and a note under it stay on the farm. */
   const SPRAY = { ...all('kind day name why start end rei phi at'), places: [all('gardenId bedIds')] };
+
+  /**
+   * The farm walk's own readings, which a helper who walks goes on from: what was seen, felt and answered, and by whom. The week's move and its
+   * reasons, the samples and what a lab said, and a note under a find stay on the farm.
+   */
+  const SIGNED = 'at who rec seq';
+  const WALKS = {
+    '*': {
+      ...all('gardenId date'),
+      plants: { '*': all(`plantingId varietyId plant headScale headMm newClusters fruitSet signs ${SIGNED}`) },
+      soil: { '*': all(`zoneId bedId spot feel meter ${SIGNED}`) },
+      problems: { '*': { ...all(`id code plantingId bedId beds spots level varietyId severity photo photos keptUnknown ${SIGNED}`), places: [all('bedId spot from to')] } },
+      answers: { '*': all(`walk find answer ${SIGNED}`) },
+      turgor: { '*': { ...all(`crop answer hot ${SIGNED}`), meters: [all('zoneId bedId band wetEvenings')] } },
+      leaks: { '*': all(`id result zoneId bedId spot kind photo foundAt fixedAt fixedOn ${SIGNED}`) },
+      lowered: { '*': all(`bedId row ${SIGNED}`) },
+      steps: { '*': all(`n seconds ${SIGNED}`) },
+      pages: { '*': all(SIGNED) }
+    }
+  };
+  /** Which beds a valve waters, for where a leak is. How long it runs stays on the farm. */
+  const ZONES = { '*': all('id name gardenId beds') };
+  const ASKS = { day: true, stops: { '*': {
+    leaks: [{ ...all('name zoneIds why'), signs: [all('kind bedId')] }],
+    turgor: [{ ...all('crop label hot why'), meters: [all('zoneId bedId band wetEvenings')] }],
+    soil: all('bedId spot crop pctFull dryLine others')
+  } } };
 
   /** How much of a crop goes out on a day, whoever it is for. */
   const PICKS = [{ day: true, crops: [all('key name unit total need')] }];
@@ -125,7 +153,7 @@
     }
     return out;
   }
-  function make(plan, kind, picks) {
+  function make(plan, kind, picks, asks) {
     const used = new Set(plan.plantings.map(p => p.varietyId).filter(Boolean));
     // What the engine reads from words that stay behind: how long a tomato is picked goes by a variety's notes, and where its days are counted
     // from by one address, which is a mark that an older planner took that from another crop's page. Of the address only the mark goes.
@@ -133,14 +161,18 @@
     const copy = only({ ...plan, varieties: plan.varieties.filter(v => used.has(v.id)).map(said) }, PLACES);
     const open = Object.entries(((copy.lrfNext || {}).crew || {}).open || {}).filter(([, x]) => x.kind === 'cant');   // what could not be recorded is the grower's to see to
     copy.lrfNext = { ...copy.lrfNext, crew: { upTo: 0, ...((copy.lrfNext || {}).crew || {}), open: Object.fromEntries(open) }, waterFeed: { tasks: tasksOf(plan) } };
+    if (kind === 'walk') {
+      const book = (plan.lrfNext || {}).waterFeed || {};
+      Object.assign(copy.lrfNext.waterFeed, { walks: only(book.walks || {}, WALKS), zones: only(book.zones || {}, ZONES) });
+    }
     copy.seedInventory = { v: 1, lots: [], adjustments: [] };
     copy.customers = [];
     // nobody is sent into a sprayed bed for want of being told: what still holds goes, and lets go on the phone by its own hours and days.
     // With a day to spare: this device may stand in another time zone, and the last copy sent is the one every phone has
     const holds = Pests().holds((plan.lrfNext || {}).waterFeed, Date.now() - 24 * 3600 * 1000);
     if (holds.length) copy.lrfNext.waterFeed.pests = { log: Object.fromEntries(holds.map(row => [row.id, only(row, SPRAY)])) };
-    return { v: VERSION, kind, plan: copy, picks: picks ? only(picks, PICKS) : null };
+    return { v: VERSION, kind, plan: copy, picks: picks ? only(picks, PICKS) : null, ...(kind === 'walk' ? { asks: asks ? only(asks, ASKS) : null } : {}) };
   }
 
-  return { VERSION, KINDS, PLACES, TASK, PICKS, SPRAY, make };
+  return { VERSION, KINDS, PLACES, TASK, PICKS, SPRAY, WALKS, ZONES, ASKS, make };
 });

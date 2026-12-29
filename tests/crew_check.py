@@ -16,12 +16,15 @@ The rules under test:
 """
 import base64, datetime, functools, http.server, json, os, re, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from crewwalk_steps import steps as walk_steps
 
 app, repo = sys.argv[1], sys.argv[2]
 shots = sys.argv[3] if len(sys.argv) > 3 else None
 if shots:
     os.makedirs(shots, exist_ok=True)
-NOW = datetime.datetime(2027, 6, 25, 13, tzinfo=datetime.timezone.utc)
+WALK = bool(os.environ.get('WALK'))   # the farm walk's steps in place of these (crewwalk_steps.py)
+NOW = datetime.datetime(2027, 6, 28 if WALK else 25, 13, tzinfo=datetime.timezone.utc)
 KEY = 'two words twice two words twice'
 results, failed, errors = [], [], []
 
@@ -35,6 +38,10 @@ def check(name, ok, detail=None):
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+def done():
+    service.terminate()
+    print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': [f['name'] for f in failed], 'details': failed}))
+    sys.exit(1 if failed else 0)
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=app))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 ORIGIN = 'http://127.0.0.1:%d' % server.server_address[1]
@@ -170,6 +177,12 @@ with sync_playwright() as pw:
         page.goto(mayas if name == 'Maya' else link(crew[name]))
         page.wait_for_selector('.np-crew-hello .np-key:not([disabled])')
         return page
+
+    if WALK:
+        walk_steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, signal, listed)
+        check('no page threw', not errors, errors)
+        browser.close()
+        done()
 
     # ── the link ──
     maya = phone('Maya', 390)
@@ -490,6 +503,4 @@ with sync_playwright() as pw:
     check('no page threw', not errors, errors)
     browser.close()
 
-service.terminate()
-print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': [f['name'] for f in failed], 'details': failed}))
-sys.exit(1 if failed else 0)
+done()

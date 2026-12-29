@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What the crew recorded on their own phones, taken into the plan (#482): no screen attached, and nothing fetched or saved.
  *
- *   LRFCrewTake.take(plan, records, o) -> { plan, before, stopped }        plan: the very one given where nothing came of them
+ *   LRFCrewTake.take(plan, records, o) -> { plan, before, stopped }     plan: the very one given where nothing came of them
  *       records: as the sync service keeps them (worker/lrf-plan-sync.js, "the crew's own phones"), each with its number `seq`
  *       o: { engine, make(plan), today, year, stock, say, seq }    stock: the seed on hand, null while it has not been read; say: as in
  *       js/recording.js; seq: the number the service's own list has come to
@@ -27,10 +27,10 @@
   const node = typeof module === 'object' && module.exports;
   const api = factory(node ? require('./engine.js') : root.LRFEngine, node ? require('./seedlib.js') : root.LRFSeedLib, node ? require('./week.js') : root.LRFWeek,
     node ? require('./recording.js') : root.LRFRecording, node ? () => require('./walklog.js') : () => root.LRFWalkLog,
-    node ? () => require('./bedlines.js') : () => root.LRFBedLines);
+    node ? () => require('./bedlines.js') : () => root.LRFBedLines, node ? require('./crewwalk.js') : root.LRFCrewWalk);
   if (node) module.exports = api;
   else root.LRFCrewTake = api;
-})(typeof self !== 'undefined' ? self : this, function (E, SL, Week, Recording, Walk, Lines) {
+})(typeof self !== 'undefined' ? self : this, function (E, SL, Week, Recording, Walk, Lines, CrewWalk) {
   'use strict';
   const MOST = 400;   // plantings one record may name: a row of Today is a day's sowing, not a season
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -96,7 +96,7 @@
   }
   /** The ids of the records a plan already holds, wherever each kind leaves its mark. */
   function knownIn(plan) {
-    const known = new Set(Object.keys(openOf(plan)));
+    const known = new Set([...Object.keys(openOf(plan)), ...CrewWalk.recs(bookOf(plan))]);
     for (const p of plan.plantings) for (const x of historyOf(p)) if (isObj(x) && x.rec) known.add(x.rec);
     const next = plan.lrfNext || {};
     for (const x of next.harvestEntries || []) if (x.rec) known.add(x.rec);
@@ -119,9 +119,9 @@
   /** Signed, with the record's number too, by which `heard` tells what a device has not come to from what was taken back there. */
   const numbered = (r, x) => ({ ...signed(r, x), seq: r.seq });
   /** Kept for the owner to answer. */
-  function keep({ r, day }, plan, x) {
+  function keep({ r, day }, plan, x, id = r.id) {
     const entry = { ...x, who: words(r.name, 40), at: r.at, day, seq: r.seq };
-    return own(plan, 'crew', { ...crewOf(plan), open: { ...openOf(plan), [r.id]: entry } });
+    return own(plan, 'crew', { ...crewOf(plan), open: { ...openOf(plan), [id]: entry } });
   }
   /** What a record was of, in the few words the owner is told it by. */
   function what({ r, data }) {
@@ -244,6 +244,19 @@
     const book = Walk().task(bookOf(plan), { id, text, date: day, at: r.at, ...(garden ? { gardenId: garden.id } : {}), ...(bed ? { bedId: bed.id } : {}) });
     return { plan: withTask(own(plan, 'waterFeed', book), id, t => ({ ...numbered(r, t), at: t.body.at })) };
   }
+  /** Readings of the farm walk, or a photo of a find. A house walked to its end waits for the grower, who alone picks the week's move. */
+  function walk(at) {
+    const { r, data, day, plan } = at;
+    if (data.photo) {
+      if (!CrewWalk.photo(data)) throw new Error('The photo could not be read.');
+      return { plan };   // js/appwork.js keeps it where the grower's own are
+    }
+    const got = CrewWalk.take(plan, { ...r, day, data }, { sign: x => numbered(r, x) });
+    let next = got.plan;
+    const x = { kind: 'walk', name: words(data.name, 120), gardenId: data.gardenId };
+    if (isObj(data.parts) && isObj(data.parts.pages) && data.parts.pages.finish && CrewWalk.waits(next, { ...x, day })) next = keep(at, next, x, `walk-${data.gardenId}`);
+    return { plan: got.failed.length ? keep(at, next, { ...what(at), why: got.failed[0] }) : next };
+  }
   /** An added job in the words its helper sent it in (`at`, the moment those were written). */
   const asSent = t => isObj(t.body) && t.body.at === t.at;
   const isDone = t => isObj(t.tick) && !!t.tick.on;
@@ -284,13 +297,14 @@
     plan = withWork(at, plan, step);
     return { plan: step.failed.length ? keep(at, plan, { ...what(at), items: step.failed.map(f => ({ id: f.id, kind: f.kind })), name: step.failed[0].label, why: step.failed[0].why }) : plan };
   }
-  const KINDS = { done, pick, job, cant, undo };
+  const KINDS = { done, pick, job, cant, walk, undo };
 
   // ── what waits for the owner ──
   /** Does it still wait? "Can't do it" is answered by the job itself: done, skipped, failed or put to another day. What could not be recorded waits
    *  until its jobs are recorded some other way, or the owner says it is seen to. */
   function waits(eng, plan, x) {
     if (!isObj(x)) return false;
+    if (x.kind === 'walk') return CrewWalk.waits(plan, x);
     if (x.task) {
       const t = todo(plan, x.task);
       return !!t && !(isObj(t.tick) && t.tick.on);
@@ -333,6 +347,7 @@
     const picksOf = book => (isObj(book) && Array.isArray(book.harvestEntries) ? book.harvestEntries.filter(isObj) : []);
     const tasksOf = book => (isObj(book) && isObj(book.waterFeed) && isObj(book.waterFeed.tasks) ? book.waterFeed.tasks : {});
     const waitOf = book => openOf({ lrfNext: book });
+    const walksOf = book => (isObj(book) && isObj(book.waterFeed) ? book.waterFeed.walks : undefined);
     const come = x => isObj(x) && Number.isInteger(x.seq) && x.seq <= far;   // the other device has come to that record
     let out = side;
 
@@ -349,6 +364,8 @@
     };
     const tasks = without(tasksOf, t => asSent(t) && (!isDone(t) || come(t.tick)));
     if (tasks) out = { ...out, waterFeed: { ...side.waterFeed, tasks } };
+    const walks = CrewWalk.without(walksOf(side), (row, there) => come(row) && !there(walksOf(start)) && !there(walksOf(other)));
+    if (walks !== walksOf(side)) out = { ...out, waterFeed: { ...out.waterFeed, walks } };
     // a job the other has on record goes on waiting here: should the join let that go (the planting failed first), the grower is still told
     const open = without(waitOf, (x, id) => !stood(id, x));
     if (open) out = { ...out, crew: { ...side.crew, open } };

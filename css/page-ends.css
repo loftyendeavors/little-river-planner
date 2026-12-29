@@ -19,6 +19,7 @@ button.np-end-words { padding: 0; border: 0; border-radius: 0; background: none;
 .np-end > .np-key { flex: none; min-width: 112px; }
 .np-end-two { flex: none; display: flex; gap: var(--np-space-8); }
 .np-end-said { margin: 0; padding: var(--np-space-12) 0; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-end-said a { color: inherit; }
 .np-ends h3 { margin: 0; padding: var(--np-space-16) 0 var(--np-space-4); border-top: 1px solid var(--np-line); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-end-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: var(--np-space-8) 0; border-width: 1px 0 0; border-radius: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-end-line > :first-child { flex: 1; min-width: 0; font-weight: 600; }

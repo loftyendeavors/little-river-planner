@@ -380,7 +380,8 @@
   function workCard(m) {
     if (unplanted(m)) return firstCard();
     const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m);
-    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot);
+    return [h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot),
+      m.live && m.day && App.crew ? Crew().walkCard(false) : null];   // under a helper's jobs, once this week's walk is done
   }
 
   // ── a job's card ──

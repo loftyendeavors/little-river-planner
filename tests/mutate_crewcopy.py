@@ -34,6 +34,11 @@ FAULTS = [
  ("a device in another time zone drops a spray", C, "Date.now() - 24 * 3600 * 1000", "Date.now()", "a spray that still holds its beds goes"),
  ("who sprayed goes with it", C, "name why start end rei phi at", "name why start end rei phi at by", "a spray that still holds its beds goes"),
  ("a helper can't take back a job they added", C, "all('id source created who rec at')", "all('id source created who rec')", "are taken back on both alike"),
+ ("the note under a find goes to whoever walks", C, "varietyId severity photo photos", "varietyId note severity photo photos", "a note under a find"),
+ ("the week's move goes to whoever walks", C, "      steps: { '*': all(`n seconds ${SIGNED}`) },", "      steps: { '*': all(`n seconds ${SIGNED}`) },\n      picks: { '*': all('id crop at') },", "the week’s move and its answer"),
+ ("how a valve is set goes with where it waters", C, "all('id name gardenId beds')", "all('id name gardenId beds maxMinutes rate')", "of a valve only its name and beds"),
+ ("the walk goes to a helper with the jobs alone", C, "if (kind === 'walk') {", "if (kind) {", "with the jobs alone"),
+ ("a farm that steers no water sends a walk", D, "if (!App.feature('water')) return null;", "", "has no walk to send"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]

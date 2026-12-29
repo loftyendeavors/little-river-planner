@@ -42,9 +42,11 @@
   }
   const lot = (dataset, icon, name, says, key) => h('div.np-end', { dataset }, h('span.np-end-pic.np-end-none', P.icon(icon)), h('span.np-end-words', h('b', name), h('small', says)), P.key(key, many));
 
+  const away = (href, words) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, words);
+
   function draw() {
     if (!card) return;
-    const { none, some } = sorted(), gaps = App.photoGaps(), at = card.scrollTop;
+    const { none, some } = sorted(), gaps = App.photoGaps(), credits = App.photoCredits(), at = card.scrollTop;
     lead.textContent = none.length ? `${num(none.length)} ${none.length === 1 ? 'variety has' : 'varieties have'} none` : some.length ? 'every variety has one' : 'nothing planted yet';
     line = h('button.np-end-line', { type: 'button', 'aria-expanded': String(all), dataset: { hook: 'photos-others' }, onclick: () => {
       all = !all;
@@ -57,7 +59,8 @@
       ...none.map(v => row(v, 'Add')),
       some.length ? line : null,
       ...(all ? some.map(v => row(v, 'Change')) : []),
-      lot({ hook: 'photos-many' }, 'file', 'Many at once, or the farm from above', 'Pictures, a copy of your farm (.zip) or its thumbnails file. Your plan stays as it is', 'Choose files')
+      lot({ hook: 'photos-many' }, 'file', 'Many at once, or the farm from above', 'Pictures, a copy of your farm (.zip) or its thumbnails file. Your plan stays as it is', 'Choose files'),
+      h('p.np-end-said', { dataset: { hook: 'photos-credits' } }, 'Crop photos from ', away('https://www.johnnyseeds.com/', 'Johnny’s Selected Seeds'), credits.flatMap(c => ['; ', `${c.crops.join(', ')} by `, away(c.page, c.by), ', ', away(c.terms, c.license), ', cut to fit']))
     ].filter(Boolean));
     card.scrollTop = at;
   }
