@@ -76,6 +76,11 @@ button.np-sw-bin:active { transform: scale(0.97); }
 .np-sw-ring > svg { width: 44px; height: 44px; }
 .np-sw-ring > .ring { position: absolute; inset: 0; width: 72px; height: 72px; transform: rotate(-90deg); fill: none; stroke: var(--np-g1); stroke-width: 5; }
 .np-sw-ring .on { stroke: var(--np-g4); stroke-linecap: round; }
+.np-sw button.np-sw-ring { padding: 0; border: 0; background: none; color: inherit; }
+/* she listens: her ring says so, from across a table */
+.np-sw-scout[data-ear="on"] .np-sw-ring { background: var(--np-g1); animation: sw-ear 1.6s ease-in-out infinite; }
+@keyframes sw-ear { 50% { box-shadow: 0 0 0 10px rgb(62 133 96 / 0.3); } }
+@media (prefers-reduced-motion: reduce) { .np-sw-scout[data-ear="on"] .np-sw-ring { animation: none; box-shadow: 0 0 0 8px rgb(62 133 96 / 0.3); } }
 .np-sw-hush { width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--np-corner-round); background: var(--np-field); }
 .np-sw-hush svg { width: 20px; height: 20px; fill: var(--np-ink); }
 .np-sw-scout .np-sw-foot { padding-top: var(--np-space-16); }
