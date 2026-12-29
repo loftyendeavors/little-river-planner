@@ -590,7 +590,7 @@
     if (m.n && hc.pattern.value === 'once' && !main.season && hc.days.value > 7) out.push({ kind: 'held', say: `Cleared in one cut, yet its bed is held for ${hc.days.value} harvest days.` });
     const hint = eng.startHint(m.id), rule = eng.startRule(m.id);
     const guessed = !!hint && !eng.startFixed(c) && eng.varietiesOf(m.id).some(v => eng.ENVS.some(env => eng.timingFor(m.id, v.id, env).startBy === 'guess'));
-    if (hint && !rule.set && (hint.from !== 'transplant' || guessed)) out.push({ kind: 'from', hint, say: hint.from === 'transplant' ? 'A variety’s days are read by a guess from its supplier’s page. A grower’s guide counts this crop’s from transplanting.' : `A grower’s guide counts its days from ${FROM[hint.from]}. The plan counts them from transplanting.` });
+    if (hint && !rule.set && (hint.from !== 'transplant' || guessed)) out.push({ kind: 'from', hint, say: hint.from === 'transplant' ? 'It isn’t clear whether a variety’s days count from seeding or from transplanting. A grower’s guide counts this crop’s from transplanting.' : `A grower’s guide counts its days from ${FROM[hint.from]}. The plan counts them from transplanting.` });
     const raise = PUBLISHED_NURSERY[m.id], gh = cropFig(eng, c, 'gh');
     if (m.n && raise && raised(c) && gh.mine == null && gh.value != null && Math.round(gh.value * 7) !== raise) out.push({ kind: 'raise', days: raise, say: `Usually raised ${raise} days from seeding to planting. The plan has ${Math.round(gh.value * 7)}.` });
     return out;

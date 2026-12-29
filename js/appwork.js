@@ -889,9 +889,9 @@
     }
     /** Several jobs as one undoable step (js/recording.js): what it writes, with the seed they draw between them. */
     const Recording = root.LRFRecording;
-    function workOps(items, work, stays) {
+    function workOps(items, work, stays, engine = state.engine) {
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
-      const { ops, done, failed, waiting, inventory } = Recording.jobs(state.engine, inventoryNow(), items, work, { ctx, label: cropLabel, stays });
+      const { ops, done, failed, waiting, inventory } = Recording.jobs(engine, inventoryNow(), items, work, { ctx, label: cropLabel, stays });
       if (inventory) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
       return { ops, done, failed, waiting };
     }
@@ -949,7 +949,7 @@
       if (!crewOpen().some(x => x.id === id)) return false;
       return commit(label, [{ kind: 'own', key: 'crew', before: state.plan.lrfNext.crew, after: CrewTake.answered(state.plan, id) }], { page: true });
     }
-    const jobWork = input => Recording.jobWork(state.engine, input), jobStays = input => Recording.jobStays(state.engine, input);
+    const jobWork = (input, engine = state.engine) => Recording.jobWork(engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
     /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note?, together? }. */
     function recordWork(items, input) {
@@ -973,7 +973,10 @@
      * how many it would push out of the plan's year (those stay), and how many new pairs it books into the same ground.
      */
     function previewWork(items, input, options = {}) {
-      const { ops, done, failed, waiting } = workOps(items, jobWork(input), jobStays(input));
+      // Which rows of which tray a sowing takes moves no date and no bed, and working it out reads the whole plan again for every
+      // sowing: a look ahead leaves it out, so that a page with many late sowings still opens at once.
+      const seeing = Object.create(state.engine, { traySlotFor: { value: null }, keepTraySlots: { value: made => made } });
+      const { ops, done, failed, waiting } = workOps(items, jobWork(input, seeing), jobStays(input), seeing);
       const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed, waiting };
       // the plan as the record would leave it, worked out once for what is asked of it below
       let after = null;
