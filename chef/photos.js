@@ -7,6 +7,7 @@
 // Images are read from the fixed manifest only. No supplier URL comes from a request.
 import LIST from './fixture/photos.txt';
 import originals from './src/originals.json';
+import CREDITS from './fixture/photo-credits.json';
 
 // Both sources belong to one approved directory. No supplier URLs,
 // restaurant data or farm uploads are returned in the directory.
@@ -39,7 +40,7 @@ for (const line of LIST.split('\n')) {
 // Only keep bytes matching the measured and visually checked file. A changed listing needs another check.
 // Use redirect: 'manual' (workerd rejects 'error' before compatibility_date 2026-12-22 without
 // fetch_redirect_error) and refuse any 3xx or redirected response so a redirect can never swap a photo.
-// Wikimedia refuses a request that does not say who asks, so every source is told.
+// Every source is told who asks, because some refuse a request that does not say.
 async function verified(file) {
   let res;
   try {
@@ -149,6 +150,8 @@ export async function index(env) {
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   const missing = [...MANIFEST].flatMap(([id, entry]) => entry.sizes.filter(s => !held[id]?.[s]).map(s => id + '-' + s));
-  return Response.json({ photos: held, versions, bundled, missing }, { headers: { 'Cache-Control': 'no-cache' } });
+  // Whom a license asks to be named with the photo, wherever it is shown.
+  const credits = Object.fromEntries(Object.entries(CREDITS).filter(([id]) => held[id]));
+  return Response.json({ photos: held, versions, bundled, credits, missing }, { headers: { 'Cache-Control': 'no-cache' } });
 }
 

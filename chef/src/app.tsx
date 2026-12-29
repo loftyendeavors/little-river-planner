@@ -1,11 +1,12 @@
 import { firstDelivery, hasOrdered, openOrders, orderMenu } from './ordering'
 import {resolveKitchen} from './return'
 import originals from './originals.json'
+import photoCredits from '../fixture/photo-credits.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import { chefName, chefNames, cropName, forChef, nameVarieties } from './names'
 import { blankWish, listFrom, listNotes, listSentAt, listWaiting, listWords, monthsSaid, readList, startList, wished, wishLines, wishText } from './wish'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import { Minus, Pointer, Link2, Flower2, CalendarRange, ChartNoAxesGantt, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Plus, X } from 'lucide-react'
@@ -2232,8 +2233,9 @@ function Planning(){
           const ask=query.trim();set(l=>({...l,note:[l.note.trim(),'Could you grow '+ask+'?'].filter(Boolean).join('\n')}));search('');only('');look(true)}}>Ask for “{query.trim()}”</button></>}</div>}
       {!durable&&<p className="notice">Your list is kept for this visit only.</p>}
       <Coach/>
-      <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}
-        {crops.some(c=>c.photo==='oxalis')&&<><br/><a href="https://flickr.com/photos/47439717@N05/9293783025" target="_blank" rel="noreferrer">Oxalis photo: Maja Dumat, CC BY 2.0</a></>}</p>
+      <p className="foot">{SNAP.farm.name}{mode==='library'?' · Seed library':''}{SNAP.updated?' · Updated '+md2(SNAP.updated):''}<br/>Crop photos from Johnny’s Selected Seeds
+        {crops.map(c=>{const credit=(photoCredits as Record<string,{by:string,license:string,terms:string,page:string}>)[c.photo]
+          return credit&&<Fragment key={c.key}><br/>{c.name} photo, cut to fit: <a href={credit.page} target="_blank" rel="noreferrer">{credit.by}</a>, <a href={credit.terms} target="_blank" rel="noreferrer">{credit.license.replace(/ /g,"\u00a0")}</a></Fragment>})}</p>
     </main>
     {waiting&&!crop&&!review&&<div className="unsentBar"><span><b>Not sent yet</b>{count?count+(count===1?' crop':' crops')+' on your list':'Your list changed'}</span>
       <button className="btn" onClick={()=>look(true)}>Review and send</button></div>}

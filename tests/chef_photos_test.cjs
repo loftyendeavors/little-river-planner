@@ -132,6 +132,19 @@ test('one approved file serves both readers, including when its source goes away
   assert.deepEqual(idx.versions.v_nabai, { 1280: 'rev1' });
 });
 
+test('a photo whose license asks for a name comes with it, once the store has the photo', async () => {
+  const credits = JSON.parse(readFileSync(path.join(source, 'fixture/photo-credits.json'), 'utf8'));
+  const names = new Set(lines.map(l => l.split(/\s+/)[0]));
+  for (const [id, credit] of Object.entries(credits)) {
+    assert.ok(names.has(id), id);
+    assert.ok(credit.by && /^CC BY/.test(credit.license));
+    for (const url of [credit.terms, credit.page]) assert.equal(new URL(url).protocol, 'https:');
+  }
+  assert.deepEqual((await (await get('/photos/index.json')).json()).credits, {});
+  objects.set('oxalis-original', { key: 'oxalis-original', body: 'img', customMetadata: { width: '1023', height: '674' } });
+  assert.deepEqual((await (await get('/photos/index.json')).json()).credits, { oxalis: credits.oxalis });
+});
+
 test('supplier fetches use redirect: manual and refuse any 3xx or redirected answer', async () => {
   const saved = responseFor;
   try {
