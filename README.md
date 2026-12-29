@@ -132,7 +132,7 @@ sh tests/b.sh sowing             # one browser check by name
 sh tests/run.sh                  # everything
 ```
 
-Work reaches `main` only through a pull request whose checks have passed. The site is published from the newest commit on `main` that passed them all. `js/built.js` and `sw.js` are written during publishing and are never committed.
+Work reaches `main` only through a pull request whose checks have passed. The site is published once a day, from the newest commit on `main` that passed them all and was there for that evening's walk. `js/built.js` and `sw.js` are written during publishing and are never committed.
 
 | To find out | Read |
 |---|---|
