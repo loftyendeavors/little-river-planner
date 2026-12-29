@@ -53,7 +53,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 - **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
 - **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
-- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
+- **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. A spray that still holds is sent, with its place, its times, the product's name, what it was for and its label's hours and days, so that nobody walks into the bed or picks it; who sprayed, how much, and the note stay on the farm. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
 - **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked, until the owner has gone through its move. A sowing over two weeks late is the owner's to drop, move or call sown, and is not on a helper's phone.
 - **On the walk a helper answers what stands in the house:** how the plants look, soil, leaks, problems with photos, leaning, last week's jobs. The move, whether last week's worked, fruit set, naming a photo, samples and lab values are the owner's. Of two answers to one question the later stands, but what a find is called is the owner's to change. Leaks, soil and wilting are asked once the owner's planner has been open that day, since the meters are read there.
 - **Anyone can add a job,** and records what they pick.
@@ -262,6 +262,16 @@ Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not bui
 - **A message is never the only alarm.** The emergency email and the controller's own alarm stay on.
 - **A message changes nothing** at a controller, a clock or in the plan. A press opens the page it is about.
 
+## The next job on an iPhone
+
+Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-widget/round-2/`); not built yet.
+
+- **A widget on the grower's own iPhone, Home Screen and Lock Screen,** made in the Claude app. It is not for the crew or a kitchen.
+- **One answer:** the next job, how much and where, with a bar for the day. Larger sizes add the jobs after it, then the week. A late job comes first, in orange, the only orange.
+- **It is never an alarm,** because it can't ring, and it has no Done key.
+- **Figures that are old say their time.**
+- **It reads nothing of the plan** until the owner has said yes to the record written down in that round.
+
 ## Putting the farm on the map
 
 **At the end of the pipeline (owner's word, Dec 18, 2026).** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map works well enough. The map keeps the owner's drawn base map (made from a Google Earth capture and corrected by him in Claude Design, Dec 5, 2026).
@@ -298,9 +308,9 @@ The map is where the farm's information is laid over the ground (owner's word, D
 - **One card for a pressed bed** (kept Dec 28, 2026, 12:02 pm; #1622, `js/mapbed.js`). It takes the place of All details for a bed of ground; a tower and a crate keep theirs. From the top: the photo, name, crop and bed; the bed from above with its plants and drip lines; rows, plant spacing and drip lines, which open where they are set; the bed's year with today and the next crop; its dates; dollars, amount and the bed's total; what there is to settle, said in full; Record harvest from the first picking until the crop is out, and Move to another bed. A line with nothing in it is not there. Two plantings in one bed share the drawing, and every figure is the pressed one's; a press on the other's name turns to it. The dollars pressed open every other figure and step. The garden moves aside, so that the card never covers the bed it is about.
 - **Move offers no bed that Plant a crop would refuse for that planting's own day** (Dec 28, 2026): too early for the ground, after the field closes, or with no pick before the season ends. The same holds for what it trades with and for a copy. A planting that already stands out of season, by the grower's choice, may still go to any bed that is no worse.
 - **Looking around the Map** (Dec 28, 2026). Zooming toward a garden with the wheel slides it to the middle and stops where it fits whole; the next turn goes closer. Only the bed pointed at changes: one soft green outline, a little stronger on the chosen bed, and its tag beside it in two lines, what grows there and until when. A garden closes back into its own place. In an open garden every planted bed has the same lines at its foot, with the crop's name where there is no variety. A bed seen from above is one drawing. Where two gardens want the same room for their names, the larger garden's name is written and the smaller one's gives way; it comes back as the grower zooms in.
-- **Water, Fertility and Health are three more questions for the Map, kept** (Dec 29, 2026; `docs/design/map-water-health/round-5/`, #1723).
+- **Water, Fertility and Health are three more questions for the Map, kept** (Dec 29, 2026; `docs/design/map-water-health/round-8/`, #1723).
   - On all three, orange needs somebody now. Paler beds run short this week or need watching.
-  - On Water and Fertility each bed is a gauge, filled to what is left in it. A line across a water bed is where that bed needs water, and the beds that run short say "Dry Now" or the day.
+  - On Water and Fertility each bed, on its own, shows what is left in it as a slim column of color within the bed, with nothing else on it. The gardens that run short say "Dry Now" or the day.
   - A row of cards names the worst first, with its percent. A card pressed leaves only its beds in color and opens its week.
   - A bed nobody has looked at in two weeks is white in Health, so it never passes for fine.
   - Water and Health are built first. Fertility waits for soil tests, written feedings and each field crop's nitrogen need.

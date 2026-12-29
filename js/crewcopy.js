@@ -7,7 +7,7 @@
  *       picks   how much of each crop goes out on a day, [{ day, crops: [{ key, name, unit, total, need }] }], or null where no restaurant orders
  *       asks    for the farm walk alone, what a day's readings make it ask: { day, stops: { gardenId: { leaks, turgor, soil } } }, or null
  *   LRFCrewCopy.KINDS       what a helper may be let in for: the jobs, or the jobs and the farm walk
- *   LRFCrewCopy.VERSION     one more whenever a copy leaves out something the one before it held: the service keeps no older planner's over it
+ *   LRFCrewCopy.VERSION     one more whenever a copy leaves out something the one before it held, or tells something nobody may miss: the service keeps no older planner's over it
  *
  * What a copy holds is named here place by place, down to each figure, and what is not named is left out. So a field added to the plan
  * later stays on the farm until it is written in here. Never named: a price, a cost, what a crop earns, an order, a customer, a supplier,
@@ -17,12 +17,12 @@
  */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
-  const api = factory(node ? () => require('./walklog.js') : () => root.LRFWalkLog, node ? () => require('./planio.js') : () => root.LRFPlanIO);
+  const api = factory(node ? () => require('./walklog.js') : () => root.LRFWalkLog, node ? () => require('./planio.js') : () => root.LRFPlanIO, node ? () => require('./pestlog.js') : () => root.LRFPestLog);
   if (node) module.exports = api;
   else root.LRFCrewCopy = api;
-})(typeof self !== 'undefined' ? self : this, function (Walk, IO) {
+})(typeof self !== 'undefined' ? self : this, function (Walk, IO, Pests) {
   'use strict';
-  const VERSION = 1, KINDS = ['jobs', 'walk'];
+  const VERSION = 2, KINDS = ['jobs', 'walk'];
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
   const TAKEN_OVER = 'peione-parsley-seed-5551';   // as js/engine.js looks for it in varieties[].maturitySource
@@ -88,6 +88,9 @@
   };
   /** A To do of a house or a field, as Today lists it: its words, its place and its day, and who did it. What was noted under it stays on the farm. */
   const TASK = { ...all('id source created who rec at'), from: all('walk key'), auto: all('text gardenId bedId at'), body: all('text gardenId bedId due at'), tick: all('on at who rec') };
+
+  /** A spray that still holds its beds: where, when, with what, for what, and the figures of its label. Who sprayed, how much, and a note under it stay on the farm. */
+  const SPRAY = { ...all('kind day name why start end rei phi at'), places: [all('gardenId bedIds')] };
 
   /**
    * The farm walk's own readings, which a helper who walks goes on from: what was seen, felt and answered, and by whom. The week's move and its
@@ -164,8 +167,12 @@
     }
     copy.seedInventory = { v: 1, lots: [], adjustments: [] };
     copy.customers = [];
+    // nobody is sent into a sprayed bed for want of being told: what still holds goes, and lets go on the phone by its own hours and days.
+    // With a day to spare: this device may stand in another time zone, and the last copy sent is the one every phone has
+    const holds = Pests().holds((plan.lrfNext || {}).waterFeed, Date.now() - 24 * 3600 * 1000);
+    if (holds.length) copy.lrfNext.waterFeed.pests = { log: Object.fromEntries(holds.map(row => [row.id, only(row, SPRAY)])) };
     return { v: VERSION, kind, plan: copy, picks: picks ? only(picks, PICKS) : null, ...(kind === 'walk' ? { asks: asks ? only(asks, ASKS) : null } : {}) };
   }
 
-  return { VERSION, KINDS, PLACES, TASK, PICKS, WALKS, ZONES, ASKS, make };
+  return { VERSION, KINDS, PLACES, TASK, PICKS, SPRAY, WALKS, ZONES, ASKS, make };
 });
