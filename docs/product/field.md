@@ -70,6 +70,17 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
 
+## Outdoors, in bright sun
+
+Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built yet (#1759).
+
+- **One job fills the phone:** the crop, garden and bed, the amount as the one large figure, and a green key across the foot that saves it and says so where it was pressed. Then the next job comes. Beds are said in words, never as a row of bars.
+- **It opens from a wide key on Today and on Harvest,** on a phone only and for that phone only, and ends with Close or with the day.
+- **Nothing is said by a tint,** because sun takes tints first. Letters are 20 or larger and keys 56 or larger, but for the count on the way in.
+- **It is picking, and the jobs that one press finishes.** A job that asks something first stays on Today.
+- **It records as the harvest sheet does:** an amount without an order is always typed, a bed that a spray still holds can't be picked, and Undo takes back what one press wrote.
+- **A second press just after the first doesn't count,** since a wet glove presses twice.
+
 ## When a planting fails
 
 Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out (`js/bedchoices.js`); the page and the save are not built yet (#1721).
