@@ -17,6 +17,26 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("damp soil by a meter that reads high asks for a job", "walkjobs.js",
+         "if (row.meter === 'above' && row.feel !== 'dry') continue;", "", "#1448 by a meter"),
+        ("dry soil by a meter that reads high sends the grower to the drip", "walkjobs.js",
+         "row.feel === 'dry' && row.meter !== 'above'", "row.feel === 'dry'", "#1448 by a meter"),
+        ("the job ticked on To do leaves the meter aside", "walklog.js",
+         "if (!found) return reseated(next, tasks[id], Boolean(row.on), row.at);", "if (!found) return next;", "a job to reseat the meter"),
+        ("the tick taken off leaves the meter counting", "equipment.js",
+         "there.filter(p => why && !isSteppedOut(p)", "there.filter(p => false && !isSteppedOut(p)", "a job to reseat the meter"),
+        ("a meter put there since is set aside for the one before it", "equipment.js",
+         "!isSteppedOut(p) && p.steppedOutAt)", "!isSteppedOut(p))", "a job to reseat the meter"),
+        ("an answer changed later loses the meter's side", "walklog.js",
+         ": mapOf(mapOf(book && book.walks)[keyOf(gardenId, day)]?.soil)[id]?.meter;", ": undefined;", "a job to reseat the meter"),
+        ("the job to check the drip brings the meter back", "walklog.js",
+         "if (words !== RESEAT_JOB || !key.startsWith('soil:')) return book;", "if (!key?.startsWith('soil:')) return book;", "the job to check the drip leaves"),
+        ("an older job undoes what a later squeeze found", "walklog.js",
+         "const squeeze = last?.date === day ? {", "const squeeze = last ? {", "the job to check the drip leaves"),
+        ("a meter the last squeeze finds right stays aside when its job is ticked", "equipment.js",
+         "    if (done) {\n      return there.filter(isSteppedOut)", "    if (done) {\n      return there.filter(p => isSteppedOut(p) && squeeze && soilDisagreesWithMeter(squeeze.feel, { side: squeeze.side }))", "the job to check the drip leaves"),
+        ("a squeeze kept before the side was sets no meter aside again", "walklog.js",
+         "side: last.soil[id].meter || 'below'", "side: last.soil[id].meter", "a job to reseat the meter"),
         ("the rows left are forgotten once some are done", "walkjobs.js",
          "waiting: Boolean(round) && (!last || last < round)", "waiting: Boolean(round) && !when.length", "#1491 example"),
         ("the lowering job closes at the end of the day", "walkjobs.js",
@@ -181,8 +201,8 @@ faults = {
          "const id = row.zoneId || 'bed:' + need(row.bedId, 'the water zone or the bed');",
          "soil feel accepts optional spot in the bed"),
         ("walk soil feel does not step out a disagreeing meter", "walklog.js",
-         "    if (row.spot && fields.meter && Q && typeof Q.stepOutFromSoil === 'function') {",
-         "    if (false && row.spot && fields.meter && Q) {",
+         "    if (row.spot && (row.meter || fields.meter) && Q && typeof Q.stepOutFromSoil === 'function') {",
+         "    if (false && row.spot && Q) {",
          "walk soil feel in a bed and spot steps out a disagreeing meter"),
         ("a find's spots are dropped", "walklog.js",
          "if (spots.length) row.spots = spots;",
@@ -502,7 +522,7 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
             print("BROKEN", name, flush=True)
             continue
         path.write_text(original.replace(before, after))
-        cmd = jobs_command if jobs_command and line.startswith(("#1174", "#1491")) else command
+        cmd = jobs_command if jobs_command and line.startswith(("#1174", "#1491", "#1448")) else command
         try:
             result, said = run(cmd)
         finally:

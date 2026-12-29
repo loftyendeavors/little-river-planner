@@ -158,7 +158,11 @@
     if (signs.length) row.signs = signs;
     return keep(book, gardenId, day, 'plants', row.plantingId + '|' + row.plant, row, fields.at);
   }
-  /** The squeeze test: by water zone, by bed where the zone is only proposed, or by bed and spot. */
+  /**
+   * The squeeze test: by water zone, by bed where the zone is only proposed, or by bed and spot. By a meter, meter is its reading: { pctFull,
+   * dryLine, others }, others the middle of the rest on its crop. Which side of them it stood on is kept, because the same dry soil proves a
+   * low meter right and a high one wrong; an answer changed later, with no figures at hand, keeps the side it had.
+   */
   function soil(book, gardenId, day, fields) {
     const proposed = String(fields.zoneId || '').startsWith('proposed:');
     const row = { feel: word(fields.feel, Object.keys(F.FEEL), 'how the soil feels') };
@@ -172,11 +176,14 @@
       row.bedId = text(row.bedId);
     }
     const id = row.spot ? 'bed:' + row.bedId + '|' + row.spot : (row.zoneId || 'bed:' + need(row.bedId, 'the water zone or the bed'));
+    const { pctFull, others } = mapOf(fields.meter);
+    const side = Number.isFinite(pctFull) && Number.isFinite(others) ? (pctFull > others ? 'above' : 'below') : mapOf(mapOf(book && book.walks)[keyOf(gardenId, day)]?.soil)[id]?.meter;
+    if (row.spot && side) row.meter = side;
     const next = keep(book, gardenId, day, 'soil', id, row, fields.at);
-    if (row.spot && fields.meter && Q && typeof Q.stepOutFromSoil === 'function') {
+    if (row.spot && (row.meter || fields.meter) && Q && typeof Q.stepOutFromSoil === 'function') {
       const since = given(fields.since) ? fields.since : day;
       const soilAt = next.walks[keyOf(gardenId, day)].soil[id].at;
-      return Q.stepOutFromSoil(next, { gardenId, bedId: row.bedId, spot: row.spot, feel: row.feel, since, meter: fields.meter }, { now: soilAt }).book;
+      return Q.stepOutFromSoil(next, { gardenId, bedId: row.bedId, spot: row.spot, feel: row.feel, since, meter: row.meter ? { side: row.meter } : fields.meter }, { now: soilAt }).book;
     }
     return next;
   }
@@ -1187,6 +1194,20 @@
     }
     return { ...(book || {}), tasks: { ...tasks, [id]: { ...was, auto: nextAuto } } };
   }
+  const RESEAT_JOB = 'Reseat the soil meter';
+  /**
+   * The meter of a RESEAT_JOB, wherever it is ticked; the job to check the drip there has the same key and leaves the meter as it is. The tick
+   * taken off goes by the job's own squeeze, and only while that is the last one at its spot. A row with no side is from a meter that read below
+   * the others.
+   */
+  function reseated(book, task, done, now) {
+    const { key, gardenId, day, words } = mapOf(walkJobOrigin(task));
+    if (words !== RESEAT_JOB || !key.startsWith('soil:')) return book;
+    const [bedId, spot] = key.slice('soil:'.length).split('|'), id = 'bed:' + bedId + '|' + spot;
+    const last = walks(book, gardenId).filter(w => isObj(mapOf(w.soil)[id])).at(-1);
+    const squeeze = last?.date === day ? { feel: last.soil[id].feel, side: last.soil[id].meter || 'below', since: day } : null;
+    return Q.reseatFromJob(book, { gardenId, bedId, spot }, done, squeeze, { now });
+  }
   /** Ticked on a day, or with no day unticked: said outright, so that the later tap stands on every device. */
   function tick(book, id, day, at) {
     const tasks = mapOf(book && book.tasks);
@@ -1224,7 +1245,7 @@
       }
     }
     const next = tasks[id] ? { ...book, tasks: nextTasks } : book;
-    if (!found) return next;
+    if (!found) return reseated(next, tasks[id], Boolean(row.on), row.at);
     const repair = { ...found };
     if (row.on) {
       repair.fixedAt = row.at;
@@ -1589,7 +1610,7 @@
     });
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, marksOf, spotsAlong, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, marksOf, spotsAlong, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, rowKeyOf, lower, loweredOn, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, movesGiven, remove, task, walkTask, refreshWalkTask, walkJobReworded, outdatedWalkJobs, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, RESEAT_JOB, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
