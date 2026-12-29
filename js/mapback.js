@@ -1,25 +1,29 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What lies behind the Map, and "Behind the Map", where the grower chooses it: the farm's own land in two greens or as terraced fields, their photo, fields, or nothing.
+/* What lies behind the Map, and "Behind the Map", where the grower chooses it: the farm's own land in two greens or as terraced fields, a drawn picture, their photo, fields, or nothing.
  *
  * It is a backdrop and never a measure: it stays where it is while the Map moves, and the gardens are neither at its scale nor in their true
- * places on it. js/mapland.js and js/mapterrace.js paint it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
+ * places on it. js/mapland.js, js/mapterrace.js and js/mapscene.js paint it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
  * names change. What the gardens lie on is chosen here too (js/mapdraw.js draws it). The choices are this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
  *
  *   const back = LRFMapBack.create({ page, view, studio });
  *   back.dress()     what the gardens lie on is chosen for the land under them, before they are painted
  *   back.farm()      the gardens stand, or the page has another size: what lies behind is brought up to them
- *   back.open()      the choices, over the foot of the Map; back.close()
+ *   back.near(key)   the card at the key beside the zoom, or away again: how strong it is, slid along the picture itself, and the other looks
+ *   back.open()      all choices, over the foot of the Map; back.close()    either of the two
  *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
- *   LRFMapBack.quiet()                the farm's own land behind every other page, and on a phone behind the Map as well, very faint (css/parts.css, .np-quiet)
+ *   LRFMapBack.quiet()                what lies behind every other page, and on a phone behind the Map as well (css/parts.css, .np-quiet): the farm's own land, very faint, or the drawn picture that is chosen, pale
+ *   LRFMapBack.choose(chose)          the choices on a phone, in a window over the farm's page; chose() after each press
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, { h } = UI;
   const KEY = 'lrf-next:behind-map', FIRST = { look: '', lines: true, water: true, wide: false, strength: 0.6, gardens: 'glass' };
-  const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['terraces', 'Terraced fields'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
+  const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['terraces', 'Terraced fields'], ['pads', 'Lily pads'], ['valley', 'River valley'], ['swell', 'Carved swell'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
+  const OWN = 'Your land';
   const GARDENS = [['glass', 'Green glass'], ['soil', 'Soil brown']];
   const LARGEST = 2400, MOST = 6.6e6, MOST_FIELDS = 4e6;                      // a photo's longest side; the most points a picture of the land has, and of the terraces, which take twice as long a point
   const green = look => look === 'rich' || look === 'deep', onLand = look => green(look) || look === 'terraces';
+  const drawn = look => look === 'pads' || look === 'valley' || look === 'swell';   // made-up pictures (js/mapscene.js): they need no place
 
   function read() {
     try {
@@ -41,7 +45,7 @@
     return (onLand(look) && !grid) || (look === 'photo' && !photo) ? 'fields' : look;
   }
   /** The ground the gardens get on a look: lighter or darker with the land under it. */
-  const ground = look => `${GARDENS.some(([key]) => key === want.gardens) ? want.gardens : 'glass'}-${look === 'deep' || look === 'terraces' ? 'dark' : look === 'rich' ? 'light' : 'plain'}`;
+  const ground = look => `${GARDENS.some(([key]) => key === want.gardens) ? want.gardens : 'glass'}-${look === 'deep' || look === 'terraces' || drawn(look) ? 'dark' : look === 'rich' ? 'light' : 'plain'}`;
   /** The look that is on its way: the gardens are painted for it before the land's heights are here, and not twice. */
   function coming() {
     if (Parts.onPhone()) return 'plain';
@@ -50,6 +54,7 @@
   }
   const word = () => {
     const look = LOOKS.find(([key]) => key === want.look);
+    if (Parts.onPhone() && !drawn(want.look)) return App.state.plan.settings?.place ? OWN : 'Plain';
     return look ? look[1] : App.state.plan.settings?.place ? 'Rich green' : 'Fields';
   };
   /** The heights of the farm's place, read once for each place. Without an answer the farm stands on fields. */
@@ -76,23 +81,24 @@
 
   // ── behind every other page ──
   let far = null, farStands = '';
-  /** The farm's own land behind every page but the Map, and behind the Map too on a phone, where its lists cover most of what could lie there: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a thread that ends with it. */
+  const faint = (scene, W, H, dpr) => (scene ? { what: 'scene', scene, pale: true, W, H, dpr } : { what: 'land', look: 'rich', W, H, dpr, grid, lines: true, water: true, span: across(W, false), want: W < 600 ? 12 : 14, calm: [] });
+  /** The farm's own land behind every page but the Map, and behind the Map too on a phone, where its lists cover most of what could lie there: the light green with its lines, unless a drawn picture is chosen, which has a pale version of its own. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a thread that ends with it. */
   async function quiet() {
-    const place = App.state.plan?.settings?.place, W = root.innerWidth, H = Math.ceil(root.innerHeight / 200) * 200, now = place ? JSON.stringify([place, W, H]) : '';
+    const place = App.state.plan?.settings?.place, W = root.innerWidth, H = Math.ceil(root.innerHeight / 200) * 200, scene = drawn(want.look) ? want.look : '', now = scene || place ? JSON.stringify([scene || place, W, H]) : '';
     if (now === farStands) return;
     farStands = now;
-    if (place) await heights();
+    if (place && !scene) await heights();
     if (now !== farStands) return;
-    if (!place || !grid) {
+    if (!scene && (!place || !grid)) {
       if (far) far.remove();
       far = null;
       if (place && asked === null) farStands = '';                            // out of reach: asked again at the next page
       return;
     }
-    const made = await root.LRFMapPaint.once({ what: 'land', look: 'rich', W, H, dpr: Math.min(1.5, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H)), grid, lines: true, water: true, span: across(W, false), want: W < 600 ? 12 : 14, calm: [] });
+    const made = await root.LRFMapPaint.once(faint(scene, W, H, Math.min(1.5, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H))));
     if (!made || now !== farStands) return;
     const pictures = [made.picture, ...(made.pieces || []).map(p => p.c)], was = far;
-    far = h('div.np-quiet', { 'aria-hidden': 'true' }, pictures.map(c => h('canvas', { width: c.width, height: c.height })));
+    far = h('div.np-quiet', { 'aria-hidden': 'true', dataset: scene ? { scene } : {} }, pictures.map(c => h('canvas', { width: c.width, height: c.height })));
     pictures.forEach((c, i) => far.children[i].getContext('2d').drawImage(c, 0, 0));
     document.body.prepend(far);
     if (was) was.remove();
@@ -117,6 +123,7 @@
     function job(look, W, H, dpr) {
       const { lines, water, wide } = want;
       if (look === 'terraces') return { what: 'terraces', W, H, dpr: Math.min(dpr, Math.sqrt(MOST_FIELDS / W / H)), grid, span: across(W, wide) * 1.625 };   // terraces are wider than the layers between height lines: they need more land to be seen on
+      if (drawn(look)) return { what: 'scene', scene: look, W, H, dpr: Math.min(dpr, Math.sqrt(MOST_FIELDS / W / H)) };
       return { what: 'land', look, W, H, dpr, ...(green(look) ? { grid, lines, water, span: across(W, wide), want: wide ? 9 : W < 600 ? 12 : 14 } : look === 'photo' ? { photo } : {}) };
     }
     const fade = () => {
@@ -152,7 +159,7 @@
         changed();
       }
       const look = shown(), W = root.innerWidth, H = root.innerHeight, dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H));
-      if (box && box.open) draw();
+      again();
       if (look === 'plain') {
         page.removeAttribute('data-land');
         el.replaceChildren();
@@ -160,13 +167,13 @@
         changed();
         return;
       }
-      if (onLand(look) && !view.arena) own = calm();
-      const { grid: _, photo: __, ...said } = job(look, W, H, dpr), now = JSON.stringify([said, onLand(look) ? [asked, own] : look === 'photo' ? photo.at : 0]);
+      if ((onLand(look) || drawn(look)) && !view.arena) own = calm();
+      const { grid: _, photo: __, ...said } = job(look, W, H, dpr), now = JSON.stringify([said, onLand(look) ? [asked, own] : drawn(look) ? own : look === 'photo' ? photo.at : 0]);
       if (now === stands) return;
       stands = now;
       studio.ask('behind the Map', { ...job(look, W, H, dpr), calm: own || [] }, 9, (picture, facts, pieces) => {
         if (stands !== now) return;
-        page.dataset.land = look === 'terraces' ? 'deep' : look;              // the terraces are as dark as Deep green; the words change their color with the ground, never before it
+        page.dataset.land = look === 'terraces' || drawn(look) ? 'deep' : look;   // the terraces and the drawn pictures are as dark as Deep green; the words change their color with the ground, never before it
         comes([picture, ...(pieces || []).map(p => p.c)]);
         changed();
         every(facts.every);
@@ -186,7 +193,7 @@
         lay(had.c);
         return;
       }
-      studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(green(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : look === 'terraces' ? { W: 3 * W, H: 3 * H, dpr: 1 / 3 } : {}) }, 10, (picture, facts, pieces) => {
+      studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(green(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : look === 'terraces' || drawn(look) ? { W: 3 * W, H: 3 * H, dpr: 1 / 3 } : {}) }, 10, (picture, facts, pieces) => {
         const c = h('canvas', { width: W, height: H }), g = c.getContext('2d');
         g.fillStyle = root.getComputedStyle(page).getPropertyValue('--np-map-ground');
         g.fillRect(0, 0, W, H);
@@ -200,12 +207,22 @@
     }
     /** A few small gardens, to see each choice as it looks under them. */
     const gardens = () => h('span.np-behind-gardens', [4, 4, 2, 5].map(n => h('i', Array.from({ length: n }, () => h('u')))));
-    const parts = {};
+    const parts = {}, card = {};
+    const again = () => {
+      if (box && box.open) draw();
+      if (card.el && card.el.open) drawCard();
+    };
     function choose(change) {
       set(change);
-      draw();
+      again();
       farm();
     }
+    /** The strength, for the card and for all choices alike. */
+    const slider = data => h('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Strength', dataset: data, oninput: e => {
+      set({ strength: e.target.valueAsNumber / 100 });
+      strong();
+      fade();
+    } });
     const row = (key, name, note) => {
       const said = h('small', note), side = Parts.toggle(name, () => choose({ [key]: !want[key] }));
       parts[key] = { side, said };
@@ -244,11 +261,7 @@
       parts.gardens = h('div.np-behind-grounds', h('h3', { id: 'behindGardens' }, 'Gardens'), h('div', { role: 'group', 'aria-labelledby': 'behindGardens' }, [...parts.grounds.values()]));
       parts.scale = h('div.np-behind-scale');
       parts.much = h('output');
-      parts.slide = h('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Strength', dataset: { hook: 'behind-strength' }, oninput: () => {
-        set({ strength: parts.slide.valueAsNumber / 100 });
-        strong();
-        fade();
-      } });
+      parts.slide = slider({ hook: 'behind-strength' });
       parts.strength = h('label.np-behind-strength', h('b', 'Strength'), parts.slide, parts.much);
       parts.swap = Parts.key('Change photo', () => parts.file.click());
       parts.note = h('p');
@@ -266,9 +279,12 @@
     }
     function strong() {
       const n = Math.round(want.strength * 100);
-      parts.slide.value = n;
-      parts.slide.style.setProperty('--np-at', `${n}%`);
-      parts.much.textContent = `${n}%`;
+      for (const { slide, much } of [parts, card]) if (slide) {
+        slide.value = n;
+        slide.parentElement.style.setProperty('--np-at', `${n}%`);
+        much.textContent = `${n}%`;
+        much.toggleAttribute('data-after', n < 70);                           // beside the handle, on the side with room
+      }
     }
     function draw() {
       const look = shown();
@@ -295,7 +311,75 @@
       strong();
       every();
     }
+
+    // ── the card beside the zoom ──
+    const outside = e => {
+      if (!card.el.contains(e.target) && !card.key.contains(e.target)) card.el.close();
+    };
+    function makeCard() {
+      card.name = h('span');
+      card.strip = h('span.np-near-strip', { 'aria-hidden': 'true' });
+      card.slide = slider({ hook: 'near-strength' });
+      card.much = h('output');
+      card.strength = h('div.np-near-strength', h('div', card.strip, card.slide, card.much), h('p', { 'aria-hidden': 'true' }, h('span', 'Quiet'), h('span', 'Full')));
+      card.looks = new Map(['pads', 'valley', 'swell', 'terraces', 'deep', 'rich', 'photo', 'fields', 'plain'].map(key => {
+        const picture = h('span.np-behind-picture'), name = LOOKS.find(([k]) => k === key)[1];
+        return [key, { picture, button: h('button', { type: 'button', 'aria-label': name, title: name, dataset: { look: key }, onclick: () => choose({ look: key }) }, picture) }];
+      }));
+      card.el = h('dialog.np-near', { 'aria-labelledby': 'nearBehind', dataset: { hook: 'near-behind' }, onkeydown: e => {
+        if (e.key !== 'Escape') return;
+        card.el.close();
+        card.key.focus();
+        e.stopPropagation();
+      }, onclose: () => {
+        card.key.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', outside, true);
+      } }, h('header', h('h2', { id: 'nearBehind' }, 'Background'), card.name, Parts.key('All choices', open, { look: 'quiet' })), card.strength, h('div.np-near-looks', { role: 'group', 'aria-label': 'Background' }, [...card.looks.values()].map(x => x.button)));
+      page.append(card.el);
+    }
+    /** The strip the strength slides along: the ground alone at its left end, the whole picture at its right. */
+    function strip(look) {
+      const W = 840, H = 152, key = JSON.stringify([look, asked, want.lines, want.water, want.wide, photo && look === 'photo' ? photo.at : 0]);
+      if (look === 'plain' || card.strip.dataset.shows === key) return;
+      card.strip.dataset.shows = key;
+      studio.ask('the strength', { ...job(look, W, H, 1), ...(green(look) ? { span: across(1707, want.wide) / 1.4, want: 6 } : look === 'terraces' || drawn(look) ? { W: 1.5 * W, H: 1.5 * H, dpr: 2 / 3 } : {}) }, 10, (picture, facts, pieces) => {
+        if (card.strip.dataset.shows !== key) return;
+        card.strip.replaceChildren(...[pieces ? [picture] : [], [picture, ...(pieces || []).map(p => p.c)]].map(layers => {
+          const c = h('canvas', { width: W, height: H });
+          for (const layer of layers) c.getContext('2d').drawImage(layer, 0, 0);
+          return c;
+        }));
+      });
+    }
+    function drawCard() {
+      const look = shown();
+      card.name.textContent = LOOKS.find(([key]) => key === look)[1];
+      for (const [key, { button, picture }] of card.looks) {
+        button.hidden = (onLand(key) && !grid) || (key === 'photo' && !photo);   // a photo is added under All choices
+        button.setAttribute('aria-pressed', String(key === look));
+        if (!button.hidden) thumb(key, picture);
+      }
+      card.strength.hidden = look === 'plain';
+      strip(look);
+      strong();
+    }
+    function near(key) {
+      if (!card.el) makeCard();
+      if (card.el.open) {
+        card.el.close();
+        return;
+      }
+      close();
+      card.key = key;
+      key.setAttribute('aria-expanded', 'true');
+      drawCard();
+      card.el.show();
+      (card.strength.hidden ? card.el.querySelector('[aria-pressed="true"]') : card.slide).focus({ preventScroll: true });
+      document.addEventListener('pointerdown', outside, true);
+      Promise.all([heights(), kept()]).then(again);
+    }
     function open() {
+      if (card.el) card.el.close();
       if (!box) make();
       draw();
       if (!box.open) box.show();
@@ -304,9 +388,34 @@
     }
     function close() {
       if (box) box.close();
+      if (card.el) card.el.close();
     }
-    return { dress, farm, open, close };
+    return { dress, farm, near, open, close };
   }
+  // ── on a phone: one window with the farm's land and the drawn pictures, as they lie behind its pages ──
+  function choose(chose) {
+    const looks = [...(App.state.plan.settings?.place ? [['', OWN]] : [['plain', 'Plain']]), ...LOOKS.filter(([key]) => drawn(key))];
+    const chosen = key => (drawn(want.look) ? want.look === key : !drawn(key)), box = Parts.sheet('Background', { hook: 'background', close: () => box.close(), note: h('small', 'Behind every page on this phone') },
+      h('div.np-behind-looks', { role: 'group', 'aria-label': 'Background' }, looks.map(([key, name]) => h('button', { type: 'button', 'aria-pressed': String(chosen(key)), dataset: { look: key || 'land' }, onclick: () => {
+        set({ look: key });
+        for (const [i, b] of [...box.querySelectorAll('.np-behind-looks button')].entries()) b.setAttribute('aria-pressed', String(chosen(looks[i][0])));
+        quiet();
+        chose();
+      } }, h('span.np-behind-thumb', h('span.np-behind-picture')), h('b', name)))));
+    box.addEventListener('close', () => box.remove());
+    document.body.append(box);
+    box.showModal();
+    (async () => {
+      if (App.state.plan.settings?.place) await heights();
+      for (const [i, [key]] of looks.entries()) {
+        const made = box.isConnected && (drawn(key) || (key === '' && grid)) ? await root.LRFMapPaint.once(faint(key, 540, 264, 1)) : null, c = made && h('canvas', { width: made.picture.width, height: made.picture.height });
+        if (!c) continue;
+        for (const p of [made.picture, ...(made.pieces || []).map(x => x.c)]) c.getContext('2d').drawImage(p, 0, 0);
+        box.querySelectorAll('.np-behind-picture')[i].replaceChildren(c);
+      }
+    })();
+  }
+
   let soon = 0;
   /** Once the page has done its own work, and never while a computer's Map is open: it paints for itself. */
   const later = () => {
@@ -319,5 +428,5 @@
   App.on('view', later);
   App.on('phone', later);
   root.addEventListener('resize', later);
-  root.LRFMapBack = { create, word, quiet };
+  root.LRFMapBack = { create, word, quiet, choose };
 })(window);

@@ -142,7 +142,7 @@ test('Record other use enforces whole numbers for counted units and keeps Orders
   await host.submit('0','2');
   assert.equal(calls.length,before+1);
   assert.equal(calls.at(-1).amount,2000);
-  assert.match(host.innerHTML,/Inventory/);
+  assert.match(host.innerHTML,/fo-stock/);
   assert.match(host.innerHTML,/Other use/);
   assert.match(host.innerHTML,/Check the amount and selling unit\./);
 
