@@ -832,6 +832,24 @@
     'lrfNext.waterFeed.probePlacements.*.marks.history[].kind': 'text',
     'lrfNext.waterFeed.probePlacements.*.marks.history[].reading': 'number',
     'lrfNext.waterFeed.probePlacements.*.marks.history[].at': 'text',
+    'plantings[].workflow.history[].before': 'object',   // the plan the job was recorded in: the day its planting was to go out without what late work had pushed it, and how that work was recorded then. Absent on a sowing and on older lines. A line is kept whole by the merge, so no part of it is joined alone
+    'plantings[].workflow.history[].before.date': 'text',
+    'plantings[].workflow.history[].before.jobs': 'object',
+    'plantings[].workflow.history[].before.jobs.field': 'object',
+    'plantings[].workflow.history[].before.jobs.field.date': 'text',
+    'plantings[].workflow.history[].before.jobs.field.push': 'number',
+    'plantings[].workflow.history[].before.jobs.harden': 'object',
+    'plantings[].workflow.history[].before.jobs.harden.date': 'text',
+    'plantings[].workflow.history[].before.jobs.harden.held': 'bool',   // its push was part of the plan's own day by then
+    'plantings[].workflow.history[].before.jobs.harden.late': 'number',   // the days its push held by then, a taken-back sowing's among them
+    'plantings[].workflow.history[].before.jobs.harden.push': 'number',
+    'plantings[].workflow.history[].before.jobs.sow': 'object',
+    'plantings[].workflow.history[].before.jobs.sow.date': 'text',
+    'plantings[].workflow.history[].before.jobs.sow.held': 'bool',   // its push was part of the plan's own day by then
+    'plantings[].workflow.history[].before.jobs.sow.late': 'number',
+    'plantings[].workflow.history[].before.jobs.sow.push': 'number',
+    'plantings[].workflow.history[].before.sow': 'text',   // on a potting up, where no day was set by hand
+    'plantings[].workflow.history[].before.sowOn': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.fromTopFt': 'null|number',    // feet from the top of its bed; null until the grower says
