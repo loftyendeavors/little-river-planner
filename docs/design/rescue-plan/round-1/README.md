@@ -1,6 +1,6 @@
 # When a planting fails, round 1
 
-Drawn December 29, 2026. **Rough round:** three forms side by side, one to be picked in the review book (page 220). Not approved.
+Drawn December 29, 2026. **Rough round:** three forms side by side (review book page 220). Form A was picked the same day and is polished in `../round-2/`.
 
 ## The goal
 A planting is marked as failed. The grower sees what was lost, what can still finish in that bed if it is sown today, and who was counting on the crop, and settles all three in one place.
