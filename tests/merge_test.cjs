@@ -1290,9 +1290,9 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     eachWay(first(), make => make(FARM, [right('first', { date: '2027-07-05' })]), make => make(FARM, [pick('first', { left: true })]), r => same(got(r), [right('first', { date: '2027-07-05' })]) && !r.report.items.length));
   tryCase('a correction undone on one device while the other left the picking short: it is undone, and left short', () =>
     eachWay(make => make(FARM, [right('first')]), make => make(FARM, [pick('first')]), make => make(FARM, [right('first', { left: true })]), r => same(got(r), [pick('first', { left: true })]) && !r.report.items.length));
-  tryCase('a helper\'s picking taken in on both devices and put right on one: the correction stands, whichever saved first', () => {
+  tryCase('a helper\'s picking taken in on both devices and put right on one, left short on the other: the correction stands and it is left, whichever saved first', () => {
     const sent = { who: 'Maya', rec: 'maya-1', seq: 4, at: '2027-07-06T12:00:00.000Z' };
-    return eachWay(make => make(FARM, []), make => make(FARM, [right('from-maya', sent)]), make => make(FARM, [pick('from-maya', sent)]), r => same(got(r), [right('from-maya', sent)]) && !r.report.items.length);
+    return eachWay(make => make(FARM, []), make => make(FARM, [right('from-maya', sent)]), make => make(FARM, [pick('from-maya', { ...sent, left: true })]), r => same(got(r), [right('from-maya', { ...sent, left: true })]) && !r.report.items.length);
   });
   tryCase('a picking put right on both devices: alike it is one correction and nothing is said; to other amounts the cloud\'s stands and both are said', () => {
     const s = with_(FARM, [pick('first')]), later = '2027-07-06T21:00:00.000Z', M1 = with_(s, [right('first')]);

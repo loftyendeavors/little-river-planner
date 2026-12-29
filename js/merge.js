@@ -287,8 +287,8 @@
     // a harvest neither began from (a helper's, taken in on both) is as it was sent on the side that did not put it right
     if (isObj(s) && !untouched(pat, s, other)) return joinWhole(ctx, path, s, m, t);
     if (pickKey(right) !== pickKey(other)) return right;
-    const out = { ...right };
-    for (const k of SAID) if (isObj(s) && same(right[k], s[k]) && !same(other[k], s[k])) {
+    const out = { ...right }, was = isObj(s) ? s : {};
+    for (const k of SAID) if (same(right[k], was[k]) && !same(other[k], was[k])) {
       if (other[k] === undefined) delete out[k]; else out[k] = other[k];
     }
     return out;

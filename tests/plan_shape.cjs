@@ -1166,7 +1166,7 @@
     'lrfNext.kitchenAnswers.*.weeks.*': 'number',
     'lrfNext.kitchenAnswers.*.was': 'any',          // the answer sent before this one, put back if this one is taken back unsent
     'lrfNext.harvestEntries': 'records',
-    'lrfNext.harvestEntries[]': 'object whole',
+    'lrfNext.harvestEntries[]': 'object whole rule',
     'lrfNext.harvestEntries[].id': 'text',
     'lrfNext.harvestEntries[].plantingId': 'text',
     'lrfNext.harvestEntries[].cropId': 'text',
@@ -1187,6 +1187,7 @@
     'lrfNext.harvestEntries[].who': 'text',         // #482: who of the crew picked it, and the record it came by
     'lrfNext.harvestEntries[].rec': 'text',
     'lrfNext.harvestEntries[].at': 'text',          // and the time it was picked, by that record
+    'lrfNext.harvestEntries[].updatedAt': 'text stamp',   // when the grower last put it right (js/recording.js, correct)
     'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',

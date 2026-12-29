@@ -182,7 +182,8 @@ NODE = [
   ('one that is counted once is said to have been kept as well', "        ctx.report.items = ctx.report.items.filter(k => !(k.kind === 'kept' && [x.id, y.id].includes(k.id) && same(k.path.slice(0, -1), path)));\n", "", 'recorded again as it should be'),
   # a picking put right on one device (joinPick)
   ('a picking put right on one device and left short on the other: the cloud\'s copy stands', "    'lrfNext.harvestEntries[]': joinPick,\n", "", 'while the other left it short'),
-  ('what the other device said of a picking is lost with its correction', "if (isObj(s) && same(right[k], s[k]) && !same(other[k], s[k])) {", "if (false) {", 'while the other left it short'),
+  ('what the other device said of a picking is lost with its correction', "if (same(right[k], was[k]) && !same(other[k], was[k])) {", "if (false) {", 'while the other left it short'),
+  ('what was said of a helper\'s picking neither began from is lost with its correction', "was = isObj(s) ? s : {};\n    for (const k of SAID) if (", "was = isObj(s) ? s : {};\n    for (const k of SAID) if (isObj(s) && ", 'a helper\'s picking taken in on both devices'),
   ('what was said of a picking on one day goes with it to another', "    if (pickKey(right) !== pickKey(other)) return right;\n", "", 'put on another day on one device'),
   ('a helper\'s picking neither began from is joined by who saved first', "(isObj(s) ? x.updatedAt !== s.updatedAt : typeof x.updatedAt === 'string')", "isObj(s) && x.updatedAt !== s.updatedAt", 'a helper\'s picking taken in on both devices'),
   ('a correction undone on one device comes back where the other left the picking short', "(isObj(s) ? x.updatedAt !== s.updatedAt : typeof x.updatedAt === 'string')", "typeof x.updatedAt === 'string' && !(isObj(s) && x.updatedAt === s.updatedAt)", 'a correction undone on one device'),
