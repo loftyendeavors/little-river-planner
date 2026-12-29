@@ -1,6 +1,6 @@
 """Water, This week (#858), pressed as a grower does, on the made-up farm in the week of June 28, 2027: on Monday every zone's week is approved
 in one press and taken back; on Friday, when rain that was counted did not come, a zone is left out, the rest approved, and one left alone
-stays quiet; a job from last week is ticked; the extra runs are answered from Today; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
+stays quiet; a job from last week is ticked; the extra runs are answered from Today and from Fields; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
 no key works; an extra run started on Clocks is no longer asked for here. Nothing but that run is sent, and it goes to a stand-in.
 usage: python3 water_week_check.py <app-dir>      WIDTH=390 for the phone
 """
@@ -172,6 +172,22 @@ try:
             check('and Leave lets every one of them be', kept()['one'] == {z: 'declined' for z in asks} and hook(page, 'today-water-approve').count() == 0, kept())
         page.close()
 
+        # ── the same Friday from Fields ──
+        page = farm(FRIDAY)
+        page.evaluate("document.body.classList.contains('phone') ? LRFSowView.openPage('fields') : LRFApp.setView('fields')")
+        outside = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items[0].zones.filter(z => !z.blockedBy && !LRFCore.houseIds(LRFApp.state.engine).includes(LRFApp.state.plan.lrfNext.waterFeed.zones[z.zoneId].gardenId)).map(z => z.zoneId).sort()")
+        hook(page, 'fields-approve').click()
+        kept = page.evaluate(KEPT, FRIDAY[0])
+        check('Approve on Fields keeps the extra run of the zones outside, and of no house', outside and kept['one'] == {z: 'approved' for z in outside}, [outside, kept])
+        if not PHONE:
+            under = "[...document.querySelectorAll('.np-word')].find(w => w.querySelector('[data-word-btn][data-here]')).dataset.word"
+            seen = []
+            for view in ('water', 'equipment', 'water'):
+                page.locator(f'.np-words [data-view-btn="{view}"]').click()
+                seen.append([page.evaluate('LRFApp.state.view'), page.evaluate(under)])
+            check('Water and Equipment pressed under Field stay under Field', seen == [['water', 'field'], ['equipment', 'field'], ['water', 'field']], seen)
+        page.close()
+
         # ── the same week on Clocks: one ask, wherever it is answered ──
         # The stand-in keeps a run from the planner as the service does: open until it is stopped, ends, or is not seen for two minutes, then in the list of runs.
         orders, runs, clock = [], [], {'takes': True, 'open': None, 'reads': 0}
@@ -249,7 +265,7 @@ try:
         check('those minutes started there are the yes to this page’s ask, for that zone, on the day it is watered', yes() == [['south', '2027-07-03', minutes]] and not ask() and orders == [{'action': 'run', 'controller': 9, 'zone': 91, 'seconds': round(minutes * 60)}], [yes(), ask(), orders])
         tick(17 * 60000)
         stop()
-        gave = round(runs[0]['seconds'] / 60)
+        gave = int(runs[0]['seconds'] / 60 + 0.5)   # half a minute goes up, as the page rounds it; Python's own round goes to the even one
         check('a run stopped before its end stands for the minutes it gave, and the zone is asked for the rest', gave < minutes and yes() == [['south', '2027-07-03', gave]] and len(ask()) == 1 and 'Water' in south().inner_text(), [yes(), ask(), south().inner_text()])
         page.close()
 

@@ -70,6 +70,8 @@
   root.LRFScoutGuide.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();
+  root.LRFFieldsView.init();
+  root.LRFEquipmentView.init();
   root.LRFMapPage.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The farm's page says it.
@@ -83,20 +85,22 @@
   for (const key of nav.querySelectorAll('.np-tab')) key.lastChild.replaceWith(root.LRFUI.h('span', { dataset: { text: key.textContent } }, key.textContent));
   /**
    * The pages of a word. One whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and
-   * Scout read that. Water stands under one word or two (js/waterview.js).
+   * Scout read that. Water and Equipment stand under one word or two (js/parts.js, pagesUnder).
    */
-  const Water = root.LRFWaterView, waterTab = nav.querySelector('[data-view-btn="water"]');
-  const pagesOf = word => [...tabsOf(word).filter(tab => !tab.hidden && tab !== waterTab).map(tab => tab.dataset.viewBtn),
-    ...(!waterTab.hidden && Water.wordsNow().includes(word.dataset.word) ? ['water'] : [])];
+  const Parts = root.LRFParts, pagesOf = word => Parts.pagesUnder(word.dataset.word).map(([view]) => view);
   /** The word a page is open under, with the page's own tab. */
   const placeOf = view => {
     if (['towers', 'crates', 'short'].includes(view)) return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; part of the plan, with no tab of its own
     const tab = nav.querySelector(`[data-view-btn="${view}"]`);
-    return tab && { tab, word: view === 'water' ? nav.querySelector(`[data-word="${Water.wordNow()}"]`) : tab.closest('.np-word') };
+    return tab && { tab, word: nav.querySelector(`[data-word="${Parts.wordOf(view)}"]`) };
   };
+  const shared = Parts.SHARED.map(view => nav.querySelector(`[data-view-btn="${view}"]`));
   let shown = null;   // where the bar last stood
   function drawWords() {
     const view = App.state.view, now = placeOf(view), was = shown;
+    // Water and Equipment go on under the word the grower is in, and their tabs stand beside its other pages
+    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) now.word.querySelector('.np-pages').append(...shared);
+    if (now && ['climate', 'fields'].includes(view)) App.state.waterWord = now.word.dataset.word;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
       const pages = pagesOf(word), on = !!now && word === now.word, own = on && (!now.tab || (!document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`))), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
@@ -122,15 +126,15 @@
   }
   const switched = new MutationObserver(drawWords);
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
-  for (const word of words) {
-    const turn = open => () => {
-      const from = App.state.view;
+  for (const its of words) {
+    const turn = open => e => {
+      const from = App.state.view, word = e.currentTarget.closest('.np-word');   // asked at the press: Water and Equipment stand under the word the grower is in
       if (pagesOf(word).includes('water')) App.state.waterWord = word.dataset.word;
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
-    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFHarvestPage.opensOn(pagesOf(word)))));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
+    keyOf(its).addEventListener('click', turn(() => App.setView(root.LRFHarvestPage.opensOn(pagesOf(its)))));
+    for (const tab of tabsOf(its)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
   App.on('phone', drawWords);
