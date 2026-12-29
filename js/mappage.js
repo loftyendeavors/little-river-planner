@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Care = root.LRFMapCare, Draw = root.LRFMapDraw;
   const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
   const { h, s, clear } = UI;
   const FOOT = 68, REACH = 1.2;
@@ -197,6 +197,12 @@
   }
   function dayIs(day) {
     const t = today();
+    if (careFrom && day !== careFrom.day) {   // no day but today has an answer
+      careFrom = null;
+      root.queueMicrotask(() => {
+        if (Care.is(ask) && !careFrom) setAsk('name');
+      });
+    }
     own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
     const note = own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
     own.dayNote.replaceChildren('Map', h('span', note && `, ${note.toLowerCase()}`));
@@ -236,7 +242,7 @@
 
   // ── the question: which word the beds say. Its key names it, and gives the farm's own figure ──
   function asked() {
-    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')] }[ask];
+    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')], water: ['Water'], health: ['Health'] }[ask];
     own.ask.replaceChildren(h('span', ...words), Parts.icon('down'));
   }
   /** The day the menu's beds are drawn on: the page's; in winter, when too few beds are planted, the fullest. */
@@ -246,7 +252,7 @@
     const full = { day: say.fullest, beds: say.sample(say.fullest) };
     return full.beds.length > now.beds.length ? full : now;
   }
-  const ROW = 108, BED = 28, ROUND = 12 / 5.4;   // a line of the menu and one bed in it; how much larger than a unit of the Map it is drawn, for a garden's corner of 12
+  const ROW = 108, LOW = 84, BED = 28, ROUND = 12 / 5.4;   // a line of the menu, the lowest that has room for two beds, and one bed in it; how much larger than a unit of the Map it is drawn, for a garden's corner of 12
   /** Its beds, drawn by the Map's own painter, as each question has them. */
   function drawBeds(x, wide) {
     const tall = x.beds.length * BED + 6, dpr = root.devicePixelRatio || 1;
@@ -264,12 +270,14 @@
   async function drawMenu() {
     const phone = Parts.onPhone(), figure = { money: `${say.total()} this season`, use: `${say.use()} across the farm` };
     // a phone's lines give every bed its next date, whatever is asked
-    const list = Say.QUESTIONS.filter(q => q[0] !== 'date' || !phone), x = sampleBeds();
-    if (own.over.offsetHeight < list.length * ROW + 72) x.beds = x.beds.slice(0, 2);   // a low window: a bed less, and every question is still in sight
+    const list = Say.QUESTIONS.filter(q => (q[0] !== 'date' || !phone) && !(App.crew && Care.is(q[0]))), x = sampleBeds();
+    const room = own.over.offsetHeight - 72, low = room < list.length * LOW;
+    if (room < list.length * ROW) x.beds = x.beds.slice(0, low ? 1 : 2);   // a low window: fewer beds, and every question is still in sight
+    own.menu.toggleAttribute('data-low', low);
     clear(own.menu).append(h('p', 'Each bed says', x.beds.length && x.day !== view.day ? h('span', `, on ${say.said(say.dateOf[x.day])}`) : null), ...list.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) },
       x.beds.length ? h('canvas', { 'aria-hidden': 'true' }) : null, h('span', h('b', name), h('small', what), figure[key] ? h('small', figure[key]) : null), key === ask ? hill() : null)));
     if (!x.beds.length) return;
-    const wide = phone ? 160 : 210, reader = say;
+    const wide = phone ? 160 : low ? 140 : 210, reader = say;
     drawBeds(x, wide);
     // the page itself may not have these pictures yet: a phone has none, a computer keeps them once its first farm stands
     if (await pictures(x.beds.flatMap(b => reader.partsOf(b, x.day).concat(reader.followOf(b, reader.partsOf(b, x.day), x.day).then || [])).flatMap(p => p.photos || [])) && menuOpen && say === reader) drawBeds(x, wide);
@@ -293,13 +301,47 @@
   function setAsk(next) {
     if (menuOpen) own.ask.focus({ preventScroll: true });
     menu(false);
-    if (next === ask) return;
+    if (next === ask || (App.crew && Care.is(next))) return;
+    const back = careFrom;
+    careFrom = null;
+    if (Care.is(next)) toToday(back);
     ask = next;
+    Care.leave();   // the card that is pressed belongs to the question before
     unsay();
     asked();
     view.setAsk(ask);
     acts.asked();
     root.LRFMapLens.asked();
+    if (Care.is(ask)) found();
+    else if (back && view.day === back.day && back.was !== back.day) goDay(back.was);
+  }
+  /** Water and Health answer for today, so the Map goes there, and back to the day it was on once something else is asked. back: where it came from already. */
+  let careFrom = null;
+  function toToday(back) {
+    const t = today(), was = back ? back.was : view.day;
+    if (t.true) {
+      touched = true;   // a plan that is read again stays on this day
+      if (view.day !== t.day) goDay(t.day);
+    }
+    careFrom = { was, day: view.day };
+  }
+  /** The pictures of what was found come after the beds that name them. */
+  async function found() {
+    if (Parts.onPhone() || !await photos(say)) return;
+    view.photos = (view.photos || 0) + 1;
+    view.refresh();
+  }
+  /** The soil dries, a valve shuts and a keep out ends while the page is open. */
+  function minute() {
+    if (document.hidden || !showing() || !stands() || !Care.is(ask)) return;
+    const t = today(), back = careFrom;
+    if (t.true && back && t.day !== back.day) {   // midnight has passed
+      careFrom = null;
+      toToday(back);
+    }
+    if (!Care.changed(ask)) return;
+    acts.careIs();
+    found();
   }
 
   // ── a bed under the pointer: the line and the tray, and what stands in it on the line of the gardens' names. A name in the way steps aside ──
@@ -377,7 +419,7 @@
       const c = id && say.crateCard(id, view.day);
       return c ? `${c.name}, ${c.sub}` : `${g.name}, ${say.headline(g, view.day)}`;
     }
-    const b = lay.bed(id), { name, rest } = say.pointed(id, view.day, 'name');
+    const b = lay.bed(id), { name, rest } = say.pointed(id, view.day, Care.is(ask) ? ask : 'name');
     return `${b.garden.name}, ${g.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.called}: ${name}${rest ? `, ${rest}` : ''}`;
   }
   function standAt(at) {
@@ -502,7 +544,7 @@
       if (Parts.onPhone()) acts.garden.redraw();   // its list waits while the season plays
     } } });
     view.sleep(Parts.onPhone());
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && stands(), day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && stands(), ask: setAsk, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.opens };
     } });
@@ -552,10 +594,11 @@
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
   async function photos(say) {
     const turn = root.LRFThumbs.turn();
-    if (photosFrom && photosFrom.turn === turn && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.pic(id)), [varieties, tower] = await Promise.all([blobs(list), say.towers ? towerBlobs() : []]);
+    if (photosFrom && photosFrom.turn === turn && photosFrom.say === say && !Care.is(ask)) return false;
+    const list = say.photos().filter(id => root.LRFThumbs.pic(id)), finds = Promise.all(Care.pictures(ask).map(async uri => [uri, await blobOf(uri).catch(() => null)]));
+    const [varieties, tower, found] = await Promise.all([blobs(list), say.towers ? towerBlobs() : [], finds]);
     photosFrom = { turn, say };
-    return studio.photos(new Map([...varieties, ...tower]));
+    return studio.photos(new Map([...varieties, ...tower, ...found.filter(([, blob]) => blob)]));
   }
   const blobOf = async uri => {
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
@@ -622,6 +665,7 @@
     asked();
     far();
     acts.farm();
+    if (Care.is(ask)) minute();
     back.farm();
     if (!page.hasAttribute('data-ready')) settle();
     opened = true;
@@ -765,6 +809,10 @@
       touched = true;
       view.setDay(day);
     });
+    root.setInterval(minute, 60000);
+    document.addEventListener('visibilitychange', minute);
+    App.on('sync', minute);
+    App.on('plan', minute);   // a look written down, a part switched off
     root.LRFThumbs.on(async () => {
       if (!showing() || !opened) return;
       if (Parts.onPhone()) acts.garden.redraw();
@@ -828,7 +876,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, settings, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady, forPaper,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, careNow: minute, point, under, boxOf, find, crops, garden, settings, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady, forPaper,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

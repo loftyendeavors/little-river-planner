@@ -68,7 +68,7 @@ No date is moved by any of this, and each planting is one Undo. A planting with 
 
 - **Waiting for a bed**, at the head of the list, holds plantings that have none. They count toward nothing (seed, trays or the Forecast) until they have one. A date is never moved to make a planting fit.
 - **To move a crop**, press its bed and then **Move to another bed**, or carry it there with the mouse. Two crops can trade beds. Alt while you carry leaves a copy behind.
-- **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, or how much of the season the bed is in use.
+- **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, how much of the season the bed is in use, how much water is left in it, or its health. **Water** and **Health** answer for today: orange needs somebody now, and a card at the foot opens a zone's week or what was found. In Health a white bed has not been looked at in two weeks.
 - **A garden's settings:** open a garden and press its name. Change its name, what kind of place it is, the days it is open, or how many days it holds frost off. Before you press **Save**, the card says how many plantings would pick for longer or for less, the last pick before and after, and which plantings no longer fit. One **Undo** takes all of it back.
 - **A big field** stands in rows, like lines of writing, with a wider path after every ten beds. Press a bed to open the ten it stands in; the arrows go to the next ten. It is still one garden.
 - **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. A garden snaps into line with the others, against them, or to the **Gap** you choose: **Touching**, **Close**, **Even** or **Wide**. Hold Ctrl, or Command on a Mac, to place it freely. Drag past the edge and the ground grows. It changes the picture only, never the ground.
@@ -122,7 +122,7 @@ Before a new date is applied, the window says which harvests and yields would ch
   - **Open ground:** a white pill marks a stretch when a whole bed is empty. Press it to see what fits, with what fills weeks you run short first. The crop you choose is drawn in the bed, and nothing is planted until you say so. The key at the top keeps only the beds with room.
   - **One garden at a time:** press a garden's name. On a phone the Timeline is under **More**.
   - The **Months** key changes the scale and goes to a day. It also shows the season strip, which plays the season week by week.
-- **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so.
+- **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so. On the **Map**, press an open bed to do the same there: the harvest stands as hills under the beds, the new plantings in dark green, with each week's figure and the beds it comes from below.
 
 ## Nursery and daily jobs
 

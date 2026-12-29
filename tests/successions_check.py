@@ -588,10 +588,15 @@ with sync_playwright() as pw:
     check("from an opening: it opens on that crop in that garden, planting dates from the opening's day", op and op.get("btn") and op.get("open") and op.get("garden") and op.get("dates") == "planting", op)
     # what the Map says it would plant is what goes into the plan, and one Undo takes all of it back
     put = js("""const key = A.contentKey(), n0 = St.plan.plantings.length, had = new Set(St.plan.plantings.map(p => p.id)), rows = qa('su-sowing').length, add = q('su-add');
-      if (!add) return null; add.click(); await new Promise(r => setTimeout(r, 1500));
-      const now = St.plan.plantings.filter(p => !had.has(p.id)); A.undo(); await new Promise(r => setTimeout(r, 600));
-      return { rows, added: now.length, says: add.textContent, back: A.contentKey() === key && St.plan.plantings.length === n0 };""")
+      if (!add) return null;
+      const W = LRFSuWeeks, seen = () => A.seenEngine(), made = SU.current().sowings, sells = LRFForecast.build(seen(), { year }).rows.find(r => r.cropId === D.cropId && !r.thing), unit = sells ? sells.unit : eng.unitOf(eng.crop(D.cropId));
+      const x = W.read(seen(), { cropId: D.cropId, unit, mine: made }), shown = [...document.querySelectorAll('.np-su-weeks .np-land-row')].map(r => [...r.querySelectorAll('[data-x]')]).find(c => c.length && c.every(e => /^[\\d,.]+$/.test(e.textContent))) || [];
+      const says = c => +c.textContent.replace(/,/g, ''), fits = x.list.some((_, o) => shown.every(c => x.list[o + +c.dataset.x] && Math.abs(x.list[o + +c.dataset.x].all - says(c)) <= 1));
+      add.click(); await new Promise(r => setTimeout(r, 1500));
+      const now = St.plan.plantings.filter(p => !had.has(p.id)), then = W.read(seen(), { cropId: D.cropId, unit }), weeks = shown.length > 3 && fits && x.list.some(w => w.own > 0) && x.list.every((w, i) => Math.abs(w.all - then.list[i].have) < 1e-6); A.undo(); await new Promise(r => setTimeout(r, 600));
+      return { rows, weeks, shown: shown.length, fits, added: now.length, says: add.textContent, back: A.contentKey() === key && St.plan.plantings.length === n0 };""")
     check("on the Map, the key adds the plantings the panel lists, and one Undo takes them all back", put and put["added"] > 0 and put["rows"] == put["added"] and put["back"], put)
+    check("the figures under the hills are what the forecast gives each week once the plantings are in", put and put["weeks"], put)
     # one kept on the Map: moved a few days as one step, and taken out as another, each taken back by one Undo
     kept = js("""const wait = n => new Promise(r => setTimeout(r, n)), press = async (name, n = 1200) => { const el = q(name); if (el) { el.click(); await wait(n); } return !!el; }, key = A.contentKey();
       const c = S.candidates(eng, true).find(c => SU.plans(eng, c) && S.gardensFor(eng, c).some(g => g.kind === 'bed'));
