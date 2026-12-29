@@ -89,7 +89,9 @@
         settle(i);
         el.scrollTop = i*lines[0].offsetHeight;
       }
-      el.rest = () => { el.scrollTop = chosen*lines[0].offsetHeight; };
+      el.rest = () => {
+        el.scrollTop = chosen*lines[0].offsetHeight;
+      };
       return el;
     }
     const go = (words,press,on,more) => P.key(words,press,{look:on ? 'go' : 'pale',big:true,shut:!on,...more});
