@@ -3,7 +3,6 @@
  * listed. It also shows what a day has recorded, takes an entry back, and puts one right (#770). Every page opens this one window (Today, Orders, Find, the harvest sheet,
  * a crop's card).
  *
- *   LRFHarvestForm.correct(entry, { saved, closed })   the window that puts one harvest right: entry as LRFApp.harvestEntries() gives it
  *   LRFHarvestForm.open({ date, planting, product, amount, week, saved })
  *      planting: the id of the one it opens on; another can still be chosen
  *      product: { cropId, unit, thing }: only plantings that give it are offered. amount: written in the box to begin with. saved(): after a save
@@ -48,92 +47,60 @@
   }
   const placeSaid = x => [x.name, String(x.space || '').replace(' · ', ' ')].filter(Boolean).join(', ');
 
-  /** A harvest on record put right where it stands. The amounts come first, because they are what is mistyped; the day and the planting are a press away. saved(): after a save. closed(): however it closes. */
-  function correct(was, { saved, closed } = {}) {
-    const eng = App.state.engine, close = () => dialog.close();
-    const marketable = amountBox('Marketable quantity'), culls = amountBox('Cull quantity'), units = [h('span'), h('span')];
-    const date = h('input', { type: 'date', value: was.date, max: App.today(), 'aria-label': 'Harvest date' });
-    const place = h('select', { 'aria-label': 'Harvest planting' }), product = h('select', { 'aria-label': 'Harvest product' });
-    const status = h('p.np-hv-why', { role: 'status' }), save = P.key('Save correction', keep, { look: 'go', hook: 'pick-correct' });
-    const productField = field('Product and unit', product), rest = h('div.np-hv-form', { hidden: true }, field('Date', date), field('Planting', place), productField);
-    const more = P.key('Change the day or planting', () => {
-      rest.hidden = false;
-      more.hidden = true;
-      date.focus();
-    }, { look: 'quiet', hook: 'pick-correct-more' });
-    const dialog = P.sheet('Correct a harvest', { close, hook: 'pick-correcting', note: h('small', `${placeSaid(was)}, ${day(E.s2d(was.date))}`) },
-      h('div.np-hv-form', h('div', h('label', units[0], marketable), h('label', units[1], culls)), rest), more, status, h('footer', P.key('Cancel', close), save));
-    dialog.classList.add('pick-sheet', 'np-hv-correct');
-    const own = { thing: was.thing || '', unit: was.unit, name: was.name };
-    let products = [], shown = own;
-    /** What the planting is picked as; its own product is offered for the planting it was recorded on, also where the plan sells it another way by now. */
-    function productsOf(id) {
-      const list = App.harvestProducts(eng.planting(id));
-      return id === was.plantingId && !list.some(x => x.thing === own.thing && x.unit === own.unit) ? [own, ...list] : list;
+  /**
+   * One harvest on record, in its place in the day's list: its amount is the key, and pressing it opens the amounts there, with nothing else to fill in.
+   * at: { id, step } of the row that is open (id) or that was just put right (step, the change Undo takes back). again(at): draw the list anew.
+   */
+  function recorded(x, at, again, say) {
+    const name = h('b', placeSaid(x)), amounts = amountsSaid({ ...x, culls: 0 }) || '0', step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
+    const takeBack = P.key('Take back', () => {
+      if (!App.takeBackHarvest(x.id)) return;
+      again({});
+      say('Harvest entry taken back.');
+    }, { hook: 'pick-back' });
+    // a helper's phone takes back what it recorded, and corrects nothing
+    if (App.crew) return h('p', h('span', name, h('small', amountsSaid(x))), takeBack);
+    if (at.id !== x.id || at.step) {
+      const mine = at.id === x.id && step;
+      return h('p', h('span', name, mine ? h('small', `Was ${at.was}`) : x.culls > 0 ? h('small', amountsSaid({ ...x, marketable: 0 })) : null),
+        mine ? P.key('Undo', () => {
+          App.undo({ forStep: step, quiet: true });
+          again({});
+        }, { look: 'quiet', hook: 'pick-undo' }) : null,
+        P.key(amounts, () => again({ id: x.id }), { icon: 'pen', label: `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, hook: 'pick-edit' }));
     }
-    function offer() {
-      products = productsOf(place.value);
-      product.replaceChildren(...products.map(x => h('option', `${x.name} · ${x.unit}`)));
-      product.selectedIndex = Math.max(0, products.findIndex(x => x.thing === shown.thing && x.unit === shown.unit));
-      productField.hidden = products.length < 2;
-      look();
-    }
-    const asked = () => ({ plantingId: place.value, date: date.value, thing: shown.thing, unit: shown.unit, marketable: marketable.valueAsNumber || 0, culls: culls.valueAsNumber || 0 });
+    const boxes = [amountBox('Correct amount'), amountBox('Correct culls')], unit = F.unitWord(2, x.unit), counted = F.counted(x.unit), why = h('p.np-hv-why', { role: 'status' });
+    const save = P.key('Save', keep, { look: 'go', hook: 'pick-correct', shut: true });
+    const asked = () => ({ plantingId: x.plantingId || '', date: x.date, thing: x.thing || '', unit: x.unit, marketable: boxes[0].valueAsNumber || 0, culls: boxes[1].valueAsNumber || 0 });
     function look() {
-      const item = products[product.selectedIndex], boxes = [marketable, culls];
-      let dropped = false;
-      if (item) {
-        // pounds are never taken for heads: a figure typed in one unit goes when the unit changes
-        if (item.unit !== shown.unit) for (const box of boxes) {
-          dropped = dropped || !!box.value || !box.validity.valid;
-          box.value = '';
-        }
-        shown = item;
-      }
-      const counted = F.counted(shown.unit), unit = F.unitWord(2, shown.unit);
-      units[0].textContent = ['Marketable', unit].filter(Boolean).join(', ');
-      units[1].textContent = ['Culls', unit].filter(Boolean).join(', ');
-      for (const box of boxes) box.step = counted ? '1' : 'any';
-      date.max = App.today();
-      const now = asked(), typed = boxes.every(box => box.validity.valid), fits = date.value && date.validity.valid;
-      const changed = ['plantingId', 'date', 'thing', 'unit', 'marketable', 'culls'].some(k => (now[k] || '') !== (was[k] || ''));
-      const moved = now.date !== was.date || now.plantingId !== was.plantingId, early = item && fits && moved ? App.pickRefusal(now.plantingId, now.date) : '';
-      status.textContent = !typed ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !fits ? 'Choose a date on or before today.' : early || (dropped ? 'Quantities cleared: they were in another unit.' : !(now.marketable + now.culls > 0) ? 'Nothing was picked? Then take it back instead.' : '');
-      save.disabled = !item || !typed || !fits || !!early || !changed || !(now.marketable + now.culls > 0);
+      const now = asked(), typed = boxes.every(box => box.validity.valid), some = now.marketable + now.culls > 0;
+      why.textContent = !typed ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : some ? '' : 'Nothing was picked? Then take it back.';
+      save.disabled = !typed || !some || (now.marketable === (x.marketable || 0) && now.culls === (x.culls || 0));
     }
     function keep() {
       if (save.disabled) return;
-      const now = asked(), no = App.correctHarvest(was, now);
+      const no = App.correctHarvest(x, asked());
       if (no) {
-        status.textContent = no;
+        why.textContent = no;
         save.disabled = true;
         return;
       }
-      close();
-      UI.toast(`Harvest corrected · ${shown.name}, ${amountsSaid(now)}`, { label: 'Undo', run: App.undo });
-      if (saved) saved();
+      again({ id: x.id, step: App.state.undo.at(-1), was: amountsSaid(x) });
     }
-    const list = plantingsOf(eng, () => true), ready = x => readyOn(x.r, was.date), first = list.find(x => x.p.id === was.plantingId);
-    if (!first) place.append(h('option', { value: was.plantingId || '' }, placeSaid(was)));
-    for (const x of list.sort((a, b) => Number(b === first) - Number(a === first) || Number(ready(b)) - Number(ready(a)) || a.sort.localeCompare(b.sort))) place.append(h('option', { value: x.p.id }, (ready(x) ? 'Ready · ' : '') + x.label));
-    marketable.value = String(was.marketable || '');
-    culls.value = String(was.culls || '');
-    for (const box of [marketable, culls]) {
+    [x.marketable, x.culls].forEach((n, i) => {
+      const box = boxes[i];
+      box.value = String(n || '');
+      box.step = counted ? '1' : 'any';
+      box.oninput = look;
       box.onfocus = () => box.select();
       box.onkeydown = e => {
         if (e.key === 'Enter' && !e.repeat) keep();
+        if (e.key !== 'Escape') return;
+        e.preventDefault();   // the window stays: only this row closes, with nothing changed
+        again({});
       };
-    }
-    marketable.oninput = culls.oninput = date.onchange = product.onchange = look;
-    place.onchange = offer;
-    dialog.addEventListener('close', () => {
-      dialog.remove();
-      if (closed) closed();
-    }, { once: true });
-    document.body.append(dialog);
-    offer();
-    dialog.showModal();
-    (was.marketable > 0 ? marketable : culls).focus();
+    });
+    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, name, h('div', field(['Picked', unit].filter(Boolean).join(', '), boxes[0]), field(['Culls', unit].filter(Boolean).join(', '), boxes[1])), why, h('div', takeBack, save));
   }
 
   function open({ date: from, planting: first, product: wanted, amount: given, week, saved } = {}) {
@@ -187,22 +154,16 @@
       if (choices.some(x => x.p.id === old)) place.value = old;
       units();
     }
-    function entries() {
+    function entries(at = {}) {
       const sh = App.shows(eng), all = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId))).filter(x => x.date === date.value);
       clear(history);
-      if (all.length) add(history, h('h3', 'Recorded on this day'), all.map(x => h('p', h('span', h('b', placeSaid(x)), h('small', amountsSaid(x))), App.crew ? null : P.key('Edit', () => edit(x), { hook: 'pick-edit' }), P.key('Take back', () => {
-        if (!App.takeBackHarvest(x.id)) return;
-        entries();
-        status.textContent = 'Harvest entry taken back.';
-      }))));
-    }
-    /** What is typed here waits behind the correction, and is there again when that closes with nothing saved. */
-    function edit(x) {
-      dialog.hidden = true;
-      correct(x, { saved: close, closed: () => {
-        dialog.hidden = false;
-        if (dialog.open) entries();
-      } });
+      if (all.length) add(history, h('h3', 'Recorded on this day'), all.map(x => recorded(x, at, entries, words => {
+        status.textContent = words;
+      })));
+      const row = history.querySelector('.np-hv-fix');
+      if (!row || !dialog.open) return;
+      row.querySelector('input').focus();
+      row.scrollIntoView({ block: 'center' });   // the keyboard takes half a phone: the amount and its Save stand clear of it
     }
     function record() {
       const item = products[product.selectedIndex];
@@ -228,5 +189,5 @@
     entries();
     dialog.showModal();
   }
-  root.LRFHarvestForm = { open, correct };
+  root.LRFHarvestForm = { open };
 })(window);

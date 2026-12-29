@@ -141,12 +141,12 @@ button.np-hv-strip { cursor: pointer; }
 
 /* ── its windows: a harvest in full, the order that is walked, the phone's other ways ── */
 .np-hv-form { display: grid; gap: var(--np-space-12); }
-.np-hv-form label { display: grid; gap: var(--np-space-4); min-width: 0; }
-.np-hv-form label > span { color: var(--np-mut); }
-.np-dialog .np-hv-form :is(input, select), .np-dialog .np-hv-day { box-sizing: border-box; width: 100%; height: var(--np-key); min-height: 0; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); box-shadow: none; background-color: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); letter-spacing: 0; }
+:is(.np-hv-form, .np-hv-fix) label { display: grid; gap: var(--np-space-4); min-width: 0; }
+:is(.np-hv-form, .np-hv-fix) label > span { color: var(--np-mut); }
+.np-dialog :is(.np-hv-form, .np-hv-fix) :is(input, select), .np-dialog .np-hv-day { box-sizing: border-box; width: 100%; height: var(--np-key); min-height: 0; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); box-shadow: none; background-color: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); letter-spacing: 0; }
 .np-dialog .np-hv-form select, .np-dialog .np-hv-day { padding-right: var(--np-space-32); text-overflow: ellipsis; }
-.np-dialog .np-hv-form :is(input, select):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--np-g4); }
-.np-hv-form > div:not(.np-hv-form) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
+.np-dialog :is(.np-hv-form, .np-hv-fix) :is(input, select):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--np-g4); }
+:is(.np-hv-form, .np-hv-fix) > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
 .np-dialog > .np-hv-why { padding-top: var(--np-space-12); }
 .np-dialog > .np-hv-why:empty { padding: 0; }
 .np-hv-day-entries h3 { padding-top: var(--np-space-16); font: 600 var(--np-type-16)/20px var(--np-face); }
@@ -157,7 +157,8 @@ button.np-hv-strip { cursor: pointer; }
 .np-hv-day-entries p > .np-key { padding: 0 var(--np-space-12); }
 .np-hv-day-entries p > .np-key + .np-key { margin-left: calc(-1 * var(--np-space-4)); }
 .pick-sheet > footer > .np-key { flex: 1; }
-.np-hv-correct > .np-key { margin: var(--np-space-4) 0 0 calc(-1 * var(--np-space-16)); }
+.np-hv-fix { display: grid; gap: var(--np-space-12); padding: var(--np-space-12) 0; border-bottom: 1px solid var(--np-line); }
+.np-hv-fix > b { color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-hv-walk { display: grid; }
 .np-hv-walk > button { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-hv-walk > button:first-child { border-top: 0; }
@@ -197,12 +198,11 @@ button.np-hv-strip { cursor: pointer; }
 body.phone .np-hv-amount input { height: 56px; font-size: var(--np-type-48) !important; line-height: 56px; }   /* over the size every box on a phone is given (css/app.css) */
 body.phone .np-hv-amount[data-long="true"] input { font-size: var(--np-type-30) !important; }
 .phone .np-hv-amount[data-long="true"] ~ p > b { font-size: var(--np-type-16); }
-body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np-type-16) !important; }
+body.phone :is(:is(.np-hv-form, .np-hv-fix) :is(input, select), .np-hv-day) { font-size: var(--np-type-16) !important; }
 .phone .np-hv-amount > small { font: 400 var(--np-type-16)/20px var(--np-face); }
 .phone .np-hv-band > p:not(.np-hv-why) { min-width: 0; margin: 0 0 0 var(--np-space-12); text-align: right; }
 .phone .np-hv-band > p small { font: 400 var(--np-type-15)/20px var(--np-face); }
 .phone .np-hv-band > p:not(.np-hv-why) > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* one line each: the beds under it must not move while a row is pulled */
-.phone .np-hv-correct { margin-top: var(--np-space-24); }   /* the keyboard comes up with it: the amounts and the keys stand over it */
 .phone .np-hv-keys { grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
 .phone .np-hv-keys > .np-key { min-width: 0; padding: 0 var(--np-space-8); }
 .phone .np-hv-beds { scrollbar-width: none; border-radius: var(--np-corner-18); }

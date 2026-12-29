@@ -205,6 +205,9 @@
   })[heading] || heading;
   const picked = ({ amount: qty, variety, product, where, day: on, warn }, today) =>
     ask(`That’s ${lot(qty, kind(variety, product))} from ${place(where)}${on && on !== today ? `, picked ${when(on, today)}` : ''}`, warn);
+  /** A harvest put right: { name, where, day, from, to, culls }, its amount as it stands and as it should be. */
+  const amended = ({ name, where, day: on, from, to, culls }, today) =>
+    ask(`That changes the ${small(name)}${culls ? ' culls' : ''} from ${place(where)}${on !== today ? `, picked ${when(on, today)},` : ''} from ${from} to ${to}`, '');
   const counted = ({ amount: qty, variety, lot: number, warn }) => ask(`That makes ${qty} of ${variety} on hand${number ? `, in lot ${number}` : ''}`, warn);
   /** Work the grower says is done. where: the bed it is in, or `sow`: the bed it is for. */
   function finished({ title, name, where, sow, plantings, due, day: on, warn }, today) {
@@ -242,7 +245,7 @@
   }
   const saved = kind => ({
     move: 'Moved.',
-    harvest: 'Saved. It’s in the harvest log.', count: 'Saved. That’s your new seed count.', done: 'Got it, that one’s done.'
+    harvest: 'Saved. It’s in the harvest log.', amend: 'Saved. The harvest log has the new amount.', count: 'Saved. That’s your new seed count.', done: 'Got it, that one’s done.'
   })[kind] || 'Okay, that’s saved.';
 
   // ── figures, dates and signs as words ──
@@ -285,5 +288,5 @@
     return clean(text).length <= LIMIT ? text : text.slice(0, LIMIT - REST.length - 20).replace(/([.?])\s[^.?]*$/, '$1') + REST;
   };
 
-  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, finished, changed, moves, saved, clean };
+  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, amended, finished, changed, moves, saved, clean };
 });

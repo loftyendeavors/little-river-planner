@@ -58,7 +58,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Growing: climate, each house's page, water, fields | branch `design/growing-round-1` | **Kept** (9:54 pm) | #1306 |
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
-| Correct a harvest where it stands | `harvest-correct/round-1/` | Waits in the review book, page 243 | #770 |
+| Correct a harvest where it stands | `harvest-correct/round-2/` | Waits in the review book, page 254. `round-1/` was sent back to be simpler | #770 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
 | Messages from the planner on a phone | `phone-messages/round-2/` | **Kept** (Dec 29) | #1720 |
 | When a planting fails | `rescue-plan/round-2/` | **Kept** (Dec 29) | #1721 |

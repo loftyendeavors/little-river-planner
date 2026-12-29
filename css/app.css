@@ -4193,6 +4193,9 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
 .sc-chg { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-4) var(--space-12); align-items: baseline; font-size: var(--type-15); }
 .sc-chg s { color: var(--muted); text-decoration: none; }
 .sc-chg b { font-weight: 600; }
+.sc-was { display: flex; align-items: baseline; gap: var(--space-12); font-size: var(--type-18); }
+.sc-was s { color: var(--muted); text-decoration: none; }
+.sc-was b { color: var(--ink); font-size: var(--type-24); line-height: 1.2; font-weight: 600; }
 .sc-press { display: grid; gap: var(--space-12); min-width: 0; }
 .sc-stack { display: grid; gap: var(--space-8); min-width: 0; }
 .sc-stack > .btn { width: 100%; text-align: left; justify-content: flex-start; padding: var(--space-8) var(--space-12); display: grid; gap: 2px; }

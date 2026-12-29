@@ -1,6 +1,6 @@
 # Correct a harvest where it stands, round 1
 
-Drawn December 29, 2026, for #770. In the review book as page 243. **Not kept yet.**
+Drawn December 29, 2026, for #770. In the review book as page 243. Sent back: round 2 takes its place.
 
 ## What it is
 - Under "Recorded on this day" in the window "Record a harvest", each harvest has an Edit key beside Take back.
