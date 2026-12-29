@@ -31,6 +31,7 @@ node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string hol
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
 node $T/reading_gate_test.mjs $REPO | named "reading gate"   # #796: All checks waits for an exact-head reading on T3 and rules files
+node $T/pick_test.mjs $REPO $SCRATCH | named "the checks a change brings"   # what is not known runs everything, and nothing is left out in silence (tests/pick.mjs)
 node $T/api_review_test.mjs $REPO | named "api reviewer and builder"   # #798: effort, Opus SSE streaming, and anthropic-version 2026-10-21
 node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
 node $T/thumbs_test.cjs $REPO | named "variety photo store"   # #753: shared chef photo store matching, white side-band trimming, square crop, grower upload protection
@@ -71,6 +72,7 @@ node $T/gardenmaker_test.cjs $APP $PLAN | named "making a garden, backup"   # #1
 node $T/gardenmaker_test.cjs $APP $SHIP | named "making a garden, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
+node $T/ownyields_test.cjs $APP $PLAN | named "own yields next year"   # #1605: which yields a season's records say are wrong, and when the answer comes into use
 node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth
 node $T/moves_test.cjs $APP $PLAN | named "moves that spread a crop"   # #1303: which sowings move a week or two, in ground that is free, and what the weeks are then
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping

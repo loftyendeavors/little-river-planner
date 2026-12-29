@@ -109,7 +109,7 @@
     'lrfNext.saleItems[]',
     'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act; what was sent has a rule of its own (joinAnswer)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'settings.ownYields', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.
@@ -2631,6 +2631,7 @@
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
   const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
+  const ownYields = () => root.LRFOwnYields || (typeof module === 'object' && module.exports ? require('./ownyields.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2702,7 +2703,8 @@
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       plan = settleUses(start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
-      return why ? { ok: false, why, report } : { ok: true, plan, report };
+      // held to its two sides first: the figures an answer brings in with the year may stand on neither
+      return why ? { ok: false, why, report } : { ok: true, plan: ownYields() ? ownYields().settle(mine, theirs, plan) : plan, report };
     } catch (error) {
       return { ok: false, why: (error && error.message) || 'The two plans could not be joined.', report };
     }

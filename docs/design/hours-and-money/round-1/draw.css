@@ -1,0 +1,39 @@
+*{box-sizing:border-box}html{--speed-press:120ms;--speed-move:240ms;--ease:cubic-bezier(.2,.7,.2,1);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--np-sage);color:var(--np-ink);font:400 15px/20px var(--np-face);font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ul{margin:0;padding:0;list-style:none}b,h1,h2,h3{font-weight:600}button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation;user-select:none}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--np-g4) 53%,transparent);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mut{color:var(--np-mut)}
+/* the bar and the head, as they stand on Crops */
+.bar{display:flex;align-items:center;gap:4px;height:56px;margin:12px 12px 0;padding:0 20px;border-radius:18px;background:var(--np-white)}
+.bar .farm{font:600 20px/24px var(--np-face);letter-spacing:-.03em;margin-right:28px}.bar .farm small{font-weight:400;font-size:15px;letter-spacing:0;color:var(--np-mut)}
+.bar>button{height:40px;padding:0 16px;border-radius:12px;display:flex;gap:8px;align-items:center}.bar .map{color:var(--np-g4);font-weight:600;margin-right:16px}.bar [aria-current]{background:var(--np-g4);color:#fff;font-weight:600}.bar .end{margin-left:auto}
+.head{display:flex;align-items:center;gap:24px;margin:12px 24px;min-height:48px}.head h1{font:600 30px/36px var(--np-face);letter-spacing:-.03em}
+.head nav{display:flex;gap:24px}.head nav button{height:48px;color:var(--np-mut-land)}.head nav [aria-current]{color:var(--np-ink);font-weight:600;box-shadow:inset 0 -3px 0 var(--np-g4)}.head .keys{margin-left:auto;display:flex;gap:12px}
+/* a choice: one dark pill that slides between the words */
+.seg{position:relative;display:flex;height:48px;padding:4px;border-radius:12px;background:var(--np-tray)}.seg button{position:relative;height:40px;padding:0 16px;border-radius:8px;white-space:nowrap;transition:color var(--speed-press)}
+.seg i{position:absolute;top:4px;left:0;height:40px;border-radius:8px;background:var(--np-white);transition:transform var(--speed-move) var(--ease),width var(--speed-move) var(--ease)}.seg [aria-pressed=true]{font-weight:600}
+.card{background:var(--np-sheet);border-radius:18px}
+.main{margin:0 24px 16px;padding:24px 24px 0;position:relative}
+.answer{font:600 30px/36px var(--np-face);letter-spacing:-.03em;max-width:calc(100% - 460px);text-wrap:balance}.how{margin-top:4px;color:var(--np-mut)}
+/* what stands in the open air of the chart, over its low end */
+.air{position:absolute;right:24px;top:24px;width:420px;display:grid;gap:16px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px}.set b{font-size:15px}.set p{color:var(--np-mut);font-size:13px;line-height:16px;margin-top:4px}
+.stp{display:flex;align-items:center;gap:4px;flex:none}.stp button{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:var(--np-field)}.stp button:active{background:var(--np-g1)}.stp output{min-width:56px;text-align:center;font:600 20px/24px var(--np-face);letter-spacing:-.02em}
+.key{display:grid;gap:4px;font-size:13px;line-height:16px;color:var(--np-mut)}.key span{display:flex;gap:8px;align-items:center}.key i{width:24px;height:12px;border-radius:4px;flex:none}
+.chart{display:block;width:100%;margin-top:0;overflow:visible}.chart text{font:400 13px/16px var(--np-face);fill:var(--np-ink)}.chart .m{fill:var(--np-mut)}.chart .w{fill:#fff}.chart .b{font-weight:600}.chart .halo{paint-order:stroke;stroke:#f8f9f4;stroke-width:4px;stroke-linejoin:round}
+.chart .hit{cursor:pointer;fill:transparent}.chart .hit:focus-visible{outline:none;stroke:var(--np-g4);stroke-width:3}
+@media (hover:hover){.chart .hit:hover{fill:#13241c0a}}
+.more{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;border-top:1px solid var(--np-line);margin-top:8px;padding:16px 0;min-height:188px}.more>div+div{padding-left:24px;margin-left:24px;border-left:1px solid var(--np-line)}
+.more h2,.more h3{font:600 20px/24px var(--np-face);letter-spacing:-.02em}.more h3{font-size:15px;line-height:20px;letter-spacing:0;margin-bottom:12px}
+.figs{display:flex;gap:28px;margin-top:20px}.figs b{display:block;font:600 20px/24px var(--np-face);letter-spacing:-.02em}.figs span{color:var(--np-mut)}
+.parts{display:flex;gap:2px;height:32px;border-radius:8px;overflow:hidden;margin-bottom:12px}.parts i{height:100%}
+.rows li,.rows button{display:flex;width:100%;justify-content:space-between;gap:12px;min-height:28px;align-items:center;text-align:left}.rows i{width:12px;height:12px;border-radius:4px;flex:none}.rows span{flex:1}.rows b{white-space:nowrap}.rows span{white-space:nowrap}.rows .mut{white-space:normal}.rows .s{color:#3f5a70}
+.main>.back{display:flex;align-items:center;gap:4px;height:28px;margin:-8px 0 8px -6px;color:var(--np-g4);font-weight:600}.main>.back[hidden]{display:none}.more .np-key{margin-top:8px;height:40px}
+.foot{padding:12px 0 14px;border-top:1px solid var(--np-line);font-size:13px;line-height:16px;color:var(--np-mut);display:flex;justify-content:space-between;gap:24px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* before anything is timed */
+.main[hidden],.start[hidden]{display:none}
+.start{margin:0 24px 16px;padding:32px;background:var(--np-sheet);border-radius:18px;display:grid;grid-template-columns:1fr 360px;gap:64px}.start .answer,.start .how{max-width:44ch}.start .how{max-width:72ch;margin-top:8px}
+.start ol{list-style:none;margin:24px 0 0;padding:0}.start li{display:flex;justify-content:space-between;align-items:center;min-height:64px;border-top:1px solid var(--np-line);font-size:20px;line-height:24px}.start li span{color:var(--np-mut)}
+.start aside{align-self:start;display:grid;gap:8px}.start aside h3{font:600 20px/24px var(--np-face);letter-spacing:-.02em}.start aside p{color:var(--np-mut)}.start aside .np-key{margin-top:12px;min-height:48px}

@@ -37,9 +37,9 @@ stranger's workflow run.
 
 ## What changes while `LRF_RUNNER` is set
 
-- `main` is checked four times a day, not after every merge. For an urgent fix (`[publish now]`, AGENTS.md §3), run Checks by hand on `main`.
-- A push to a ready pull request runs the fast checks only. For the full run, put `[full checks]` in the head commit's message,
-  or run Checks by hand on the branch. (Turning it to draft and back also works, but buys another API reading.)
+- `main` is checked five times a day, not after every merge. For an urgent fix (`[publish now]`, AGENTS.md §3), run Checks by hand on `main`.
+- A push to a ready pull request runs the fast checks only. For the browser checks its change can affect, put `[full checks]` in
+  the head commit's message; for every check, run Checks by hand on the branch. (Turning it to draft and back also works, but buys another API reading.)
 
 ## If the server stops
 
