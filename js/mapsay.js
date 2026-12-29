@@ -549,6 +549,7 @@
     const SEASON = 'This season', BRIEF = { 'For your own use': 'Own use', 'No price set': 'No price' };   // on the card of one crop three figures stand side by side
     /** Its projected revenue as the forecast has it; where it earns nothing, why. */
     function earns(b) {
+      if (root.LRFApp?.crew) return null;   // no money on a helper's phone, not even at the prices the planner comes with
       const x = figures().of(b.id);
       if (x.revenue > 0) return [SEASON, UI.dollars(x.revenue)];
       if (x.grown === 'personal') return [SEASON, 'For your own use'];
@@ -581,7 +582,7 @@
         const p = planting(x.p, x.r);
         return { id: x.p.id, name: p.full || p.crop, photo: { varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(x.r.c), label: p.full || p.crop },
           when: x.from > day ? `plant ${date(x.from)}` : x.first <= day && x.last >= day ? `until ${date(x.last)}` : x.first < DAYS && x.first > day ? `pick ${date(x.first)}` : x.first === Infinity ? 'no pick' : 'done' };
-      }), figures: [[SEASON, UI.dollars(c.revenue)]] };
+      }), figures: root.LRFApp?.crew ? [] : [[SEASON, UI.dollars(c.revenue)]] };
     }
 
     // ── a bed under the pointer ──

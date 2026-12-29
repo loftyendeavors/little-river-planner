@@ -1278,7 +1278,7 @@
     if (first) first.focus({ preventScroll: true });
   }
   function onContext(e) {
-    if (!on() || !inView()) return;
+    if (App.crew || !on() || !inView()) return;   // what the menu offers changes the plan, which is the grower's
     const t = e.target;
     if (!t || !t.closest) return;
     const bar = t.closest('#tlBody .np-tl-bar[data-planting]'), row = t.closest('#tlBody .np-tl-row[data-bed]');

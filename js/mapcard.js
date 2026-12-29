@@ -4,7 +4,8 @@
  *   const drawer = new LRFMapCard.Drawer()     drawer.el stands in the page
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page
  *   drawer.hide(), drawer.key                  key: null while it is away
- *   LRFMapCard.bed(card, acts)                 a tower's or a crate's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting) }
+ *   LRFMapCard.bed(card, acts)                 a tower's or a crate's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting) };
+ *                                              with no details and no move it is only to look at, as every bed's is on a helper's phone
  *   LRFMapCard.close(act)                      the key that puts a card away
  *   LRFMapCard.find(acts)                      { parts, input, list, fill(rows) }: Find, and the crops to plant. acts: { title, note, close, type(words) }
  *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers, and BED, how much with the card of a bed of ground (js/mapbed.js) in it
@@ -58,11 +59,11 @@
   const figures = list => h('dl.np-map-figures', list.map(([name, value]) => h('div', h('dt', name), h('dd', value))));
   const facts = list => h('dl.np-facts', list.map(([value, name]) => h('div', h('dt', name), h('dd', value))));
   function bed(card, acts) {
-    const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close)), all = () => Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' });
+    const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close)), all = () => (acts.details ? Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' }) : null);
     if (card.several) {
-      return [head, h('div.np-several', card.several.map(p => h('button', { type: 'button', dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when)))), figures(card.figures), all()];
+      return [head, h('div.np-several', card.several.map(p => h('button', { type: 'button', disabled: !acts.details, dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when)))), figures(card.figures), all()];
     }
-    return [head, h('p.np-led', card.led), facts(card.facts), h('div.np-card-keys', all(), Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' }))];
+    return [head, h('p.np-led', card.led), facts(card.facts), acts.details ? h('div.np-card-keys', all(), Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' })) : null];
   }
 
   // ── Find ──
