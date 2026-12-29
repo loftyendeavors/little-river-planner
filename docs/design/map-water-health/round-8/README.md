@@ -1,6 +1,8 @@
 # Water, Fertility and Health on the Map, round 8 (December 29, 2026)
 
-**The drawing to build.** Round 7 was approved with a note (review book, page 236, Dec 29, 2026, 2:57 pm): "Getting better maybe they are a little more slim within bed, the less dark?". This is round 7 with that note in it. It is shown on page 239; nothing more is waited for.
+**Approved** (review book, page 239, Dec 29, 2026, 3:10 pm): "Excellent progress one more polish and let's roll". That polish is in `../round-9/`, which is the drawing to build.
+
+Round 7 was approved with a note (review book, page 236, Dec 29, 2026, 2:57 pm): "Getting better maybe they are a little more slim within bed, the less dark?". This is round 7 with that note in it. It was shown on page 239.
 
 **What changed from round 7**
 
