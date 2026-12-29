@@ -56,6 +56,7 @@ NODE = [
   # #678: recorded traySlot is taken whole
   ('the merge no longer takes a sowing\'s traySlot whole, and the shape still marks it', 'js/merge.js', "    'plantings[].workflow.history[].traySlot',\n", "", 'whole: what js/merge.js takes whole'),
   ('the merge no longer takes the order walked at harvest whole, and the shape still marks it', 'js/merge.js', "'settings.harvestOrder', ", "", 'whole: what js/merge.js takes whole'),
+  ('the merge no longer takes next year\'s own yields whole, and the shape still marks them', 'js/merge.js', "'settings.ownYields', ", "", 'whole: what js/merge.js takes whole'),
   ('the shape no longer marks a sowing\'s traySlot whole', SHAPE, "'plantings[].workflow.history[].traySlot': 'object whole',", "'plantings[].workflow.history[].traySlot': 'object',", 'whole: what js/merge.js takes whole'),
 ]
 PAGE = [

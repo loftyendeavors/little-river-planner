@@ -454,6 +454,12 @@
       plan.settings = { ...(plan.settings || {}), harvestOrder: walk };
       notes.push('the order you walk at harvest');
     }
+    // the yields agreed to for next year, while the plan that comes in is of the same season: turned to another year it has the figures it has
+    const own = prev.settings && prev.settings.ownYields;
+    if (own && typeof own === 'object' && own.year === (next.settings && next.settings.year) && prev.settings.year === own.year && next.settings.ownYields === undefined) {
+      plan.settings = { ...(plan.settings || {}), ownYields: own };
+      notes.push('your answer about next year’s yields');
+    }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),

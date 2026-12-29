@@ -240,6 +240,11 @@ tryCase('the rows of a harvest are read in the order of the rows, and a line tha
   const line = (row, from, to) => ({ row, from, to }), read = Shape.pickPart([line(3, 0, 8), line(1, 2.5, 8), line(3, 8, 12), line(0, 0, 8), line(2, 8, 8), line(2, -1, 8), line(4, 0, '8'), null]);
   return [M.same(read, [line(1, 2.5, 8), line(3, 0, 8)]) && [undefined, null, 'all', {}, [], [line(1.5, 0, 8)]].every(x => Shape.pickPart(x) === null), read];
 });
+tryCase('an answer about next year’s yields that can’t be read is noted, and the plan opens; one that keeps every yield is not', () => {
+  const line = more => ({ year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: null, to: 2, ...more }] }), wrong = ['yes', { year: 2026 }, line({ to: '2' }), line({ kind: 'beds' }), line({ was: -1 })].map(own => Shape.gate(edited(FARM, q => { q.settings.ownYields = own; }), 'import', opt));
+  const fine = [line(), { year: 2026, set: [] }].flatMap(own => Shape.check(edited(FARM, q => { q.settings.ownYields = own; }), opt));
+  return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.ownYields') && !fine.length, [wrong, fine]];
+});
 tryCase('a harvest order that is no list of gardens is noted, and the plan opens; one that names a garden gone from the farm is not', () => {
   const ids = FARM.gardens.map(g => g.id), got = ['north', { 0: ids[0] }, [ids[0], 4]].map(order => Shape.gate(edited(FARM, q => { q.settings.harvestOrder = order; }), 'import', opt)), fine = Shape.check(edited(FARM, q => { q.settings.harvestOrder = [ids[2], 'gone']; }), opt);
   return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.harvestOrder') && !fine.length, [got, fine]];
