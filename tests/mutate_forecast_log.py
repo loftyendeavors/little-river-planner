@@ -40,8 +40,10 @@ PAGE = [
  ("a plan opened over this one drops the weeks since", V, "if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {", "if (false) {", "a backup of June"),
  ("the week is kept from the plan of last week, before the cloud was looked at", V, "      if (c.busy || c.first) return false;\n      return c.status === 'in-step' ?", "      return true;\n      return c.status === 'in-step' ?", "with a cloud, the plan another device"),
  ("a file's own weeks are dropped", V, "if (!extra.exact) resolvedKeep.waterFeed = Log.carry(", "if (false) resolvedKeep.waterFeed = Log.carry(", "a week only the file has"),
- ("the record is a change to send", A, "key === 'waterFeed' ? root.LRFForecastLog.without(mine[key]) : mine[key]", "mine[key]", "is nothing to send"),
- ("the record alone is written to the folder", V, "shared.store.save(state.plan = plan);", "adopt(plan, state.engine);", "the folder's file"),
+ ("the record is a change to send", A, "key === 'waterFeed' && !weeks ? root.LRFForecastLog.without(mine[key]) : mine[key]", "mine[key]", "is nothing to send"),
+ ("the record alone is written to the folder", V, "        shared.store.save(state.plan);\n      }, 2000);", "        adopt(state.plan, state.engine);\n      }, 2000);", "the folder's file"),
+ ("the record is written into another plan than the open one", V, "state.plan.lrfNext = plan.lrfNext;", "state.plan = plan;", "a box on the card"),
+ ("a key noted by the version before is a change", V, "keyBefore: () => contentKey(state.plan, true)", "keyBefore: () => null", "noted by the version before"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w in f[0].lower() for w in words)]

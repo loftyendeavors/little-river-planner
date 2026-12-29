@@ -1089,7 +1089,9 @@
         forecastSoon = 0;
         if (!idle() || joinBusy || backupBusy || !upToDate()) return keepForecast();
         const plan = withForecasts(state.plan);
-        if (plan !== state.plan) shared.store.save(state.plan = plan);
+        if (plan === state.plan) return;
+        state.plan.lrfNext = plan.lrfNext;   // in the very plan that is open: a box or a draft opened on it is still of this plan, and what is typed there is taken
+        shared.store.save(state.plan);
       }, 2000);
     }
     on('plan', keepForecast);
@@ -1102,7 +1104,7 @@
         idle, join: async (start, theirs, o) => { lastJoin = await joinPlans(start, theirs, o); return lastJoin; }, taken: info => sayTaken({ ...info, twice: lastJoin && lastJoin.twice }),
         mode: () => (state.unreadable || elsewhere() ? 'held' : isSample() ? 'sample' : 'plan'),   // a window that only shows the plan sends and opens nothing by itself
         stored: () => (shared.store.backend === 'device' ? { n: shared.store.count, ok: !shared.store.pending } : null), readOnly: () => !!elsewhere(),
-        key: () => contentKey(),
+        key: () => contentKey(), keyBefore: () => contentKey(state.plan, true),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
         open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),

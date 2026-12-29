@@ -43,10 +43,11 @@
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
    * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast: such a note is no
    * change to send or to ask about, and goes along with the next one that is. Sync and snapshots tell "changed" from "the same" by it.
+   * `weeks`: with those notes, as a page from before they were left out counts them.
    */
-  function contentKey(plan = state.plan) {
+  function contentKey(plan = state.plan, weeks = false) {
     const mine = plan.lrfNext || {}, keep = {};
-    for (const key of OWN_KEYS) { const value = key === 'waterFeed' ? root.LRFForecastLog.without(mine[key]) : mine[key]; if (value != null) keep[key] = value; }
+    for (const key of OWN_KEYS) { const value = key === 'waterFeed' && !weeks ? root.LRFForecastLog.without(mine[key]) : mine[key]; if (value != null) keep[key] = value; }
     const text = JSON.stringify({ ...plan, lrfNext: keep });
     let a = 2166136261, b = 5381;
     for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) ^ c) | 0; }

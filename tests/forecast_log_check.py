@@ -179,6 +179,22 @@ with sync_playwright() as pw:
             lone.wait_for_timeout(250)
             filed = lone.evaluate(FILE)
         check("and it is in the file with the next change", filed["keep"].get("crates") == "bench" and sorted(filed["keep"]["waterFeed"]["forecasts"]) == ["2027-06-14", "2027-06-21"], filed["savedAt"])
+
+        # a box of the card, open while the week's record is written: taken out first, as a week gone by would draw the card again
+        cell = "[data-hook='gc-cell'][data-cell='inRow']"
+        lone.evaluate("LRFCard.turn(true); LRFApp.setView('timeline')")
+        lone.clock.run_for(600)
+        planting = lone.evaluate("(() => { const e = LRFApp.state.engine, p = LRFApp.state.plan.plantings.find(x => { const r = e.calc(x), b = e.bedOf(x.bedId); return r && b && e.isSoilBed(b) && !r.tw && !r.ct && !r.rack && x.inRow !== 7 && e.crop(x.cropId)?.method === 'TP'; }); LRFApp.select({ type: 'planting', id: p.id }); return p.id; })()")
+        lone.clock.run_for(1000)
+        lone.evaluate("document.querySelector('[data-hook=tl-card-more]')?.click()")
+        lone.clock.run_for(600)
+        box = lone.evaluate("cell => { document.querySelector(cell).click(); return !!document.querySelector('.gc-cell.typing input') && delete LRFApp.state.plan.lrfNext.waterFeed.forecasts['2027-06-21']; }", cell)
+        lone.evaluate("LRFApp.emit('folder')")
+        lone.clock.run_for(8000)
+        kept = lone.evaluate(f"!!({LOG})['2027-06-21']")
+        lone.evaluate("(() => { const i = document.querySelector('.gc-cell.typing input'); i.value = '7'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()")
+        took = lone.evaluate("id => LRFApp.state.engine.planting(id).inRow", planting)
+        check("what is typed in a box on the card is taken, though the week's record was written while it was open", [box, kept, took] == [True, True, 7], [box, kept, took])
         shelf.close()
 
         # two devices and a cloud: the laptop changes the plan after the phone was closed, and the phone is the first one opened the week after
@@ -221,6 +237,18 @@ with sync_playwright() as pw:
             alike = one.evaluate("JSON.stringify(LRFApp.state.plan.plantings)") == other.evaluate("JSON.stringify(LRFApp.state.plan.plantings)")
             check(f"a change on the {'laptop' if one is desk else 'phone'} reaches the other with nothing asked", alike and [here(x)[0] for x in (one, other)] == ["in-step"] * 2, [here(one), here(other)])
         check("and the record goes with the phone's own change", here(desk)[2] == ["2027-06-14", "2027-06-21"], here(desk))
+        # a phone that last took the plan in with the version before, which counted the records as part of the plan
+        held = pocket.evaluate("""() => { const at = Object.keys(localStorage).find(k => { try { return JSON.parse(localStorage[k]).base; } catch (e) { return false; } }), cfg = JSON.parse(localStorage[at]), was = cfg.key;
+          cfg.key = LRFApp.contentKey(LRFApp.state.plan, true); localStorage[at] = JSON.stringify(cfg); return was === LRFApp.contentKey() && cfg.key !== was; }""")
+        pocket.close()
+        sent = desk.evaluate(ETAG)
+        desk.evaluate(LOWER, [key, 0.7])
+        desk.wait_for_function(f"etag => {IN_STEP} && {ETAG} !== etag", arg=sent)
+        pocket = phone.new_page()
+        pocket.add_init_script(set_to("2027-06-21"))
+        pocket.goto(url)
+        pocket.wait_for_function(f"LRFApp.syncInfo().status === 'conflict' || {IN_STEP}")
+        check("a plan noted by the version before is not one changed here: the laptop's is opened with nothing asked", held and here(pocket)[:2] == ["in-step", desk.evaluate(ETAG)], [held, here(pocket)])
         laptop.close()
         phone.close()
 
