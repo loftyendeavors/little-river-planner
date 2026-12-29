@@ -42,7 +42,7 @@
   /** The Dosatrons that feed some gardens, or all of them with no ids, the one that needs a fill first: { d, look, say, more, rank }. How long a fill lasts is said by the fills that ran out before it. */
   function feeds(ids) {
     const b = App.state.plan.lrfNext?.waterFeed || {};
-    return D.all(b).filter(d => !ids || D.bedsFed(b, App.state.plan, d.id).some(bed => ids.includes(bed.gardenId))).map(d => {
+    return D.seen(b, App.state.plan, App.shows()).filter(d => !ids || D.bedsFed(b, App.state.plan, d.id).some(bed => ids.includes(bed.gardenId))).map(d => {
       const levels = D.tanksOf(d).map(t => D.level(b, t)), empty = levels.some(l => l.state === 'empty');
       if (empty) return { d, rank: 0, look: 'hot', say: levels.length < 2 ? 'Fill it today' : 'Fill both today', more: D.outOfStep(b, d) ? 'The two are out of step' : 'Plain water until then' };
       // Each tank runs from its own fill, for as long as what was put in it lasts: the first to run out is the one that counts.
