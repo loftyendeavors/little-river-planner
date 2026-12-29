@@ -266,6 +266,10 @@ with sync_playwright() as p:
     page.locator(".fo-dialog [data-amount]").fill("0.25"); page.locator(".fo-dialog [data-go=reason]", has_text="Donation").click(); shot("9_use")
     page.locator(".fo-dialog [type=submit]").click(); settle()
     check("other use is taken from what is free, and the crop has nothing more to offer", figures("Cucumbers")[-1] == "0.25 other use" and page.locator(".np-iv-one [data-iv-sms]").count() == 0, figures("Cucumbers"))
+    shot("9a_used"); page.locator(".np-or-say [data-go=use-undo]").click(); settle()
+    check("Undo puts it back, free to sell again", figures("Cucumbers")[-1] == "0.25 free", figures("Cucumbers")); shot("9b_back")
+    lot("Cucumbers").locator("[data-go=use]").click(); page.locator(".fo-dialog [data-amount]").fill("0.25"); page.locator(".fo-dialog [type=submit]").click(); settle()
+    check("the crop itself keeps the way back", lot("Cucumbers").locator("[data-go=use-undo]").count() == 1, text(".np-iv-one"))
     # A short harvest is shared among the requests still to review
     # The page's own key with another week on it: a crop short that week has the same one
     plus = lambda week: page.locator(".np-iv-list [data-go=iv]").first.evaluate("(b, week) => { const k = document.createElement('button'); Object.assign(k.dataset, { go: 'harvest', row: 'lettuce_head', unit: 'head', week }); b.after(k); k.click(); k.remove(); }", week)
@@ -437,6 +441,9 @@ with sync_playwright() as p:
     shot("16_sent")
     whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click()
     check("a sent invoice says so and waits for nothing", "Sent" in text(f'[data-bi="{kept["key"]}"]') and "to send" not in text(".np-orders-top"), text(".np-bi-list")); shot("16a_invoices")
+    ask(left=0); page.clock.run_for(301000); page.locator(f'[data-bi="{kept["key"]}"] [data-go=bi]').first.click()
+    page.wait_for_function("k => /Paid/.test(document.querySelector(`[data-bi=\"${k}\"]`)?.textContent)", arg=kept["key"])
+    check("an invoice QuickBooks says is paid reads Paid", "Paid by" in text(".np-bi-send"), text(".np-bi-send")); shot("16b_paid"); fits("paid invoices")
 
     # A fresh book over the same picked lettuce (56 heads), two days later: the first kitchens' day is past and was never sent
     node.kill()

@@ -1077,12 +1077,24 @@
       const words = lot.words ?? `Hi, we have ${g.amount/1000} ${s.unit===''?'':(g.amount!==1000 && PLURAL[s.unit]) || s.unit} of ${stockName(s,data,source).toLowerCase()} free, picked ${day}${price?`, ${cash(cents)} ${isWeight(s.unit) || !/^[aeiou]/.test(s.unit) ? 'a' : 'an'} ${s.unit}`:''}. Would you like ${g.amount===1000 ? 'it' : 'them'}${who?.next ? ` with ${part(who.next.day,{weekday:'long'})}’s order` : ''}?`;
       const into = who && g.amount && g.state!=='gone' && data.change && data.orders.filter(o=>o.buyer===who.id && o.state==='reserved' && o.week===s.week && o.day>=today).sort((a,b)=>a.day.localeCompare(b.day))[0]?.key;
       const places = [...new Set(g.plantingIds.map(id=>eng.gardenOf?.(eng.bedOf(eng.planting(id)?.bedId))?.name).filter(Boolean))];
-      return {cents,price,kitchens:list,more:!lot.all && all.length>list.length,who,words,into,places};
+      const uses = (data.uses || []).filter(u=>u.row===s.row && u.unit===s.unit && u.week===s.week);
+      return {cents,price,uses,kitchens:list,more:!lot.all && all.length>list.length,who,words,into,places};
     }
     // ---- Invoices ----
     let billsOpen = false, allBills = false;
-    const billsModel = () => root.LRFOrderBills.read({orders:data.orders,billing,total,practice:data.mode==='sandbox'});
+    const billsModel = () => root.LRFOrderBills.read({orders:data.orders,billing,total,practice:data.mode==='sandbox',paid});
+    // What QuickBooks says is paid, asked when Invoices opens and at most every few minutes. Without an answer nothing is called paid.
+    let paid = {}, paidAt = 0;
+    async function askPaid() {
+      if (!data?.quickbooks || data.mode==='off' || busy || Date.now()-paidAt<300000 || !data.orders.some(o=>o.invoice?.state==='created')) return;
+      paidAt = Date.now();
+      try {
+        paid = (await call({action:'invoice-paid'})).paid || {};
+      } catch { paidAt -= 240000; return; }
+      if (host.isConnected && tab==='bills' && !busy && !modal) paint();
+    }
     function billsTab() {
+      askPaid();
       const model = billsModel();
       if (!model.rows.some(r=>r.key===selected)) selected = model.rows[0]?.key || selected;
       return root.LRFOrderBills.page(model,{key:selected,opened:billsOpen,all:allBills},{esc,cash,units,icon,nkey,button,part,line,billing,connected:!!data.quickbooks,off:data.mode==='off',
@@ -1333,7 +1345,7 @@
       return `${tiles(weekRows(s.week).filter(x=>Number(otherUseConstraints(x).max)>0))}<form data-stock="${modal.index}" novalidate>
         ${stepper(s.unit,`data-amount inputmode="${c.inputmode}" min="${c.min}" max="${c.max}" step="${c.step}" required aria-label="Amount in ${esc(s.unit)}"`,modal.amount ?? '')}
         <div class="fo-halves" role="group" aria-label="Reason">${['Farm stand','Donation','Spoilage','Farm use'].map(r=>button('reason',r,`aria-pressed="${r===modal.reason}"`)).join('')}</div>
-        <p>Check the amount: this can’t be undone.</p><p class="late" role="status">${esc(modal.error)}</p>
+        <p class="late" role="status">${esc(modal.error)}</p>
         <div class="fo-foot">${button('close','Cancel','class="big"')}<button type="submit" class="big main grow">Save</button></div></form>`;
     }
     // ---- the page ----
@@ -1342,7 +1354,7 @@
     function say(text,undo='',more='') {
       confirmed = text;
       undoKey = undo;
-      sayMore = more;
+      sayMore = typeof more==='function' ? more() : more;
     }
     function answer() {
       if (!confirmed) return '';
@@ -1434,7 +1446,7 @@
         busy = false;
         host.inert = false;
         paint();
-        if (input.action!=='list' && input.action!=='other') top();
+        if (input.action!=='list' && !input.action.startsWith('other')) top();
       }
     }
     // The window says itself what went wrong, so the page behind it does not.
@@ -1588,7 +1600,8 @@
         return paint();
       }
       const reason = modal.reason, name = stockName(s,data,source);
-      return run({action:'other',row:s.row,unit:s.unit,week:s.week,amount,reason},()=>units(s,amount)+' '+esc(name)+' · '+reason);
+      return run({action:'other',row:s.row,unit:s.unit,week:s.week,amount,reason},()=>units(s,amount)+' '+esc(name)+' · '+reason,
+        ()=>data.uses?.length?button('use-undo','Undo',`class="np-key" data-look="white" data-id="${esc(data.uses[0].id)}"`):'');
     };
     host.onclick = e => {
       const b = e.target.closest('[data-go]');
@@ -1751,6 +1764,10 @@
           else root.location.assign(q.go);
           paint();
         });
+      }
+      if (k==='use-undo') {
+        const u = data.uses?.find(x=>x.id===b.dataset.id);
+        return u && run({action:'other-undo',use:u.id},()=>`${units(u,u.amount)} ${esc(stockName(u,data,source))} · back in Inventory`);
       }
       if (k==='pdf') return pdf(o);
       if (k==='bill-yes') return decide('invoice-send',{to:billing(o.buyer).emails,...(o.invoice?.mail?.state==='check' && {again:true})});

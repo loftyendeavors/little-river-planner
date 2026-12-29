@@ -99,6 +99,7 @@
         ${g.amount && d.cents?`<p class="np-iv-worth"><b>${cash(Math.round(g.amount*d.cents/1000))}</b><small>at ${d.price}</small></p>`:''}</header>
       <p class="np-iv-facts">${facts.map(([word,n])=>`<span data-part="${word}" ${word==='to pick'?'class="late"':''}><b>${n/1000}</b> ${word}</span>`).join('')}</p>
       ${g.promised.length?`<p class="np-iv-for" ${g.state==='done'?'data-done':''}>Promised to ${g.promised.map(p=>`${esc(p.name)} ${p.amount/1000}`).join(', ')}</p>`:''}
+      ${d.uses.map(u=>`<p class="np-iv-used"><span>${esc(units(s,u.amount))}, ${u.reason==='Spoilage'?'written off':esc(u.reason.toLowerCase())}</span>${button('use-undo','Undo',`class="np-or-link" data-id="${esc(u.id)}" aria-label="Undo: ${esc(units(s,u.amount))} of ${esc(name(s))}"`)}</p>`).join('')}
       ${!g.amount || g.state==='gone' || !d.kitchens.length?'':`<h3>Offer them to</h3><div class="np-iv-to-who">${d.kitchens.map(k=>button('iv-who',`<b>${esc(k.name)}</b><small>${k.had}</small>`,`data-id="${esc(k.id)}" aria-pressed="${k.id===d.who.id}"`)).join('')}</div>
         ${d.more?nkey('iv-more','More kitchens','quiet'):''}
         ${at.wording?`<textarea data-iv-words rows="4" aria-label="The message">${esc(d.words)}</textarea>`:`<p class="np-or-words">${esc(d.words)}</p>${button('iv-words','Change the words','class="np-or-link"')}`}

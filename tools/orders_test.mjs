@@ -153,6 +153,19 @@ test('other use respects holds, declining releases produce and never bills',asyn
   assert.equal(posts.length,0);
   assert.equal((await chef()).weeks[0].items[0].remaining,18000);
 });
+test('a write-off is taken back once, and only its own amount comes free',async () => {
+  const {farm} = setup();
+  const v = await farm(), use = {...harvest[0],action:'other',reason:'Spoilage'};
+  const one = await farm({...use,amount:2500,revision:v.revision});
+  const two = await farm({...use,amount:1000,revision:one.revision});
+  assert.equal(two.stock[0].free,v.stock[0].free-3500);
+  const id = two.uses.find(u=>u.amount===2500).id;
+  await assert.rejects(farm({action:'other-undo',use:id,revision:one.revision}),/Orders changed/);
+  const back = await farm({action:'other-undo',use:id,revision:two.revision});
+  assert.equal(back.stock[0].free,v.stock[0].free-1000);
+  assert.deepEqual(back.uses.map(u=>u.amount),[1000]);
+  await assert.rejects(farm({action:'other-undo',use:id,revision:back.revision}),/already taken back/);
+});
 test('lost QuickBooks reply retries the same persisted request without remapping or double billing',async () => {
   const {chef,farm,act,run,send,posts,env} = setup();
   await chef(cart());
@@ -1080,6 +1093,21 @@ test('two presses mail once, and a lost answer is never repeated by itself',asyn
   assert.equal(v.orders[0].invoice.mail.state,'check');
   await assert.rejects(press(),/already sent/);
   assert.equal(mails.length,1);
+});
+test('paid is what QuickBooks says is left, and a voided one is not called paid',async()=>{
+  const {signIn,settle,bill,farm,intuit,calls,env} = signedOut({production:true});
+  await signIn(); await settle();
+  const v = await bill(), key = v.orders[0].key, was = await (await env.BOOK.get('orders/v1')).text();
+  const says = async inv => { intuit.lastInvoice = {Id:'5',...inv}; return (await farm({action:'invoice-paid'})).paid; };
+  assert.deepEqual(await says({TotalAmt:24,Balance:24}),{});
+  assert.deepEqual(await says({TotalAmt:24,Balance:4.5}),{[key]:{left:450}});
+  assert.deepEqual(await says({TotalAmt:24,Balance:0}),{[key]:{left:0}});
+  assert.deepEqual(await says({TotalAmt:0,Balance:0}),{});
+  assert.deepEqual(await says({TotalAmt:24}),{});
+  assert.deepEqual(await says({Id:'6',TotalAmt:24,Balance:0}),{});
+  const asked = calls.filter(c=>/Id%20in/.test(c.url));
+  assert.ok(asked.length && asked.every(c=>!c.options.method && !c.options.body));
+  assert.equal(await (await env.BOOK.get('orders/v1')).text(),was);
 });
 test('an address QuickBooks refuses can be tried again',async()=>{
   const {signIn,settle,check,bill,farm,mails,intuit} = signedOut({production:true});
