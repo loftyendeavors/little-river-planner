@@ -251,6 +251,10 @@
       hand: HAND,
       houseOf,
       houses: sortedHouses,
+      planted: h => {
+        const garden = App.state.engine && root.LRFWaterSeason.resolveGarden(App.state.engine, root.LRFHousesData.find(r => r.id === h.id));
+        return !!garden && root.LRFCore.units(App.state.engine, garden.id, H.dateKey(Date.now())).climate.occupants.length > 0;
+      },
       opened: () => HOUSE.at(),
       reload: rereadAfter,
       open: openHouse,
@@ -305,6 +309,7 @@
       press: item => (item.wx ? WEATHER.open() : item.house && openHouse(item.house, item.controls && 'controls')),
       night: nightRows,
       high: highToday,
+      wind: windAhead,
       out: outNow,
       read: () => load(true),
       readWords,
@@ -456,7 +461,7 @@
       const rAt = w ? Date.parse(w.readAt) : NaN;
       const readAt = Number.isFinite(rAt) ? rAt : Date.parse(w && w.at);
       if (h.settings === s && s.prog1 && Number.isFinite(s.askedAt) && !(s.askedAt < readAt)) h.controller = H.programme(s.prog1) || h.controller;   // asked of the controller since this reading; older settings never overwrite a newer reading
-      h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
+      h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what the greenhouse service was told grows there and the light ahead, for the grower's own lever and its limits
       // under the shade cloth the crop gets less of that light, on a day it is on (#1118)
       const cut = h.crop ? root.LRFCore.clothCut(h.id, saved(), H.dateKey(Date.now())) : 0;
       if (cut) h.crop = { ...h.crop, sun: root.LRFClimate.underCloth(h.crop.sun, cut) };

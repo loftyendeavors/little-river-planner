@@ -3079,7 +3079,6 @@ body.phone .cset .cset-end .cl-link{min-height:32px}
 .cl-stops-t .mid::after { height: 14px; margin-top: -7px; width: 3px; margin-left: -1.5px; }
 .cl-stops-t button:disabled:not([aria-pressed="true"])::after { opacity: 0.3; }
 .cl-stops-t button[aria-pressed="true"]::after { width: 10px; height: 10px; margin: -5px; background: var(--ink); }
-.cl-stops-t .want::after { width: 16px; height: 16px; margin: -8px; background: #fff; box-shadow: inset 0 0 0 3px var(--ink); }
 .cl-stops-t.shut { background: rgb(var(--ink-a) / 0.06); }
 .cl-stops-t.shut > i { background: var(--look-ground); box-shadow: inset 0 0 0 1px var(--line); }
 .cl-stops-t.shut button[aria-pressed="true"]::after { background: var(--muted); }

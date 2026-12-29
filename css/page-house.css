@@ -22,6 +22,9 @@
 .np-hs-row { display: flex; align-items: center; gap: var(--np-space-12); min-height: 60px; border-top: 1px solid var(--np-line); }
 .np-hs-row > p { flex: 1; min-width: 0; }
 .np-hs-row small { display: block; }
+.np-hs-week > b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); text-wrap: balance; }
+.np-hs-week > .np-hs-row { min-height: 52px; }
+.np-hs-week > p + .np-hs-row { margin-top: var(--np-space-12); }
 .np-hs-figure { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-hs-tied { display: flex; align-items: center; gap: var(--np-space-12); color: var(--np-mut); }
 .np-hs .np-step output { min-width: 64px; }

@@ -338,10 +338,13 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 **Every house side by side** (`js/housesview.js`, `css/page-houses.css`) is the page Climate opens on.
 
 - **One line at the top of every page of Houses,** in the same place: All houses, then each house with its temperature, and beside them Now, Season and Set up (`bar` in `js/housepage.js`). A press on a house keeps the page it is on.
-- **A column a place, a row a question:** air, doors, water, feed, health, with the fields as the last place. A row's name opens that question for the whole farm; a cell opens its place.
-- **What needs a yes or a hand stands at the left,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top.
-- **An old reading shows no figure** and its place says since when. A part that is switched off takes its row with it.
-- **On a phone** it is the houses' temperatures, a card a place, and three keys at the foot: what waits, Tonight and Walk.
+- **A section a question** (`js/housesections.js`): Air, Doors, Water, Feed and Health. Each opens with one sentence on how the farm stands in it and the key that opens more, over every house in one order, with the fields or the outside last.
+- **Each shows the thing itself:** the dial, the day's curve and the week's one move; the doors as they stand; a zone's week in seven pillars; the injectors and their tanks; the disease a house is most open to, with its photo and what to do. A house's name opens its page.
+- **Doors are marked here.** The scale marks both, or the one whose picture is pressed. It writes the mark down and moves nothing.
+- **What needs a yes or a hand stays at the left while the sections scroll,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top; from 2400 two sections stand beside each other.
+- **With nothing in a bed** Water, Feed and Health are one card that names the first planting.
+- **An old reading shows no figure** and its place says since when. A house in trouble stands on a pale red ground. With Water off its three sections go.
+- **On a phone** it is the houses' temperatures, a key a question that says how it stands and unfolds its houses, one at a time, and three keys at the foot: what waits, Tonight and Walk.
 
 **Fields** (`js/fieldsview.js`, `css/page-fields.css`) is the first page of Field, for the ground outside.
 
@@ -357,7 +360,12 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **Air first.** The dial, one sentence on how the house stands, and the set points under it. A house with no reading says since when, shows no figure on the dial, and sends nothing.
 - **What the grower moves stands apart from what the controller works.** Doors and the shade cloth are marked by hand; vents and heat are switches with Auto beside them.
 - **Water and crop health are read here and worked elsewhere:** each has one key to its own page.
+- **This week** is the farm model's one move for the house, in the words Water and the walk use, and the day and night air it asks for, with the figure it would be without the move under each. It has no key.
+  Where the grower's own lever, no walk yet or none for two weeks, crops with no figures or an old reading stand in the way, it says which and shows no figure. A week not walked yet says so and keeps the air that age and light give. Every house side by side says the move under its air.
 - **The last days** is one card with a tab for each chart, and from 2400 wide every chart stands open beside the others.
+- **Disease risk** (`js/houserisk.js`, `css/page-risk.css`) lists what the crops in the house are open to, in the grower's order; the pressed one has a sentence, one graph and one thing to do.
+  It speaks of last night, since the humidity ahead is not known. A step redraws level, figure and graph as they would have been, with the old level struck through. "Weekly look", "No rule yet",
+  "No reading" and "Not over yet" are never green, nor is weather that partly suits a disease nobody has read reports of. Whether a disease is near is not read, so the page never says that none is.
 - **Nothing is sent by a step.** What is changed waits in the bar at the foot of the page, which names every change before its key is pressed (`js/climateset.js`).
 - **On a phone** the page is Air, Water and Crops on three keys at the thumb; vents and heat, and the charts, open as pages of their own with a way back.
 
