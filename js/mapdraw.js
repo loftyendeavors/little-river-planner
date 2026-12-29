@@ -221,6 +221,29 @@
       const to = Math.round(long * Math.min(1, share)), whole = share >= 0.985, tone = whole ? shades('pick') : shades('rest');
       return !whole && to > thick * 0.1 ? [[upTo(to), shades('pick')], [upTo(long), tone]] : [[upTo(long), tone]];
     }
+    const CARE = { hot: { a: '#ff8f57', b: '#e2602b', ink: '#ffffff' }, watch: { a: '#8fb4bf', b: '#82a9b5', ink: '#0e2c35' }, fine: { a: '#cfe8d3', b: '#c7e2cb', ink: '#1c3a2a' }, unseen: { a: '#f4f6f4', b: '#eff3f0', ink: '#46504a', white: true }, none: { a: '#6f9a86', b: '#6a9581', ink: '#46504a', bare: true } };
+    /** Health: a bed in the one shade of how it does. dim: another card is pressed. */
+    function cared({ look, dim }) {
+      const { a, b, ...tone } = CARE[look], pale = c => (dim ? mix(c, '#dfe8e3', 0.72) : c);
+      return { ...tone, a: pale(a), b: pale(b), m: pale(b), d: pale(b) };
+    }
+    const WATER = { water: ['#17608f', '#3d92c6'], 'soon-water': ['#5fa9cc', '#a3d6ea'], hot: ['#cf5019', '#f47c44'] };   // [at the foot, at the top]
+    /** Water: the bed as it is, and within it, a little slimmer, what is left in its soil. The bed shows all round, so that only the water has color. */
+    function pool(g, q, b, w, h) {
+      const [x, y, W, H] = q, { look, level, dim } = b.care, D = pixels(g), edge = Math.max(1, Math.round(w * 0.17 * D)) / D, cut = Math.round((h - 2 * edge) * Math.max(level, 0.025) * D) / D, [foot, top] = WATER[look];
+      const f = b.level ? [x + edge, y + edge, cut, H - 2 * edge] : [x + edge, y + H - edge - cut, W - 2 * edge, cut], l = b.level ? g.createLinearGradient(f[0], 0, f[0] + cut, 0) : g.createLinearGradient(0, f[1] + cut, 0, f[1]);
+      l.addColorStop(0, foot);
+      l.addColorStop(1, top);
+      g.save();
+      if (dim) g.globalAlpha = 0.26;
+      outline(g, q, w * 0.2)();
+      g.fillStyle = FLAT ? '#e9eeeb' : 'rgba(210,233,228,.40)';
+      g.fill();
+      outline(g, f, Math.min((w - 2 * edge) * 0.22, cut / 2))();
+      g.fillStyle = l;
+      g.fill();
+      g.restore();
+    }
     const cropTone = p => (p.pick ? shades('pick') : growing(p.grown));
 
     /** The even margin round a photo in its bed. */
@@ -397,15 +420,19 @@
         follow(g, q, b, w, h);
         return;
       }
-      const segs = b.state === 'crop' ? lengths(b) : [], own = b.fill != null ? { ink: C.on } : b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
-      const pieces = b.fill != null ? filled(b.fill, h, w, upTo) : segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+      if (b.care && b.care.level != null) {
+        pool(g, q, b, w, h);
+        return;
+      }
+      const segs = b.state === 'crop' ? lengths(b) : [], own = b.care ? cared(b.care) : b.fill != null ? { ink: C.on } : b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
+      const pieces = b.care ? [[upTo(h), own]] : b.fill != null ? filled(b.fill, h, w, upTo) : segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
         : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
       if (b.dim) {
         faint(g, pieces, w);
         numbered(g, b, number, q, w, h, C.faint);
         return;
       }
-      body(g, pieces, b.fill == null);
+      body(g, pieces, b.fill == null && !b.care);
       if (b.lit || b.on) ring(g, q, w, b);
       g.save();
       along(g, b, q, w, h);

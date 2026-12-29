@@ -35,7 +35,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Care = root.LRFMapCare, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -70,6 +70,7 @@
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
+        if (Care.is(view.ask)) strip();   // an open garden shows its crops, and the farm's answer waits
       },
       stands: () => {
         if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) pickFace();
@@ -81,6 +82,7 @@
         plantSays(null);
         if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
+        if (Care.is(view.ask)) strip();
       },
       press: (id, e) => {
         if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY) || settings.waits()) return;   // the second press of two in a hurry belongs to the garden
@@ -160,13 +162,20 @@
         return;
       }
       strip.of = tool;
-      const made = tool && tool.strip(), on = tool ? !!made : !!f && !phone();
+      const made = tool && tool.strip(), care = !tool && !f && !phone() && !garden.now && Care.is(view.ask), on = tool ? !!made : care || (!!f && !phone());
+      if (!care && !phone()) Care.leave();
       if (made) {
         clear(own.doing).append(...made);
         own.doing.removeAttribute('data-week');
       }
       if (tool) tool.fresh();
-      else if (on) {
+      else if (care) {
+        const foot = Care.foot(view.ask, { close: () => page.ask('name'), redraw: () => view.refresh() }), held = own.doing.contains(document.activeElement) && document.activeElement.dataset.mark;
+        own.doing.toggleAttribute('data-week', true);
+        clear(own.doing).append(...foot.parts);
+        foot.stand();
+        if (held) (foot.parts[1].querySelector(`[data-mark="${CSS.escape(held)}"]`) || foot.parts.at(-1)).focus({ preventScroll: true });
+      } else if (on) {
         own.doing.toggleAttribute('data-week', mode === 'week');
         if (mode === 'week') {
           if (week.parts[0].parentNode !== own.doing) clear(own.doing).append(...week.parts);
@@ -750,7 +759,7 @@
       /** Another day: the open garden and what comes forward answer again; a card stays while its crop still stands. */
       dayIs() {
         garden.redraw();
-        if (view.front || tool) strip();
+        if (view.front || tool || Care.is(view.ask)) strip();
         if (mode === 'find' && finder) fill(finder.input.value);
         if (mode === 'crops') plant.fill();
         if (!face || face.kind === 'details' || face.day != null || (root.LRFCard && root.LRFCard.walking())) return;   // a walk through Loose ends sets the day of the next bed just before it picks it
@@ -763,7 +772,15 @@
       },
       asked() {
         if (mode) back();
+        if (garden.now && Care.is(view.ask)) closeGarden();   // what is asked now is answered on the whole farm
         garden.redraw(true);
+        strip();
+      },
+      /** Water and Health answer again: a valve has shut, a keep out has ended. */
+      careIs() {
+        view.refresh();
+        if (!garden.now) garden.redraw();
+        strip();
       },
       /** A planting with all its details at once: for what is asked of them from a menu. */
       full(id) {
