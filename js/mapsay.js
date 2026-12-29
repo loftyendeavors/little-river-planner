@@ -7,7 +7,8 @@
  *   const say = LRFMapSay.of(engine, lay)     one reader for an engine and where its beds stand (LRFMapLay.read)
  *   say.garden(garden, day, ask, front)       { spec, key }: what the painter draws, and a word that changes only when the picture does
  *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', 'run' with what Successions would plant, or 'crop' with a spot:
- *                                             { lit, show, words, coming, title, note }. While the grower plants or moves, js/mapplant.js and
+ *                                             { lit, show, words, coming, title, note }. For 'week' the third is the one kind of job to show ('first', 'last' or 'in';
+ *                                             none: all), and it says { only, jobs: [{ what, count, from, to, photos }] } in place of a note. While the grower plants or moves, js/mapplant.js and
  *                                             js/mapmove.js give their own, with { tier: how well each bed suits, 1 to 4 (4: only a part of it
  *                                             is free), on: the bed the grower has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
  *                                             plantings that are lifted off their beds }
@@ -199,6 +200,8 @@
 
     // ── crates: which crate a planting stands in is not in the plan, so a crop's crates stand together, in the order they are planted ──
     let crates = null;
+    /** How many crates these plantings are: those that several flowers stand in together are counted once. */
+    const cratesOf = list => root.LRFCrateJob.together(eng, list);
     function crateCrops() {
       if (crates) return crates;
       const crops = new Map();
@@ -213,10 +216,10 @@
           if (windows.length) Object.assign(same, { first: Math.min(same.first, dayOf(windows[0][0])), last: Math.max(same.last === Infinity ? -Infinity : same.last, dayOf(windows[windows.length - 1][1])) });
           continue;
         }
-        c.n += r.len;
         c.plantings.push({ p, r, stand, n: r.len, varietyId: p.varietyId, from: dayOf(eng.occupancyFrom(p, r)), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity, through: eng.shownThrough(p, r) });
         crops.set(p.cropId, c);
       }
+      for (const c of crops.values()) c.n = cratesOf(c.plantings);
       crates = [...crops.values()].sort((a, b) => a.crop.localeCompare(b.crop));
       for (const x of crates.flatMap(c => c.plantings)) x.through = x.through === Infinity ? Infinity : dayOf(x.through);
       return crates;
@@ -229,7 +232,7 @@
     }
     const unpicked = (c, day) => over(c.plantings.filter(x => x.from <= day && x.through >= day).map(x => ({ none: x.first === Infinity })));
     function crateSays(c, day, ask) {
-      const sum = test => c.plantings.filter(test).reduce((n, x) => n + x.n, 0), stands = x => x.from <= day && x.through >= day, picked = x => stands(x) && x.first <= day && x.last >= day;
+      const sum = test => cratesOf(c.plantings.filter(test)), stands = x => x.from <= day && x.through >= day, picked = x => stands(x) && x.first <= day && x.last >= day;
       const out = { id: `c${c.cropId}`, crop: c.crop, photo: cratePhoto(c), n: c.n, standing: sum(stands), picking: sum(picked), later: sum(x => x.from > day), done: sum(x => x.through < day), say: [c.crop] };
       const least = list => (list.length ? Math.min(...list) : null), coming = least(c.plantings.filter(x => x.from > day).map(x => x.from)), pick = least(c.plantings.filter(x => stands(x) && x.first > day && x.first < DAYS).map(x => x.first));
       const date = d => said(E.addDays(JAN1, d));
@@ -328,7 +331,6 @@
       if (!parts.length) return open ? lower(openTo(open, id)).replace('until', 'to') : '';
       return Number.isNaN(next) ? '' : `${parts.some(p => p.pick && p.next) ? 'to ' : ''}${said(new Date(next))}`;
     }
-    const JOB = { in: 'to plant', first: 'to start picking', last: 'in their last week' };
     const count = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
     function inFront(kind, day, sought) {
       const out = { ...none(), kind };
@@ -358,20 +360,21 @@
         out.rows = sought.now.map(id => ({ bed: id, name: where(id), quiet: due(id, day) }));
         return { ...out, title: sought.name, note: sought.note };
       }
-      const jobs = { first: 0, last: 0, in: 0 }, rows = [];
-      for (const b of beds) {
-        const w = Y.week(b.id, dateOf[day]);
-        if (!w) continue;
+      const week = beds.map(b => ({ b, w: Y.week(b.id, dateOf[day]) })).filter(x => x.w), only = week.some(x => x.w.what === sought) ? sought : '', rows = [];
+      for (const { b, w } of week) {
         const d = said(w.on), x = planting(w.p, w.r);
-        jobs[w.what] += 1;
+        rows.push({ what: w.what, at: +w.on, bed: b.id, planting: w.p.id, photo: { varietyId: photoOf(x), cropId: x.cropId, color: eng.cropColor(w.r.c), label: x.full || x.crop }, name: x.name, detail: where(b.id), quiet: { first: 'Pick ', last: 'Last pick ', in: 'Plant ' }[w.what], word: d });
+        if (only && w.what !== only) continue;
         out.show.add(b.id);
         out.words.set(b.id, w.what === 'first' ? [`Pick ${d}`, d] : w.what === 'last' ? [`Last pick ${d}`, `Last ${d}`] : [`${x.crop}, ${d}`, `Plant ${d}`, x.crop]);
         if (w.what === 'in') out.coming.set(b.id, [photoOf(x)]);
-        rows.push({ at: +w.on, bed: b.id, planting: w.p.id, photo: { varietyId: photoOf(x), cropId: x.cropId, color: eng.cropColor(w.r.c), label: x.full || x.crop }, name: x.name, detail: where(b.id), quiet: { first: 'Pick ', last: 'Last pick ', in: 'Plant ' }[w.what], word: d });
       }
       out.rows = rows.sort((p, q) => p.at - q.at);
-      const note = ['first', 'last', 'in'].filter(k => jobs[k]).map(k => `${jobs[k]} ${JOB[k]}`).join(', ');
-      return { ...out, title: `${said(dateOf[day])} to ${said(E.addDays(dateOf[day], 6))}`, note: note || 'Nothing starts or ends' };
+      const jobs = ['first', 'last', 'in'].flatMap(what => {
+        const mine = rows.filter(r => r.what === what), photos = new Map(mine.map(r => [r.photo.varietyId || r.photo.label, r.photo]));
+        return mine.length ? [{ what, count: mine.length, from: mine[0].word, to: mine[mine.length - 1].word, photos: [...photos.values()] }] : [];
+      });
+      return { ...out, title: `${said(dateOf[day])} to ${said(E.addDays(dateOf[day], 6))}`, jobs, only };
     }
     /** Every planting of a bed, a tower or a crate with its days, counted from January 1. */
     function standsIn(id) {
@@ -429,8 +432,8 @@
     function headline(g, day) {
       if (g.kind === 'towers') return count(g.beds.length, 'tower');
       if (g.kind === 'crates') {
-        const all = crateCrops().map(c => crateSays(c, day, 'name'));
-        return `${all.reduce((n, c) => n + c.standing, 0)} of ${count(g.holds.reduce((n, b) => n + (+b.count || 0), 0), 'crate')} planted`;
+        const all = crateCrops().flatMap(c => c.plantings).filter(x => x.from <= day && x.through >= day);
+        return `${cratesOf(all)} of ${count(g.holds.reduce((n, b) => n + (+b.count || 0), 0), 'crate')} planted`;
       }
       const n = openIn(g.beds, day), rest = restOf(g, day);
       if (n) return n === g.beds.length ? 'All open' : `${n} open${rest ? `, ${rest.all ? 'the rest' : 'most of the rest'} from ${rest.day}` : ''}`;

@@ -2688,6 +2688,137 @@ if (eng.planting('p0001') && eng.planting('p0002') && eng.planting('p0092')) {
   const never = rec(put, 'harden', '2027-05-24'), listed = iso(W.step(never.e, never.p, 'potup').planned);
   check('#189: with the sowing never recorded, the benches pot up on the day Tasks shows', listed === '2027-05-07' && iso(never.e.potUpDate(never.r)) === listed, [listed, iso(never.e.potUpDate(never.r))]);
 }
+// ── 13d-2. #1350: how late a job was done stays as it was recorded, whatever is moved afterwards ──
+if (eng.planting('p0001') && eng.planting('p0092')) {
+  const Merge = req(app, 'js/merge.js');
+  const at = (pl, id) => { const e = E.create(pl, Lib); return { pl, e, p: e.planting(id) }; };
+  const reload = x => at(IO.unpack(JSON.parse(JSON.stringify(IO.pack(x.pl)))), x.p.id);
+  const put = (x, p) => at(withP(x.pl, p), x.p.id);
+  const rec = (x, kind, days) => put(x, W.record(x.e, inv0, x.p, kind, { date: plus(iso(W.step(x.e, x.p, kind).planned), days) }, ctx()).planting);
+  const lateOf = (x, kind) => W.step(x.e, x.p, kind).late;
+  const move = (x, days) => put(x, { ...x.p, date: plus(x.p.date, days) });
+
+  // the example on the issue: Marsh Spire, hardening off planned Apr 7 and done Apr 9
+  const start = at(plan, 'p0001'), asWas = JSON.stringify(plan), hard = rec(start, 'harden', 2);
+  check('#1350: hardening off planned Apr 7 and done Apr 9 is 2 days late', iso(W.step(start.e, start.p, 'harden').planned) === '2027-04-07' && hard.p.done.harden === '2027-04-09' && lateOf(hard, 'harden') === 2, [hard.p.done, lateOf(hard, 'harden')]);
+  const moved = move(hard, 7), putOff = put(hard, W.delay(hard.e, hard.p, 'field', plus(hard.p.date, 7)).planting);
+  check('#1350: its planting moved a week later, or put off a week in Tasks, it is still 2 days late', lateOf(moved, 'harden') === 2 && lateOf(putOff, 'harden') === 2, [lateOf(moved, 'harden'), lateOf(putOff, 'harden')]);
+  check('#1350: and after a reload or a backup opened again', lateOf(reload(moved), 'harden') === 2 && lateOf(reload(putOff), 'harden') === 2, lateOf(reload(moved), 'harden'));
+  const off = put(moved, W.takeBack(moved.e, inv0, moved.p, 'harden', ctx()).planting), again = rec(off, 'harden', 1);
+  check('#1350: taken back it has no lateness, and recorded again it is counted from the day it stands on now', lateOf(off, 'harden') === null && lateOf(again, 'harden') === 1 && lateOf(move(again, 7), 'harden') === 1, [lateOf(off, 'harden'), lateOf(again, 'harden')]);
+  check('#1350: the planting recorded on is not changed in place, so Undo has it as it was', JSON.stringify(plan) === asWas);
+  const joined = [[hard.pl, move(start, 7).pl], [move(start, 7).pl, hard.pl]].map(([mine, theirs]) => Merge.merge(plan, mine, theirs)).map(r => lateOf(at(r.plan, 'p0001'), 'harden'));
+  check('#1350: hardened on one device and moved on the other, both ways round, it is 2 days late', joined.every(n => n === 2), joined);
+
+  // every job that is recorded, on a planting of the farm that has it: 2 days late, then the plan moves under it
+  const kinds = P.flatMap(p => (p.done ? [] : W.steps(eng, p).map(st => ({ id: p.id, kind: st.kind, seed: !!st.seed, tray: !!eng.calc(p).rack }))));
+  const found = [['sow', x => x.seed && !x.tray], ['sow', x => x.tray], ['potup', () => true], ['harden', () => true], ['field', x => !x.seed], ['field', x => x.seed], ['out', () => true]]
+    .map(([kind, is]) => kinds.find(x => x.kind === kind && is(x))).filter(Boolean);
+  const read = found.map(x => { const done = rec(at(plan, x.id), x.kind, 2); return [x.kind, x.seed, x.tray, lateOf(done, x.kind), lateOf(reload(move(done, 7)), x.kind)]; });
+  check('#1350: a sowing, a tray sowing, potting up, hardening off, planting out, sowing in the bed and pulling out all keep their 2 days', found.length === 7 && read.every(x => x[3] === 2 && x[4] === 2), read);
+  // moving out goes by the day the shelter ends, not by the day its planting went in
+  const out = kinds.find(x => x.kind === 'move');
+  if (out) {
+    const x = rec(at(plan, out.id), 'move', 2), day = iso(W.step(x.e, x.p, 'move').planned), longer = put(x, { ...x.p, out: plus(day, 7) });
+    check('#1350: moving out keeps its 2 days when it is planned a week later afterwards', iso(W.step(longer.e, longer.p, 'move').planned) === plus(day, 7) && lateOf(x, 'move') === 2 && lateOf(longer, 'move') === 2, [day, lateOf(longer, 'move')]);
+  }
+
+  // potting up put off in Tasks and done on the day it was put off to is as late as it was put off
+  const pot = at(plan, 'p0092'), potDay = iso(W.step(pot.e, pot.p, 'potup').planned), waited = rec(put(pot, W.delay(pot.e, pot.p, 'potup', plus(potDay, 5)).planting), 'potup', 0);
+  check('#1350: potting up put off 5 days and done that day is 5 days late, before and after a move', lateOf(waited, 'potup') === 5 && lateOf(move(waited, 7), 'potup') === 5, [lateOf(waited, 'potup'), lateOf(move(waited, 7), 'potup')]);
+
+  // a late sowing that was a mistake (#776): taken back, its 3 days come off what was recorded after it, moved since or not
+  const sown = rec(start, 'sow', 3), back = x => put(x, W.takeBack(x.e, inv0, x.p, 'sow', ctx()).planting), after = [2, 0].map(days => rec(sown, 'harden', days));
+  check('#1350: sown 3 days late and then hardened 2 days late and on time: 2 and 0, and 5 and 3 once the sowing is taken back, before a move or after it',
+    after.every((x, i) => lateOf(x, 'harden') === [2, 0][i] && lateOf(move(x, 7), 'harden') === [2, 0][i] && [back(x), move(back(x), 7), back(move(x, 7)), reload(move(back(x), 7))].every(y => lateOf(y, 'harden') === [5, 3][i])),
+    after.map(x => [x, back(x), move(back(x), 7), back(move(x, 7))].map(y => lateOf(y, 'harden'))));
+  // two late jobs before it: the hardening that still stands holds the day for the sowing beneath it, and gives all the days back when it goes too
+  const undo = (x, ...kinds) => kinds.reduce((y, kind) => put(y, W.takeBack(y.e, inv0, y.p, kind, ctx()).planting), x), planted = rec(after[0], 'field', 1);
+  const undone = x => [undo(x, 'sow'), undo(x, 'harden'), undo(x, 'sow', 'harden'), undo(x, 'harden', 'sow')].map(y => lateOf(y, 'field'));
+  check('#1350: planted out a day late after both: 1 with the sowing taken back, 3 with the hardening, 6 with both, in either order and moved since or not',
+    lateOf(planted, 'field') === 1 && [planted, move(planted, 7), reload(planted)].every(x => undone(x).join() === '1,3,6,6'), [lateOf(planted, 'field'), undone(planted), undone(move(planted, 7))]);
+  // the seed of the sowing put right afterwards (js/seedlib.js, correctSowing) is written as a taking back and a recording, and is neither
+  const sowLine = planted.p.workflow.history.find(x => x.kind === 'sow'), right = put(planted, { ...planted.p, workflow: { ...planted.p.workflow, history: [...planted.p.workflow.history, { action: 'clear-work', kind: 'sow', corrected: true }, { ...sowLine, corrected: true }] } });
+  check('#1350: seed of the late sowing put right afterwards leaves both as they were', lateOf(right, 'harden') === 2 && lateOf(right, 'field') === 1, [lateOf(right, 'harden'), lateOf(right, 'field')]);
+  // pulled out of a bed whose planting out was never recorded: its last day goes with the day the planting was pushed to
+  const pulled = P.filter(p => !p.done).map(p => at(plan, p.id)).filter(x => { const ks = W.steps(x.e, x.p).map(st => st.kind); return ks.includes('sow') && ks.includes('out') && ks.includes('harden'); }).map(x => rec(rec(x, 'sow', 3), 'out', 0))[0];
+  check('#1350: pulled out on its day after a sowing 3 days late, 3 days late once the sowing is taken back', !!pulled && lateOf(pulled, 'out') === 0 && lateOf(undo(pulled, 'sow'), 'out') === 3 && lateOf(move(undo(pulled, 'sow'), 7), 'out') === 3, pulled && [lateOf(pulled, 'out'), lateOf(undo(pulled, 'sow'), 'out')]);
+  // planted out 4 days late, pulled out 2 late, and then the planting put on its right day: the bed's days are counted from there
+  const inBed = pulled && rec(rec(at(plan, pulled.p.id), 'field', 4), 'out', 2), rightDay = inBed && rec(undo(inBed, 'field'), 'field', 1);
+  check('#1350: planting out recorded again 3 days earlier makes the pulling out 3 days later than it was', !!inBed && lateOf(inBed, 'out') === 2 && lateOf(rightDay, 'out') === 5, inBed && [lateOf(inBed, 'out'), lateOf(rightDay, 'out')]);
+  // sown in a bed whose last day is set by hand: the sowing put on another day afterwards leaves that day, and the lateness, where they were
+  const beds = P.filter(p => !p.done).map(p => at(plan, p.id)).find(x => { const st = W.steps(x.e, x.p); return st.some(y => y.kind === 'out') && st.some(y => y.kind === 'field' && y.seed); });
+  const ends = beds && put(beds, { ...beds.p, harvestEnd: plus(iso(W.step(beds.e, beds.p, 'out').planned), -7) }), cut = ends && rec(rec(ends, 'field', 0), 'out', 2);
+  check('#1350: with its last day set by hand, pulled out 2 days late stays 2 when the sowing in the bed is put 3 days later', !!cut && lateOf(cut, 'out') === 2 && lateOf(rec(undo(cut, 'field'), 'field', 3), 'out') === 2, cut && [lateOf(cut, 'out'), lateOf(rec(undo(cut, 'field'), 'field', 3), 'out')]);
+  // two devices: one takes the late sowing back while the other records the hardening. Whichever plan is joined to the other, it reads the same
+  const both = (base, x, y, kind) => [[x.pl, y.pl], [y.pl, x.pl]].map(([mine, theirs]) => Merge.merge(base.pl, mine, theirs)).map(r => r.plan && lateOf(at(r.plan, 'p0001'), kind));
+  const gone = both(sown, undo(sown, 'sow'), after[1], 'harden'), clock = n => ({ ...ctx(), now: `2027-12-31T1${n}:00:00.000Z` });
+  const cleared = put(sown, W.takeBack(sown.e, inv0, sown.p, 'sow', clock(3)).planting), sownAgain = put(cleared, W.record(cleared.e, inv0, cleared.p, 'sow', { date: sown.p.done.sow }, clock(4)).planting), same = both(sown, sownAgain, after[1], 'harden');
+  check('#1350: hardened on one device while the late sowing is taken back on the other: 3 days late, both ways round; taken back and recorded as it was, none', gone.join() === '3,3' && same.join() === '0,0', [gone, same]);
+  // the sowing put right to another late day on one device: only the days it pushes now count
+  const right1 = put(cleared, W.record(cleared.e, inv0, cleared.p, 'sow', { date: plus(sown.p.done.sow, -2) }, clock(4)).planting);
+  const fixed = [both(sown, right1, after[1], 'harden'), both(sown, right1, rec(sown, 'field', 0), 'field')];
+  const unsaid = both(start, sown, rec(start, 'harden', 0), 'harden');
+  check('#1350: a sowing 3 days late recorded on one device, and the hardening on the day it had without it on the other: 3 days early', unsaid.join() === '-3,-3', unsaid);
+  check('#1350: the sowing 3 days late put right to 1 day late on one device, hardened, or planted out, on its day on the other: 2 days late, both ways round', fixed.join() === '2,2,2,2', fixed);
+  // on one device a sowing recorded again pushes nothing once the hardening is recorded, so its days are off
+  check('#1350: the late sowing taken back and recorded again after the hardening no longer pushes it: 3 days late', lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden') === 3, lateOf(rec(undo(after[1], 'sow'), 'sow', 3), 'harden'));
+  // a sowing recorded after the work that follows it, on one device: its day counts as if it had been recorded first
+  const early = rec(rec(pot, 'potup', 0), 'sow', 3), inOrder = rec(rec(pot, 'sow', 3), 'potup', -3);
+  check('#1350: potted up on its day, and its sowing then recorded 3 days late: 3 days early, as in the other order', lateOf(early, 'potup') === -3 && lateOf(inOrder, 'potup') === -3 && lateOf(move(early, 7), 'potup') === -3, [lateOf(early, 'potup'), lateOf(inOrder, 'potup')]);
+  const sownIn = beds && rec(rec(beds, 'out', 0), 'field', 4);
+  check('#1350: pulled out on its day, and its sowing in the bed then recorded 4 days late: 4 days early', !!sownIn && lateOf(sownIn, 'out') === -4, sownIn && lateOf(sownIn, 'out'));
+  // a move between the sowing and the hardening, each on its own device: the hardening is counted from the plan it was made in
+  const shifted = rec(move(sown, 5), 'harden', 2);
+  check('#1350: sown 3 days late, moved 5 days and hardened 2 days late: 2, and still 2 once the sowing is recorded again', lateOf(shifted, 'harden') === 2 && lateOf(rec(undo(shifted, 'sow'), 'sow', 0), 'harden') === 2, [lateOf(shifted, 'harden'), lateOf(rec(undo(shifted, 'sow'), 'sow', 0), 'harden')]);
+  // the hardening carries the days of a sowing taken back before the planting out was recorded, kept by this version or an older one
+  const carried = rec(undo(after[0], 'sow'), 'field', 0), bareLines = x => put(x, { ...x.p, workflow: { ...x.p.workflow, history: x.p.workflow.history.map(({ before, planned, ...line }) => (line.kind === 'harden' ? line : { ...line, ...(planned ? { planned } : {}), ...(before ? { before } : {}) })) } });
+  const carries = [undo(carried, 'harden'), rec(carried, 'sow', 3), undo(rec(bareLines(after[0]), 'field', 0), 'sow')].map(x => lateOf(x, 'field'));
+  check('#1350: sown 3 and hardened 2 days late, the sowing taken back, planted out on its day: 5 late without the hardening, 0 with the sowing recorded again, and 0 where the hardening is an older record', lateOf(carried, 'field') === 0 && carries.join() === '5,0,0', [lateOf(carried, 'field'), carries]);
+  const potted = rec(rec(pot, 'sow', 3), 'potup', 0);
+  check('#1350: sown 3 days late and potted up on its day: 3 days late once the sowing is taken back', lateOf(potted, 'potup') === 0 && lateOf(undo(potted, 'sow'), 'potup') === 3, [lateOf(potted, 'potup'), lateOf(undo(potted, 'sow'), 'potup')]);
+  // moved on one device since the late sowing, which the other puts right: the move has already taken its days in
+  const later = rec(move(sown, 5), 'harden', 0), eased = both(sown, right1, later, 'harden');
+  check('#1350: a late sowing whose planting was moved since, put right to 1 day late on the other device, does not push the plan again', eased.join() === '0,0', eased);
+  // moved back towards the first plan instead, by one day less than the sowing was late
+  const nearer = rec(move(sown, -2), 'harden', 0), stays = [lateOf(undo(nearer, 'sow'), 'harden'), ...both(sown, put(cleared, W.record(cleared.e, inv0, cleared.p, 'sow', { date: plus(sown.p.done.sow, -1) }, clock(4)).planting), nearer, 'harden')];
+  check('#1350: sown 3 days late, moved 2 days back and hardened on its day: 0 with the sowing taken back, and 0 with it put right on the other device', stays.join() === '0,0,0', stays);
+  // the crop is given other nursery days, or the farm other hardening days, between a record and the one put right (#675): only the days recorded count
+  const nursery = (x, weeks) => at({ ...x.pl, crops: x.pl.crops.map(c => (c.id === x.p.cropId ? { ...c, gh: weeks } : c)) }, x.p.id), softer = (x, days) => at({ ...x.pl, nursery: { ...x.pl.nursery, harden: days } }, x.p.id);
+  const dayOf = x => iso(W.step(x.e, x.p, 'harden').planned), weeks = start.e.calc(start.p).c.gh;
+  const edited = [weeks + 1, weeks - 1].flatMap(n => [undo(nursery(after[1], n), 'sow'), nursery(undo(after[1], 'sow'), n), nursery(after[1], n)]).map(x => lateOf(x, 'harden'));
+  check('#1350: sown 3 days late and hardened on its day, and the crop given a week more or less in the nursery: 3 once the sowing is taken back, 0 while it stands', dayOf(softer(start, 10)) !== dayOf(start) && edited.join() === '3,3,0,3,3,0', edited);
+  const kept2 = rec(rec(sown, 'harden', 2), 'field', 0), softened = [10, 3, 0].flatMap(n => [undo(softer(kept2, n), 'harden'), undo(softer(kept2, n), 'sow'), undo(softer(kept2, n), 'sow', 'harden')]).map(x => lateOf(x, 'field'));
+  check('#1350: sown 3 and hardened 2 days late, planted out on its day, and the farm given other hardening days: 2 without the hardening, 0 without the sowing, 5 without both', softened.join() === '2,0,5,2,0,5,2,0,5', softened);
+  const outside = x => at({ ...x.pl, crops: x.pl.crops.map(c => (c.id === x.p.cropId ? { ...c, raisedOutside: true } : c)) }, x.p.id);
+  check('#1350: sown 3 days late and hardened on its day, and the crop no longer hardened off: 3 once the sowing is taken back', lateOf(undo(outside(after[1]), 'sow'), 'harden') === 3 && lateOf(undo(softer(after[1], 0), 'sow'), 'harden') === 3, [lateOf(undo(outside(after[1]), 'sow'), 'harden'), lateOf(undo(softer(after[1], 0), 'sow'), 'harden')]);
+  const oldHard = undo(rec(softer(bareLines(after[0]), 10), 'field', 0), 'harden');
+  check('#1350: the same with a hardening recorded by an older version and other hardening days before the planting out: 2 late without the hardening', lateOf(oldHard, 'field') === 2, lateOf(oldHard, 'field'));
+  const setDay = undo(rec(rec(put(pot, { ...pot.p, sowOn: plus(iso(W.step(pot.e, pot.p, 'sow').planned), 5) }), 'harden', 2), 'potup', 0), 'harden');
+  check('#1350: a sowing day set by hand and never recorded, hardened 2 days late, which takes that day off, and potted up on its day: as late as the plan has it once the hardening is taken back', lateOf(setDay, 'potup') === E.dayDiff(E.s2d(setDay.p.done.potup), W.step(setDay.e, setDay.p, 'potup').planned) && lateOf(setDay, 'potup') !== 2, lateOf(setDay, 'potup'));
+  // one device has the late sowing and the planting out, the other the late hardening
+  const apart = both(start, rec(sown, 'field', 0), rec(start, 'harden', 5), 'field');
+  check('#1350: sown 3 days late and planted out on its day on one device, hardened 5 days late on the other without that sowing: planted out 2 days early', apart.join() === '-2,-2', apart);
+  const potFirst = rec(rec(pot, 'potup', 0), 'sow', 3), regrown = [2, -2].map(n => lateOf(nursery(potFirst, pot.e.calc(pot.p).c.gh + n), 'potup'));
+  check('#1350: potted up on its day, its sowing then recorded 3 days late, and the crop given other nursery days: still 3 days early', regrown.join() === '-3,-3', regrown);
+  // both late jobs, each recorded on a device that had not seen the other: the sowing's 3 days hold the hardening's 2
+  const bothLate = both(start, sown, rec(rec(start, 'harden', 2), 'field', 0), 'field');
+  check('#1350: sown 3 days late on one device, hardened 2 days late and planted out on its day on the other: planted out 1 day early, both ways round', bothLate.join() === '-1,-1', bothLate);
+  // both put right on the other device, to days that push the planting as far as before
+  if (pulled) {
+    const id = pulled.p.id, two = rec(rec(at(plan, id), 'sow', 3), 'harden', 2), outOf = rec(two, 'out', 0), bare = undo(two, 'harden', 'sow'), one = rec(rec(bare, 'sow', 1), 'harden', 4);
+    const again2 = [[outOf.pl, one.pl], [one.pl, outOf.pl]].map(([mine, theirs]) => Merge.merge(two.pl, mine, theirs)).map(x => lateOf(at(x.plan, id), 'out'));
+    check('#1350: sown 3 and hardened 2 days late, put right to 1 and 4 on the other device: the pull out is as late as it was', again2.join() === '0,0', again2);
+  }
+  // potting up put off, and recorded after a late hardening with no sowing recorded (#782)
+  const unsown = rec(rec(pot, 'harden', 2), 'potup', 0);
+  check('#1350: potted up on its day after a hardening 2 days late, no sowing recorded: 2 days late once the hardening is taken back', lateOf(unsown, 'potup') === 0 && lateOf(undo(unsown, 'harden'), 'potup') === 2, [lateOf(unsown, 'potup'), lateOf(undo(unsown, 'harden'), 'potup')]);
+
+  // a record made before the planned day was kept is counted from the plan as it stands, and nothing is written on it
+  const older = put(hard, { ...hard.p, workflow: { ...hard.p.workflow, history: hard.p.workflow.history.map(({ planned, ...line }) => line) } });
+  check('#1350: an older record without its planned day reads as it did: 2 days late where it stands, 7 days early once moved a week', lateOf(older, 'harden') === 2 && lateOf(move(older, 7), 'harden') === -7, [lateOf(older, 'harden'), lateOf(move(older, 7), 'harden')]);
+}
+
 // ── 13e. #1065 (engine-only part): late hardening off keeps an old sowing record on its recorded sowing day and shared tray group ──
 if (eng.planting('p0001') && eng.planting('p0002') && eng.planting('p0097') && eng.planting('p0128')) {
   const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
