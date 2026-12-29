@@ -106,6 +106,11 @@ with sync_playwright() as p:
     ask("marsh", crop).locator('[data-hook="kt-face"]').click()
     box = page.locator('[data-hook="kt-open"]'); box.wait_for()
     shot("open"); fits("a card opened")
+    if PHONE:   # the smallest phone: the weeks, the amount and the three keys keep to the sheet
+        page.set_viewport_size({"width": 320, "height": 640})
+        inside = box.evaluate("o => [o.scrollWidth, o.clientWidth]")
+        check("on the smallest phone nothing in an opened card runs off its side", inside[0] <= inside[1], inside)
+        page.set_viewport_size({"width": WIDTH, "height": 844})
     short, held = (js(f"document.querySelectorAll('[data-hook=kt-week]{q}').length") for q in ("[data-short]", '[aria-pressed="true"]'))
     check("opened, the weeks it is short in are left out", short > 0 and held > 0 and js("!document.querySelector('[data-hook=kt-week][data-short][aria-pressed=\"true\"]')"), [crop, short, held])
     box.locator('[data-hook="kt-week"][aria-pressed="true"]').first.click()
