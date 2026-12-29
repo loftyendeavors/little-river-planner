@@ -1,6 +1,6 @@
 # Which crops and beds earn their place, round 3 (Dec 29, 2026)
 
-Not approved and not built. Round 2 was sent back in the review book on December 29, 2026, 4:33 pm: "Cool concept but make chart style and colors a better visual match". So the idea, the words and the keys are round 2's, and only the picture is new.
+**Approved** in the review book on December 29, 2026, 5:00 pm. Not built: #1762, after the 2027 season. Round 2 was sent back in the review book on December 29, 2026, 4:33 pm: "Cool concept but make chart style and colors a better visual match". So the idea, the words and the keys are round 2's, and only the picture is new.
 
 ## What did not match, and what it is now
 

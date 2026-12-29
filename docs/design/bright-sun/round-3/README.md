@@ -1,6 +1,6 @@
 # The planner in bright sun, round 3 (December 29, 2026)
 
-Round 2 came back with "Cool concept but hate the pickets". The pickets were the row of bars that stood for a garden's beds. They are gone, and nothing takes their place. Drawn only; it waits in the review book, page 256.
+Round 2 came back with "Cool concept but hate the pickets". The pickets were the row of bars that stood for a garden's beds. They are gone, and nothing takes their place. **Kept** December 29, 2026, 5:00 pm (review book, page 256). The build is #1759, which also says where the planner is stricter than this drawing.
 
 `sun.html` is the working drawing: one page to press through on a phone, every state side by side on a computer.
 
