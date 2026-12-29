@@ -67,6 +67,7 @@ STORE_FILES = {
     '/photos/v_nabai-original': jpeg_bytes(600, 600, (35, 130, 125), corner_mark={'size': 90, 'color': (245, 210, 30)}),
     '/photos/v_dragon_s_tongue-640.jpg': jpeg_bytes(640, 425, (235, 120, 20)),
     '/photos/v_caraflex-640.jpg': jpeg_bytes(640, 425, (140, 50, 180)),
+    '/photos/v_contessa-640.jpg': jpeg_bytes(640, 425, (20, 120, 200)),
 }
 STORE_REV = ['rev1']
 STORE_HITS = []
@@ -87,6 +88,7 @@ class StoreHandler(http.server.BaseHTTPRequestHandler):
                     'v_nabai': {'original': [600, 600]},
                     'v_dragon_s_tongue': {'640': [640, 425], '1280': [1280, 850]},
                     'v_caraflex': {'640': [640, 425], '1280': [1280, 850]},
+                    'v_contessa': {'640': [640, 425], '1280': [1280, 850]},
                 },
                 'versions': {
                     'v_kardinata': {'640': STORE_REV[0]},
@@ -187,12 +189,15 @@ with sync_playwright() as pw:
           }
           if (chosen.length < 5) return { ok: false, count: chosen.length };
           const [vKard, vMellow, vNabai, vDragon, vCaraflex] = chosen;
+          const vBare = plan.varieties.find(v => v && v.active !== false && !v.deleted && v.cropId === 'tomato' && !chosen.includes(v));
+          if (!vBare) return { ok: false, bare: false };
           const ops = [
             { kind: 'variety', before: vKard, after: { ...vKard, name: 'Kardinata', photo: { sourceUrl: 'https://old.invalid/kardinata.jpg' } } },
             { kind: 'variety', before: vMellow, after: (() => { const o = { ...vMellow, name: 'Mellow Star' }; delete o.photo; return o; })() },
             { kind: 'variety', before: vNabai, after: (() => { const o = { ...vNabai, name: 'Nabai Spring Pak Choi' }; delete o.photo; return o; })() },
             { kind: 'variety', before: vDragon, after: { ...vDragon, name: "Dragon's Tongue", photo: { sourceUrl: 'https://old.invalid/dragon.jpg' } } },
             { kind: 'variety', before: vCaraflex, after: { ...vCaraflex, name: 'Caraflex', photo: { sourceUrl: 'https://old.invalid/caraflex.jpg' } } },
+            { kind: 'variety', before: vBare, after: (() => { const o = { ...vBare, name: 'Zz Photoless' }; delete o.photo; return o; })() },
           ];
           await LRFApp.revise('Set up photo store test varieties', ops);
           // Seed kept thumbnails before pointing to the store:
@@ -207,6 +212,7 @@ with sync_playwright() as pw:
           next[vKard.id] = arg.oldKard;
           delete next[vMellow.id];
           delete next[vNabai.id];
+          delete next[vBare.id];
           next[vCaraflex.id] = arg.magenta;
           LRFApp.state.keptThumbs = next;
           LRFThumbs.set(next);
@@ -215,6 +221,7 @@ with sync_playwright() as pw:
           return {
             ok: true,
             ids: { kard: vKard.id, mellow: vMellow.id, nabai: vNabai.id, dragon: vDragon.id, caraflex: vCaraflex.id },
+            bare: vBare.id,
             crops: { kard: vKard.cropId, mellow: vMellow.cropId }
           };
         }""", {'oldKard': OLD_KARD_URI, 'blue': BLUE_OWN_URI, 'magenta': MAGENTA_PRE_URI})
@@ -261,6 +268,20 @@ with sync_playwright() as pw:
               got['dragon'] == BLUE_OWN_URI, {'same': got['dragon'] == BLUE_OWN_URI})
         check('existing thumbnail with sourceUrl and no origin record is never overwritten by the store',
               got['caraflex'] == MAGENTA_PRE_URI, {'same': got['caraflex'] == MAGENTA_PRE_URI})
+
+        bare = setup['bare']
+        page.wait_for_function('(id) => !!LRFThumbs.pic(id)', arg=bare, timeout=15000)
+        crop_uri = page.evaluate('(id) => LRFThumbs.pic(id)', bare)
+        crop_im = decode_uri(crop_uri)
+        crop_mid = crop_im.getpixel((120, 120))
+        page.evaluate("LRFApp.setView('seeds')")
+        page.fill('#sdSearch', 'Zz Photoless')
+        page.wait_for_timeout(400)
+        crop_shown = page.evaluate("(uri) => [...document.querySelectorAll('#sdBody .thumb img')].some(i => i.src === uri)", crop_uri)
+        page.fill('#sdSearch', '')
+        check("a variety with no photo anywhere shows its crop's from the store, and is still asked for one of its own",
+              crop_im.size == (240, 240) and crop_mid[2] > 170 and crop_mid[0] < 60 and crop_shown and page.evaluate('(id) => !LRFThumbs.get(id) && !(id in LRFApp.state.keptThumbs)', bare),
+              {'size': crop_im.size, 'mid': crop_mid, 'shown': crop_shown})
 
         # Bump store revision and explicitly re-run rebuildThumbs: grower uploads stay untouched.
         STORE_REV[0] = 'rev2'
@@ -337,7 +358,7 @@ with sync_playwright() as pw:
         store_srv = None
         page.reload()
         page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=40000)
-        page.wait_for_function('(id) => !!LRFThumbs.get(id) && !LRFApp.photoGaps().working', arg=ids['kard'], timeout=15000)
+        page.wait_for_function('([own, crop]) => !!LRFThumbs.get(own) && !!LRFThumbs.pic(crop) && !LRFApp.photoGaps().working', arg=[ids['kard'], 'crop:tomato'], timeout=15000)
         after_reload = page.evaluate("""(ids) => ({
           kard: LRFThumbs.get(ids.kard),
           mellow: LRFThumbs.get(ids.mellow),
@@ -346,7 +367,7 @@ with sync_playwright() as pw:
           caraflex: LRFThumbs.get(ids.caraflex),
         })""", ids)
         check('all store and grower thumbnails persist across reload with the photo store offline',
-              after_reload == got,
+              after_reload == got and page.evaluate("LRFThumbs.pic('crop:tomato')") == crop_uri,
               {k: after_reload[k] == got[k] for k in got})
 
         # External replacement (e.g. synced grower upload from another device) is detected and protected.

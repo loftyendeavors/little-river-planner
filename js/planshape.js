@@ -113,6 +113,10 @@
     ['lrfNext.buyerDemand', plan => (isObj(plan.lrfNext) ? plan.lrfNext.buyerDemand : undefined)],
     ['lrfNextKeep.keep.buyerDemand', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.buyerDemand : undefined)],
   ];
+  const KITCHEN_ANSWERS = [
+    ['lrfNext.kitchenAnswers', plan => (isObj(plan.lrfNext) ? plan.lrfNext.kitchenAnswers : undefined)],
+    ['lrfNextKeep.keep.kitchenAnswers', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.kitchenAnswers : undefined)],
+  ];
   const HARVEST_ENTRIES = [
     ['lrfNext.harvestEntries', plan => (isObj(plan.lrfNext) ? plan.lrfNext.harvestEntries : undefined)],
     ['lrfNextKeep.keep.harvestEntries', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.harvestEntries : undefined)],
@@ -407,6 +411,15 @@
       const bad = list.find(x => isObj(x) && badKeyIn(x, demandKeys));
       if (bad) {
         out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, demandKeys)}`, what: 'has buyer demand with a field that is not text' });
+      }
+    }
+    // #1308: an answer to a kitchen is read by its ask's key (js/kitchenasks.js), and its weeks are amounts by their Monday
+    const answered = x => isObj(x) && !badKeyIn(x, ['answer', 'name', 'unit', 'product', 'asked', 'at', 'told']) &&
+      (x.weeks === undefined || (isObj(x.weeks) && Object.values(x.weeks).every(n => Number.isFinite(n) && n >= 0))) && (x.was === undefined || answered(x.was));
+    for (const [where, of] of KITCHEN_ANSWERS) {
+      const map = of(plan);
+      if (map != null && !(isObj(map) && Object.values(map).every(answered))) {
+        out.push({ level: 'hold', where, what: 'has answers to kitchens that can’t be read' });
       }
     }
     const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space', 'use'];
