@@ -18,7 +18,9 @@
   const PER = { lb: 'a lb', bunch: 'a bunch', head: 'a head', stem: 'a stem', tray: 'a tray', pint: 'a pint' };
   // pop: the window over the page, 'told', 'share' or 'off'. crop: the crop whose varieties are open. link: the private address, read when it is asked for.
   const st = { id: '', crop: '', pop: '', find: '', tab: 'sees', busy: '', trouble: '', link: '' };
-  const drafts = new Map(), notes = new Map();   // by kitchen: changes not saved and a note not sent stay while another page is looked at
+  // By kitchen: a note not sent, and what the grower turned but has not saved, { share, mode, kinds: { id: shown }, hidden: { id: hidden } }.
+  // Only that is held, never the whole page, so that what another device saves meanwhile shows here and is not written back to what it was.
+  const drafts = new Map(), notes = new Map();
   let host = null, kept = null;
   const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
   const plain = name => name.replace(/^micro\s*[-·–]\s*/i, '').replace(/ \((perennial stand|trellised|single-stem)\)/, '');
@@ -27,17 +29,29 @@
   const sameSetup = (a, b) => a.mode === b.mode && String(sorted(a.kinds)) === String(sorted(b.kinds)) && String(sorted(a.hidden)) === String(sorted(b.hidden));
 
   // ── what is kept, and what is chosen on screen ──
-  const buyer = () => host.buyerOf(st.id);
+  const buyer = (id = st.id) => host.buyerOf(id);
   const shareOf = c => Math.max(0, Number(c.share) || 0);
-  function base() {
-    const c = buyer(), page = host.pageOf(st.id), set = page?.setup;
+  function base(id = st.id) {
+    const c = buyer(id), page = host.pageOf(id), set = page?.setup;
     return { mode: set?.mode || (page || shareOf(c) ? 'live' : 'planned'), kinds: [...(set?.kinds || c.chef?.kinds || ['veg', 'micro'])], hidden: [...(set?.hidden || [])], share: shareOf(c) };
   }
-  const now = () => drafts.get(st.id) || base();
+  const turned = (was, is) => Object.fromEntries([...new Set([...was, ...is])].filter(x => was.includes(x) !== is.includes(x)).map(x => [x, is.includes(x)]));
+  const laid = (was, by) => [...was.filter(x => by[x] !== false), ...Object.keys(by).filter(x => by[x] && !was.includes(x))];
+  function now(id = st.id) {
+    const was = base(id), own = drafts.get(id);
+    return own ? { mode: own.mode ?? was.mode, share: own.share ?? was.share, kinds: laid(was.kinds, own.kinds), hidden: laid(was.hidden, own.hidden) } : was;
+  }
+  /** Keeps what differs from the page as it is saved. A mode once chosen stays chosen: with no page yet, the saved one follows the share. */
+  function hold(id, d) {
+    const was = base(id), own = { kinds: turned(was.kinds, d.kinds), hidden: turned(was.hidden, d.hidden) };
+    if (d.share !== was.share) own.share = d.share;
+    if (d.mode !== was.mode || drafts.get(id)?.mode) own.mode = d.mode;
+    drafts.set(id, own);
+  }
   function edit(change) {
     const d = structuredClone(now());
     change(d);
-    drafts.set(st.id, d);
+    hold(st.id, d);
     st.trouble = '';
     host.draw();
   }
@@ -117,7 +131,8 @@
   }
 
   // ── saving, the link and the notes ──
-  const wrong = message => Object.assign(new Error(message), { code: 'setup' });
+  const wrong = (message, more) => Object.assign(new Error(message), { code: 'setup' }, more);
+  const cause = (err, words) => (err?.code === 'setup' ? err.message : words);
   async function doing(what, act, fail) {
     const id = st.id, { name } = buyer();
     if (st.busy) return;
@@ -127,7 +142,7 @@
     try {
       await act();
     } catch (err) {
-      const why = err?.code === 'setup' ? err.message : fail();
+      const why = fail(err);
       if (st.id === id) st.trouble = why;
       else toast(`${name}: ${why || 'the note could not be sent.'}`);   // its page was left meanwhile
     }
@@ -135,7 +150,7 @@
     host.draw();
   }
   function save() {
-    const id = st.id, d = structuredClone(now()), was = base(), page = host.pageOf(id), { share, ...setup } = d;
+    const id = st.id, d = structuredClone(now()), sent = drafts.get(id), was = base(), page = host.pageOf(id), { share, ...setup } = d;
     let shared = false;
     return doing('save', async () => {
       if (share !== was.share) {
@@ -143,20 +158,27 @@
         if (!App.commit(`Set the share of ${before.name}`, [{ kind: 'customer', before, after: { ...before, share } }], { page: true })) throw wrong('The share could not be saved. Check the open plan.');
         shared = true;
       }
-      const link = await Links.manage(host.buyerOf(id)), there = link.setup;
+      const link = await Links.manage(buyer(id)), there = link.setup;
       // another window or device may have changed the page since it was read here
       if (page ? !link.url || (there && !sameSetup(there, was) && !sameSetup(there, setup)) : !!link.url) {
         await host.load(true);
-        throw wrong(`Their page was changed somewhere else meanwhile.${shared ? ' The share is saved.' : ''} Look at what changes, then save again.`);
+        throw wrong(`Their page was changed somewhere else meanwhile.${shared ? ' The share is saved.' : ''} Look at what changes, then save again.`, { whole: true });
       }
       await link.save(setup);
+      const later = drafts.get(id) !== sent && now(id);   // turned while this was on its way: still to save
       host.setPage(id, setup);
       drafts.delete(id);
-      st.pop = '';
+      if (later) hold(id, later);
+      if (st.id === id) st.pop = '';
       if (!page && st.id === id) openLink();
-      else toast('Their page is up to date');
+      else toast(later ? 'Their page is updated, without your later changes' : 'Their page is up to date');
       host.load(true);
-    }, () => `${shared ? 'The share is saved, but their page still shows the choices it had.' : 'Their page could not be updated.'} Try again in a moment.`);
+    }, err => {
+      if (!shared || err?.whole) return cause(err, 'Their page could not be updated. Try again in a moment.');
+      // a page that is on is sent again by itself when the plan next reaches the cloud, with the share it then has
+      if (page && !page.paused && sameSetup(setup, was)) return 'The share is saved. Their page follows once the farm’s cloud connection is back.';
+      return `The share is saved, but ${!page ? 'they have no page yet' : page.paused ? 'their page is still paused' : 'their page still shows the choices it had'}. ${cause(err, 'Try again in a moment.')}`;
+    });
   }
   /** The private address is read before a key needs it: a browser copies only in the moment of the press. */
   async function openLink() {
@@ -202,7 +224,7 @@
       st.pop = '';
       toast('Their page is off');
       host.load(true);
-    }, () => 'It could not be turned off. Try again in a moment.');
+    }, err => cause(err, 'It could not be turned off. Try again in a moment.'));
   }
   /** A note keeps its name until it is known to be there, so that one whose answer was lost is not sent twice. */
   function sendNote() {
@@ -222,7 +244,8 @@
       await host.load(true);
       if (failed && !host.notesOf(id).some(n => n.id === note.id)) throw failed;   // it may have arrived though its answer was lost
       notes.delete(id);
-    }, () => {
+    }, err => {
+      if (err?.code === 'setup') return err.message;
       note.trouble = 'It could not be sent. Try again in a moment.';
       return '';
     });
@@ -332,7 +355,10 @@
   function body() {
     const d = now(), page = host.pageOf(st.id), live = d.mode === 'live', held = sheet(d), list = catalog(d), small = P.onPhone(), name = buyer().name;
     const diff = changes(d), total = list.filter(c => d.kinds.includes(c.kind) && seen(c, d, held)).length, term = st.find.trim().toLowerCase();
-    if (drafts.has(st.id) && !diff.length && !st.busy) drafts.delete(st.id);   // turned back to what it was
+    if (!diff.length && !st.busy) {   // turned back to what it was
+      drafts.delete(st.id);
+      if (st.pop === 'told') st.pop = '';
+    }
     const none = held.trouble || (total ? '' : live ? 'They would see nothing. Give them a share, or turn on a crop with a price.' : 'They would see nothing. Turn on a crop.');
     const busy = st.busy === 'save';
     const main = !page || page.paused ? P.key(busy ? 'One moment…' : page ? 'Turn their page back on' : 'Make their page', save, { look: 'go', shut: !!st.busy || !!none, hook: 'kt-main' })

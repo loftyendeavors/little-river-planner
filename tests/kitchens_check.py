@@ -50,8 +50,9 @@ JOIN = """([inbox, pages, people]) => {
   window.links = Object.fromEntries(pages.map(x => [x.account, { ...x, setup: { mode: 'live', kinds: ['veg', 'micro'], hidden: [] } }]));
   window.saves = [];
   L.pages = async () => structuredClone(Object.values(links));
-  L.manage = async buyer => ({ ...(links[buyer.id] ? { url: base + 'r/' + 'x'.repeat(43), setup: structuredClone(links[buyer.id].setup), paused: links[buyer.id].paused } : {}),
+  L.manage = async buyer => window.breaks === 'cloud' ? Promise.reject(Object.assign(new Error('Finish Cloud sync, then try again.'), { code: 'setup' })) : ({ ...(links[buyer.id] ? { url: base + 'r/' + 'x'.repeat(43), setup: structuredClone(links[buyer.id].setup), paused: links[buyer.id].paused } : {}),
     save: async setup => {
+      await window.wait;
       if (window.breaks) throw new Error(window.breaks);
       saves.push({ to: buyer.id, setup, share: LRFApp.state.plan.customers.find(c => c.id === buyer.id).share });
       links[buyer.id] = { account: buyer.id, year: '2027', paused: false, setup };
@@ -216,7 +217,35 @@ with sync_playwright() as p:
     page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("/somewhere else/.test(document.querySelector('#ktWrap [role=alert]')?.textContent || '')")
     check("a page changed on another device is not written over unseen", js("saves.length") == 1)
     page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("!document.querySelector('[data-hook=kt-changes]')")
-    check("seen, it is saved", js("saves.length") == 2 and js("saves[1].setup.kinds.includes('flower') && saves[1].setup.mode === 'live'"))
+    check("seen, it is saved", js("saves.length") == 2)
+    check("and what the other device chose stays, with this one's change on it", js("[saves[1].setup.mode, ...saves[1].setup.kinds].join()") == "planned,veg,flower", js("saves[1]"))
+    page.locator('[data-at="mode/live"]').click()
+
+    # the plan can't reach the cloud: the share is kept, and is said to be
+    js("window.breaks = 'cloud'")
+    box = page.locator("#ktShare"); box.fill("55"); box.press("Tab")
+    main.click(); page.locator('[data-hook="kt-update"]').click(); page.wait_for_selector('[data-hook="kt-changes"] [role="alert"]')
+    said = page.locator('[data-hook="kt-changes"] [role="alert"]').inner_text()
+    check("with no cloud connection it says that only the share is saved, and why", "share is saved" in said and "Cloud sync" in said and share("ferry") == 55, said)
+
+    # what is turned while a save is on its way stays to be saved
+    js("window.breaks = ''; void (window.wait = new Promise(go => { window.go = go; }))")
+    page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("/Updating/.test(document.querySelector('[data-hook=kt-update]')?.textContent || '')")
+    js("document.querySelector('#ktWrap .np-kt-kind[data-kind=micro]').click()"); js("window.go()")
+    page.wait_for_function("saves.length === 3 && !document.querySelector('[data-hook=kt-changes]')")
+    check("a change made while a save is on its way is not lost, and is not said to be saved", not js("saves[2].setup.kinds.includes('micro')") and "1 change" in main.inner_text().lower(), main.inner_text())
+    main.click(); page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("saves.length === 4 && !document.querySelector('[data-hook=kt-changes]')")
+    js("window.breaks = 'cloud'")
+    box = page.locator("#ktShare"); box.fill("60"); box.press("Tab")
+    main.click(); page.locator('[data-hook="kt-update"]').click(); page.wait_for_selector('[data-hook="kt-says"]')
+    check("a share alone is kept, and their page is said to follow", "share is saved" in page.locator('[data-hook="kt-says"]').inner_text() and share("ferry") == 60)
+    js("window.breaks = ''")
+
+    # another device sets the share while a change here is not saved
+    page.locator("#ktWrap .np-kt-kind[data-kind=micro]").click()
+    js("(() => { const c = LRFApp.state.plan.customers.find(x => x.id === 'ferry'); LRFApp.commit('Elsewhere', [{ kind: 'customer', before: c, after: { ...c, share: 45 } }]); })()")
+    main.click(); page.locator('[data-hook="kt-update"]').click(); page.wait_for_function("saves.length === 5 && !document.querySelector('[data-hook=kt-changes]')")
+    check("a share set on another device is not written back by a change made here", share("ferry") == 45 and js("saves[4].share") == 45, share("ferry"))
 
     # notes: a refused one keeps its words and its name
     if PHONE: page.locator("#ktWrap .np-tabs button").last.click()
