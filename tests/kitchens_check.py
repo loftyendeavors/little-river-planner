@@ -85,6 +85,12 @@ with sync_playwright() as p:
     parts = js("[...document.querySelectorAll('[data-kitchen=marsh] [data-hook=kt-ask]')].map(a => { const w = [...a.querySelectorAll('u')].map(u => u.dataset.is).filter(x => x !== 'off'); return w.length ? w.filter(x => x === 'have').length / w.length : -1; })")
     check("what the farm can fill comes first", parts == sorted(parts, reverse=True), parts)
 
+    if not PHONE:
+        js("LRFApp.setView('harvest')"); page.wait_for_selector('[data-hook="fc-asked-by"]')
+        shot("forecast")
+        page.locator('[data-hook="fc-asked-by"][data-kitchen="marsh"]').first.click()
+        check("on the Forecast, a crop with weeks to fill that a kitchen asked for leads to that kitchen", js("LRFApp.state.view") == "kitchens" and row("marsh").is_visible())
+
     # ── a card ──
     crop = js("(() => { const a = [...document.querySelectorAll('[data-kitchen=marsh] [data-hook=kt-ask]')].find(a => a.querySelector('u[data-is=short]') && a.querySelector('u[data-is=have]')); return a && a.dataset.crop; })()")
     ask("marsh", crop).locator('[data-hook="kt-face"]').click()
@@ -143,8 +149,4 @@ with sync_playwright() as p:
         page.locator('.np-kitchens .np-head [data-page="stock"]').click()
         page.wait_for_function("LRFApp.state.view === 'orders' && document.querySelector('.np-orders-top [data-page=stock][aria-current], .np-orders-top [data-page=stock][aria-pressed=true]')")
         check("Inventory opens on its own page", True)
-        js("LRFApp.setView('harvest')"); page.wait_for_selector('[data-hook="fc-row"]')
-        asked = js("[...document.querySelectorAll('[data-hook=fc-asked-by]')].map(b => b.dataset.kitchen)")
-        check("on the Forecast a crop with weeks to fill says who asked for it", asked and all(k in LISTS for k in asked), asked)
-        shot("forecast")
 finish()

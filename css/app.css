@@ -1903,7 +1903,7 @@ body:is([data-view="farm"], [data-view="climate"], [data-view="fields"], [data-v
 }
 body:is([data-view="farm"], [data-view="climate"], [data-view="fields"], [data-view="equipment"], [data-view="harvest"], [data-view="pick"], [data-view="kitchens"], [data-view="towers"], [data-view="crates"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body:is([data-view="farm"], [data-view="climate"], [data-view="fields"], [data-view="equipment"], [data-view="harvest"], [data-view="pick"], [data-view="kitchens"], [data-view="towers"], [data-view="crates"]) .stage { grid-template-rows: minmax(0, 1fr); }
-body.phone[data-view="harvest"] .view-harvest, body.phone[data-view="pick"] .view-pick, body.phone[data-view="kitchens"] .view-kitchens { overflow-y: auto; overscroll-behavior: contain; }
+body.phone[data-view="harvest"] .view-harvest, body.phone[data-view="pick"] .view-pick, body[data-view="kitchens"] .view-kitchens { overflow-y: auto; overscroll-behavior: contain; }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }

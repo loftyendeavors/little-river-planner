@@ -367,10 +367,10 @@
     });
     for (const what of ['plan', 'phone']) App.on(what, draw);
     for (const what of ['sync', 'window']) App.on(what, () => load());
-    const tick = () => { if (!document.hidden) load(); };
+    const tick = () => document.hidden || load();
     root.addEventListener('focus', tick);
     root.setInterval(tick, OPEN);
-    root.addEventListener('resize', () => { if (here()) place(); });
+    root.addEventListener('resize', () => here() && place());
     document.addEventListener('pointerdown', e => {
       if (!here() || ui.sending || !(ui.card || ui.tell || ui.use) || !$('ktWrap').contains(e.target) || e.target.closest('.np-kt-open, .np-kt-shade, .np-kt-face, [data-at]')) return;
       shut();

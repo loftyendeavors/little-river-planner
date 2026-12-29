@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What restaurants have asked for, against what the plan has to sell: a crop and a week at a time. The Forecast's Asked reads it.
  *
- * An amount asked is the Chef inbox's own total (js/chefinbox.js, compare): a kitchen's latest plan in place of its last, with the
+ * An amount asked is the kitchens' own total (js/chefinbox.js, compare): a kitchen's latest plan in place of its last, with the
  * orders saved under Buyer demand counted once. Weeks no kitchen's plan speaks of count the saved orders alone. Nothing here changes
  * an order, a request or a planting.
  */
@@ -20,7 +20,7 @@
       color: crop ? eng.cropColor(crop) : undefined, days: none, value: none, total: 0, worth: 0, varieties: [], plantings: [] };
   }
   /**
-   * batches: the kitchens' plans as the Chef inbox reads them, or none. today: 'YYYY-MM-DD'; a week that is over is never short.
+   * batches: the kitchens' plans as the chef links hold them, or none. today: 'YYYY-MM-DD'; a week that is over is never short.
    * Gives { rows, unread }: `unread`, the names of kitchens whose plan is not yet all in the saved orders, and in `rows`, by the
    * Forecast's own row key, { row, weeks, varieties, who, week }. `weeks` is by Monday: { from, to, asked, have, missing }, where
    * `missing` is 0 unless the week is short; `week` is the middle one of the amounts asked; `varieties` are the ids asked for by name.
