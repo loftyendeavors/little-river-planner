@@ -41,9 +41,10 @@
   }
 
   // ── what is read ──
-  let kept = null;
+  let kept = null, told = null;   // told: the clocks as they last answered, for a page that does not ask them itself
   /** The week, and what waits in it. It takes a moment on a phone, so it is read again only when the plan, the day, the weather or the clocks change. */
-  function reading(status) {
+  function reading(status = told) {
+    told = status;
     const eng = App.state.engine, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
     const opts = FW.weekOpts(eng, day);
     if (status?.configured && Array.isArray(status.controllers)) opts.clocks = { controllers: status.controllers.map(c => ({ name: c.name })) };
@@ -286,14 +287,17 @@
     return askRow(v, ask, { title: v.week.approved ? 'New in the week' : 'The week’s water', gain: count(rows.length, 'zone'), words,
       main: key(v.phone ? 'Approve' : weekKey(v), () => approveWeek(v), { hook: 'ww-approve-week', look: 'go', big: v.phone, shut: v.shut, label: v.phone ? weekKey(v) : null }) });
   }
-  const whyExtra = item => (item.kind === 'rainMissed' ? `The week was approved with ${weekday(item.reason.slice('missed-rain:'.length))}’s rain counted in. Without it the soil goes under its dry line before Monday.`
-    : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
+  const FELL_BY = { estimate: ' What fell is a radar estimate, not a gauge’s reading.', forecast: ' Nobody has measured what fell: this goes by the last forecast for that day.' };
+  const rainDay = item => weekday(item.reason.slice('missed-rain:'.length));
+  const whyExtra = item => (item.came ? `It was approved when ${rainDay(item)}’s rain seemed not to have come. The newest figure says it did.`
+    : item.kind === 'rainMissed' && !item.short ? `It was approved when ${rainDay(item)}’s rain seemed not to have come.` : item.kind === 'rainMissed' ? `The week was approved with ${rainDay(item)}’s rain counted in. Without it the soil goes under its dry line before Monday.${FELL_BY[item.fellBy] || ''}`
+      : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
   const spanOf = figures => (lo => hi => (lo === hi ? `+${num(lo)} min` : `+${num(lo)} to ${num(hi)} min`))(Math.min(...figures))(Math.max(...figures));
   function extraAsk(v, ask, first) {
     const { item, zones } = ask, houses = F.houseIds(App.state.engine), one = zones.length === 1 ? zones[0] : null;
     const free = zones.filter(z => !z.ask.answer && !z.ask.blockedBy), mine = free.filter(z => !isOut(item, z)), done = zones.filter(z => z.ask.answer);
     const outside = zones.every(z => !houses.includes(z.gardenId)), when = dayWord(v, item.on);
-    const cause = item.kind === 'rainMissed' ? `Rain didn’t come${item.short ? `, ${num(item.short, 2)} in short` : ''}.` : `${one ? 'It goes' : 'They go'} too dry before Monday.`;
+    const cause = item.came ? `${rainDay(item)}’s rain came after all.` : item.kind === 'rainMissed' ? (item.short ? `Rain didn’t come${item.fellBy === 'gauge' ? ',' : ': an estimated'} ${num(item.short, 2)} in short.` : `Approved when ${rainDay(item)}’s rain seemed missing.`) : `${one ? 'It goes' : 'They go'} too dry before Monday.`;
     const said = z => (z.ask.answer ? 'Approved' : z.ask.blockedBy ? 'No run left' : isOut(item, z) ? 'Left out' : `+${num(z.ask.minutes)} min`);
     const list = one ? [] : [h('div.np-w-zones', zones.map(z => h('button', { type: 'button', 'aria-pressed': String(at.pressed === z.id), dataset: { hook: 'ww-ask-zone', zone: z.id, off: String(!z.ask.answer && isOut(item, z)) }, onclick: () => press(v, z.id) },
       h('span', nameOf(z)), h('b', said(z)), P.icon('right'))))];
@@ -546,5 +550,5 @@
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, forClocks, settle, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forClocks, settle, shortName, leave: shutSheet };
 })(window);

@@ -468,7 +468,7 @@
   const LATE_AT_ONCE = 10;
 
   /** How many containers these jobs are, where that is all they are: a job's line can hold a bed beside its crates. */
-  const cratesOf = ts => (ts.every(t => t.line.containers > 0 && t.line.open.every(m => m.r.ct)) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0);
+  const cratesOf = ts => (ts.every(t => t.line.containers > 0 && t.line.open.every(m => m.r.ct)) ? root.LRFCrateJob.together(A.state.engine, ts.flatMap(t => t.line.open)) : 0);
 
   /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures; `says` the number in it. */
   function about(ts) {

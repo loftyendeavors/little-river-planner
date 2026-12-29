@@ -27,7 +27,7 @@ FARM = '''lb => { const W = LRFWaterFeed, D = LRFDosatrons, plan = LRFApp.state.
     for (const p of [W.product('p17', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 }), W.product('fea', { name: 'Feather meal', bag: 50, n: 13, p: 0, k: 0 })]) b = W.put(b, 'products', p);
     b = D.save(b, 'd1', { name: 'Front fields', ratio: 200, tanks: { a: { gallons: 20 } }, productId: 'p17', ppm: 19.6 / W.stockWeight(1, 17, 20, 200) });
     b = D.feedPlace(b, 'garden', 'g-north-field', 'd1');
-    for (const at of ['2027-06-24T12:00:00.000Z', '2027-07-08T12:00:00.000Z', '2027-07-20T12:00:00.000Z']) b = D.refill(b, 'd1', { at, entered: at, id, plan });
+    for (const at of ['2027-06-24T12:00:00.000Z', '2027-07-08T12:00:00.000Z', '2027-07-20T12:00:00.000Z']) b = D.refill(b, 'd1', { at, entered: at, id, plan, left: { a: 0 } });
     const at = '2027-07-21T15:00:00.000Z';
     b = W.put(b, 'reports', LRFFertShelf.stockRow(b, b.products.p17, 'count', { bags: Math.floor(lb / 25), loose: lb % 25 }, { id: id(), at, now: at }));
     LRFApp.saveWaterFeed(b, 'The shelf'); }'''
@@ -151,7 +151,7 @@ def left_open(browser):
         on.tap('fs-order')
         fills = lambda: int(on.hook('fs-fills').first.input_value())
         was = fills()
-        page.evaluate("() => { const b = LRFApp.state.plan.lrfNext.waterFeed, at = new Date().toISOString(); let n = 0; LRFApp.saveWaterFeed(LRFDosatrons.refill(b, 'd1', { at, entered: at, id: () => 'later' + n++, plan: LRFApp.state.plan }), 'Filled elsewhere'); LRFWaterView.render(); }")
+        page.evaluate("() => { const b = LRFApp.state.plan.lrfNext.waterFeed, at = new Date().toISOString(); let n = 0; LRFApp.saveWaterFeed(LRFDosatrons.refill(b, 'd1', { at, entered: at, id: () => 'later' + n++, plan: LRFApp.state.plan, left: { a: 0 } }), 'Filled elsewhere'); LRFWaterView.render(); }")
         planned = page.evaluate("LRFFertShelf.shelf(LRFApp.state.engine, LRFApp.state.plan.lrfNext.waterFeed, LRFEquipment.farmDayOf(Date.now(), 'America/New_York'), 2027).tanks[0].fills.length")
         now = fills()
         page.evaluate('LRFApp.undo()')

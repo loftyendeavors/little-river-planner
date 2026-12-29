@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  const { h, s } = root.LRFUI;
+  const { h, s, num } = root.LRFUI;
 
   /** One line weight, 24 by 24, in the color of the words beside it. */
   const ICONS = {
@@ -88,12 +88,37 @@
     return h('div.np-seg', { role: 'group', 'aria-label': name }, sides.map(([value, words]) =>
       h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, words)));
   }
-  /** The days of a week, one line each: its name and date, and what it holds. days: [{ day, name, date, words, more, late, none, now, on, said, press, id, data }].
-   *  more is what a day holds besides its first amount, and is left out where the line has no room for it. The day on screen is green; with
-   *  the whole week on screen that is today. */
-  const week = (id, days) => h('div.np-week', { id, role: 'group', 'aria-label': 'Days of the week' }, days.map(x =>
-    h('button', { type: 'button', id: x.id, 'aria-pressed': String(!!x.on), 'data-lit': !!x.on || (!!x.now && !days.some(y => y.on)), 'aria-current': x.now ? 'date' : null, 'aria-label': x.said, title: x.said, 'data-none': !!x.none, 'data-late': !!x.late, dataset: { day: x.day, ...x.data }, onclick: x.press },
-      h('span', x.name), h('b', String(x.date)), h('small', x.words, x.more ? h('i', `, ${x.more}`) : null, x.late ? ' late' : null))));
+  const NEAR = 5.5;   // the fewest jobs that make the tallest hill, so that a week of one job a day stays low ground
+  /**
+   * The ground behind the days: one ridge from the first day to the last, as high over each as that day is busy. counts: how much each day
+   * holds. rise: how far the busiest stands over a day with nothing; foot: how high that day's own ground is; shift: what keeps two
+   * ridges apart. Gives the path, 100 wide a day and 92 high.
+   */
+  function ridge(counts, rise, foot, shift) {
+    const last = counts.length - 1, most = Math.max(NEAR, ...counts);
+    const at = i => [i * 100 + 50 + shift, 92 - foot - 4 * Math.sin(i * 1.9 + shift) - rise * Math.sqrt(counts[Math.min(last, Math.max(0, i))] / most)].map(n => Math.round(n * 10) / 10);
+    let d = `M${at(-1)}`;
+    for (let i = 0; i <= last + 1; i++) {
+      const [x0, y0] = at(i - 1), [x1, y1] = at(i), mid = (x0 + x1) / 2;
+      d += `C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}`;
+    }
+    return `${d}V92H-50z`;
+  }
+  /**
+   * The days of a week, a key each. days: [{ day, name, date, held, brief, busy, pics, late, none, now, on, said, press, id, data }].
+   * held: what the day holds, [[figure, words], …]; brief: the same in a word or two, for a key too narrow for it; busy: how much that is, for the
+   * ground behind; pics: tiles of its crops. The day on screen is green; with the whole week on screen that is today. A phone has the day
+   * and its number alone, and says the rest to a reader (said).
+   */
+  function week(id, days) {
+    const small = onPhone(), counts = days.map(x => x.busy || 0), far = small ? '' : ridge(counts, 50, 14, 22), near = small ? '' : ridge(counts, 34, 7, -6);
+    const land = i => s('svg', { viewBox: `${i * 100} 0 100 92`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path', { d: far }), s('path', { d: near }));
+    const inside = (x, i) => (small ? [h('span', x.name.slice(0, 3)), h('b', String(x.date))]
+      : [land(i), h('span', h('b', String(x.date)), h('em', x.name.slice(0, 3), h('i', x.name.slice(3)))), x.pics && x.pics.length ? h('span.np-stack', x.pics) : null,
+        h('small', h('span', x.held.map(([n, words], k) => [k ? ', ' : '', h('b', num(n)), ` ${words}`]), x.held.length ? null : x.brief), h('span', x.brief))]);
+    return h('div.np-week', { id, role: 'group', 'aria-label': 'Days of the week' }, days.map((x, i) =>
+      h('button', { type: 'button', id: x.id, 'aria-pressed': String(!!x.on), 'data-lit': !!x.on || (!!x.now && !days.some(y => y.on)), 'aria-current': x.now ? 'date' : null, 'aria-label': x.said, title: x.said, 'data-none': !!x.none, 'data-late': !!x.late, dataset: { day: x.day, ...x.data }, onclick: x.press }, inside(x, i))));
+  }
   /**
    * Minus and plus round a figure. by(-1) or by(1) is what a press does. least, most: a side that can go no further is shut.
    * typed: { id, set }: the figure can be typed as well, and set(n) is told the number, or null where none was typed. A value of null reads

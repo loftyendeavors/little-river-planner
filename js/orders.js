@@ -255,10 +255,15 @@
     const tab = document.querySelector('[data-view-btn="orders"]');
     const panel = document.getElementById('ordersView');
     let source;
-    // On a phone the planner's own head stands over the orders, which are drawn again without it.
+    // The page's head stands over the orders, which are drawn again without it: the planner's own, so the tabs of
+    // Harvest stand beside the title as on every page of it, and on a phone over the pages of the place.
     const top = document.createElement('div');
     top.className = 'np np-orders-top';
-    const head = () => top.replaceChildren(...(root.LRFParts.onPhone() ? [root.LRFParts.phoneHead('Orders'),root.LRFParts.phoneSides('orders')].filter(Boolean) : []));
+    const head = () => {
+      const P = root.LRFParts;
+      top.replaceChildren(...(P.onPhone() ? [P.phoneHead('Orders'),P.phoneSides('orders')]
+        : [P.head('Harvest',{tabs:P.pagesOf('orders'),view:'orders',open:view=>root.LRFSowView.openPage(view)})]).filter(Boolean));
+    };
     app.on('phone',head);
     let checking = false;
     let lastRead = 0;

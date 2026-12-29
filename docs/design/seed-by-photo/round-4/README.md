@@ -1,6 +1,6 @@
 # Seed by photo, round 4: the seed wall with the crops' photos (December 28, 2026)
 
-**Kept** (review book, approved Dec 28, 2026, 12:36 pm). Drawn, not built. Part of #1384. How it works is as in `../round-2/README.md`, the bins as in `../round-3/README.md`.
+**Not kept.** Approved in the review book on Dec 28, 2026, 12:36 pm, then answered again at 1:37 pm: Change, "make sure there's an easy way to click scout and automate this workflow by voice control / meta glasses in the interface". `../round-5` is the answer. Part of #1384. How it works is as in `../round-2/README.md`, the bins as in `../round-3/README.md`.
 
 **The answer to round 3** (owner, Dec 28, 2026, 12:11 pm): "one more polish please".
 

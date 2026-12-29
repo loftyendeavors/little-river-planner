@@ -61,7 +61,8 @@
     }
     const fill = id === 'tray' || id === 'sheet' ? root.LRFSowView.fillFigures(rows) : null;
     const n = fill ? (id === 'tray' ? fill.trays : fill.sheets) : id === 'sun' ? new Set(rows.map(t => t.line.name)).size
-      : whole(sum(rows, t => ({ potsow: t.line.batch && t.line.batch.cells, pot: t.line.pots, plant: t.line.plants, move: t.line.containers }[id])));
+      : id === 'move' ? root.LRFCrateJob.together(App.state.engine, rows.flatMap(t => Desk().members(t)))   // two crops moved on one day can stand in the same crates
+      : whole(sum(rows, t => ({ potsow: t.line.batch && t.line.batch.cells, pot: t.line.pots, plant: t.line.plants }[id])));
     return n > 0 ? said(n, one, many) : said(rows.length, 'job', 'jobs');
   }
   const cropsOf = rows => [...new Set(rows.map(t => T.short(t.line.crop.name)))];
@@ -133,22 +134,33 @@
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !tablet() ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
+  /** A day's jobs by the kind of work, in the order the totals have them: [[5, 'to sow'], [9, 'to plant out']]. Past two kinds, the largest and the rest. */
+  function heldOf(rows) {
+    const by = new Map();
+    for (const w of WORK) for (const t of rows) if (workOf(t) === w[0]) by.set(w[3], (by.get(w[3]) || 0) + 1);
+    const kinds = [...by].map(([words, n]) => [n, words]);
+    if (kinds.length < 3) return kinds;
+    const top = kinds.reduce((a, b) => (b[0] > a[0] ? b : a)), rest = rows.length - top[0];
+    return [top, [rest, rest === 1 ? 'more job' : 'more jobs']];
+  }
   /** The seven days: what each holds, in words. Today counts its own work; late work stands on the day it was due. */
   function stripOf(m) {
     return P.week('tkDays', m.cells.slice(0, large() && m.day ? 14 : 7).map(c => {
-      const past = c.day < m.now, late = past && !!c.late, words = late ? num(c.late) : c.open ? (c.today && c.done ? `${num(c.open)} left` : jobs(c.open)) : c.done ? 'done' : c.today ? 'no jobs' : '';
+      const past = c.day < m.now, late = past && !!c.late, n = c.rows.length;
       const said = `${weekday(c.day)} ${day(d(c.day))}: ${past ? `${num(c.done)} done${c.late ? `, ${num(c.late)} late` : ''}` : `${num(c.open)} to do${c.done ? `, ${num(c.done)} done` : ''}`}`;
-      return { day: c.day, name: UI.DAYS[d(c.day).getDay()], date: d(c.day).getDate(), words, said, late, none: !(c.open || c.done || late), now: c.today, on: c.day === m.day, data: { act: 'day', hook: 'tasks-day' } };
+      return { day: c.day, name: weekday(c.day), date: d(c.day).getDate(), held: late ? [[n, 'late']] : heldOf(c.rows), brief: late ? `${num(n)} late` : n ? jobs(n) : c.done ? `${num(c.done)} done` : 'No jobs',
+        busy: n, pics: phone() ? null : tiles(c.rows, 3), said, late, none: !(n || c.done), now: c.today, on: c.day === m.day, data: { act: 'day', hook: 'tasks-day' } };
     }));
   }
 
   // ── the totals ──
   const thumb = l => ({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name });
-  function stack(rows, most) {
+  function tiles(rows, most) {
     const seen = new Map();
     for (const t of rows) seen.set(t.line.variety ? t.line.variety.id : 'c:' + t.line.crop.id, t.line);
-    return h('span.np-stack', { 'aria-hidden': 'true' }, [...seen.values()].slice(0, most).map(l => P.tile(thumb(l))));
+    return [...seen.values()].slice(0, most).map(l => P.tile(thumb(l)));
   }
+  const stack = (rows, most) => h('span.np-stack', { 'aria-hidden': 'true' }, tiles(rows, most));
   function sumsEl(sums, work) {
     if (!sums.length) return null;
     return h('div.np-sums', { 'data-n': sums.length }, sums.map(x => h('button', { type: 'button', 'aria-pressed': x.go ? null : String(work === x.id), 'data-look': x.look,
@@ -162,7 +174,7 @@
     const l = t.line, mine = Desk().members(t), of = (n, one, many) => [num(n), n === 1 ? one : many || one + 's'];
     if (t.id === 'live') return of(whole(l.trays), 'tray');
     if (t.id === 'direct') {
-      const ft = Math.round(sum(mine, m => (m.r.ct ? 0 : m.r.physicalLength))), crates = sum(mine, m => (m.r.ct ? m.r.len : 0));
+      const ft = Math.round(sum(mine, m => (m.r.ct ? 0 : m.r.physicalLength))), crates = root.LRFCrateJob.together(App.state.engine, mine);
       return ft ? [num(ft), 'ft'] : crates ? of(crates, 'container') : of(sum(mine, m => m.r.plants), 'plant');
     }
     if (t.sow) {

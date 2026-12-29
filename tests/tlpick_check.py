@@ -275,12 +275,18 @@ def run(pw):
       A.setView('assume'); await sleep(250);
       A.setView('timeline'); await sleep(300);
       const after = { scale: LRFTimeline.scale(), ...at() };
-      return { before, after };""")
+      A.arm(null); await sleep(150);
+      const redrawn = at();
+      A.setView('assume'); await sleep(150); A.arm(null); A.setView('timeline'); await sleep(300);
+      return { before, after, redrawn, redrawnAway: at() };""")
     check("returning to the Timeline with nothing picked keeps its scale and scroll place (#1236)",
           keep_tl["before"]["top"] > 40 and keep_tl["before"]["left"] > 40
           and abs(keep_tl["after"]["scale"] - keep_tl["before"]["scale"]) < 1e-6
           and abs(keep_tl["after"]["top"] - keep_tl["before"]["top"]) <= 2
           and abs(keep_tl["after"]["left"] - keep_tl["before"]["left"]) <= 2,
+          keep_tl)
+    check("the Timeline drawn afresh, in sight or behind another page, stays as far down as the grower left it",
+          keep_tl["before"]["top"] > 40 and all(abs(keep_tl[k]["top"] - keep_tl["before"]["top"]) <= 2 for k in ("redrawn", "redrawnAway")),
           keep_tl)
 
     fresh_cand = js("""const yearEnd = new Date(A.planYear(), 10, 15);

@@ -71,6 +71,9 @@ At the right stand Find as its sign alone, Loose ends while something needs you,
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
+**The browser's Back is a way back too** (`js/back.js`). Every page of the bar is a step in it. So is what opens within a page, once `js/back.js` is told how to read it, open it and shut it: a garden and a card on the
+Map, a house, a tab. A new page with parts of its own adds them there.
+
 **A card gives one answer first:** the answer, one picture, one row of figures, three totals at most, one key. A figure that hardly changes from day to day becomes a total. The rest
 is one press away.
 
@@ -167,6 +170,9 @@ What the sheet has no line for (another day, culls, a planting that is not liste
 **Towers** (`js/towerspage.js`, `js/towersheets.js`, `js/towerpic.js`, `css/page-towers.css`) stand side by side as they do in the greenhouse, all to one scale, each a drawing with a plant in every port that is planted. Beside a tower a thin line runs along the sections of a variety, with its name and its count; whole towers come before those that are shared.
 The varieties are keys at the top with their count, each opening its window, and the one green key says how many plants it puts in the plan. Under the towers lie the rockwool sheets, 14 rows of 7, a row in the color of what is sown in it and an empty one in outline; a last sheet of three rows or fewer says so in red.
 On a phone one tower fills the page: its sections are numbered from the top and the next to plant stands in a green outline. A press on a section says it is planted down to there.
+
+**Crates** (`js/cratespage.js`, `js/cratepic.js`, `css/page-crates.css`) are drawn from above, three at a time and to scale, with the net over them and a round photo of the flower where each plant stands; the whole row lies small under them, with a green window on the three. Beside them each flower has its count and a choice of every other square, one or two to a square, and small drawings of the ways the flowers can share the crates. Crates planted alike on one day are one key at the top.
+On a phone one crate fills the page between its neighbors. The flower in hand is bright and the others faint, and what is planted is drawn as young plants.
 
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
@@ -294,7 +300,8 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 
 **Today** (`js/today.js`) fills the window and draws what `LRFSowView.desk.page()` gives it; it works out no figure of its own.
 
-- **The week, three totals, one list.** The strip says what each day holds in words. The totals add up the list under them, and one pressed shows only its own jobs. What does
+- **The week, three totals, one list.** On a computer the days are seven keys over one landscape, whose hills stand as high as each day is busy: the date, the day's name,
+  up to three of its crops, and its jobs by kind, or what is late. A narrow key says its jobs as one figure. The Nursery has the same keys (`LRFParts.week`); a phone keeps its short strip. The totals add up the list under them, and one pressed shows only its own jobs. What does
   not fit in three is one total, "more jobs", with its kinds named.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
@@ -324,7 +331,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
   jobs of a kind stand each on a line, and three or more are one line that says what they add up to and opens. The field's jobs in it are headed by their areas. Late work stands on the day it was due,
   and what is late from before this week behind its total. A day with nothing has no card but today, what is done is one line at the end, and a job opens the same card as on the day. A week that is over is what was done, day by day.
 
-**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
+**Every house side by side** (`js/housesview.js`, `css/page-houses.css`) is the page Climate opens on.
+
+- **One line at the top of every page of Houses,** in the same place: All houses, then each house with its temperature, and beside them Now, Season and Set up (`bar` in `js/housepage.js`). A press on a house keeps the page it is on.
+- **A column a place, a row a question:** air, doors, water, feed, health, with the fields as the last place. A row's name opens that question for the whole farm; a cell opens its place.
+- **What needs a yes or a hand stands at the left,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top.
+- **An old reading shows no figure** and its place says since when. A part that is switched off takes its row with it.
+- **On a phone** it is the houses' temperatures, a card a place, and three keys at the foot: what waits, Tonight and Walk.
+
+**A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from every house side by side and from Today, under the same line.
 
 - **Air first.** The dial, one sentence on how the house stands, and the set points under it. A house with no reading says since when, shows no figure on the dial, and sends nothing.
 - **What the grower moves stands apart from what the controller works.** Doors and the shade cloth are marked by hand; vents and heat are switches with Auto beside them.
@@ -366,6 +381,8 @@ closes with "Done". This week (`js/nurseryweek.js`) and Live trays (`js/livetray
   to the next page, a heading with it. Three or more full trays of one variety are drawn once, with a small tray to tick for each.
 - **The field's sheet** (`js/fieldsheet.js`): a line a bed, all of one height, its figures at 16 and nothing on the list under 11. The gardens stand level over it, today's beds black. Page one folds
   between two lines. A bed is planted from a drawing of its end: rows as plain bands, three plants a row, the measures outside the bed.
+- **The pick sheet** (`js/picksheet.js`): a crop named once at 15, its gardens under it in the order they are walked, a line to write what came in, and each kitchen a soft column. Past four kitchens
+  they are named under the crop. A kitchen's slip has its name at 30.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Today and the Nursery keep one day or week between them.
