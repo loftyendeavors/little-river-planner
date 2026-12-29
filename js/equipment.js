@@ -1254,15 +1254,23 @@
     const updated = { ...prior, fromTopFt, fromTopAt: markStamp(prior.fromTopAt, ctx.now) };
     return { book: { ...current, probePlacements: { ...current.probePlacements, [prior.id]: updated } }, placement: updated, undoBook: current };
   }
+  const METER_SIDES = ['above', 'below'];
   function isSteppedOut(placement) {
     return Boolean(placement && placement.steppedOut && typeof placement.steppedOut.since === 'string' && placement.steppedOut.since.trim() !== '');
   }
-  /** Whether the grower's walk soil feel disagrees with a meter reading (damp under dry line, or dry at full). */
+  /**
+   * Whether the grower's walk soil feel disagrees with a meter. Where the meter stands well 'above' or 'below' the others on its crop, the
+   * hand says which of them is wrong: dry soil by the high one, damp soil by the low one. Else its own reading is held against its lines:
+   * damp under the dry line, or dry at full.
+   */
   function soilDisagreesWithMeter(feel, meter) {
     const feltDamp = feel === 'moist' || feel === 'wet' || feel === 'soggy';
     const feltDry = feel === 'dry';
     if ((!feltDamp && !feltDry) || !meter || typeof meter !== 'object' || Array.isArray(meter)) {
       return null;
+    }
+    if (METER_SIDES.includes(meter.side)) {
+      return (meter.side === 'above') === feltDry ? 'Felt ' + feel + ' where the meter read well ' + meter.side + ' the others' : null;
     }
     const val = decimal(meter.value);
     const pctFull = decimal(meter.pctFull);
@@ -1375,6 +1383,20 @@
       steppedOut.push(res.placement);
     }
     return { book: nextBook, steppedOut };
+  }
+  /**
+   * The job to reseat the soil meter ticked, or its tick taken off. Ticked, a meter set aside at that spot counts again, whatever a squeeze
+   * says since. Taken off, it is set aside as it was, by the squeeze the job came from: { feel, side, since }. A meter put there since was
+   * never set aside, and is left alone.
+   */
+  function reseatFromJob(book, { gardenId, bedId, spot }, done, squeeze, ctx = {}) {
+    const there = activePlacements(book).filter(p => p.endAt == null && p.gardenId === gardenId && p.bedId === bedId && p.spot === spot);
+    if (done) {
+      return there.filter(isSteppedOut).reduce((next, p) => reseatProbe(next, p.id, ctx).book, book);
+    }
+    const why = squeeze && soilDisagreesWithMeter(squeeze.feel, { side: squeeze.side });
+    return there.filter(p => why && !isSteppedOut(p) && p.steppedOutAt)
+      .reduce((next, p) => stepOutProbe(next, p.id, { since: squeeze.since, why }, ctx).book, book);
   }
   function placementConflicts(placements) {
     const list = Array.isArray(placements) ? placements.filter(Boolean) : activePlacements(placements);
@@ -2518,6 +2540,7 @@
     stepOutProbe,
     reseatProbe,
     stepOutFromSoil,
+    reseatFromJob,
     placementConflicts,
     resolvePlacement,
     attributeReadings,

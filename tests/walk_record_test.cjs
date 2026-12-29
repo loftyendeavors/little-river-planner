@@ -384,10 +384,50 @@ check('walk soil feel in a bed and spot steps out a disagreeing meter and leaves
   ];
 });
 
+check('a job to reseat the meter ticked anywhere brings the meter back, and the tick taken off sets it aside as it was', () => {
+  const bedId = farm.beds.find(b => b.gardenId === A1 && b.active !== false).id, meter = { pctFull: 64, dryLine: 35, others: 31 };
+  const place = (book, id, startAt) => EQ.placeProbe(book, { gateway: 'House A GW', channel: id === 'pl-new' ? 'soil_moisture_ec_ch2' : 'soil_moisture_ec_ch1', gardenId: A1, bedId, spot: 'middle', startAt }, { plan: farm, uid: () => id }).book;
+  const aside = (book, id = 'pl-high') => book.probePlacements[id].steppedOut;
+  const squeezed = K.soil(place(BARE, 'pl-high', '2027-05-01T08:00:00Z'), A1, JUNE28, { bedId, spot: 'middle', feel: 'dry', at: atB(9), meter });
+  const job = { id: 'job-1', source: 'auto', created: JUNE28, from: { walk: `${A1}|${JUNE28}`, key: `soil:${bedId}|middle` }, auto: { text: 'Reseat the soil meter', gardenId: A1, bedId, at: atB(9, 1) } };
+  const asked = { ...squeezed, tasks: { 'job-1': job } };
+  const ticked = K.tick(asked, 'job-1', '2027-06-30', atB(10)), off = K.tick(ticked, 'job-1', null, atB(11));
+  // a meter moved to that spot after the job was done was never set aside
+  const moved = K.tick(place({ ...ticked, probePlacements: { 'pl-high': { ...ticked.probePlacements['pl-high'], endAt: '2027-07-01T08:00:00Z' } } }, 'pl-new', '2027-07-01T09:00:00Z'), 'job-1', null, atB(12));
+  // a squeeze kept before the side was: only a meter that read below the others was asked about then
+  const low = K.soil(place(BARE, 'pl-low', '2027-05-01T08:00:00Z'), A1, JUNE28, { bedId, spot: 'middle', feel: 'moist', at: atB(9), meter: { pctFull: 31, dryLine: 35, others: 64 } }), wasLow = !!aside(low, 'pl-low');
+  delete low.walks[`${A1}|${JUNE28}`].soil[`bed:${bedId}|middle`].meter;
+  const older = K.tick({ ...low, tasks: { 'job-1': job } }, 'job-1', '2027-06-30', atB(10)), olderOff = K.tick(older, 'job-1', null, atB(11));
+  // the answer changed on a walk opened again, where the two figures are gone
+  const again = feel => K.soil(squeezed, A1, JUNE28, { bedId, spot: 'middle', feel, at: atB(12) }).walks[`${A1}|${JUNE28}`].soil[`bed:${bedId}|middle`].meter;
+  return [aside(squeezed)?.since === JUNE28 && /above the others/.test(aside(squeezed).why) && aside(ticked) === null
+    && JSON.stringify(aside(off)) === JSON.stringify(aside(squeezed)) && aside(moved, 'pl-new') === null
+    && aside(K.soil(place(BARE, 'pl-high', '2027-05-01T08:00:00Z'), A1, JUNE28, { bedId, spot: 'middle', feel: 'moist', at: atB(9), meter })) === null
+    && wasLow && aside(older, 'pl-low') === null && !!aside(olderOff, 'pl-low') && again('moist') === 'above', [aside(squeezed), aside(ticked), aside(off), aside(moved, 'pl-new'), again('moist')]];
+});
+
+check('the job to check the drip leaves the meter as it is, and an older job to reseat it does not undo what a later squeeze found', () => {
+  const bedId = farm.beds.find(b => b.gardenId === A1 && b.active !== false).id, JULY5 = '2027-07-05', id = `bed:${bedId}|middle`;
+  const { book } = EQ.placeProbe(BARE, { gateway: 'House A GW', channel: 'soil_moisture_ec_ch1', gardenId: A1, bedId, spot: 'middle', startAt: '2027-05-01T08:00:00Z' }, { plan: farm, uid: () => 'pl' });
+  const squeeze = (from, day, feel, pctFull, others) => K.soil(from, A1, day, { bedId, spot: 'middle', feel, at: `${day}T09:00:00.000Z`, meter: { pctFull, dryLine: 35, others } });
+  const job = (day, text) => ({ id: day, source: 'auto', created: day, from: { walk: `${A1}|${day}`, key: `soil:${bedId}|middle` }, auto: { text, gardenId: A1, bedId, at: `${day}T10:00:00.000Z` } });
+  const tick = (from, day, on, hour) => K.tick(from, day, on ? JULY5 : null, `${JULY5}T${hour}:00:00.000Z`), counts = from => !from.probePlacements.pl.steppedOut;
+  // dry by the low meter: the drip. A week on, damp there: the meter is set aside, and the drip job of the week before is ticked on that walk
+  const damp = { ...squeeze(squeeze(book, JUNE28, 'dry', 31, 64), JULY5, 'moist', 31, 64), tasks: { [JUNE28]: job(JUNE28, 'Check the drip line'), [JULY5]: job(JULY5, 'Reseat the soil meter') } };
+  const drip = tick(damp, JUNE28, true, 11), both = tick(drip, JULY5, true, 12);
+  // reseated in June, set aside again in July and reseated again: June's tick taken off says nothing of July
+  const first = squeeze(tick({ ...squeeze(book, JUNE28, 'moist', 31, 64), tasks: { [JUNE28]: job(JUNE28, 'Reseat the soil meter') } }, JUNE28, true, '08'), JULY5, 'moist', 31, 64);
+  const twice = tick({ ...first, tasks: { ...first.tasks, [JULY5]: job(JULY5, 'Reseat the soil meter') } }, JULY5, true, 12);
+  // two devices on one walk: the meter was set aside on one, and the later squeeze from the other finds no fault with it
+  const joined = { ...squeeze(book, JUNE28, 'dry', 64, 31), tasks: { [JUNE28]: job(JUNE28, 'Reseat the soil meter') } }, wasAside = !counts(joined);
+  joined.walks[`${A1}|${JUNE28}`].soil[id].feel = 'moist';
+  const said = [counts(damp), counts(drip), counts(both), counts(tick(both, JUNE28, false, 13)), counts(first), counts(tick(twice, JUNE28, false, 13)), counts(tick(twice, JULY5, false, 13)), wasAside, counts(tick(joined, JUNE28, true, 13))];
+  return [JSON.stringify(said) === JSON.stringify([false, false, true, true, false, true, false, true, true]), said];
+});
 check('drain and soil spot fit the plan shape on the plan and in a saved file', () => {
   const bed3 = farm.beds.find(b => b.gardenId === A1 && b.active !== false);
   let b = K.drain(full, WALK_B, 'cucumber', { inOz: 16, outOz: 1, ec: 2.3, at: atB(9) });
-  b = K.soil(b, A1, DAY, { bedId: bed3.id, spot: 'middle', feel: 'moist', at: at(9) });
+  b = K.soil(b, A1, DAY, { bedId: bed3.id, spot: 'middle', feel: 'moist', meter: { pctFull: 64, dryLine: 35, others: 31 }, at: at(9) });
   const found = [withBook(b), asFile(b)].map(p => SH.check(p));
   return [found.every(r => !r.unknown.length && !r.wrong.length), found];
 });

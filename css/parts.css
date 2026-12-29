@@ -1135,3 +1135,12 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 
 /* On a phone no box has smaller letters than this: an iPhone enlarges the whole page when such a box is pressed, and leaves it so. */
 body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font-size: var(--np-type-16) !important; }
+/* a low window, such as a small laptop's: the days and the lines over the Nursery's list give their height to the list */
+@media (max-height: 820px) {
+  body:not(.phone) .np-week button { grid-template-rows: 28px 20px; row-gap: 0; height: 64px; line-height: 20px; }
+  body:not(.phone) .np-week button > span > b { font-size: var(--np-type-20); line-height: 28px; letter-spacing: -0.02em; }
+  body:not(.phone) .np-beside > div > .np-lines:has(> :nth-child(2)) { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  body:not(.phone) .np-line-card { min-height: 56px; padding-block: var(--np-space-4); }
+  body:not(.phone) .np-group-key { gap: var(--np-space-4); }
+  body:not(.phone) .np-group-key .np-key { min-height: var(--np-key-bar); }
+}

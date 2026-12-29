@@ -289,10 +289,12 @@
       const bid = text(row.bedId);
       const spot = text(row.spot);
       const where = formatPlaces([{ bedId: bid, spot }], beds);
-      if (row.feel === 'dry') {
+      // Damp soil by a meter that reads above the others: the meter is right, and nothing there needs doing.
+      if (row.meter === 'above' && row.feel !== 'dry') continue;
+      if (row.feel === 'dry' && row.meter !== 'above') {
         add('soil:' + bid + '|' + spot, 'Check the drip line', where + '. The meter was right', bid);
       } else if (given(row.feel)) {
-        add('soil:' + bid + '|' + spot, 'Reseat the soil meter', where + '. The ground is ' + row.feel, bid);
+        add('soil:' + bid + '|' + spot, K.RESEAT_JOB, where + '. The ground is ' + row.feel, bid);
       }
     }
 
