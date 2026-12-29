@@ -1,6 +1,6 @@
 # Correct a harvest where it stands, round 3
 
-Drawn December 29, 2026, for #770, after round 2 was approved with the words "Needs visual refinement". It works as round 2 does; only the look changed. Shown in the review book as page 256.
+Drawn December 29, 2026, for #770, after round 2 was approved with the words "Needs visual refinement". It works as round 2 does; only the look changed. Shown in the review book as page 256, and **approved** December 29, 2026, 5:00 pm, with "More simplified and visual if possible"; that is `round-4/`.
 
 ## What changed
 - Each harvest of the day has its crop's photo, its name and its place, and its amount stands in an outline, which here means a value that can be changed.

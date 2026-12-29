@@ -42,7 +42,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **A harvest taken back on one device is taken back,** also where the other device had only left it at that. It stays where the other device had changed what was picked.
 
-**A harvest recorded wrong is corrected where it stands** (#770). In the window "Record a harvest", the amount of each harvest of the day is its key: pressed, it opens the amount and the culls in that row, with Take back beside Save. It is the same harvest after: one step to undo, and never a second picking. Scout does the same from one sentence ("The basil was 5 lb, not 3"), shown before and after, and saved on a press or a spoken yes. A wrong day or bed is taken back and recorded again.
+**A harvest recorded wrong is corrected where it stands** (#770). In the window "Record a harvest", each harvest of the day is its crop's photo with its amount on it. Pressed, it has the window to itself: the photo, the amount, the culls, Save and Take back. It is the same harvest after: one step to undo, and never a second picking. Scout does the same from one sentence ("The basil was 5 lb, not 3"), shown before and after, and saved on a press or a spoken yes. A wrong day or bed is taken back and recorded again.
 
 - **What wasn't changed isn't judged again,** so an amount can be put right after its planting was taken out.
 - **The rest stays as it was recorded:** the day, the bed, the rows, whose it is, and that it was left short.

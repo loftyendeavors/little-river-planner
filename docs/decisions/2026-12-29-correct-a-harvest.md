@@ -1,8 +1,8 @@
 # Correct a harvest
 
-**A harvest recorded wrong is corrected in its own row: press the amount, type over it, save. Scout does the same from one sentence.** Approved as drawn (`docs/design/harvest-correct/round-2/`) in the review book on December 29, 2026, 4:32 pm, with the words "Needs visual refinement". The first drawing, a window of its own, was sent back that day: "Just make this simplified even further and doable with scout" (#770).
+**A harvest recorded wrong is corrected where it stands: press its photo, type over the amount, save. Scout does the same from one sentence.** Approved as drawn (`docs/design/harvest-correct/round-2/`) in the review book on December 29, 2026, 4:32 pm, with the words "Needs visual refinement", and as refined (`round-3/`) at 5:00 pm, with "More simplified and visual if possible". The first drawing, a window of its own, was sent back that day: "Just make this simplified even further and doable with scout" (#770).
 
-**It replaces** Take back and record again as the only way to put an amount right. Take back stays, in the opened row.
+**It replaces** Take back and record again as the only way to put an amount right. Take back stays, under Save.
 
 **Claude's choices:**
 
@@ -10,7 +10,7 @@
 - Scout always shows the old and the new amount and waits for Save or a spoken yes. Where two harvests fit, she asks which.
 - A harvest corrected on one device and taken back on another stays, as corrected, and that is said. Corrected on both to other amounts, the one saved first stands.
 - A helper's harvest the grower has corrected can no longer be taken back from the helper's phone.
-- The refined look (`round-3/`): the crop's photo, an outline around what can be changed, one large amount, and a key that says what it saves.
+- The last look (`round-4/`): each harvest is its crop's photo with the amount and a pen on it; pressed, it has the window to itself, with one large amount and a key that says what it saves.
 - The page Harvest keeps only Take back until its new beds are in.
 
 The rule is in `docs/product/field.md`, "A harvest recorded wrong is corrected where it stands", and in `docs/product/scout.md`.

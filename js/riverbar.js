@@ -1105,8 +1105,9 @@
   function amendNodes({ id, name, where, day: on, from, to, culls }) {
     const x = A.harvestEntries().find(e => e.id === id), eng = A.seenEngine(), of = eng.crop(x?.cropId);
     return [
-      h('div.sc-pick', thumb(of, null, ''), h('div', h('h2.sc-h', name), h('p.sc-d', `${where}, ${culls ? 'culls' : 'picked'} ${on === A.today() ? 'today' : fullDate(E.s2d(on))}`))),
-      h('div.sc-amount', h('s', from), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', to)),
+      h('div.sc-pick', root.LRFThumbs.el({ varietyId: eng.planting(x?.plantingId)?.varietyId || undefined, cropId: of?.id, color: of && eng.cropColor(of), label: name, size: 112 }),
+        h('div', h('h2.sc-h', name), h('p.sc-d', [where, culls ? 'culls' : '', on === A.today() ? '' : fullDate(E.s2d(on))].filter(Boolean).join(', ')),
+          h('div.sc-amount', h('s', from), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', to)))),
     ];
   }
 

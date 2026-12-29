@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Record a harvest in full (#1379): the window for what the harvest sheet has no line for, that is another day, culls, or a planting that is not
- * listed. It also shows what a day has recorded, takes an entry back, and puts one right (#770). Every page opens this one window (Today, Orders, Find, the harvest sheet,
- * a crop's card).
+ * listed. It also shows what a day has recorded, takes an entry back, and puts one right (#770). Every page opens this one
+ * window (Today, Orders, Find, the harvest sheet, a crop's card).
  *
  *   LRFHarvestForm.open({ date, planting, product, amount, week, saved })
  *      planting: the id of the one it opens on; another can still be chosen
@@ -47,27 +47,34 @@
   }
   const placeSaid = x => [x.name, String(x.space || '').replace(' · ', ' ')].filter(Boolean).join(', ');
 
+  /** The photo of what was picked, across the whole of its place. */
+  function photoOf(x) {
+    const eng = App.state.engine, p = eng.planting(x.plantingId), crop = eng.crop(x.cropId || p?.cropId);
+    return root.LRFThumbs.el({ varietyId: p?.varietyId || undefined, cropId: x.cropId, color: crop && eng.cropColor(crop), label: x.name, size: 128, cls: 'fill' });
+  }
   /**
-   * One harvest on record, in its place in the day's list: its amount is the key, and pressing it opens the amounts there, with nothing else to fill in.
-   * at: { id, step } of the row that is open (id) or that was just put right (step, the change Undo takes back). again(at): draw the list anew.
+   * One harvest on record, in its place among the day's: its photo with its amount is the key, and pressed, that harvest has the window to
+   * itself, with its amounts to type over and nothing else to fill in.
+   * at: { id, step } of the one that is open (id) or that was just put right (step, the change Undo takes back). again(at): draw the day anew.
    */
   function recorded(x, at, again, say) {
-    const pic = P.tile({ cropId: x.cropId, label: x.name }), place = String(x.space || '').replace(' · ', ' '), unit = F.unitWord(2, x.unit), step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
+    const place = String(x.space || '').replace(' · ', ' '), unit = F.unitWord(2, x.unit), step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
     const takeBack = P.key('Take back', () => {
       if (!App.takeBackHarvest(x.id)) return;
       again({});
       say('Harvest entry taken back.');
-    }, { hook: 'pick-back' });
+    }, { look: App.crew ? '' : 'quiet', hook: 'pick-back' });
     // a helper's phone takes back what it recorded, and corrects nothing
-    if (App.crew) return h('p', pic, h('span', h('b', placeSaid(x)), h('small', amountsSaid(x))), takeBack);
+    if (App.crew) return h('p', P.tile({ cropId: x.cropId, label: x.name }), h('span', h('b', placeSaid(x)), h('small', amountsSaid(x))), takeBack);
     if (at.id !== x.id || at.step) {
-      const mine = at.id === x.id && step, culled = x.culls > 0 ? amountsSaid({ ...x, marketable: 0 }) : '';
-      return h('p', pic, h('span', h('b', x.name), h('small', mine ? [P.icon('tick'), `Was ${at.was}`] : [place, culled].filter(Boolean).join(', '))),
-        mine ? P.key('Undo', () => {
-          App.undo({ forStep: step, quiet: true });
-          again({});
-        }, { look: 'quiet', hook: 'pick-undo' }) : null,
-        P.key([h('b', num(x.marketable || 0, 3)), h('small', F.unitWord(x.marketable || 0, x.unit))], () => again({ id: x.id }), { label: `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, hook: 'pick-edit' }));
+      const mine = at.id === x.id && step;
+      return h('div.np-hv-got', h('button', { type: 'button', 'aria-label': `Correct ${placeSaid(x)}, ${amountsSaid(x)}`, dataset: { hook: 'pick-edit' }, onclick: () => again({ id: x.id }) },
+        photoOf(x), h('b', x.marketable > 0 ? amountsSaid({ ...x, culls: 0 }) : amountsSaid(x), P.icon(mine ? 'tick' : 'pen'))),
+      h('span', x.name), h('small', mine ? `Was ${at.was}` : place),
+      mine ? P.key('Undo', () => {
+        App.undo({ forStep: step, quiet: true });
+        again({});
+      }, { look: 'quiet', hook: 'pick-undo' }) : null);
     }
     const boxes = [amountBox('Correct amount'), amountBox('Correct culls')], counted = F.counted(x.unit), why = h('p.np-hv-why', { role: 'status' });
     const wide = box => box.style.setProperty('--np-chars', String(Math.max(1, box.value.length)));   // as wide as what stands in it
@@ -105,8 +112,8 @@
         again({});
       };
     });
-    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, h('header', pic, h('span', h('b', x.name), h('small', place))),
-      h('div', h('label.np-hv-amount', boxes[0], unit ? h('small', unit) : null), h('label.np-hv-culls', boxes[1], h('small', [unit, 'culls'].filter(Boolean).join(' ')))), why, h('footer', takeBack, save));
+    return h('div.np-hv-fix', { dataset: { hook: 'pick-correcting' } }, photoOf(x), h('label.np-hv-amount', boxes[0], unit ? h('small', unit) : null),
+      h('label.np-hv-culls', boxes[1], h('small', [unit, 'culls'].filter(Boolean).join(' '))), save, why, takeBack);
   }
 
   function open({ date: from, planting: first, product: wanted, amount: given, week, saved } = {}) {
@@ -115,7 +122,9 @@
     const search = h('input', { type: 'search', placeholder: 'Crop, variety, or bed', 'aria-label': 'Find planting' });
     const place = h('select', { 'aria-label': 'Harvest planting' }), product = h('select', { 'aria-label': 'Harvest product' });
     const marketable = amountBox('Marketable quantity'), culls = amountBox('Cull quantity');
-    const history = h('div.np-hv-day-entries'), status = h('p.np-hv-why', { role: 'status' }), id = App.uid(), close = () => dialog.close();
+    const history = h('div.np-hv-day-entries'), status = h('p.np-hv-why', { role: 'status' }), id = App.uid();
+    // a harvest that is open has the window to itself: Close leaves it as it was and goes back to the day
+    const close = () => (dialog.hasAttribute('data-one') ? entries() : dialog.close());
     const save = P.key('Record harvest', record, { look: 'go', hook: 'pick-save' });
     const dialog = P.sheet('Record a harvest', { close }, h('div.np-hv-form', field('Date', date), field('Find planting', search), field('Planting', place), field('Product and unit', product),
       h('div', field('Marketable', marketable), field('Culls', culls))), status, history, h('footer', save));
@@ -163,13 +172,15 @@
     function entries(at = {}) {
       const sh = App.shows(eng), all = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId))).filter(x => x.date === date.value);
       clear(history);
-      if (all.length) add(history, h('h3', 'Recorded on this day', App.crew ? null : h('small', 'Press an amount to correct it')), all.map(x => recorded(x, at, entries, words => {
+      const say = words => {
         status.textContent = words;
-      })));
-      const row = history.querySelector('.np-hv-fix');
-      if (!row || !dialog.open) return;
-      row.querySelector('input').focus();
-      row.scrollIntoView({ block: 'center' });   // the keyboard takes half a phone: the amount and its Save stand clear of it
+      }, one = !at.step && all.find(x => x.id === at.id);
+      dialog.toggleAttribute('data-one', !!one);
+      dialog.querySelector('h2').textContent = one ? placeSaid(one) : 'Record a harvest';
+      if (one) add(history, recorded(one, at, entries, say));
+      else if (all.length) add(history, h('h3', 'Recorded on this day'), h('div', all.map(x => recorded(x, at, entries, say))));
+      if (one && dialog.open) history.querySelector('input').focus();
+      else if (at.step) history.querySelector('.np-hv-got > .np-key')?.scrollIntoView({ block: 'center' });
     }
     function record() {
       const item = products[product.selectedIndex];

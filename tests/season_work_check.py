@@ -121,7 +121,7 @@ with sync_playwright() as pw:
     assert page.evaluate("LRFApp.harvestEntries().length") == 1
     page.evaluate("LRFSowView.harvestForm()")
     page.get_by_label("Harvest date").fill("2027-05-10")
-    recorded = " ".join(page.get_by_role("dialog").inner_text().split())
+    recorded = page.get_by_role("dialog").locator('[data-hook="pick-edit"]').get_attribute("aria-label")
     assert "8 culls" in recorded and "72 heads" in recorded, recorded
     page.get_by_role("button",name="Close",exact=True).click()
     # quantities typed for one planting never go to another, and a day before the crop was started is not saved (#742)
