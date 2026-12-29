@@ -92,10 +92,11 @@
    * screen asks these before it draws; nothing is left out of the plan, of the engine or of any list an edit is built from, so an edit
    * made while a part is hidden cannot drop one of its records. A garden is hidden when it holds spaces and every one of them is hidden,
    * or when it holds none and is of a kind that is off. A planting is hidden when its space is; one waiting for a space shows.
+   * inGarden(id): may what names this garden show (a zone, a watering, a meter)? What names none, or one no longer on the plan, does.
    * env(name): may a place of the crop figures ('field', 'tunnel', 'heated', 'tower') be named?
    * eng: the engine (js/engine.js) of the plan as it stands.
    */
-  const ALL = Object.freeze({ greenhouses: true, towers: true, crates: true, all: true, bed: () => true, garden: () => true, planting: () => true, env: () => true });
+  const ALL = Object.freeze({ greenhouses: true, towers: true, crates: true, all: true, bed: () => true, garden: () => true, inGarden: () => true, planting: () => true, env: () => true });
   const HOUSES = ['greenhouse', 'tunnel'];
   const views = new WeakMap();
   function view(eng, friend) {
@@ -115,10 +116,11 @@
       const k = kept.get(g.id);
       return k && k.any ? k.shown : greenhouses || !HOUSES.includes(g.type);
     };
+    const gardens = new Map(((plan && plan.gardens) || []).filter(Boolean).map(g => [g.id, g])), inGarden = id => garden(gardens.get(id));
     const planting = p => !p || !p.bedId || bed(eng.bedOf(p.bedId));
     const places = new Set(((plan && plan.beds) || []).filter(bed).map(eng.envOf));   // a crate that is shown may stand in a house
     const env = name => (name === 'tower' ? towers : !['heated', 'tunnel'].includes(name) || greenhouses || places.has(name));
-    const out = Object.freeze({ greenhouses, towers, crates, all: false, bed, garden, planting, env });
+    const out = Object.freeze({ greenhouses, towers, crates, all: false, bed, garden, inGarden, planting, env });
     if (eng && typeof eng === 'object') views.set(eng, { mark, view: out });
     return out;
   }

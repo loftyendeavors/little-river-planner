@@ -29,8 +29,9 @@
     const g = App.state.plan.gardens.find(x => x.id === id);
     return g ? H.short(g) : '';
   };
+  const zones = () => Object.values(book().zones || {}), zoneShown = z => App.shows().inGarden(z.gardenId);
   /** The gardens a clock waters, by the zones that name it. */
-  const watered = name => [...new Set(Object.values(book().zones || {}).filter(z => z.controller === name).map(z => gardenName(z.gardenId)).filter(Boolean))];
+  const watered = name => [...new Set(zones().filter(z => z.controller === name && zoneShown(z)).map(z => gardenName(z.gardenId)).filter(Boolean))];
   /** A clock whose name is a number alone says what it is. */
   const clockName = name => (/^\d+$/.test(name) ? `Clock ${name}` : name);
   /** One thing on a line that opens it: its name over what it is, and how it stands at the right. */
@@ -44,7 +45,7 @@
       h('div.np-fl-keys', named(P.key('Open the clock', () => root.LRFWaterView.openClock(c.name)), 'offline.' + c.name)));
   }
   function clocksCard({ status, error }) {
-    const offline = Y.offline(status).map(c => c.name), clocks = (status?.controllers || []).filter(c => !offline.includes(c.name)), told = [...new Set(Object.values(book().zones || {}).map(z => z.controller).filter(Boolean))];
+    const offline = Y.offline(status).map(c => c.name), clocks = (status?.controllers || []).filter(c => !offline.includes(c.name)), told = [...new Set(zones().filter(zoneShown).map(z => z.controller).filter(Boolean))];
     const none = error ? `The clocks could not be read. ${error}` : status?.configured ? '' : told.length ? 'Not read on this device. Their stations are as the plan has them.' : 'No clock is connected yet.';
     return h('section.np-card', { id: 'eqClocks', 'aria-label': 'Clocks', dataset: { hook: 'equipment-clocks' } }, h('header', h('h3', 'Clocks')), none ? h('p', none) : null,
       status?.configured ? clocks.map(c => row(clockName(c.name), list(watered(c.name)), Number(c.at) ? `Read ${timeOf(Number(c.at) * 1000)}` : '', null, () => root.LRFWaterView.openClock(c.name), 'clock.' + c.name)) : told.map(name => row(clockName(name), list(watered(name)), '', null, () => root.LRFWaterView.openClock(name), 'clock.' + name)),
@@ -59,7 +60,7 @@
       h('div.np-fl-keys', first?.rank === 0 ? named(P.key('Open the fill', fill(first.d.id), { look: 'go' }), 'fill') : null, named(P.key('All of Feed', () => root.LRFWaterView.openPart('Feed')), 'feed'), named(P.key('Fertilizer on hand', () => root.LRFWaterView.openShelf()), 'shelf')));
   }
   function metersCard() {
-    const day = App.today(), all = Q.activePlacements(book()).filter(p => !p.endAt), bare = new Set(Q.unmarked(book(), day, { plan: App.state.plan }).map(p => p.id)), gardens = new Map(), eng = App.state.engine;
+    const day = App.today(), all = Q.activePlacements(book()).filter(p => !p.endAt && App.shows().inGarden(p.gardenId || App.state.engine.bedOf(p.bedId)?.gardenId)), bare = new Set(Q.unmarked(book(), day, { plan: App.state.plan }).map(p => p.id)), gardens = new Map(), eng = App.state.engine;
     for (const p of all) {
       const id = p.gardenId || eng.bedOf(p.bedId)?.gardenId, one = gardens.get(id) || { deep: 0, shallow: 0, bare: 0 };
       one[Q.isDeepMeter(p) ? 'deep' : 'shallow']++;
@@ -87,7 +88,7 @@
   // ── the page ──
   function draw() {
     if (!shown() || !page) return;
-    const clocks = root.LRFWaterView.clocksRead(), offline = Y.offline(clocks.status).map(offlineCard), cards = [[...offline, clocksCard(clocks)], [tanksCard()], [metersCard()], housesCards()], stood = page.scrollTop, kept = page.contains(document.activeElement) ? document.activeElement.dataset.at : '';
+    const read = root.LRFWaterView.clocksRead(), clocks = { ...read, status: Y.seen(read.status, zones(), zoneShown) }, offline = Y.offline(clocks.status).map(offlineCard), cards = [[...offline, clocksCard(clocks)], [tanksCard()], [metersCard()], housesCards()], stood = page.scrollTop, kept = page.contains(document.activeElement) ? document.activeElement.dataset.at : '';
     const to = id => () => document.getElementById(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     page.toggleAttribute('data-phone', phone());
     const body = phone() ? [P.phoneHead('Equipment', { note: 'Clocks, tanks and meters' }), P.phoneSides('equipment'), h('div.np-fl-stack', cards[0].slice(0, -1), cards[1], cards[0].at(-1), cards.slice(2)),
