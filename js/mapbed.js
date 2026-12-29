@@ -29,7 +29,7 @@
   function partOf(o, x, R) {
     const e = K.eng(), f = e.footprint(o.p, o.r) || { a0: 0, a1: 1, x0: 0, x1: 1 }, cap = e.capOf(x.r.b) || 1, whole = f.a1 - f.a0 > cap - 0.1;
     const own = o === x ? R : BL.rowsAcross(e, x.r.b, o.p, o.r), rows = o === x || f.x1 - f.x0 > 0.99 ? own.at.slice(own.from, own.from + own.count) : R.at.filter((_, i) => (i + 0.5) / R.n >= f.x0 && (i + 0.5) / R.n <= f.x1);
-    return { at: rows.length ? rows : own.at.slice(own.from, own.from + own.count), from: whole ? 0 : Math.max(0, f.a0 / cap), to: whole ? 1 : Math.min(1, f.a1 / cap), inRow: o.r.inRow, pale: o !== x };
+    return { at: rows.length ? rows : own.at.slice(own.from, own.from + own.count), from: whole ? 0 : Math.max(0, f.a0 / cap), to: whole ? 1 : Math.min(1, f.a1 / cap), inRow: o.r.inRow, rowSp: o.r.rowSp, pale: o !== x };
   }
   /** Names that would lie on each other are set one under the other. */
   function spread(tags, room) {

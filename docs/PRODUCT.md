@@ -421,7 +421,7 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 **A photo stands for a variety, never a drawing** (Dec 28, 2026). A variety without a photo of its own shows a good photo of its crop, from the planner's one photo store; its own photo takes the place as soon as there is one. A crop the store has no photo of keeps its letter until one is added.
 
-**A bed shows its row spacing with dots or small icons, not drawn plants** (Dec 28, 2026). Not built yet: which of them waits for an answer in the review book.
+**A bed shows its row spacing with dots, not drawn plants** (Dec 28, 2026, approved 9:43 pm). Every picture of a bed from above has one dot a plant at its true spacing, with pale room round it. One planting in the bed has the inches written on it, from plant to plant and from row to row; plantings that share a bed have their names there. Seed closer than about an inch and a half is drawn a little wider than it stands, and its inches are right.
 
 ## How the work runs
 

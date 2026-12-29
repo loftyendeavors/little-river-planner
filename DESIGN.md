@@ -139,6 +139,7 @@ with something to settle while Loose ends are walked.
 **An estimate is a soft shaft, not a bar**: the likely first pick on a bed's card (`js/winterlight.js`) fades at both ends, on the same months as the year above it, for a range has no hard edges.
 
 **A bed from above is one drawing** (`js/mapdrip.js`): a bed's card (`js/mapbed.js`) draws it to scale, its rows left to right, each planting on its own part, and the crop card on the Timeline (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+A plant is a dot with pale room round it, at its true spacing; the drip lines lie over the room and under the dots. One planting in the bed has its inches written on it, from plant to plant and from row to row; plantings that share a bed have their names there.
 The Map lays the same drip lines over that bed's rows (`draw.tape`).
 Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
 
