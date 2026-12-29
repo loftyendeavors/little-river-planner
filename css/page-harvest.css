@@ -205,3 +205,10 @@ body.phone:has(.np-hv-window[open]) .toast { display: none; }   /* it would lie 
   .phone :is(.np-hv-strip .np-hv-pic, .np-hv-band > .np-hv-photo) { display: none; }
   .phone :is(.np-hv-strip:not([data-open]), .np-hv-strip > div:first-child) { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; }
 }
+
+/* a very wide window: the walk stands in two columns, so more of it is seen at once and the garden is no wider than its beds need */
+@media (min-width: 2400px) {
+  .np-hv-work { grid-template-columns: 1296px minmax(0, 1fr); }
+  .np-hv-scroll > div { columns: 2; column-gap: 0; }
+  .np-hv-stop { break-inside: avoid; }
+}

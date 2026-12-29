@@ -1221,7 +1221,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1418,6 +1418,10 @@
   function looseEnds(all = true) {
     if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting the grower sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', n, go: 'Fix it', open: showSettle, items: most => settleItems().slice(0, most).map((x, i) => ({ ...x, ...cropIn(x.planting), open: () => showSettle(i) })) }] : [];
+    for (const [key, page, name, sign] of [['climate', root.LRFClimateView, 'On Climate', 'house'], ['water', root.LRFWaterView, 'On Water', 'drop']]) {
+      const items = page.needsYou();   // today's, so they stand before what the plan has wrong
+      if (items.length) rows.push({ key, kind: 'needs', name, sign, n: items.length, go: 'Open', open: items[0].open, items: most => items.slice(0, most) });
+    }
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
@@ -1460,7 +1464,7 @@
     }
     if (link && Ends.from() === link) Ends.close();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: Climate or Water, ground booked twice, plantings too long or with no bed, uncounted seed. What can wait is under it.`;
     Ends.draw(looseRows);
     atRest();
   }

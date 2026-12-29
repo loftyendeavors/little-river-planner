@@ -527,6 +527,7 @@
     'lrfNext.waterFeed.walks.*.soil.*.bedId': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.spot': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.feel': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.meter': 'text',              // 'above' | 'below': where the squeezed meter stood against the others on its crop
     'lrfNext.waterFeed.walks.*.soil.*.at': 'text',
     'lrfNext.waterFeed.walks.*.drain': 'map rule',
     'lrfNext.waterFeed.walks.*.drain.*': 'object rule',
