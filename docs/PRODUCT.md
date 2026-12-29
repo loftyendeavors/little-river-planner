@@ -255,6 +255,16 @@ Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not bui
 - **A message is never the only alarm.** The emergency email and the controller's own alarm stay on.
 - **A message changes nothing** at a controller, a clock or in the plan. A press opens the page it is about.
 
+## The next job on an iPhone
+
+Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-widget/round-2/`); not built yet.
+
+- **A widget on the grower's own iPhone, Home Screen and Lock Screen,** made in the Claude app. It is not for the crew or a kitchen.
+- **One answer:** the next job, how much and where, with a bar for the day. Larger sizes add the jobs after it, then the week. A late job comes first, in orange, the only orange.
+- **It is never an alarm,** because it can't ring, and it has no Done key.
+- **Figures that are old say their time.**
+- **It reads nothing of the plan** until the owner has said yes to the record written down in that round.
+
 ## Putting the farm on the map
 
 **At the end of the pipeline (owner's word, Dec 18, 2026).** The farm is in the middle of a large capital project (new beds and garden areas, a new greenhouse, in-ground beds becoming raised beds), and today's map works well enough. The map keeps the owner's drawn base map (made from a Google Earth capture and corrected by him in Claude Design, Dec 5, 2026).
