@@ -4690,13 +4690,19 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 }
 
 /* A heading, a tab, a key, a column's title and a short label have a capital on every word: "No Jobs". Said here once, and for the parts of the new
-   look at the end of css/parts.css, so the words in the code and in every name read aloud stay as they are typed. It weighs nothing (:where), so a
-   page can say otherwise. A sentence, a unit and a name as the grower typed it keep their own letters: data-own marks one that is a heading or
-   stands in one, and UI.units (js/ui.js) does so for a unit. */
+   look at the end of css/parts.css, so the words in the code and in every name read aloud stay as they are typed. A layer weighs less than any rule
+   outside it, so a page can say otherwise; :where() would too, but a list in it is tried on every element, and the Timeline draws its bars slower.
+   A sentence, a unit and a name as the grower typed it keep their own letters: data-own marks one that is a heading or stands in one, and UI.units
+   (js/ui.js) does so for a unit. */
+@layer capitals, own-letters;
 @media screen {
-  :where(p, small) { text-transform: none; }
-  :where(h1, h2, h3, h4, h5, h6, legend, summary, dt, thead th, [role="columnheader"], [role="columnheader"] > button, [role="tab"], [role="menuitem"],
+  @layer capitals {
+    p, small { text-transform: none; }
+    h1, h2, h3, h4, h5, h6, legend, summary, dt, thead th, [role="columnheader"], [role="columnheader"] > button, [role="tab"], [role="menuitem"],
     .field > span, .fld > span, .dv-field > span, .wf-field > span, .stat > span, .btn, .seg > button, .season-frost, .gc-cell > small:first-child,
-    [data-act="upweek"] b, .tk-up-row b) { text-transform: capitalize; }
-  :where(input, textarea, select, output, .sc-h, [data-own]) { text-transform: none; }
+    [data-act="upweek"] b, .tk-up-row b { text-transform: capitalize; }
+  }
+  @layer own-letters {
+    input, textarea, select, output, .sc-h, [data-own] { text-transform: none; }
+  }
 }

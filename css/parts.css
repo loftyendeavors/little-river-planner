@@ -1152,11 +1152,15 @@ body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font
   body:not(.phone) .np-group-key .np-key { min-height: var(--np-key-bar); }
 }
 
-/* The parts whose words have a capital each, as every heading has (css/app.css): "No Jobs". data-own: a sentence, a unit or a name the grower typed. */
+/* The parts whose words have a capital each, as every heading has (css/app.css, which says why it is a layer): "No Jobs". */
 @media screen {
-  :where(.np-key, .np-tab, .np-title-key, .np-tabs > button, .np-foot > button, .np-head nav > button, .np-seg > button, .np-week > button > small, .np-w-field > span,
+  @layer capitals {
+    .np-key, .np-tab, .np-title-key, .np-tabs > button, .np-foot > button, .np-head nav > button, .np-seg > button, .np-week > button > small, .np-w-field > span,
     .np-sums > button > span > span, .np-soon b, .np-fc-group > th, .np-fc-by, .np-fc-why, .np-fc-lead > p, .np-tl-frost,
     .np-pop > button > b, .np-menu > button > span > b, .np-map-day > small, .np-farm-row > :is(b, label), .np-set-door > span,
-    .np-list-head, .np-wk-name > small, .np-today > .np-top > h1 > small) { text-transform: capitalize; }
-  :where([data-own], .np-pr-pages *) { text-transform: none; }   /* .np-pr-pages: the pages as they print */
+    .np-list-head, .np-wk-name > small, .np-today > .np-top > h1 > small { text-transform: capitalize; }
+  }
+  @layer own-letters {
+    .np-pr-pages * { text-transform: none; }   /* the pages as they print */
+  }
 }
