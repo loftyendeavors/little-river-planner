@@ -12,6 +12,7 @@
 .np-sw-count[data-short="true"] { color: var(--np-hot-ink); }
 .np-sw-least { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); padding-left: var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-white); }
 .np-sw-least > b { font: 600 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
+.np-sw-least .np-step { gap: var(--np-space-8); }
 .np-sw-two { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: var(--np-space-12); min-height: 0; }
 
 /* ── the weeks ── */
