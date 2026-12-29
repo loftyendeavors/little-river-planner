@@ -949,6 +949,12 @@
       if (!crewOpen().some(x => x.id === id)) return false;
       return commit(label, [{ kind: 'own', key: 'crew', before: state.plan.lrfNext.crew, after: CrewTake.answered(state.plan, id) }], { page: true });
     }
+    /** The name the crew knows the grower by, on their own phones. */
+    function setCrewOwner(owner) {
+      const { crew } = state.plan.lrfNext || {};
+      if (!owner || (crew && crew.owner === owner)) return false;
+      return commit('Your name for the crew', [{ kind: 'own', key: 'crew', before: crew, after: { ...crew, owner } }], { page: true });
+    }
     const jobWork = (input, engine = state.engine) => Recording.jobWork(engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
     /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note?, together? }. */
@@ -1639,6 +1645,7 @@
       takeCrew,
       crewOpen,
       answerCrew,
+      setCrewOwner,
       trayRecords,
       saveTrays,
       removeTrays,

@@ -19,3 +19,38 @@
 .np-crew-hello p { text-wrap: balance; }
 .np-crew-hello ul { margin: 0; padding: 0; list-style: none; }
 .np-crew-hello .np-key { margin-top: var(--np-space-12); }
+
+/* ── the grower's side: the crew on the farm's page (js/crewfarm.js), and what they left to answer on Today (js/crewnews.js) ── */
+.np-crew-face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--np-corner-round); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-crew-face > svg { width: 20px; height: 20px; }
+.np-farm-row.np-crew-row { min-height: 64px; }
+.np-crew-row > span:not(.np-crew-face) { flex: 1 1 auto; min-width: 0; }
+.np-crew-row > span > b { font-weight: 600; }
+.np-crew-row > span > :is(b, small) { display: block; font-size: var(--np-type-15); line-height: 20px; overflow-wrap: anywhere; }
+.np-crew-row > span > small { color: var(--np-mut); }
+.np-crew-row > small { flex: 0 0 auto; }
+.np-crew-farm > header small[data-bad] { color: var(--np-hot-ink); }
+/* the farm's own card and the crew's stand one over the other, beside the plan's */
+body:not(.phone) .np-farm-card[data-hook="farm-dates"] { grid-area: 3 / 1; }
+body:not(.phone) .np-crew-farm { grid-area: 4 / 1; }
+body:not(.phone) .np-farm-card[data-hook="farm-plan"] { grid-area: 3 / 2 / span 2; }
+.np-crew-sheet[open] { display: flex; flex-direction: column; gap: var(--np-space-16); }
+.np-crew-sheet { width: min(440px, calc(100vw - 32px)); }
+.np-crew-sheet > header { margin-bottom: calc(-1 * var(--np-space-16)); }
+.np-crew-sheet .np-input { height: var(--np-key-big); box-sizing: border-box; font-size: var(--np-type-16); }
+.np-crew-sheet .np-crew-ink { color: var(--np-ink); }
+.np-crew-sheet p { text-wrap: pretty; }
+.np-crew-sheet .np-crew-bad { color: var(--np-hot-ink); }
+.np-crew-bad:empty { display: none; }
+.np-crew-sheet .np-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
+.np-crew-sheet .np-two > .np-key { height: var(--np-key-big); }
+.np-key[data-look="warn"] { background: var(--np-hot-soft); color: var(--np-hot-ink); }
+.np-crew-news { padding: 0 var(--np-space-16); }
+.np-crew-line { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-12) 0; }
+.np-crew-line + .np-crew-line { border-top: 1px solid var(--np-line); }
+.np-crew-line > p { flex: 1; min-width: 0; }
+.np-crew-line :is(b, small), .np-crew-told :is(b, small) { display: block; overflow-wrap: anywhere; }
+.np-crew-line b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-crew-told { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-crew-told b { font-weight: 600; color: var(--np-hot-ink); }
+.np-crew-told small { color: var(--np-ink); }
