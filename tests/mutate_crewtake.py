@@ -25,7 +25,7 @@ FAULTS = [
  ("one that can't be read stops all after it", T, "      return { plan: keep(at, at.plan, { ...what(at), why: (error && error.message) || 'It could not be read.' }) };", "      throw error;", "waits for the owner and holds nothing back"),
  ("a job whose planting is gone is dropped", T, "const left = [...step.failed.map(f => ({ id: f.id, kind: f.kind })), ...gone];", "const left = step.failed.map(f => ({ id: f.id, kind: f.kind }));", "waits for the owner and holds nothing back"),
  ("one that is settled stays on the list", T, "Object.entries(openOf(now)).filter(([, x]) => waits(eng(), now, x))", "Object.entries(openOf(now))", "is gone once the job is recorded"),
- ("a pick is not signed", T, "got.push(numbered(r, made.record));", "got.push(made.record);", "a pick is on the harvest record"),
+ ("a pick is not signed", T, "{ ...numbered(r, made.record), at: r.at }", "{ ...made.record, at: r.at }", "a pick is on the harvest record"),
  ("a pick that can't stand is lost", T, "return { plan: left.length ? keep(at, next, { ...what(at), picks: left, why }) : next };", "return { plan: next };", "of a picking from two beds"),
  ("the owner's To do is given the name of whoever ticked it", T, "t => ({ ...t, tick: numbered(r, t.tick) })", "t => signed(r, { ...t, tick: numbered(r, t.tick) })", "an added job stands on the list"),
  ("“Can't do it” waits after the job was put off", T, " && E.d2s(st.planned) === i.due", "", "changes no planting, and waits"),

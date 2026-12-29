@@ -837,10 +837,10 @@
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
     const clean = (own, s, m, t, path) => {
       if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
-      // only where each side holds a list of records, each id once: any other list was joined as one value, and holds nothing of this device's to pair
-      if (!recordLists(...[s, m, t, own].map(o => (isObj(o) ? o.harvestEntries : undefined)))) return own;
       const S = ids(listOf(s, 'harvestEntries')), M = ids(listOf(m, 'harvestEntries')), T = ids(listOf(t, 'harvestEntries'));
-      const O = ids(own.harvestEntries);   // of what the start held, a side's changed record is in the joined list and one it left alone is gone with the other's taking back
+      // Only what is in the joined list is paired. Of what the start held, a record one side changed is there, and one it left alone is gone with
+      // the other's taking back. A list that was joined as one value (a line without an id) is one side's alone, so the other has nothing in it.
+      const O = ids(listOf(own, 'harvestEntries'));
       const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !other.has(x.id) && O.has(x.id));
       const pairs = (x, y) => samePick(x, y) && !(S.has(x.id) && S.has(y.id));
       const newM = fresh(m, T), left = fresh(t, M);
