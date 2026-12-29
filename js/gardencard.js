@@ -124,7 +124,7 @@
             again();
           })) : null,
           row('Name', h('label.np-set-name', input)),
-          known ? may ? row('Kind', list('kind', 'Kind', known.name, GS.KINDS.map(k => [k.type, k.name, k.type === x.type]), type => {
+          known ? may ? row('Kind', list('kind', 'Kind', known.name, GS.KINDS.filter(k => k.type === 'field' || k.type === x.type || App.shows().greenhouses).map(k => [k.type, k.name, k.type === x.type]), type => {
             delete at.change.days;   // its own days of frost come with a kind
             at.change.type = type;
           })) : fact('Kind', known.name) : null,
