@@ -159,3 +159,8 @@ check('a delivery of nothing, a count of nothing said, and a spreading of no pou
   assert.ok(refused(() => S.spreadRow(steady, hand, { gardenId: G, beds: [], lb: '' }, who)));
   assert.equal(S.stockRow(steady, feed, 'count', { bags: 0, loose: '' }, who).items.p17.lb, 0);
 });
+check('the tank of a part left out empties nothing: its fills are not counted, its feed is not bought and is not called spread by hand', () => {
+  const b = counted(steady, 0), left = { all: false, bed: x => x.gardenId !== G }, all = S.shelf(eng, b, DAY, 2027), out = S.shelf(eng, b, DAY, 2027, left), one = out.kinds.find(k => k.id === 'p17');
+  assert.ok(all.buy.length === 1 && all.tanks.length === 1);
+  assert.deepEqual([out.buy.length, out.tanks.length, one.says, one.lb], [0, 0, 'done', 0]);
+});

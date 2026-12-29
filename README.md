@@ -29,6 +29,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
+- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
 - **Seed.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture, and reads a variety's details from a supplier's page.
 - **Scout,** the assistant. Ask by voice or typing: "What's in House A bed 2?" or "I picked 8 lb of tomatoes." Every change is shown for a yes before it is saved.
 
@@ -137,7 +138,7 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 |---|---|
 | Where to begin, for a new builder | [docs/START-HERE.md](docs/START-HERE.md) |
 | What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
-| What was decided, and when | [docs/decisions.md](docs/decisions.md) |
+| What was decided, and when | [docs/decisions/](docs/decisions/), and [docs/decisions.md](docs/decisions.md) up to December 29, 2026 |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |
 | How a screen should look and read | [DESIGN.md](DESIGN.md), [docs/glossary.md](docs/glossary.md) |
 | What each greenhouse crop needs | [docs/crop-guide.md](docs/crop-guide.md) |
