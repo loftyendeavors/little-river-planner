@@ -48,17 +48,18 @@
 
   // ───────────────────────── a seller's page ─────────────────────────
   // "4 to 6 weeks before planting out" counts only where the words it belongs to speak of sowing: a page also gives weeks for hardening off and for the bed
-  const SOWN = /\b(?:sow|start|seed(?!ling))\w*/gi, OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/gi, ENDS = /[.!;](?=\s)/g;
+  const SOWN = /\b(?:sow|start|seed(?!ling|bed))\w*/gi, OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/gi, ENDS = /[.!;](?=\s)/g;
   const WEEKS = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*weeks?\s+(?:before|prior\s+to)\s+(?:planting|transplanting|setting|moving)\b/gi;
   const AFTER_FROST = /after (?:(?:all|the|any) )*(?:danger of (?:a )?frost|(?:last|final|spring) (?:spring )?frost)/i;
   const EARLY = /as (?:early|soon) as (?:the )?(?:soil|ground) can be worked/i;
   // A page for a hardy crop may still say "after danger of frost" of its direct sowing: one that speaks of cold or cool weather too says no season
   const HARDY = /cold[- ](?:hardy|toleran)|frost[- ]toleran|cool[- ](?:weather|season|warm)|hardy annual|hardiness zones: biennial|in early spring/i;
   const lastAt = (text, word) => [...text.matchAll(word)].reduce((_, m) => m.index, -1);
-  /** Is the span at `m` the time from sowing? The nearest word before it in its sentence says, or, where none stands there, the first one after it. Null: no word says. */
+  /** Is the span at `m` the time from sowing? The words before it in its sentence say, where all of them speak of sowing; where none stands there, the first one after it. Null: no word says. */
   function ofSowing(page, m, from) {
-    const before = page.slice(from, m.index), said = before.slice(lastAt(before, ENDS) + 1), sown = lastAt(said, SOWN), other = lastAt(said, OTHER);
-    if (sown >= 0 || other >= 0) return sown > other;
+    const before = page.slice(from, m.index), said = before.slice(lastAt(before, ENDS) + 1);
+    if (lastAt(said, OTHER) >= 0) return false;
+    if (lastAt(said, SOWN) >= 0) return true;
     const after = page.slice(m.index + m[0].length).split(ENDS)[0];
     const first = word => {
       const hit = [...after.matchAll(word)][0];

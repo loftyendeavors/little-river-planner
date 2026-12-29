@@ -36,7 +36,7 @@ FAULTS = [
     ("more drip lines than a bed can have are offered", "(field !== 'drip' || x.value <= most)", "true"),
     ("the days a new crop starts with pass for typed ones", "=== FRESH_WEEKS && own(eng, c).startDays == null", "=== -1"),
     ("a dahlia gets days without a word on seed or tuber", "!(TUBERS.test(c.name) && own(eng, c).plantingMaterial == null)", "true"),
-    ("weeks of hardening off pass for weeks in the tray", "return sown > other;", "return true;"),
+    ("weeks of hardening off pass for weeks in the tray", "if (lastAt(said, OTHER) >= 0) return false;", ""),
     ("weeks that no word calls sowing are enough", "told.includes(true) && spans.length", "spans.length"),
 ]
 JOIN = [
