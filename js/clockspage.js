@@ -176,7 +176,7 @@
     return h('section.np-ck-clock', { 'aria-label': clockName(clock), dataset: { hook: 'ck-clock', clock: clock.key, offline: String(clock.offline) } },
       h('div', nameKey(clock, S), under, clock.offline ? lookKey(v, clock) : null, whole.map(w => h('p.np-ck-wait', h('small', `${waitWords(w)}, waiting`), cancelWait({ S, clock, shut: v.shut }, w)))),
       h('div', clock.items.length ? clock.items.map(item => row(v.of(clock, item), ref)) : h('p.np-ck-none', 'No zone was read from this clock.'),
-        at.setUp && clock.totalSlots ? h('p.np-ck-none', `Stations ${clock.items.length + 1} to ${clock.totalSlots} are free.`) : null));
+        at.setUp && clock.totalSlots ? h('p.np-ck-none', `Stations ${clock.read + 1} to ${clock.totalSlots} are free.`) : null));
   }
   const dayHeads = ref => h('div.np-ck-heads', h('span', h('b', `Today, ${dayWords(dayAt(ref, 0))}`), h('span', `${FULL} min`)), h('span.np-ck-days', DAYS.map(n => h('b', dayWords(dayAt(ref, n))))));
   const onWords = v => (n => (v.live.length ? `${n} of ${v.live.length} on` : ''))(v.live.filter(c => !c.offline).length);

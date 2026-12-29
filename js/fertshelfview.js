@@ -36,7 +36,7 @@
   }
 
   function page(v, t) {
-    const { key, choice, dial, slot, typed, count } = t, f = v.shelf, year = App.planYear(), shelf = S.shelf(eng(), v.book, v.day, year), { kinds } = shelf;
+    const { key, choice, dial, slot, typed, count } = t, f = v.shelf, year = App.planYear(), shelf = S.shelf(eng(), v.book, v.day, year, App.shows()), { kinds } = shelf;
     const x = kinds.find(k => k.id === f.id) || (f.mode === 'spread' ? kinds.find(k => k.says === 'hand') : shelf.first) || kinds[0] || null;
     // the plan can change while the page is open. What was typed for one kind, one bag weight or one garden is never kept for another
     const entered = () => f.bags !== '' || f.loose !== '' || f.lb !== '', edits = f.face === 'product' && f.draft?.id;
@@ -264,7 +264,7 @@
   /** The way here from the Nursery's supplies: what to buy first, and the key that opens the shelf. Nothing where Water is off. */
   function door() {
     if (!root.LRFWaterView.on()) return null;
-    const day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), { first } = S.shelf(eng(), App.state.plan.lrfNext?.waterFeed || {}, day, App.planYear());
+    const day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), { first } = S.shelf(eng(), App.state.plan.lrfNext?.waterFeed || {}, day, App.planYear(), App.shows());
     return h('button.np-card.np-sup-door', { type: 'button', dataset: { hook: 'fs-door' }, onclick: () => root.LRFWaterView.openShelf() },
       h('span', h('b', 'Fertilizer'), h('small', first ? `${first.product.name} runs out first, ${first.now ? 'now' : `about ${dayWords(first.out)}`}` : 'Kept with Water and feed')), root.LRFParts.icon('right'));
   }
