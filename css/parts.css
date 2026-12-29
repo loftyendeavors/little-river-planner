@@ -289,9 +289,9 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
 .np-crest { border-radius: var(--np-corner-round); }
 .np-crest svg { width: 28px; height: 28px; }
-/* under it, the pages of the place: Climate and Water, Forecast and Orders */
-.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 56px; }
-.np-sides button { height: 48px; font-size: var(--np-type-16); }
+/* under it, the pages of the place: Climate, Water and Equipment, or Forecast and Orders. Three of them just fit a phone 320 wide, so their words stand 4 from the edge */
+.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 56px; }
+.np-sides button { height: 48px; padding: 0 var(--np-space-4); font-size: var(--np-type-16); }
 .np-sides button[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 /* and the page's own tabs, words with a line */
 .np-tabs { display: flex; gap: var(--np-space-24); height: var(--np-key); margin: -4px 0; }   /* 48 high to press, 40 in the page */
@@ -357,7 +357,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-door:disabled { cursor: default; }
 .np-door:disabled > svg:last-child { visibility: hidden; }
 .np-door > svg:first-child:not(.np-icon, .np-tray-pic) { flex: none; width: 28px; height: 28px; margin: 0 6px; }
-.np-door.scout-hot > svg:first-child { border-radius: var(--np-corner-round); box-shadow: 0 0 0 2px var(--np-hot); }
+.np-key.scout-hot > svg { border-radius: var(--np-corner-round); box-shadow: 0 0 0 2px var(--np-hot); }
 .np-door.np-look { min-height: var(--np-key-big); color: var(--np-mut); }
 .np-door.np-look > svg { color: var(--np-mut); }
 /* the full planner on a phone: the way back stands in the farm's name's place */
@@ -722,6 +722,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-nursery[data-phone] { padding: var(--np-space-16) var(--np-space-16) 0; }
 .np-nursery[data-phone]:not(:has(> .np-full)) { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: calc(100dvh - var(--np-foot)); }
 .np-nursery[data-phone] > .np-hands { margin-top: auto; }
+.np-hands:has(> :nth-child(3)) > .np-key { min-width: 0; padding-inline: var(--np-space-8); white-space: normal; text-wrap: balance; }
 .np-nursery[data-phone] > h2 { margin: var(--np-space-8) var(--np-space-4) 0; font: 600 var(--np-type-16)/20px var(--np-face); }
 /* the seven days: the day and its number. What a day holds is in its name for a reader; late is told by its color */
 [data-phone] .np-week { gap: var(--np-space-8); }
@@ -931,21 +932,40 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 @media (hover: hover) { .np-fc-row:hover .np-fc-dots { opacity: 1; } .np-fc-dots:hover { background: var(--np-field); color: var(--np-ink); } }
 @media (hover: none) { .np-fc-dots { margin-left: 0; opacity: 1; } }
 .np-fc-row[data-none] .np-fc-total { cursor: pointer; }
-/* its weeks: a run in one color, a step stronger the nearer it is to the crop's own best */
-.np-fc-c { --np-fc-c: transparent; }
-.np-fc-table tbody .np-fc-c { border: solid transparent; border-width: 2px 0; background-color: var(--np-fc-c); background-clip: padding-box; line-height: 23px; }
-.np-fc-table tbody .np-fc-c[data-in] { border-top-left-radius: var(--np-corner-8); border-bottom-left-radius: var(--np-corner-8); }
-.np-fc-table tbody .np-fc-c[data-out] { border-top-right-radius: var(--np-corner-8); border-bottom-right-radius: var(--np-corner-8); }
-.np-fc-table tbody .np-fc-c[data-first] { border-left-width: 1px; }
-.np-fc-c[data-tone="1"] { --np-fc-c: #e6f2e7; } .np-fc-c[data-tone="2"] { --np-fc-c: #cfe5d3; } .np-fc-c[data-tone="3"] { --np-fc-c: #b5d8bd; } .np-fc-c[data-tone="4"] { --np-fc-c: #9bcaa7; }
-.np-fc-c[data-kind="micro"][data-tone="1"] { --np-fc-c: #f5ebd3; } .np-fc-c[data-kind="micro"][data-tone="2"] { --np-fc-c: #ecdbb1; } .np-fc-c[data-kind="micro"][data-tone="3"] { --np-fc-c: #e2c98d; } .np-fc-c[data-kind="micro"][data-tone="4"] { --np-fc-c: #d8b86c; }
-.np-fc-table tbody .np-fc-c[data-low] { --np-fc-c: var(--np-hot-soft); font-weight: 600; }
+/* its weeks: weeks that follow each other are one bar, each week's color running into the next one's, deeper the nearer a week is to the crop's own best */
+:is(.np-fc-c, .np-fc-year i) { --np-fc-pale: #e4f1e6; --np-fc-full: #89c199; --np-fc-sheen: linear-gradient(rgb(255 255 255 / 0.28), transparent 60%); --np-fc-edge: rgb(31 107 65 / 0.07); }
+:is(.np-fc-c, .np-fc-year i)[data-kind="micro"] { --np-fc-pale: #f6edd7; --np-fc-full: #d6b465; }
+.np-fc-table tbody .np-fc-c { position: relative; z-index: 0; }
+/* a week's color reaches 1px under the next one's: on a screen set to 125% or 150% a week's edge falls between two pixels, and a pale line would show through */
+.np-fc-table tbody .np-fc-c[data-kind]::before { content: ""; position: absolute; z-index: -1; inset: 3px -1px 3px 0; border: solid var(--np-fc-edge); border-width: 1px 0;
+  background: var(--np-fc-sheen) border-box, linear-gradient(90deg, color-mix(in srgb, var(--np-fc-full) var(--np-fc-from), var(--np-fc-pale)), color-mix(in srgb, var(--np-fc-full) var(--np-fc-at), var(--np-fc-pale)) 42% 58%, color-mix(in srgb, var(--np-fc-full) var(--np-fc-to), var(--np-fc-pale))) border-box; }
+.np-fc-table tbody .np-fc-c[data-in]::before { left: 1px; border-left-width: 1px; border-top-left-radius: var(--np-corner-round); border-bottom-left-radius: var(--np-corner-round); }
+.np-fc-table tbody .np-fc-c[data-out]::before { right: 1px; border-right-width: 1px; border-top-right-radius: var(--np-corner-round); border-bottom-right-radius: var(--np-corner-round); }
+.np-fc-table tbody .np-fc-c[data-low] { font-weight: 600; }
+.np-fc-table tbody .np-fc-c[data-low]::before { background: var(--np-hot-soft); }
 .np-fc-c[data-low]:not([data-over]) { color: var(--np-hot-ink); }
-.np-fc-table[data-lead="picked"] .np-fc-c[data-tone="1"]:not([data-same], [data-over]) { color: var(--np-mut); }
-.np-fc-c[data-long] { padding-left: var(--np-space-4); text-align: left; }
+.np-fc-table[data-lead="picked"] .np-fc-c[data-ahead]:not([data-same], [data-over]) { color: var(--np-mut); }
+/* a figure in the middle of the weeks it holds for: the middle week, or the edge between the middle two */
+.np-fc-table tbody .np-fc-c[data-long] { z-index: 1; }
+.np-fc-c[data-long] > span { position: absolute; inset: 0 -100%; line-height: 28px; pointer-events: none; }
+.np-fc-c[data-half] > span { left: 0; }
 .np-fc-c[data-same], .np-fc-c[data-over] { color: transparent; }
 .np-fc-row > .np-fc-c { cursor: pointer; }
-@media (hover: hover) { .np-fc-row > .np-fc-c:hover { box-shadow: inset 0 0 0 2px var(--np-g4); border-radius: var(--np-corner-8); } .np-fc-c[data-same]:hover { color: inherit; } }
+@media (hover: hover) {
+  .np-fc-table tbody .np-fc-c:not([data-over]):hover { color: var(--np-ink); }
+  .np-fc-table tbody .np-fc-row > .np-fc-c:hover { z-index: 1; font-weight: 600; }
+  .np-fc-table tbody .np-fc-row > .np-fc-c:hover::before { content: ""; position: absolute; z-index: -1; inset: 2px 1px; border: 0; border-radius: var(--np-corner-8); background: var(--np-white); box-shadow: inset 0 0 0 2px var(--np-g4); }
+  .np-fc-c[data-half]:hover > span { right: 0; }
+  .np-fc-c[data-half]:has(+ .np-fc-c:hover) { color: transparent; }
+  /* a narrow week is no wider than its figure: the ring stands over the weeks beside it, and a figure in the middle of them goes */
+  @media (max-width: 1279px) {
+    .np-fc-table tbody .np-fc-row > .np-fc-c:not([data-over], [data-zero]):hover::before { inset: 2px -8px 2px -4px; }
+    .np-fc-table tbody .np-fc-row > .np-fc-c[data-long]:not([data-over], [data-zero]):hover::before { inset: 2px -6px; }
+    .np-fc-c[data-long]:has(+ .np-fc-c:hover), .np-fc-table tbody .np-fc-c:hover + .np-fc-c[data-long] { z-index: 0; color: transparent; }
+  }
+}
+.hint.tip.np-tag { display: flex; align-items: center; gap: var(--np-space-8); height: 36px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-ink); color: #fff; font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
+.np-tag small { color: #cfe0d5; font: 400 var(--np-type-13)/20px var(--np-face); }
 .np-fc-table .np-fc-var .np-fc-name { padding-left: 48px; overflow: hidden; color: var(--np-mut); text-overflow: ellipsis; }
 .np-fc-table .np-fc-group > * { height: 36px; }
 .np-fc-table .np-fc-group > th { position: sticky; left: 0; z-index: 2; padding: var(--np-space-8) 0 0 var(--np-space-16); background: var(--np-sheet); box-shadow: inset 0 -1px 0 var(--np-line); font-weight: 600; text-align: left; }
@@ -987,9 +1007,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-fc-every li { position: relative; display: flex; align-items: center; gap: var(--np-space-8); min-height: 56px; padding: var(--np-space-4) 0; }
 .np-fc-every li > span:not([class]) > * { overflow-wrap: break-word; }
 .np-fc-year { position: relative; flex: none; width: calc(var(--np-fc-year) + var(--np-space-12)); height: 16px; }
-.np-fc-year i { position: absolute; height: 16px; background: var(--np-fc-c); }
-.np-fc-year i[data-in] { border-top-left-radius: var(--np-corner-8); border-bottom-left-radius: var(--np-corner-8); }
-.np-fc-year i[data-out] { border-top-right-radius: var(--np-corner-8); border-bottom-right-radius: var(--np-corner-8); }
+.np-fc-year i { position: absolute; height: 16px; border-radius: var(--np-corner-round); background: var(--np-fc-sheen), var(--np-fc-run); box-shadow: inset 0 0 0 1px var(--np-fc-edge); }
 .np-forecast[data-phone] .np-fc-row-menu { right: var(--np-space-12); }
 /* less wide: smaller figures and a narrower left side, so that every week still has its color and most their figure */
 @media (max-width: 1500px) {
@@ -1119,6 +1137,11 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 
 /* On a phone no box has smaller letters than this: an iPhone enlarges the whole page when such a box is pressed, and leaves it so. */
 body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font-size: var(--np-type-16) !important; }
+
+/* what the planner answers, with its Undo: one look on every page. Where it stands is each page's own */
+.np-toast { background: #fff; color: var(--np-ink); border-radius: var(--np-corner-18); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); font: 500 var(--np-type-13)/1.4 var(--np-face); }
+.np-toast .toast-action { min-height: var(--np-key-bar); border-radius: var(--np-corner-12); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-13)/1.4 var(--np-face); }
+
 /* a low window, such as a small laptop's: the days and the lines over the Nursery's list give their height to the list */
 @media (max-height: 820px) {
   body:not(.phone) .np-week button { grid-template-rows: 28px 20px; row-gap: 0; height: 64px; line-height: 20px; }

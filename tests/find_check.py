@@ -767,7 +767,7 @@ def run_header(context):
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
     check("with Water on and the find button in, the six words and the open one's pages fit at 1281, 1340, 1341, 1401, 1681, 1761 and 1920, the button whole beside them",
-          all(w["fits"] and w["pages"] == 11 for w in widths.values()), widths)
+          all(w["fits"] and w["pages"] == 13 for w in widths.values()), widths)
     # Water turned off (on by default on a plan that holds no switch, #342): ten pages
     page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
@@ -945,8 +945,8 @@ def run_actions(page):
     pr_rows = find(page, "print")
     pr_ids = [r["id"] for r in pr_rows if r["kind"] == "action"]
     pr_week_go = enter_on(page, "action", "action:print-week", 250)
-    pr_week = page.evaluate("""(() => { const b = document.getElementById('wkPrint');
-      return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    pr_week = page.evaluate("""(() => { const b = document.getElementById('printCard');
+      return { view: LRFApp.state.view, visible: !!b && b.querySelector('[data-sheet][aria-pressed=true]').dataset.sheet === 'week', focus: !!b && b.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
     pr_sow = page.evaluate("""(() => { const b = document.getElementById('printCard');

@@ -57,7 +57,8 @@
       line: left ? [left < rows.length ? WORDS.left(left, rows.length) : '', WORDS.last(waiting.map(row => row.days))].filter(Boolean).join(' ') : WORDS.when(rows.map(row => row.days)),
       left: [left ? not : null, rows.length > 1 || !left ? some : null],
       key: !left ? (ctx.standalone ? 'Close' : 'Next') : left < rows.length ? WORDS.rest(left) : WORDS.yes(rows.length),
-      own: left > 0
+      own: left > 0,
+      look: left ? 'white' : null   // the three answers look alike: none of them proposes that the rows were done
     });
     ctx.onNext(() => leave(ctx, { rows: waiting }));
   }

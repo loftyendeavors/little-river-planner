@@ -338,6 +338,19 @@ t('FAO-56: Table 22 depletion at 5 mm a day, more allowed when the crop drinks l
   assert.deepStrictEqual(['rawIn', 'drIn', 'state'].map(k => F.soilWater({ method: 'soil', crop: 'tomato' }, days)[k]), [0.85, 0.72, 'ok']);
   assert.strictEqual(F.soilWater({ method: 'soil', crop: 'tomato' }, days, [{ date: '2027-05-12', feel: 'soggy' }]).state, 'saturated');
 });
+t('water run after a squeeze comes on top of what the hand felt; before it, or where either has no time, the squeeze stands for its day', () => {
+  const day = '2027-05-12', at = hour => `${day}T${hour}:00.000Z`;
+  const read = (runAt, feltAt, feel = 'dry', inches = 1.5) => {
+    const soil = F.soilWater({ method: 'soil', crop: 'tomato', tawIn: 2 }, [{ date: day, etcIn: 0.1, appliedIn: inches, runs: [{ at: runAt, inches }] }], [{ date: day, feel, at: feltAt }]);
+    const call = F.irrigationCall({ id: 'z', method: 'soil', inPerHour: 0.3 }, soil, {});
+    return [soil.state, call.run, soil.drIn];
+  };
+  const dry = ['dry', true, read(undefined, undefined)[2]];
+  assert.ok(dry[2] > 0.9 && dry[2] < 1.5);
+  assert.deepStrictEqual(read(at('16:00'), at('13:00')), ['wet', false, 0]);
+  assert.deepStrictEqual([read(at('11:00'), at('13:00')), read(undefined, at('13:00')), read(at('16:00'), undefined)], [dry, dry, dry]);
+  assert.strictEqual(read(at('16:00'), at('13:00'), 'dry', 0.5)[2], Number((dry[2] - 0.5).toFixed(2)), 'a short run only makes up its own inches');
+});
 t('irrigation: a saturated bed gets no water; a refill fills to full; bags leach', () => {
   assert.strictEqual(F.irrigationCall({ id: 'z' }, { state: 'saturated', share: 0, rawIn: 0.85, drIn: 0 }, { etcIn: 0.1 }).why, 'too-wet');
   const mid = { state: 'ok', share: 0.6, rawIn: 0.85, drIn: 0.51, source: 'feel' };
@@ -2182,6 +2195,10 @@ t('leak repair day credits only water run outside the broken interval even witho
   x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
   assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
   assert.ok(balance(0.4) < dry);
+  // the same after the hand found it dry that morning: the run that was lost adds nothing to it
+  const felt = (...hours) => F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, soil: { east: { obs: [{ date: DATE, feel: 'dry', at: x.time(12, 8) }],
+    days: [{ date: DATE, appliedIn: 0.2 * hours.length, etcIn: 0.2, runs: hours.map(h => ({ at: x.time(12, h), inches: 0.2 })) }] } } }).rows.water[0].soil.drIn;
+  assert.deepStrictEqual([felt(12), felt(12, 15)], [felt(), Number((felt() - 0.2).toFixed(2))]);
 });
 t('backdated drip repair releases the zone on the right Monday and counts irrigation after the repair day', () => {
   const K = req('walklog.js');

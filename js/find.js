@@ -34,9 +34,10 @@
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
-    ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed', 'field', 'fields']],
+    ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed']],
+    ['equipment', ['clocks', 'tanks', 'dosatrons', 'meters', 'offline']], ['fields', ['outside', 'zones', 'watering']],
     ['harvest', ['harvest', 'revenue', 'picking']], ['pick', ['harvest', 'pick', 'picking', 'sheet']], ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
-  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', pick: 'harvest', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
+  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', fields: 'field', equipment: 'clock', pick: 'harvest', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
   // what two pages were called before the bar had six words (#1302): both are still found by that name
   const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
@@ -138,9 +139,9 @@
     }
     if (viewOpen('sow') && !framed) {
       out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
-        detail: 'This week’s jobs, nursery and field',
+        detail: 'A row a day, nursery and field',
         thumb: { sign: 'file' },
-        go: () => goTasksPrint(),
+        go: goTasksPrint,
         rank: 3
       }));
     }
@@ -519,11 +520,10 @@
     else App.setView('pick');
     root.LRFHarvestPage.print();
   }
+  /** The week that Tasks is on, with Tasks behind it. */
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
-    else if (root.LRFSowView && root.LRFSowView.dirty) root.LRFSowView.render();
-    const btn = document.getElementById('wkPrint');
-    if (btn) btn.focus({ preventScroll: true });
+    root.LRFPrint.open('week', { week: root.LRFSowView.where().week });
   }
   function goSeedStock() {
     if (root.LRFSeeds && root.LRFSeeds.showFound) root.LRFSeeds.showFound({ query: '' });

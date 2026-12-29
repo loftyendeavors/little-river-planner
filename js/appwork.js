@@ -82,7 +82,10 @@
       if (shared.planLoads !== started) return;   // a plan opened meanwhile has brought its own photos
       Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
       refreshRemote();
-      Thumbs.index(state.plan); emit('plan');
+      Thumbs.index(state.plan);
+      await loadCropPhotos();
+      if (shared.planLoads !== started) return;
+      emit('plan');
       rebuildThumbs();
     }
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
@@ -203,7 +206,7 @@
      * Fetch and keep thumbnails from the shared photo store (trimming white side bands) or a supplier page.
      * Never overwrites a photo the grower uploaded. With ids, only those varieties are retried.
      */
-    async function rebuildThumbs(ids) {
+    async function rebuildOwn(ids) {
       if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
       if (photoWork.running) { photoWork.again = true; return photoWork; }
       const service = fetchService();
@@ -369,8 +372,60 @@
           emit('photos');
         }
       }
-      if (photoWork.again) return rebuildThumbs();
+      if (photoWork.again) return rebuildOwn();
       return photoWork;
+    }
+    const rebuildThumbs = async ids => {
+      const done = await rebuildOwn(ids);
+      await cropPhotos();
+      return done;
+    };
+    // A crop's photo, for its varieties that have none of their own: { cropId: { id, rev, uri } }, kept in this browser alone and
+    // apart from the varieties' photos, because it comes from the shared store and can be fetched again.
+    let cropKept = null, cropWork = null;
+    const wearCrops = () => Thumbs.setCrops(Object.fromEntries(Object.entries(cropKept || {}).map(([id, k]) => [id, k && k.uri])));
+    async function loadCropPhotos() {
+      if (cropKept) return;
+      let read = null;
+      try { read = shared.store.backend === 'device' ? JSON.parse(await shared.store.loadBlob('cropphotos') || 'null') : null; } catch (_) { /* fetched again */ }
+      cropKept = read && typeof read === 'object' && !Array.isArray(read) ? read : {};
+      wearCrops();
+    }
+    /** The crops the plan has with a variety, or a planting, that no photo shows. */
+    function cropsBare() {
+      const bare = new Set();
+      for (const v of state.plan.varieties || []) if (liveVariety(v) && !Thumbs.get(v.id)) bare.add(v.cropId);
+      for (const p of state.plan.plantings || []) if (!p.varietyId && !Thumbs.has(Thumbs.varietyOf(p.cropId))) bare.add(p.cropId);
+      return [...bare].map(id => state.engine.crop(id)).filter(Boolean);
+    }
+    function cropPhotos() {
+      cropWork = cropWork || fetchCropPhotos().catch(() => {}).finally(() => { cropWork = null; });
+      return cropWork;
+    }
+    async function fetchCropPhotos() {
+      const origin = photoStoreOrigin(), started = shared.planLoads;
+      if (!origin || !state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return;
+      await loadCropPhotos();
+      const bare = cropsBare(), catalog = bare.length ? await loadStoreIndex(origin) : null;
+      if (!catalog || shared.planLoads !== started) return;
+      const want = bare.map(c => ({ crop: c.id, file: Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin) }))
+        .filter(({ crop, file }) => file && !(cropKept[crop] && cropKept[crop].id === file.id && cropKept[crop].rev === file.rev));
+      if (!want.length) return;
+      const got = {};
+      let next = 0;
+      const worker = async () => {
+        while (next < want.length) {
+          const { crop, file } = want[next++];
+          // one that does not come is a letter until the next visit
+          try { got[crop] = { id: file.id, rev: file.rev, uri: await Thumbs.make(await fetchStorePhoto(file.url), 240, { trimBands: true, square: true }) }; } catch (_) { /* as above */ }
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      if (!Object.keys(got).length) return;
+      cropKept = { ...cropKept, ...got };
+      wearCrops();
+      emit('photos');
+      if (shared.store.backend === 'device') try { await shared.store.saveBlob('cropphotos', JSON.stringify(cropKept)); } catch (_) { /* no room: shown now, fetched again next time */ }
     }
     /** What the plan should have pictures of and has not: the farm photo, and varieties whose photo record has no thumbnail kept here. */
     function photoGaps() {
@@ -834,9 +889,9 @@
     }
     /** Several jobs as one undoable step (js/recording.js): what it writes, with the seed they draw between them. */
     const Recording = root.LRFRecording;
-    function workOps(items, work, stays) {
+    function workOps(items, work, stays, engine = state.engine) {
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
-      const { ops, done, failed, waiting, inventory } = Recording.jobs(state.engine, inventoryNow(), items, work, { ctx, label: cropLabel, stays });
+      const { ops, done, failed, waiting, inventory } = Recording.jobs(engine, inventoryNow(), items, work, { ctx, label: cropLabel, stays });
       if (inventory) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
       return { ops, done, failed, waiting };
     }
@@ -894,7 +949,7 @@
       if (!crewOpen().some(x => x.id === id)) return false;
       return commit(label, [{ kind: 'own', key: 'crew', before: state.plan.lrfNext.crew, after: CrewTake.answered(state.plan, id) }], { page: true });
     }
-    const jobWork = input => Recording.jobWork(state.engine, input), jobStays = input => Recording.jobStays(state.engine, input);
+    const jobWork = (input, engine = state.engine) => Recording.jobWork(engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
     /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note?, together? }. */
     function recordWork(items, input) {
@@ -918,7 +973,10 @@
      * how many it would push out of the plan's year (those stay), and how many new pairs it books into the same ground.
      */
     function previewWork(items, input, options = {}) {
-      const { ops, done, failed, waiting } = workOps(items, jobWork(input), jobStays(input));
+      // Which rows of which tray a sowing takes moves no date and no bed, and working it out reads the whole plan again for every
+      // sowing: a look ahead leaves it out, so that a page with many late sowings still opens at once.
+      const seeing = Object.create(state.engine, { traySlotFor: { value: null }, keepTraySlots: { value: made => made } });
+      const { ops, done, failed, waiting } = workOps(items, jobWork(input, seeing), jobStays(input), seeing);
       const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed, waiting };
       // the plan as the record would leave it, worked out once for what is asked of it below
       let after = null;

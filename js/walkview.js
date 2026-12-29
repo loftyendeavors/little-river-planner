@@ -911,7 +911,7 @@
     };
 
     /** The top row of every page: back, the place, the part reached, Scout, close. */
-    function topRow({ name, part, stage, back }) {
+    function topRow({ name, part, stage, parts, back }) {
       const scoutMark = document.getElementById('priver');
       let crest = null;
       if (scoutMark && !scoutMark.hidden && root.LRFRiverBar) {
@@ -924,7 +924,7 @@
       return h('header.np-walk-top',
         back ? tagged(P.key('', back, { icon: 'left', look: 'white', label: 'Back' }), { hook: 'walk-back' }) : null,
         h('div.np-walk-plate', h('p', h('b', onPhone() ? root.LRFHouses.short({ name }) : name), part ? h('span', part) : null),
-          stage == null ? null : h('div.np-walk-marks', { role: 'img', 'aria-label': `Part ${stage + 1} of ${STAGES.length}` }, STAGES.map((_, i) => h('i', { 'data-on': i <= stage })))),
+          stage == null ? null : h('div.np-walk-marks', { role: 'img', 'aria-label': `Part ${parts.indexOf(stage) + 1} of ${parts.length}` }, parts.map(i => h('i', { 'data-on': i <= stage })))),
         crest,
         shut);
     }
@@ -998,6 +998,14 @@
     function openWalk(stop, firstId, opts = {}) {
       const hist = [];
       let cur = null;
+      // The parts this house has pages for: a house with nothing to ask about water is a walk of four parts, not one that skips
+      // from the first to the third. A part once counted stays, so that the count never shrinks under the grower.
+      const had = new Set();
+      const partsOf = stage => {
+        for (const p of pagesOf(stop)) had.add(registry.get(p.name)?.stage ?? STAGE[p.name]);
+        had.add(stage);
+        return [...had].sort((a, b) => a - b);
+      };
       let way = 1;
       let nextBtn = null;
       let nextHandler = null;
@@ -1127,7 +1135,7 @@
         const words = h('section.np-walk-say', h('div.np-walk-words', { 'aria-live': 'polite' }, ask, word, line), o.bar || null,
           h('footer.np-walk-keys', o.left || null, nextBtn));
         const el = h('div.np-walk-page', { dataset: { page: cur ? cur.id : '', kind: o.fill ? 'list' : 'picture' } },
-          topRow({ name: stop.name, part: o.part || STAGES[stage], stage, back: o.onBack || back }), see, words);
+          topRow({ name: stop.name, part: o.part || STAGES[stage], stage, parts: partsOf(stage), back: o.onBack || back }), see, words);
         if (o.crop) el.dataset.crop = o.crop;
         function say(t) {
           if ('ask' in t) ask.textContent = t.ask || '';

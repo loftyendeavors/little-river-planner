@@ -6,12 +6,12 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['harvest', 'pick', 'orders'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water', 'equipment'], field: ['fields', 'water', 'equipment'], harvest: ['harvest', 'pick', 'orders'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
-  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (view !== 'water' || root.LRFWaterView.wordsNow().includes(place)));
-  const isAt = place => (place === 'map' && ['towers', 'crates'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (App.state.view !== 'water' || root.LRFWaterView.wordNow() === place);
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)));
+  const isAt = place => (place === 'map' && ['towers', 'crates'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
@@ -59,13 +59,11 @@
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       seed: door('Seed', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
-      scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
     doors.crops.note.textContent = 'Prices, days and yields of every crop';
     doors.seed.note.textContent = 'What to order, and what came';
-    doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
     doors.timeline.note.textContent = 'Each bed through the season';
@@ -90,7 +88,7 @@
     doors.ends.el.disabled = !n && !k;
     // while the line over the bar speaks, it isn't said here a second time
     doors.farm.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Season, parts, saving and copies';
-    doors.scout.el.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
+    $('morePage').querySelector('.np-crest')?.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
   }
   function open() {
     $('morePage').hidden = false;

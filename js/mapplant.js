@@ -211,7 +211,8 @@
     }
     function freshSmall() {
       const { name, chosen: c, offers } = hand, [lead, note] = line();
-      foot.bar.set([name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`);
+      const goes = c && (c.r.sow && c.r.sow < c.r.field ? `Sow ${said(c.r.sow)}, goes in ${said(c.r.field)}` : `Goes in ${said(c.r.field)}`);
+      foot.bar.set([name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, goes, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`);
     }
     function strip() {
       if (Parts.onPhone()) return small();
