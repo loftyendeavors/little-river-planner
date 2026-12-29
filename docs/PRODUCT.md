@@ -374,6 +374,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 **The Timeline's ground** (Dec 26, 2026). Every bed is a strip across the year: green while nothing freezes, blue in the frost months, and green all year in a house. The day the page is on is one thin green line that never breaks, lighter where it crosses a crop and always under the names. What has gone by is paler, fading over about two weeks around that day, with every name still dark. A crop's color deepens as its picking comes near. The shading of every other month stays.
 
+**The Nursery's Benches** (Dec 28, 2026). The benches come first, each with its trays. A tray pressed shows its crop, its sowing day, and when it moves out and where to. The season stands below as hills by kind, in the style of Today and Forecast, and sliding the day along it fills and empties the benches (`docs/design/nursery-benches/round-1/`).
+
 ## How the work runs
 
 - **Claude designs, builds, reviews and merges, in the cloud; Antigravity may test.** The owner approves new screens, layouts and looks before they are built. `AGENTS.md` holds the working rules (§§3–4).

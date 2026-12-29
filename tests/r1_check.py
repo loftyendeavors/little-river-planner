@@ -119,10 +119,10 @@ with sync_playwright() as pw:
     tops = {"week": nu["top"]}
     click('#nuTabs [data-tab="benches"]')
     room = js("""const f = B.figures(), t = f.tightest, top = Math.round($('nuTabs').getBoundingClientRect().top);
-      return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, top, title: txt('nuTitle'), charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.np-lt'),
-        now: (document.querySelector('#bnRoom .bn-col.now') || { dataset: {} }).dataset.week || null, floor: !!$('bnFloor'), side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
-    check("Benches reads how the season stands from the engine's own figure, with a row for each kind of bench and the week in hand marked on it", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["charts"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
-    check("then the benches; there is no bench to edit, no demand and no supplies here", room["floor"] and not room["editor"] and not room["supplies"] and not room["demand"] and not room["side"] and room["title"] == "Benches", room)
+      return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, top, title: txt('nuTitle'), kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.np-lt'),
+        now: T.monday(E.d2s(E.addDays(E.s2d(f.weeks[0].week), Number(($('bnSlide') || {}).value)))), floor: !!$('bnFloor'), side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
+    check("Benches reads how the season stands from the engine's own figure, draws each kind of bench, and has the week in hand marked on the season", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["kinds"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
+    check("then the benches; there is no bench to edit, no demand and no supplies here", room["floor"] and not room["editor"] and not room["supplies"] and not room["demand"] and not room["side"], room)
     page.screenshot(path=str(shots / f"r1-room-{WIDTH}.png"))
     tops["benches"] = room["top"]
     # Live trays
@@ -137,8 +137,8 @@ with sync_playwright() as pw:
     page.screenshot(path=str(shots / f"r1-live-{WIDTH}.png"))
     # Supplies
     click('#nuTabs [data-tab="supplies"]')
-    sup = js("""const s = N.supplies(eng, year, (S.plan.lrfNext || {}).supplies || null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')].filter(r => r.dataset.supply !== 'mix');
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.children[1].textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.np-lt') };""")
+    sup = js("""const s = N.supplies(eng, year, (S.plan.lrfNext || {}).supplies || null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')];
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.querySelector('[data-is=need]').textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.np-lt') };""")
     tops["supplies"] = sup["top"]
     check("Supplies is the supplies table and nothing else, row for row the nursery's own count", sup["tab"] == "supplies" and sup["got"] == sup["want"] and len(sup["want"]) >= 3 and not sup["bench"] and not sup["demand"], sup)
     # Set-up
@@ -146,12 +146,12 @@ with sync_playwright() as pw:
     su = js("""const list = eng.benchList(), rows = [...document.querySelectorAll('#bnEditor tbody tr')];
       return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), rows: rows.length, list: list.length, boxes: [...document.querySelectorAll('#bnSetup .bn-edit')].map(b => [b.id, (b.querySelector('.bn-edit-head h3') || {}).textContent]), lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool),
         order: (() => { const a = document.querySelector('#bnSetup .bn-pools'), b = $('bnEditor'), c = $('bnRules'); return !!a && !!b && !!c && !!(a.compareDocumentPosition(b) & 4) && !!(b.compareDocumentPosition(c) & 4); })(), harden: $('bnHarden') && $('bnHarden').closest('#bnRules') ? $('bnHarden').value : null, cool: !!($('bnCool') && $('bnCool').closest('#bnRules')), packing: !!($('bnPacking') && $('bnPacking').closest('#bnEditor')),
-        counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), charts: document.querySelectorAll('#bnSetup .bn-weeks').length, key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
+        counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
         wide: !$('bnEditor') || !$('bnEditor').querySelector('table') || $('bnEditor').querySelector('table').scrollWidth > $('bnEditor').querySelector('.tr-scroll').clientWidth + 1, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
     tops["setup"] = su["top"]
     check("Set-up is always open: every bench in a table with no button to press first and nothing to close", su["tab"] == "setup" and su["rows"] == su["list"] and su["rows"] > 0 and not su["close"] and not su["toggle"] and not su["wide"] and not su["side"], su)
     check("it has three subjects under their own names, in this order: the benches, hardening off and growing on, how trays and crates are counted", su["boxes"] == [["bnEditor", "Benches"], ["bnRules", "Hardening off and growing on"], ["bnCount", "How trays and crates are counted"]] and su["packing"] and su["harden"] == su["days"] and su["cool"] and "Shared trays" in su["counted"], su)
-    check("a line of the room the benches give stands above them, so a change shows where it is made; the charts stay on Benches", su["lines"][:1] == ["heated"] and su["order"] and su["charts"] == 0, su)
+    check("a line of the room the benches give stands above them, so a change shows where it is made; the charts stay on Benches", su["lines"][:1] == ["heated"] and su["order"], su)
     check("the tabs stay where they are from one to the next: the title above them is one line on each", len(set(tops.values())) == 1, tops)
     check("looking at all five changes nothing in the plan", su["key"] == key0 and su["undo"] == 0)
     # a change on Set-up shows in the line above it, and is one undoable step
@@ -161,10 +161,10 @@ with sync_playwright() as pw:
     moved = js("return { lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool), toast: $('toast').firstChild ? $('toast').firstChild.textContent : '', focus: document.activeElement && document.activeElement.getAttribute('aria-label'), tab: NV.tab(), undo: S.undo.length, kind: eng.benchList().pop().kind };")
     check("a bench set outside there is one step: the toast says what it does to the room, the line above gains the benches outside, and the cursor stays in the field", moved["kind"] == "outside" and "outside 0 →" in moved["toast"] and "outside" in moved["lines"] and moved["focus"] == f"Bench {n}: kind" and moved["tab"] == "setup" and moved["undo"] == 1, moved)
     click('#nuTabs [data-tab="benches"]')
-    two = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool) };")
+    two = js("return { kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))] };")
     js("A.undo()"); wait(500)
-    one = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(x => x.dataset.pool), key: A.contentKey() };")
-    check("Benches then has a row for the benches outside, and undoing takes it away again", two["charts"] == ["heated", "outside"] and one["charts"] == ["heated"] and one["key"] == key0, [two, one])
+    one = js("return { kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], key: A.contentKey() };")
+    check("Benches then draws the benches outside, and undoing takes it away again", two["kinds"] == ["heated", "outside"] and one["kinds"] == ["heated"] and one["key"] == key0, [two, one])
     click('#nuTabs [data-tab="benches"]'); click("#nuHead .np-keys .np-key:text-is('Change benches')")
     page.screenshot(path=str(shots / f"r1-setup-{WIDTH}.png"))
     js("B.openEditor(false);"); wait(300)

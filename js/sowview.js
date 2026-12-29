@@ -1885,7 +1885,7 @@
   function answer(k) {
     const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
-    if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
+    if (p.bench) { root.LRFTraysView.benchesOn(k); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
     if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }

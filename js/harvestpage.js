@@ -329,7 +329,7 @@
     const head = P.head(dayTitle(), { name: 'Harvest', tabs: P.pagesOf('pick'), view: 'pick', open: v => root.LRFSowView.openPage(v), keys: m.lines.length ? [h('span', h('b', `${m.picked.length} of ${m.lines.length}`), ' picked'), modes(), allPicked() ? P.key('Pack the orders', toOrders, { look: 'white' }) : null, P.key('Print', print, { look: 'white', hook: 'pick-print' })] : null });
     if (!m.lines.length) return { els: [head, h('section.np-hv-empty', nothing())] };
     const { card, fill } = gardenCard();
-    return { els: [head, h('div.np-hv-work', h('section.np-hv-list', { 'aria-label': 'What to pick, in the order it is walked' }, h('div.np-hv-scroll', stopsList(), notes())), card)], fill };
+    return { els: [head, h('div.np-hv-work', h('section.np-hv-list', { 'aria-label': 'What to pick, in the order it is walked' }, h('div.np-hv-scroll', h('div', stopsList(), notes()))), card)], fill };
   }
   function small() {
     const x = m.at;
