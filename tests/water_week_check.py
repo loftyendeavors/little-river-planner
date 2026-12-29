@@ -8,6 +8,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -62,6 +63,7 @@ FARM = """([day, sky, rain, ranTo]) => {
 MONDAY = ['2027-06-28', [1, 1, 1, 1.2, 0.7, 1, 1], [0, 0, 0, 0.35, 0, 0, 0]]
 FRIDAY = ['2027-07-02', [1, 1, 1, 1.2, 1, 1.2, 1.2], [0, 0, 0, 0.02, 0, 0, 0]]
 SATURDAY = ['2027-07-03', *FRIDAY[1:]]
+HOT = [FRIDAY[0], [1, 1, 1, 1.2, 1.8, 1.8, 1.8], MONDAY[2]]   # Thursday's rain came; the days after it are hotter than the week was sized for
 KEPT = """day => {
   const A = LRFAdviceLog, book = LRFApp.state.plan.lrfNext.waterFeed, week = A.approvalOf(book, day);
   return { zones: week && Object.fromEntries(Object.entries(week.zones).map(([id, z]) => [id, z.minutesADay])), one: Object.fromEntries(A.oneOffsOf(book, day).map(a => [a.zoneId, a.fate])),
@@ -376,6 +378,28 @@ try:
         page = farm([MONDAY[0], None, None])
         check('with no forecast nothing asks, the page says why, and every zone keeps last week’s minutes', hook(page, 'ww-approve-week').count() == 0 and hook(page, 'ww-no-forecast').count() == 1
               and '28 min' in words(page, zone(page, 'south')), words(page, '#waterView'))
+        page.close()
+        page = farm([FRIDAY[0], None, None])
+        zone(page, 'south')
+        card = page.evaluate("(({ chart, dry, blind }) => ({ chart: !!chart, dry, blind: !!blind }))(LRFWaterView.forToday())")
+        check('an approved week with no forecast shows its minutes and says no zone’s soil, on Water or on Today', hook(page, 'ww-no-forecast').count() == 1 and '37 min' in words(page, '.np-ww-panel[data-zone]')
+              and page.locator('.np-ww-big, .np-ww-line').count() == 0 and hook(page, 'ww-approve').count() == 0 and card == {'chart': False, 'dry': None, 'blind': True}, [card, words(page, '#waterView')])
+        page.close()
+        page = farm(HOT)
+        hook(page, 'ww-approve').click()
+        page.evaluate("window.read = LRFFarmWeek.weekOpts; LRFFarmWeek.weekOpts = () => ({ clocks: { controllers: [{ name: 'Fields' }] } }); LRFWaterView.render()")
+        needs, card = words(page, '[data-hook=wf-needs]'), zone(page, 'south')
+        check('an extra run approved before the forecast was lost still stands', page.locator('.np-ww-big, .np-ww-line').count() == 0 and '60 min' in words(page, card) and hook(page, 'ww-zone-undo').count() == 1, words(page, card))
+        hook(page, 'ww-why').click()
+        why = words(page, f'{card} .np-ww-why')
+        check('and neither it nor the reasons under it say how the soil stands or what today’s forecast is', 'too dry' not in needs.lower() and not re.search(r'%|today’s forecast|of rain|too dry', why), [needs, why])
+        page.evaluate("LRFApp.setView('sow')")
+        if not PHONE:
+            page.get_by_role('button', name=re.compile('Rest of the farm')).first.click()
+        today = page.locator('[data-hook="farm-line"][data-card="zones"]' if PHONE else '[data-hook="today-zones"]')
+        blind = today.inner_text()
+        page.evaluate('LRFFarmWeek.weekOpts = window.read; LRFToday.refresh()')
+        check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.inner_text() != blind and 'by Sunday' in today.inner_text(), [blind, today.inner_text()])
         page.close()
         page = farm(MONDAY, look=True)
         check('in a window that only looks, the week cannot be approved', hook(page, 'ww-approve-week').is_disabled())

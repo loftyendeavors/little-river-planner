@@ -83,11 +83,11 @@ with sync_playwright() as pw:
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
     fit1280 = bar_fit(page, 1280)
-    check("at 1280 px the Map, the seven words and the open one's pages stand whole on one row, all thirteen pages switched on", fit1280["whole"] and fit1280["pages"] == 13 and len(fit1280["words"]) == 8, fit1280)
+    check("at 1280 px the Map, the seven words and the open one's pages stand whole on one row, all fourteen pages switched on", fit1280["whole"] and fit1280["pages"] == 14 and len(fit1280["words"]) == 8, fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
     fit1024 = bar_fit(page, 1024)
-    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 13 and len(fit1024["words"]) == 8, fit1024)
+    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 14 and len(fit1024["words"]) == 8, fit1024)
 
     # What's new is on the farm's page
     page.locator('[data-hook="farm-open"]').click(); page.wait_for_timeout(200)
@@ -96,7 +96,7 @@ with sync_playwright() as pw:
         page.locator('[data-hook="changes-open"]').click(); page.wait_for_timeout(300)
     wc = page.evaluate("(() => {" + HOOKS + """
       const d = document.querySelector('dialog[open]');
-      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-build', d).length : 0 };
+      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-thing', d).length : 0 };
     })()""")
     if wc["open"]:
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
@@ -166,7 +166,7 @@ with sync_playwright() as pw:
         page_p.locator('[data-hook="changes-open"]').click(); page_p.wait_for_timeout(300)
     phone_wc = page_p.evaluate("(() => {" + HOOKS + """
       const d = document.querySelector('dialog[open]');
-      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-build', d).length : 0 };
+      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-thing', d).length : 0 };
     })()""")
     if phone_wc["open"]:
         page_p.keyboard.press("Escape"); page_p.wait_for_timeout(200)

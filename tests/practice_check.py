@@ -261,6 +261,52 @@ def run(p, width, mic, tone):
     browser.close()
 
 
+def houses_left_out(page, name):
+    """Greenhouses left out, with a clock and a Dosatron that a house shares with the fields: no list names a house, its valve keeps its station, and all of it is there again with the part."""
+    ev = page.evaluate
+    ev("""() => { const A = LRFApp, D = LRFDosatrons, W = LRFWaterFeed; let b = A.state.plan.lrfNext.waterFeed;
+      b = W.put(b, 'zones', { ...b.zones['g-house-a-whole-house'], controller: 'Garden clock', station: 7 });
+      A.saveWaterFeed(D.feedPlace(b, 'bed', A.state.plan.beds.find(x => x.gardenId === 'g-house-b').id, 'field-6'), 'A house on the fields\u2019 clock and Dosatron'); }""")
+    page.evaluate("LRFWaterView.openPart('Clocks')")
+    page.locator('[data-hook="ck-refresh"]:visible').click()
+    page.locator('[data-hook="ck-row"][data-station="7"]').wait_for()
+    ev("LRFWaterView.openPart('Irrigation')")          # this page reads the clocks for itself, and the station the valve left is no zone's until it does
+    page.locator('[data-hook="wf-hw-refresh"]:visible').click()
+    page.wait_for_function("LRFWaterView.clocksRead().status.controllers.find(c => c.name === 'Garden clock').zones.length === 7")
+
+    def walk():
+        said = {}
+        for part, press in (("This week", "LRFWaterView.openPart('This week')"), ("Feed", "LRFWaterView.openPart('Feed')"), ("Recipes", "LRFWaterView.turnTo('recipes')"), ("Set-up", "LRFWaterView.turnTo('setup')"),
+                            ("Clocks", "LRFWaterView.openPart('Clocks')"), ("Irrigation", "LRFWaterView.openPart('Irrigation')"), ("Fertility", "LRFWaterView.openPart('Fertility')"), ("Shelf", "LRFWaterView.openShelf()"),
+                            ("A zone", "LRFWaterView.openGarden('g-north-field', { show: 'zone' })"), ("Equipment", "LRFApp.setView('equipment')"), ("Loose ends", "LRFPanels.openLoose()")):
+            ev(press)
+            page.wait_for_timeout(250)
+            said[part] = ev("""() => [document.body.innerText, ...[...document.querySelectorAll('[aria-label], [title], option')].filter(e => (e.closest('select') || e).getClientRects().length)
+              .map(e => [e.getAttribute('aria-label'), e.getAttribute('title'), e.tagName === 'OPTION' && e.textContent].join(' '))].join('\\n')""")
+        page.keyboard.press("Escape")
+        return {part: sorted(set(re.findall(r"House (?:clock|[A-Z0-9])\b|Shade House|Caterpillar Tunnel", text))) for part, text in said.items()}
+    kept, whole = ev("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)"), walk()
+    ev("LRFApp.setFeatures({ greenhouses: false })")
+    page.wait_for_timeout(200)
+    out = walk()
+    check(name("with Greenhouses left out, no tank, clock, zone or meter of a house is listed on any water page, on Equipment or in Loose ends"),
+          all(whole[part] for part in ("Feed", "Recipes", "Clocks", "Irrigation", "Equipment", "A zone")) and not any(out.values()), [whole, out])
+    ev("LRFWaterView.openPart('Clocks')")
+    listed = [page.locator('[data-hook="ck-clock"]').count(), page.locator('[data-hook="ck-row"]').count()]
+    ev("LRFWaterView.openClock('Garden clock')")
+    note = page.locator('[data-hook="ck-left-out"]').first.inner_text()
+    feeds = ev("LRFDosatrons.seen(LRFApp.state.plan.lrfNext.waterFeed, LRFApp.state.plan, LRFApp.shows()).map(d => d.name).join()")
+    check(name("a clock and a Dosatron the fields share with a house stay, and the clock says that its keys reach one zone more"),
+          listed == [2, 12] and feeds == "Field 1,Field 2,Field 3,Field 4,Field 5,Field 6" and "1 zone of a part you left out" in note, [listed, feeds, note])
+    held = ev("""() => { const Z = LRFZoneSetup, A = LRFApp, e = A.state.engine, b = A.state.plan.lrfNext.waterFeed, d = Z.draftOf(e, b, 'g-north-field', 'g-north-field-first-half');
+      try { Z.saved(e, b, { ...d, clock: 'Garden clock', station: 7 }, 'new', e.plan.gardens.filter(g => A.shows().garden(g))); return ''; } catch (x) { return x.message; } }""")
+    same = ev("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == kept
+    ev("LRFApp.setFeatures({ greenhouses: true })")
+    page.wait_for_timeout(200)
+    again, named = walk(), lambda walked: sorted({n for names in walked.values() for n in names})
+    check(name("a house's valve keeps its station while the houses are left out, and every house is listed again with the part"), "a part you left out" in held and same and named(again) == named(whole), [held, same, again])
+
+
 def july(p, width):
     """The copy with a July week filled in: every Water page has something on it, the clocks answer, and none of it reaches the grower's plan or a clock."""
     phone = width < 500
@@ -338,6 +384,8 @@ def july(p, width):
     away = ev("""() => { const a = Object.assign(document.createElement('a'), { href: 'https://app.hydrawise.com/', target: '_blank', textContent: 'Open Hydrawise' }); document.body.append(a);
       let stopped = 0; for (const kind of ['click', 'auxclick']) stopped += !a.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); a.click(); a.remove(); return stopped; }""")
     check(name("a link to the real clocks' own page opens nothing"), away == 2 and len(ctx.pages) == 1, [away, len(ctx.pages)])
+    if not phone:
+        houses_left_out(page, name)
     ev("LRFApp.saveNow()")
     page.wait_for_timeout(1200)                        # longer than a save waits
     page.goto(HOME + "/manifest.webmanifest")

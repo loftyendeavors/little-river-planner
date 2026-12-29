@@ -414,7 +414,7 @@ def run_page(page):
     check("⌘K opens Find; so does “/” where no box has the focus; in a box “/” is typed; on Seeds “/” stays the page's own search",
           meta and slash and not in_box["open"] and in_box["value"] == "/" and not seeds_slash["open"] and seeds_slash["focus"] == "sdSearch", [meta, slash, in_box, seeds_slash])
     page.evaluate("LRFApp.setView('map'); document.activeElement.blur()")
-    page.evaluate("LRFChanges.open()"); page.wait_for_timeout(300)
+    page.evaluate("document.body.append(LRFParts.sheet('Another window', { id: 'otherWindow', shut: 'otherShut', close: () => document.getElementById('otherWindow').remove() })); document.getElementById('otherWindow').showModal()"); page.wait_for_timeout(300)
     sheet = page.evaluate("!!document.querySelector('dialog[open]')")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     over = page.evaluate("__fd.open()")
@@ -767,12 +767,12 @@ def run_header(context):
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
     check("with Water on and the find button in, the six words and the open one's pages fit at 1281, 1340, 1341, 1401, 1681, 1761 and 1920, the button whole beside them",
-          all(w["fits"] and w["pages"] == 13 for w in widths.values()), widths)
+          all(w["fits"] and w["pages"] == 14 for w in widths.values()), widths)
     # Water turned off (on by default on a plan that holds no switch, #342): ten pages
     page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
     off = {w: fits(w) for w in (1281, 1300, 1340, 1341)}
-    check("with Water off the bar fits as well", all(o["pages"] == 10 and o["fits"] and o["sizes"] == ["15px"] for o in off.values()), off)
+    check("with Water off the bar fits as well", all(o["pages"] == 11 and o["fits"] and o["sizes"] == ["15px"] for o in off.values()), off)
     page.evaluate("LRFApp.setView('map')")
     # #431 keyboard: Escape in a modal dialog gives the focus back to its opener; Escape over Find keeps page ? hint open until Find closes first
     farm_page(page)

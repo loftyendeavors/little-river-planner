@@ -29,6 +29,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
+- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
 - **Seed.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture, and reads a variety's details from a supplier's page.
 - **Scout,** the assistant. Ask by voice or typing: "What's in House A bed 2?" or "I picked 8 lb of tomatoes." Every change is shown for a yes before it is saved.
 
@@ -38,6 +39,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Forecast.** What the plan gives and earns, by week and by crop, which weeks have none, and what could still fill them.
 - **Restaurants.** Each kitchen gets a private link to its own share of the harvest. It never sees another customer or the farm's total.
+- **Kitchens.** What each kitchen asks for this season, week by week against the forecast, is approved, held or declined, and told in one note. Each has a page of its own: what it sees, its share, its link and its notes.
 - **Orders.** Requests are reviewed, picked, packed and turned into one QuickBooks Online invoice each.
 
 ### Run the houses and the water
@@ -59,10 +61,10 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Works today | Being built | Planned |
 |---|---|---|
 | Map, on a laptop and on a phone, over the farm's own land | A new look, page by page, on laptop and phone | Accounts with a sign-in, and a guided first setup |
-| Timeline, Successions, crop figures | | Pest and disease risk for each house |
+| Timeline, Successions, crop figures | | Insects by degree days, and what was sprayed and released |
 | Nursery, jobs, seed stock and orders | | |
 | Forecast, restaurant links, orders | | |
-| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone | | |
+| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone, disease risk for each house | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
 
@@ -130,13 +132,13 @@ sh tests/b.sh sowing             # one browser check by name
 sh tests/run.sh                  # everything
 ```
 
-Work reaches `main` only through a pull request whose checks have passed. The site is published from the newest commit on `main` that passed them all. `js/built.js` and `sw.js` are written during publishing and are never committed.
+Work reaches `main` only through a pull request whose checks have passed. The site is published once a day, from the newest commit on `main` that passed them all and was there for that evening's walk. `js/built.js` and `sw.js` are written during publishing and are never committed.
 
 | To find out | Read |
 |---|---|
 | Where to begin, for a new builder | [docs/START-HERE.md](docs/START-HERE.md) |
 | What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
-| What was decided, and when | [docs/decisions.md](docs/decisions.md) |
+| What was decided, and when | [docs/decisions/](docs/decisions/), and [docs/decisions.md](docs/decisions.md) up to December 29, 2026 |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |
 | How a screen should look and read | [DESIGN.md](DESIGN.md), [docs/glossary.md](docs/glossary.md) |
 | What each greenhouse crop needs | [docs/crop-guide.md](docs/crop-guide.md) |

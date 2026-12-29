@@ -946,7 +946,7 @@
    */
   /** Whether some of a half's work due today was skipped: then what is closed is "nothing left", not "done", wherever it is said. */
   const skippedToday = (id, now) => tasks().some(t => (!id || t.half === id) && t.due === now && t.state === 'skipped');
-  const todayIs = (id, now) => { const all = tasks().filter(t => t.half === id && t.due === now); return all.some(isOpen) ? 'due' : all.length ? 'done' : 'none'; };
+  const todayIs = (id, now) => { const all = standing(now).filter(t => t.half === id && t.due === now); return all.some(isOpen) ? 'due' : all.length ? 'done' : 'none'; };
   /**
    * Today's own rows first, then the Late line. With nothing still due today: one quiet line when late work stands under it; with
    * nothing late, on today's day view (`whole`), the full answer (done for today, or nothing planned), and on the week nothing.
@@ -968,14 +968,16 @@
    */
   function leadOf(id, now) {
     if (!live()) return null;
-    const own = tasks().filter(t => t.half === id && t.due >= ui.week && t.due <= plus(ui.week, 6) && (!isOpen(t) || t.due >= now));
+    const own = standing(now).filter(t => t.half === id && t.due >= ui.week && t.due <= plus(ui.week, 6) && (!isOpen(t) || t.due >= now));
     const open = own.filter(isOpen).length;
     return { open, done: own.length - open, late: onScreen(id).open.filter(t => t.due < now).length };
   }
   // ── what is on screen: one day, or a whole week ──
-  /** The tasks on screen for one half, or for both: still to do, and done. Today, and this week, also hold whatever is late. */
-  function onScreen(half) {
-    const now = App.today(), every = tasks().filter(t => !half || t.half === half), earlier = every.filter(t => isEarlier(t, now)), all = ui.shown.earlier ? every : every.filter(t => !earlier.includes(t));
+  /** Every job but those of sowings never done, more than two weeks late: they stand in one line over the lists (js/todaymissed.js). */
+  const standing = now => { const { gone } = root.LRFTodayMissed.split(tasks(), now); return gone.size ? tasks().filter(t => !gone.has(t)) : tasks(); };
+  /** The tasks on screen for one half, or for both: still to do, and done. Today, and this week, also hold whatever is late. `whole`: with the sowings never done, for the Nursery, which has no line for them. */
+  function onScreen(half, whole) {
+    const now = App.today(), every = (whole ? tasks() : standing(now)).filter(t => !half || t.half === half), earlier = every.filter(t => isEarlier(t, now)), all = ui.shown.earlier ? every : every.filter(t => !earlier.includes(t));
     const a = ui.week, end = plus(a, 6), cur = T.monday(now), shown = ui.day ? ui.day === now : a === cur, hid = shown && !ui.shown.earlier ? earlier : [];
     if (ui.day) return { open: all.filter(t => isOpen(t) && (ui.day === now ? t.due <= now : ui.day > now && t.due === ui.day)), done: all.filter(t => t.on === ui.day), earlier: hid };
     return { open: all.filter(t => isOpen(t) && (a === cur ? t.due <= end : a > cur && t.due >= a && t.due <= end)), done: all.filter(t => t.on && t.on >= a && t.on <= end), earlier: hid };
@@ -998,7 +1000,7 @@
     h('div.tk-fold-body' + (ui.shown[id] ? '' : '.shut'), h('div', done.map(t => rowEl(t, stock, now))))] : null;
   /** The next task still to do after today, said where a list has nothing left. */
   function nextLine(id, now) {
-    const next = tasks().find(t => t.half === id && isOpen(t) && t.due > now);
+    const next = standing(now).find(t => t.half === id && isOpen(t) && t.due > now);
     return next ? h('button.tk-next', { type: 'button', dataset: { act: 'go', day: next.due } }, `Next: ${next.title.charAt(0).toLowerCase() + next.title.slice(1)}, ${next.due === plus(now, 1) ? 'tomorrow' : shortDay(next.due)}`) : null;
   }
   const finished = (name, words, id, now, said) => h('div.tk-finished', { dataset: { hook: 'tasks-finished' } }, h('span', TICK()), h('strong', said || `${name} is done for ${words}`), nextLine(id, now));
@@ -1074,14 +1076,14 @@
    * gone by has nothing still planned: its open work is late, on today's list). Each says how far it is from this week.
    */
   function upcoming(now) {
-    const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = tasks().filter(isOpen);
+    const cur = T.monday(now), from = ui.week && ui.week > cur ? ui.week : cur, all = standing(now).filter(isOpen);
     return h('section.tk-upcoming', { 'aria-label': 'Upcoming weeks', dataset: { hook: 'tasks-upcoming', from } },
-      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', name)), h('i')),
+      h('header', h('h3', 'Upcoming weeks'), GROUPS.map(([, name]) => h('span', App.nurseryWord(name))), h('i')),
       [1, 2, 3, 4].map(i => {
         const a = plus(from, 7 * i), z = plus(a, 6), w = diff(a, cur) / 7, inWeek = all.filter(t => t.due >= a && t.due <= z);
         return h('button.tk-up-row', { type: 'button', dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } },
           h('span.tk-up-wk', h('b', w === 1 ? 'Next week' : span(a, UI.MONTHS)), h('small', w === 1 ? span(a, UI.MONTHS) : `in ${w} weeks`)),
-          GROUPS.map(([id, name]) => upCell(name, inWeek.filter(t => t.half === id))), CHEV());
+          GROUPS.map(([id, name]) => upCell(App.nurseryWord(name), inWeek.filter(t => t.half === id))), CHEV());
       }));
   }
 
@@ -1462,6 +1464,7 @@
     ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
+    ui.pop.loose = !!t && !rowOf(t.key);   // asked for a sowing that has no row on the page: it stands among those never done (js/todaymissed.js)
     // where no day works the focus goes to the way on, not to a day whose own hint would take that line's place
     const go = (ui.pop.offer && ui.pop.offer.none && $('tkPop').querySelector('[data-schedule]')) || $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
     if (go) go.focus({ preventScroll: true });
@@ -1496,7 +1499,7 @@
     let alive = true;
     if (p.key) {
       const t = byKey(p.key);
-      alive = !!(t && isOpen(t) && t.due === p.due && rowOf(p.key) && (p.seedQty == null || openIds(t) === p.seedIds));
+      alive = !!(t && isOpen(t) && t.due === p.due && (p.loose || rowOf(p.key)) && (p.seedQty == null || openIds(t) === p.seedIds));
     } else if (p.mode === 'all') {
       const left = (p.keys || []).filter(k => {
         const t = byKey(k);
@@ -1711,7 +1714,7 @@
     if (k === 'each') return [h('b', 'Each on the day it was due'), ` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`];
     if (p.bench) return [head, ` · ${Bench.dayWords(k)}`];
     if (p.mode === 'go') {
-      const n = k < now ? tasks().filter(x => x.on === k).length : tasks().filter(x => isOpen(x) && (ui.shown.earlier || !isEarlier(x, now)) && (k === now ? x.due <= now : x.due === k)).length;
+      const n = k < now ? tasks().filter(x => x.on === k).length : standing(now).filter(x => isOpen(x) && (ui.shown.earlier || !isEarlier(x, now)) && (k === now ? x.due <= now : x.due === k)).length;
       return [head, ` · ${k < now ? `${num(n)} done` : `${num(n)} ${k === now ? 'to do' : 'planned'}`}`];
     }
     if (p.mode === 'all') {
@@ -1842,7 +1845,7 @@
     const usual = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
     const offer = p.mode === 'delay' ? offerFor(t, usual) : null, quick = offer ? offer.quick : usual;
     const first = new Date(p.y, p.m, 1), blanks = (first.getDay() + 6) % 7, n = new Date(p.y, p.m + 1, 0).getDate(), cells = [];
-    const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? (ui.shown.earlier || !isEarlier(x, now) ? [x.due < now ? now : x.due] : []) : x.on ? [x.on] : []))) : null;
+    const busy = p.mode === 'go' ? new Set(standing(now).flatMap(x => (isOpen(x) ? (ui.shown.earlier || !isEarlier(x, now) ? [x.due < now ? now : x.due] : []) : x.on ? [x.on] : []))) : null;
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
@@ -2001,7 +2004,7 @@
   }
   /** One half's list: its name, what of it is late, how much is done, and its rows. */
   function listEl(gi, lead, stock, now) {
-    const [id, name] = GROUPS[gi], isNow = live(), s = onScreen(id);
+    const [id, called] = GROUPS[gi], name = App.nurseryWord(called), isNow = live(), s = onScreen(id);
     const left = lead ? lead.open : s.open.length, n = lead ? lead.done : s.done.length, ring = isNow && left + n ? RING(10, 26) : null;
     if (ring) fillRing(ring, id, n / (left + n), 62.83);
     // beside today's figures, what is late, once: a press opens the Late line and brings it into view
@@ -2009,7 +2012,7 @@
     const fill = id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
     const shorts = shortBanner(id, stock, now);
     return h('section.tk-list', { dataset: { half: id }, 'aria-label': name },
-      h('header', h('h3', name), id === 'nursery' ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
+      h('header', h('h3', name), id === 'nursery' && App.feature('nursery') ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
       h('div.tk-body' + (swapped ? '.swap' : ''), fill, shorts, weekBody(id, name, stock, now)));
   }
   /** From Tasks to the Nursery: the same week, by the tray, each drawn as it is filled. */
@@ -2023,7 +2026,7 @@
    */
   function nursery() {
     ensureStock();
-    const now = App.today(), s = onScreen('nursery'), end = ui.day || plus(ui.week, 6), stock = App.stockNow();
+    const now = App.today(), s = onScreen('nursery', true), end = ui.day || plus(ui.week, 6), stock = App.stockNow();
     const after = tasks().filter(t => t.half === 'nursery' && isOpen(t) && t.due > (end > now ? end : now)), next = after.length ? after.filter(t => t.due === after[0].due) : [];
     return { now, day: ui.day, week: ui.week, live: live(), later: later(), open: s.open, done: s.done, earlier: s.earlier, stock, stockReady: stockReady(),
       shorts: shortages('nursery', stock, now), next, field: live() || later() ? onScreen('field').open.length : 0, said: ui.said };
@@ -2203,7 +2206,7 @@
   }
   /** What Today shows of a day (js/today.js): its own jobs, what is late, what is done and what comes next; and the seven days of its week. */
   function todayPage() {
-    const now = App.today(), k = ui.day, every = tasks(), s = onScreen(), listed = every.filter(t => ui.shown.earlier || !isEarlier(t, now)), stock = App.stockNow(), end = k || plus(ui.week, 6);
+    const now = App.today(), k = ui.day, every = standing(now), { missed } = root.LRFTodayMissed.split(tasks(), now), s = onScreen(), listed = every.filter(t => ui.shown.earlier || !isEarlier(t, now)), stock = App.stockNow(), end = k || plus(ui.week, 6);
     if (ui.adjust && ui.adjust.ids !== openIds(byKey(ui.adjust.key) || { line: {} })) ui.adjust = null;
     const cells = Array.from({ length: 14 }, (_, i) => {   // the week shown and the one after it
       // today counts today's own work, done on any day; a day gone by, what was done on it and what of it is late
@@ -2212,8 +2215,8 @@
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
-    return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
-      missed: k && k < now ? listed.filter(t => isOpen(t) && t.due === k).length : 0, skipped: k === now && skippedToday(null, now),
+    return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, missed: live() ? missed : [], own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
+      unsown: k && k < now ? [...every, ...missed].filter(t => isOpen(t) && t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
   }
@@ -2226,7 +2229,7 @@
       houseList(houseJobs(now)),
       isNow ? root.LRFWaterView.tasks() : null,
       upcoming(now),
-      Bench.line(ui.week));
+      App.feature('nursery') ? Bench.line(ui.week) : null);
   }
   function draw() {
     cancelCompletion();
@@ -2576,7 +2579,7 @@
       onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
       onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
   }
-  /** The jobs Scout is asking about (js/scoutguide.js): ringed on today's list, the first brought into view. With none, the rings go. */
+  /** The jobs Scout is asking about (js/scoutguide.js): they stand large at the top of today (js/todayasked.js), and the page is brought there. With none, every job is one size again. */
   function point(keys) {
     ui.asked = new Set(keys);
     const t = byKey(keys[0]), now = App.today();
@@ -2584,13 +2587,10 @@
     if (App.state.view !== 'sow') App.setView('sow');
     if (ui.scope !== 'all') ui.scope = t.half;
     ui.tab = t.half;
-    ui.open = null;
     show(now, T.monday(now));
-    if (!rowOf(t.key)) { ui.work = 'late'; render(); }   // more late jobs than the day shows of itself
-    const row = rowOf(t.key);
-    if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    for (const el of [$('tkRows'), $('swWrap').parentElement]) if (el) el.scrollTop = 0;
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
+    standing: () => standing(App.today()), fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

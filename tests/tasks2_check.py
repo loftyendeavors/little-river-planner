@@ -17,6 +17,7 @@ usage: python3 -I tasks2_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -67,7 +68,7 @@ def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.
 
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    ctx = browser.new_context(viewport={"width": WIDTH, "height": 1000}); ctx.add_init_script(FAKE); ctx.add_init_script(SIDE_PANEL); page = ctx.new_page()
+    ctx = browser.new_context(viewport={"width": WIDTH, "height": 1000}); ctx.add_init_script(LATE_STAY); ctx.add_init_script(FAKE); ctx.add_init_script(SIDE_PANEL); page = ctx.new_page()
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
@@ -760,7 +761,7 @@ def run(pw):
         check("Undo gives back the plan exactly (#153)", snap(page)["plan"] == before["plan"])
 
     # ── on a phone ──
-    phone = browser.new_context(viewport={"width": 390, "height": 844}); phone.add_init_script(FAKE); phone.add_init_script(SIDE_PANEL); pp = phone.new_page()
+    phone = browser.new_context(viewport={"width": 390, "height": 844}); phone.add_init_script(LATE_STAY); phone.add_init_script(FAKE); phone.add_init_script(SIDE_PANEL); pp = phone.new_page()
     pp.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pp.goto(url); pp.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     if backup and pp.evaluate("LRFApp.isSample()"):
@@ -780,7 +781,7 @@ def run(pw):
 
     # ── #679: partial grouped jobs show only unfinished counts, beds, notes and Map targets (plus multi-open-bed selector) ──
     pctx = browser.new_context(viewport={"width": WIDTH, "height": 1000})
-    pctx.add_init_script(FAKE)
+    pctx.add_init_script(LATE_STAY); pctx.add_init_script(FAKE)
     pctx.add_init_script(SIDE_PANEL)
     pp679 = pctx.new_page()
     pp679.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
@@ -941,7 +942,7 @@ def run(pw):
 
         # Fresh context for Undo of completion, opposite order with distinct prior notes, skipped member, and Nursery pot-up
         pctx2 = browser.new_context(viewport={"width": WIDTH, "height": 1000})
-        pctx2.add_init_script(FAKE)
+        pctx2.add_init_script(LATE_STAY); pctx2.add_init_script(FAKE)
         pctx2.add_init_script(SIDE_PANEL)
         pp2 = pctx2.new_page()
         pp2.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))

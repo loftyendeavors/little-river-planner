@@ -286,9 +286,12 @@
       m.bed ? h('div', P.key('Plant crates', addSet, { look: 'go' }), near.map(d => P.key(`See ${dayOf(d)}`, () => go(d), {}))) : null);
   }
 
+  /** The same crates planted once more, for the weeks that run short. */
+  const more = () => (!ui.draft && m.was && root.LRFShortWeeks.jobOf(m.eng, { day: ui.day, set: m.was }) ? root.LRFShortPage.key({ day: ui.day, bed: m.bed.id, set: m.was.id }) : null);
+
   // ── the page on a computer ──
   function wide() {
-    const head = h('header.np-head', h('h1', m.bed ? title() : 'Crates'), m.bed ? h('div.np-tw-turns', turns()) : null, m.set ? h('p.np-ct-note', `${plural(m.set.n, 'crate')}, ${plural(m.count, 'plant')}${m.set.done ? ', planted' : ''}`) : null, h('div.np-keys', groups(), keys()));
+    const head = h('header.np-head', h('h1', m.bed ? title() : 'Crates'), m.bed ? h('div.np-tw-turns', turns()) : null, m.set ? h('p.np-ct-note', `${plural(m.set.n, 'crate')}, ${plural(m.count, 'plant')}${m.set.done ? ', planted' : ''}`) : null, h('div.np-keys', groups(), keys() || more()));
     if (!m.set) return { els: [head, h('section.np-card.np-tw-stand', nothing())] };
     const card = h('section.np-card.np-ct-stand', { 'aria-label': 'The crates' });
     return { els: [head, chips(), shortWords(), h('div.np-ct-two', card, h('section.np-card.np-ct-side', { 'aria-label': 'Plants in a square' }, h('div.np-ct-scroll', h('h3', 'Plants in a square'), settings()), amounts()))], fill: () => bench(card) };
@@ -353,7 +356,7 @@
     const row = h('div.np-ct-run', { tabindex: 0, role: 'group', 'aria-label': 'The crates of this set' }), n = upTo();
     const start = m.set.done ? P.key('Undo', () => App.takeBackWork(m.set.flowers.map(f => ({ id: f.p.id, kind: 'field' }))), { label: 'Not planted: take the record back' }) : inTime() ? P.key(n ? 'Go on planting' : 'Start planting', () => goTo('crate'), { look: 'go', hook: 'crates-start' }) : null;
     return { els: [P.phoneHead(wordsOf(), { note: `${plural(m.set.n, 'crate')}, ${plural(m.count, 'plant')}${m.set.done ? ', planted' : ''}`, back: () => (ui.draft ? cancel() : goTo('list')) }), shortWords(),
-      h('div.np-tw-list', row, h('section.np-card.np-ct-side', h('h3', 'Plants in a square'), settings(), amounts())), ui.draft || start ? h('div.np-tw-foot', keys() || start) : null], fill: () => {
+      h('div.np-tw-list', row, h('section.np-card.np-ct-side', h('h3', 'Plants in a square'), settings(), amounts()), more()), ui.draft || start ? h('div.np-tw-foot', keys() || start) : null], fill: () => {
       const d = m.drawing, shown = Math.min(m.set.n, STRIP), [, down] = Pic.room(d, shown);
       add(row, Pic.draw(d, { faces: m.faces, px: 236 / down, to: shown, label: Array.from({ length: shown }, (_, k) => saysOf(k)).join('. ') }));
     } };

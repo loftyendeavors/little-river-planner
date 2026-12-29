@@ -1,6 +1,6 @@
 # Every redesign, and where it is
 
-December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** The decisions are in `docs/decisions.md`, and what they add up to in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
+December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** The decisions are in `docs/decisions/` and `docs/decisions.md`, and what they add up to in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
 
 ## Around the pages
 | Part | Newest drawing | State | Next |
@@ -9,20 +9,22 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Saving, sign-in, settings | branch `design/shell-round-1`, `round-2` | **Kept** (9:51 pm) | #1298, to be split |
 | Scout suggests a value in a field | branch `design/scout-fields-round-1` | **Kept** (9:49 pm) | #1293, to be split |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
-| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2 drawn again on today's Today page in `library/scout-guide-4/`; waits for a yes |
+| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2, the large job on Today, **kept** (Dec 28, 4:24 pm), `library/scout-guide-4/`; the jobs Today doesn't hold yet stay on #1256 |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
-| Scout's tour of the app, live | branch `design/scout-tour-round-1`, `round-2` | Round 2 drawn; 214 lines wait for his word | Record in "Mary", then #1296 |
+| Scout's tour of the app, live | `scout-tour/round-3/`; rounds 1 and 2 on branch `design/scout-tour-round-1` | Round 3 drawn on the new pages, five stops (December 29, 2026, book page 212) | His word, then #1296 |
 | Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
+| Sowings never done, on one line on Today | `late-line/round-1/` | **Kept** (Dec 28, 2026) | Built, #1626 |
 
 ## Seeing and changing the plan
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved, but not its grass | Redraw the Map in the film's look, first job |
+| Water and Health, two more ways to read the Map | `map-water-health/round-1/` | Round 1 drawn (December 29, 2026, book page 211) | His word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
@@ -51,6 +53,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Growing: climate, each house's page, water, fields | branch `design/growing-round-1` | **Kept** (9:54 pm) | #1306 |
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
+| Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 

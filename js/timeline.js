@@ -459,6 +459,8 @@
   /** A bed in the open stands on ground that is cold before the last frost and after the first; under cover it is the same all year. */
   const inOpen = (eng, garden) => (eng.openGround(garden) ? '.in-open' : '');
   /** Which part of the farm a space belongs to, for the filters. A garden with towers and beds shows under both. */
+  /** The benches stand with the Nursery's pages: left out, they have no rows here. */
+  const benchRow = (eng, bed) => eng.isRack(bed) && !App.feature('nursery');
   function sectionOf(eng, bed, garden) {
     if (eng.isPool(bed)) return 'trays';
     if (eng.isTower(bed)) return 'tower';
@@ -885,7 +887,7 @@
     counts = { all: 0 };
     for (const garden of gardens) {
       const parts = new Map();
-      for (const bed of plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && shows.bed(b)).sort((a, b) => natural(a.bed, b.bed))) { const s = sectionOf(eng, bed, garden); if (!parts.has(s)) parts.set(s, []); parts.get(s).push(bed); }
+      for (const bed of plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && shows.bed(b) && !benchRow(eng, b)).sort((a, b) => natural(a.bed, b.bed))) { const s = sectionOf(eng, bed, garden); if (!parts.has(s)) parts.set(s, []); parts.get(s).push(bed); }
       for (const [s, spaces] of parts) {
         const count = spaces.reduce((n, b) => n + eng.plantingsIn(b.id).length, 0);
         counts[s] = (counts[s] || 0) + count; counts.all += count;
@@ -1249,7 +1251,7 @@
     const garden = bed && eng.gardenOf(bed);
     if (!bed || !garden) return false;
     const shows = App.shows(eng);
-    if (!shows.bed(bed) || !shows.garden(garden)) return false;   // a space a part switched off hides has no row to open to
+    if (!shows.bed(bed) || !shows.garden(garden) || benchRow(eng, bed)) return false;   // a space a part switched off hides has no row to open to
     const s = sectionOf(eng, bed, garden), key = `${s}:${garden.id}`;
     let changed = false;
     if (now.alone && now.alone !== key) { now.alone = drawn.some(x => x.key === key) ? key : ''; changed = true; }   // beside a garden that stands alone, the other garden stands alone in its place

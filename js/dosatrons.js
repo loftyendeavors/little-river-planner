@@ -265,6 +265,17 @@
   }
   /** Every bed a Dosatron feeds: what a change of its scale or formula would reach. */
   const bedsFed = (book, plan, id) => (plan?.beds || []).filter(b => b && b.active !== false && sourceOf(book, b)?.dosatron?.id === id);
+  /**
+   * The Dosatrons a page lists: with a part of the farm left out, not one that feeds only beds of that part. One that also feeds a bed
+   * that shows, or feeds nothing yet, stays. shows: js/features.js view(); without it, all of them.
+   */
+  function seen(book, plan, shows) {
+    if (!shows || shows.all) return all(book);
+    return all(book).filter(d => {
+      const beds = bedsFed(book, plan, d.id);
+      return !beds.length || beds.some(shows.bed);
+    });
+  }
   /** What feeds all of these beds, as sourceOf gives it, or null where they are on more than one thing or any of them is not said. */
   function sourceOfAll(book, beds) {
     const said = (beds || []).map(b => sourceOf(book, b));
@@ -769,7 +780,7 @@
   /** How many days a full tank usually lasts, by what its last fills lasted; null where none is known. */
   const usualDays = lasted => (lasted?.length ? Math.max(1, Math.round(lasted.reduce((sum, x) => sum + x, 0) / lasted.length)) : null);
 
-  const api = { ACID, USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
+  const api = { ACID, USUAL_RATIO, TANK_SIZES, WATERS, PRODUCTS, FORMULAS, all, one, isPair, dosatron, save, placeOnMap, remove, feedPlace, feedBeds, sourceOf, sourceOfAll, bedsFed, seen, gardenOf, mixOf, tanksOf, phTankOf, tankOf,
     weigh, saidYes, leastWater, rateOf, atScale, withRecipe, isNewRecipe, changedFills, undoMarks, batches, feedOf, tooThick, strength, elements, elementShares, baseRecipe, ppmFor, nitrogenWithout, fed, acid, saveWater, oldMix, scaleThen, ranDry, refill, wentIn, empty, level, usualDays, outOfStep };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFDosatrons = api;
 })(typeof self !== 'undefined' ? self : this);

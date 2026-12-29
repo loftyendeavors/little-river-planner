@@ -98,6 +98,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       find \
       scoutvoice \
       scout \
+      scoutreads \
       seedlotrow \
       step2a \
       year-edge \
@@ -152,9 +153,11 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       swap \
       crates \
       orders \
+      kitchens \
       harvest \
-      towers crate-page \
-      ; WIDTH=390 sh $T/b.sh orders harvest towers crate-page \
+      pests \
+      towers crate-page short-weeks \
+      ; WIDTH=390 sh $T/b.sh orders kitchens harvest pests towers crate-page short-weeks \
       ;;
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;

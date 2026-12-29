@@ -144,7 +144,7 @@
   function single(eng, bedId, date) {
     const x = S.planRun(eng, { cropId: D.cropId, kind: D.kind, sourceId: D.sourceId || undefined, varietyId: D.varietyId || undefined, ...(D.by === 'amount' && D.thing ? { thing: D.thing, by: 'amount', want: 1 } : { by: 'beds' }), every: 366, datesFor: 'planting', from: date, to: date, reach: 'spacing', wholeBeds: true, gardenIds: [], bedIds: [bedId], then: [], drop: [], today: draftToday(), alreadyStarted: !!D.alreadyStarted });
     const off = !x.error && !x.sowings.length && x.unplaced[0];
-    return x.error ? { why: x.error } : x.sowings.length ? { sowing: x.sowings[0] } : { why: off && off.pastSow ? 'It would have to be sown before today.' : (off && off.why) || 'It can’t stand there on that day.' };
+    return x.error ? { why: x.error } : x.sowings.length ? { sowing: x.sowings[0] } : { why: off && off.pastSow ? 'It would have to be sown before today.' : (off && App.nurseryWord(off.why)) || 'It can’t stand there on that day.' };
   }
   /** Only so many feet of its bed, for a planting set to that by hand. */
   function cut(eng, x, ft) {
@@ -340,7 +340,7 @@
   /** A new draft from what was pressed. False, and said, for a crop that no succession can be planned of. */
   function begin(focus) {
     const f = focus || {}, eng = App.seenEngine(), from = f.sourceId ? eng.planting(f.sourceId) : null, asked = eng.crop(from ? from.cropId : f.cropId);
-    if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand, under Live trays in the Nursery view.` : `${asked.name} has no harvest to plan a succession by.`); return false; }
+    if (asked && !plans(eng, asked, from)) { UI.toast(asked.micro ? `${asked.name} is planned from weekly demand${App.feature('nursery') ? ', under Live trays in the Nursery view' : ''}.` : `${asked.name} has no harvest to plan a succession by.`); return false; }
     startDraft(asked || from || f.bedId || f.gardenId ? f : null);
     return true;
   }
@@ -394,7 +394,7 @@
     const photo = T.el({ varietyId: D.varietyId || undefined, cropId: crop.id, color: eng.cropColor(crop), label: (v && v.name) || crop.name, size: 40, cls: 'su-photo' });
     photo.dataset.hook = 'succ-photo';
     const amount = D.by === 'amount', refill = D.by === 'refill';
-    const planBy = D.kind === 'bench' ? term('Plan by', 'Repeat this planting’s trays every so many days. Weekly live-tray demand is set in Nursery.')
+    const planBy = D.kind === 'bench' ? term('Plan by', `Repeat this planting’s trays every so many days.${App.feature('nursery') ? ' Weekly live-tray demand is set in Nursery.' : ''}`)
       : UI.help(() => h('div', h('p', h('b', 'Days apart'), ': a planting every so many days, in the first free bed'), h('p', h('b', 'Weekly amount'), ': so much a week; the days apart are found'),
         ...(D.kind === 'bed' ? [h('p', h('b', 'Back to back'), ': a set of beds, each planted again the day it clears')] : [])), null, null, { label: 'What “Plan by” means' });
     return cardOf('01', 'What and how much',
@@ -553,7 +553,7 @@
     const held = causes.filter(w => w.own || w.by || w.rest), other = causes.filter(w => !(w.own || w.by || w.rest));
     const parts = held.map((w, i) => w.own ? `this succession’s own plantings hold ${plural(w.spaces, noun)}` : `${w.rest ? 'resting' : w.by} ${i ? num(w.spaces) : `on ${plural(w.spaces, noun)}`}`);
     const said = `${plural(shown.length, 'planting')}, ${shown.length === 1 ? day(a) : `${day(a)} to ${day(z)}`}, ${shown.length === 1 ? 'finds' : 'find'} no free ${noun} in ${named}${parts.length ? `: ${parts.join(', ')}` : ''}.`
-      + other.map(w => ` ${UI.plainDays(w.why).replace(/\.?$/, '.')}`).join('');
+      + other.map(w => ` ${UI.plainDays(App.nurseryWord(w.why)).replace(/\.?$/, '.')}`).join('');
     // the gardens outside the succession with a whole space free on any of those dates, by the most on any one of them
     const room = new Map();
     for (const u of shown) for (const g of u.room || []) { const was = room.get(g.garden.id); if (!was || g.beds > was.beds) room.set(g.garden.id, g); }
@@ -700,7 +700,7 @@
       // lanes as the Timeline stacks plantings that share a bed at the same time
       const ends = [];
       for (const it of items.sort((a, b) => a.from - b.from)) { let k = ends.findIndex(e => e < it.from); if (k < 0) { k = ends.length; ends.push(0); } ends[k] = it.to; it.lane = k; }
-      const notes = [...mine.filter(x => x.waited).map(x => `Waited ${plural(x.waited.days, 'day')}: ${x.waited.what}`), ...(lane.stop && !lane.stop.end ? [UI.plainDays(lane.stop.why)] : [])];
+      const notes = [...mine.filter(x => x.waited).map(x => `Waited ${plural(x.waited.days, 'day')}: ${x.waited.what}`), ...(lane.stop && !lane.stop.end ? [UI.plainDays(App.nurseryWord(lane.stop.why))] : [])];
       const r0 = mine[0] && mine[0].r, size = eng.isSoilBed(lane.bed) ? `${num(r0 ? r0.physicalLength : eng.capOf(lane.bed), 1)} ft` : `${num(r0 && !r0.tw ? r0.physicalLength : eng.capOf(lane.bed))} ${eng.capUnit(lane.bed)}`;
       const open = x => () => { App.setView('timeline'); App.select({ type: 'planting', id: x.p.id }); };
       const bars = items.map(it => {
@@ -734,7 +734,7 @@
     }
     const KEY = [['su-k-nursery', 'nursery'], ['su-k-grow', 'growing'], ['su-k-pick', 'harvest'], ['su-k-turn', 'turnover'], kept ? null : ['su-k-new', 'not added yet'], ['su-k-other', 'already in the plan']].filter(Boolean);
     return h('div.su-table', { dataset: { hook: 'succ-table', helpGroup: kept ? 'A planting' : mode === 'draft' ? 'A planting’s bar' : '', helpText: kept ? 'Press its bar or its sow date to open it on the Timeline.' : mode === 'draft' ? 'Press it to leave that planting out. The others keep their dates; a later one may take its bed.' : '' } },
-      out, said, h('p.su-key', { dataset: { hook: 'succ-key' }, style: { '--crop': eng.cropColor(crop) } }, KEY.map(([cls, text]) => h('span', h('i.' + cls), text))));
+      out, said, h('p.su-key', { dataset: { hook: 'succ-key' }, style: { '--crop': eng.cropColor(crop) } }, KEY.map(([cls, text]) => h('span', h('i.' + cls), App.nurseryWord(text)))));
   }
   /** The one choice a draft planting's bar offers, under the bar: leave it out. Escape, or a press elsewhere, closes it. */
   function placeMenu(host) {

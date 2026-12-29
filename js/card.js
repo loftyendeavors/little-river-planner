@@ -130,7 +130,7 @@
     saidEl.style.top = top + 'px';
   }
   function answer(text, actions) {
-    if (!card || !card.isConnected || !standing() || !App.state.sel) return false;
+    if (!card || !card.isConnected || !standing() || !App.state.sel || root.LRFRiverBar.placing()) return false;   // a move made on Scout's card is answered there, with its Undo
     const last = App.lastChange(), refusedNow = last && last.kind === 'refused' && Date.now() - last.at < 50;   // a change the card asked for, turned down
     if (!acting && !refusedNow) return false;
     // the answer belongs to one step: the last one on the undo list as it is said (none, for a change turned down)
@@ -143,7 +143,8 @@
    *  plan, is noted when it is said. */
   function note() {
     const last = App.lastChange();
-    if (last && last.at !== seen) {
+    if (root.LRFRiverBar.placing()) [seen, seenKey] = [last && last.at, ''];
+    else if (last && last.at !== seen) {
       seen = last.at; seenKey = card && card.isConnected && standing() ? keyOf(App.state.sel) : '';
     }
   }
@@ -221,7 +222,7 @@
     const open = opened.has(name);
     return h('section.card-row' + (open ? '.open' : ''), { dataset: { hook: 'card-row', row: name } },
       h('button.card-row-head', { type: 'button', 'aria-expanded': String(open), onclick: () => { if (open) opened.delete(name); else opened.add(name); draw(); } },
-        h('span.card-row-name', ROW_NAMES[name]), h('span.card-row-figs', figures), h('i', { 'aria-hidden': 'true' }, '›')),
+        h('span.card-row-name', App.nurseryWord(ROW_NAMES[name])), h('span.card-row-figs', figures), h('i', { 'aria-hidden': 'true' }, '›')),
       open ? h('div.card-row-body', body()) : null);
   }
   const box = (label, control) => h('label.card-box', h('span', label), control);
@@ -385,7 +386,7 @@
   const qty = (n, unit) => `${num(n, unit === 'g' ? 1 : 0)} ${unit === 'g' ? 'g' : unit}`;
   function jobWords(p, r, st) {
     const sow = App.sowingOf(p), seedDirect = sow && sow.kind === 'field' && (sow.unit === 'seeds' || sow.unit === 'g');
-    return st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'] : st.kind === 'field' ? (r.c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind] || [st.kind, st.kind];
+    return st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'].map(App.nurseryWord) : st.kind === 'field' ? (r.c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind] || [st.kind, st.kind];
   }
   /** What recording a job (or the sowing) on a day would do, said before the day is picked: against the plan's day, and what it pushes. */
   function workSays(p, items, value, planned) {
@@ -1091,7 +1092,7 @@
       // its sowing on the one calendar, as a planting's Work has it: the panel's box with a date box gives way to the card's
       const box = host.querySelector('[data-sowing]'), part = box && sowPart(p);
       if (box && part) { const h3 = box.previousElementSibling; if (h3 && h3.tagName === 'H3') h3.remove(); box.replaceWith(part); }
-    }, () => ({ title: App.cropLabel(p), sub: 'Live tray batch', items: [['trays', 'Open Live trays, in Nursery', () => root.LRFTraysView.open('live')]] }));
+    }, () => ({ title: App.cropLabel(p), sub: 'Live tray batch', items: App.feature('nursery') ? [['trays', 'Open Live trays, in Nursery', () => root.LRFTraysView.open('live')]] : [] }));
   }
   function lostCard(p) {
     return [head(App.cropLabel(p) || 'A planting', 'It cannot be worked out', null, () => ({ title: App.cropLabel(p), sub: '', items: [['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']] })),

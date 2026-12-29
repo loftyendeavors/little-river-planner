@@ -43,7 +43,7 @@ def run(page):
     settle()
     page.screenshot(path=str(shots / f"today-{WIDTH}.png"))
     start = plan()
-    day = js("return { shown: keys(), due: V.tasks().filter(t => open(t) && t.due === now).map(t => t.key).sort(), late: V.tasks().filter(t => open(t) && !t.before && t.due < now).length };")
+    day = js("return { shown: keys(), due: V.standing().filter(t => open(t) && t.due === now).map(t => t.key).sort(), late: V.standing().filter(t => open(t) && !t.before && t.due < now).length };")
     check("the page opens on every job due today that is still to do", day["shown"] == day["due"] and len(day["due"]) > 3, day)
 
     press("tasks-late")
@@ -63,7 +63,7 @@ def run(page):
     undo_all()
 
     # a job's card: the seed that was typed is the seed that comes off stock
-    sow = js("""const t = V.tasks().find(t => t.due === now && open(t) && t.sow && t.items().length === 1 && t.line.unit === 'seeds' && t.line.amount > 20); return t && { key: t.key, id: t.items()[0].id, planned: t.line.amount };""")
+    sow = js("""const t = V.standing().find(t => t.due === now && open(t) && t.sow && t.items().length === 1 && t.line.unit === 'seeds' && t.line.amount > 20); return t && { key: t.key, id: t.items()[0].id, planned: t.line.amount };""")
     check("a sowing of seed is due, for the card's check", sow)
     if sow:
         used = lambda: js("const p = S.engine.planting(arg); return ((p.workflow || {}).seedUse || []).filter(u => !u.reversed).reduce((n, u) => n + u.quantity, 0);", sow["id"])
@@ -94,14 +94,14 @@ def run(page):
     IN = "return arg.moves.map(id => LRFEngine.d2s(S.engine.occupancyFrom(S.engine.planting(id), S.engine.calc(S.engine.planting(id)))));"
     a_day = page.locator('[data-hook="put-off-day"]')
     quiet = js("""const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), 1));
-      for (const t of V.tasks().filter(t => t.due === now && open(t))) { const f = V.desk.offCheck([t.key], to); if (f.ok && f.quiet) return { key: t.key, to, ids: t.items().map(i => i.id) }; } return null;""")
+      for (const t of V.standing().filter(t => t.due === now && open(t))) { const f = V.desk.offCheck([t.key], to); if (f.ok && f.quiet) return { key: t.key, to, ids: t.items().map(i => i.id) }; } return null;""")
     check("a job of the day can go to tomorrow with nothing else changing, for the check of putting off", quiet)
     if quiet:
         press("tasks-open", line(quiet["key"]))
         a_day.first.click(); settle()
         check("a day that moves nothing else puts the job off in one press", js(GOES, quiet) and quiet["key"] not in js("return keys();") and not hook("put-off-card").count(), quiet)
         undo_all()
-    tight = js("""for (const t of V.tasks().filter(t => t.due === now && open(t))) for (let i = 1; i < 15; i++) { const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)), f = V.desk.offCheck([t.key], to);
+    tight = js("""for (const t of V.standing().filter(t => t.due === now && open(t))) for (let i = 1; i < 15; i++) { const to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)), f = V.desk.offCheck([t.key], to);
       if (f.ok && f.after.length) return { key: t.key, to, ids: t.items().map(i => i.id), moves: f.after.map(x => x.id), will: f.after.map(x => x.into.now) }; } return null;""")
     check("a job of the day has a crop after it in the bed, for the check of putting off", tight)
     if tight:
@@ -116,7 +116,7 @@ def run(page):
         check("one Undo takes both moves back", plan() == start and js(IN, tight) == was)
         undo_all()
     # several late jobs put off together, asked for while the card of one of them is open
-    both = js("""const D = V.desk, late = V.tasks().filter(t => t.due <= now && t.due > '2027-05-01' && open(t)), to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), 6));
+    both = js("""const D = V.desk, late = V.standing().filter(t => t.due <= now && t.due > '2027-05-01' && open(t)), to = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), 6));
       for (const a of late.filter(t => t.due === now)) for (const b of late) if (a !== b) { const f = D.offCheck([a.key, b.key], to); if (f.ok && f.after.length) return { keys: [a.key, b.key], to, ids: [a, b].map(t => t.items().map(i => i.id)), after: f.after.map(x => x.id), will: f.after.map(x => x.into.now) }; } return null;""")
     check("two jobs together have a crop after them, for the check of putting them off", both)
     if both:
@@ -157,10 +157,10 @@ def run(page):
     undo_all()
 
     # a day with nothing due lists what comes next
-    free = js("""const days = new Set(V.tasks().filter(open).map(t => t.due)); for (let i = 1; i < 40; i++) { const k = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)); if (!days.has(k)) return k; } return null;""")
+    free = js("""const days = new Set(V.standing().filter(open).map(t => t.due)); for (let i = 1; i < 40; i++) { const k = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)); if (!days.has(k)) return k; } return null;""")
     js("V.show(arg);", free)
     settle()
-    nxt = js("return { own: keys(), next: rows().filter(r => r.dataset.next).map(r => r.dataset.due), want: V.tasks().filter(t => open(t) && t.due > arg).map(t => t.due).sort() };", free)
+    nxt = js("return { own: keys(), next: rows().filter(r => r.dataset.next).map(r => r.dataset.due), want: V.standing().filter(t => open(t) && t.due > arg).map(t => t.due).sort() };", free)
     check("a day with nothing due says so and lists the next jobs in order", nxt["own"] == [] and len(nxt["next"]) > 0 and nxt["next"] == nxt["want"][:len(nxt["next"])] and "Nothing is planned" in page.locator("#tkRows").inner_text(), [free, nxt["next"], nxt["want"][:8]])
     js("V.show(now);")
     settle()
@@ -262,7 +262,7 @@ def screens(page):
     wide = titles('.np-farm-col h3')
     check("a large screen has every card of both pages, but for the weeks ahead", set(day) | set(rest) - {'Coming up'} == set(wide), [day, rest, wide])
     due = js("""const E = LRFEngine, a = E.d2s(E.addDays(E.s2d(LRFTrays.monday(now)), 7)), z = E.d2s(E.addDays(E.s2d(a), 6));
-      return [V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
+      return [V.standing().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
     check("and every job of the week to come under the day's", due[0] == due[1] and due[0] > 0, due)
     page.set_viewport_size({"width": WIDTH, "height": 844})
     page.wait_for_timeout(500)
@@ -337,6 +337,80 @@ def storm(page):
     page.locator('[data-hook="climate-need"][data-look="hot"] button').first.click()
     after = count()
     check("Loose ends in the bar counts what Climate lists, and one fewer once the storm is ticked there", before[1] == listed > 0 and after == [before[0] - 1, before[1] - 1], [before, listed, after])
+
+
+def missed(page):
+    """A sowing more than two weeks late is no job of today: it stands in one line, whose window drops it, moves it or records it, with an Undo there."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    row, window, said = page.locator('.np-missed-row'), page.locator('[data-hook="tasks-missed-window"]'), page.locator('.np-missed-said')
+    def key(words, at=0):
+        row.nth(at).get_by_role("button", name=words).click()
+        page.wait_for_timeout(300)
+    def undo():
+        said.get_by_role("button", name="Undo").click()
+        page.wait_for_timeout(300)
+    left = lambda: js("return { plantings: S.plan.plantings.length, window: document.querySelectorAll('.np-missed-row').length, line: +(document.querySelector('.np-missed-n') || { textContent: 0 }).textContent };")
+    js("while (S.undo.length) A.undo(); V.show(now);")
+    page.wait_for_timeout(300)
+    asked = js("""const late = V.tasks().filter(t => t.sow && open(t) && !t.before && LRFEngine.dayDiff(LRFEngine.s2d(now), LRFEngine.s2d(t.due)) > 14 && !t.items().some(i => S.engine.planting(i.id).liveTray));
+      const ids = new Set(late.flatMap(t => t.items().map(i => i.id))), all = V.standing();
+      return { n: late.length, listed: late.filter(t => keys().includes(t.key)).length, waiting: all.filter(t => open(t) && t.items().length && t.items().every(i => ids.has(i.id))).length, recent: all.filter(t => t.sow && open(t) && !t.before && t.due < now).length };""")
+    first = left()
+    check("sowings over two weeks late leave the jobs with the work that waits for them, and one line counts them; a later one is a late job still", asked["n"] > 3 and first["line"] == asked["n"] and asked["listed"] == asked["waiting"] == 0 and asked["recent"] > 0, [asked, first])
+    # the printed week lists what the page lists, and a planting that was picked was sown whether or not it was ticked
+    paper = js("""const m = V.desk.page().missed, was = LRFTodayMissed.wait, late = () => { const el = LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [now])); return [...el.querySelectorAll('[data-hook="week-row"][data-day="late"]')]; };
+      const named = rows => rows.flatMap(r => [...r.querySelectorAll('[data-hook="week-line"]')]).flatMap(x => x.textContent.split(', ')).length;
+      const mine = late(), short = named(mine), said = mine.some(r => r.textContent.includes(`${m.length} sowings over two weeks late are not listed here`));
+      LRFTodayMissed.wait = 1e4; const whole = named(late()); LRFTodayMissed.wait = was;
+      const own = S.plan.lrfNext, kept = own.harvestEntries, id = m[0].items()[0].id; own.harvestEntries = [{ plantingId: id }];
+      const after = LRFTodayMissed.split([...V.tasks()], now).missed.length; own.harvestEntries = kept; LRFTodayMissed.split([], now); V.show(now);
+      return { short, whole, said, n: m.length, after };""")
+    check("the printed week leaves them out and says how many", paper["said"] and paper["short"] < paper["whole"], paper)
+    check("a planting with a picking recorded is not one of them", paper["after"] == paper["n"] - 1, paper)
+    page.locator('[data-hook="tasks-missed-line"]').click()
+    page.wait_for_timeout(300)
+    check("the line opens every one of them", left()["window"] == asked["n"], left())
+    key("Drop")
+    dropped = left()
+    check("Drop takes the sowing out of the plan and leaves the window open on the rest", dropped["plantings"] < first["plantings"] and dropped["window"] == dropped["line"] == asked["n"] - 1 and window.is_visible(), [first, dropped])
+    undo()
+    check("its Undo is in the window, and brings it back", left() == {**first, "window": asked["n"]}, left())
+    key("Move")
+    page.locator('.np-missed-row [data-hook="put-off-pick"]').click()
+    page.wait_for_timeout(300)
+    check("Pick a day opens its days in the window", page.locator('.np-missed-row [data-hook="put-off-day"]:not([disabled])').count() > 5, page.locator('.np-missed-row').first.inner_text())
+    key("Move")
+    key("Move")
+    fits = page.locator('.np-missed-row .np-off-key[data-day][data-shut="false"]')
+    days = fits.count()
+    if days: fits.first.click()
+    page.wait_for_timeout(300)
+    go = page.locator('.np-missed-row [data-hook="put-off-go"]')
+    if go.count(): go.click()
+    page.wait_for_timeout(300)
+    moved = left()
+    check("a day pressed there moves the sowing, which is a job again", days == 0 or (moved["window"] == asked["n"] - 1 and moved["plantings"] == first["plantings"]), [days, moved, page.locator('.np-missed-row').first.inner_text()])
+    if days: undo()
+    # sown after all: its ring asks the day, and still asks it when the page is drawn again for another device's change
+    row.first.locator('.np-ring').click()
+    page.wait_for_timeout(300)
+    page.evaluate("LRFSowView.render()")
+    page.wait_for_timeout(200)
+    asks = page.locator('#tkPop').is_visible()
+    if asks: page.locator('#tkPop .tk-quick button').first.click()
+    page.wait_for_timeout(300)
+    check("a sowing's ring asks when it was done, keeps asking while the page is drawn again, and takes it off the line", asks and left()["line"] == asked["n"] - 1, [asks, left()])
+    js("while (S.undo.length) A.undo();")
+    page.locator('[data-hook="tasks-missed-line"]').click()
+    page.wait_for_timeout(300)
+    # all of them gone: the window closes, and the Undo is on the page
+    js("const m = V.desk.page().missed; A.removePlantings([...new Set(m.flatMap(t => t.items().map(i => i.id)))], 'all');")
+    page.wait_for_timeout(400)
+    gone = [window.count(), page.locator('[data-hook="tasks-missed-line"]').count()]
+    page.locator('[data-hook="toast-action"]').click()
+    page.wait_for_timeout(400)
+    check("with none left the window and the line are gone, and Undo on the page brings both sowings and line back", gone == [0, 0] and left() == {**first, "window": 0}, [gone, left()])
+    js("while (S.undo.length) A.undo();")
 
 def winter(page):
     """Before the year's first picking the crops that run out lead the day once the last day to sow is near, each with the bed that fills its weeks, and their key opens Successions on that crop."""
@@ -438,7 +512,7 @@ def from_map(page):
     where = lambda: js("return { ...V.where(), view: S.view, on: document.activeElement.closest('[data-line], [data-card]')?.dataset.line };")
     page.clock.set_fixed_time("2027-04-12T10:00:00-04:00")
     js("A.setView('map'); A.setView('sow');")
-    job = js("return V.tasks().find(t => t.sow && t.due === arg[0] && t.line.members.some(m => LRFEngine.d2s(m.r.field) === arg[1])).key;", [week, field])
+    job = js("return V.standing().find(t => t.sow && t.due === arg[0] && t.line.members.some(m => LRFEngine.d2s(m.r.field) === arg[1])).key;", [week, field])
     def leave():
         js("arg[1] ? V.show(arg[0]) : V.showWeek(arg[0]);", [week, PHONE])
         page.wait_for_timeout(300)
@@ -483,6 +557,7 @@ with sync_playwright() as pw:
         night(page)
         storm(page)
         lowered(page)
+        missed(page)
         winter(page)
         from_map(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])

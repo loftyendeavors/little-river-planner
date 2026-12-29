@@ -338,7 +338,7 @@
     const served = zone.beds?.length ? zone.beds : planted, left = served.filter(id => !card.off.has(id)), wet = left.filter(id => planted.includes(id));
     // a valve keeps its own list of beds, open ones too, unless one was left out; one with no list stays so, as its clock's runs do
     const beds = left.length === served.length && G.unsaid(book, zone) ? [] : left.length < served.length || !zone.beds?.length ? left : zone.beds.filter(id => eng().bedOf(id));
-    const source = usual(v.id, wet, book), today = day === E.farmDayOf(now, E.farmTimeZone(App.state.plan)), list = D.all(book), offered = today && source && Number.isFinite(start) ? offer(book, source, new Date(start).toISOString()) : '';
+    const source = usual(v.id, wet, book), today = day === E.farmDayOf(now, E.farmTimeZone(App.state.plan)), list = tanks(book), offered = today && source && Number.isFinite(start) ? offer(book, source, new Date(start).toISOString()) : '';
     const fed = card.fed ?? offered, dosatron = list.find(d => d.id === card.dosatron) || source?.dosatron || (list.length === 1 ? list[0] : null);
     const out = { zone, garden, ground, all, planted, served, wet, day, fed, dosatron, list, skipped, start, row: null, group: null, why: '', wrong: '' };
     try {
@@ -361,6 +361,8 @@
     }
     return out;
   }
+  /** The farm's Dosatrons, without those of a part left out. */
+  const tanks = book => D.seen(book, App.state.plan, App.shows());
   /** What feeds the beds watered, by today's set-up. Crates and towers are fed as the garden they stand in. */
   const usual = (id, wet, book) => D.sourceOfAll(book, App.state.plan.beds.filter(bed => bed.gardenId === id && bed.active !== false && (!wet.length || wet.includes(bed.id))));
   /** The feed a card opens with: what the tanks held as the water started. Not said where a Dosatron has no mix yet, so the watering can be kept without one. */
@@ -397,18 +399,18 @@
         Object.assign(card, { [card.when]: e.target.value, wrong: '', same: false });
         typed();
       } }))];
-    const feedSides = v.book && D.all(v.book).length && card.status !== 'Skipped' ? slot(h('div.np-w-fed'), () => choice('Feed', [['plain', 'Plain water'], ['feed', 'With feed']], now.fed, fed => set({ fed }), 'gw-feed')) : null;
+    const feedSides = v.book && tanks(v.book).length && card.status !== 'Skipped' ? slot(h('div.np-w-fed'), () => choice('Feed', [['plain', 'Plain water'], ['feed', 'With feed']], now.fed, fed => set({ fed }), 'gw-feed')) : null;
     const goal = slot(h('div.np-w-week-feed'), () => weekFeed(parts));
     const save = [slot(h('div.np-w-wrong', { role: 'alert' }), () => trouble(parts)), key('Save', () => keep(parts), { hook: 'gw-save', look: 'go', big: true, shut: v.shut })];
     const bedsPart = slot(h('div.np-w-run'), () => (v.phone || now.all.length > 16 ? bedTiles(parts) : bedStrips(parts)));
     const more = [key(card.more ? 'Less about it' : 'More about it', () => set({ more: !card.more }), { hook: 'gw-more-about', look: 'quiet' }), card.more ? moreAbout(parts) : null];
     if (!v.phone) {
-      const panel = D.all(v.book).length && card.status !== 'Skipped' ? slot(h('aside.np-w-dosa'), () => dosatronPanel(parts)) : null;
+      const panel = tanks(v.book).length && card.status !== 'Skipped' ? slot(h('aside.np-w-dosa'), () => dosatronPanel(parts)) : null;
       return [h('div.np-w-two', h('section.np-card.np-w-water', { 'aria-label': 'The beds it watered', 'data-fed': String(!!panel) }, panel, h('div', valves(parts), bedsPart)),
         h('section.np-card.np-w-side', { 'aria-label': 'The watering' }, long, when, feedSides ? [h('hr'), feedSides, goal] : goal, more[1], h('footer', save, more[0])))];
     }
     return [h('section.np-card.np-w-side', { 'aria-label': 'The watering' }, long), h('section.np-card.np-w-side', { 'aria-label': 'The beds it watered' }, valves(parts), bedsPart),
-      h('section.np-card.np-w-side', { 'aria-label': 'When and what' }, when, feedSides, D.all(v.book).length && card.status !== 'Skipped' ? slot(h('div.np-w-dosa'), () => dosatronBrief(parts)) : goal, more), h('footer.np-w-foot', save)];
+      h('section.np-card.np-w-side', { 'aria-label': 'When and what' }, when, feedSides, tanks(v.book).length && card.status !== 'Skipped' ? slot(h('div.np-w-dosa'), () => dosatronBrief(parts)) : goal, more), h('footer.np-w-foot', save)];
   }
   function figures(now) {
     const { amount, row } = now, figure = (value, words) => h('p', h('b', value), h('small', words)), total = now.all.length;

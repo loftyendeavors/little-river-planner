@@ -131,7 +131,7 @@ def to_place(page, by='mouse'):
     """From any page to the plantings that wait: Loose ends, then their row."""
     page.evaluate(COUNTED)
     page.click('#settleBadge')
-    row = page.locator('#looseList [data-loose="wait"]').first
+    row = page.locator('#looseList [data-show="wait"], #looseList [data-loose="wait"]').first   # where its key is the answer, its words open the place
     if by == 'keyboard':
         row.focus()
         page.keyboard.press('Enter')

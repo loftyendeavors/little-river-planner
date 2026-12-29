@@ -1,7 +1,7 @@
 """The card, part 1 (redesign build 5), in a real browser: on by default since #170, its tick "Floating card".
 Off (as the page opens with nothing kept): nothing of the card is drawn, the side panel holds a bed and a planting as before.
 The tick is in the Timeline's "?", and the browser keeps it across a reload. On: the side panel leaves; a bed or a planting picked
-opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map the same card is All details, newmap_check.py.) Every change made
+opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map a bed has a card of its own, newmap_check.py.) Every change made
 through the card gives the planting the panel's own control gives it, for a date, a variety, a share of the bed and "Grown for sale",
 and its Undo gives the plan back. A drop is answered on the card, not in a toast. The menu (the card's "..." and a right-click), the
 calendar and the hint on a bar. What the card does not hold stands in the side panel. To place's two lines, in his words of Nov 17.
@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import full_planner, on_timeline
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -593,11 +594,22 @@ def run(pw):
     pr = js("const r = document.querySelector('#looseList [data-loose=\"photos\"]'); return { row: !!r, kind: r ? r.previousElementSibling && [...document.querySelectorAll('#looseList [data-kind], #looseList [data-loose]')].reverse().find(x => x.dataset.kind && x.compareDocumentPosition(r) & 4)?.dataset.kind : null };")
     press(page, "#looseList [data-loose='photos']", 500)
     ps = js("const d = document.querySelector('dialog[open]'); return { text: d ? d.textContent : '' };")
-    press(page, "dialog[open] .btn.primary", 400)
+    press(page, "#photosCard [data-hook='photos-farm'] button", 400)
     pf = js("return window.__file;")
+    page.keyboard.press("Escape"); wait(200)
     js("A.photoGaps = window.__gaps; delete $('photosFile').click; LRFPanels.drawLoose(); return null;"); wait(300)
-    check("with the card on, pictures missing are a row of Loose ends, when he has a minute: it opens a sheet that says what is missing, and its “Add photos…” opens the file picker",
-          pr["row"] and pr["kind"] == "minute" and "The farm photo" in ps["text"] and pf == 1, [pr, ps, pf])
+    check("with the card on, pictures missing are a row of Loose ends, when he has a minute: it opens Photos, which names the farm photo, and its Add opens the file picker",
+          pr["row"] and pr["kind"] == "minute" and "The farm from above" in ps["text"] and pf == 1, [pr, ps, pf])
+    js("LRFPhotos.open(); return null;"); wait(200)
+    first = page.locator("[data-hook='photos-variety']").first
+    vid, before = first.get_attribute("data-id"), js("return LRFPhotos.missing();")
+    dot = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001049444154789c63506870002206080500180e0381e7f5dbdb0000000049454e44ae426082")
+    with page.expect_file_chooser() as chosen: first.locator("button").click()
+    chosen.value.set_files([{"name": "leaf.png", "mimeType": "image/png", "buffer": dot}])
+    page.wait_for_function("id => !!LRFThumbs.get(id)", arg=vid, timeout=5000); wait(200)
+    kept = {"missing": js("return LRFPhotos.missing();"), "listed": page.locator(f"[data-hook='photos-variety'][data-id='{vid}']").count(), "others": page.locator("[data-hook='photos-others']").count()}
+    page.keyboard.press("Escape"); wait(200)
+    check("a picture added to a variety on Photos is kept for that variety, which leaves the list of those with none", kept == {"missing": before - 1, "listed": 0, "others": 1}, [before, kept])
     js("A.select(null); return null;"); wait(300)
 
     # ══ To place's two lines, in the grower's words ══
@@ -653,6 +665,7 @@ def run(pw):
     # recorded from the card on the one calendar, which says what a day would do before it is picked (#130, scope 3) ══
     year = js("return A.planYear();")
     page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.add_init_script(LATE_STAY)
     page.add_init_script(f"(() => {{ const R = Date, off = new R({year}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; try {{ localStorage.setItem('lrf.tryCard', '1'); }} catch (_) {{}} }})();")
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     open_page(); wait(400)

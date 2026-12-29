@@ -95,9 +95,9 @@
     say(doors.snaps.note, list.length ? `Newest ${when(list[0].at)}` : 'None yet');
   }
   function drawPlan() {
-    const last = (App.state.plan.lrfNext || {}).lastExport, gaps = App.photoGaps(), missing = gaps.varieties + (gaps.map ? 1 : 0);
+    const last = (App.state.plan.lrfNext || {}).lastExport, gaps = App.photoGaps(), missing = root.LRFPhotos.missing() + (gaps.map ? 1 : 0);
     say(doors.copy.note, last ? `Last one ${when(last)}` : 'None yet');
-    say(doors.photos.note, missing ? `${num(missing)} missing` : 'Farm and varieties', missing);
+    say(doors.photos.note, missing ? `${num(missing)} missing` : 'Farm and varieties', gaps.varieties || gaps.map);
     const fresh = root.LRFChanges.fresh(), newer = 'newer' in doors.news.el.dataset;
     say(doors.news.note, newer ? 'A newer version is ready' : fresh ? `${many(fresh, 'new thing')}` : `Preview ${root.LRFChanges.running()}`, newer || fresh);
     const day = root.LRFPutAway.practiceDay();
@@ -114,7 +114,7 @@
   }
 
   // ── "Take a copy" ──
-  let sheet = null, photoSheet = null;
+  let sheet = null;
   const line = (id, name, note, run) => h('button.np-door', { type: 'button', id, onclick: run }, h('span', h('b', name), note ? h('small', { id: id.replace(/(Btn)?$/, 'Note') }, note) : null));
   const act = run => () => {
     sheet.close();
@@ -150,14 +150,7 @@
       line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
       line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
-    const choosePhotos = () => {
-      photoSheet.close();
-      $('photosFile').click();
-    };
-    photoSheet = Parts.sheet('Photos', { id: 'photosSheet', hook: 'photos-sheet', close: () => photoSheet.close() },
-      h('p', 'Add the photo of your farm, or your variety photos: a complete copy (.zip) or the plan folder’s thumbnails.json. Your plan is not replaced.'),
-      line('photosChooseBtn', 'Choose files', '', choosePhotos));
-    document.body.append(sheet, photoSheet);
+    document.body.append(sheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();
   }
@@ -176,8 +169,11 @@
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
-      photos: door('Photos', 'photo', () => photoSheet.showModal(), 'photosBtn', { hook: 'photos-open' }),
-      news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
+      photos: door('Photos', 'photo', () => root.LRFPhotos.open(), 'photosBtn', { hook: 'photos-open' }),
+      news: door('What’s new', 'spark', () => {
+        root.LRFChanges.open();
+        drawPlan();   // what was new a moment ago has now been seen
+      }, 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };

@@ -47,10 +47,8 @@ def run(page):
         });""", bed)
 
     def details():
-        """The picked bed's details on the Map: a bed with something in it shows its small card first."""
+        """The picked bed's card on the Map."""
         page.wait_for_function("LRFMapPage.acts() && LRFMapPage.acts().face()")
-        if js("return LRFMapPage.acts().face().kind;") != "details":
-            page.get_by_role("button", name="All details", exact=True).click()
         page.wait_for_function("document.querySelectorAll('[data-hook=card-more]').length === 1")   # the card before it has faded out
 
     def open_add():
@@ -268,6 +266,32 @@ def run(page):
         hook("bed-add-date").fill(late["next"])
         check("the grower can still choose the no-harvest date and see the frost warning",
               hook("bed-add-save").is_enabled() and "None" in hook("bed-add-fit").inner_text() and "frost" in hook("bed-add-fit").inner_text().lower())
+
+    # a house tomato sown in winter: its likely first pick stands under the year, and no date or forecast moves by it (#351)
+    figures = "[A.contentKey(), JSON.stringify(S.engine.plan.plantings.map(p => { const r = S.engine.calc(p); return r && [+r.field, +r.first, +r.last]; })), LRFMapPage.say().total()]"
+    js("""const beds = A.state.plan.beds.filter(b => S.engine.envOf(b) === 'heated' && S.engine.isSoilBed(b)).slice(0, 2), y = A.planYear(), out = {};
+      A.updateBeds(beds.map(b => b.id), { restPeriods: [] }, 'No rest');
+      A.removePlantings(beds.flatMap(b => S.engine.plantingsIn(b.id)).map(p => p.id));
+      for (const [i, crop] of ['tomato', 'tomato_cherry'].entries()) {
+        A.addPlantings([{ id: 'light-' + crop, bedId: beds[i].id, cropId: crop, date: `${y}-02-17`, dtm: 70, timingMode: 'manual', ft: 5 }], crop, { quiet: true });
+        A.planSowings(['light-' + crop], `${y}-01-06`);
+      }
+      A.setView('map');""")
+    page.evaluate("LRFMapPage.whenReady()")
+    pick = lambda crop: js("A.select({ type: 'planting', id: 'light-' + arg });", crop)
+    pick("tomato")
+    row = hook("gc-light")
+    row.wait_for()
+    before = js(f"return {figures};")
+    check("a tomato sown January 6 is likely picked first May 7 to 27, and the plan's day is 9 days sooner", "May 7 to 27" in row.inner_text() and "9 days later" in row.inner_text())
+    row.click()
+    page.locator(".np-light-says").wait_for()
+    check("a press says what it is counted from, and moves nothing", "9 days sooner" in page.locator(".np-light-says").inner_text() and js(f"return {figures};") == before)
+    page.get_by_role("button", name="Back to the bed").click()
+    row.wait_for()
+    pick("tomato_cherry")
+    page.locator(".np-bed-card", has_text="Cherry").wait_for()
+    check("a cherry tomato, which the sowings say nothing about, has no such line", not row.count())
 
 
 with sync_playwright() as pw:

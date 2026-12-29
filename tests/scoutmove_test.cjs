@@ -33,7 +33,7 @@ const Rails = (global.LRFRails = load('rails.js'));
 for (const [name, file] of [['LRFSeedLib', 'seedlib'], ['LRFWeek', 'week'], ['LRFForecast', 'forecast'], ['LRFTrays', 'trays'], ['LRFSuccession', 'succession']]) global[name] = load(file + '.js');
 load('ui.js');
 load('appplace.js');
-const A = (global.LRFApp = { state: { ready: true, unreadable: false, date: new Date(2027, 5, 27), undo: [] } });
+const A = (global.LRFApp = { state: { ready: true, unreadable: false, date: new Date(2027, 5, 27), undo: [] }, feature: () => true, nurseryWord: text => text });
 load('riveractions.js');
 const Act = global.LRFRiverActions, UI = global.LRFUI, S = E.d2s, D = E.s2d, clone = x => JSON.parse(JSON.stringify(x));
 

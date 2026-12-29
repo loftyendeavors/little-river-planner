@@ -305,7 +305,8 @@
 
     return h('section.wc-card.ck-home-card', { dataset: { hook: 'ck-home' } },
       headRow,
-      h('div.ck-home-grid', bodyCol, keys.length ? h('div.ck-home-actions' + (phone ? '.is-phone' : ''), keys) : null));
+      h('div.ck-home-grid', bodyCol, keys.length ? h('div.ck-home-actions' + (phone ? '.is-phone' : ''), keys) : null),
+      leftOutNote(clock));
   }
 
   function tileActionSpec(clock, item, S) {
@@ -408,7 +409,7 @@
     });
 
     const freeSlotNote = clock.totalSlots
-      ? h('span.ck-muted', '· Stations ' + (clock.items.length + 1) + ' to ' + clock.totalSlots + ' free')
+      ? h('span.ck-muted', '· Stations ' + (clock.read + 1) + ' to ' + clock.totalSlots + ' free')
       : null;
 
     return h('section.wc-card.ck-zones-card', { dataset: { hook: 'ck-zones' } },
@@ -663,6 +664,9 @@
       h('div.ck-facts', facts));
   }
 
+  /** Beside the keys that work the whole clock: they reach the stations its list leaves out. */
+  const leftOutNote = clock => (clock.leftOut ? h('p.ck-muted', { dataset: { hook: 'ck-left-out' } }, root.LRFHydrawise.alsoReaches(clock.leftOut)) : null);
+
   function renderSuspendPanelContent(clock, S) {
     const target = S.state.suspendTarget;
     const title = target ? target.name : 'Every zone on ' + clock.name;
@@ -743,6 +747,7 @@
         }
       }, lbl))),
       dateField,
+      target ? null : leftOutNote(clock),
       h('div.ck-facts',
         S.factRow('Until', dateError ? '—' : S.formatFullDateTime(untilMs)),
         S.factRow('Skips', dateError ? '—' : skipsText)),

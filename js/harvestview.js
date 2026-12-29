@@ -488,7 +488,7 @@
     return Math.abs(difference) < 1e-9 ? 'matches ' + against :
       num(Math.abs(difference),3) + ' ' + unit + (difference < 0 ? ' below ' : ' above ') + against;
   }
-  function openBuyerDemand(initial, initialWeek, chefRequests) {
+  function openBuyerDemand(initial, initialWeek) {
     const engine = App.state.engine, commercial = model('commercial');
     const weeks = F.periods(commercial, 'week').map(({key}) => {
       const start = E.s2d(key), end = E.addDays(start, 6);
@@ -760,11 +760,7 @@
         action.button.textContent = 'Save and plan the shortfall…';
       }
       const commitChoice = h('button.btn', {type:'button', onclick:() => line()}, 'Add buyer');
-      const reference = chefRequests && initial?.key === row.key && initialWeek === col.key ?
-        h('section', { 'aria-label': 'Chef requests' }, h('h3', 'Requested for review'),
-          chefRequests.map(x => h('div', x.buyer.name + ' · ' + num(x.total, 3) + ' ' + row.unit)),
-          h('p', 'Only enter orders you’ve agreed to fill.')) : null;
-      UI.add(clear(body), reference, lines, commitChoice, comparison, action?.variety,
+      UI.add(clear(body), lines, commitChoice, comparison, action?.variety,
         h('div.dialog-actions', h('button.btn',{type:'button',onclick:close},'Cancel'), action?.button,save));
       update();
     }
@@ -1237,10 +1233,12 @@
     function cropLines(row, g, gaps) {
       const many = row.varieties.length > 1 || (row.varieties.length === 1 && !!row.varieties[0].id), isOpen = opened.has(row.key), name = UI.cropName(row.name), gap = gaps && gaps[0];
       const more = h('button.np-fc-dots', { type: 'button', 'aria-label': `More for ${row.name}`, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'fc-more', crop: row.cropId, thing: row.thing || '' }, onclick: e => openRow(e.currentTarget, row, { gaps, many }) }, P.icon('more'));
+      const wants = gap && root.LRFKitchensPage ? root.LRFKitchensPage.askedFor(row.key) : null;   // said on a crop with weeks to fill, where it is the reason to fill them
       const label = h('td.np-fc-name', h('div',
         h('button.np-fc-crop', { type: 'button', dataset: { hook: 'fc-name' }, 'aria-expanded': many && !gap ? String(isOpen) : null, title: gap ? `Plan ${row.name.toLowerCase()} for its weeks to fill` : many ? `${isOpen ? 'Hide' : 'Show'} the varieties` : name !== row.name ? row.name : null, onclick: gap ? () => planGap(gap) : many ? () => toggle(row) : e => openRow(e.currentTarget, row, { gaps, many }) },
           root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size: 24 }), h('span', name)), more,
-        gap && gap.offer ? h('button.np-fc-by', { type: 'button', dataset: { hook: 'fc-sow-by', sow: E.d2s(gap.offer.sow) }, title: `None ${UI.span(gap.from, gap.to)}. ${gap.offer.garden.name} ${gap.offer.bed.bed} is open: about ${F.amount(gap.offer.week, gap.offer.unit, row.group)} a week, ${money(gap.offer.worth)} in all`, onclick: () => planGap(gap) }, h('span', 'Sow by '), h('b', day(gap.offer.sow))) : gap && gap.why ? h('button.np-fc-by', { type: 'button', 'data-why': true, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'fc-see-why' }, title: gap.why, onclick: e => openRow(e.currentTarget, row, { gaps, many }) }, 'See why') : null));
+        wants ? h('button.np-fc-by', { type: 'button', 'data-asked': true, dataset: { hook: 'fc-asked-by', kitchen: wants.id }, title: `${wants.name} asks for it`, onclick: () => root.LRFKitchensPage.open(wants.id) }, 'Asked') : null,
+        gap && gap.offer ? h('button.np-fc-by', { type: 'button', dataset: { hook: 'fc-sow-by', sow: E.d2s(gap.offer.sow) }, title: `None ${UI.span(gap.from, gap.to)}. ${gap.offer.garden.name} ${gap.offer.bed.bed} is open: about ${F.amount(gap.offer.week, gap.offer.unit, row.group)} a week, ${money(gap.offer.worth)} in all`, onclick: () => planGap(gap) }, h('span', 'Sow by '), h('b', day(gap.offer.sow))) : gap && gap.why && !wants ? h('button.np-fc-by', { type: 'button', 'data-why': true, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'fc-see-why' }, title: gap.why, onclick: e => openRow(e.currentTarget, row, { gaps, many }) }, 'See why') : null));
       // with stock carried in from the year before, the crop's line is the year's own and the carried stock is the line under it
       const carry = carries(m, row), cut = carry ? row.carriedTotal : 0, cutWorth = carry ? row.carriedWorth : 0;
       const whole = series === 'picked' && m.keeps ? row.pickedTotal : row.total - cut, worth = row.worth - cutWorth, press = gap ? { onclick: () => planGap(gap) } : {};
@@ -1308,7 +1306,6 @@
     App.openAhead({ mode: 'succession', by: 'amount', cropId: x.row.cropId, thing: x.row.thing || '', varietyId: x.variety || undefined, bedId: x.offer ? x.offer.bed.id : undefined,
       from: E.d2s(run.from), to: E.d2s(run.to), want: Number(run.most.toFixed(2)) });
   }
-  const openInbox = () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand });
   const whoAsked = (x, week) => openBuyerDemand(x.row, week);
   const whoSays = x => (x.ask ? `Asked for by ${[...x.ask.who].join(', ')}` : 'No restaurant has asked for it');
   const missingSays = x => `${F.amount(x.missing, x.row.unit, x.row.group).split(' ')[0]} short`;
@@ -1521,9 +1518,9 @@
     const all = [['sell', 'To sell'], canPick() ? ['picked', 'Picked'] : null, canAsk() ? ['asked', 'Asked'] : null].filter(Boolean);
     return all.length > 1 ? P.segment('What to show', all, onAsked() ? 'asked' : onPicked() ? 'picked' : 'sell', turnTo) : null;
   }
-  /** Where what was asked is read and agreed to: the Chef inbox, with how many kitchens' plans are still to be agreed to; the saved orders where there are no chef links. */
+  /** Where what was asked is read and agreed to: Kitchens, with how many of their plans are still to be agreed to; the saved orders where there are no chef links. */
   function kitchensKey() {
-    const linked = root.LRFChefInbox && chefShown(), n = asked().unread.length, key = P.key(linked ? 'Kitchens' : 'Buyer demand', linked ? openInbox : () => openBuyerDemand(), { look: 'white' });
+    const linked = !!root.LRFKitchensPage && chefShown(), n = asked().unread.length, key = P.key(linked ? 'Kitchens' : 'Buyer demand', linked ? () => root.LRFKitchensPage.open() : () => openBuyerDemand(), { look: 'white' });
     if (linked && n) key.append(h('b.np-fc-count', { title: `${num(n)} kitchen${n === 1 ? '' : 's'} asked for something that is not in your orders yet` }, num(n)));
     key.dataset.hook = 'fc-kitchens';
     return key;
@@ -1541,9 +1538,7 @@
     showKey.id = 'hvShowKey'; showKey.dataset.hook = 'fc-show';
     moreKey.id = 'hvMoreKey'; moreKey.dataset.hook = 'fc-more-menu';
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', () => recordedHarvest(), { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
-      line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }),
-      root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), { dataset: { hook: 'fc-chef-links' } }) : null,
-      root.LRFChefInbox && chefShown() ? line('Chef inbox', 'What kitchens have asked for', openInbox, { dataset: { hook: 'fc-inbox' } }) : null];
+      line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } })];
     const send = P.key('Send a list', () => share(), { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
@@ -1626,6 +1621,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { shutRow(); if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, openCrop, model, pricesOf, openBuyerDemand, openInbox, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, model, pricesOf, openBuyerDemand, chefShown, plannable, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);

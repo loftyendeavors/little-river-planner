@@ -6,12 +6,12 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water', 'equipment'], field: ['fields', 'water', 'equipment'], harvest: ['harvest', 'pick', 'orders'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water', 'equipment', 'pests'], field: ['fields', 'water', 'equipment', 'pests'], harvest: ['harvest', 'pick', 'orders', 'kitchens'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
-  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)));
-  const isAt = place => (place === 'map' && ['towers', 'crates'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)) && (view !== 'pests' || Parts.wordOf(view) === place));   // Pests stands under one of the two
+  const isAt = place => (place === 'map' && ['towers', 'crates', 'short'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
@@ -77,6 +77,7 @@
     // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
+    doors.nursery.el.hidden = tab('trays').hidden;
     for (const way of ['undo', 'redo']) {
       const last = App.state[way].at(-1);
       doors[way].el.hidden = !last;

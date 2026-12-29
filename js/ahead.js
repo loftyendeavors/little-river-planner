@@ -90,7 +90,7 @@
           : `${fmtFt(opt.ft)} · ${fmtFt(opt.feetLeft)} left`;
       const dates = [];
       if (opt.sow) {
-        dates.push(`Nursery sow ${day(opt.sow)}`);
+        dates.push(App.nurseryWord(`Nursery sow ${day(opt.sow)}`));
       }
       if (opt.date) {
         const plantVerb = opt.r && opt.r.c && opt.r.c.method === 'TP' ? 'Transplant' : 'Sow';
@@ -114,10 +114,10 @@
       let balanceText = '';
       let balanceCls = '.ok';
       if (!opt.feasible) {
-        balanceText = opt.why || 'Does not meet the target in this bed.';
+        balanceText = App.nurseryWord(opt.why) || 'Does not meet the target in this bed.';
         balanceCls = '.warn';
       } else if (!opt.needed) {
-        balanceText = opt.why || 'Existing plantings already cover this weekly target.';
+        balanceText = App.nurseryWord(opt.why) || 'Existing plantings already cover this weekly target.';
       } else if (opt.shortfall > 1e-9) {
         balanceText = `Short by ${unitAmt(opt.shortfall, crop, unit)}`;
         balanceCls = '.warn';
@@ -140,7 +140,7 @@
         : null;
       const warnList = opt.warnings && opt.warnings.length
         ? h('ul.ah-size-warns', { dataset: { hook: 'size-warnings', option: opt.id } },
-          opt.warnings.map(w => h('li.' + w.severity, { dataset: { hook: 'size-warning', kind: w.kind } }, plain(w.text))))
+          opt.warnings.map(w => h('li.' + w.severity, { dataset: { hook: 'size-warning', kind: w.kind } }, plain(App.nurseryWord(w.text)))))
         : null;
       const radio = h('input', {
         type: 'radio',
@@ -192,14 +192,14 @@
     const next = o.before ? `before the ${lower(o.before.r.c)}` : 'before this opening ends';
     const line = (label, value) => h('li', h('span', label), h('b', value));
     const sched = t.ok ? h('ol.schedule', { id: 'ahSched' },
-      r.sow ? line('Sow in the nursery', day(r.sow)) : null,
+      r.sow ? line(App.nurseryWord('Sow in the nursery'), day(r.sow)) : null,
       line(r.c.method === 'TP' ? 'Transplant' : 'Sow', day(r.field)),
       line('Harvest', r.harvestDays > 0 ? span(r.first, r.last) : 'none'),
       line('Ground free again', day(E.addDays(t.through, 1))),
       line('Days to spare', t.spare ? `${num(t.spare)} ${next}` : `none ${next}`),
       t.units > 0 ? line('About', F.amount(t.units, t.unit, F.groupOf(crop, t.unit, (App.state.plan.lrfNext || {}).groups))) : null,
       E.d2s(t.latest) !== t.p.date ? line('Could go in as late as', day(t.latest)) : null)
-      : h('p.ah-why', { id: 'ahWhy' }, t.why);
+      : h('p.ah-why', { id: 'ahWhy' }, App.nurseryWord(t.why));
     // a frost date is a note, never a stop: one quiet line under the schedule (#100)
     const frost = t.ok && t.frost ? h('p.help.ah-frost', { id: 'ahFrost', dataset: { hook: 'opening-frost' } }, plain(t.frost)) : null;
     const summer = t.ok && t.summer ? h('p.help.ah-frost', { id: 'ahSummer', dataset: { hook: 'opening-summer' }, style: { color: 'var(--warn)' } }, t.summer) : null;

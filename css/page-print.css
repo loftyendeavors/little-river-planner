@@ -119,3 +119,8 @@
 .np-pr-fill { display: flex; flex-wrap: wrap; gap: 5pt; margin-bottom: 5pt; }
 .np-pr-fill > span { display: grid; justify-items: center; gap: 2pt; font-size: 9pt; line-height: 11pt; }
 .np-pr-fill svg { width: 19pt; height: 38pt; }
+.np-pr-pest { display: grid; grid-template-columns: 44pt minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 2fr); gap: 0 8pt; align-items: start; min-height: 27pt; padding: 5pt 0; border-top: 0.5pt solid #000; }
+.np-pr-pest.np-pr-cols { border: 0; }
+.np-pr-pest.np-pr-cols > :last-child { text-align: left; }
+.np-pr-pest > span { min-width: 0; overflow-wrap: anywhere; }
+.np-pr-pest small { display: block; font-size: 10pt; line-height: 12pt; }

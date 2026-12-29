@@ -451,7 +451,7 @@
   }
 
   function openTasks() {
-    return root.LRFSowView.tasks()
+    return root.LRFSowView.standing()
       .filter(t => ['open', 'part'].includes(t.state) && t.items().length)
       .sort((a, b) => a.due.localeCompare(b.due));
   }
@@ -505,7 +505,7 @@
       engine: eng,
       seedEngine: root.LRFSowView ? root.LRFSowView.sowingEngine() : eng,
       today,
-      tasks: root.LRFSowView ? root.LRFSowView.tasks() : [],
+      tasks: root.LRFSowView ? root.LRFSowView.standing() : [],
       settleCount: root.LRFPanels ? root.LRFPanels.settleCount(eng) : 0,
       inventory: inv,
       seedStock: args => F.river.call('seed_stock', args),
@@ -1679,7 +1679,7 @@
       }
     } else {
       for (const group of data.groups) {
-        const label = group.id === 'field' ? 'Field' : 'Nursery';
+        const label = group.id === 'field' ? 'Field' : LRFApp.nurseryWord('Nursery');
         btns.push(
           makeBtn(label + ' · ' + group.rows.length, () => briefing({ ...opts, scope: group.id }, state, 0, true, null, false), {
             detail: [...new Set(group.rows.map(t => t.title))].slice(0, 3).join(' · '),
@@ -2635,6 +2635,8 @@
 
   root.LRFRiverBar = {
     init, close,
+    /** Whether a move is being made here, which this card answers by itself. */
+    placing: () => placing,
     /** Opened with words, they stand in the box for the grower to finish the question. */
     open(words) {
       open(!!words);

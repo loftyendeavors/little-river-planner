@@ -1,0 +1,159 @@
+diff --git a/css/tour.css b/css/tour.css
+new file mode 100644
+index 00000000..a822859d
+--- /dev/null
++++ b/css/tour.css
+@@ -0,0 +1,34 @@
++.np-tour { position: fixed; z-index: 97; width: 400px; box-sizing: border-box; padding: var(--np-space-16); border-radius: 20px; background: #fdfefb; box-shadow: 0 18px 50px rgba(12, 44, 28, 0.32), 0 2px 8px rgba(12, 44, 28, 0.14); color: var(--np-ink); font-family: var(--np-face); }
++.phone .np-tour { left: 8px; right: 8px; width: auto; }
++.np-tour header { display: flex; align-items: center; gap: var(--np-space-8); }
++.np-tour header p { flex: 1; margin: 0 0 0 4px; }
++.np-tour header :is(b, small) { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
++.np-tour header small { font-weight: 400; font-size: var(--np-type-15); color: var(--np-mut); }
++.np-tour-ring { position: relative; display: grid; place-items: center; flex: none; width: 60px; height: 60px; }
++.np-tour-ring > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
++.np-tour-ring circle { fill: none; stroke: #e1ebe5; stroke-width: 6; }
++.np-tour-ring circle[data-done] { stroke: var(--np-g4); }
++.np-tour-crest svg { display: block; width: 38px; height: 38px; }
++.np-tour .np-key { height: 48px; }
++.np-tour header .np-key { padding: 0 14px; font-size: var(--np-type-15); }
++.np-tour header .np-key[data-bare] { width: 48px; padding: 0; }
++.np-tour header .np-key[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
++.np-tour-say { margin: var(--np-space-16) 0; font: 600 var(--np-type-20)/26px var(--np-face); letter-spacing: -0.012em; text-wrap: pretty; }
++.np-tour-keys { display: flex; gap: var(--np-space-12); }
++.np-tour-keys .np-key { flex: 1; justify-content: center; font-size: var(--np-type-16); }
++.np-tour-keys .np-key[data-look="go"] { flex: 1.7; }
++.np-tour-pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--np-space-8); margin-bottom: var(--np-space-16); }
++.np-tour-pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 72px; border: 0; border-radius: var(--np-corner-12); background: #eaf2ec; color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
++.np-tour-pages b { color: var(--np-ink); font-weight: 600; }
++.np-tour-pages .np-icon { width: 22px; height: 22px; }
++.np-tour-light { position: fixed; z-index: 96; pointer-events: none; border-radius: 14px; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--np-g4), 0 16px 36px 4px rgba(12, 44, 28, 0.38); transition: left 320ms, top 320ms, width 320ms, height 320ms; }
++.np-tour-light[hidden] { display: none; }
++.np-do.np-tour-lift { background: #fff; border-radius: 14px; }
++.phone .np-do.np-tour-lift { box-shadow: 0 0 0 6px #fff; }
++@media (prefers-reduced-motion: reduce) { .np-tour-light { transition: none; } }
++/* The note after a tick is in the browser's top layer, over the light, so its key carries the light itself; on a phone it stands on her card. */
++body.phone.np-touring[data-view] .np-toast { --toast-bottom: 318px; bottom: 318px; }
++.toast-action.np-tour-lift { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--np-g4); }
++.np-tour-light[data-foot] { box-shadow: 0 0 0 3px var(--np-g4); }
++/* The job is back in its list to see, so the line that says so would only cover the next stop. */
++.np-touring .np-toast:not(:has(.toast-action)) { display: none; }
+diff --git a/js/tour.js b/js/tour.js
+new file mode 100644
+index 00000000..942ad2a0
+--- /dev/null
++++ b/js/tour.js
+@@ -0,0 +1,113 @@
++/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
++/* A drawing, not for merging: Scout shows a grower around on the planner's own pages, in a practice copy. A stop names the control it points
++ * at; a press on that control, or Next, goes on. */
++(function (root) {
++  'use strict';
++  const { h, s, clear } = root.LRFUI, Parts = root.LRFParts, App = root.LRFApp;
++  const phone = () => document.body.classList.contains('phone'), one = sel => [...document.querySelectorAll(sel)].find(el => el.offsetWidth);
++  const word = name => (phone() ? one(`.np-foot [data-place="${name}"]`) : one(`[data-word-btn="${name}"]`));
++  const garden = () => {
++    if (phone()) return one('.np-fm-tile[data-garden="g-house-a"]');
++    const P = root.LRFMapPage, v = P.lay().gardens.find(g => g.id === 'g-house-a').beds.map(b => P.boxOf(b.id)), x = Math.min(...v.map(b => b.left)) - 10, y = Math.min(...v.map(b => b.top)) - 38;
++    return { box: new DOMRect(x, y, Math.max(...v.map(b => b.right)) + 10 - x, Math.max(...v.map(b => b.bottom)) + 24 - y), press: () => P.garden('g-house-a') };
++  };
++  const STOPS = [
++    { view: 'sow', say: 'These are today’s jobs. When you’ve done one, tick it off here.', at: () => one('.np-do:not(.ticking) .np-ring'), row: el => el.closest('.np-do') },
++    { say: 'If you tick the wrong one, press Undo and it comes right back.', at: () => one('.np-toast .toast-action') || one('#undoBtn') },
++    { say: 'Now press Map, and you’ll see the whole farm.', at: () => word('map') },
++    { view: 'map', say: 'Press a garden to see its beds up close.', at: garden },
++    { say: 'Last one. Press Harvest to see what you’ll be picking.', at: () => word('harvest') }];
++  const PAGES = [['season', 'Plan'], ['tray', 'Nursery'], ['house', 'Houses'], ['field', 'Field'], ['drop', 'Water'], ['packet', 'Seed']];
++  let i = -1, ring = null, card = null, lifted = null, aim = null, due = 0;
++  const crest = () => {
++    const at = document.querySelector('#pmark svg, .np-scout svg').cloneNode(true);
++    return h('span.np-tour-crest', at);
++  };
++  const progress = n => s('svg', { viewBox: '0 0 64 64' }, s('circle', { cx: 32, cy: 32, r: 28 }), s('circle', { cx: 32, cy: 32, r: 28, 'data-done': '', pathLength: 100, 'stroke-dasharray': `${n * 100} 100` }));
++  const quiet = () => {
++    const el = Parts.key([s('svg', { class: 'np-icon', viewBox: '0 0 24 24' }, s('path', { d: 'M4 10v4h3.5L12 18V6L7.5 10ZM15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10' })), h('span', 'Quiet')], () => el.setAttribute('aria-pressed', String(el.getAttribute('aria-pressed') !== 'true')), { look: 'pale' });
++    return el;
++  };
++  function show(n, head, line, keys, extra) {
++    clear(card).append(h('header', h('span.np-tour-ring', progress(n), crest()), h('p', h('b', 'Scout'), h('small', head)), quiet(), Parts.key('', stop, { icon: 'close', look: 'pale', label: 'Stop the tour' })), h('p.np-tour-say', line), ...(extra ? [extra] : []), h('div.np-tour-keys', keys.filter(Boolean)));
++  }
++  function drop() {
++    clearTimeout(due);
++    if (lifted) lifted.classList.remove('np-tour-lift');
++    lifted = aim = null;
++    ring.hidden = true;
++  }
++  /** The thing she names comes up off the page, and her card stands beside it. */
++  function lift(tries = 20) {
++    const t = STOPS[i], got = t && t.at();
++    // A page or a note that is still arriving has nothing to point at yet.
++    if (!got) return void (tries && (due = setTimeout(lift, 120, tries - 1)));
++    const el = got.box ? null : t.row ? t.row(got) : got;
++    drop();
++    aim = got;
++    if (el) {
++      el.scrollIntoView({ block: 'nearest' });
++      (lifted = el).classList.add('np-tour-lift');
++    }
++    const r = got.box || el.getBoundingClientRect(), pad = got.box ? 4 : el.closest('.np-foot') ? -3 : t.row && phone() ? 6 : 0, W = innerWidth, H = innerHeight;
++    const note = el && el.closest('.np-toast');
++    ring.hidden = Boolean(note);
++    ring.toggleAttribute('data-foot', Boolean(el && el.closest('.np-foot')));
++    Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
++    if (phone()) {
++      const low = !note && r.bottom > H - 320 && r.top < H - 90;
++      Object.assign(card.style, low ? { top: 'auto', bottom: `${H - r.top + 16}px` } : { top: 'auto', bottom: '80px' });
++      return;
++    }
++    const w = card.offsetWidth, tall = card.offsetHeight, beside = !note && r.right + 24 + w < W && r.top > 110;
++    const left = beside ? r.right + 24 : Math.max(24, Math.min(r.left + r.width / 2 - 64, W - w - 24)), top = beside ? Math.max(120, Math.min(r.top + r.height / 2 - tall / 2, H - tall - 24)) : (note ? note.getBoundingClientRect() : r).bottom + 20;
++    Object.assign(card.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
++  }
++  function go(n) {
++    i = n;
++    if (n >= STOPS.length) return end();
++    const t = STOPS[n];
++    if (t.view && App.state.view !== t.view) App.setView(t.view);
++    drop();
++    show(n / STOPS.length, `${n + 1} of ${STOPS.length}`, t.say, [n ? Parts.key('Back', () => go(n - 1), { look: 'pale' }) : null, Parts.key('Next', next, { look: 'go' })]);
++    due = setTimeout(lift, 420);
++  }
++  /** Next presses the thing itself, so the page answers the same either way. */
++  function next() {
++    const got = aim = aim || STOPS[i].at();
++    if (!got) return go(i + 1);
++    if (got.click) return got.click();
++    got.press();
++    go(i + 1);
++  }
++  function end() {
++    drop();
++    show(1, 'All 5 done', 'That’s what you’ll use every day. Pick a page and I’ll show you that one too.', [Parts.key('Done for Now', stop, { look: 'go' })],
++      h('div.np-tour-pages', PAGES.map(([icon, name]) => h('button', { type: 'button' }, Parts.icon(icon), h('b', name)))));
++    Object.assign(card.style, phone() ? { top: 'auto', bottom: '80px' } : { left: 'auto', right: '24px', top: '128px' });
++  }
++  function offer() {
++    build();
++    show(0, 'New here?', 'Want me to show you around? It’s five presses, and nothing you do is saved.', [Parts.key('Not Now', stop, { look: 'pale' }), Parts.key('Show Me', () => go(0), { look: 'go' })]);
++    Object.assign(card.style, phone() ? { top: 'auto', bottom: '80px' } : { left: 'auto', right: '24px', top: '128px' });
++  }
++  function stop() {
++    drop();
++    document.body.classList.remove('np-touring');
++    ring.remove();
++    card.remove();
++    card = null;
++    i = -1;
++  }
++  function build() {
++    if (card) return;
++    document.body.classList.add('np-touring');
++    document.body.append(ring = h('i.np-tour-light', { hidden: true }), card = h('section.np-tour', { role: 'dialog', 'aria-label': 'Scout shows you around' }));
++  }
++  document.addEventListener('click', e => {
++    if (!card || i < 0 || i >= STOPS.length || card.contains(e.target)) return;
++    const got = aim, hit = got && (got.contains ? got.contains(e.target) : e.clientX > got.box.left && e.clientX < got.box.right && e.clientY > got.box.top && e.clientY < got.box.bottom), n = i;
++    if (hit) setTimeout(() => go(n + 1), 350);
++  }, true);
++  root.LRFTour = { offer, go, end, stop, build };
++})(window);

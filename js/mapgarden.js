@@ -18,6 +18,7 @@
   const { h, s } = root.LRFUI, Lay = root.LRFMapLay, Draw = root.LRFMapDraw, { Cast } = root.LRFMapCast;
   /** The room over an opened garden for its crops' names, and under it for its varieties and days: less where the page gives its lower part to something else (view.below). */
   const TOP = 52, BELOW = 130, KEPT = 4;
+  const placed = q => ({ left: `${q[0]}px`, top: `${q[1]}px`, width: `${q[2]}px`, height: `${q[3]}px` }), place = (el, q) => Object.assign(el.style, placed(q));
   const mixed = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 
   class Opened {
@@ -77,7 +78,7 @@
     laid(g, rows = this.asRows(g)) {
       const [W, H] = this.room();
       if (rows) return Lay.openRows(this.say.rows(g).spec.rows, W, H + 94, this.say.months, g.kind === 'towers');
-      const L = Lay.open(g, W, H, { beside: this.say.beside(g), rows: g.kind === 'crates' ? this.say.crateRows() : null });
+      const L = Lay.open(g, W, H, { beside: this.say.beside(g), rows: g.kind === 'crates' ? this.say.crateRows() : null, towers: g.kind === 'towers' ? this.say.together(g, this.view.day) : null });
       return { ...L, under: Math.floor(this.view.h - this.view.foot - this.corner(L)[1] - L.h) };   // the room for words between the garden and the strip
     }
     corner(L) {
@@ -106,7 +107,7 @@
 
     // ── its pieces, made ahead ──
     castKey(g) {
-      return [this.spec(g, false).key, this.words() && this.land, this.studio.ground, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
+      return [this.spec(g, false).key, g.kind === 'towers' ? this.say.together(g, this.view.day).join(' ') : '', this.words() && this.land, this.studio.ground, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
     }
     /** Ask the painter for a garden in pieces; then(cast) when they are there. Without `then` they are only laid ready. */
     want(g, urgency, then) {
@@ -121,7 +122,7 @@
         return;
       }
       const laid = this.laid(g, false), from = this.view.placesOf(g), wish = { key, then: then ? [then] : [], place: then || urgency < 7 ? `cast ${g.id}` : `ahead ${urgency}` };
-      const three = laid.boxes.some(([id, q]) => {
+      const three = g.kind !== 'towers' && laid.boxes.some(([id, q]) => {
         const f = from.get(id), shape = q[2] / q[3];
         return f && Math.abs(shape - 1) > 0.12 && Math.abs(f[2] / f[3] / shape - 1) > 0.03;
       });
@@ -188,7 +189,7 @@
       if (view.mode) view.halt();
       if (old && old.pointer) old.pointer.off();
       this.picked = null;
-      const beds = h('div.np-map-beds', L.boxes.map(([id, q], i) => h('button', { type: 'button', tabindex: i ? -1 : 0, dataset: { bed: id }, 'aria-label': this.tell.name(id, g), style: { left: `${q[0]}px`, top: `${q[1]}px`, width: `${q[2]}px`, height: `${q[3]}px` }, onclick: e => this.tell.press(id, e) })));
+      const beds = h('div.np-map-beds', L.boxes.map(([id, q], i) => h('button', { type: 'button', tabindex: i ? -1 : 0, dataset: { bed: id }, 'aria-label': this.tell.name(id, g), style: placed(q), onclick: e => this.tell.press(id, e) })));
       const line = rows ? h('i.np-day-line', { 'aria-hidden': 'true' }, h('b')) : null, pics = h('div.np-open-pics');
       const el = h('div.np-open', { role: 'group', 'aria-label': g.name, dataset: { garden: g.id, kind: rows ? 'rows' : g.kind }, style: { width: `${L.w}px`, height: `${L.h}px`, left: `${corner[0]}px`, top: `${corner[1]}px`, opacity: '0' } }, pics, line, beds);
       const S = this.now = { garden: g, laid: L, rows, at: corner, el, pics, beds, line, runner: { el, over: null }, ok: false, shown: false, key: '', cast: null, then: [] };
@@ -211,8 +212,9 @@
       if (turn || rows || plain || still()) {
         view.away(true);
         this.redraw(false, () => {
-          if (still() || plain) S.spring.set({ x: 0, y: 0, s: 1, o: 1 });
-          else S.spring.go({ x: 0, y: 0, s: 1, o: 1 }, { from: turn ? { x: 0, y: 0, s: 1, o: 0 } : { ...this.home(S), o: 0 }, d: LEN.garden * 0.8, wait: turn ? 0.64 : 0 });
+          const x = -(S.aside || 0);   // a bed picked before the picture is there has moved the garden aside for its card already
+          if (still() || plain) S.spring.set({ x, y: 0, s: 1, o: 1 });
+          else S.spring.go({ x, y: 0, s: 1, o: 1 }, { from: turn ? { x: 0, y: 0, s: 1, o: 0 } : { ...this.home(S), o: 0 }, d: LEN.garden * 0.8, wait: turn ? 0.64 : 0 });
         });
         later(plain || still() ? 0 : turn ? 1000 : LEN.garden * 800, ok);
         return;
@@ -232,7 +234,7 @@
         S.cast = cast;
         this.dress(cast, S);
         if (!dark) view.away(true);
-        cast.go(true, { from: view.placesOf(g), at, dark, wait: dark ? 0.07 : 0, within: L.beside, done: () => {
+        cast.go(true, { from: view.placesOf(g), at, dark, wait: dark ? 0.07 : 0, within: L.beside || g.kind !== 'beds', done: () => {
           there = true;
           end();
         } });
@@ -313,6 +315,7 @@
         this.turn(S);
         return;
       }
+      if (g.kind === 'towers' && !rows) this.regroup(S);
       if (then) S.then.push(then);
       const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}|${this.studio.ground}`;
       if (S.rows) this.dayLine(S);
@@ -321,7 +324,7 @@
         return;
       }
       const plain = view.ask + !!view.front, change = !S.rows && S.shown && !unroll && S.plain === plain && S.day !== view.day ? view.changed({ day: S.day, ask: view.ask, front: !!view.front, marks: this.say.marks(S.day) }, { day: view.day, ask: view.ask, front: !!view.front, marks: this.say.marks(view.day) }) : new Map();
-      const ids = g.beds.map(b => b.id).filter(id => change.has(id)), first = !S.shown;
+      const ids = g.kind === 'towers' ? [] : g.beds.map(b => b.id).filter(id => change.has(id)), first = !S.shown;
       const job = S.rows ? { what: 'yearRows', spec, laid: S.laid, dpr: view.dpr, on } : { what: 'opened', spec, laid: S.laid, dpr: view.dpr, on, run: ids.length ? { was: S.spec, ids } : null };
       Object.assign(S, { key, spec, plain, day: view.day, shown: true });
       drop(S.waits);
@@ -336,6 +339,17 @@
         else view.show(S.pics, picture, box, first ? 0 : LEN.small);
         this.arrived(S);
       });
+    }
+    /** On another day other towers stand together: they are laid out anew, and what is drawn there stays where it is till the new drawing comes. */
+    regroup(S) {
+      const L = this.laid(S.garden);
+      if (JSON.stringify(L) === JSON.stringify(S.laid)) return;
+      const at = this.corner(L), way = move(S.at[0] - at[0], S.at[1] - at[1]), boxes = new Map(L.boxes);
+      for (const c of S.pics.children) c.style.transform = `${way} ${c.style.transform}`;
+      Object.assign(S, { laid: L, at, key: '' });
+      Object.assign(S.el.style, { width: `${L.w}px`, height: `${L.h}px`, left: `${at[0]}px`, top: `${at[1]}px` });
+      for (const b of S.beds.children) if (boxes.has(b.dataset.bed)) place(b, boxes.get(b.dataset.bed));
+      if (this.picked) this.aside(this.picked, S.room);
     }
     arrived(S) {
       for (const f of S.then.splice(0)) f();
@@ -375,7 +389,7 @@
       };
       const list = boxes.filter(([id]) => to.has(id)).map(([id, q]) => {
         const b = this.lay.bed(id), parts = this.say.partsOf(b, this.view.day), tone = parts.length ? Draw.tones.crop(parts[0]) : this.say.isOpen(id, this.view.day) ? Draw.tones.open() : Draw.tones.rest(), uri = parts.length && root.LRFThumbs.pic(parts[0].photos[0]);
-        const photo = uri ? h('img', { src: uri, alt: '' }) : null, white = h('u'), el = h('i', { style: { background: Draw.fill(tone) } }, photo, white), a = at(q, from), z = at(to.get(id), N.at);
+        const photo = uri ? h('img', { src: uri, alt: '' }) : null, white = h('u'), el = h('i', { style: { background: Draw.fill(tone) } }, photo, white), own = (q, flat) => (g.kind === 'towers' && !flat ? end(q, false) : q), a = at(own(q, level), from), z = at(own(to.get(id), N.laid.level), N.at);   // a tower comes and goes at its foot, never as a tall bar
         host.append(el);
         return { el, photo, white, a, z, ha: end(a, level), hz: end(z, N.laid.level) };
       });
@@ -466,8 +480,8 @@
       if (!S) return;
       const box = id != null && !S.rows && S.laid.boxes.find(b => b[0] === id), D = this.view.dpr;
       const past = box ? Math.max(0, S.at[0] + box[1][0] + box[1][2] + 26 - (this.view.w - room)) : 0;
-      S.aside = past;
-      S.spring.go({ x: -Math.round(past * D) / D, y: 0, s: 1, o: S.ok ? 1 : S.spring.v.o }, { d: LEN.dusk });
+      Object.assign(S, { aside: Math.round(past * D) / D, room });
+      S.spring.go({ x: -S.aside, y: 0, s: 1, o: S.ok ? 1 : S.spring.v.o }, { d: LEN.dusk });
     }
   }
   root.LRFMapGarden = { Opened };

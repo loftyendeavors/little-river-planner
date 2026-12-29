@@ -59,8 +59,11 @@
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
+  root.LRFPestsPage.init();
+  root.LRFKitchensPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
+  root.LRFShortPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
@@ -90,7 +93,7 @@
   const Parts = root.LRFParts, pagesOf = word => Parts.pagesUnder(word.dataset.word).map(([view]) => view);
   /** The word a page is open under, with the page's own tab. */
   const placeOf = view => {
-    if (view === 'towers' || view === 'crates') return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; part of the plan, with no tab of its own
+    if (['towers', 'crates', 'short'].includes(view)) return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map; part of the plan, with no tab of its own
     const tab = nav.querySelector(`[data-view-btn="${view}"]`);
     return tab && { tab, word: nav.querySelector(`[data-word="${Parts.wordOf(view)}"]`) };
   };
@@ -99,7 +102,10 @@
   function drawWords() {
     const view = App.state.view, now = placeOf(view), was = shown;
     // Water and Equipment go on under the word the grower is in, and their tabs stand beside its other pages
-    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) now.word.querySelector('.np-pages').append(...shared);
+    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) {
+      const pages = now.word.querySelector('.np-pages');
+      pages.append(...shared, ...pages.querySelectorAll('[data-last]'));   // a tab marked last stays after the shared ones
+    }
     if (now && ['climate', 'fields'].includes(view)) App.state.waterWord = now.word.dataset.word;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them

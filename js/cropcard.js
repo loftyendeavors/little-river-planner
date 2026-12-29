@@ -3,7 +3,7 @@
  * has one line of figures under it; every other figure and step is one press on the revenue. A pressed bed shows what stands
  * in it on the map's day, else its open ground and what fits there.
  *
- * The year is js/cardyear.js, the bed js/cardbed.js, Scout js/cardscout.js; what they share is js/cardkit.js. Every change goes
+ * On the Map a bed's card is js/mapbed.js, made from the figures, steps and menus here. The year is js/cardyear.js, the bed js/cardbed.js, Scout js/cardscout.js; what they share is js/cardkit.js. Every change goes
  * through the function that made it before (App.updatePlanting and the rest), one step and one Undo. The card's host (its
  * menus, its calendar, the walk) is js/card.js, handed in as H.
  */
@@ -156,14 +156,14 @@
   };
 
   /** The line under the year: its days. `y` is what is shown, `x` what the plan has. */
-  function whenCells(x, y) {
-    const R = y.r, live = y !== x, inTray = y.sow || R.c.method === 'TP' || R.bulbs, shut = K.closed(x.p, x.r), cells = [];
-    if (y.sow) cells.push(mark(K.cell('Sow', day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: `Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`, why: shut.sow, key: 'sow' }), live && +y.sow !== +x.sow));
-    cells.push(mark(K.cell(inTray ? 'Plant' : 'Sow', day(y.from), { under: inTray ? goes(y) : 'direct', press: a => changeDay('plant', x, a), why: shut.plant, key: 'plant' }), live && +y.from !== +x.from));
+  function whenCells(x, y, brief = false) {
+    const R = y.r, words = brief ? { sow: 'Sown', plant: 'Planted', pick: 'First pick', out: 'Last pick' } : { sow: 'Sow', plant: 'Plant', pick: 'First picking', out: 'Last picking' }, live = y !== x, inTray = y.sow || R.c.method === 'TP' || R.bulbs, shut = K.closed(x.p, x.r), cells = [];
+    if (y.sow) cells.push(mark(K.cell(words.sow, day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: App.nurseryWord(`Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`), why: shut.sow, key: 'sow' }), live && +y.sow !== +x.sow));
+    cells.push(mark(K.cell(inTray ? words.plant : words.sow, day(y.from), { under: inTray ? goes(y) : 'direct', press: a => changeDay('plant', x, a), why: shut.plant, key: 'plant' }), live && +y.from !== +x.from));
     if (!inTray && R.seeds) cells.push(mark(K.cell('Seeds', num(R.seeds), { under: rate(R), key: 'seeds' }), live && R.seeds !== x.r.seeds));
-    if (!(R.harvestDays > 0)) return [...cells, K.cell('First picking', 'None', { off: true }), K.cell('Out', day(y.out), { off: true })];
-    cells.push(mark(K.cell('First picking', day(R.first), { under: `in ${K.dayDiffWords(R.first, y.from)}`, press: a => changeDay('pick', x, a), why: shut.pick, key: 'pick', title: 'Press to change' }), live && +R.first !== +x.r.first));
-    cells.push(mark(K.cell('Last picking', day(y.out), { under: `for ${K.plural(R.harvestDays, 'day')}`, press: a => changeDay('out', x, a), why: shut.out, key: 'out', title: 'Press to change' }), live && +y.out !== +x.out));
+    if (!(R.harvestDays > 0)) return [...cells, K.cell(words.pick, 'None', { off: true }), K.cell('Out', day(y.out), { off: true })];
+    cells.push(mark(K.cell(words.pick, day(R.first), { under: `in ${K.dayDiffWords(R.first, y.from)}`, press: a => changeDay('pick', x, a), why: shut.pick, key: 'pick', title: 'Press to change' }), live && +R.first !== +x.r.first));
+    cells.push(mark(K.cell(words.out, day(y.out), { under: `${brief ? '' : 'for '}${K.plural(R.harvestDays, 'day')}`, press: a => changeDay('out', x, a), why: shut.out, key: 'out', title: 'Press to change' }), live && +y.out !== +x.out));
     return cells;
   }
   /** A typed change saved, unless it changes nothing or cannot be held. */
@@ -291,12 +291,12 @@
     const figs = [['Plants', r.plants], made].filter(Boolean);
     return h('p.card-figs', { dataset: { hook: 'card-quantities' } }, figs.map(([k, v]) => h('span', `${k} `, h('b', num(v)))));
   }
-  function jobs(x) {
+  function jobs(x, more = []) {
     if (C.open !== 'work') return null;
     const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, warns = e.dateWarnings(p, r);
     const stand = e.isPerennial(r.c) ? h('div.card-box', h('label.card-box', h('span', 'Stand planted in'), P.standBox(e, p, r, { name: 'gc-stand', onFail: C.H.draw })), h('small.card-note', { dataset: { hook: 'stand-said' } }, P.standSays(e, p, r))) : null;
     const panel = h('div.gc-more', { dataset: { hook: 'gc-more' } },
-      h('div.gc-five', sizeCells(x)),
+      h('div.gc-five', more, sizeCells(x)),
       warns.length > (C.warned ? 1 : 0) ? P.seasonNotes(e, p, r, 'card-warn') : null,
       h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)), e.isSoilBed(r.b) ? P.matesBox(e, p) : null,
       stand, P.givesPart(e, p, r), stepsPart(x), quantities(x), P.sowingNote(r, p), daysAndYield(x));
@@ -401,6 +401,7 @@
     const f = soil && e.footprint(p, x.r), whole = f && (!f.rows || f.rows.count === f.rows.total) && x.r.rows > 1 && x.r.rows <= 12;
     const items = [
       ['work', 'Every figure and step', () => toggle('work')],
+      root.LRFMapBed.takes(x.r) && !K.readOnly() ? ['tell', 'Tell Scout what to change', () => C.tell()] : null,
       from(mine, 'succession'), from(mine, 'fail'), from(mine, 'wait'), null,
       H.canAdd(bed) ? ['add', 'Add planting…', () => H.startAdd(bed)] : null,
       here ? ['here', here[1], here[2]] : null,
@@ -447,8 +448,8 @@
       H.dots(() => menu(x)), H.cross());
   }
   /** While something is pulled or tried: the pictures and the figures show what it would come to, with a word over the hand. */
-  function liveOn(x, year, bed, lines, bubble) {
-    return (y, said, at, places) => {
+  function liveOn(x, year, bed, bubble, lines = () => {}) {
+    env.live = (y, said, at, places) => {
       if (!y) return;
       const was = C.pose;
       year.paint(y);
@@ -464,13 +465,20 @@
       bubble.style.left = K.clamp(at.x - card.left, half, card.width - half) + 'px';
       bubble.style.top = on.top - card.top + (at.up || 0) + 'px';
     };
+    return (y, places) => env.live(y, '', null, places);
   }
   function crop(p) {
-    const x = K.read(p), H = C.H;
+    const x = K.read(p), H = C.H, own = root.LRFMapBed.takes(x.r);
     if (C.key !== p.id) {
       C.key = p.id;
       C.ask = false;
       if (!(C.open === 'steps' && C.stay === p.id)) C.open = '';
+    }
+    if (own) {
+      const box = shell(root.LRFMapBed.face(x, C, kit), p.cropId);
+      box[0].classList.add('np-bed-card');
+      C.over = null;
+      return box;
     }
     const year = root.LRFCardYear.make(env, x.r.b, x), bed = root.LRFCardBed.make(env, x.r.b, x);
     const bubble = h('span.gc-bubble', { hidden: true, role: 'status' }), lead = h('div.gc-lead'), when = h('div.gc-five'), lie = h('div.gc-five');
@@ -480,13 +488,15 @@
         UI.add(box, kids);
       }
     };
-    env.live = liveOn(x, year, bed, lines, bubble);
+    liveOn(x, year, bed, bubble, lines);
     lines(x);
     const foot = root.LRFCardScout.make({ C, H, live: (y, places) => env.live(y, '', null, places), keep, keepPlaces }, x);
     C.over = null;
     return shell([header(x), lensLine(x.r.b), failedPart(p), bubble, lead,
       h('div.gc-time', year.box, when), h('div.gc-lie', bed.box, lie), pickKey(x), extra(x), jobs(x), foot], p.cropId);
   }
+
+  const kit = { env, go, toggle, mark, typedLie, whenCells, varieties, nameWords, menu, failedPart, liveOn, extra, jobs, pickKey };
 
   // ── open ground: the same pictures, and what fits as a table ──
   const bedSize = bed => (K.eng().isSoilBed(bed) ? `${num(bed.w, 1)} × ${num(bed.l, 1)} ft` : `${num(K.eng().capOf(bed))} ${K.eng().capUnit(bed)}`);
@@ -638,7 +648,8 @@
     C.H = H;
     const e = K.eng();
     if (what.kind === 'planting') return e.isRack(what.r.b) ? null : crop(what.p);
-    const bed = what.bed;
+    const bed = what.bed, shown = bed && root.LRFMapPage.showing() && what.kind === 'bed' ? e.planting((root.LRFMapPage.acts().card() || {}).planting) : null;
+    if (shown && shown.bedId === bed.id && !e.isRack(bed) && !e.isPool(bed)) return crop(shown);
     if (!bed || e.isRack(bed) || e.isPool(bed)) return null;
     const list = e.isSoilBed(bed) ? H.openings(bed) : [];
     if (what.kind === 'opening') {

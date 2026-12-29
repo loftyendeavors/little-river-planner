@@ -18,7 +18,7 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { on: K, mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, filled, crateEnds, CORNER } = draw.kit;
+    const { C, width } = draw, { on: K, clear, shades, growing, box, text, body, bed, ring, sheet, roofed, picture, pictured, plus, cropTone, openTone, CORNER } = draw.kit;
     let on = C;   // the colors of the words beside the garden's ground; draw.kit.on() are those of the words on it
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
@@ -188,58 +188,76 @@
     }
 
     // ── towers and crates ──
+    const { stand, towerPictures, crateParts } = draw.kit, back = (spec, t) => !!spec.front && !t.show && !t.lit;
+    /** Every tower with its own crop and its own growth; under those that stand together, what they say and how many they are. */
     function towers(g, spec, L, o) {
-      const at = new Map(L.boxes);
+      const at = new Map(L.boxes), of = new Map(spec.beds.map(t => [t.id, t])), pictures = towerPictures();
       if (!o.noBeds) for (const t of spec.beds) {
-        const q = at.get(t.id), D = draw.kit.pixels(g), d = Math.round((L.c - 8) * D) / D, x = Math.round((o.x + q[0] + (q[2] - d) / 2) * D) / D, y = Math.round((o.y + q[1] + (q[3] - d) / 2) * D) / D;
-        const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [], inside = d - 2 * margin(g, d);
-        if (spec.front && !t.show && !t.lit) {
-          g.fillStyle = mix(tone.a, K().card, 0.74);
-          box(g, [x, y, d, d], d / 2);
-          g.fill();
-          continue;
-        }
-        body(g, [[[x, y, d, d], tone]], false, 0.5);
-        if (t.lit || t.on) ring(g, [x, y, d, d], d, t, 0.5);
-        if (photos.length) picture(g, photos, x + d / 2, y + d / 2, inside, 0.5);
-        else if (!p) plus(g, x + d / 2, y + d / 2, inside, t.tier === 1);
+        const [x, y, w, h] = at.get(t.id), X = o.x + x + w / 2, Y = o.y + y + h, p = t.parts[0], round = [X - w * 0.42, Y - w * 0.84, w * 0.84, w * 0.84];
+        pale(g, { dim: back(spec, t) }, () => {
+          if (pictures) stand.tower(g, X, Y, h, t.tower, pictures);
+          else body(g, [[round, p ? cropTone(p) : openTone()]], false, 0.5);
+        });
+        if (t.lit || t.on) ring(g, pictures ? [o.x + x + w * 0.04, o.y + y - w * 0.1, w * 0.92, h + w * 0.16] : round, w, t, pictures ? 0.3 : 0.5);
       }
-      if (o.noWords) return;
-      for (let line = 0; line < L.lines; line++) {
-        const list = spec.beds.filter(t => t.line === line), y = o.y + 26 + line * (L.c + 44);
-        say(g, `Row ${line + 1}`, o.x + 24, y + L.c / 2 + 5, 16, 600, K().ink, 'left');
-        for (let i = 0, j; i < list.length; i = j + 1) {
-          j = i;
-          while (j + 1 < list.length && list[j + 1].said[0] === list[i].said[0]) j++;
-          const a = at.get(list[i].id), z = at.get(list[j].id), room = z[0] + z[2] - a[0] + 20, said = list[i].said, t = said.find(s => width(s, 15) < room) || said[said.length - 1];
-          say(g, t, o.x + (a[0] + z[0] + z[2]) / 2, y + L.c + 21, 15, 600, list[i].hot ? K().go : K().mut);
-        }
+      if (!o.noWords) for (const { ids, x, foot, wide } of L.groups) {
+        const list = ids.map(id => of.get(id)).sort((a, b) => a.more - b.more), said = [...new Set(list.map(t => t.when))], count = `${ids.length} ${ids.length === 1 ? 'tower' : 'towers'}`;
+        const words = said.length > 1 ? `${said[0].replace(/ each$/, '')} to ${said[said.length - 1]}` : said[0], size = fits([18, 16, 14], [[words, 600, wide]]) || 14;
+        pale(g, { dim: list.every(t => back(spec, t)) }, () => {
+          say(g, shortened(words, size, 600, wide), o.x + x, o.y + foot + 30, size, 600, K().ink);
+          say(g, count, o.x + x, o.y + foot + 51, 15, 400, K().ink);
+        });
       }
     }
-    const PART = { pick: 'picking', in: 'growing', later: 'to plant', done: 'done' };
-    /** One crop, one bed, told from its picture: being picked, growing, still to be planted, done. */
+    const DOES = { pick: 'Picking', in: 'Growing', later: 'To Plant' };
+    /** A crop's photo, its name, its next day, and a square for each crate that is not done. What the squares mean stands over them, with how many there are. */
     function crates(g, spec, L, o) {
-      const rows = spec.rows, at = new Map(L.boxes), wide = Math.max(...rows.map(c => (L.p < PAIR ? width(c.crop, 16) + 8 + width(c.sub, 15, 400) : Math.max(width(c.crop, 16), width(c.sub, 15, 400)))));
-      for (const c of rows) {
-        const b = at.get(c.id), q = draw.snap(g, [o.x + b[0], o.y + b[1], b[2], b[3]]), h = q[3], y = q[1] + h / 2, photos = pictured([c.photo]), ends = crateEnds(q, c, photos.length ? h * 1.12 : h * 0.3, null);
+      const at = new Map(L.boxes), sums = new Map(), close = L.photo < 56;
+      for (const c of spec.rows) pale(g, { dim: spec.front }, () => {
+        const [bx, by] = at.get(c.id), x0 = o.x + bx, y0 = o.y + by, X = x0 + L.photo + 18, u = Math.max(0.5, L.step - Math.max(1, L.step * 0.17)), photo = pictured([c.photo]), parts = crateParts(c), rows = Math.ceil(parts.reduce((n, p) => n + p.n, 0) / L.per);
         if (!o.noBeds) {
-          body(g, c.fill != null ? filled(c.fill, q[2], h, l => [q[0], q[1], l, h]) : c.more != null ? [[q, more(c.more)]] : ends.map(p => [[q[0], q[1], Math.min(p.to, q[2]), h], p.tone]), false);
-          if (photos.length) picture(g, photos, q[0] + h / 2, y, h - 2 * margin(g, h));
+          if (photo.length) picture(g, photo, x0 + L.photo / 2, y0 + L.photo / 2, L.photo);
+          let i = 0;
+          for (const p of parts) for (let k = 0; k < p.n; k++, i++) stand.crate(g, [X + (i % L.per) * L.step, y0 + L.photo - (rows - 1 - Math.floor(i / L.per)) * L.step - u, u, u], p.what, p.tone, photo.length ? (g, x, y, size) => picture(g, photo, x, y, size, 0.24) : null);
         }
-        if (o.noWords) continue;
-        if (c.more == null) ends.forEach((p, i) => {
-          const from = q[0] + (i ? ends[i - 1].to + h * 0.3 : (photos.length ? h : 0) + h * 0.26), t = [`${p.n} ${PART[p.what]}`, String(p.n)].find(s => from + width(s, 15) <= q[0] + p.to - h * 0.34);
-          if (t) say(g, t, from, y + 5.4, 15, 600, { pick: C['on-pick'], in: C.on, later: C.go, done: C.mut }[p.what], 'left');
-        });
-        const left = o.x - 22 - wide, right = o.x + L.w + 20, [first, second] = c.lines;
-        pair(g, L, [c.crop, c.sub], left, y, wide, 16, 600, on.ink);
-        pair(g, L, [first, second], right, y, 236, 16, c.hot ? 600 : 400, c.hot ? on.go : on.ink);
+        for (const p of parts) if (c.more == null) sums.set(p.what, { n: (sums.get(p.what) || { n: 0 }).n + p.n, tone: p.tone });
+        if (o.noWords) return;
+        const room = at.get(c.id)[2] - L.photo - 18, day = c.lines[0], after = X + width(c.crop, 17, 600) + 10;
+        say(g, shortened(c.crop, close ? 17 : 19, 600, room), X, y0 + (close ? 14 : 17), close ? 17 : 19, 600, K().ink, 'left');
+        if (!close) say(g, shortened(day, 15, c.hot ? 600 : 400, room), X, y0 + 39, 15, c.hot ? 600 : 400, K().ink, 'left');
+        else if (after + width(day, 14, 400) <= X + room) say(g, day, after, y0 + 14, 14, 400, K().ink, 'left');
+      });
+      if (o.noWords || spec.front) return;
+      let x = o.x + 4;
+      const y = o.y - 40, lead = spec.rows.find(c => c.picking), photo = lead ? pictured([lead.photo]) : [];
+      for (const [what, word] of Object.entries(DOES)) {
+        const all = sums.get(what);
+        if (!all) continue;
+        const count = String(all.n), wide = width(count, 16, 600);
+        if (K() !== C) {   // the square stands on the garden's green here too; paper is white all over
+          const [, c, share] = K().ground[1];
+          box(g, [x, y, 32, 32], 8);
+          for (const color of [K().land, `rgba(${c},${share})`]) {
+            g.fillStyle = color;
+            g.fill();
+          }
+        }
+        stand.crate(g, [x + 6, y + 6, 20, 20], what, all.tone, photo.length && L.step * 0.83 > 16 ? (g, x, y, size) => picture(g, photo, x, y, size, 0.24) : null);
+        say(g, count, x + 42, y + 22, 16, 600, on.ink, 'left');
+        say(g, word, x + 48 + wide, y + 22, 16, 400, on.ink, 'left');
+        x += 78 + wide + width(word, 16, 400);
       }
     }
     const KINDS = { beds, towers, crates };
     /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
     function opened(g, spec, L, o) {
-      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
+      const card = { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true };
+      if (!o.noCard && spec.house && K() !== C) roofed(g, card, spec.house);
+      else if (!o.noCard) sheet(g, card);
+      if (!o.noCard && spec.kind !== 'beds' && K() !== C) {
+        const feet = spec.kind === 'towers' ? [...new Set(L.groups.map(u => o.y + u.foot))] : [o.y + L.h * 0.8];
+        stand.hills(g, card.sheet, card.corner, feet, spec.kind === 'towers' ? L.high * 0.5 : L.h * 0.4, K().hills);
+      }
       KINDS[spec.kind](g, spec, L, o);
     }
 
@@ -351,14 +369,14 @@
       const layer = o => page(L, dpr, said, (g, at) => opened(g, spec, L, { ...at, ...o }));
       const card = layer({ noBeds: true, noWords: true });
       pieces.push({ kind: 'card', c: card.c, box: card.box });
-      const all = layer({ noCard: true, noWords: true }).c;
+      const all = spec.kind === 'towers' ? null : layer({ noCard: true, noWords: true }).c;
       for (const [id, q0] of L.boxes) {
         const to = onPixels(q0, dpr), [a, b, w, h] = to, level = q0[2] > q0[3], t = Math.min(w, h);
         const slices = !three || Math.max(w, h) <= t * 2.1 ? [['whole', -PAST, -PAST, w + 2 * PAST, h + 2 * PAST]]
           : level ? [['middle', t - over, -PAST, w - 2 * t + 2 * over, h + 2 * PAST], ['far', w - t, -PAST, t + PAST, h + 2 * PAST], ['head', -PAST, -PAST, t + PAST, h + 2 * PAST]]
             : [['middle', -PAST, t - over, w + 2 * PAST, h - 2 * t + 2 * over], ['far', -PAST, -PAST, w + 2 * PAST, t + PAST], ['head', -PAST, h - t, w + 2 * PAST, t + PAST]];
         for (const [kind, x, y, W, H] of slices) {
-          const c = cut(all, dpr, left + a + x, top + b + y, W, H);
+          const c = spec.kind === 'towers' ? alone(spec, L, dpr, id, a + x, b + y, W, H) : cut(all, dpr, left + a + x, top + b + y, W, H);
           if (kind === 'middle') trim(c, level, Math.round(over * dpr), Math.round(PAST * dpr));
           pieces.push({ kind, id, level, to, c, box: [f(x), f(y), W, H] });
         }
@@ -370,6 +388,13 @@
       }
       return { pieces };
     }
+    /** One tower without its neighbors, whose leaves reach over its own ground. x, y from the card's corner. */
+    function alone(spec, L, dpr, id, x, y, w, h) {
+      const c = canvas(w * dpr, h * dpr), g = pen(c);
+      g.scale(dpr, dpr);
+      towers(g, { ...spec, beds: spec.beds.filter(t => t.id === id) }, L, { x: -x, y: -y, noWords: true });
+      return c;
+    }
     /** Where the middle lies over the ends, its shadow would be there twice. */
     function trim(c, level, n, past) {
       const g = c.getContext('2d'), w = c.width, h = c.height;
@@ -379,9 +404,10 @@
     /** Its words, cut where no word runs across: [the beds they belong to, x, y, w, h]. */
     function wordPlaces(spec, L) {
       const [left, top, right, foot] = L.rim, all = L.boxes.map(b => b[0]), wide = L.w + left + right;
-      if (spec.kind === 'towers') return Array.from({ length: L.lines }, (_, i) => [spec.beds.filter(t => t.line === i).map(t => t.id), -left, 26 + i * (L.c + 44) - 22, wide, L.c + 44]);
+      if (spec.kind === 'towers') return L.groups.map(({ ids, x, foot, wide }) => [ids, x - wide / 2, foot + 10, wide, 52]);
+      if (spec.kind === 'crates') return [[all, -left, -top, wide, top], ...L.boxes.map(([id, q]) => [[id], q[0] + L.photo + 12, q[1] - 4, q[2] - L.photo - 12, q[3] + 8])];
       if (L.columns > 1) return L.boxes.map(([id, q]) => [[id], q[0] - 190, q[1] - 12, q[2] + 300, q[3] + 24]);
-      if (L.level) return L.boxes.flatMap(([id, q]) => [[[id], -left, q[1] - 13, left, q[3] + 26], [[id], L.w, q[1] - 13, right, q[3] + 26], ...(spec.kind === 'crates' ? [[[id], q[0] + q[3], q[1], q[2] - q[3], q[3]]] : [])]);
+      if (L.level) return L.boxes.flatMap(([id, q]) => [[[id], -left, q[1] - 13, left, q[3] + 26], [[id], L.w, q[1] - 13, right, q[3] + 26]]);
       if (L.beside) return [...L.boxes.map(([id, q], i) => {
         const x = i ? q[0] - 16 : 0;
         return [[id], x, 0, (i < L.boxes.length - 1 ? L.boxes[i + 1][1][0] - 16 : L.w) - x, L.h];

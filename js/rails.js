@@ -555,7 +555,7 @@
           const w = { ...o.p }, asked = !o.p.bedLayout && +o.p.ft > 0 && o.r.physicalLength < L - EPS ? +o.p.ft : null;
           for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt', 'tapeAt']) delete w[key];   // H0: its lines were its bed's
           if (asked) w.ft = asked;
-          w.wait = { why: 'Another crop took its bed', from: bed.id };
+          w.wait = { why: 'Another crop took its bed', from: bed.id, plants: o.r.plants };
           return w;
         }) };
       }

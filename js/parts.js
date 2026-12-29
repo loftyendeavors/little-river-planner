@@ -169,7 +169,8 @@
   /** The pages of a word that are switched on: [[view, words], …]. */
   function pagesUnder(word) {
     const both = root.LRFWaterView.wordsNow().includes(word) ? SHARED : [], own = [...document.querySelectorAll(`.np-words [data-word="${word}"] [data-view-btn]`)].filter(tab => !SHARED.includes(tab.dataset.viewBtn));
-    return [...own, ...both.map(view => document.querySelector(`.np-words [data-view-btn="${view}"]`))].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
+    const all = [...own.filter(tab => !('last' in tab.dataset)), ...both.map(view => document.querySelector(`.np-words [data-view-btn="${view}"]`)), ...own.filter(tab => 'last' in tab.dataset)];
+    return all.filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
   }
   /**
    * The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys, and Scout last at

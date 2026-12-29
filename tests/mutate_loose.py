@@ -26,7 +26,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-PN, SE, SP, LE, CSS = "js/panels.js", "js/seeds.js", "js/seedpage.js", "js/looseends.js", "css/app.css"
+PN, SE, SP, LE, CSS, SR, AP, BC, CV = "js/panels.js", "js/seeds.js", "js/seedpage.js", "js/looseends.js", "css/app.css", "js/series.js", "js/appplace.js", "js/barcard.js", "js/cropview.js"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
  ("the count is in ink, not in its own colour", CSS, "/* a newer plan came with this copy of the page */", ".np-bar #settleBadge > b { background: var(--ink); }"),
@@ -35,15 +35,15 @@ PAGE = [
  ("ground booked twice is listed with what can wait", PN, "{ key: 'ground', kind: 'needs',", "{ key: 'ground', kind: 'minute',"),
  ("the rows of Crop data open it where it was", "js/cropview.js", "    ui.show = 'check';\n    ui.query = '';", "    ui.query = '';"),
  ("the crops with no price are no row of Loose ends", "js/cropview.js", "open0 ? row0('yields'", "false ? row0('yields'"),
- ("Escape leaves the list open", LE, "    e.stopPropagation();\n    back();", "    e.stopPropagation();"),
- ("a click elsewhere leaves the list open", LE, "    document.addEventListener('pointerdown', outside, true);\n", ""),
+ ("Escape leaves the list open", BC, "    e.stopPropagation();\n    back();", "    e.stopPropagation();"),
+ ("a click elsewhere leaves the list open", BC, "    document.addEventListener('pointerdown', outside, true);\n", ""),
  ("seed no row can count is listed with what can wait, and not counted", SE, "{ key: 'lots', kind: 'needs',", "{ key: 'lots', kind: 'minute',"),
  ("seed no line can count is said over the list with nothing chosen", SP, "const strays = () => (ui.filter === 'open' && !ui.query.trim() ? m.unlisted.length : 0);", "const strays = () => m.unlisted.length;"),
  ("seed on order is no choice of the Seed list", SP, "['ordered', 'On order', x => x.r.onOrder > 0], ", ""),
  ("the choice for seed on order lists what is short of seed or plants", SP, "['ordered', 'On order', x => x.r.onOrder > 0]", "['ordered', 'On order', x => x.r.short > 0]"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
- ("the list stays open when the last thing that needed the grower is settled", PN, "      if (Ends.from() !== badge && k) Ends.draw(looseRows);\n      else Ends.close();\n", "      if (Ends.from() !== badge && k) Ends.draw(looseRows);\n"),
+ ("the list stays open when the last thing that needed the grower is settled", PN, "Ends.draw(looseRows);   // the last answer stays in sight with its Undo\n      else Ends.close();\n", "Ends.draw(looseRows);\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),
  ("a lot whose variety is gone has no way to be removed", SP, "ways = [{ words: 'Remove this lot', act: 'remove',", "ways = []; void [{ words: 'Remove this lot', act: 'remove',"),
  ("“Remove this lot” removes nothing", SP, "if (App.editStock(done, (lib, ctx) => SL.deleteLot(lib, u.lot.id, ctx), was)) toast(done", "if (App.editStock(done, lib => lib, was)) toast(done"),
@@ -55,6 +55,25 @@ PAGE = [
  ("the list opens on the count from before the edit", PN, "    if (settleSoon) drawSettle();\n    if (!looseWhole) {", "    if (!looseWhole) {"),
  ("the checks are told the count is drawn while it is still to come", PN, "    if (settleSoon || settleDone !== settleAsked) return;", "    if (false) return;"),
  ("the list holds only what needs the grower when it is opened", PN, "    if (!looseWhole) {\n      looseRows = looseEnds();", "    if (false) {\n      looseRows = looseEnds();"),
+ # a planting with no bed: the key is the answer
+ ("two plantings that wait are offered the same bed", SR, "openFor(eng, w, named)", "openFor(eng, w)"),
+ ("a bed is offered on a day that is past", SR, " && !S.pastSowings(eng, [x.p], E.d2s(new Date())).length", ""),
+ ("a bed is offered that takes more plants than it had", SR, " && x.r.plants === w.wait.plants", ""),
+ ("a field planting is offered a bed in a house", SR, "x.garden.type === garden.type && ", ""),
+ ("the bed it was taken out of is offered first", SR, "(x.bed.id === left.id ? 2 :", "(x.bed.id === left.id ? -1 :"),
+ ("a bed of another length is offered", SR, "Math.abs(x.r.physicalLength - had) < 0.5", "true"),
+ ("the plants it had are forgotten on the way to waiting", AP, "from: bed.id, plants: r.plants }", "from: bed.id }"),
+ ("a bed half taken meanwhile gets half of it", SR, "{}, 'whole', true)", "{}, 'free', true)"),
+ ("an answer given on the card is picked and said in a message as well", AP, "      if (said) return p;\n", ""),
+ ("what was answered does not say so", LE, "if (last) out.push(givenEl(last));", ""),
+ ("the card goes when its last question is answered", PN, " || Ends.answered()) Ends.draw", ") Ends.draw"),
+ ("the phone's key does not name the bed", SR, "`Plant it in ${short}`", "'Plant it there'"),
+ ("the day picking ends is asked by nobody", CV, "'Crop figures that want a look', look), question }", "'Crop figures that want a look', look) }"),
+ ("a day of another year is taken", CV, "E.validDate(date) && date.getFullYear() === year", "E.validDate(date)"),
+ ("the day picking ends is set for one crop alone", CV, "await setFarmEnd(md);", "await setEnd(L[0], L[0].places.find(p => p.env === 'heated'), md);"),
+ ("the window names only the crops that are asked about", CV, "endMoves(input.value.slice(5))", "new Set(endAsked(crops().list).map(m => m.id))"),
+ ("the window sets another day than the one typed", CV, "const md = input.value.slice(5);", "const md = E.d2s(D.thanksgiving(year)).slice(5);"),
+ ("the words of the row open nothing", LE, "dataset: { show: r.key }, onclick: () => go(x.open)", "dataset: { show: r.key }, onclick() {}"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

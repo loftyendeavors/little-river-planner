@@ -375,10 +375,7 @@
       } });
     }
     if (photos.firstChild) {
-      const list = photos.querySelector('ul.how'), lines = list.children.length, says = photos.querySelector('p.help').textContent;
-      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', n: lines, open: async () => {
-        if (await UI.confirm({ title: 'Pictures missing', body: says, confirmLabel: 'Add photos…', detail: list })) $('photosFile').click();
-      } });
+      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', n: photos.querySelector('ul.how').children.length, open: () => root.LRFPhotos.open() });
     }
     return rows;
   }
@@ -622,7 +619,7 @@
    */
   function jobItems(p, r, c, sow, onlyOut = null) {
     const Week = root.LRFWeek, eng = App.state.engine, today = App.today(), seedDirect = sow && sow.kind === 'field' && (sow.unit === 'seeds' || sow.unit === 'g');
-    const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'] : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
+    const words = st => st.kind === 'sow' ? ['Sow in nursery', 'Sown in nursery'].map(App.nurseryWord) : st.kind === 'field' ? (c.method === 'TP' ? ['Transplant', 'Transplanted'] : seedDirect ? ['Direct sow', 'Direct sown'] : ['Plant', 'Planted']) : JOB_WORDS[st.kind];
     const list = Week.steps(eng, p).filter(st => (onlyOut === true ? st.kind === 'out' : onlyOut === false ? st.kind !== 'out' : true));
     return list.map(st => {
       const w = words(st);
@@ -841,7 +838,7 @@
     const rounding = batch.mode === 'row' ? 'whole rows' : batch.mode === 'half' ? 'half trays' : batch.mode === 'tray' ? 'whole trays' : '';
     const bench = p && !r.tw && r.sow && !r.established && !p.done?.harden && r.field > r.sow;
     const choice = p?.raisedOutside == null ? 'crop' : p.raisedOutside ? 'outside' : 'cover';
-    const location = bench && field('Seedling bench', h('select', { onchange: ev => {
+    const location = bench && field(App.feature('nursery') ? 'Seedling bench' : 'Seedlings raised', h('select', { onchange: ev => {
       const v = ev.target.value, outside = v === 'crop' ? null : v === 'outside';
       if (!App.updatePlanting(p.id, { raisedOutside: outside }, v === 'crop' ? 'Use the crop’s seedling bench' : outside ? 'Raise outdoors from sowing' : 'Raise under cover')) ev.target.value = choice;
     } }, [['crop', `Crop · ${r.c.raisedOutside ? 'Outdoor' : 'Under cover'}`], ['cover', 'Under cover'], ['outside', 'Outdoor']].map(([value, label]) => h('option', { value, selected: choice === value }, label))),
@@ -879,7 +876,7 @@
       h('header.insp-head.planting', { style: { '--crop': color } },
         root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: name, size: 64, cls: 'head' }),
         h('p.eyebrow', 'Live tray batch'), h('h2', name),
-        h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
+        !App.feature('nursery') ? null : h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('section.insp-section',
         h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), stat('Expected', money(r.len * price))),
@@ -887,7 +884,7 @@
           h('li' + (sown ? '.done' : ''), h('span', sown ? 'Sown' : 'Sow'), h('b', UI.dayLong(r.field).replace(/, \d{4}$/, ''))),
           h('li', h('span', 'Ready'), h('b', UI.dayLong(r.first).replace(/, \d{4}$/, '')))),
         h('p.help', plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
-        h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
+        !App.feature('nursery') ? null : h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
       varieties.length || v ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
       App.sowingOf(p) ? h('section.insp-section', h('h3', 'Sowing'), sowingBox(p)) : null,
       plan ? null : h('div.insp-actions', h('button.btn.danger', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove batch')));
@@ -1221,7 +1218,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1422,6 +1419,8 @@
       const items = page.needsYou();   // today's, so they stand before what the plan has wrong
       if (items.length) rows.push({ key, kind: 'needs', name, sign, n: items.length, go: 'Open', open: items[0].open, items: most => items.slice(0, most) });
     }
+    const asks = root.LRFKitchensPage.needsYou();
+    if (asks.length) rows.push({ key: 'kitchens', kind: 'needs', name: 'Kitchens to answer', sign: 'crate', n: asks.length, go: 'Open', open: () => root.LRFKitchensPage.open(), items: most => asks.slice(0, most) });
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
@@ -1458,7 +1457,7 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (Ends.from() !== badge && k) Ends.draw(looseRows);
+      if ((Ends.from() !== badge && k) || Ends.answered()) Ends.draw(looseRows);   // the last answer stays in sight with its Undo
       else Ends.close();
       return atRest();
     }

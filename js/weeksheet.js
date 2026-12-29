@@ -12,7 +12,13 @@
   const plural = (n, one) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const isOpen = t => t.state === 'open' || t.state === 'part';
-  const lateIn = week => (week === T.monday(App.today()) ? Tasks().tasks().filter(t => isOpen(t) && t.due < week) : []);
+  const lateIn = week => (week === T.monday(App.today()) ? Tasks().standing().filter(t => isOpen(t) && t.due < week) : []);
+  /** Sowings over two weeks late: the paper lists what the page lists, so they and the later work of their plantings are only counted. */
+  const missed = () => root.LRFTodayMissed.split(Tasks().tasks(), App.today()).missed;
+  function fieldWork() {
+    const ids = new Set(missed().flatMap(t => t.items().map(i => i.id)));
+    return ids.size ? new Map([...Field().work()].map(([iso, jobs]) => [iso, jobs.filter(j => !ids.has(j.p.id))])) : Field().work();
+  }
 
   /** The things of a list under what they share, in the order they come. */
   function group(list, keyOf) {
@@ -84,38 +90,39 @@
   // ── the page ──
   const row = (when, words, left, right) => h('div.np-pr-day', { dataset: { hook: 'week-row', day: when || 'late' } }, h('p', h('b', { 'data-word': !when }, when ? String(E.s2d(when).getDate()) : 'Late'), h('span', words)), h('div', left), h('div', right));
   function dayRow(iso, tasks, jobs) {
-    const trays = root.LRFTrayMapView.dayTrays(iso).filter(t => t.parts.some(p => p.state === 'open' || p.state === 'part'));
+    const off = new Set(missed().map(t => t.key)), trays = root.LRFTrayMapView.dayTrays(iso).filter(t => t.parts.some(p => (p.state === 'open' || p.state === 'part') && !off.has(p.key)));
     return row(iso, UI.DAYS[E.s2d(iso).getDay()], [trays.length ? h('div.np-pr-fill', trays.map(tray)) : null, nursery(tasks.filter(t => t.due === iso && t.half === 'nursery'))], field(jobs.get(iso) || []));
   }
   /** What an earlier week left, a line a job: its beds and trays are on Tasks, where it is recorded or put off. */
   function lateRow(late) {
     const VERBS = [['Sow', 'plugs', 'rockwool'], ['Live trays', 'live'], ['Pot up', 'potup'], ['Harden off', 'harden'], ['Sow', 'direct'], ['Plant', 'plant'], ['Move out', 'move'], ['Pull out', 'out']];
     const said = half => VERBS.map(([did, ...ids]) => [did, late.filter(t => t.half === half && ids.includes(t.id))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', ')));
-    return row(null, 'to do', said('nursery'), said('field'));
+    const n = missed().length, them = n === 1 ? 'it' : 'them';
+    return row(null, 'to do', [said('nursery'), n ? h('p', { dataset: { hook: 'week-missed' } }, `${plural(n, 'sowing')} over two weeks late ${n === 1 ? 'is' : 'are'} not listed here. Drop or move ${them} on Today.`) : null], said('field'));
   }
   const title = week => {
     const from = E.s2d(week), to = E.s2d(T.add(week, 6)), long = x => x.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
     return `${long(from)} to ${from.getMonth() === to.getMonth() ? to.getDate() : long(to)}`;
   };
   function draw(host, form, list) {
-    const paper = new Paper.Paper(host, { hook: 'week-sheet', form, name: 'Week', title }), jobs = Field().work(), open = Tasks().tasks().filter(isOpen);
-    const head = () => h('div.np-pr-day.np-pr-halves', h('p'), h('p', 'Nursery'), h('p', 'Field'));
+    const paper = new Paper.Paper(host, { hook: 'week-sheet', form, name: 'Week', title }), jobs = fieldWork(), open = Tasks().standing().filter(isOpen);
+    const head = () => h('div.np-pr-day.np-pr-halves', h('p'), h('p', App.nurseryWord('Nursery')), h('p', 'Field'));
     for (const week of new Set(list.map(T.monday))) {
-      const late = lateIn(week);
+      const late = lateIn(week), more = late.length || (week === T.monday(App.today()) && missed().length);
       paper.page(week);
       paper.body.append(head());
-      paper.lines([...[0, 1, 2, 3, 4, 5, 6].map(i => dayRow(T.add(week, i), open, jobs)), ...(late.length ? [lateRow(late)] : [])], { under: () => [head()] });
+      paper.lines([...[0, 1, 2, 3, 4, 5, 6].map(i => dayRow(T.add(week, i), open, jobs)), ...(more ? [lateRow(late)] : [])], { under: () => [head()] });
       const notes = h('div.np-sheet-sign', h('span', 'Notes'), h('i'));
       paper.body.append(notes);
       if (!paper.fits()) notes.remove();   // a line to write on is not worth a page of its own
     }
     return paper.end();
   }
-  /** The days with work, and today where only an earlier week's is left. */
+  /** The days with work, and today where only late work is left. */
   function days() {
-    const found = new Set(Tasks().tasks().filter(t => isOpen(t) && t.half === 'nursery').map(t => t.due));
-    for (const [iso, jobs] of Field().work()) if (jobs.some(j => j.did !== 'Clear')) found.add(iso);
-    if (lateIn(T.monday(App.today())).length) found.add(App.today());
+    const found = new Set(Tasks().standing().filter(t => isOpen(t) && t.half === 'nursery').map(t => t.due));
+    for (const [iso, jobs] of fieldWork()) if (jobs.some(j => j.did !== 'Clear')) found.add(iso);
+    if (lateIn(T.monday(App.today())).length || missed().length) found.add(App.today());
     return [...found].sort();
   }
   root.LRFWeekSheet = { id: 'week', page: 'sow', name: 'Week', whole: true, forms: [['week', 'Week']], days, draw, none: { week: 'No work' } };

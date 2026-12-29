@@ -20,7 +20,8 @@
   }
 
   function page(v, t) {
-    const { key, choice, dial, slot, typed, count } = t, zone = v.zone, all = Z.bedsOf(eng(), v.id), names = Z.clocks(v.book, v.ctx.status, zone.clock);
+    const { key, choice, dial, slot, typed, count } = t, zone = v.zone, all = Z.bedsOf(eng(), v.id), told = Z.zonesOf(v.book), shown = z => App.shows().inGarden(z.gardenId);
+    const names = Z.clocks({ zones: told.filter(shown) }, H.seen(v.ctx.status, told, shown), zone.clock);
     if (!zone.chosen) Object.assign(zone, Z.waysOf(eng(), v.book, v.id));
     let now = Z.gives(eng(), v.book, zone, v.day);
     slot(h('i'), () => {
@@ -121,8 +122,9 @@
 
     function stationNote() {
       if (!zone.station) return h('small', 'Which one opens this valve');
-      const { here: [held], gone: [lost] } = Z.holders(eng(), v.book, zone, v.ctx.gardens()), clock = (v.ctx.status?.controllers || []).find(c => c.name === zone.clock);
+      const { here: [held], away, gone: [lost] } = Z.holders(eng(), v.book, zone, v.ctx.gardens()), clock = (v.ctx.status?.controllers || []).find(c => c.name === zone.clock);
       if (held) return h('small', { 'data-bad': 'true' }, `Waters ${held.name} already`);
+      if (away.length) return h('small', { 'data-bad': 'true' }, 'Waters a part you left out');
       if (lost) return h('small', `Was ${lost.name}, in ${eng().plan.gardens.find(g => g.id === lost.gardenId)?.name || 'a former garden'}`);
       return h('small', clock && !clock.zones?.some(s => s.relay === Number(zone.station)) ? 'This clock doesn’t list it' : 'Free on this clock');
     }

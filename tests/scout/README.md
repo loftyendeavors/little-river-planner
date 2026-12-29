@@ -1,8 +1,10 @@
 # Scout's test questions
 
-`questions.js` holds 47 questions a grower would ask, with what a right answer must and must not hold. The facts in the
+`questions.js` holds 53 questions a grower would ask, with what a right answer must and must not hold. The facts in the
 answers (a bed's varieties, seed on hand, the day's jobs) are read from the made-up farm by the planner's own code when the
-questions are scored, for Sunday, June 27, 2027.
+questions are scored, for Sunday, June 27, 2027. The houses, the weather, the picks and the watering week come from
+`service.py`, which stands in for the greenhouse service with fixed readings and puts its own picks and approved week in the plan
+being scored.
 
 | Group | What it catches |
 |---|---|
@@ -17,9 +19,9 @@ questions are scored, for Sunday, June 27, 2027.
 
 ## Scoring
 
-- **27 are Scout's own**, settled on the device with no AI: `sh tests/b.sh scout`, and in every full run. All must pass.
+- **30 are Scout's own**, settled on the device with no AI: `sh tests/b.sh scout`, and in every full run. All must pass.
   `ALL=1 python3 -I tests/scout_check.py <app folder>` prints each question with what Scout said.
-- **17 need the AI.** They are scored against the live model, on the made-up farm, with this same file:
+- **23 need the AI.** They are scored against the live model, on the made-up farm, with this same file:
   1. `python3 -I tests/scout_live.py <app folder> start turns.json` prints the first turns.
   2. In the live planner, signed in as the owner, paste `live.js` and run `await scoutTurns({…})` with them. Each turn is one of
      the day's 60 calls, so do it when he is not using Scout.
@@ -37,6 +39,9 @@ questions are scored, for Sunday, June 27, 2027.
 | Dec 22, 2026 | #1006: the look-ups, live | 27 of 27 | 12 of 17 (#1076: three real misses, one untrue reason, one right answer the test is too strict for; no made-up figure shown) |
 | Dec 22, 2026 | #1076, still gpt-oss-120b | 27 of 27 | 12 of 16, one not asked. The two tomato guide questions got worse: a new line about a house's temperature kept it from the guide. A bed's ready date and "enough seed" were still held back: this AI sets dates with a narrow space (U+202F), which the figure check did not know. All four mended in #1131. Two tests were wrong and were mended (a crop pulled out counted as planted out; "I can't tell if it's leaf mold" read as a diagnosis). Middle time to an answer 2.5 s, longest 5.6 s |
 | Dec 22, 2026 | #1131: Claude Sonnet 5.6, low effort | 27 of 27 | **17 of 17**, every reply from Sonnet, no figure held back. Middle time to a whole answer 3.5 s, longest 5.8 s (one turn 1.4 to 4.0 s). 27 calls. With no credits, tried live just before: gpt-oss-120b answered three of three |
+
+What the planner reads for the AI (each figure against the page it comes from, and nothing the service's list does not name) is
+held by `sh tests/b.sh scoutreads`, in every full run; its faults are `sh tests/faults.sh scoutreads page`.
 
 ## Adding one
 
