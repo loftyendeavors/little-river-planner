@@ -154,17 +154,20 @@
 
     /**
      * What a kitchen was told yes to, for a crop and a week, from the answers as they are saved: one whose page is paused or withdrawn
-     * asks for nothing here and still expects it. An answer counts for nothing once the kitchen asks for something else, or no longer asks.
+     * asks for nothing here and still expects it. Where its asks can be read, each that stands with its answer counts. Where they can't,
+     * or in another season, the last answer about the crop is the one that holds; of two given on one day, the larger.
      */
     function yesOf(k, row, week) {
-      const byYear = new Map();
+      const seasons = new Map();
       for (const [key, x] of Object.entries(saved)) {
         const [of, who] = key.split('/');
-        if (who !== k.id || x.answer !== 'yes' || x.product !== row.key || (x.unit && !counts(row, x.unit)) || !x.weeks?.[week]) continue;
-        if (of === year && k.read && !k.asks.some(a => a.key === key && a.answer)) continue;
-        byYear.set(of, (byYear.get(of) || 0) + +x.weeks[week]);   // a week at the turn of the year is in two seasons' forecasts
+        if (who !== k.id || x.product !== row.key) continue;
+        const n = x.answer === 'yes' && (!x.unit || counts(row, x.unit)) ? +x.weeks?.[week] || 0 : 0, day = x.told || x.at || '', had = seasons.get(of) || { day: '', n: 0 };
+        if (of === year && k.read) {
+          if (k.asks.some(a => a.key === key && a.answer)) seasons.set(of, { day, n: had.n + n });
+        } else if (day >= had.day) seasons.set(of, { day, n: day === had.day ? Math.max(had.n, n) : n });
       }
-      return Math.max(0, ...byYear.values());
+      return Math.max(0, ...[...seasons.values()].map(x => x.n));   // a week at the turn of the year is in two seasons' forecasts
     }
     /** What the other kitchens were told yes to and what they ordered, for a crop and a week: the larger of the two for each. */
     function promised(row, week, id) {
@@ -189,13 +192,14 @@
         const asked = a.amounts ? a.amounts[w.key] : a.amount || 0, have = a.row ? haveOf(a.row, w.key, k.id) : 0;
         return { key: w.key, asked, have, short: asked && !a.apart ? have < asked * SHORT : !(have > 0) };
       }).filter(w => named || !w.short || a.answer?.weeks?.[w.key] != null);   // "any week" is every week there is something of it
+      a.over = !(named || weeks).length;
       const amounts = [...new Set(a.weeks.map(w => w.asked))];
       a.amount = Math.max(0, ...amounts);
       a.varies = amounts.length > 1;
     }
     for (const k of kitchens) {
-      // An ask for weeks that are over is done with. A yes never sent whose own weeks are over says nothing any more: what is left is asked again.
-      k.asks = k.asks.filter(a => a.weeks.length || !a.row);
+      // An ask for weeks that are over is done with; one with nothing left for it still waits for its answer. A yes never sent whose own weeks are over says nothing any more: what is left is asked again.
+      k.asks = k.asks.filter(a => !a.over || !a.row);
       for (const a of k.asks) if (a.answer?.answer === 'yes' && !a.answer.told && !a.weeks.some(w => a.answer.weeks?.[w.key] != null)) a.answer = null;
     }
     return kitchens;
@@ -274,9 +278,10 @@
   function letter(asks) {
     const list = untold(asks), low = s => s.charAt(0).toLowerCase() + s.slice(1), of = say => list.filter(a => a.answer.answer === say).map(a => low(a.name));
     const yes = list.filter(a => a.answer.answer === 'yes').map(a => {
-      const weeks = a.weeks.map(w => w.key).filter(key => a.answer.weeks?.[key] != null);
-      // no figure was asked for, so none is held for them: they are not promised all of it
-      return `${a.name}: yes, ${amountWords(weeks.map(key => a.answer.weeks[key]), a.unit, a.group) || 'as much as we have'}, ${weekWords(a, weeks)}.`;
+      const weeks = a.weeks.map(w => w.key).filter(key => a.answer.weeks?.[key] != null), sure = weeks.filter(key => a.answer.weeks[key] > 0), open = weeks.filter(key => !sure.includes(key));
+      // a week with no figure holds none, so it is said apart from those with one, and is not promised all there is
+      const parts = [sure, open].filter(part => part.length).map(part => `${amountWords(part.map(key => a.answer.weeks[key]), a.unit, a.group) || 'as much as we have'}, ${weekWords(a, part)}`);
+      return `${a.name}: yes, ${parts.join(', and ')}.`;
     });
     const hold = of('hold'), no = of('no');
     return [...yes, hold.length ? `I’ll let you know about ${and(hold)}.` : '', no.length ? `No ${and(no)} this season.` : ''].filter(Boolean).join('\n');

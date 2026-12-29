@@ -2458,11 +2458,13 @@
   }
   /**
    * An answer to a kitchen (#1308), changed on both devices. What the kitchen was told can't be taken back here, so a sent answer is never
-   * dropped for one that was not: it stands, or stays as the `was` of the new answer that waits to be sent. Of two sent, the later.
+   * dropped for one that was not: it stands, or stays as the `was` of the new answer that waits to be sent. Of two sent, the later;
+   * on one day, the one that was not there at the start.
    */
   function joinAnswer(ctx, pat, path, s, m, t) {
     const toldOf = x => (!isObj(x) ? null : x.told ? x : isObj(x.was) && x.was.told ? x.was : null), bare = ({ was, ...rest }) => rest;
-    const [mine, theirs] = [toldOf(m), toldOf(t)], last = mine && (!theirs || String(mine.told) > String(theirs.told)) ? mine : theirs;
+    const [mine, theirs] = [toldOf(m), toldOf(t)], older = !!theirs && same(theirs, toldOf(s));
+    const last = mine && (!theirs || String(mine.told) > String(theirs.told) || (mine.told === theirs.told && older)) ? mine : theirs;
     if (last && t === undefined) return m;
     if (last && m === undefined) return t;
     if (last && isObj(m) && isObj(t)) {

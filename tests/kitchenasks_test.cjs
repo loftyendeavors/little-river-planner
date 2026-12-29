@@ -67,6 +67,19 @@ check('what a kitchen was told yes to is held for it while its page is paused, a
   assert.equal(first({ conversations: [GUEST] }, answers), 18);
   assert.equal(first({ conversations: [GUEST] }, { '2026/marsh/carrot|bunch': answers['2027/marsh/carrot|bunch'] }), 18);
   assert.equal(first({ conversations: [list('marsh', 'Season planning · 1 crop\nBasil'), GUEST] }, answers), 38, 'a crop it no longer asks for is free again');
+  const [key, yes] = Object.entries(answers)[0], eight = { ...yes, asked: 'old', at: '2027-01-01', weeks: { ...yes.weeks, '2027-07-05': 8 } };
+  for (const year of ['2027', '2026']) {
+    const at = k => k.replace('2027', year), other = at('2027/marsh/carrot|any');
+    assert.equal(first({ conversations: [GUEST] }, { [other]: eight, [at(key)]: { ...yes, at: '2027-01-05' } }), 18, 'the last yes, not both');
+    assert.equal(first({ conversations: [GUEST] }, { [at(key)]: { ...yes, at: '2027-01-05' }, [other]: { ...eight, answer: 'no', at: '2027-01-06' } }), 38, 'a no after it');
+  }
+});
+check('an ask with nothing left for it still waits for its answer, and an answer given to it before is still sent', () => {
+  const sold = { lrfNext: { buyerDemand: look({ conversations: [MARSH] })[0].asks.find(a => a.name === 'Cilantro').weeks.map((w, i) => ({ id: 's' + i, buyerId: 'name/else', buyer: 'Else', product: 'cilantro|bunch', week: w.key, amount: 1e5 })) } };
+  const inbox = { conversations: [MARSH] }, held = K.give({}, of(look(inbox), 'marsh', 'Cilantro'), 'hold');
+  const none = of(look(inbox, {}, sold), 'marsh', 'Cilantro');
+  assert.deepEqual([none.weeks.length, K.canOf(none).length, none.answer], [0, 0, null]);
+  assert.equal(K.letter(look(inbox, held, { lrfNext: { ...sold.lrfNext, kitchenAnswers: held } })[0].asks), 'I’ll let you know about cilantro.');
 });
 check('weeks with others between them are said apart, and a yes to no amount promises no more than there is', () => {
   const kitchens = look({ conversations: [MARSH] }), cilantro = of(kitchens, 'marsh', 'Cilantro'), at = keys => cilantro.weeks.filter(w => keys.includes(w.key));
@@ -94,6 +107,8 @@ check('wanting more with no figure is an ask of its own', () => {
   assert.deepEqual([only.more, only.weeks.length, only.amount], [true, 1, 0]);
   const beside = of(look({ batches: [batch([item('basil', 'lb', ['2027-06-07'], 10), item('basil', 'lb', ['2027-06-07'], 0, { kind: 'more' })])] }), 'marsh', 'Basil');
   assert.deepEqual([beside.more, beside.amount], [true, 10]);
+  const after = of(look({ batches: [batch([item('basil', 'lb', ['2027-06-07'], 10), item('basil', 'lb', ['2027-06-14'], 0, { kind: 'more' })])] }), 'marsh', 'Basil');
+  assert.equal(K.letter([{ ...after, answer: K.give({}, after, 'yes')[after.key] }]), 'Basil: yes, 10 lb a week, until June 13, and as much as we have, from June 14.');
 });
 check('months over the turn of the year are said in their order, with their year', () => {
   const ask = { amounts: {}, weeks: ['2026-12-28', '2027-01-04', '2027-01-11', '2027-02-01'].map(key => ({ key })) };
@@ -155,6 +170,8 @@ for (const [where, put, get] of [['the plan', a => ({ ...base, lrfNext: a ? { ki
       assert.deepEqual(flip({ a: { ...hold, told: '2027-01-07' } }, { a: told }), { ...hold, told: '2027-01-07' }, 'told on both: the later');
       assert.deepEqual(flip({ a: { ...hold, was: told } }, {}), { ...hold, was: told });
     }
+    const sent = { ...hold, told: '2027-01-06' }, no = { ...hold, answer: 'no' }, before = put({ a: told });
+    for (const pair of [[{ a: sent }, { a: { ...no, was: told } }], [{ a: { ...no, was: told } }, { a: sent }]]) assert.deepEqual(met(...pair, before), { ...no, was: sent }, 'sent anew on the same day');
     assert.deepEqual(met({ a: told }, { a: yes }, put({})), told, 'the same answer, sent from one of them');
     assert.deepEqual(met({ a: yes }, { a: told }, put({})), told);
   });
