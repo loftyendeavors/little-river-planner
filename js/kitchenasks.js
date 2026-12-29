@@ -1,0 +1,255 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* What each kitchen asks for this season, week by week against what the farm has, and the answers it is given.
+ *
+ * An ask is read from what the kitchen sent: the amounts on its live harvest page, or its Season Planning list, which comes as a
+ * note. The answers are saved in the plan (lrfNext.kitchenAnswers), an answer an ask. An answer is a word to the chef: it reserves
+ * no harvest, and no order, planting or forecast figure moves with it.
+ */
+(function (root) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports;
+  const F = node ? require('./forecast.js') : root.LRFForecast;
+  const E = node ? require('./engine.js') : root.LRFEngine;
+  const SHORT = (node ? require('./asked.js') : root.LRFAsked).SHORT;
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const UNIT = { heads: 'head', bunches: 'bunch', pints: 'pint', flats: 'flat', trays: 'tray', stems: 'stem' };
+  const norm = s => String(s || '').trim().toLowerCase();
+  const code = r => r.cropId + (r.thing ? '_' + r.thing : '');
+  const runsOf = list => list.reduce((runs, n) => {
+    const last = runs[runs.length - 1];
+    if (last && last[1] === n - 1) last[1] = n;
+    else runs.push([n, n]);
+    return runs;
+  }, []);
+
+  // The chef's page names a crop as food, not as the seed library does, and its list comes back in those names (chef/src/names.js there).
+  const FOOD = { 'asian eggplant': 'Asian eggplant', 'mini cucumber': 'Mini cucumbers', 'pickling cucumber': 'Pickling cucumbers', 'pole bean': 'Pole beans',
+    'hakurei turnip': 'Hakurei turnips', leek: 'Leeks', scallion: 'Scallions', tomatillo: 'Tomatillos', 'strawberry (day-neutral)': 'Strawberries',
+    'salad mix (baby)': 'Baby salad mix', 'rainbow carrots (bunched)': 'Rainbow carrots' };
+  function foodName(name, kind) {
+    const plain = String(name || '').replace(/^micro\s*[-·–]\s*/i, '').replace(/\s+/g, ' ').trim(), food = FOOD[plain.toLowerCase()] || plain;
+    return kind === 'micro' && !/shoots|wheatgrass/i.test(food) ? food + ' microgreens' : food;
+  }
+
+  const isList = n => n.side === 'chef' && n.planning && /^Season planning · /.test(n.text);
+  /** One line of the list: the crop, then the amount, the months and the chef's own words, any of them missing. */
+  function lineOf(text) {
+    const [food, ...parts] = text.split(' · ');
+    const amount = /^(\d+(?:\.\d+)?) (\S+) a week$/.exec(parts[0] || '');
+    if (amount) parts.shift();
+    const runs = (parts[0] || '').split(', ').map(run => run.split(' – ').map(m => MON.indexOf(m)));
+    const dated = runs.every(run => run.length < 3 && run.every(m => m >= 0));
+    if (dated) parts.shift();
+    return { food, amount: amount ? +amount[1] : 0, unit: amount ? UNIT[amount[2]] || amount[2] : '',
+      months: dated ? runs.flatMap(([a, b = a]) => Array.from({ length: b - a + 1 }, (_, k) => a + k)) : [], words: parts.join(' · ') };
+  }
+  /** The kitchen's latest whole list, or null: { at, lines, note }. A long list comes in parts, and one with a part missing is not read. */
+  function listOf(notes) {
+    const sent = (notes || []).filter(isList);
+    for (let end = sent.length - 1; end >= 0; end--) {
+      const [, i, n] = /^[^\n]* · part (\d+) of (\d+)(?:\n|$)/.exec(sent[end].text) || [0, 1, 1];
+      const set = sent.slice(Math.max(0, end - n + 1), end + 1);
+      if (+i !== +n || set.length !== +n || !set.every((t, k) => +n === 1 || t.text.split('\n')[0].endsWith(` · part ${k + 1} of ${n}`))) continue;
+      const body = set.flatMap(t => t.text.split('\n').slice(1)).join('\n'), quote = /(?:^|\n)“([\s\S]*)”$/.exec(body);
+      return { at: sent[end].at || '', lines: (quote ? body.slice(0, quote.index) : body).split('\n').filter(Boolean).map(lineOf), note: quote ? quote[1].replace(/”\n“/g, '\n') : '' };
+    }
+    return null;
+  }
+  /** What the kitchen wrote last, its list's closing words or a note of its own. */
+  function wordsOf(notes, list) {
+    const own = (notes || []).filter(n => n.side === 'chef' && !isList(n)).pop();
+    return own && (!list || !list.note || (own.at || '') > list.at) ? own.text : list ? list.note : '';
+  }
+
+  const kitchensOf = plan => (plan.customers || []).filter(x => x && x.id && x.name && !x.retail && x.kind !== 'retail' && x.active !== false);
+  const answersOf = plan => (plan.lrfNext || {}).kitchenAnswers || {};
+
+  /** The asks of a plan a kitchen sent from its live page: a crop each, with the amount of every week it named. */
+  function fromPlan(batch, rows) {
+    const asks = new Map();
+    for (const item of batch.items) {
+      if (item.kind === 'suggest') {
+        asks.set('word/' + norm(item.text), { id: 'word/' + norm(item.text), name: item.text, unit: '', amounts: {}, row: null, crop: '', words: '' });
+        continue;
+      }
+      const fits = rows.filter(r => r.unit === item.unit && code(r) === item.row);
+      const row = (fits.length ? fits : rows.filter(r => r.unit === item.unit && code(r) + '__' + r.unit === item.row))[0] || null;
+      const id = (row ? code(row) : item.row) + '|' + item.unit;
+      if (!asks.has(id)) asks.set(id, { id, name: item.name || item.row, unit: item.unit, parts: new Map(), row, crop: row ? row.cropId : '', names: new Set() });
+      const ask = asks.get(id);
+      if (item.variantName) ask.names.add(item.variantName);
+      for (const date of item.dates) {
+        if (!ask.parts.has(date)) ask.parts.set(date, new Map());
+        const parts = ask.parts.get(date), part = parts.get(item.variant) || { amount: 0, more: 0 };
+        parts.set(item.variant, { ...part, [item.kind]: item.amount });
+      }
+    }
+    // "Want more?" is the whole amount wanted, not an addition; on the crop as a whole it holds every named variety too (js/chefinbox.js).
+    for (const ask of asks.values()) {
+      if (!ask.parts) continue;
+      ask.amounts = Object.fromEntries([...ask.parts].sort(([a], [b]) => a.localeCompare(b)).map(([date, parts]) => [date,
+        Math.max([...parts].reduce((n, [id, p]) => n + (id ? Math.max(p.amount, p.more) : p.amount), 0), parts.get('')?.more || 0)]).filter(([, n]) => n > 0));
+      ask.words = [...ask.names].join(', ');
+    }
+    return [...asks.values()].filter(a => !a.parts || Object.keys(a.amounts).length);
+  }
+  /** The asks of a Season Planning list: a crop each, with one amount a week and its months. */
+  function fromList(list, rows, crops) {
+    const known = new Map();
+    for (const c of crops) {
+      const food = foodName(c.name, c.kind), had = known.get(food);
+      if (!had || (!had.scheduled && c.scheduled)) known.set(food, c);
+    }
+    return list.lines.map(line => {
+      const crop = known.get(line.food), mine = crop ? rows.filter(r => r.cropId === crop.id) : [];
+      const row = mine.find(r => r.unit === line.unit && !r.thing) || mine.find(r => r.unit === line.unit) || mine.find(r => !r.thing) || mine[0] || null;
+      return { id: crop ? crop.id + '|' + (line.unit || 'any') : 'word/' + norm(line.food), name: line.food, unit: line.unit, amount: line.amount, months: line.months, row, crop: crop ? crop.id : '', words: line.words };
+    });
+  }
+  /** What was asked, in short. An answer stands for as long as the ask reads the same. */
+  function signOf(ask) {
+    if (!ask.amounts) return [ask.amount, ask.unit, ask.months.join(' '), ask.words].join('|');
+    const runs = [];
+    for (const [date, n] of Object.entries(ask.amounts)) {
+      const last = runs[runs.length - 1];
+      if (last && last.n === n && E.dayDiff(E.s2d(date), E.s2d(last.to)) === 7) last.to = date;
+      else runs.push({ from: date, to: date, n });
+    }
+    return [...runs.map(r => `${r.from} ${r.to} ${r.n}`), ask.unit, ask.words].join('|');
+  }
+
+  /**
+   * inbox: what the chef links hold ({ batches, conversations }). crops: the farm's seed library as the chef's page lists it
+   * (js/cheflinks.js, catalog). model: the commercial forecast. today: 'YYYY-MM-DD'; a week that is over is not asked for any more.
+   *
+   * Gives every kitchen as { id, name, note, stale, asks }, `stale` where its plan is of an older page and is not read. An ask:
+   * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
+   * `asked` 0 is any amount. `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
+   * `apart`: the farm counts the crop another way (bunches for pounds), so its amounts can't be held against the ask.
+   */
+  function read({ inbox, crops, plan, eng, model, today }) {
+    const year = String(model.year), saved = answersOf(plan), periods = F.periods(model, 'week').map(w => ({ key: w.key, end: E.d2s(E.addDays(E.s2d(w.key), 6)) }));
+    const rows = model.rows.filter(r => ['micro', 'produce', 'flower'].includes(r.group)), ofYear = x => String(x.year) === year;
+    const kitchens = kitchensOf(plan).map(buyer => {
+      const mine = x => x.restaurant.id === buyer.id && ofYear(x);
+      const entry = (inbox.batches || []).filter(mine).sort((a, b) => b.batch.at.localeCompare(a.batch.at))[0];
+      const { notes = [] } = (inbox.conversations || []).find(mine) || {}, list = listOf(notes);
+      const sent = entry && entry.current ? fromPlan(entry.batch, rows) : [];
+      // A crop on both is asked for as the live page has it: those amounts are for weeks the farm offered.
+      const listed = list ? fromList(list, rows, crops).filter(a => !a.crop || !sent.some(b => b.crop === a.crop)) : [];
+      const asks = [...sent, ...listed].map(a => {
+        const key = [year, buyer.id, a.id].join('/'), sign = signOf(a), had = Object.hasOwn(saved, key) ? saved[key] : null;
+        return { ...a, key, sign, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && a.row.unit !== a.unit),
+          answer: had && had.asked === sign ? had : null, was: had && had.asked !== sign ? had : null };
+      });
+      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), asks };
+    });
+
+    /** What the other kitchens were told yes to and what they ordered, for a crop and a week: the larger of the two for each. */
+    function promised(row, week, id) {
+      const each = new Map(), me = norm(kitchens.find(k => k.id === id)?.name);
+      for (const x of (plan.lrfNext || {}).buyerDemand || []) {
+        if (x.product !== row.key || x.week !== week || x.buyerId === id || norm(x.buyer) === me) continue;
+        const who = kitchens.find(k => k.id === x.buyerId || k.name && norm(k.name) === norm(x.buyer))?.id || 'name/' + norm(x.buyer);
+        each.set(who, (each.get(who) || 0) + (+x.amount || 0));
+      }
+      for (const k of kitchens) {
+        if (k.id === id) continue;
+        const yes = k.asks.filter(a => a.row === row && !a.apart && a.answer?.answer === 'yes').reduce((n, a) => n + (+a.answer.weeks?.[week] || 0), 0);
+        if (yes) each.set(k.id, Math.max(each.get(k.id) || 0, yes));
+      }
+      return [...each.values()].reduce((n, x) => n + x, 0);
+    }
+    const haveOf = (row, week, id) => F.sendShown(Math.max(0, F.weekSupply(model, eng, row.key, week, { use: 'commercial' }).available - promised(row, week, id)), row.unit);
+    for (const k of kitchens) for (const a of k.asks) {
+      const weeks = periods.filter(w => w.end >= today);
+      const named = a.amounts ? weeks.filter(w => a.amounts[w.key]) : a.months?.length ? weeks.filter(w => w.key.startsWith(year) && a.months.includes(+w.key.slice(5, 7) - 1)) : null;
+      a.weeks = (named || (a.row ? weeks : [])).map(w => {
+        const asked = a.amounts ? a.amounts[w.key] : a.amount || 0, have = a.row ? haveOf(a.row, w.key, k.id) : 0;
+        return { key: w.key, asked, have, short: asked && !a.apart ? have < asked * SHORT : !(have > 0) };
+      }).filter(w => named || !w.short || a.answer?.weeks?.[w.key] != null);   // "any week" is every week there is something of it
+      const amounts = [...new Set(a.weeks.map(w => w.asked))];
+      a.amount = Math.max(0, ...amounts);
+      a.varies = amounts.length > 1;
+    }
+    // An ask for weeks that are over is done with, unless its answer was never sent.
+    for (const k of kitchens) k.asks = k.asks.filter(a => a.weeks.length || !a.row || (a.answer && !a.answer.told));
+    return kitchens;
+  }
+
+  /** The weeks of an ask the farm can fill. */
+  const canOf = ask => ask.weeks.filter(w => !w.short).map(w => w.key);
+  /**
+   * The answers with one more: say 'yes', 'hold' or 'no'. weeks: the Mondays a yes is for, those the farm can fill unless given.
+   * amount: one figure for every week in place of what was asked. One told before is kept beside the new one until that is sent,
+   * so that taking the new one back leaves what the kitchen was told.
+   */
+  function give(answers, ask, say, { weeks = canOf(ask), amount = 0, today = '' } = {}) {
+    if (!['yes', 'hold', 'no'].includes(say)) throw new Error('Not an answer.');
+    if (say === 'yes' && !(ask.row && weeks.length)) throw new Error('A yes needs a week.');
+    const had = Object.hasOwn(answers, ask.key) ? answers[ask.key] : null, told = had && (had.told ? bare(had) : had.was);
+    return { ...answers, [ask.key]: { answer: say, name: ask.name, unit: ask.unit || '', product: ask.row ? ask.row.key : '', asked: ask.sign, at: today,
+      ...(say === 'yes' ? { weeks: Object.fromEntries(ask.weeks.filter(w => weeks.includes(w.key)).map(w => [w.key, amount || w.asked])) } : {}), ...(told ? { was: told } : {}) } };
+  }
+  const bare = ({ was, ...rest }) => rest;
+  const untold = asks => asks.filter(a => a.answer && !a.answer.told);
+  /** Every answer to these asks that was not sent, taken back. */
+  function takeBack(answers, asks) {
+    const after = { ...answers };
+    for (const a of untold(asks)) {
+      const was = after[a.key]?.was;
+      if (was) after[a.key] = was;
+      else delete after[a.key];
+    }
+    return after;
+  }
+  /** The same answers, sent on this day. */
+  function sent(answers, asks, today) {
+    const after = { ...answers };
+    for (const a of untold(asks)) if (after[a.key]) after[a.key] = { ...bare(after[a.key]), told: today };
+    return after;
+  }
+
+  function dayWords(key) {
+    const d = E.s2d(key);
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  }
+  const endWords = key => dayWords(E.d2s(E.addDays(E.s2d(key), 6)));
+  const and = names => (names.length < 2 ? names[0] || '' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]);
+  const monthWords = months => and(runsOf([...new Set(months)].sort((a, b) => a - b)).map(([a, b]) => (a === b ? MONTHS[a] : `${MONTHS[a]} to ${MONTHS[b]}`)));
+  /** The months an ask is for, "June to August"; of a plan with its own dates, the months those fall in. */
+  const spanWords = ask => (ask.months?.length ? monthWords(ask.months) : ask.amounts && ask.weeks.length ? monthWords(ask.weeks.map(w => +w.key.slice(5, 7) - 1)) : '');
+  /** The weeks of a yes as they are said: "June to August" for all of them, "until August 1", "July 5 to July 18", or the few left out. */
+  function weekWords(ask, weeks) {
+    const at = ask.weeks.map((w, i) => (weeks.includes(w.key) ? i : -1)).filter(i => i >= 0), runs = runsOf(at), last = ask.weeks.length - 1, key = i => ask.weeks[i].key;
+    if (!at.length) return '';
+    if (ask.months?.length && at.length === ask.weeks.length) return spanWords(ask);
+    if (runs.length === 1 && at.length < ask.weeks.length) {
+      const [a, b] = runs[0];
+      return a === 0 ? `until ${endWords(key(b))}` : b === last ? `from ${dayWords(key(a))}` : `${dayWords(key(a))} to ${endWords(key(b))}`;
+    }
+    const out = ask.weeks.filter(w => !weeks.includes(w.key)).map(w => dayWords(w.key));
+    if (runs.length > 2 && out.length <= 4) return [spanWords(ask), `all but the ${out.length === 1 ? 'week' : 'weeks'} of ${and(out)}`].filter(Boolean).join(', ');
+    return and(runs.map(([a, b]) => `${dayWords(key(a))} to ${endWords(key(b))}`));
+  }
+  /** "10 lb a week", "up to 20 heads a week", or '' for any amount. */
+  function amountWords(amounts, unit, group) {
+    const most = Math.max(0, ...amounts);
+    return most ? `${amounts.some(n => n !== most) ? 'up to ' : ''}${[most, F.unitWord(most, unit, group)].filter(Boolean).join(' ')} a week` : '';
+  }
+  /** What the kitchen is told: every answer not sent yet, a line each for a yes. */
+  function letter(asks) {
+    const list = untold(asks), low = s => s.charAt(0).toLowerCase() + s.slice(1), of = say => list.filter(a => a.answer.answer === say).map(a => low(a.name));
+    const yes = list.filter(a => a.answer.answer === 'yes').map(a => {
+      const weeks = a.answer.weeks || {};
+      return `${a.name}: yes, ${amountWords(Object.values(weeks), a.unit, a.group) || 'as much as you like'}, ${weekWords(a, Object.keys(weeks))}.`;
+    });
+    const hold = of('hold'), no = of('no');
+    return [...yes, hold.length ? `I’ll let you know about ${and(hold)}.` : '', no.length ? `No ${and(no)} this year.` : ''].filter(Boolean).join('\n');
+  }
+
+  const api = { read, canOf, give, takeBack, sent, untold, letter, amountWords, spanWords, weekWords, listOf, foodName, answersOf };
+  if (node) module.exports = api;
+  else root.LRFKitchenAsks = api;
+})(typeof window === 'undefined' ? globalThis : window);

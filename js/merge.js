@@ -107,6 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
+    'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act (js/kitchenasks.js)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
     'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
@@ -2582,11 +2583,12 @@
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
    * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied. And for what the crew
-   * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again.
+   * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again. And for the answers given to
+   * kitchens (#1308), emptied when the last one is taken back.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return ['houses', 'gapsHidden', 'crew'].reduce((said, key) => at.reduce((plan, of, i) => {
+    return ['houses', 'gapsHidden', 'crew', 'kitchenAnswers'].reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
       return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
     }, said), side);

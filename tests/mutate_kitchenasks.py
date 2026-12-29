@@ -1,0 +1,54 @@
+"""Deliberate faults for what kitchens ask and the answers saved for them (js/kitchenasks.js, #1308). Each is put into a copy of the app
+folder, and the line of kitchenasks_test.cjs named beside it must fail.
+usage: python3 -I mutate_kitchenasks.py <app> <scratch> <tests-dir> <plan.json> [node | list] [words…]
+"""
+import json, shutil, subprocess, sys
+from pathlib import Path
+app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
+mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
+K, M, S = "js/kitchenasks.js", "js/merge.js", "js/planshape.js"
+FAULTS = [
+ ("a farm stand is a kitchen", K, " && x.kind !== 'retail'", "", "read crop by crop"),
+ ("pounds are held against heads", K, "asked && !a.apart ?", "asked ?", "read crop by crop"),
+ ("a week with nothing is offered", K, "have < asked * SHORT", "have < 0", "short under 80%"),
+ ("a yes takes the short weeks too", K, "ask.weeks.filter(w => !w.short).map", "ask.weeks.map", "a yes keeps its weeks"),
+ ("another amount is not kept", K, "[w.key, amount || w.asked]", "[w.key, w.asked]", "weeks left out and another amount"),
+ ("a yes to a crop not grown is taken", K, "!(ask.row && weeks.length)", "false", "weeks left out and another amount"),
+ ("the next kitchen is offered what was promised", K, "- promised(row, week, id)", "", "not there for the next"),
+ ("an order and its yes count twice", K, "Math.max(each.get(k.id) || 0, yes)", "(each.get(k.id) || 0) + yes", "not there for the next"),
+ ("a kitchen's own yes is taken from what it can have", K, "        if (k.id === id) continue;\n", "", "not there for the next"),
+ ("an old answer stands for a new ask", K, "had && had.asked === sign ? had : null", "had", "a changed ask is asked again"),
+ ("what the kitchen was told is lost", K, "...(told ? { was: told } : {})", "", "a changed ask is asked again"),
+ ("one answer taken back leaves its mark", K, "      else delete after[a.key];\n", "", "taking back leaves nothing"),
+ ("one that was sent is taken back", K, "a.answer && !a.answer.told);", "a.answer);", "taking back leaves nothing"),
+ ("half a list is read", K, "if (+i !== +n || set.length !== +n ||", "if (", "whole or not at all"),
+ ("a crop is asked for twice", K, "!sent.some(b => b.crop === a.crop)", "true", "take the place of the list"),
+ ("wanting more is added on top", K, "Math.max(p.amount, p.more)", "p.amount + p.more", "take the place of the list"),
+ ("a plan from an older page is read", K, "entry && entry.current ? fromPlan", "entry ? fromPlan", "an older page"),
+ ("two devices make half an answer each", M, "    'lrfNext.kitchenAnswers.*',", "    'lrfNext.kitchenAnswers.x.x',", "never half of each"),
+ ("an older planner takes the answers away", M, "'crew', 'kitchenAnswers'].reduce(", "'crew'].reduce(", "an older planner takes none away"),
+ ("words that are no words come in", S, "!badKeyIn(x, ['answer', 'name', 'unit', 'product', 'asked', 'at', 'told'])", "true", "held at the door"),
+ ("an amount that is no number comes in", S, "Number.isFinite(n) && n >= 0)", "true)", "held at the door"),
+]
+if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
+faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]
+copy = scratch / "mutant-kitchenasks"
+if copy.exists(): shutil.rmtree(copy)
+shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
+originals = {f: (copy / f).read_text(encoding="utf-8") for f in (K, M, S)}
+def run():
+    out = subprocess.run(["node", str(tests / "kitchenasks_test.cjs"), str(copy), str(plan)], capture_output=True, text=True, timeout=120)
+    try: return json.loads(out.stdout.strip().splitlines()[-1])
+    except Exception: return None
+base = run()
+if not base or base["failed"]: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
+caught, missed, broken = [], [], []
+for name, file, was, new, line in faults:
+    text = originals[file]
+    if text.count(was) != 1: broken.append(name); print("BROKEN", name, "count=", text.count(was), flush=True); continue
+    (copy / file).write_text(text.replace(was, new), encoding="utf-8")
+    said = run(); found = bool(said) and any(line in f for f in said["failed"])
+    (caught if found else missed).append(name); print("caught" if found else "MISSED", name, "" if found else json.dumps(said), flush=True)
+    (copy / file).write_text(text, encoding="utf-8")
+print(json.dumps({"set": "kitchenasks", "mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}, ensure_ascii=False))
+sys.exit(1 if missed or broken else 0)
