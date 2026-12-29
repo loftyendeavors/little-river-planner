@@ -310,7 +310,7 @@
     const words = [h('b', g.title), h('small', g.sub), g.seeds ? h('small', g.seeds) : null];
     const pic = !g.trays.length ? null : cells ? drawTray(g.trays[0].t, 66, 124, { lit: litOf(g) }).svg : h('span.np-minis', small(g, 40, 24));
     return h('section.np-group', { dataset: jobData(g, Desk().setKey(keys)), 'aria-label': `${g.title}, ${weekday(g.day)} ${day(d(g.day))}`, 'data-on': on, 'data-late': g.late, 'data-tall': cells },
-      h('p.np-group-day', first ? [h('b', short(g.day)), h('small', dayWord(g.day, m))] : null),
+      h('p.np-group-day', first ? [h('b', diff(m.now, g.day) < 7 ? short(g.day) : day(d(g.day))), h('small', dayWord(g.day, m))] : null),
       g.trays.length ? at(h('button.np-group-tray', { type: 'button', title: 'The tray, drawn large', 'data-side': cells || g.trays.length < 4, onclick: quietly(() => show({ what: 'tray', key: g.open[0].key, stop: null })) }, cells || g.trays.length < 4 ? [pic, h('span', words)] : [h('span', words), pic]), keyId('tray', g.jobs[0].key))
         : h('p.np-group-tray', h('span', words)),
       h('div.np-group-jobs', g.jobs.map(t => rowEl(g, t, m, cols)), saidOf(m, keys)),

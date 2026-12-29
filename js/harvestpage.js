@@ -38,10 +38,14 @@
     const view = Orders.lastBook(App);
     return { view, days: view ? Orders.deliveryDays(view) : [] };
   }
+  /** What sprays say of the beds of a line (js/pestsay.js). */
+  const waitsOf = (x, day) => root.LRFPestSay.picking(x.plantings.map(p => p.bed), day, H.from(x).map(p => p.bed));
   /** What there is to pick for a day, ordered or not, with the day's orders. */
   function sheetOf(day, { view, days } = deliveries()) {
     const eng = App.seenEngine(), of = days.find(d => d.day === day), wants = d => (App.crew ? crewWants(d) : Orders.wanted(view, d, { app: App, F })), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
-    return { ...H.read({ eng, day, today: App.today(), entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: App.shows(eng).planting, asked, before: asked ? H.before(days, day, wants) : undefined }), of, asked: !!asked };
+    const got = H.read({ eng, day, today: App.today(), entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: App.shows(eng).planting, asked, before: asked ? H.before(days, day, wants) : undefined });
+    for (const x of got.lines) x.waits = x.done ? null : waitsOf(x, day);
+    return { ...got, of, asked: !!asked };
   }
   function read() {
     const today = App.today(), told = deliveries(), { view, days } = told, open = d => d.sent !== d.orders.length;
@@ -50,7 +54,8 @@
     for (const s of stops) for (const x of s.lines) x.stop = s;
     m = { ...got, days, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
       late: days.filter(d => d.day < today && d.day !== day && open(d)), waiting: days.filter(d => d.day >= today).reduce((n, d) => n + d.pending, 0), view };
-    m.at = lines.find(x => x.key === ui.at) || m.left[0] || lines[0] || null;
+    m.next = m.left.find(ready) || m.left[0];
+    m.at = lines.find(x => x.key === ui.at) || m.next || lines[0] || null;
     if (!m.at || m.at.key !== ui.at) letGo();
     ui.at = m.at ? m.at.key : '';
     if (ui.part) {
@@ -65,12 +70,15 @@
     ui.typed = '';
     ui.part = null;
   }
+  /** Still to pick, and not every bed of it inside a spray's days. */
+  const ready = x => !x.done && !(x.waits && x.waits.all);
   const standsOf = x => H.ground(App.harvestRows(x.p.id), x, m.today);
   /** Where the picking begins: in the bed that ends first. */
   const startOf = x => (x.plantings.length ? H.from(x)[0] : null);
   const where = x => (x.garden === null ? (x.own ? 'Only in beds for personal use' : 'In no bed on this day') : [x.stop.name, H.numbers(x.plantings.map(p => p.bed))].filter(Boolean).join(' '));
   /** The same on a row: where a long name has no room it is the garden's that is cut, never the beds. */
   const whereRow = x => (x.garden === null ? h('small', where(x)) : h('small.np-hv-where', h('span', x.stop.name), h('span', H.numbers(x.plantings.map(p => p.bed)))));
+  const waitsEl = x => h('small.np-hv-waits', { dataset: { hot: '' } }, x.waits.brief);
   const kitchens = x => x.kitchens.map(k => `${k.name} ${num(k.amount, 3)}`).join(', ');
   /** What a line says of itself: to be asked, begun, short or done. */
   const shortOf = x => (x.short > 0 ? `${amount(x, x.short)} short` : '');
@@ -185,7 +193,7 @@
     read();
     const now = m.lines.find(x => x.key === was.key);
     if (!now || now.done) {
-      const from = m.lines.indexOf(now), next = m.lines.slice(from + 1).find(x => !x.done) || m.left[0];
+      const from = m.lines.indexOf(now), next = m.lines.slice(from + 1).find(ready) || m.next;
       ui.at = next ? next.key : ui.at;
       if (phone()) ui.screen = 'list';
     }
@@ -201,7 +209,7 @@
     const begun = x.have > 0 && x.need > 0, mark = begun ? h('span.np-hv-bar', h('i', { dataset: { short: String(!!x.short) }, style: { '--np-share': `${x.have / x.total * 100}%` } }), h('small', x.short ? { dataset: { hot: '' } } : null, shortOf(x) || `${amount(x, x.need)} to go`)) : null;
     return h('button.np-hv-line', { type: 'button', 'aria-pressed': String(x === m.at), dataset: { line: x.key, done: String(x.done), hook: 'pick-line' }, onclick: () => choose(x.key) }, photoOf(x),
       h('span', h('b', x.name), whereRow(x)),
-      h('span.np-hv-much', h('span', h('b', num(begun || x.done ? x.have : x.total, 3)), ` ${begun ? `of ${num(x.total, 3)} ` : ''}${unitOf(x, x.total)}`), h('small', x.ask ? [x.whole ? `${num(x.whole, 3)} in all: ` : '', kitchens(x)] : m.asked ? (x.personal ? 'Personal use' : 'No order') : `Until ${said(new Date(Math.max(...x.plantings.map(p => +p.until))))}`)),
+      x.waits && x.waits.all ? h('span.np-hv-much', waitsEl(x)) : h('span.np-hv-much', h('span', h('b', num(begun || x.done ? x.have : x.total, 3)), ` ${begun ? `of ${num(x.total, 3)} ` : ''}${unitOf(x, x.total)}`), x.waits ? waitsEl(x) : h('small', x.ask ? [x.whole ? `${num(x.whole, 3)} in all: ` : '', kitchens(x)] : m.asked ? (x.personal ? 'Personal use' : 'No order') : `Until ${said(new Date(Math.max(...x.plantings.map(p => +p.until))))}`)),
       mark || h('span'), h('i.np-hv-ring', x.done ? P.icon('check') : null, x.done ? h('span.np-hv-said', 'Picked') : null));
   }
   const stopsList = () => m.stops.map(s => h('div.np-hv-stop', { dataset: { state: stateOf(s) } }, pin(s.n, stateOf(s)), h('div', s.lines.map(line))));
@@ -244,7 +252,7 @@
       h('p', small && !x.ask && !x.done && !whole ? [h('b', part ? plural(told.list.length, 'row') : `${kind} ${H.numbers(beds)}`.trim()), h('small', `Forecast ${num(n, 3)}`)]
         : small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : 'In no bed'), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : start ? Bed.untilOf(start) : '')]
         : small && whole && !part ? [h('b', `${num(x.have, 3)}${long ? '' : ` ${word}`} picked`), h('small', `of ${amount(x, x.total)}`)] : small && part ? [h('b', rest ? `${num(rest, 3)}${long ? '' : ` ${word}`} to go` : 'All of it'), h('small', told.words)] : [h('b', title), h('small', under)]),
-      why ? h('p.np-hv-why', { role: 'status' }, why) : null, small ? null : keys());
+      x.waits ? h('p.np-hv-why', { dataset: { hot: '', hook: 'pick-waits' } }, `Sprayed. ${x.waits.words}.`) : null, why ? h('p.np-hv-why', { role: 'status' }, why) : null, small ? null : keys());
   }
   /** The box is as wide as what is in it; three figures or more are set smaller on a phone. */
   const fit = el => {
@@ -348,7 +356,7 @@
     ui.screen = 'list';
     const sides = P.phoneSides('pick'), short = m.picked.filter(x => x.short);
     if (sides) for (const el of sides.children) {
-      if (el.dataset.side === 'pick' && m.left.length) el.textContent = `Pick ${m.left.length}`;
+      if (el.dataset.side === 'pick' && m.left.some(ready)) el.textContent = `Pick ${m.left.filter(ready).length}`;
       if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
     }
     return { els: [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.length ? `${num(m.left.length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
@@ -367,8 +375,8 @@
     const mine = !!App.crew && App.crew.mine(rec);
     return `${mine ? 'You' : who}${mine && App.crew.waits(rec) ? ', kept on this phone' : at ? `, ${root.LRFCrewToday.clock(at)}` : ''}`;
   }
-  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.left[0]) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.left[0] ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), x.done && shortOf(x) ? h('small', { dataset: { hot: '' } }, shortOf(x)) : x.done && byWhom(x) ? h('small', byWhom(x)) : whereRow(x)),
-    h('span', h('b', num(x.done ? x.have : x.need, 3)), ' ', unitOf(x, x.done ? x.have : x.need)));
+  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.next) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.next ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), x.done && shortOf(x) ? h('small', { dataset: { hot: '' } }, shortOf(x)) : x.done && byWhom(x) ? h('small', byWhom(x)) : whereRow(x)),
+    x.waits && x.waits.all ? h('span', waitsEl(x)) : h('span', h('b', num(x.done ? x.have : x.need, 3)), ' ', unitOf(x, x.done ? x.have : x.need), x.waits ? waitsEl(x) : null));
 
   /** On a phone the sheet's day, its list, printing and the other ways to record stand in one window. */
   function more() {
@@ -449,6 +457,10 @@
       if (Orders.bookIsOld(App)) readOrders();
       else if (m && !!Orders.lastBook(App) !== !!m.view) draw();
     });
+    // the hours of a spray end while the sheet is open: its beds are open again from that minute
+    root.setInterval(() => {
+      if (here() && !document.hidden && m && m.left.some(x => x.waits && x.waits.words !== waitsOf(x, m.day)?.words)) draw();
+    }, 60000);
     for (const [on, name] of [[document, 'visibilitychange'], [root, 'focus']]) on.addEventListener(name, dayTurned);
     let soon = 0;
     root.addEventListener('resize', () => {

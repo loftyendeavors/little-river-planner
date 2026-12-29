@@ -452,7 +452,7 @@
 
   /**
    * Root-zone strip: Too dry · Ideal · Too wet, hollow dot for now, solid dot for Sunday,
-   * straight arrow above (purple for steer with planned low tick, green for one-off).
+   * straight arrow above (sea blue for steer with planned low tick, green for one-off).
    */
   function strip(spec) {
     const s = spec || {};
@@ -584,7 +584,7 @@
     return svg;
   }
 
-  /* ── Piece 2: The pills (last week grey, this week green with chevrons, purple steer, "at its max" amber words) ── */
+  /* ── Piece 2: The pills (last week grey, this week green with chevrons, sea blue steer, "at its max" amber words) ── */
 
   function resolvePillText(spec) {
     if (spec.text != null) {

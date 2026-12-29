@@ -338,7 +338,7 @@
       const { x, y, rot, W, L, round, id } = shape;
       const attrs = round ? { r: W / 2 } : { x: -W / 2, y: -L / 2, width: W, height: L, rx: W / 12 };
       image.append(s(round ? 'circle' : 'rect', { ...attrs, transform: 'translate(' + x + ' ' + y + ') rotate(' + rot + ')',
-        fill: attention.has(id) ? '#ee913c' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
+        fill: attention.has(id) ? '#d1571f' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
     }
     const corner = h('aside.lk-corner', { hidden: true, dataset: { hook: 'wf-leak-corner' } });
     const map = h('div.lk-map', { onkeydown: e => {

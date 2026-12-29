@@ -77,7 +77,7 @@
     if (refused || document.activeElement !== inputs.farm) inputs.farm.value = (App.state.plan.settings || {}).farm || '';
     if (refused || document.activeElement !== inputs.year) inputs.year.value = App.planYear();
     if (refused || document.activeElement !== phone) phone.value = spoken(root.LRFPlanShape.phone((App.state.plan.settings || {}).phone));
-    phoneRow.hidden = !App.feature('restaurants') || !root.LRFHarvestView.chefShown();
+    phoneRow.hidden = !root.LRFHarvestView.chefShown();
     place.firstChild.textContent = root.LRFFarmPlace.words();
     behind.firstChild.textContent = root.LRFMapBack.word();
     behind.labels[0].textContent = Parts.onPhone() ? 'Background' : 'Behind the Map';

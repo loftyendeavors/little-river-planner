@@ -28,9 +28,9 @@ def alone(cmd, timeout, env=None, cwd=None):
 
 # (what goes wrong, file, now, with the fault in, a word of the line that must fail)
 NODE = [
-  ("two groups are nearly one colour", 'js/library.js', '{"id": "herbs", "name": "Herbs", "color": "#454d97"}', '{"id": "herbs", "name": "Herbs", "color": "#9565b0"}', 'plainly different'),
-  ("a group is told from the others by ordinary sight only", 'js/library.js', '{"id": "brassicas", "name": "Brassicas", "color": "#31694d"}', '{"id": "brassicas", "name": "Brassicas", "color": "#c434b6"}', 'colour-blind'),
-  ("a group is too pale for a white bed", 'js/library.js', '{"id": "micro", "name": "Microgreens", "color": "#e6dc9c"}', '{"id": "micro", "name": "Microgreens", "color": "#f4f1dc"}', 'stands off an empty bed'),
+  ("two groups are nearly one colour", 'js/library.js', '{"id": "herbs", "name": "Herbs", "color": "#174e4f"}', '{"id": "herbs", "name": "Herbs", "color": "#9565b0"}', 'plainly different'),
+  ("a group is told from the others by ordinary sight only", 'js/library.js', '{"id": "brassicas", "name": "Brassicas", "color": "#2e6548"}', '{"id": "brassicas", "name": "Brassicas", "color": "#c434b6"}', 'colour-blind'),
+  ("a group is too pale for a white bed", 'js/library.js', '{"id": "micro", "name": "Microgreens", "color": "#79ceca"}', '{"id": "micro", "name": "Microgreens", "color": "#f4f1dc"}', 'stands off an empty bed'),
   ("a group is named twice", 'js/library.js', '{"id": "other", "name": "Other crops", "color": "#7c8279"}', '{"id": "herbs", "name": "Other crops", "color": "#7c8279"}', 'twelve groups'),
   ("a family is sent to a group that is not there", 'js/library.js', '"Rosaceae": "berries"}', '"Rosaceae": "fruit"}', 'every family the library sends'),
   ("a flower takes its family’s colour", 'js/engine.js', "kind === 'flower' ? 'flowers' : (look.byFamily", "(look.byFamily", 'every crop falls in a group'),

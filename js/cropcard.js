@@ -492,7 +492,7 @@
     lines(x);
     const foot = root.LRFCardScout.make({ C, H, live: (y, places) => env.live(y, '', null, places), keep, keepPlaces }, x);
     C.over = null;
-    return shell([header(x), lensLine(x.r.b), failedPart(p), bubble, lead,
+    return shell([header(x), root.LRFPestSay.onBed(x.r.b), lensLine(x.r.b), failedPart(p), bubble, lead,
       h('div.gc-time', year.box, when), h('div.gc-lie', bed.box, lie), pickKey(x), extra(x), jobs(x), foot], p.cropId);
   }
 

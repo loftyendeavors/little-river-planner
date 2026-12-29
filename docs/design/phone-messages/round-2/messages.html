@@ -1,0 +1,59 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Messages</title><link rel=stylesheet href=../../../../css/fonts.css><link rel=stylesheet href=../../../../css/parts.css><link rel=stylesheet href=draw.css>
+<style>
+.sheet{gap:32px}.form>p.what{min-height:20px}
+.day{padding:0;background:#dcebe0;color:#fff;-webkit-tap-highlight-color:transparent}
+.day button{touch-action:manipulation;user-select:none}
+.day .land{position:absolute;inset:0;width:100%;height:100%}
+.day .land g{transition:transform var(--speed-move) var(--ease)}
+.day .lay{position:absolute;inset:0;padding:16px}
+.day .top .back{background:#ffffff1f;color:#fff}.day .top h1{color:#fff}
+.at{position:absolute;left:16px;right:16px}
+.any{top:88px;display:grid;grid-template-columns:48px 1fr;gap:0 12px;align-items:start}
+.any i{width:48px;height:48px;border-radius:50%;background:#fff;color:var(--np-g4);display:grid;place-items:center}.any i svg{width:26px;height:26px;stroke-width:2.6}
+.any h2{font:600 30px/34px var(--np-face);letter-spacing:-.03em}.any p{margin-top:4px;color:#d3e4d8}
+.hour{position:absolute;left:16px;display:flex;align-items:center;height:48px;border-radius:24px;background:#fff;color:var(--np-ink);box-shadow:0 1px 0 #0d2a2014;transition:top var(--speed-move) var(--ease)}
+.hour button{border:0;background:none;height:48px;min-width:48px;font:600 16px/20px var(--np-face);padding:0 16px;border-radius:24px}.hour button:active{background:var(--np-g1)}
+.hour [data-step]{display:none;padding:0;color:var(--np-g4)}.hour.open [data-step]{display:grid;place-items:center}.hour.open [data-now]{padding:0 4px;min-width:64px}
+.kinds{display:grid;gap:8px;padding-left:60px;top:312px;transition:top var(--speed-move) var(--ease)}
+.kind{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 12px 8px 16px;border:0;border-radius:12px;background:#ffffff8c;color:var(--np-ink);text-align:left;transition:background var(--speed-press) var(--ease)}
+.kind span{flex:1;min-width:0;color:var(--np-mut-land);font-size:15px;line-height:19px}.kind b{display:block;font-size:16px;line-height:20px;color:var(--np-ink)}
+.kind[aria-checked=true]{background:#fff}.kind:active{background:var(--np-g1)}
+.sw{width:48px;height:28px;border-radius:99px;background:#9db3a6;position:relative;flex:none;transition:background var(--speed-press) var(--ease)}.sw:after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;left:3px;top:3px;background:#fff;transition:transform var(--speed-press) var(--ease)}
+[aria-checked=true] .sw{background:var(--np-g4)}[aria-checked=true] .sw:after{transform:translateX(20px)}
+.rest{top:700px;padding-left:60px}.rest b{font-size:16px}.rest p{color:#d3e4d8}
+.day .go{position:absolute;left:16px;right:16px;bottom:16px;width:auto;background:#fff;color:var(--np-g4)}.day .go:active{background:var(--np-g1)}
+.off .kinds,.off .hour,.off .rest{display:none}.off .any i{background:#ffffff1f;color:#fff}
+@media (prefers-reduced-motion:reduce){.day *{transition:none!important}}
+</style>
+<svg width=0 height=0 style=position:absolute><symbol id=back viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol><symbol id=ok viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol><symbol id=bell viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 21h4"/></symbol><symbol id=less viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id=more viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol></svg>
+<div class=sheet id=msg-3-day></div>
+<script>
+const KINDS=[['jobs',"The Day's Jobs",h=>'One message at '+say(Math.max(7,h.from))],['orders','Orders',()=>'A kitchen asks or changes'],['water','Water and Damp Nights',()=>'Running dry, leaf mold ahead'],['heat','Changes of Heat',()=>'A set point waits for you']];
+const say=h=>(h%12||12)+(h<12?' am':' pm');
+const wave=(y,a,b,down)=>{const e=down?-40:884;return `M0 ${y}C70 ${y-a} 130 ${y-a} 195 ${y}S320 ${y+b} 390 ${y-b/2}V${e}H0Z`};
+function land(s){const n=s.off?600:0;return `<svg class=land viewBox="0 0 390 844" preserveAspectRatio=none aria-hidden=true>
+<rect width=390 height=844 fill="${s.off?'#0d2a20':'#dcebe0'}"/>
+${s.off?`<path d="${wave(520,40,26)}" fill="#143a2c"/><path d="${wave(610,30,30)}" fill="#1c4d3a"/><path d="${wave(700,34,20)}" fill="#0f3226"/>`:`
+<g style="transform:translateY(${(s.from-6)*4}px)"><path d="${wave(284,18,20,1)}" fill="#a9cfb6"/><path d="${wave(262,24,16,1)}" fill="#6aa583"/><path d="${wave(240,20,22,1)}" fill="#2f7455"/><path d="${wave(216,26,14,1)}" fill="#0d2a20"/></g>
+<g style="transform:translateY(${(s.to-20)*4}px)"><path d="${wave(614,20,18)}" fill="#a9cfb6"/><path d="${wave(638,24,16)}" fill="#6aa583"/><path d="${wave(662,18,22)}" fill="#2f7455"/><path d="${wave(690,24,14)}" fill="#0d2a20"/></g>`}
+<circle cx=334 cy=${s.off?300:46} r=${s.off?30:15} fill="#eef3e6"/><g fill="#eef3e6" opacity=.7>${(s.off?[[60,330,1.5],[120,410,1],[210,300,1.500],[260,380,1],[90,470,1],[360,410,1.500]]:[[262,30,1],[290,66,1.500],[372,82,1],[240,72,1]]).map(([x,y,r])=>`<circle cx=${x} cy=${y} r=${r} />`).join('')}</g></svg>`}
+function page(el,s){
+ el.className='ph day'+(s.off?' off':'');
+ const hour=(k,y)=>`<div class="hour${s.open===k?' open':''}" style="top:${y}px" data-hour=${k}><button data-step=-1 aria-label="Earlier"><svg class=i><use href=#less /></svg></button><button data-now aria-expanded=${s.open===k} aria-label="${k==='from'?'Day messages start at':'Day messages stop at'} ${say(s[k])}">${say(s[k])}</button><button data-step=1 aria-label="Later"><svg class=i><use href=#more /></svg></button></div>`;
+ el.innerHTML=land(s)+`<div class=lay><div class=top><button class=back aria-label=Back><svg class=i><use href=#back /></svg></button><h1>Messages</h1></div></div>
+ <div class="at any"><i><svg class=i><use href=#${s.off?'bell':'ok'} /></svg></i><div><h2>${s.off?'Off on this iPhone':'Emergencies'}</h2><p>${s.off?'Turn it on, and a house near freezing can wake you. Nothing else comes unless you ask for it.':'At any hour: a house near freezing, heat that fails, an alarm, or no readings'}</p></div></div>
+ ${hour('from',256+(s.from-6)*4)}<div class="at kinds">${KINDS.map(([k,n,w])=>`<button class=kind role=switch aria-checked=${!!s.on[k]} data-k=${k}><span><b>${n}</b>${w(s)}</span><i class=sw></i></button>`).join('')}</div>${hour('to',624+(s.to-20)*4)}
+ <div class="at rest"><b>Quiet until ${say(s.from)}</b><p>Emergencies still come</p></div>
+ <button class=go data-go>${s.off?'Turn On Messages':s.sent?'Sent to This iPhone':'Send a Test'}</button>`;
+ el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=b.closest('.hour');
+  if(b.dataset.k)s.on[b.dataset.k]=!s.on[b.dataset.k];
+  else if(b.dataset.step){const k=h.dataset.hour;s[k]=k==='from'?Math.min(8,Math.max(4,s[k]+ +b.dataset.step)):Math.min(22,Math.max(17,s[k]+ +b.dataset.step))}
+  else if(h)s.open=s.open===h.dataset.hour?'':h.dataset.hour;
+  else if('go' in b.dataset){if(s.off)s.off=false;else s.sent=true}
+  const f=[...el.querySelectorAll('button')].indexOf(b);page(el,s);el.querySelectorAll('button')[f]?.focus({preventScroll:true})};
+}
+const VIEWS=[['1. The first time','One press, then the iPhone asks.',{off:true,from:6,to:20,on:{}}],['2. As it starts','Only emergencies come.',{from:6,to:20,on:{}}],['3. Set your way','Press an hour to move it.',{from:6,to:19,on:{jobs:1,orders:1},open:'to'}]];
+const root=document.querySelector('.sheet');
+if(innerWidth<600){const d=document.createElement('div');document.querySelector('.sheet').replaceWith(d);page(d,VIEWS[0][2]);d.style.cssText='width:100%;height:100dvh;min-height:760px;border-radius:0'}
+else VIEWS.forEach(([t,w,s])=>{const f=document.createElement('div');f.className='form';f.innerHTML=`<h2>${t}</h2><p class=what>${w}</p><div></div>`;root.append(f);page(f.lastChild,s)});
+</script></html>

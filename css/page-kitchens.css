@@ -159,9 +159,19 @@
 .phone .np-kt-kitchen > header > .np-key { align-self: center; margin: 0 0 0 auto; padding: 0 var(--np-space-12); }
 .phone .np-kt-asks { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-4); }
 .phone .np-kt-face { grid-template-columns: 72px minmax(0, 1fr); }
-.phone .np-kt-open { position: fixed; inset: auto 0 var(--np-foot); z-index: 51; width: auto; max-height: calc(100dvh - var(--np-foot) - 48px); overflow-y: auto; border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; box-shadow: none; }
+.phone .np-kt-open { grid-template-columns: minmax(0, 1fr); position: fixed; inset: auto 0 var(--np-foot); z-index: 51; width: auto; max-height: calc(100dvh - var(--np-foot) - 48px); overflow-y: auto; border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; box-shadow: none; }
 .phone .np-kt-open footer .np-key { padding-inline: var(--np-space-12); }
-.phone .np-kt-days { max-height: none; }
+.phone .np-kt-open h3 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 389px) {   /* the amount goes under the crop's name */
+  .phone .np-kt-open header { flex-wrap: wrap; }
+  .phone .np-kt-open .np-kt-amount { order: 1; flex: 1 1 100%; }
+}
+@media (max-width: 359px) {
+  .phone .np-kt-open footer { flex-wrap: wrap; }
+  .phone .np-kt-open footer .np-key { flex: 1; }
+  .phone .np-kt-open footer [data-look="go"] { flex-basis: 100%; }
+}
+.phone .np-kt-days { grid-template-columns: repeat(auto-fill, minmax(max(46px, (100% - 6 * var(--np-space-4)) / 7), 1fr)); max-height: none; }   /* seven weeks a row, fewer where "Aug 23" would not fit its key */
 .phone .np-kt-shade { position: fixed; inset: 0 0 var(--np-foot); z-index: 50; background: rgb(10 30 20 / 0.36); }
 .phone .np-kt-in { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-8); }
 .phone .np-kt-main { display: grid; gap: var(--np-space-8); }

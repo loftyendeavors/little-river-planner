@@ -770,6 +770,8 @@ with sync_playwright() as pw:
                 F_pg.set_input_files('#importFile', PLAN_FILE)
                 F_pg.wait_for_function("!LRFApp.isSample() && document.getElementById('saveState').dataset.state === 'saved'", timeout=180000)
                 settle(F_pg)
+            # the Map stands before the window is turned to a phone below; turning it while its first pictures are still coming is not what is asked here
+            F_pg.wait_for_selector('#mapPage[data-ready]', state='attached', timeout=60000)
             F_pg.evaluate("LRFBackupUI.openSync()")
             appears(F_pg, "!!document.querySelector('#syncDlg[open]')")
             F_pg.fill('#syncUrl', SYNC + '/f/meadow'); F_pg.fill('#syncKey', MEADOW_KEY); F_pg.fill('#syncLabel', 'Friend laptop'); F_pg.click('#syncConnect')
@@ -839,4 +841,4 @@ with sync_playwright() as pw:
         service.terminate()
 
 print('\n'.join(results))
-print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed}))
+print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed, 'details': [r for r in results if r.startswith('FAIL')]}))
