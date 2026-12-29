@@ -71,6 +71,9 @@ At the right stand Find as its sign alone, Loose ends while something needs you,
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
+**The browser's Back is a way back too** (`js/back.js`). Every page of the bar is a step in it. So is what opens within a page, once `js/back.js` is told how to read it, open it and shut it: a garden and a card on the
+Map, a house, a tab. A new page with parts of its own adds them there.
+
 **A card gives one answer first:** the answer, one picture, one row of figures, three totals at most, one key. A figure that hardly changes from day to day becomes a total. The rest
 is one press away.
 
@@ -167,6 +170,9 @@ What the sheet has no line for (another day, culls, a planting that is not liste
 **Towers** (`js/towerspage.js`, `js/towersheets.js`, `js/towerpic.js`, `css/page-towers.css`) stand side by side as they do in the greenhouse, all to one scale, each a drawing with a plant in every port that is planted. Beside a tower a thin line runs along the sections of a variety, with its name and its count; whole towers come before those that are shared.
 The varieties are keys at the top with their count, each opening its window, and the one green key says how many plants it puts in the plan. Under the towers lie the rockwool sheets, 14 rows of 7, a row in the color of what is sown in it and an empty one in outline; a last sheet of three rows or fewer says so in red.
 On a phone one tower fills the page: its sections are numbered from the top and the next to plant stands in a green outline. A press on a section says it is planted down to there.
+
+**Crates** (`js/cratespage.js`, `js/cratepic.js`, `css/page-crates.css`) are drawn from above, three at a time and to scale, with the net over them and a round photo of the flower where each plant stands; the whole row lies small under them, with a green window on the three. Beside them each flower has its count and a choice of every other square, one or two to a square, and small drawings of the ways the flowers can share the crates. Crates planted alike on one day are one key at the top.
+On a phone one crate fills the page between its neighbors. The flower in hand is bright and the others faint, and what is planted is drawn as young plants.
 
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).

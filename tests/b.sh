@@ -52,6 +52,7 @@ for n in "$@"; do
     meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # marking a soil meter: March To do and the scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     farmplace) python3 -I $T/farmplace_check.py $APP $S/farmplace 2>&1 | tally farmplace ;;   # the farm's page: a town or an address, the photo under the pin, the place kept in one step, at 1480 and 390
+    back) python3 -I $T/back_check.py $APP 2>&1 | tally back ;;   # the browser's Back and Forward: the page before, a garden, a card and a tab as steps, a window closed first, unsaved figures asked about; laptop and phone
     mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on every ground, at 1480 and 390
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
@@ -177,6 +178,7 @@ for n in "$@"; do
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
     towers) python3 -I $T/towers_check.py $APP $S/towers 2>&1 | tally towers ;;   # #1322: a tower job changed, planted and undone; the kind of tower; the maker's figure; on a phone, planted by sections
+    crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
