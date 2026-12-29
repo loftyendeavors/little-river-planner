@@ -404,7 +404,7 @@ try:
         check('With changes switched off for this Dosatron the recipe stays as it is, and on again the new one is back', 'K 189 ppm' in off and 'K 189 to 218 ppm' in chart(), [off, chart()])
         hook('feed-edit-setup').click()
         hook('dv-formula').first.select_option('fruiting')
-        hook('dv-page-recipes').click()
+        press('Recipes')
         chosen = chart()
         page.evaluate("LRFApp.undo()")
         check('Another formula chosen on Set-up stands over what was said yes to', 'K ' in chosen and ' to ' not in chosen and 'K 189 to 218 ppm' in chart(), [chosen, chart()])
