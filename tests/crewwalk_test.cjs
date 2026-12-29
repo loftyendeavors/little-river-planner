@@ -141,10 +141,36 @@ check('the move, its answer, a name, a sample and a setting are never taken from
   const walk = walkOf(take(FARM, [forced]).plan);
   return [Object.keys(r.data.parts).join() === 'problems' && ['picks', 'set', 'samples', 'suggestions', 'pages'].every(part => !walk[part]) && !walk.problems['new-find'].namedBy && !walk.problems['new-find'].keptUnknown, [r.data.parts, walk]];
 });
+check('the grower’s name for a find stands, whatever a helper sends of it later, and none is given in the grower’s name', () => {
+  const unknown = photos => (b, t) => K.problem(b, HOUSE, DAY, { id: 'x', code: 'unknown', photos, places: [{ bedId: BED, spot: 'door' }], at: t });
+  const hers = take(FARM, press(FARM, unknown(['walk-1111']))).plan, named = withBook(K.name(bookOf(hers), HOUSE, DAY, 'x', { code: 'aphids', by: 'grower', at: at(9, 40) }), hers);
+  const more = walkOf(take(named, press(hers, unknown(['walk-1111', 'walk-2222']), { time: at(10) })).plan).problems.x;
+  const mine = withBook(unknown(['walk-1111'])(book0, at(8))), forged = walkOf(take(mine, press(mine, b => K.name(b, HOUSE, DAY, 'x', { code: 'aphids', by: 'grower', at: at(11) }), { time: at(11) })).plan).problems.x;
+  return [more.code === 'aphids' && more.namedBy === 'grower' && more.photos.length === 2 && forged.code === 'unknown' && !forged.namedBy, [more, forged]];
+});
+check('a helper can’t say that fruit has set, and what the grower said of it stays', () => {
+  const says = (b, t) => K.plant(b, HOUSE, DAY, { plantingId: TOM, headScale: 1, newClusters: 2, fruitSet: true, at: t }), mine = withBook(K.plant(book0, HOUSE, DAY, { plantingId: TOM, headScale: 0, newClusters: 1, at: at(8) }));
+  const [fresh, over] = [FARM, mine].map(farm => Object.values(walkOf(take(farm, press(FARM, says, { time: at(9) })).plan).plants)[0]);
+  return [fresh.headScale === 1 && fresh.fruitSet === undefined && fresh.newClusters === undefined && over.headScale === 1 && over.newClusters === 1 && over.fruitSet === undefined, [fresh, over]];
+});
+check('a record that goes by another helper’s number is not taken', () => {
+  const hers = take(FARM, press(FARM, EDITS.problems)).plan, [r] = press(hers, b => K.remove(b, HOUSE, DAY, 'problems', 'new-find')), got = take(hers, [{ ...r, by: 'bbbbbbbb', name: 'Sam' }]).plan;
+  return [!!walkOf(got).problems['new-find'] && newer(got, 'stuck')[0].who === 'Sam', [walkOf(got), newer(got, 'stuck')]];
+});
+check('that a lab named a find is not on a helper’s phone', () => {
+  const farm = withBook({ ...book0, walks: { ...book0.walks, [KEY]: { gardenId: HOUSE, date: DAY, problems: { x: { id: 'x', code: 'bacterialCanker', beds: [BED], namedBy: 'lab', namedAt: at(9), at: at(8) } } } } }), sent = JSON.stringify(Copy.make(farm, 'walk', null).plan);
+  return [sent.includes('bacterialCanker') && !/namedBy|namedAt/.test(sent)];
+});
 check('a photo is handed on to be kept, and only a photo', () => {
   const uri = 'data:image/jpeg;base64,/9j/4AAQ', photo = x => ({ seq: ++n, id: `aaaaaaaa-photo${n}0000000`, kind: 'walk', day: DAY, at: at(9), by: 'aaaaaaaa', name: 'Maya', data: { photo: x } });
   const got = take(FARM, [photo({ id: 'walk-new-find', uri }), photo({ id: 'v-someones-variety', uri }), photo({ id: 'walk-other', uri: 'https://elsewhere.example/x.jpg' }), photo({ id: 'walk-big0', uri: `data:image/jpeg;base64,${'A'.repeat(131072)}` })]);
-  return [same(got.photos, [{ id: 'walk-new-find', uri }]) && same(bookOf(got.plan), book0) && newer(got.plan, 'stuck').length === 3 && !JSON.stringify(got.plan).includes(uri), [got.photos, newer(got.plan, 'stuck')]];
+  return [same(CW.photo({ photo: { id: 'walk-new-find', uri } }), { id: 'walk-new-find', uri }) && same(bookOf(got.plan), book0) && newer(got.plan, 'stuck').length === 3 && !JSON.stringify(got.plan).includes(uri), newer(got.plan, 'stuck')];
+});
+check('a photo there was no room for is asked for again, and one whose find has not come, for a day', () => {
+  const uri = 'data:image/jpeg;base64,/9j/4AAQ', r = (seq, id, time) => ({ seq, id: `aaaaaaaa-photo-${seq}00000`, kind: 'walk', at: time, data: { photo: { id, uri } } });
+  const list = [r(7, 'walk-1111', at(9)), r(5, 'walk-new-find', at(9)), { seq: 1, kind: 'done', data: {} }], book = EDITS.problems(book0, at(9)), ask = (has, now) => CW.unkept(list, { book, has: id => has.includes(id), now: Date.parse(now) });
+  const got = [ask([], at(10)), ask(['walk-new-find'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10)), ask(['walk-new-find', 'walk-1111'], at(10, 0, NEXT)), ask([], at(10, 0, NEXT))];
+  return [got.join() === '5,7,7,,5', got];
 });
 
 // ── the move waits ──
@@ -167,7 +193,18 @@ check('it no longer waits once the grower picks the move, or finishes that house
 check('what the readings leave to do is on the list from the end of their walk, and only from there', () => {
   const jobs = plan => K.tasks(bookOf(plan)).filter(t => t.from && t.from.walk === KEY), before = jobs(take(FARM, press(FARM, all)).plan), [first] = jobs(WALKED);
   const picked = withBook(K.pickWay(bookOf(take(FARM, press(FARM, all)).plan), HOUSE, DAY, { id: 'hold', crop: 'tomato', at: at(11) })), after = jobs(take(picked, press(picked, finish, { time: at(12) })).plan);
-  return [!before.length && !!first && signed(bookOf(WALKED).tasks[first.id]) && !after.length, [before, first, after]];
+  return [!before.length && !!first && signed(bookOf(WALKED).tasks[first.id]) && after.some(t => t.id === first.id), [before, first, after]];
+});
+check('the week’s jobs and the move the grower put on the list stay there when a helper’s end of the house comes in, before or after his own', () => {
+  const job = (b, key, text) => K.walkTask(b, { id: `walk|${KEY}|${key}|x`, text, gardenId: HOUSE, bedId: null, date: DAY, from: { walk: KEY, key }, at: at(10) });
+  const mine = withBook(finish(job(job(book0, 'work:suckers:tomato', 'Take off side shoots'), 'move:hold:tomato', 'Hold the nights'), at(10)));
+  const left = [at(9), at(12)].map(time => K.tasks(bookOf(take(mine, press(FARM, (b, t) => finish(all(b, t), t), { time })).plan)).filter(t => t.from && /^(work|move):/.test(t.from.key)).length);
+  return [left.join() === '2,2', left];
+});
+check('a problem a helper answers Gone takes its open job off the list, as on the grower’s own walk', () => {
+  const start = withBook(K.walkTask(book0, { id: 'old-job', text: 'Treat the aphids', gardenId: HOUSE, bedId: BED, date: '2027-06-14', from: { walk: `${HOUSE}|2027-06-14`, key: 'find:old-find' }, at: at(9, 0, '2027-06-14') }));
+  const gone = (b, t) => finish(K.answer(b, HOUSE, DAY, { walk: `${HOUSE}|2027-06-14`, find: 'old-find', answer: 'gone', at: t }), t), has = plan => K.tasks(bookOf(plan)).some(t => t.id === 'old-job' && !t.done);
+  return [has(start) && !has(take(start, press(start, gone)).plan) && has(take(start, press(start, finish)).plan), bookOf(take(start, press(start, gone)).plan).tasks];
 });
 
 // ── two of the grower's devices ──

@@ -8,6 +8,7 @@
  *       done, undone: the To dos ticked, and those whose tick was taken off: [{ id, text }]
  *   LRFCrewWalk.take(plan, r, o) -> { plan, failed }     o: { sign(x) }   failed: [why], one for each reading the plan could not take
  *   LRFCrewWalk.photo(data) -> { id, uri } or null       a photo of a find, which comes as a record of its own: a reading names it by its id
+ *   LRFCrewWalk.unkept(records, { book, has(id), now }) -> the number of the first of them whose photo is still to be kept, null where none is
  *   LRFCrewWalk.waits(plan, x)     does a house a helper walked still wait for the week's move?
  *   LRFCrewWalk.without(walks, gone(row, there))     the same walks without some readings; there(others) finds the same reading in others
  *   LRFCrewWalk.recs(book)         the records whose readings the book holds
@@ -32,7 +33,12 @@
 
   // What each part's reading is worked by. A find comes before what is answered of it, and a page is passed once its readings are in.
   const PARTS = {
-    plants: (book, w, row, at) => Walk().plant(book, w.gardenId, w.day, { ...row, at }),
+    plants(book, w, row, at, id) {
+      const { newClusters, fruitSet, ...said } = row;   // whether fruit has set is the grower's: the week's move reads it
+      const was = own(walkOf(book, w).plants, id) || {};
+      const kept = Object.fromEntries(['newClusters', 'fruitSet'].filter(k => was[k] !== undefined).map(k => [k, was[k]]));
+      return Walk().plant(book, w.gardenId, w.day, { ...said, ...kept, at });
+    },
     soil(book, w, row, at) {
       const meter = { above: { pctFull: 1, others: 0 }, below: { pctFull: 0, others: 1 } }[row.meter];   // the side it stood on is all that is kept of its figures
       return Walk().squeeze(book, w.gardenId, w.day, { bedId: row.bedId, spot: row.spot, feel: row.feel, meter, at });
@@ -40,9 +46,11 @@
     problems(book, w, row, at, id) {
       const was = own(walkOf(book, w).problems, id);
       const { beds, spots, namedBy, namedAt, keptUnknown, ...said } = row;
+      // what a find is called stands from its first record: a name given since is the grower's or a lab's
+      const code = was ? { code: was.code } : {};
       // the note under a find is not on a helper's phone, so one that comes back without it has lost nothing
       const note = was && was.note ? { note: was.note } : {};
-      return Walk().problem(book, w.gardenId, w.day, { ...said, ...note, ...(row.places ? {} : { beds, spots }), at });
+      return Walk().problem(book, w.gardenId, w.day, { ...said, ...code, ...note, ...(row.places ? {} : { beds, spots }), at });
     },
     answers: (book, w, row, at) => Walk().answer(book, w.gardenId, w.day, { ...row, at }),
     turgor: (book, w, row, at) => Walk().turgor(book, w.gardenId, w.day, { ...row, at }),
@@ -96,6 +104,8 @@
   function take(plan, r, { sign }) {
     const { gardenId, parts, jobs } = r.data;
     const w = { gardenId, day: r.day };
+    // whose a reading is goes by the start of its record's id, which the phone writes; who sent it the service says
+    if (r.by && !r.id.startsWith(`${r.by}-`)) throw Error('It could not be read.');
     if (!plan.gardens.some(g => g.id === gardenId)) throw Error('The house is no longer in the plan.');
     const beds = new Set(plan.beds.filter(b => b.gardenId === gardenId).map(b => b.id));
     const plantings = new Set(plan.plantings.map(p => p.id));
@@ -139,10 +149,12 @@
       }
     }
     // What the readings leave to do is on the list from the end of the house, as it is after the grower's own walk. The move and the week's jobs
-    // come with the grower's part: once that is done, this would take them off again.
-    if (own(mapOf(mapOf(parts).pages), 'finish') && !own(walkOf(book, w).picks, 'way')) {
-      const next = Jobs().keepJobs(book, gardenId, r.day, Jobs().jobsOf(book, gardenId, r.day, { beds: plan.beds }), r.at);
+    // come from the grower's part, which is not read here: those on the list stay there.
+    if (own(mapOf(mapOf(parts).pages), 'finish')) {
       const were = mapOf(book.tasks);
+      const kept = Jobs().keepJobs(book, gardenId, r.day, Jobs().jobsOf(book, gardenId, r.day, { beds: plan.beds }), r.at);
+      const theirs = Object.entries(were).filter(([id, t]) => !mapOf(kept.tasks)[id] && isObj(t.from) && t.from.walk === keyOf(w) && /^(move|work):/.test(t.from.key));
+      const next = Jobs().withoutGone({ ...kept, tasks: { ...kept.tasks, ...Object.fromEntries(theirs) } }, gardenId, r.day);
       book = Object.keys(mapOf(next.tasks)).filter(id => !were[id]).reduce((all, id) => withTask(all, id, t => ({ ...sign(t), at: t.auto.at })), next);
     }
     return { plan: book === bookOf(plan) ? plan : { ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book } }, failed };
@@ -160,6 +172,20 @@
     const x = data.photo;
     if (!isObj(x) || typeof x.id !== 'string' || typeof x.uri !== 'string') return null;
     return /^walk-[\w-]{4,60}$/.test(x.id) && x.uri.length <= PICTURE && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.uri) ? { id: x.id, uri: x.uri } : null;
+  }
+
+  const DAYS = 86400000;
+  /**
+   * A photo comes as a record of its own, before its find. One this browser has no room for is asked for again as long as the service holds it, and
+   * one whose find has not come for a day: a plan opened from another device in between takes out a photo that nothing names.
+   */
+  function unkept(records, { book, has, now }) {
+    const named = Walk().photoIds(book);
+    const late = records.filter(r => {
+      const x = r.kind === 'walk' && isObj(r.data) && r.data.photo ? photo(r.data) : null;
+      return !!x && (named.has(x.id) ? !has(x.id) : now - Date.parse(r.at) < DAYS);
+    });
+    return late.length ? Math.min(...late.map(r => r.seq)) : null;
   }
 
   // ── a house a helper walked ──
@@ -192,5 +218,5 @@
     return out;
   }
 
-  return { changes, take, photo, waits, recs, without };
+  return { changes, take, photo, unkept, waits, recs, without };
 });

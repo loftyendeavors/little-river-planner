@@ -30,8 +30,13 @@ FAULTS = [
  ("a house waits though its move is picked", C, "own(w.picks, 'way') || ", "", "no longer waits"),
  ("a house waits though the grower finished it", C, " || (own(w.pages, 'finish') && !w.pages.finish.rec)", "", "no longer waits"),
  ("a house walked last week answers for this one", C, "filter(w => w.date >= x.day)", "filter(() => true)", "no longer waits"),
- ("what the readings leave to do is on nobody's list", C, "if (own(mapOf(mapOf(parts).pages), 'finish') &&", "if (false &&", "on the list from the end"),
- ("it is worked again after the grower's own move", C, "'finish') && !own(walkOf(book, w).picks, 'way')", "'finish')", "on the list from the end"),
+ ("what the readings leave to do is on nobody's list", C, "if (own(mapOf(mapOf(parts).pages), 'finish')) {", "if (false) {", "on the list from the end"),
+ ("a helper's end of a house takes the week's jobs off the list", C, "...Object.fromEntries(theirs)", "", "the week’s jobs and the move"),
+ ("a problem that is gone leaves its job", C, "Jobs().withoutGone({ ...kept, tasks: { ...kept.tasks, ...Object.fromEntries(theirs) } }, gardenId, r.day)", "({ ...kept, tasks: { ...kept.tasks, ...Object.fromEntries(theirs) } })", "answers Gone"),
+ ("a helper's later record undoes the grower's name", C, "const code = was ? { code: was.code } : {};", "const code = {};", "name for a find stands"),
+ ("a helper says that fruit has set", C, "const { newClusters, fruitSet, ...said } = row;", "const { ...said } = row;", "fruit has set"),
+ ("a record passes for another helper's", C, "if (r.by && !r.id.startsWith(", "if (false && !r.id.startsWith(", "another helper’s number"),
+ ("a photo there was no room for is given up", C, "named.has(x.id) ? !has(x.id) :", "named.has(x.id) ? false :", "asked for again"),
  ("what a helper took out comes back from a device that had not heard", D, "if (walks !== walksOf(side)) out", "if (false) out", "stays out when a device"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

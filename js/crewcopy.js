@@ -99,7 +99,7 @@
       ...all('gardenId date'),
       plants: { '*': all(`plantingId varietyId plant headScale headMm newClusters fruitSet signs ${SIGNED}`) },
       soil: { '*': all(`zoneId bedId spot feel meter ${SIGNED}`) },
-      problems: { '*': { ...all(`id code plantingId bedId beds spots level varietyId severity photo photos namedBy namedAt keptUnknown ${SIGNED}`), places: [all('bedId spot from to')] } },
+      problems: { '*': { ...all(`id code plantingId bedId beds spots level varietyId severity photo photos keptUnknown ${SIGNED}`), places: [all('bedId spot from to')] } },
       answers: { '*': all(`walk find answer ${SIGNED}`) },
       turgor: { '*': { ...all(`crop answer hot ${SIGNED}`), meters: [all('zoneId bedId band wetEvenings')] } },
       leaks: { '*': all(`id result zoneId bedId spot kind photo foundAt fixedAt fixedOn ${SIGNED}`) },

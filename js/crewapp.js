@@ -362,6 +362,7 @@
     picks: () => (phone.view() || {}).picks || null,
     /** Is this helper let in to walk the houses, and does the farm have a walk? */
     walks: () => (phone.state().me || {}).kind === 'walk' && !!(phone.view() || {}).asks,
+    asked: () => (phone.view() || {}).asks || null,
     /** What the farm's readings make the walk ask in each house. They are of one day: on another only what the houses themselves ask is asked. */
     walk(day) {
       const { asks } = phone.view() || {};

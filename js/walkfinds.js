@@ -240,7 +240,7 @@
 
   /** The white key that takes a find of today out again. */
   function takeOut(ctx, find, name) {
-    if (!find.had) return null;
+    if (!find.had || (App.crew && !App.crew.mine(find.had.rec))) return null;   // a helper takes out only what they marked
     const key = P.key('Take it out', () => ctx.save(() => without(ctx, find.had), name + ' taken out', () => {
       ctx.session.find = null;
       ctx.returnTo('new');

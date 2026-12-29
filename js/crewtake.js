@@ -1,14 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What the crew recorded on their own phones, taken into the plan (#482): no screen attached, and nothing fetched or saved.
  *
- *   LRFCrewTake.take(plan, records, o) -> { plan, before, stopped, photos }     plan: the very one given where nothing came of them
+ *   LRFCrewTake.take(plan, records, o) -> { plan, before, stopped }     plan: the very one given where nothing came of them
  *       records: as the sync service keeps them (worker/lrf-plan-sync.js, "the crew's own phones"), each with its number `seq`
  *       o: { engine, make(plan), today, year, stock, say, seq }    stock: the seed on hand, null while it has not been read; say: as in
  *       js/recording.js; seq: the number the service's own list has come to
  *       before: the plan as it stood before the first job any plan of its year has, where one of these was that; else null
  *       stopped: 'seed' (a sowing waits for the seed on hand to be read) or 'newer' (a kind this planner does not know): that record and
  *       those after it wait for the next look, so none is passed over
- *       photos: [{ id, uri }] of the finds of a walk (js/crewwalk.js), to be kept where the grower's own are
  *   LRFCrewTake.upTo(plan)            the number of the last record this plan holds
  *   LRFCrewTake.since(plan)           the number the service's list is asked for from: the same, or a lower one where two devices were joined
  *   LRFCrewTake.open(plan, engine)    what still waits for the owner, oldest first: [{ id, ...as kept }]
@@ -56,7 +55,6 @@
     let engine = o.engine;
     let before = null;
     let stopped = null;
-    const photos = [];
     const known = knownIn(plan);
     const eng = () => {
       if (!engine) engine = o.make(now);
@@ -87,15 +85,14 @@
         if (!before && !recorded(now) && recorded(got.plan)) before = now;
         if (got.plan !== now) engine = null;   // the next is worked on the farm as this one left it
         now = got.plan;
-        if (got.photo) photos.push(got.photo);
         if (r.kind !== 'undo') known.add(r.id);
       }
       last = Math.max(last, r.seq);
     }
     if (!stopped && Number.isInteger(o.seq)) last = o.seq;
-    if (last === upTo(plan) && now === plan && undoFrom === again.undoFrom) return { plan, before, stopped, photos };
+    if (last === upTo(plan) && now === plan && undoFrom === again.undoFrom) return { plan, before, stopped };
     const waiting = Object.fromEntries(Object.entries(openOf(now)).filter(([, x]) => waits(eng(), now, x)));
-    return { plan: own(now, 'crew', { ...crew, upTo: last, open: waiting, ...again }), before, stopped, photos };
+    return { plan: own(now, 'crew', { ...crew, upTo: last, open: waiting, ...again }), before, stopped };
   }
   /** The ids of the records a plan already holds, wherever each kind leaves its mark. */
   function knownIn(plan) {
@@ -251,9 +248,8 @@
   function walk(at) {
     const { r, data, day, plan } = at;
     if (data.photo) {
-      const photo = CrewWalk.photo(data);
-      if (!photo) throw new Error('The photo could not be read.');
-      return { plan, photo };
+      if (!CrewWalk.photo(data)) throw new Error('The photo could not be read.');
+      return { plan };   // js/appwork.js keeps it where the grower's own are
     }
     const got = CrewWalk.take(plan, { ...r, day, data }, { sign: x => numbered(r, x) });
     let next = got.plan;

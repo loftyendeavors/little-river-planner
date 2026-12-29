@@ -130,6 +130,8 @@ def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, sig
     lines = laptop.evaluate(news)
     check('the house waits on the grower’s Today', len(lines) == 1 and bool(re.match(r'Maya walked House A The move waits for you, 9:\d\d$', lines[0])), lines)
     shot(laptop, 'grower-today')
+    later = laptop.evaluate("(() => { const was = LRFApp.today; LRFApp.today = () => '2027-07-06'; const el = LRFCrewNews.card(); LRFApp.today = was; return [el.querySelector('p').textContent, [...el.querySelectorAll('button')].map(b => b.textContent)]; })()")
+    check('in the week after, it can be put aside, and opens no walk of the new week', 'That week’s move was not picked' in later[0] and later[1] == ['Seen to'], later)
     laptop.click('[data-hook="crew-see-walk"]')
     page = laptop.evaluate(PAGE)
     shot(laptop, 'grower-walked')

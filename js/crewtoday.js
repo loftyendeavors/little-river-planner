@@ -85,8 +85,10 @@
     const due = ends.some(day => day < monday);
     if (!houses.length || due !== over) return null;
     const last = ends.sort().pop();
+    const { day: asked } = App.crew.asked() || {};
+    const short = asked === today ? null : h('small', `Leaks, soil and wilting are asked once ${App.crew.owner()}’s planner has been open today`);
     const when = last ? `, last walked ${last === today ? 'today' : UI.day(E.s2d(last))}` : '';
-    return h('section.np-card.np-crew-news.np-crew-walk', { 'aria-label': 'Walk the houses', dataset: { hook: 'crew-walk-card' } }, h('div.np-crew-line', h('p', h('b', 'Walk the houses'), h('small', `${num(houses.length)} ${houses.length === 1 ? 'house' : 'houses'}${when}`)),
+    return h('section.np-card.np-crew-news.np-crew-walk', { 'aria-label': 'Walk the houses', dataset: { hook: 'crew-walk-card' } }, h('div.np-crew-line', h('p', h('b', 'Walk the houses'), h('small', `${num(houses.length)} ${houses.length === 1 ? 'house' : 'houses'}${when}`), short),
       P.key('Walk', () => root.LRFWalkView.open(), { look: due ? 'go' : 'white', hook: 'crew-walk' })));
   }
 

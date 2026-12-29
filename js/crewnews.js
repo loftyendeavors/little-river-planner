@@ -33,8 +33,11 @@
     const what = x.what === 'pick' ? `picking of ${low(x.name || 'a crop')}` : x.what === 'undo' ? `undo of ${low(x.name || 'a job')}` : x.name ? `“${x.name}”` : 'record';
     return `${who}’s ${what} is not in your plan`;
   }
+  const weekOf = day => root.LRFAdviceLog.weekOf(day);
+  /** A walk of a week that is over: its answers stand, and this week's walk is a new one. */
+  const over = x => x.kind === 'walk' && weekOf(x.day) < weekOf(App.today());
   /** A house a helper walked, whose move is picked on the walk itself; where nothing grows there any more, or the farm steers no water, there is none to pick. */
-  const picks = x => x.kind === 'walk' && App.feature('water') && root.LRFWalkView.houses(App.today()).some(stop => stop.gardenId === x.gardenId);
+  const picks = x => x.kind === 'walk' && !over(x) && App.feature('water') && root.LRFWalkView.houses(App.today()).some(stop => stop.gardenId === x.gardenId);
   function row(x) {
     const move = picks(x);
     const t = x.kind === 'cant' && !x.task ? jobOf(x) : null;
@@ -42,7 +45,7 @@
       if (App.answerCrew(x.id, `${titleOf(x)}: seen to`)) toast('Seen to', { label: 'Undo', run: App.undo });
     };
     const when = x.day === App.today() ? root.LRFCrewToday.clock(x.at) : UI.day(E.s2d(x.day));
-    return h('div.np-crew-line', { dataset: { hook: 'crew-news-line' } }, face(x.who || 'S'), h('p', h('b', titleOf(x)), h('small', [move ? 'The move waits for you' : whyOf(x), when].filter(Boolean).join(', '))),
+    return h('div.np-crew-line', { dataset: { hook: 'crew-news-line' } }, face(x.who || 'S'), h('p', h('b', titleOf(x)), h('small', [move ? 'The move waits for you' : over(x) ? 'That week’s move was not picked' : whyOf(x), when].filter(Boolean).join(', '))),
       move ? P.key('See it', () => root.LRFWalkView.open(x.gardenId, { walked: x }), { look: 'pale', label: `See it: ${titleOf(x)}`, hook: 'crew-see-walk' }) : t ? P.key('See it', () => root.LRFSowView.openTask(t.key), { look: 'pale', label: `See it: ${titleOf(x)}`, hook: 'crew-see' }) : P.key('Seen to', seen, { look: 'pale', label: `Seen to: ${titleOf(x)}`, hook: 'crew-seen-to' }));
   }
   function card() {
