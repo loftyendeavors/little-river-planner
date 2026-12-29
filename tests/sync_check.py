@@ -294,7 +294,6 @@ with sync_playwright() as pw:
         # on the Map, the seed used typed on a planting's card, waiting for its button: nothing is drawn over it, however long the pause
         B.evaluate("""() => { const A = LRFApp, e = A.state.engine; A.setView('map'); A.select({ type: 'planting', id: A.state.plan.plantings.find(q => { const r = e.calc(q), s = A.sowingOf(q);
           return r && !e.isPool(r.b) && !q.failed && s && !s.done && !s.sown && !s.failed && (s.unit === 'seeds' || s.unit === 'g'); }).id }); }""")
-        B.get_by_role('button', name='All details', exact=True).click()
         B.click('#mapPage [data-hook="gc-worth"]')
         B.fill('[data-hook="card-sow-quantity"]', '7'); B.keyboard.press('Tab')
         B.wait_for_timeout(1700)   # proves the figure itself holds the page: past the 1500 ms touch pause
