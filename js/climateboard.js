@@ -408,10 +408,10 @@
       const advise = adviser(h), over = advise && overOf(h, set);
       return advise && over ? HC.aim({ advise, over, steer, bounds: boundsOf(h, over) }) : null;
     };
-    /** The suggestions for a house. The crop, the light of the day ahead and what the last walk asks for come with the house (h.crop). */
+    /** The suggestions for a house. One with plantings in the plan gets no set point of this page's making: its air for the week is the farm model's (js/houseweek.js). */
     function ideas(h) {
       if (!SET.settings(h) || !SET.ready(h) || pilotOf(h).mode === 'hand') return [];
-      const set = now(h), list = HC.suggest({ set, prog: SET.was(h, 'prog1'), list: parts(h).things, advise: adviser(h), steer: steerOf(h, set), boundsAt: over => boundsOf(h, over, set), walk: h.crop && h.crop.walk });
+      const set = now(h), list = HC.suggest({ set, prog: SET.was(h, 'prog1'), list: parts(h).things, advise: view.planted(h) ? null : adviser(h), steer: steerOf(h, set), boundsAt: over => boundsOf(h, over, set) });
       return pilotOf(h).mode === 'auto' ? list.filter(s => !HC.mayPilot(s)) : list;
     }
     /** Steers: the lever, and the set points by as much as the rules would move them for it. One change, sent as one. */
@@ -434,7 +434,6 @@
       return typeof s.fields !== 'object' ? v === s.fields : Object.entries(s.fields).every(([k, x]) => v[k] === x);
     };
     function take(h, s) {
-      if (s.kind === 'steer') return steerTo(h, s.fields, { autopilot: true });
       for (const key of s.twin ? [s.key, s.twin] : [s.key]) SET.edit(h, key, s.fields, { autopilot: true });
     }
     /** What the rules would change in a house now and is not in the draft: { list, press }. The press puts them all in and asks the service to write them out. */
@@ -447,12 +446,12 @@
     }
     /** What Autopilot keeps to in a house while it works by itself; '' while it only suggests. */
     function pilotSays(h) {
-      const over = SET.settings(h) && pilotOf(h).mode === 'auto' && recipeOf(h) && overOf(h), lim = over && boundsOf(h, over);
+      const over = !view.planted(h) && SET.settings(h) && pilotOf(h).mode === 'auto' && recipeOf(h) && overOf(h), lim = over && boundsOf(h, over);
       return lim ? `Autopilot keeps nights ${lim.night[0]} to ${lim.night[1]}°, days ${lim.day[0]} to ${lim.day[1]}°` : '';
     }
     /** The lever: by hand, suggest, Autopilot. Hidden while the service cannot send `pilot`. */
     function lever(h) {
-      const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? boundsOf(h, over) : null;
+      const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? boundsOf(h, over) : null, own = view.planted(h);
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', 'Autopilot');
       slides(h, 'pilot', Object.keys(MODE).indexOf(p.mode), seg.appendChild(el('i')));
@@ -461,8 +460,9 @@
         b.type = 'button';
         b.dataset.at = 'pilot' + m;
         b.setAttribute('aria-pressed', String(p.mode === m));
-        b.disabled = SET.still(h) || !SET.sendable(h, 'pilot') || (m === 'auto' && !lim);
+        b.disabled = SET.still(h) || !SET.sendable(h, 'pilot') || (m === 'auto' && (!lim || own));
         if (!SET.sendable(h, 'pilot')) b.title = 'The greenhouse service does not take this yet: it suggests, and you decide.';
+        else if (m === 'auto' && own) b.title = 'The week’s air for these crops is the farm model’s, and it is not sent from here yet.';
         else if (m === 'auto' && !lim) b.title = r ? 'Vents, louvers and fans are all off, so there is nothing to steer the day with.' : 'There is no crop in this house to steer for.';
         b.addEventListener('click', () => {
           if (p.mode === m) return;
@@ -483,11 +483,11 @@
       const box = d.appendChild(el('div', 'cl-pilot-b')), go = d.appendChild(el('div', 'cl-pilot-go')), log = p.mode === 'auto' ? p.log : [];
       const say = (host, text) => host.appendChild(el('p', 'cl-cap', text));
       if (p.mode === 'hand') say(box, 'You set everything. Nothing is suggested.');
-      else if (p.mode === 'auto' && lim) {
+      else if (p.mode === 'auto' && lim && !view.planted(h)) {
         const k = box.appendChild(el('p', 'cl-pilot-on'));
         k.append(el('i', 'cl-dot ok'), `Nights ${lim.night[0]} to ${lim.night[1]}°, days ${lim.day[0]} to ${lim.day[1]}°`);
         if (log[0]) box.appendChild(logged(h, log[0], true));
-      } else if (!list.length) say(box, c && recipeOf(h) && !lim ? 'Vents, louvers and fans are all off, so the days cannot be steered.' : c ? 'Nothing to change today.' : 'No crop in this house, so there is nothing to steer.');
+      } else if (!list.length) say(box, c && recipeOf(h) && !lim ? 'Vents, louvers and fans are all off, so the days cannot be steered.' : c || view.planted(h) ? 'Nothing to change today.' : 'No crop in this house, so there is nothing to steer.');
       for (const s of list) {
         const b = box.appendChild(el('button', 'cl-sug' + (taken(h, s) ? ' taken' : '')));
         b.type = 'button';
@@ -518,16 +518,16 @@
       const full = d.appendChild(el('div', 'cl-why'));
       for (const s of list) {
         const r = full.appendChild(el('div', 'cl-idea'));
-        r.append(el('b', null, s.title), el('small', null, { light: 'follows the light', steer: 'this week’s steering', mend: 'works against itself' }[s.kind]), el('span', null, s.why + '.'));
+        r.append(el('b', null, s.title), el('small', null, { light: 'follows the light', mend: 'works against itself' }[s.kind]), el('span', null, s.why + '.'));
       }
       for (const e of log) full.appendChild(logged(h, e));
       const rule = text => full.appendChild(el('p', 'cl-cap', text));
-      if (lim) rule(`On Autopilot the day, night and pre-dawn set points follow the light by themselves: nights ${lim.night[0]} to ${lim.night[1]}°F, days ${lim.day[0]} to ${lim.day[1]}°F, ${lim.pace}° a day at most. The week’s steering move, the switches, the vents and the alarms always ask you.`);
+      if (view.planted(h)) rule('The week’s air for these crops comes from the plan and the farm walk, and stands on the house’s own page while Water is on. Here only settings that work against each other are looked for.');
+      else if (lim) rule(`On Autopilot the day, night and pre-dawn set points follow the light by themselves: nights ${lim.night[0]} to ${lim.night[1]}°F, days ${lim.day[0]} to ${lim.day[1]}°F, ${lim.pace}° a day at most. The week’s steering move, the switches, the vents and the alarms always ask you.`);
       else if (!c) rule('With no crop, only settings that work against each other are looked for.');
-      if (c && c.walk && lim && !list.some(s => s.kind === 'steer') && c.walk.lean !== steerOf(h).lean) rule('The walk asks for a steering move, but in this light the days are already at their limit. There is no room to steer by air.');
       return d;
     }
-    /** A lever with stops: press one, or the arrows. o: name, ends, lo, hi, v, was, want (what the walk asks for), word, put(n), room(n): does a stop change anything */
+    /** A lever with stops: press one, or the arrows. o: name, ends, lo, hi, v, was, word, put(n), room(n): does a stop change anything */
     function stops(h, o) {
       const d = el('div', 'cl-stops ' + o.at), head = d.appendChild(el('header')), end = word => d.appendChild(el('small', null, word));
       head.append(el('b', null, o.name), el('span', o.v !== o.was ? 'moved' : '', o.no || o.word(o.v)));
@@ -540,10 +540,10 @@
       track.style.setProperty('--at', o.v - o.lo);
       slides(h, o.at, o.v, track.appendChild(el('i')));
       for (let n = o.lo; n <= o.hi; n += 1) {
-        const b = track.appendChild(el('button', (n === 0 ? 'mid' : '') + (n === o.want && n !== o.v ? ' want' : '')));
+        const b = track.appendChild(el('button', n === 0 ? 'mid' : ''));
         b.type = 'button';
         b.dataset.at = o.at + n;
-        b.setAttribute('aria-label', `${o.name}: ${o.word(n)}${n === o.want ? ', as the walk asks' : ''}`);
+        b.setAttribute('aria-label', `${o.name}: ${o.word(n)}`);
         b.setAttribute('aria-pressed', String(n === o.v));
         b.disabled = SET.still(h) || !!o.no || (n !== o.v && !o.room(n));
         b.title = o.no || (n !== o.v && !o.room(n) ? 'Nothing more to gain in this light: the limit is reached.' : o.word(n));
@@ -559,8 +559,8 @@
         return at.day !== last.day || at.night !== last.night || (key === 'lean' && n === 0) || (key === 'speed' && n === 0);
       };
       d.dataset.hook = 'climate-steering';
-      d.appendChild(stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, want: c.walk ? c.walk.lean : null, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => steerTo(view.houseOf(h.id), { lean: n }) }));
-      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Cooler', 'Warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, want: null, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
+      d.appendChild(stops(h, { at: 'lean', name: 'Balance', ends: ['Leaf', 'Fruit'], lo: -HC.LEAN, hi: HC.LEAN, v: s.lean, was: was.lean, room: differs('lean'), no: r.step ? '' : `${c.name} steer by fruit left on`, word: n => (n ? steps(n, 'to leaf', 'to fruit') : 'Balanced'), put: n => steerTo(view.houseOf(h.id), { lean: n }) }));
+      d.appendChild(stops(h, { at: 'speed', name: 'Speed', ends: ['Cooler', 'Warmer'], lo: -HC.FAST, hi: HC.FAST, v: s.speed, was: was.speed, room: differs('speed'), word: n => (n ? steps(n, 'slower', 'faster') : 'Follows the light'), put: n => steerTo(view.houseOf(h.id), { speed: n }) }));
       for (const [word, key] of [['Day ', 'daysp'], ['  Night ', 'nitsp']]) set.append(word, el('span', p[key] === old[key] ? '' : 'moved', p[key] + '°'));
       const x = d.appendChild(el('div', 'cl-steer-to'));
       set.title = `${c.name[0].toUpperCase() + c.name.slice(1)}. ${c.sky}`;

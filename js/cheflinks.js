@@ -150,7 +150,8 @@
     if (crop && typeof engine.unitOf === 'function') return normUnit(engine.unitOf(crop));
     return normUnit(engine.harvestFor?.(cropId)?.unit?.value);
   }
-  function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' }), setup = null) {
+  /** told: a list that is given, for each line of the forecast, { cropId, id } of its line on the sheet, or { cropId, why } it is left off: 'price', 'unit' or 'little'. */
+  function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' }), setup = null, told = null) {
     if (model.use !== 'commercial') throw new Error('Only commercial harvests may be shared.');
     const customers = customersFor(plan);
     const buyer = restaurant(customers, account);
@@ -182,14 +183,20 @@
         const micro = row.group === 'micro';
         const kind = kindOf(row.group);
         if (!offered.includes(kind) || (permitted && !permitted.has(row.cropId))) continue;
-        if (kind === 'flower' ? !['stem', 'each', 'bunch'].includes(row.unit) : row.unit === 'stem') continue;
-        if (micro ? row.unit !== 'tray' : !Snap.UNITS.includes(row.unit)) continue;
+        const leave = why => told?.push({ cropId: row.cropId, why });
+        if ((kind === 'flower' ? !['stem', 'each', 'bunch'].includes(row.unit) : row.unit === 'stem') || (micro ? row.unit !== 'tray' : !Snap.UNITS.includes(row.unit))) {
+          leave('unit');
+          continue;
+        }
         const name = Object.hasOwn(names, row.name) ? names[row.name] : row.name;
         const restricted = (row.varieties || []).some(v => hidden.has(v.id));
         const photo = restricted ? '' : (micro ? 'm_' : '') + slug(name);
         const unit = row.unit;
         const price = resolvePrice(item, row, engine, hidden);
-        if (!(price > 0)) continue;
+        if (!(price > 0)) {
+          leave('price');
+          continue;
+        }
         const herb = unit === 'lb' && isHerb(engine.crop?.(row.cropId), name);
         const min = micro ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (herb ? 0.5 : 1) : 2;
         const quantity = (series, col) => F.sum(series, col.i0, col.i1);
@@ -200,13 +207,17 @@
           const n = roundDown(share, unit);
           return n >= min ? n : 0;
         });
-        if (!weekly.some(Boolean)) continue;
+        if (!weekly.some(Boolean)) {
+          leave('little');
+          continue;
+        }
         const baseId = row.thing ? row.cropId + '_' + row.thing : row.cropId;
         const defaultUnit = defaultUnitOf(engine, row.cropId, micro);
         let id = !micro && !row.thing && defaultUnit && unit !== defaultUnit ? baseId + '__' + unit : baseId;
         if (seenIds.has(id)) id = baseId + '__' + unit;
         if (!safeKey(id)) throw new Error('A crop needs a stable identifier.');
         seenIds.add(id);
+        told?.push({ cropId: row.cropId, id });
         if (micro) {
           mixes.push({ id, photo, name, weekly, price });
           continue;
@@ -355,7 +366,7 @@
         retry = 0;
         clearTimeout(timer);
       } catch (_) {
-        if (!retry) warn('Chef links are waiting for an update. Your plan is saved.');
+        if (!retry) warn('The kitchens’ pages are waiting for an update. Your plan is saved.');
         retry = Math.min(5, retry + 1);
       } finally {
         if (!valid(ctx)) schedule();
@@ -410,11 +421,11 @@
     // Why links cannot be read here, in the grower's words. Only the window that saves the plan is in step with the cloud,
     // so a second window must not read as a farm without kitchens.
     const waiting = () => {
-      if (!ownerService()) return 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
+      if (!ownerService()) return 'Kitchens are waiting for the farm’s cloud connection. Check Cloud sync, then try again.';
       const elsewhere = app.windowState?.();
-      if (elsewhere) return 'The planner is open in another window, so this one can’t reach your chef links. Go to that window, or close this and choose “' +
+      if (elsewhere) return 'The planner is open in another window, so this one can’t reach your kitchens. Go to that window, or close this and choose “' +
         (elsewhere === 'window' ? 'Use this window instead' : 'Reload') + '” at the top of the page.';
-      return page() ? '' : 'Chef links are waiting for the farm’s cloud connection. Check Cloud sync and refresh.';
+      return page() ? '' : 'Kitchens are waiting for the farm’s cloud connection. Check Cloud sync, then try again.';
     };
     async function inbox() {
       if (waiting()) throw Object.assign(new Error(waiting()), { code: 'setup' });
@@ -426,11 +437,11 @@
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
       return { batches, conversations: conversations || [], choices: choices || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations, choices]) };
     }
-    /** Which kitchens have a page, and whether it is paused: [{ account, year, paused }]. Their links stay in here. */
+    /** Which kitchens have a page, whether it is paused, and what it shows: [{ account, year, paused, setup }]. Their links stay in here. */
     async function pages() {
       const { links } = await call(current(), 'GET');
       if (!Array.isArray(links)) throw new Error('Reload the links.');
-      return links.map(({ account, year, paused }) => ({ account, year: String(year), paused: !!paused }));
+      return links.map(({ account, year, paused, setup }) => ({ account, year: String(year), paused: !!paused, setup: setup || null }));
     }
     return { publish, schedule, manage, inbox, pages, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }

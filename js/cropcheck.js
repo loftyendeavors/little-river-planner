@@ -138,7 +138,7 @@
       if (!list.length) body.append(h('tr.au-none', h('td', { colSpan: 7, id: 'auNone' }, quiet ? `Nothing differs: all ${plural(quiet, 'group')} can follow their crop with nothing changing. Apply does that, or tick the box below to see them.` : 'Every planting follows its crop.')));
       else if (view.by === 'kind') {
         section('Days to harvest', 'days', 'their own number, against the crop’s');
-        section('Nursery weeks', 'weeks', 'kept on the planting, where the crop now says otherwise');
+        section(App.nurseryWord('Nursery weeks'), 'weeks', 'kept on the planting, where the crop now says otherwise');
         section('To place', 'wait', 'waiting plantings that carry their own days');
         section('Yield', 'yield', 'their own figure, a total over the harvest, against the crop’s');
         section('Harvest days', 'window', 'how long they are picked, against the crop’s');

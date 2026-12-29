@@ -231,13 +231,12 @@
    * doing first, and empty when there is nothing. Written rules, each with its reason; nothing here is guessed and nothing is sent.
    * set, prog: as the controller has them. list: things(). advise(over, lean): LRFClimate.advise() for the crop in the house, where `over` is how
    * far over the set point the first cooling comes on, with `sky` (how the day ahead is said) and `crop`; null for a house with no crop or no
-   * recipe, which is then not steered at all. steer: { lean, speed } in force; boundsAt(over): the bounds in force; walk: { lean, saw }, what the
-   * last farm walk asks for. Each is of one kind:
+   * recipe, which is then not steered at all. steer: { lean, speed } in force; boundsAt(over): the bounds in force. Each is
+   * of one kind:
    *   light   the set points following the day's light, at the steering in force: the baseline, and the one kind Autopilot may do by itself
-   *   steer   the week's one steering move, from how the plants looked on the walk
    *   mend    settings that work against each other, whatever is growing
    */
-  function suggest({ set, prog, list, advise, steer, boundsAt, walk }) {
+  function suggest({ set, prog, list, advise, steer, boundsAt }) {
     const out = [], after = { ...prog }, vents = list.find(t => t.kind === 'vent'), open = vents && !isOff(vents, set);
     let over = open ? set.vent3.st : Math.min(...list.filter(t => t.kind === 'cool' && !isOff(t, set)).map(t => set[t.id].offset), 99);
     if (open) {
@@ -259,10 +258,6 @@
       if (prog.daysp !== day) {
         after.daysp = day;
         out.push({ kind: 'light', id: 'set', key: 'prog1', fields: { daysp: day }, from: prog.daysp, to: day, stage: 'day', title: 'Day set point', brief: 'Day', why: `${told.sky}: the ${told.crop} want days of ${day + over}°F${counted}. Cooling starts ${over}° over the set point` });
-      }
-      if (walk && walk.lean !== now.lean) {
-        const to = aim({ advise, over, steer: { ...now, lean: walk.lean }, bounds }).day, fruit = walk.lean > now.lean;
-        if (to !== day) out.push({ kind: 'steer', id: 'set', key: 'steer', fields: { lean: walk.lean }, from: day, to, stage: 'day', title: fruit ? 'Steer to fruit, warmer days' : 'Steer to leaf, cooler days', brief: fruit ? 'Day, toward fruit' : 'Day, toward leaf', why: `${walk.saw}. This is the week’s one steering move. Look again on the next walk before making another` });
       }
     }
     const heat = list.filter(t => t.kind === 'heat' && !isOff(t, set)).map(t => set[t.id].offset), least = Math.min(after.daysp, after.nitsp, after.difsp);

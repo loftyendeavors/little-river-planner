@@ -139,7 +139,7 @@
     }
     if (viewOpen('sow') && !framed) {
       out.push(thing('action', 'action:print-week', 'Print the week', ['tasks', 'checklist', 'sheet', 'crew'], {
-        detail: 'A row a day, nursery and field',
+        detail: App.feature('nursery') ? 'A row a day, nursery and field' : 'A row a day',
         thumb: { sign: 'file' },
         go: goTasksPrint,
         rank: 3
@@ -255,7 +255,8 @@
     }
     const plantings = n => `${num(n)} planting${n === 1 ? '' : 's'}`;
     // gardens and beds
-    for (const b of plan.beds) { const g = eng.gardenOf(b); if (g) gardenBeds.set(g.id, (gardenBeds.get(g.id) || 0) + 1); }
+    const benched = b => viewOpen('trays') || !benchOf(eng, b);   // with the Nursery left out there is no page to show a bench on
+    for (const b of plan.beds) { const g = eng.gardenOf(b); if (g && benched(b)) gardenBeds.set(g.id, (gardenBeds.get(g.id) || 0) + 1); }
     for (const g of plan.gardens || []) {
       const n = gardenBeds.get(g.id) || 0;
       if (!n) continue;
@@ -264,7 +265,7 @@
     }
     for (const b of plan.beds) {
       const g = eng.gardenOf(b);
-      if (!g) continue;
+      if (!g || !benched(b)) continue;
       const kind = { bed: 'Bed', tower: 'Tower', bench: 'Bench', containers: 'Containers' }[eng.spaceKind(b)] || 'Bed', n = bedCount.get(b.id) || 0, bench = benchOf(eng, b);
       const size = eng.isSoilBed(b) ? `${num(b.w, 2)} × ${num(b.l, 2)} ft` : `${num(eng.capOf(b))} ${eng.capUnit(b)}`;
       out.push(thing('bed', b.id, App.bedLabel(b), [], { kinds: [kind, 'bed'], name: placed(g, [b], eng), detail: `${kind === 'Bed' ? '' : `${kind}, `}${size}, ${n ? plantings(n) : 'nothing planted'}${bench ? ', in the Nursery' : ''}`,
@@ -289,7 +290,7 @@
     // plantings: where and when lead the row (that is what tells one from another), what it is under them
     for (const p of plan.plantings) {
       const r = eng.calc(p), b = eng.bedOf(p.bedId);
-      if (!r || !b) continue;
+      if (!r || !b || !benched(b)) continue;
       const span = spanOf(eng, p, r), c = eng.crop(p.cropId), v = p.varietyId ? eng.variety(p.varietyId) : null, bench = benchOf(eng, b), stays = span.through === Infinity;
       const months = new Set(), a = span.from < lo ? lo : span.from, z = stays || span.through > hi ? hi : span.through;
       for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= z; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.add(MONTHS[d.getMonth()]);
@@ -781,7 +782,7 @@
     const sow = root.LRFSowView;
     if (viewOpen('sow') && sow) {
       for (const [when, title, offset] of [['today', 'Today', 0], ['tomorrow', 'Tomorrow', 1], ['this-week', 'This week', 0], ['next-week', 'Next week', 7]]) {
-        for (const [scope, label] of [['all', 'Tasks'], ['field', 'Field tasks'], ['nursery', 'Nursery tasks']]) {
+        for (const [scope, label] of [['all', 'Tasks'], ['field', 'Field tasks'], ['nursery', App.nurseryWord('Nursery tasks')]]) {
           add('tasks:' + when + ':' + scope, title + ' · ' + label, 'Open the work list on Tasks', () => {
             const date = E.d2s(E.addDays(E.s2d(App.today()), offset));
             if (App.state.view !== 'sow') App.setView('sow');

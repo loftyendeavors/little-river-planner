@@ -14,6 +14,7 @@
  *   the summary     farmcore.digest
  *   the record      advicelog.intendWeek: intent.move { id, lever, crop, dir }, null for a week with no move
  *   Water's season  waterseason.collectHouseSeason, which reads that record
+ *   Climate's page  houseweek.say: the move, where it acts, and the air shown for the week
  *
  * The last part (#1178) is the other way round: each answer the grower gives on the walk, kept as the walk keeps it, reaches that one
  * move, and farmweek.walkAsks says what is still worth asking.
@@ -38,7 +39,7 @@ process.on('exit', () => {
 });
 global.window = global;
 const req = f => require(path.resolve(app, 'js', f));
-const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js'), F = req('farmcore.js'), A = req('advicelog.js'), K = req('walklog.js'), FW = req('farmweek.js'), M = req('merge.js'), WS = req('waterseason.js');
+const Lib = req('library.js'), E = req('engine.js'), IO = req('planio.js'), F = req('farmcore.js'), A = req('advicelog.js'), K = req('walklog.js'), FW = req('farmweek.js'), M = req('merge.js'), WS = req('waterseason.js'), HW = req('houseweek.js');
 const SH = require('./plan_shape.cjs');
 const raw = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core;
@@ -112,6 +113,7 @@ const seasonTitles = (book, g, day) => {
   const { zones } = WS.collectHouseSeason(engOf(book), g, { today: day, year: 2027 });
   return [...new Map(zones.flatMap(z => z.steers).map(s => [s.week + s.title, { week: s.week, title: s.title }])).values()];
 };
+const climatePage = (w, more) => HW.say({ week: w, notKnown: [], ...more });
 const labelsOf = w => w.move.ways.map(x => x.label.toLowerCase());
 
 /** Every part names the move `id`, and no other part leans. want: { id, crop, dir, air: { night, day }, water: [zone ids] }. */
@@ -129,6 +131,9 @@ function sayTheSame(book, g, day, w, valves, want) {
   const words = said(w);
   assert.ok(words.includes(first.label.toLowerCase()), `the summary names ${first.label}: ${words}`);
   assert.ok(!labelsOf(w).some(x => x !== first.label.toLowerCase() && words.includes(x)), `the summary names no other way: ${words}`);
+  const page = climatePage(w);
+  assert.deepStrictEqual([page.title, page.air.night, page.air.day], [`${first.label}, ${{ climate: 'on the air', water: 'on the water', feed: 'in the feed', hand: 'by hand' }[first.lever]}`, w.rows.climate.night.target, w.rows.climate.day.target], 'Climate’s page');
+  assert.ok(page.says.some(x => x.startsWith(first.how.replace(/\.$/, ''))), `Climate’s page says how: ${page.says}`);
   const kept = approve(book, g, day, w);
   assert.deepStrictEqual(intentOf(kept, g, day).move, { id: want.id, lever: first.lever, crop: want.crop, dir: want.dir }, 'the record');
   assert.deepStrictEqual(seasonTitles(kept, g, day).filter(s => s.week === A.weekOf(day)).map(s => s.title), [first.label], 'Water’s season');
@@ -142,6 +147,7 @@ function changesNothing(book, g, day, w, valves, kind) {
   assert.deepStrictEqual(air(engOf(book), w), { night: 0, day: 0 }, 'Climate');
   assert.deepStrictEqual([watered(w, valves), fed(w), toDo(w)], [[], [], []], 'Water, Feed and To do');
   assert.ok(!labelsOf(w).some(x => said(w).includes(x)), `the summary offers no move: ${said(w)}`);
+  assert.ok(!labelsOf(w).some(x => climatePage(w).title.toLowerCase().includes(x)), `Climate’s page offers no move: ${climatePage(w).title}`);
   const kept = approve(book, g, day, w);
   assert.strictEqual(intentOf(kept, g, day).move, null, 'the record');
   assert.deepStrictEqual(seasonTitles(kept, g, day).filter(s => s.week === A.weekOf(day)), [], 'Water’s season');
@@ -181,6 +187,21 @@ t('the issue’s example, June 28: Lush a second week with the house at 86° giv
   assert.deepStrictEqual([sized.steerWeek, sized.skipDays], [true, [BRIGHT]]);
   sayTheSame(book, HA, JUN28, w, null, { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
 });
+t('Climate’s page: the grower’s own lever stands over the move, one that asks for the same does not, and a house nothing can be said of is shown no air', () => {
+  const two = (g, zones, crops) => walk(walk(bookOf(zones), g, JUN21, crops), g, JUN28, crops);
+  const [a, b] = [farmWeek(two(HA, ZONES.shared, { tomato: LUSH, cherry: EVEN }), JUN28).weeks[HA], farmWeek(two(HB, ZONES.houseB, { pepper: LUSH, cucumber: EVEN }), JUN28).weeks[HB]];
+  const own = (w, lean, speed = 0) => climatePage(w, { steer: { lean, speed } });
+  assert.deepStrictEqual([own(a, 1).title, own(a, -1).title, own(a, 1, 1).title, own(a, 2).title, own(a, -1).air, own(b, 1).title], ['Warmer days, on the air', 'On your setting', 'On your setting', 'On your setting', null, 'On your setting']);
+  const page = climatePage(b);
+  assert.deepStrictEqual([page.air.night, page.air.from.night, page.air.day, page.air.from.day], [68.4, 65.4, 77.1, null]);
+  assert.ok(page.says.includes('The cucumbers get it too.'), String(page.says));
+  const eng = engOf(two(HB, ZONES.houseB, { pepper: LUSH, cucumber: EVEN })), named = HW.say(HW.weekOf(eng, FW.farmWeek(eng, JUN28, { forecast: forecast(JUN28) }), HB, JUN28));
+  assert.ok(named.air && named.says.some(x => /^Basil has no climate figures yet/.test(x)), `a crop with no figures is named: ${named.says}`);
+  const once = engOf(walk(bookOf(ZONES.shared), HA, JUN21, { tomato: LUSH, cherry: EVEN })), later = HW.say(HW.weekOf(once, FW.farmWeek(once, JUN28, { forecast: forecast(JUN28) }), HA, JUN28));
+  assert.ok(later.title === 'Not walked yet this week' && later.air.from.day === null, `a week not walked yet: ${JSON.stringify(later)}`);
+  const never = farmWeek(bookOf(ZONES.shared), JUN28).weeks[HA];
+  assert.deepStrictEqual([climatePage(never), climatePage(a, { silent: 'Not read' }), climatePage(null, { notKnown: ['steered-crop'] })].map(x => [x.title, x.air]), [['We can\'t tell how they\'re doing', null], ['No advice now', null], ['No advice for these crops', null]]);
+});
 t('a hand move: cucumbers Lean a second week give Pick smaller, on To do, and nothing else moves', () => {
   season(bookOf(ZONES.houseB), HB, [
     [JUN21, { pepper: EVEN, cucumber: LEAN }],
@@ -198,6 +219,11 @@ t('three days, then back: Warmer days for cucumbers is three dated days, not the
   const mixed = 0.5, out = outlook(mixed);
   assert.deepStrictEqual(out.map(d => d.status), Array(7).fill('preview'));
   const flat = (d, sun) => F.climateFor(F.units(eng, HB, d).climate, { sun }).day.target;
+  const farm = FW.farmWeek(eng, JUN21, { forecast: forecast(JUN21) }), shown = d => HW.say(HW.weekOf(eng, farm, HB, d));
+  const [monday, friday] = [shown(JUN21), shown('2027-06-25')];
+  const again = engOf(walk(book, HB, '2027-06-24', same, base), base), thursday = HW.say(HW.weekOf(again, FW.farmWeek(again, '2027-06-24', { forecast: forecast('2027-06-24') }), HB, '2027-06-24'));
+  assert.ok(thursday.says.some(x => x.startsWith('Those days are over')), `read again after its days, Climate’s page still says they are over: ${JSON.stringify(thursday)}`);
+  assert.ok(monday.air.day > friday.air.day && friday.air.day === flat('2027-06-25', SUN) && friday.says.some(x => x.startsWith('Those days are over')), `Climate’s page goes back after three days: ${JSON.stringify([monday, friday])}`);
   assert.deepStrictEqual(out.map(d => round(d.dayF - flat(d.date, mixed))), [3, 3, 3, 0, 0, 0, 0]);
   assert.deepStrictEqual(outlook(SUN).map(d => d.dayF).slice(0, 4), [80, 80, 80, 77.1], 'never over the peppers’ limit');
   assert.match(farmWeek(book, JUN21, base).weeks[HB].move.first.how, /^2\.9° warmer for 3 days/, 'and the words say what is left');

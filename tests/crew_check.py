@@ -278,6 +278,15 @@ with sync_playwright() as pw:
       LRFApp.setDate(LRFEngine.s2d(LRFApp.today()));
       return out; }""")
     check('open ground is named there, with no key to plant it', ground['open'] > 0 and not ground['plant'], ground)
+    bare = maya.evaluate("""async () => {
+      const plan = LRFApp.state.plan;
+      LRFApp.showCopy({ ...plan, beds: plan.beds.map(b => ({ ...b, active: false })) });
+      for (let i = 0; i < 100 && !document.querySelector('.np-map[data-none]'); i++) await new Promise(done => setTimeout(done, 20));
+      const el = document.querySelector('.np-map[data-none] .np-none'), said = [el?.innerText.trim(), el?.querySelectorAll('button').length];
+      LRFApp.showCopy(plan);
+      for (let i = 0; i < 100 && document.querySelector('.np-map[data-none]'); i++) await new Promise(done => setTimeout(done, 20));
+      return said; }""")
+    check('a farm with no bed has no key to make a garden there', bare == ['No bed is drawn yet.', 0], bare)
     can = maya.evaluate("""() => { const t = LRFSowView.tasks().find(x => x.state === 'open'), was = JSON.stringify(LRFApp.state.plan);
       const said = LRFApp.recordWork(t.items(), { date: LRFApp.today() });
       return [!!said, JSON.stringify(LRFApp.state.plan) === was]; }""")

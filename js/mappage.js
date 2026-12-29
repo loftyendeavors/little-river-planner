@@ -648,9 +648,9 @@
     own.over.hidden = none;
     own.map.hidden = none;
     page.toggleAttribute('data-none', none);
-    if (none && !own.none.childElementCount) own.none.append(h('p', h('b', 'No bed is drawn yet.'), h('span', 'Make your first garden, and every crop has a place to go.')), Parts.key('Make a garden', () => {
+    if (none && !own.none.childElementCount) own.none.append(...[h('p', h('b', 'No bed is drawn yet.'), App.crew ? null : h('span', 'Make your first garden, and every crop has a place to go.')), App.crew ? null : Parts.key('Make a garden', () => {
       root.LRFGardenMaker.open();
-    }, { look: 'go' }));
+    }, { look: 'go' })].filter(Boolean));
   }
 
   // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 5 the question, Esc one step back; from bed to bed where the keyboard is on them ──

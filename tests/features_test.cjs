@@ -36,12 +36,14 @@ check('a new plan writes the four keys the rules know, and no others of its own'
 // a friend's farm in the sync service: the owner's parts are off whatever the plan says, and are not offered
 const keen = { settings: { features: { water: true, climate: true, towers: true, crates: true } } };
 check('signed in to a friend\'s farm, Water and feed and Climate read off even where the plan says on', reads(keen, true).join() === 'false,false,true,true', reads(keen, true));
-check('a friend\'s farm is offered Greenhouses, Towers and Crates and pots, and neither of the owner\'s parts', Feat.rows(true, farm).map(f => f.key).join() === 'greenhouses,towers,crates' && Feat.rows(false, farm).map(f => f.key).join() === 'greenhouses,water,towers,crates');
+check('a friend\'s farm is offered Greenhouses, Towers, Crates and pots and Nursery, and neither of the owner\'s parts', Feat.rows(true, farm).map(f => f.key).join() === 'greenhouses,towers,crates,nursery' && Feat.rows(false, farm).map(f => f.key).join() === 'greenhouses,water,towers,crates,nursery');
 const set = (plan, key, on, day) => ({ ...plan, settings: Feat.set(plan.settings, key, on, day) }), noClimate = set(farm, 'climate', false), noHouses = set(farm, 'greenhouses', false, '2027-07-08');
 check('the climate pages go with Greenhouses, and a farm that has them off keeps a switch to bring them back', !Feat.on(noHouses, 'climate') && Feat.on(set(noHouses, 'greenhouses', true), 'climate')
-  && Feat.rows(false, noClimate).map(f => f.key).join() === 'greenhouses,climate,water,towers,crates' && !Feat.rows(false, set(noClimate, 'greenhouses', false)).some(f => f.key === 'climate'));
+  && Feat.rows(false, noClimate).map(f => f.key).join() === 'greenhouses,climate,water,towers,crates,nursery' && !Feat.rows(false, set(noClimate, 'greenhouses', false)).some(f => f.key === 'climate'));
 check('an address ending /f/<name> is a friend\'s farm; the service\'s own address, none, or a bad one is not',
   Feat.friends('https://sync.example.test/f/meadow') && Feat.friends('https://sync.example.test/base/f/meadow/') && !Feat.friends('https://sync.example.test') && !Feat.friends('') && !Feat.friends('not an address') && !Feat.friends('https://sync.example.test/farm'));
+
+check('with Nursery left out a line speaks of trays, and with it on the line is the very one', Feat.trayWords('12 days in the nursery, then nursery days', false) === '12 days in trays, then tray days' && Feat.trayWords('In the nursery', true) === 'In the nursery' && Feat.trayWords(null, false) === null);
 
 // two devices on one farm agree once their plans are joined
 const mine = { ...farm, settings: Feat.set(farm.settings, 'water', false) };
