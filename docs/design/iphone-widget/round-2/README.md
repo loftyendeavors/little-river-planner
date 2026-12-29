@@ -1,6 +1,6 @@
 # The next job on an iPhone, round 2: the polish
 
-Drawn December 29, 2026. Round 1 was approved in the review book that day at 2:58 pm, the form "The next job", with the note "This just give it a visual polish". This is that polish. **It waits for an answer, and so does what the widget may read.** Nothing is built and nothing reads the plan: every job, bed and figure is made up.
+Drawn December 29, 2026. Round 1 was approved in the review book that day at 2:58 pm, the form "The next job", with the note "This just give it a visual polish". This is that polish. **Both were approved that day in the review book:** the polish at 3:10 pm, and what the widget may read at 3:11 pm ("Yes, build it"). Nothing is built yet (#1744, then #1745), and nothing reads the plan: every job, bed and figure is made up.
 
 `widget.html` works: press a time of day and the four phones change. The pictures are taken from it. What the widget says, and what an iPhone allows, stand in [round 1](../round-1/README.md).
 
@@ -20,11 +20,11 @@ Picture: `what-it-would-read.webp`. It would read one small record, "the farm's 
 
 **Where it lives.** The planner makes it on the grower's own device when it saves, as it makes the crew's copy. It is kept beside the plan in the same storage at Cloudflare. Each one replaces the one before; no past days are kept.
 
-**Who can read it.** The grower, through a connector added to their own Claude account, after signing in once. Claude's service passes the record to the iPhone, so it sees that record. The iPhone keeps the last one and shows it on the locked screen, unless Lock Screen Widgets is off in its settings. The crew, the kitchens and the public can't read it.
+**Who can read it.** The grower, through a connector added to their own Claude account, after giving it a key once. Claude's service passes the record to the iPhone, so it sees that record. The iPhone keeps the last one and shows it on the locked screen, unless Lock Screen Widgets is off in its settings. The crew, the kitchens and the public can't read it.
 
-**What it can't do.** Write. The connector has one tool, which reads this record. Its sign-in opens nothing else: not the plan, its copies, the photos or a controller.
+**What it can't do.** Write. The connector has one tool, which reads this record. Its key opens nothing else: not the plan, its copies, the photos or a controller.
 
-**Turning it off.** One switch on Your farm deletes the record and ends the sign-in. The passphrase stays as it is.
+**Turning it off.** One switch on Your farm deletes the record and ends the key. The passphrase stays as it is.
 
 **How fresh.** As fresh as the last time the planner was open on any device, then 15 to 60 minutes until the iPhone asks again. Older figures say their time.
 

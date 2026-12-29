@@ -173,6 +173,7 @@ Part of "Done when" on every issue above.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Scout's tour in the app (#1296), in place of the set-up film (#345). Its drawing is kept (Dec 29, 2026, `docs/design/scout-tour/round-3/`); built when a building place is free.
 - Water and Health as questions on the Map (#1723). The drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`); built when a building place is free. Fertility follows once it has figures.
+- The next job on the grower's iPhone (#1744, then #1745). The drawing is kept (Dec 29, 2026, `docs/design/iphone-widget/round-2/`); built when a building place is free.
 
 ## Rules of this page
 
