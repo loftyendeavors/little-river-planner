@@ -356,7 +356,7 @@
         view.draw();
       }, { look: 'quiet' });
       whyKey.setAttribute('aria-expanded', String(open));
-      return h('div.np-rk-one', h('h4', waits || w.say(t, after, st) + (running(t, st.ends) ? ' The night is not over yet.' : partly)), graph(t, after, st),
+      return h('div.np-rk-one', h('h4', { 'data-own': true }, waits || w.say(t, after, st) + (running(t, st.ends) ? ' The night is not over yet.' : partly)), graph(t, after, st),
         h('div.np-rk-do', w.pic ? h('img', { src: picture(w.pic), alt: '' }) : null, h('p', h('small', WHO[act.kind]), h('b', act.title), h('span', act.detail), effect ? h('span.np-rk-effect', h('s', `${one(after.beforeFigure)} h`), ' ', h('b', `${one(after.afterFigure)} h`), ' wet last night') : null), h('div.np-hs-keys', at(go, 'risk.go'), wide ? null : at(whyKey, 'risk.why'))), open ? why(t, w, st) : null);
     }
     /** What the crops standing in a house are open to, or null where nothing it knows stands there: { g, st, place, ask, risk }. x: the house as it is read, or null where it has no controller. */

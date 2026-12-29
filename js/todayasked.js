@@ -18,7 +18,7 @@
   function block(ts, { title, n, of, where, late }) {
     const pics = root.LRFScoutPics.of(ts);
     return h('section.np-asked', { 'aria-label': 'The job Scout asks about', 'data-one': pics.childElementCount === 1, dataset: { hook: 'today-asked', jobs: JSON.stringify(ts.map(t => t.key)) } },
-      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', title), n ? h('p', h('b', n), of ? ` ${of}` : '') : null, where ? h('p', where) : null));
+      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', h('b', n), of ? ` ${of}` : '') : null, where ? h('p', where) : null));
   }
 
   const upNow = () => document.querySelector('.np-asked:not([data-leaving])');

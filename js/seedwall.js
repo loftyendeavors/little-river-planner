@@ -551,7 +551,7 @@
   const WORDS = [['Yes', 'keeps the count'], ['Make it 90', 'puts it right'], ['Count again', 'looks once more'], ['Undo', 'takes it back'], ['Bin is done', 'reads you the bin']];
   /** On a phone that can hear: that glasses and headphones do for talking, which a page can't see for itself, and the answers she knows. */
   const words = () => [h('div.np-sw-hear', s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14.5A1.5 1.5 0 0 1 5.5 13H7v6H5.5A1.5 1.5 0 0 1 4 17.5ZM20 14.5a1.5 1.5 0 0 0-1.5-1.5H17v6h1.5a1.5 1.5 0 0 0 1.5-1.5Z' })), h('div', h('b', 'You talk with Scout'), h('small', 'Through glasses or headphones too'))),
-    h('section.np-sw-words', h('h3', 'What you can say'), h('dl', WORDS.map(([a, b]) => h('div', h('dt', a), h('dd', b)))))];
+    h('section.np-sw-words', h('h3', 'What you can say'), h('dl', WORDS.map(([a, b]) => h('div', h('dt', { 'data-own': true }, a), h('dd', b)))))];
   const how = () => h('section.np-sw-how', h('ol', HOW.map(([, words]) => h('li', words))));
   const progress = () => {
     const some = bins.filter(b => b.lots.length);
