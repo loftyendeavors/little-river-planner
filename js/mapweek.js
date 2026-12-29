@@ -14,7 +14,7 @@
   const WORDS = { first: ['bed starts picking', 'beds start picking'], last: ['bed has its last pick', 'beds have their last pick'], in: ['bed to plant', 'beds to plant'] };
   const TONE = { first: () => Draw.tones.crop({ grown: 1 }), last: () => Draw.tones.crop({ pick: true }), in: () => Draw.tones.open() };
   /** A crop without a picture is a letter: it comes after those the grower knows by sight. */
-  const has = photo => Number(!!root.LRFThumbs.get(photo.varietyId));
+  const has = photo => Number(!!root.LRFThumbs.pic(photo.varietyId));
   /** How far off the seven days are that begin on this one. */
   function away(date) {
     const days = E.dayDiff(date, new Date());

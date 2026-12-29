@@ -973,16 +973,21 @@
       seenEngines.set(eng, { v, seen });
       return seen;
     }
-    /** Switch a part on or off, off from today: one step, one undo. Nothing it recorded is touched. */
-    function setFeature(key, yes) {
-      const F = root.LRFFeatures, row = F.rows(friendsFarm()).find(f => f.key === key);
-      if (!row || feature(key) === !!yes) return false;
-      const label = `${row.name} switched ${yes ? 'on' : 'off'}`;
-      const after = F.set(state.plan.settings, key, yes, E.today());
-      if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after }], { unchecked: true })) return false;
+    /** The settings with parts switched ({ key: on }), each off from today; null where nothing moves. A part this farm is not offered is left as it is. */
+    function featuresAfter(changes) {
+      const F = root.LRFFeatures, moved = F.rows(friendsFarm()).filter(f => f.key in changes && feature(f.key) !== !!changes[f.key]);
+      return moved.length ? { moved, settings: moved.reduce((was, f) => F.set(was, f.key, changes[f.key], E.today()), state.plan.settings) } : null;
+    }
+    /** Switch parts on or off, off from today: one step, one undo. Nothing they recorded is touched. */
+    function setFeatures(changes) {
+      const next = featuresAfter(changes);
+      if (!next) return false;
+      const [one, ...more] = next.moved, label = more.length ? `${next.moved.length} parts of the farm switched` : `${one.name} switched ${changes[one.key] ? 'on' : 'off'}`;
+      if (!commit(label, [{ kind: 'settings', before: state.plan.settings, after: next.settings }], { unchecked: true })) return false;
       toast(label, { label: 'Undo', run: undo });
       return true;
     }
+    const setFeature = (key, yes) => setFeatures({ [key]: yes });
     /** The farm's name and the plan's year, changed after the plan was started: one step, one undo. Plantings keep their own dates. */
     function setFarmInfo(input) {
       const farm = String((input && input.farm) || '').replace(/\s+/g, ' ').trim(), year = Number(input && input.year), was = state.plan.settings || {};
@@ -1107,7 +1112,9 @@
       feature,
       shows,
       seenEngine,
+      featuresAfter,
       setFeature,
+      setFeatures,
       setFarmInfo,
       setPlace,
       setHarvestOrder,

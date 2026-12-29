@@ -172,7 +172,7 @@ def run(p, width, mic, tone):
     sheet = ev("""() => { const d = document.createElement('dialog'); d.className = 'dialog'; document.body.append(d); d.showModal();
       const said = getComputedStyle(d, '::before').content; d.close(); d.remove(); return said; }""")
     if phone:
-        page.click('#phoneBar [data-place="more"]'); page.click('[data-hook="more-scout"]')
+        page.click('#phoneBar [data-place="more"]'); page.click('#morePage .np-top .np-crest')
     else: page.locator("#pmark").click()
     card = page.locator("#pcard").bounding_box()
     scout = says() or ev("getComputedStyle(document.getElementById('pname'), '::after').content").find("Practice") >= 0

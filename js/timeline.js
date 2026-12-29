@@ -313,7 +313,7 @@
   function barThumb(pictured, color, alt) {
     const ICON = barH - 4;
     const T = root.LRFThumbs;
-    const local = pictured.varietyId ? !!(T.all && T.all()[pictured.varietyId]) : !!(T.forCrop && T.forCrop(pictured.cropId));
+    const local = pictured.varietyId ? !!T.pic(pictured.varietyId) && !T.remoteOf(pictured.varietyId) : !!(T.forCrop && T.forCrop(pictured.cropId));
     if (!local) return T.el({ ...pictured, color, label: alt || '', size: ICON });
     const k = `${pictured.varietyId || 'c:' + pictured.cropId}|${color}|${ICON}`;
     let tmpl = thumbCache.get(k);
@@ -402,7 +402,7 @@
     });
     return el;
   }
-  const pictureOf = p => { const T = root.LRFThumbs; return p.varietyId && T.has(p.varietyId) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null; };
+  const pictureOf = p => { const T = root.LRFThumbs; return p.varietyId && (T.has(p.varietyId) || T.pic(p.varietyId)) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null; };
   function plantingBar(item, lane, tray) {
     const { p, r } = item, eng = App.state.engine, through = eng.occupancyThrough(p, r);
     const sel = pick.bar === p.id;
@@ -513,7 +513,7 @@
     }
   }
   /** The filters offered: Towers and Crates only while their parts are on in Features. */
-  const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
+  const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'cover' || v.greenhouses) && (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
   /** The filter in hand: one kept for a part switched off reads All, and is kept for when it is on again. */
   const filterNow = () => filtersOn().some(f => f[0] === prefs.filter) ? prefs.filter : 'all';
   // ── rows ──

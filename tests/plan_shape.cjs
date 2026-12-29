@@ -1445,6 +1445,7 @@
     'seedInventory.legacyImported': 'any',
     'seedInventory.lots': 'records',
     'seedInventory.lots[]': 'object',
+    'seedInventory.lots[].about': 'bool',       // true: the quantity is an estimate, as a count from a photo is
     'seedInventory.lots[].cost': 'number',
     'seedInventory.lots[].createdAt': 'text',
     'seedInventory.lots[].deleted': 'bool',

@@ -1,0 +1,37 @@
+/* laid over js/cropview.js's own year. The look only: the build draws it from the same weeks */
+.ew { position: relative; grid-column: 2; }
+.ew-tag { position: absolute; z-index: 5; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; background: var(--np-ink); color: #fff; font: 600 15px/20px var(--np-face); white-space: nowrap; translate: -50% 0; pointer-events: none; }
+.ew-tag small { color: #cfe0d5; font: 400 13px/20px var(--np-face); }
+.ew b { font: 600 15px/20px var(--np-face); font-variant-numeric: tabular-nums; }
+
+/* 1: one bar */
+.ew1 { height: 40px; }
+.ew1 > i { position: absolute; inset: 0 auto 0 auto; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(19 36 28 / 0.05); }
+.ew1 > .now { top: -8px; bottom: 0; width: 2px; margin-left: -1px; background: var(--np-ink); }
+.ew1 > b { position: absolute; top: 10px; translate: -50% 0; color: var(--np-ink); }
+.ew1 > .ring { top: 0; bottom: 0; border-radius: 8px; background: var(--np-white); box-shadow: 0 0 0 2px var(--np-g4); }
+.ew-mo { position: absolute; top: 44px; font: 400 13px/16px var(--np-face); color: var(--np-mut); }
+
+/* 2: a tile a month */
+.ew2 { height: 48px; }
+.ew2 > div { position: absolute; top: 0; bottom: 0; display: grid; place-content: center; border-radius: 8px; text-align: center; color: var(--np-ink); }
+.ew2 > div[data-now] { box-shadow: 0 0 0 2px var(--np-sheet), 0 0 0 4px var(--np-g4); }
+.ew2 .mo b { display: block; } .ew2 .mo small { display: block; font: 400 13px/16px var(--np-face); color: var(--np-ink); }
+.ew2 > .mo[data-on] { box-shadow: inset 0 0 0 2px var(--np-g4); background: var(--np-white) !important; }
+.ew2 > .ew-weeks { inset: auto auto calc(100% + 8px) auto; z-index: 5; display: flex; gap: 20px; padding: 8px 16px; border-radius: 12px; background: var(--np-ink); color: #fff; translate: -50% 0; white-space: nowrap; }
+.ew-weeks b, .ew-weeks small { display: block; } .ew-weeks small { color: #cfe0d5; font: 400 13px/16px var(--np-face); }
+.ew2 > div[data-none] { background: var(--np-field); }
+
+/* 3: the weeks to come, over the season as a line */
+.ew3 { display: grid; gap: 10px; }
+.ew3 .weeks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
+.ew3 .weeks > div { display: grid; align-content: center; height: 56px; padding: 0 12px; border-radius: 8px; background: var(--np-field); }
+.ew3 .weeks b { font: 600 20px/24px var(--np-face); letter-spacing: -0.015em; }
+.ew3 .weeks small { font: 400 13px/16px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.ew3 .weeks > div[data-now] b { color: #fff !important; } .ew3 .weeks > div[data-now] { background: var(--np-g4); color: #fff; } .ew3 .weeks > div[data-now] small { color: #dcebe0; }
+.ew3 .weeks > div[data-none] b { color: var(--np-mut); font-weight: 400; }
+.ew3 .line { position: relative; height: 8px; border-radius: 8px; }
+.ew3 .line > i { position: absolute; top: 0; bottom: 0; border-radius: 8px; }
+.ew3 .line > .span { top: -4px; bottom: -4px; background: none; box-shadow: 0 0 0 2px var(--np-g4); }
+
+[data-phone] .ew { grid-column: 1 / -1; min-width: 0; } [data-phone] .ew3 .weeks > div { padding: 0 8px; }
