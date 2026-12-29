@@ -1,10 +1,16 @@
 # Scout takes you through the day, fourth drawing: the large job on today's Today
 
-December 28, 2026. For #1256. Carries on from `../scout-guide-2/` and `../scout-guide-3/`, whose rules stand unless changed below. **Not kept yet: nothing is built from it before a yes.**
+December 28, 2026. For #1256. Carries on from `../scout-guide-2/` and `../scout-guide-3/`, whose rules stand unless changed below. **Kept December 28, 4:24 pm, after one polish** ("Good but needs a polish"), which stands over what is below.
 
 Today's page changed after those two were kept: it has the days along the top, three totals and one list, and Scout's card already shows the job's pictures. Built as kept, the large job would show the same pictures twice and leave no room for the list on a phone.
 
 `moves.webp` is the run on a phone, moving. `phone.webp`, `phone-more.webp` and `computer.webp` are the states. They are drawn over the planner's own page on the made-up farm, whose photos are colored shapes.
+
+## The polish that was kept
+- The pictures reach the block's edges with no frame of their own, 168 high. A job with one picture has it at the left, 128 wide on a phone, with the words beside it.
+- The name is at 30, and the amount and the place have a line each. The lateness is a chip on the photo.
+- On a phone her bar is flat along the foot, full width, with the question beside her ring. The rest of the list keeps its pictures at full strength and loses only its bold and, on a phone, its second line.
+- On a computer the block takes the place of the three totals.
 
 ## The advice
 1. **The job she asks about is the large one.** It rises out of the list into a block at the top, with the pictures, its name at 24, the amount, and one line that says if it is late and where it goes. Its row in the list goes while it is up there.

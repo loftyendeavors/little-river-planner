@@ -59,6 +59,7 @@
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
+  root.LRFPestsPage.init();
   root.LRFKitchensPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
@@ -101,7 +102,10 @@
   function drawWords() {
     const view = App.state.view, now = placeOf(view), was = shown;
     // Water and Equipment go on under the word the grower is in, and their tabs stand beside its other pages
-    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) now.word.querySelector('.np-pages').append(...shared);
+    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) {
+      const pages = now.word.querySelector('.np-pages');
+      pages.append(...shared, ...pages.querySelectorAll('[data-last]'));   // a tab marked last stays after the shared ones
+    }
     if (now && ['climate', 'fields'].includes(view)) App.state.waterWord = now.word.dataset.word;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
@@ -248,6 +252,7 @@
   // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
   // Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the farm's page, which says where the plan is kept.
   $('saveState').addEventListener('click', () => {
+    if (App.crew) return App.crew.press();
     const f = App.folder();
     if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync();
     else if ($('saveState').dataset.state === 'error') App.retrySave();

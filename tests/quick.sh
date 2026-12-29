@@ -154,6 +154,7 @@ node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup"   #
 node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact"
 TZ=Europe/Berlin node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact, Auckland"
+node $T/winterlight_test.cjs $REPO | named "winter light"   # #351: the likely first pick of a house tomato sown in winter (js/winterlight.js)
 node $T/cropclock_test.cjs $REPO | named "crop clock"   # #351: shadow-mode crop clock thermal and photothermal rules (js/cropclock.js)
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
@@ -163,11 +164,13 @@ node $T/leftout_test.cjs $APP $PLAN | named "a part left out"   # #1382: what go
 node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one record for each Dosatron set-up: its tanks, what it feeds, refills and empty marks, shaped, noted and joined
 node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#416 build 2): one record for a soil, tissue, plant sap or water test: legacy reconciliation, printed readings, no cross-method comparison, baseline renewal, shaped, noted, joined and backward compatible
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
+node $T/pest_products_test.cjs $APP | named "pest products"   # #1551: what is offered to spray and release in a place, by its label and its crop
 node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, sprays and releases: when a house and a bed open again, the next release, the shape, the notes and the join
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
 node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/crewcopy_test.cjs $APP $PLAN $FARM/inventory.json | named "crew copy"   # #482: the plan as a helper's phone is sent it: no price, order, customer or note in it, now or later, and the same jobs, days and amounts from it
+node $T/crewphone_test.mjs $APP $PLAN $FARM/inventory.json | named "crew phone"   # #482: a helper's own phone against the service's code: its link, what it keeps and sends with no signal, two who do one job, and what is left when the link ends
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out

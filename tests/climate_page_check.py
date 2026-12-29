@@ -49,6 +49,8 @@ service = {
     "prog_by_house": {},
     "crop": {},
     "hourly": None,
+    "no_hours": False,   # the service gives no hours at all
+    "damp": False,   # every hour of every day since spring at 64 degrees and 97% humidity; "late": only from 2 this morning
     "guard_by_house": {},
     "now_at": None,
     "settings_fail": False,
@@ -254,6 +256,8 @@ def reply(route, path, query=""):
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
             for h in body:
                 body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
+    elif path == "/houses/hours" and service["no_hours"]:
+        return route.fulfill(status=503, content_type="application/json", body="{}")
     elif path == "/houses/hours":
         ref_day = service["now_at"] or NOW
         today_d = ref_day.strftime("%Y-%m-%d")
@@ -261,6 +265,8 @@ def reply(route, path, query=""):
         n = 10 if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
         sp = house_prog(ask["house"])["daysp"]
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
+        if service["damp"]:
+            body = [{"date": ask["date"], "hour": i, "n": 30, "t": 64, "rh": 97 if service["damp"] != "late" or (ask["date"] == today_d and i >= 2) else 60} for i in range(24 if ask["date"] < today_d else min(n, ref_day.hour))]
     elif path == "/houses/night":
         body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
     elif path == "/houses/settings":
@@ -350,7 +356,7 @@ with sync_playwright() as pw:
     NIGHTS = STARTS.replace("data-starts", "data-night").replace("dataset.starts", "dataset.night")
 
     def open_house(page, name="House A"):
-        page.evaluate("n => [...document.querySelectorAll('.np-ov [data-at^=\"name.\"]')].find(b => b.textContent.includes(n)).click()", name)
+        page.evaluate("n => [...document.querySelectorAll('.np-ov :is([data-at^=\"who.air.\"], [data-at^=\"strip.\"])')].find(b => (b.getAttribute('aria-label') || b.textContent).includes(n)).click()", name)
         until(page, "() => !!document.querySelector('.np-hs [data-at=controls], .np-hs [data-at=heat]')")
 
     def press(page, at, times=1):
@@ -396,13 +402,13 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('[data-view-btn=\"climate\"]').click()")
     read = wait(page, "51°")
     text = page.evaluate(TEXT)
-    check("each house is shown with what was read and when", read and all(w in text for w in ("House A", "House B", "Glass GH", "48°", "51°", "57°", "80% humidity", "Every house is at or above its set point", "All read at 9:25 am")), text[:900])
-    page.evaluate("() => document.querySelector('.np-ov [data-at=\"line.air\"]').click()")
+    check("each house is shown with what was read and when", read and all(w in text for w in ("House A", "House B", "Glass GH", "48°", "51°", "57°", "damp air", "Every house is at or above its set point", "All read at 9:25 am")), text[:900])
+    page.evaluate("() => document.querySelector('.np-ov [data-at=\"sec.air\"]').click()")
     text = page.evaluate("() => document.querySelector('[data-hook=houses-air]').innerText")
-    check("the last day of every house on one page: its dew point, the hours it was damp and its gas", all(w in text for w in ("Dew point", "42°", "0 of 24 h", "$6")), text[:1500])
+    check("the last day of every house on one page: its dew point, the hours it was damp and its gas", all(w in text for w in ("Humidity", "80%", "Dew point", "42°", "0 of 24 h", "$6")), text[:1500])
     page.keyboard.press("Escape")
     row = bar(page)
-    check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water", "Equipment"], row)
+    check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water", "Equipment", "Pests"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     open_house(page)
     check("a house opens", wait(page, "Vents and heat"), None)
@@ -1322,7 +1328,7 @@ with sync_playwright() as pw:
     service["sent"].clear()
     context, page = opened()
     show(page, "51°")
-    all_houses = "() => document.querySelector('.np-ov [data-place=a] [data-cell=doors]').innerText"
+    all_houses = "() => document.querySelector('.np-ov [data-sec=doors] [data-place=a]').innerText"
     unmarked = page.evaluate(all_houses)
     open_house(page)
     hand = "() => document.querySelector('.np-hs [data-hook=climate-hand]').innerText"
@@ -1346,8 +1352,16 @@ with sync_playwright() as pw:
     page.clock.run_for(1500)
     said_all = page.evaluate(all_houses)
     check("the picture and the keyboard move a door, which keeps the keyboard's place, the page of every house says how a marked house's doors are and that an unmarked one's are not marked, and nothing was sent",
-          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and kept_place == "north.0.5" and "not marked" in unmarked and "north half open, south open" in said_all.lower() and not service["sent"] and not errors,
+          pressed == [["north", 0.5, "hand"], ["south", 1, "hand"]] and kept_place == "north.0.5" and "not marked" in unmarked and "north half open" in said_all.lower() and "south open" in said_all.lower() and not service["sent"] and not errors,
           [pressed, unmarked, said_all, service["sent"], errors[:2]])
+    side = "() => { document.querySelector('.np-ov [data-at=\"%s\"]').click(); return true; }"
+    stands = []
+    for key in ("a.far.0", "a.north", "a.far.1", "a.north", "a.undo"):   # both doors, one picked by its picture, that one alone, none picked, and the last press taken back
+        page.evaluate(side % key)
+        page.clock.run_for(500)
+        stands.append(page.evaluate("() => [...document.querySelectorAll('.np-ov [data-sec=doors] [data-place=a] figcaption')].map(f => f.innerText.toLowerCase())"))
+    check("on the page of every house Shut marks both doors, a door picked by its picture is marked alone, Undo takes back that press and no earlier one, and nothing is sent",
+          stands == [["north shut", "south shut"], ["north shut", "south shut"], ["north open", "south shut"], ["north open", "south shut"], ["north shut", "south shut"]] and not service["sent"] and not errors, [stands, service["sent"], errors[:2]])
     context.close()
 
     # a cold night ahead (#824): a door left half open is to be shut, said on the house's page and on All houses
@@ -1362,9 +1376,9 @@ with sync_playwright() as pw:
     said_all = page.evaluate(all_houses)
     check("a door left half open with a night under 40 °F ahead: Shut the north door, on the house's Controls and on All houses",
           "Shut the north door" in on_house and "28\u00a0°F forecast tonight" in on_house and "Shut the north door" in said_all and not service["sent"], [on_house, said_all])
-    page.evaluate("() => document.querySelector('.np-ov [data-place=a] [data-cell=doors]').click()")
+    page.evaluate("() => document.querySelector('.np-ov [data-at=\"who.doors.a\"]').click()")
     page.clock.run_for(500)
-    check("pressing that line opens the house where its doors are marked", page.evaluate("() => { const b = document.querySelector('.np-hs [data-at=\"north.0\"]'); return !!b && b.offsetParent !== null; }"), page.evaluate(TEXT)[:400])
+    check("the house's name there opens the page where its doors are marked", page.evaluate("() => { const b = document.querySelector('.np-hs [data-at=\"north.0\"]'); return !!b && b.offsetParent !== null; }"), page.evaluate(TEXT)[:400])
     context.close()
     service["weather"] = None
 
@@ -1415,16 +1429,15 @@ with sync_playwright() as pw:
         context, page = opened(width, height, now=datetime.fromisoformat(day + "T09:30:00-04:00"))
         page.evaluate("() => LRFApp.commit('Cloth', [{ kind: 'own', key: 'houses', before: LRFApp.state.plan.lrfNext?.houses || {}, after: { a: { log: { x: { at: '2027-06-29T12:00:00.000Z', kind: 'cloth', end: 'on', day: '2027-06-29', by: 'hand' } } } } }], { unchecked: true })")
         show(page, "51°")
-        if width < 600:   # a phone's lines keep to what needs doing; its doors and cloth are a press away
-            page.evaluate("() => document.querySelector('.np-ov [data-at=\"line.doors\"]').click()")
-        shown = "() => document.querySelector('[data-hook=houses-doors] .np-ov-day, .np-ov [data-place=a] [data-cell=doors]').innerText"
+        if width < 600:   # a phone unfolds one question at a time
+            page.evaluate("() => document.querySelector('.np-ov [data-at=\"fold.doors\"][aria-expanded=false]')?.click()")
+        shown = "() => document.querySelector('.np-ov [data-sec=doors] [data-place=a]').innerText"
         for _ in range(60):
             if "loth" in page.evaluate(shown):
                 break
             page.clock.run_for(100)
             page.wait_for_timeout(20)
         said_all = page.evaluate(shown).replace("\u00a0", " ")
-        page.evaluate("() => document.querySelector('[data-hook=houses-doors]')?.close()")
         open_house(page)
         door("cloth.why")
         wait(page, "Aug 17")
@@ -1474,7 +1487,7 @@ with sync_playwright() as pw:
     service["hold_at"] = "/houses/settings"
     context, page = opened()
     show(page, "51°")
-    page.evaluate("() => document.querySelector('.np-ov [data-at=\"name.a\"]').click()")
+    page.evaluate("() => document.querySelector('.np-ov [data-at=\"who.air.a\"]').click()")
     wait(page, "Vents and heat")
     press(page, "sp-nite1")
     early = page.evaluate("() => [[...document.querySelectorAll('.np-hs-set .np-step button')].every(b => b.disabled), document.querySelector('.np-hs-set').innerText.includes('46°')]")
@@ -1682,7 +1695,7 @@ with sync_playwright() as pw:
     for at in ("part.water", "part.crops", "part.air"):
         press(page, at)
         parts[at] = [page.evaluate("() => [...document.querySelectorAll('.np-hs .np-card')].map(c => c.getAttribute('aria-label'))"), page.evaluate(fits)]
-    check("on a phone a house is three pages, its air with the doors, its water and its crops, and each fits", parts == {"part.water": [["Water"], True], "part.crops": [["Crop health"], True], "part.air": [["Air", "Doors"], True]}, parts)
+    check("on a phone a house is three pages, its air with the week’s move and the doors, its water and its crops, and each fits", parts == {"part.water": [["Water"], True], "part.crops": [["Crop health"], True], "part.air": [["Air", "This week", "Doors"], True]}, parts)
     press(page, "heat")
     page.evaluate("() => { document.querySelector('.np-hs').scrollTop = 60; }")
     AT = "() => Math.round(document.querySelector('.np-hs [data-stage=nite]').getBoundingClientRect().top)"
@@ -1706,7 +1719,7 @@ with sync_playwright() as pw:
         ways.append(back["seen"])
         page.mouse.click(back["x"], back["y"])
         page.clock.run_for(500)
-    check("on a phone the arrow at the top goes back a page at a time, and nothing covers it", ways == [True] * 4 and page.evaluate("() => document.querySelector('.np-hs').hidden && !!document.querySelector('.np-ov [data-hook=climate-card]').getClientRects().length"), ways)
+    check("on a phone the arrow at the top goes back a page at a time, and nothing covers it", ways == [True] * 4 and page.evaluate("() => document.querySelector('.np-hs').hidden && !!document.querySelector('.np-ov [data-at^=\"strip.\"]').getClientRects().length"), ways)
     context.close()
     service["changes"] = False
     service["sent"].clear()
@@ -1937,6 +1950,101 @@ with sync_playwright() as pw:
     check("at 390, 1280 and 1707 the backup's figure stands clear over its own part, apart from the main heater's",
           all(v["ours"] and v["main"] and not v["collide"] and not v["onPart"] for v in seen.values()), seen)
     service["backup"] = False
+    # disease risk (#1206): a step moves the level, the figure and the graph at once, and never powdery mildew; a house that is not read is never Low
+    service.update({"damp": True, "now_at": datetime.fromisoformat("2027-08-22T10:00:00-04:00")})
+    service["sent"].clear()
+    RISK = """() => ({ levels: Object.fromEntries([...document.querySelectorAll('.np-rk-row')].map(b => [b.dataset.risk, b.querySelector('.np-rk-level').textContent])),
+      says: document.querySelector('.np-rk-one h4')?.textContent, was: !!document.querySelector('.np-rk rect[data-look="was"]') })"""
+    context, page = opened(now=datetime.fromisoformat("2027-08-22T10:05:00-04:00"))
+    show(page, "51°")
+    open_house(page)
+    until(page, "() => document.querySelector('[data-risk=\"tomato-leaf-mold\"] .np-rk-level')?.textContent === 'High'")
+    press(page, "risk.tomato-gray-mold")
+    before = page.evaluate(RISK)
+    press(page, "risk.go")
+    after = page.evaluate(RISK)
+    check("a warmer night takes gray mold off High in its level, its sentence and its graph, and leaves powdery mildew a weekly look",
+          before["levels"]["tomato-gray-mold"] == "High" and not before["was"] and after["levels"]["tomato-gray-mold"] != "High" and after["was"] and before["says"] != after["says"]
+          and before["levels"]["tomato-powdery"] == after["levels"]["tomato-powdery"] == "Weekly look", [before, after])
+    check("showing what a step does sends nothing", not service["sent"], service["sent"])
+    press(page, "risk.tomato-leaf-mold")
+    JOBS = "() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(j => j.id.startsWith('risk-')).map(j => [j.gardenId, j.due])"
+    press(page, "risk.go")
+    booked = page.evaluate(JOBS)
+    press(page, "risk.go")
+    check("a look put on To do is one job of that house for Monday, and the same key takes it off", booked == [["g-house-a", "2027-08-23"]] and page.evaluate(JOBS) == [], booked)
+    context.close()
+    # leaves wet only since 2 am are still wet at 5:30: the night has hours to run and could yet reach a line
+    ran = {}
+    for hour in ("05:30", "10:05"):
+        service.update({"damp": "late", "now_at": datetime.fromisoformat(f"2027-08-22T{hour}:00-04:00")})
+        context, page = opened(now=datetime.fromisoformat(f"2027-08-22T{hour}:00-04:00"))
+        show(page, "51°")
+        open_house(page)
+        until(page, "() => !['Reading', undefined].includes(document.querySelector('[data-risk=\"tomato-gray-mold\"] .np-rk-level')?.textContent)")
+        press(page, "risk.tomato-gray-mold")
+        ran[hour] = page.evaluate(RISK)
+        context.close()
+    check("a night still running has no level until it is over, and says until when it is counted", {hour: r["levels"]["tomato-gray-mold"] for hour, r in ran.items()} == {"05:30": "Not over yet", "10:05": "Medium"}
+          and re.search(r"counted until \d{1,2} am", ran["05:30"]["says"] or ""), ran)
+    # cucumbers and peppers: the step is asked for by one disease, and shown on one that asks for none of its own
+    service.update({"damp": True, "now_at": datetime.fromisoformat("2027-05-25T10:00:00-04:00")})
+    context, page = opened(now=datetime.fromisoformat("2027-05-25T10:05:00-04:00"))
+    show(page, "51°")
+    open_house(page, "House B")
+    until(page, "() => /suits/.test(document.querySelector('[data-risk=\"cucumber-downy\"] .np-rk-level')?.textContent)")
+    press(page, "risk.cucumber-gray-mold" if page.query_selector('[data-risk="cucumber-gray-mold"]') else "risk.gray-mold")
+    press(page, "risk.go")
+    press(page, "risk.cucumber-downy")
+    says = page.evaluate(RISK)["says"]
+    check("in a house of cucumbers, Dehumidify pressed on gray mold is told on downy mildew too", "65°F" in (says or ""), says)
+    context.close()
+    # the farm model's week (#1014): the move and the air it asks for on the house's page and in its row, with no key; a planted house gets no set point worked out by the page
+    service.update({"damp": False, "changes": True, "age": 6, "open": True, "prog_by_house": {"a": {"daysp": 62, "nitsp": 54, "difsp": 54}}, "crop": {"a": {"key": "tomato", "name": "tomatoes", "sun": 1, "sky": "Bright"}}, "now_at": datetime.fromisoformat("2027-06-28T10:00:00-04:00")})
+    service["sent"].clear()
+    context, page = opened(now=datetime.fromisoformat("2027-06-28T10:05:00-04:00"))
+    show(page, "51°")
+    page.evaluate("""() => { const A = LRFApp; let book = A.state.plan.lrfNext.waterFeed;
+      for (const day of ['2027-06-21', '2027-06-28']) for (const o of LRFCore.units(A.state.engine, 'g-house-a', day).climate.occupants)
+        book = LRFWalkLog.plant(book, 'g-house-a', day, { plantingId: o.plantingId, varietyId: o.varietyId, at: day + 'T13:00:00.000Z', headScale: LRFCore.moveCropOf(A.state.engine, o) === 'tomato' ? 1 : 0 });
+      A.saveWaterFeed(book, 'A walk'); }""")
+    WEEK = "() => { const w = LRFHouseWeek.say(LRFHouseWeek.now('g-house-a')); return { title: w.title, night: Math.round(w.air.night) + '°', day: Math.round(w.air.day) + '°' }; }"
+    asks = page.evaluate(WEEK)
+    row = until(page, f"() => document.querySelector('.np-ov [data-place=a] .np-ov-move')?.innerText.includes({json.dumps(asks['title'].replace(', on the air', ''))})")
+    open_house_controls(page)
+    pilot = until(page, "() => !!document.querySelector('.np-hs .cl-pilot')")
+    offers = page.evaluate("() => [...document.querySelectorAll('.np-hs [data-hook=climate-suggestion]')].map(e => e.querySelector('span').textContent)")
+    leave_controls(page)
+    card = page.evaluate("() => { const e = document.querySelector('[data-hook=house-week]'); return e && { text: e.innerText, keys: e.querySelectorAll('button').length }; }")
+    check("a planted house shows the farm model's move and its air for the week, offers no set point of the page's own, and nothing is sent",
+          row and pilot and card and all(asks[k] in card["text"] for k in asks) and not card["keys"] and offers and not {"Night", "Day"} & set(offers) and not service["sent"], [asks, row, pilot, card, offers, service["sent"]])
+    context.close()
+    service.update({"changes": False, "age": 5, "open": False, "prog_by_house": {}, "crop": {}, "now_at": datetime.fromisoformat("2027-08-22T10:00:00-04:00")})
+    service["damp"] = True
+    service["no_hours"] = True
+    context, page = opened(now=datetime.fromisoformat("2027-08-22T10:05:00-04:00"))
+    show(page, "51°")
+    open_house(page)
+    until(page, "() => document.querySelector('.np-rk')?.textContent.includes('could not be read')")
+    unread = page.evaluate(RISK)["levels"]
+    check("with no record of its nights a house's diseases read No reading, never Low", unread["tomato-gray-mold"] == unread["tomato-leaf-mold"] == unread["tomato-septoria"] == "No reading", unread)
+    # pairs of tanks that last ten days: filled to half five days ago; the second filled nine days after the first; both filled full yesterday
+    tanks = page.evaluate("""() => { const A = LRFApp, D = LRFDosatrons; let book = A.state.plan.lrfNext?.waterFeed || {}, n = 0;
+      const when = day => ({ at: day + 'T12:00:00.000Z', entered: day + 'T12:00:00.000Z' }), fill = (id, day, more) => { book = D.refill(book, id, { id: () => 'fill' + ++n, ...when(day), ...more }); };
+      for (const id of ['half', 'pair', 'full']) {
+        book = D.save(book, id, { name: id, formula: 'tomato', water: 'well', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } });
+        fill(id, '2027-08-01');
+        for (const slot of ['a', 'b']) book = D.empty(book, id, slot, { id: 'out' + ++n, ...when('2027-08-11') });
+      }
+      fill('half', '2027-08-17', { water: { a: { added: 2.5, byDays: null }, b: { added: 2.5, byDays: null } } });
+      fill('pair', '2027-08-12', { slots: ['a'] });
+      fill('pair', '2027-08-21', { slots: ['b'] });
+      fill('full', '2027-08-21');
+      A.saveWaterFeed(book, 'Tanks filled');
+      return LRFHouseSections.feeds().filter(f => ['half', 'pair', 'full'].includes(f.d.id)).map(f => [f.d.id, f.say, LRFFeedView.model(f.d).daysToFill]); }""")
+    check("a tank is due by its own fill and by what was put in it, on the houses page as on Feed", {t[0]: t[1:] for t in tanks} == {"half": ["Due for a fill", 0], "pair": ["Due for a fill", 0], "full": ["About 9 days left", 9]}, tanks)
+    context.close()
+    service.update({"damp": False, "no_hours": False, "now_at": None})
     check("no script error", not errors, errors[:4])
     browser.close()
 print(json.dumps({"passed": len(passed), "of": len(passed) + len(failed), "failed": failed}, ensure_ascii=False, default=str))

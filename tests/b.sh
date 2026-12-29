@@ -110,6 +110,7 @@ for n in "$@"; do
     photo) python3 -I $T/photo_keep_check.py $APP $S/photo $REPO 2>&1 | tally farm-photo-two-browsers ;;
     windows) python3 -I $T/two_windows_check.py $APP $S/two-windows $REPO 2>&1 | tally two-windows ;;
     join) python3 -I $T/join_check.py $APP $S/join $REPO 2>&1 | tally join ;;
+    crew) python3 -I $T/crew_check.py $APP $REPO $S/crew 2>&1 | tally crew-phones ;;   # #482: two helpers' phones and the grower's laptop over one service: what they see, a job done and taken back, no signal, a pick, and the end of a link
     drills) python3 -I $T/drill_check.py $APP $S/drills $REPO 2>&1 | tally drills ;;   # #635: ten loss drills (mid-save kill, full store, offline week, 3 weeks behind, wrong clock, old+new build, bad service, data cleared, snapshot restore, second copy)
     join-site) python3 -I $T/join_check.py $SITE $S/join-site $REPO $ZIP 2>&1 | tally join-built-site ;;
     photo-site) python3 -I $T/photo_keep_check.py $SITE $S/photo-site $REPO $ZIP $PHOTO 2>&1 | tally farm-photo-two-browsers-built-site ;;
@@ -183,6 +184,7 @@ for n in "$@"; do
     towers) python3 -I $T/towers_check.py $APP $S/towers 2>&1 | tally towers ;;   # #1322: a tower job changed, planted and undone; the kind of tower; the maker's figure; on a phone, planted by sections
     crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     short-weeks) python3 -I $T/shortweeks_check.py $APP $S/short-weeks 2>&1 | tally short-weeks ;;   # #1305: the short weeks of a tower and a crate crop filled, one and all, and undone
+    pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen

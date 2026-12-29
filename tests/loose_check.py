@@ -87,9 +87,9 @@ with sync_playwright() as pw:
         if not js("return !!$('looseList')"): press("#settleBadge")
         return js("return list()")
     def row(key, ms=700):
-        """Open the list and press one of its rows. False when the row is not there."""
+        """Open the list and press one of its rows, or the words of one whose key is the answer. False when the row is not there."""
         open_list()
-        return press(f'#looseList [data-loose="{key}"]', ms)
+        return press(f'#looseList [data-show="{key}"], #looseList [data-loose="{key}"]', ms)
 
     js("A.setView('map'); A.select(null);"); wait(700)
     key0 = js("return A.contentKey()")
@@ -117,6 +117,8 @@ with sync_playwright() as pw:
     # ══ the list ══
     lst = open_list() or {}
     rows = {r["key"]: r for r in lst.get("rows", [])}
+    asked = js("const r = LRFPanels.looseEnds().find(r => r.key === 'look'); return r && r.question ? { words: r.question.name, small: r.question.detail, n: r.n } : null")
+    if asked: rows["look"] = {"key": "look", "n": int(asked["small"].split()[0])}   # asked by name, its count is in the line under it
     want = js("return LRFPanels.looseEnds().map(r => ({ key: r.key, kind: r.kind, n: r.n, ask: !!r.ask }))")
     check("a click opens one card at the top right under the bar, inside the window, and the button says it is open", bool(lst) and lst["inside"] and lst["right"] and js("return $('settleBadge').getAttribute('aria-expanded')") == "true", lst)
     check("it is in two kinds, what needs the grower first, and no loose end of the plan is left out: a kind has its things by name or one line",
@@ -160,6 +162,39 @@ with sync_playwright() as pw:
         js("A.setView('map')"); wait(300)
         g = row(key, 700) and js("return { view: S.view, show: LRFCropView.state.show, crops: document.querySelectorAll('#cdList [data-crop]').length, said: document.querySelectorAll('#cdSheet [data-issue]').length, ...saved() };")
         check(f"the row “{key}” counts its crops and opens Crops at Check, where each says what it wants, and changes nothing", bool(g) and g["view"] == "assume" and g["show"] == "check" and g["crops"] >= want_n and rows.get(key, {}).get("n") == want_n and g["key"] == key0 and g["undo"] == 0, [g, rows.get(key), want_n])
+
+    # ══ when picking ends in the heated houses: one day answers it for every crop that has none ══
+    ends = "const ends = () => LRFCropView.crops().list.filter(m => m.issues.some(i => i.kind === 'end' && i.env === 'heated')).map(m => m.id);"
+    before_end = js(ends + "return { ids: ends(), day: A.lastPicking('heated'), look: LRFPanels.looseEnds().find(r => r.key === 'look').n }")
+    js("A.setView('sow')"); wait(300); open_list()
+    q = js("""const k = document.querySelector('#looseList .np-key[data-loose="look"]'), row = k && k.closest('.np-end'); return row ? { words: row.querySelector('b').textContent, small: row.querySelector('small').textContent, key: k.textContent, look: k.dataset.look || '' } : null""")
+    check("a crop picked in a heated house with no last day is asked about by name, with how many crops want a look under it; its key is never the green one, because it can wait",
+          before_end["ids"] and not before_end["day"] and bool(q) and q["words"].endswith("?") and q["small"].startswith(f"{before_end['look']} crop") and q["key"] == "Set the day" and not q["look"], [before_end, q])
+    if q:
+        press('#looseList .np-key[data-loose="look"]', 400)
+        ask0 = js("const d = document.querySelector('[data-hook=loose-end-dlg]'), i = d && d.querySelector('input'); return d ? { open: d.open, value: i.value, list: !!$('looseList'), names: d.querySelector('[data-hook=loose-end-moves]').textContent.split(' · ').length, year: A.planYear() } : null")
+        check("its key asks for the one day, with Thanksgiving to start from, and says which crops it holds for", bool(ask0) and ask0["open"] and not ask0["list"] and ask0["value"].startswith(f"{ask0['year']}-11-2") and ask0["names"] == len(before_end["ids"]), ask0)
+        page.fill("[data-hook=loose-end-date]", f"{ask0['year'] + 1}-01-05"); press("[data-hook=loose-end-save]", 400)
+        wrong = js("return { open: !!document.querySelector('[data-hook=loose-end-dlg]'), ...saved() }")
+        page.keyboard.press("Escape"); wait(300)
+        left = js("return { open: !!document.querySelector('[data-hook=loose-end-dlg]'), ...saved() }")
+        check("a day outside the plan's year is not taken, and Escape leaves the plan as it was", wrong["open"] and wrong["key"] == key0 and not left["open"] and left["key"] == key0 and left["undo"] == 0, [wrong, left])
+        js("document.querySelectorAll('dialog[open]').forEach(d => d.remove()); while (S.undo.length) A.undo({ quiet: true }); return null"); wait(300)   # a day wrongly taken is not left for the steps below
+        open_list(); press('#looseList .np-key[data-loose="look"]', 400); page.fill("[data-hook=loose-end-date]", f"{ask0['year']}-11-10"); press("[data-hook=loose-end-save]", 600)
+        if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").first.click()
+        wait(1200); settled()
+        done = js(ends + "const r = LRFPanels.looseEnds().find(r => r.key === 'look'); return { day: A.lastPicking('heated'), left: ends(), look: r ? r.n : 0, asks: !!(r && r.question), undo: S.undo.length, late: S.plan.plantings.filter(p => { const r = eng.calc(p); return arg.includes(p.cropId) && r && (r.g || {}).type === 'greenhouse' && !p.harvestEnd && !eng.isTower(r.b) && r.last > new Date(A.planYear(), 10, 10); }).length }", before_end["ids"])
+        check("the day set, every one of those crops is picked until then, none is asked about again, and it is one step", done["day"] == "11-10" and not done["left"] and not done["asks"] and done["look"] < before_end["look"] and done["undo"] == 1 and done["late"] == 0, done)
+        js("A.undo({ quiet: true })"); wait(600); settled()
+        check("one Undo takes the day back for all of them", js(ends + "return ends()") == before_end["ids"] and js("return saved()") == {"key": key0, "undo": 0})
+        # a crop whose own record ends its picking is asked about by nobody, and the farm's day moves it too: the window has to name it
+        own = js("""const c = S.plan.crops.find(x => x.harvestUntil && x.harvestMode === 'season'), g = S.plan.gardens.find(x => eng.envOf(S.plan.beds.find(b => b.gardenId === x.id) || {}) === 'heated');
+          const p0 = S.plan.plantings.find(p => arg.includes(p.cropId) && eng.envOf(eng.bedOf(p.bedId)) === 'heated'), p = { id: 'own-record', bedId: p0.bedId, cropId: c.id, date: p0.date, ft: 1 };
+          const ok = A.commit('A crop with a day in its record', [{ before: null, after: p }], { unchecked: true }); return { ok, was: LRFEngine.d2s(S.engine.calc(S.engine.planting('own-record')).last), asked: ends().includes(c.id) }""".replace("const c =", ends + "const c =", 1), before_end["ids"]); wait(900); settled()
+        open_list(); press('#looseList .np-key[data-loose="look"]', 400)
+        named = js("const d = document.querySelector('[data-hook=loose-end-moves]'); return d ? d.textContent.split(': ').pop().split(' · ') : []")
+        page.keyboard.press("Escape"); wait(300); js("A.undo({ quiet: true })"); wait(600); settled()
+        check("the window names every crop its day moves, one whose own record ends its picking earlier with them", own["ok"] and own["was"].endswith("-10-05") and not own["asked"] and len(set(named)) == len(named) == len(before_end["ids"]) + 1, [own, named])
 
     js("A.setView('map')"); wait(300)
     s1 = row("starts", 900) and js("""const chips = [...document.querySelectorAll('#sdFilters [data-filter]')].map(c => ({ id: c.dataset.filter, n: +c.querySelector('small').textContent.replace(/,/g, ''), on: c.getAttribute('aria-pressed') === 'true' }));

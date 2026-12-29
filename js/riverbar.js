@@ -1679,7 +1679,7 @@
       }
     } else {
       for (const group of data.groups) {
-        const label = group.id === 'field' ? 'Field' : 'Nursery';
+        const label = group.id === 'field' ? 'Field' : LRFApp.nurseryWord('Nursery');
         btns.push(
           makeBtn(label + ' · ' + group.rows.length, () => briefing({ ...opts, scope: group.id }, state, 0, true, null, false), {
             detail: [...new Set(group.rows.map(t => t.title))].slice(0, 3).join(' · '),
@@ -2538,7 +2538,7 @@
     document.addEventListener(
       'keydown',
       e => {
-        if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        if (e.altKey && e.key.toLowerCase() === 'k' && !A.crew && !document.querySelector('dialog[open]')) {
           e.preventDefault();
           if (bar.hidden) open(true);
           else close(true);

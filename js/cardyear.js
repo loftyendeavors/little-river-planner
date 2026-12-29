@@ -34,13 +34,14 @@
       starts.push(+x.from);
       ends.push(+(x.free || y1));
     };
-    if (t.plain) {
+    if (t.plain && !t.nursery) {
       starts.push(+new Date(year, 3, 1));
       ends.push(+new Date(year, 11, 1));
     }
+    if (t.nursery) ends.push(+new Date(year, 8, 1));
     if (now) {
       put(now);
-      if (now.sow && !t.plain) starts.push(+now.sow);
+      if (now.sow && (!t.plain || t.nursery)) starts.push(+now.sow);
     }
     if (open) {
       starts.push(+open.from);
@@ -121,7 +122,8 @@
   function ownBar(t, x, near) {
     const tone = K.toneOf(x.r), left = xOf(t, x.from), first = xOf(t, x.r.harvestDays > 0 ? x.r.first : x.out);
     const end = Math.max(left + 4, xOf(t, E.addDays(x.out, 1))), free = xOf(t, x.free || t.win.z), tray = x.sow ? xOf(t, x.sow) : left, parts = [];
-    if (x.sow && !t.plain) parts.push(h('i.gc-tray', { title: `In the nursery from ${day(x.sow)}`, style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
+    if (x.sow && !t.plain) parts.push(h('i.gc-tray', { title: App.nurseryWord(`In the nursery from ${day(x.sow)}`), style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
+    if (x.sow && t.nursery && left > tray) parts.push(h('i.gc-nursery', { style: { left: tray + 'px', width: left - tray + 'px' } }, left - tray > 66 ? App.nurseryWord('Nursery') : null));
     const bar = h('div.gc-bar' + (t.closed.plant ? '.set' : ''), { style: { left: left + 'px', width: end - left + 'px' }, dataset: { hook: 'gc-bar' }, title: t.closed.plant || (t.still ? null : 'Pull it to move it') },
       h('i', { style: { left: 0, width: first - left + 'px', background: t.plain ? null : K.grown(tone) } }, t.plain && first - left > 76 ? 'Growing' : null), h('i', { style: { left: first - left + 'px', right: 0, background: t.plain ? null : tone } }));
     if (!t.still && !t.closed.out && x.r.harvestDays > 0 && !x.r.tw && !K.eng().isPerennial(x.r.c)) {
@@ -285,21 +287,21 @@
   /**
    * The year's plate. `now` is this planting (K.read), or null on open ground, where `open` is the opening.
    * env: { C, go(id), toggle(name), live(x, said, at), held(now, change), keep(p, change, label) }.
-   * look: { plain, wide } for the card of the Map, whose own width the year is drawn to.
-   * Returns { box, paint(x), head }.
+   * look: { plain, wide, nursery } for the card of the Map, whose own width the year is drawn to; nursery: from its sowing day on.
+   * Returns { box, paint(x), head, at(day) }: at, how far along the year a day stands, in pixels.
    */
   function make(env, bed, now, open, look = {}) {
     const year = h('div.gc-year', { dataset: { hook: 'gc-season' } });
     const crew = now ? sowings(now.p) : null;
     const mates = K.eng().plantingsIn(bed.id).filter(p => !now || p.id !== now.p.id).map(K.read).filter(Boolean);
-    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, plain: !!look.plain, W: look.wide || K.plateWidth(), still: !now || now.r.tw || K.readOnly(), closed: now ? K.closed(now.p, now.r) : {} };
+    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, plain: !!look.plain, nursery: !!look.nursery, W: look.wide || K.plateWidth(), still: !now || now.r.tw || K.readOnly(), closed: now ? K.closed(now.p, now.r) : {} };
     t.go = env.go;
     t.goSowing = s => env.go((s.all.find(x => x.p.bedId === bed.id) || s.all[0]).p.id);
     t.shown = crew ? crew.list.map((s, k) => ({ s, k })).filter(q => env.C.open === 'steps' || q.k === crew.i) : [];
     t.win = monthsShown(t, t.shown);
     if (!t.still) pulls(t);
     paint(t, now);
-    return { box: h('div.gc-plate', year), paint: x => paint(t, x), head: crew ? crewHead(t) : null };
+    return { box: h('div.gc-plate', year), paint: x => paint(t, x), head: crew ? crewHead(t) : null, at: d => xOf(t, d) };
   }
 
   root.LRFCardYear = { make, sowings };
