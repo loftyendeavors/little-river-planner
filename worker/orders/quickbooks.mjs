@@ -137,6 +137,23 @@ export async function invoicePdf(env, job, send = fetch) {
   for (let i=0;i<bytes.length;i+=8192) text += String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text);
 }
+// What is still owed on the farm's own invoices, in cents, for each that is paid in full or in part. Read only, and never kept: a
+// payment is QuickBooks' own record and can be taken back there. A voided invoice reads 0 owed of 0, which is not paid.
+export async function invoicesPaid(env, orders, send = fetch) {
+  const made = orders.filter(o => o.invoice?.state === 'created' && mine(env,o.invoice) && /^[1-9]\d{0,29}$/.test(o.invoice.id)).slice(0,300);
+  const paid = {};
+  for (let i = 0; i < made.length; i += 100) {
+    const some = made.slice(i,i+100);
+    const query = 'select * from Invoice where Id in ('+some.map(o => "'"+o.invoice.id+"'").join(', ')+') maxresults 1000';
+    const found = (await api(env,target(env),'query?query='+encodeURIComponent(query),send)).QueryResponse?.Invoice || [];
+    for (const o of some) {
+      const inv = found.find(x => String(x.Id) === o.invoice.id);
+      const total = Math.round(inv?.TotalAmt*100), left = Math.round(inv?.Balance*100);
+      if (total > 0 && left >= 0 && left < total) paid[o.key] = { left };
+    }
+  }
+  return paid;
+}
 // One place for how QuickBooks receives several email addresses on Send; adjust here after the practice-company test.
 function sendInvoiceMail(where, id, recipients, token, send) {
   return send(books(where)+'invoice/'+id+'/send?sendTo='+encodeURIComponent(recipients.join(',')),{ ...options(),
