@@ -1946,4 +1946,95 @@ t('#1012 weekForecast and weekOpts: keep earlier days of the week, reject stale 
   }
   assert.strictEqual(bareRes.weeks[HA].move.kind, 'move');
 });
+/** An hour of a summer day on the farm's clock, four hours behind UTC. */
+const farmHour = (day, hour) => Date.parse(at(day, '00:00')) + (hour + 4) * 3600000;
+/** The weather as the greenhouse service hands it on: a row an hour from an hour of a day on, rain on Thursday from noon to 6 pm, rainToday inches from noon to 6 pm of the day itself, the rain that fell, and what was forecast for the hours gone by. */
+const hourly = (day, { wet = 0.1, fell, passed, rainToday = 0, hour = 6 } = {}) => {
+  const from = farmHour(day, hour), hours = Array.from({ length: 168 }, (_, i) => {
+    const ms = from + i * 3600000, h = (hour + i) % 24, raining = ms >= farmHour(W26[3], 12) && ms < farmHour(W26[3], 18);
+    return [new Date(ms).toISOString(), Math.round(68 + 12 * Math.sin((h - 9) / 12 * Math.PI)), 60, 40, 0, raining ? wet : i < 24 - hour && h >= 12 && h < 18 ? rainToday / 6 : 0];
+  });
+  return { madeAt: new Date(from).toISOString(), cols: ['t', 'tempF', 'dewF', 'skyPct', 'popPct', 'rainIn'], hours, ...(fell ? { fell } : {}), ...(passed ? { passed } : {}) };
+};
+const hourlyOpts = (weather, day) => ({ ...onDay(null), ...FW.weekOpts(bare, day, { climate: null, weather, earlierDays: [], now: Date.parse(weather.madeAt) + 1800000 }) });
+t('rain in the hourly forecast sizes an outside zone’s week and says so; when Thursday ends with none, Friday asks once for every zone that counted on it (#1429)', () => {
+  const mondays = hourlyOpts(hourly(JUN28), JUN28), dry = hourlyOpts(hourly(JUN28, { wet: 0 }), JUN28);
+  assert.strictEqual(mondays.forecast.days.find(d => d.date === W26[3]).rainIn, 0.6);
+  const water = farmWater(monday28(), JUN28, mondays), without = farmWater(monday28(), JUN28, dry), south = rowOf(water, 'o1'), house = rowOf(water, 'a1');
+  // 0.6 in of rain at the zone's 0.45 in an hour is 80 minutes less in the week, 11 or 12 a day
+  const saved = rowOf(without, 'o1').thisWeek.minutesADay - south.thisWeek.minutesADay;
+  assert.ok(saved === 11 || saved === 12, `${saved} minutes a day less`);
+  assert.ok(south.why.some(w => w.kind === 'rain'), JSON.stringify(south.why));
+  assert.deepStrictEqual([house.thisWeek, house.why.some(w => w.kind === 'rain')], [rowOf(without, 'a1').thisWeek, false], 'no rain is counted under cover');
+  const book = yes28(monday28(), water), list = water.rows.filter(r => r.thisWeek.minutesARun).map(r => [r.zoneId, r.thisWeek.minutesARun, r.thisWeek.runsADay]);
+  const ran = { ...book, reports: { ...book.reports, ...ranOn(W26.slice(0, 4), list) } };
+  const missed = fell => needs(ran, JUL2, hourlyOpts(hourly(JUL2, { fell }), JUL2)).items.filter(i => i.kind === 'rainMissed');
+  assert.deepStrictEqual(missed([{ date: W26[3], in: 0.58, from: 'estimate' }]), [], 'it came');
+  assert.deepStrictEqual(missed(undefined), [], 'nothing is said of rain nobody has measured');
+  const [ask, ...more] = missed([{ date: W26[3], in: 0, from: 'estimate' }]);
+  assert.deepStrictEqual([more, ask.short, ask.fellBy], [[], 0.6, 'estimate']);
+  assert.ok(ask.zones.length > 0 && ask.zones.every(z => z.gardenId === SOUTH) && ask.zones.some(z => z.zoneId === 'o1'), JSON.stringify(ask.zones.map(z => z.zoneId)));
+  assert.strictEqual(missed([{ date: W26[3], in: 0, from: 'gauge' }])[0].fellBy, 'gauge');
+  // the day was last seen in a forecast that had dropped its rain, and nothing has been measured since
+  const dropped = hourlyOpts(hourly(JUL2), JUL2);
+  dropped.forecast.days.unshift({ date: W26[3], rainIn: 0.1 });
+  assert.deepStrictEqual(needs(ran, JUL2, dropped).items.filter(i => i.kind === 'rainMissed').map(i => [i.short, i.fellBy]), [[0.5, 'forecast']]);
+});
+t('the rain that fell goes over what was forecast for the days that have ended, and never over today or a day that is still to come (#1429)', () => {
+  const read = (fell, earlierDays) => FW.weekForecast({ ...hourly(JUL2), fell }, JUL2, { now: Date.parse(at(JUL2)), timeZone: 'America/New_York', earlierDays }).days;
+  const rainOn = (days, date) => days.find(d => d.date === date)?.rainIn;
+  const said = [{ date: W26[3], light: 'dull', highF: 71, rainIn: 0.6 }];
+  assert.deepStrictEqual(read([{ date: W26[3], in: 0.123456, from: 'estimate' }], said).find(d => d.date === W26[3]), { date: W26[3], light: 'dull', highF: 71, rainIn: 0.123, rainFrom: 'estimate' });
+  assert.deepStrictEqual(read([{ date: W26[2], in: 0.4, from: 'gauge' }], []).find(d => d.date === W26[2]), { date: W26[2], rainIn: 0.4, rainFrom: 'gauge' }, 'a day this page never saw the forecast of');
+  const never = read([{ date: JUL2, in: 9 }, { date: JUL3, in: 9 }, { date: JUN21_27[6], in: 9 }, { date: W26[3], in: -1 }, { date: W26[2], in: null }, { date: 'soon', in: 1 }, null], said);
+  assert.deepStrictEqual([rainOn(never, JUL2), rainOn(never, JUL3), rainOn(never, JUN21_27[6]), rainOn(never, W26[3]), rainOn(never, W26[2])], [undefined, 0, undefined, 0.6, undefined]);
+});
+/** Friday, on a week approved Monday with 0.6 in of rain on Thursday: what ran to Thursday, and Friday's weather with none of it fallen, or what the case gives. */
+const rainyWeek = (() => {
+  const mondays = hourlyOpts(hourly(JUN28), JUN28), water = farmWater(monday28(), JUN28, mondays), book = yes28(monday28(), water);
+  const list = water.rows.filter(r => r.thisWeek.minutesARun).map(r => [r.zoneId, r.thisWeek.minutesARun, r.thisWeek.runsADay]);
+  const ran = { ...book, reports: { ...book.reports, ...ranOn(W26.slice(0, 4), list) } };
+  const friday = (weather = {}) => hourlyOpts(hourly(JUL2, { fell: [{ date: W26[3], in: 0, from: 'estimate' }], ...weather }), JUL2);
+  return { ran, friday };
+})();
+t('rain that comes half a day late counts from the morning it is forecast to the day after, so no zone is asked to run for Thursday’s (#1429)', () => {
+  const { ran, friday } = rainyWeek, missed = (opts, day = JUL2, book = ran) => needs(book, day, opts).items.filter(i => i.kind === 'rainMissed');
+  assert.strictEqual(missed(friday()).length, 1);
+  const gone = (rain, hours) => [{ date: JUL2, in: rain, hours }], early = friday({ rainToday: 0.6 });
+  assert.deepStrictEqual(missed(early), [], 'at 6 am all of it is still to come');
+  assert.strictEqual(early.forecast.days.find(d => d.date === JUL2).rainIn, undefined, 'the day’s own total is not known until it has ended');
+  assert.deepStrictEqual(missed(friday({ rainToday: 0.6, hour: 15, passed: gone(0.3, 15) })), [], 'at 3 pm half of it has gone by');
+  assert.deepStrictEqual(missed(friday({ hour: 19, passed: gone(0.6, 19) })), [], 'at 7 pm all of it has');
+  const saturday = passed => hourlyOpts(hourly(JUL3, { fell: [{ date: W26[3], in: 0, from: 'estimate' }], passed }), JUL3);
+  assert.deepStrictEqual([missed(saturday(gone(0.6, 24)), JUL3), missed(saturday(gone(0.6, 5)), JUL3).length], [[], 1], 'the radar has not given Friday yet: only a day followed from its start stands in for it');
+  // just after midnight the table is still the one read at 10 the evening before, which holds the last two of Friday's hours
+  const evening = { ...onDay(null), ...FW.weekOpts(bare, JUL3, { climate: null, weather: hourly(JUL2, { hour: 22, passed: gone(0.6, 22), fell: [{ date: W26[3], in: 0, from: 'estimate' }] }), earlierDays: [], now: farmHour(JUL3, 0.1) }) };
+  assert.deepStrictEqual(missed(evening, JUL3), []);
+  // a dry evening says nothing of what fell in the morning: the rain the day was counted with stands
+  const countedOn = structuredClone(ran);
+  A.approvalOf(countedOn, JUL2).days.find(d => d.date === JUL2).rainIn = 0.6;
+  assert.deepStrictEqual([missed(friday(), JUL2, countedOn), missed(friday({ hour: 0, rainToday: 0.1 }), JUL2, countedOn)], [[], []], 'nor does a table read at midnight, with the whole day in it');
+});
+t('one more zone approved in midweek leaves the days that have ended as the week counted them, so the rain that did not come stays one cause and a Leave it stands (#1429)', () => {
+  const { ran, friday } = rainyWeek, before = needs(ran, JUL2, friday()).items.find(i => i.kind === 'rainMissed');
+  const left = A.answerOneOff(ran, SOUTH, JUL2, { zoneId: 'o1', reason: before.reason, on: before.on, fate: 'declined', minutes: 0, at: at(JUL2) });
+  const again = A.approveWeek(left, JUL2, { ...farmWater(left, JUL2, friday()).approval, by: 'Farm', at: at(JUL2) });
+  const after = needs(again, JUL2, friday()).items;
+  assert.deepStrictEqual(after.map(i => [i.reason, i.short, i.zones.map(z => z.zoneId)]), [[before.reason, 0.6, before.zones.map(z => z.zoneId).filter(id => id !== 'o1')]]);
+});
+t('a run approved for rain that did not come says so when the figure is put right and it had come (#1429)', () => {
+  const { ran, friday } = rainyWeek, asked = needs(ran, JUL2, friday()).items.find(i => i.kind === 'rainMissed');
+  const yes = A.answerOneOff(ran, SOUTH, JUL2, { zoneId: 'o1', reason: asked.reason, on: asked.on, fate: 'approved', minutes: 40, at: at(JUL2) });
+  const read = (fell, book = yes) => needs(book, JUL2, friday({ fell })).items.filter(i => i.zones.some(z => z.answer)).map(i => [i.short, i.fellBy, i.came]);
+  const thursday = inches => [{ date: W26[3], in: inches, from: 'estimate' }];
+  assert.deepStrictEqual(read(thursday(0)), [[0.6, 'estimate', false]]);
+  assert.deepStrictEqual(read(thursday(0.7)), [[null, 'estimate', true]]);
+  assert.deepStrictEqual(read([]), [[null, null, false]], 'nobody has measured it');
+  assert.deepStrictEqual(read(thursday(0.546)), [[0.05, 'estimate', false]], 'short by a hair more than is let pass');
+  // one more zone approved leaves what the yes was for; the approval taken back takes that with it, and then nothing is said of the rain
+  const anew = book => A.approveWeek(book, JUL2, { ...farmWater(book, JUL2, friday({ fell: thursday(0.1) })).approval, by: 'Farm', at: at(JUL2, '16:00') });
+  const back = A.undoApproval(yes, JUL2, { at: at(JUL2, '15:00') }), unsaid = [[null, null, false]];
+  assert.deepStrictEqual([read(thursday(0.6), anew(yes)), read(thursday(0.7), back), read(thursday(0.1), anew(back)), read(thursday(0.7), anew(back))], [[[null, 'estimate', true]], unsaid, unsaid, unsaid]);
+  assert.deepStrictEqual(read(thursday(0), A.undoApproval(anew(yes), JUL2, { at: at(JUL2, '17:00') })), [[0.6, 'estimate', false]], 'the zones still waiting say how much was short, beside one approved before');
+});
 finished = true;
