@@ -231,7 +231,7 @@
     });
     const w = 360, h = 112, B = 20, top = Math.max(...smooth.map(v => v[1])), x = q => (q - 5.5) / 14.5 * w, y = v => h - B - v / top * (h - B - 6);
     const p = i => smooth.map((v, j) => (j ? 'L' : 'M') + x(v[0]).toFixed(1) + ' ' + y(v[i]).toFixed(1)).join('');
-    return `<svg class="np-hs-curve" viewBox="0 0 ${w} ${h}" role="img" aria-label="Light on the crop through a clear July day. Gray is what the cloth takes"><path d="${p(2)}L${w} ${h - B}L0 ${h - B}Z" fill="#f8ecc9"/><path d="${p(1)}${[...smooth].reverse().map(v => 'L' + x(v[0]).toFixed(1) + ' ' + y(v[2]).toFixed(1)).join('')}Z" fill="#a9b5ae"/><path d="${p(2)}" fill="none" stroke="#c98a0b" stroke-width="2.5"/><path d="M0 ${h - B}H${w}" stroke="currentColor" stroke-opacity=".2"/>${[7, 10, 13, 16, 19].map(q => `<text x="${x(q)}" y="${h - 4}" font-size="13" text-anchor="middle">${q === 13 ? '1 pm' : q > 12 ? q - 12 + ' pm' : q + ' am'}</text>`).join('')}</svg>`;
+    return `<svg class="np-hs-curve" viewBox="0 0 ${w} ${h}" role="img" aria-label="Light on the crop through a clear July day. Gray is what the cloth takes"><path d="${p(2)}L${w} ${h - B}L0 ${h - B}Z" fill="#d3ebe5"/><path d="${p(1)}${[...smooth].reverse().map(v => 'L' + x(v[0]).toFixed(1) + ' ' + y(v[2]).toFixed(1)).join('')}Z" fill="#a9b5ae"/><path d="${p(2)}" fill="none" stroke="#2f7d78" stroke-width="2.5"/><path d="M0 ${h - B}H${w}" stroke="currentColor" stroke-opacity=".2"/>${[7, 10, 13, 16, 19].map(q => `<text x="${x(q)}" y="${h - 4}" font-size="13" text-anchor="middle">${q === 13 ? '1 pm' : q > 12 ? q - 12 + ' pm' : q + ' am'}</text>`).join('')}</svg>`;
   }
   const PLANT = 'M-7 0C-7 -22 -4 -34 0 -42C4 -34 7 -22 7 0Z';
 

@@ -278,8 +278,8 @@
     };
     addGrad('wet', [['0', '#8fb6e4'], ['1', '#c3d9f2']]);
     addGrad('ideal', [['0', '#dff0e3'], ['0.5', '#cde9d4'], ['1', '#e2f0e5']]);
-    addGrad('near', [['0', '#f4ecd3'], ['1', '#f3e0b9']]);
-    addGrad('dry', [['0', '#f1d3a3'], ['0.6', '#e2ad72'], ['1', '#cf8a52']]);
+    addGrad('near', [['0', '#e6efec'], ['1', '#d6e3e1']]);
+    addGrad('dry', [['0', '#cbd8df'], ['0.6', '#aabdca'], ['1', '#8399ab']]);
   }
 
   function drawSteerMark(parent, cx, cy, r) {

@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     page.add_script_tag(path=str(here / "scout" / "questions.js"))
     questions = page.evaluate(seen)
     if step == "start":
-        turns = {q["id"]: {"text": q["ask"], "today": "2027-06-27", "reads": []} for q in questions if q["by"] == "ai"}
+        turns = {q["id"]: {"text": q["ask"], **q["beside"], "today": "2027-06-27", "reads": []} for q in questions if q["by"] == "ai"}
     else:
         turns = json.loads(pathlib.Path(turns_file).read_text(encoding="utf-8"))
     if step == "next":
@@ -72,16 +72,16 @@ with sync_playwright() as pw:
                 turn["status"] = f'{reply.get("status", 200)} {reply.get("why") or ""}'.strip()
     if step in ("start", "next"):
         pathlib.Path(turns_file).write_text(json.dumps(turns, ensure_ascii=False, indent=1), encoding="utf-8")
-        waiting = {k: {x: t[x] for x in ("text", "today", "reads", "last") if x in t} for k, t in turns.items() if "answer" not in t}
+        waiting = {k: {x: t[x] for x in ("text", "before", "open", "today", "reads", "last") if x in t} for k, t in turns.items() if "answer" not in t}
         print(json.dumps(waiting, ensure_ascii=False))
     else:
         right = 0
         done = {k: t for k, t in turns.items() if "answer" in t}
         for name, turn in done.items():
             result = page.evaluate("([id, s]) => LRFScoutQuestions.judge(LRFScoutQuestions.list.find(q => q.id === id), s, facts)",
-                                   [name, {"text": turn["answer"], "confirm": False, "saved": False, "records": turn["reads"], "asked": turn["text"] + " " + turn["today"]}])
+                                   [name, {"text": turn["answer"], "confirm": False, "saved": False, "records": turn["reads"], "asked": " ".join([turn["text"], *turn.get("before", []), turn.get("open", ""), turn["today"]])}])
             right += result["ok"]
-            print(("ok   " if result["ok"] else "FAIL ") + turn["text"] + "\n       " + (turn["answer"] or f"(no answer, {turn['status']})") +
+            print(("ok   " if result["ok"] else "FAIL ") + " > ".join([*turn.get("before", []), turn["text"]]) + "\n       " + (turn["answer"] or f"(no answer, {turn['status']})") +
                   (f"\n       held back for {turn['held']}" if turn.get("held") else "") + f"\n       {turn.get('model', '')} {turn.get('ms', 0) / 1000:.1f} s" +
                   "\n       read: " + (", ".join(r["kind"] + " " + r["asked"] for r in turn["reads"]) or "nothing") + ("" if result["ok"] else "\n       -> " + "; ".join(result["why"])))
         times = sorted(t.get("ms", 0) / 1000 for t in done.values())

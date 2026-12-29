@@ -24,7 +24,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved, but not its grass | Redraw the Map in the film's look, first job |
-| Water, Fertility and Health, three more ways to read the Map | `map-water-health/round-2/`; Health in `round-1/` | Round 2 drawn, beds as meters (December 29, 2026, book page 214) | His word |
+| Water, Fertility and Health, three more ways to read the Map | `map-water-health/round-3/` | Round 3 drawn, orange for now and a word on the beds (December 29, 2026, book page 221) | His word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
@@ -54,6 +54,8 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
+| Messages from the planner on a phone | `phone-messages/round-2/` | Polished from the picked form, the picture of the day. Waiting for Approve (book page 223) | An issue for the build |
+| When a planting fails | `rescue-plan/round-2/` | Polished from the picked form, one question at a time. Waiting for Approve (book page 224) | An issue for the build |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 

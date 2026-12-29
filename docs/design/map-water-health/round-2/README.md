@@ -1,6 +1,6 @@
 # Water and Fertility on the Map, round 2 (December 29, 2026)
 
-**Waiting** (review book, page 214). Nothing is built. Health is as in `../round-1/`.
+**Sent back** (review book, page 214, Dec 29, 2026, 11:43 am): "I think the last version did  aslighlty better job of at a glance offering the info in a clearly visually identified way still love the concept take another brainstorm about it and polish". Drawn again in `../round-3/`.
 
 **The ask** (review book, Dec 29, 2026, 11:15 am): "Love the concept, maybe more delineation visually between wet and dry beds check library of taste for ideas love display beds as fullness meters for moisture or even fertility in general but make another iteration please".
 

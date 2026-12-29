@@ -367,6 +367,9 @@ def missed(page):
     page.locator('[data-hook="tasks-missed-line"]').click()
     page.wait_for_timeout(300)
     check("the line opens every one of them", left()["window"] == asked["n"], left())
+    # "Drop All" takes the sowings that have a later one, so a later one that is late itself is none
+    later = js("""return [...document.querySelectorAll('.np-missed-row')].map(r => (r.querySelector('p').innerText.match(/next sowing (\\w+ \\d+)/i) || [])[1]).filter(Boolean).map(x => [x, LRFEngine.d2s(new Date(`${x} ${now.slice(0, 4)}`)) >= now]);""")
+    check("a next sowing named there is still to come", len(later) > 0 and all(ok for _, ok in later), later)
     key("Drop")
     dropped = left()
     check("Drop takes the sowing out of the plan and leaves the window open on the rest", dropped["plantings"] < first["plantings"] and dropped["window"] == dropped["line"] == asked["n"] - 1 and window.is_visible(), [first, dropped])
