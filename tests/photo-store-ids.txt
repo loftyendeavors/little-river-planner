@@ -125,7 +125,6 @@ sweet_corn
 sweet_peas
 sweet_potatoes
 swiss_chard
-tarragon
 tatsoi
 thyme
 tomatillo
