@@ -33,10 +33,11 @@
 (function (root) {
   'use strict';
   const E = root.LRFEngine, UI = root.LRFUI, BedYear = root.LRFBedYear;
-  /** The questions: [the key, its name, what it asks]. The last two answer for today alone (js/mapcare.js). */
+  /** The questions: [the key, its name, what it asks]. Water and Health answer for today alone (js/mapcare.js); The Year moves the day, on a foot and in colors of its own (js/mapyear.js). */
   const QUESTIONS = [['name', 'Variety', 'What is in it'], ['date', 'Next date', 'When picking starts, or ends'], ['next', 'What follows', 'The next crop and its day, or open'],
     ['money', 'Projected revenue', 'Dollars a bed foot'], ['use', 'In use', 'Share of the season'],
-    ['water', 'Water', 'How full each bed is today'], ['health', 'Health', 'Trouble, and beds to look at today']];
+    ['water', 'Water', 'How full each bed is today'], ['health', 'Health', 'Trouble, and beds to look at today'],
+    ['year', 'The Year', 'Every bed from January to December']];
 
   // ── words ──
   /** Habits and forms a crop's name carries in brackets that say nothing on a map; any other stands before the crop: "Cherry tomatoes". */
@@ -319,6 +320,7 @@
     }
     function name(g, day, ask) {
       if (root.LRFMapCare.is(ask)) return root.LRFMapCare.name(g, ask);
+      if (root.LRFMapYear.is(ask)) return root.LRFMapYear.name(g, day);
       if (ask === 'money') {
         const v = g.kind === 'crates' ? crateCrops().reduce((n, c) => n + (figures() && c.revenue), 0) : g.beds.reduce((n, b) => n + figures().of(b.id).revenue, 0);
         return [UI.dollars(v), v ? `$${(v / 1000).toFixed(1)}k` : '$0'];
@@ -596,6 +598,8 @@
         const [head, ...rest] = root.LRFMapLens.said(b.bed, ask === 'money' ? 'revenue' : 'use').split(' · ');
         return { number, name: head, rest: rest.join(', '), label: [head, rest.join(', ')] };
       }
+      const year = root.LRFMapYear.shows() && root.LRFMapYear.pointed(id, day);
+      if (year) return year;
       const care = root.LRFMapCare.is(ask) && b.garden.kind === 'beds' && root.LRFMapCare.pointed(id, ask);
       if (care) {
         const { name } = pointed(id, day, 'name');
@@ -653,7 +657,7 @@
       if (!s || (s.from <= day && s.through >= day)) return day;
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }
-    return { garden, towers: lay.gardens.some(g => g.kind === 'towers'), sample, sampled, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, together, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
+    return { garden, towers: lay.gardens.some(g => g.kind === 'towers'), sample, sampled, isOpen, stood, where, due, dueOn, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, together, beside, rows, months, headline, card, crateCard, crates: crateCrops, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
       open: day => openIn(beds, day), openFrom, week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
       total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, partOf, plantingAt, followOf,
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };

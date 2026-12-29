@@ -47,6 +47,7 @@ const MARKS = [
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.np-fm-beds > i',                      // a bed of a garden's tile on a phone's Map, a few pixels wide
   '.np-care-key > i', '.np-care-tube::before', '.np-fm-tile[data-care="water"] .np-fm-beds > i:not([data-look="none"])::before',   // the square of each word under Water and Health on the Map, and what is left in a bed drawn small
+  '.np-year-keys i',                      // the square of each key under The Year, as the beds are colored
   '.np-kitchens u', '.np-kitchens .np-kt-key u',   // a week of an ask, nine pixels wide, and the same square in the key that explains it
   '.np-su-phone .np-su-kept .np-su-squares > i', '.np-su-phone .np-su-short .np-su-squares > i',   // a week on a phone, a few pixels wide
   '.lkm.found',                           // the still, square drop on the Water map
