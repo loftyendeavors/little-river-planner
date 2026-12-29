@@ -13,6 +13,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
 | Scout's tour of the app, live | `scout-tour/round-3/`; rounds 1 and 2 on branch `design/scout-tour-round-1` | **Kept**, round 3, five stops on the new pages (Dec 29, 2026) | #1296 |
 | Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
+| The next job on an iPhone's Home and Lock Screen | `iphone-widget/round-1/` | Round 1 drawn (Dec 29, 2026), with two rough forms | His word, then whether it may read the plan |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
