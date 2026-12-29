@@ -224,7 +224,7 @@
       }, { big: true })] });
     } else if (status === 'in' && (!ready || stored(MET) !== me.id)) {
       const wait = said || (offline ? 'There is no signal here. Your jobs open as soon as there is one.' : looked ? 'The farm’s planner has not sent the jobs yet. They come the next time it is open.' : 'Getting your jobs…');
-      const hello = stored(MET) === me.id ? '' : `${cap(owner())} added you. Here you’ll find each day’s jobs, what to pick and the Map.`;
+      const hello = stored(MET) === me.id ? '' : `${cap(owner())} added you. Here you’ll find each day’s jobs, ${me.kind === 'walk' ? 'what to pick, the Map and the walk through the houses' : 'what to pick and the Map'}.`;
       cover({ over, title: me.name ? `Hello, ${me.name}` : 'Hello', lines: ready ? [hello] : [wait], ready, keys: () => (hello ? [P.key('Start', () => {
         try {
           root.localStorage.setItem(MET, me.id);

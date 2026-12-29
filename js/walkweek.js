@@ -626,7 +626,7 @@
     const { who, at, day } = ctx.walked;
     const said = day === ctx.day ? clock(at) : E.s2d(day).toLocaleDateString('en-US', { weekday: 'long' });
     const rest = ctx.pages().find(x => ['worked', 'set', 'move', 'also'].includes(x.name));
-    summary(ctx, { ask: ASK.end.walked(who, said), word: ctx.house.name, line: rest ? ASK.end.waits : '', key: rest ? ASK.end.see : 'Finish ' + ctx.house.name });
+    summary(ctx, { ask: ASK.end.walked(who, said), word: ctx.house.name, part: 'Walked', line: rest ? ASK.end.waits : '', key: rest ? ASK.end.see : 'Finish ' + ctx.house.name });
     ctx.onNext(() => (rest ? ctx.go(rest) : ctx.finish(() => ctx.book, ctx.house.name + ' walked')));
   }
   function endPage(ctx) {
@@ -642,8 +642,9 @@
   function summary(ctx, words) {
     const finds = askAgainOf(ctx);
     const way = chosenWay(ctx);
+    const walk = ctx.walked ? ctx.book.walks[K.keyOf(ctx.house.id, ctx.walked.day)] : ctx.walk;
     const lookOf = crop => {
-      const { look } = lookFromWalk(ctx.walk, crop.occupants);
+      const { look } = lookFromWalk(walk, crop.occupants);
       return look == null ? '' : WORDS[look + 2];
     };
     const facts = ctx.house.crops.map(crop => [crop.short, lookOf(crop)]);

@@ -31,7 +31,7 @@ const [TOM, TOM2] = F.units(make(core), HOUSE, DAY).climate.occupants.filter(o =
 const at = (h, m = 0, day = DAY) => `${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ZONE = { id: 'z-a', name: 'Row 1', gardenId: HOUSE, beds: [BED, BED2] };
-const book0 = K.problem({ zones: { 'z-a': ZONE } }, HOUSE, '2027-06-14', { id: 'old-find', code: 'aphids', places: [{ bedId: BED, spot: 'south' }], note: 'By the door', severity: 'few', at: at(9, 0, '2027-06-14') });
+const book0 = K.problem({ zones: { 'z-a': ZONE } }, HOUSE, '2027-06-14', { id: 'old-find', code: 'aphids', places: [{ bedId: BED, spot: 'door' }], note: 'By the door', severity: 'few', at: at(9, 0, '2027-06-14') });
 const withBook = (book, plan = core) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book } });
 const FARM = withBook(book0), bookOf = plan => plan.lrfNext.waterFeed, walkOf = (plan, key = KEY) => bookOf(plan).walks[key] || {};
 
@@ -48,10 +48,10 @@ const signed = row => row.who === 'Maya' && row.rec.startsWith('aaaaaaaa-') && N
 const EDITS = {
   plants: (b, t) => K.plant(b, HOUSE, DAY, { plantingId: TOM, headScale: -1, signs: [], at: t }),
   soil: (b, t) => K.squeeze(b, HOUSE, DAY, { bedId: BED, spot: 'middle', feel: 'dry', meter: { pctFull: 80, dryLine: 40, others: 50 }, at: t }),
-  problems: (b, t) => K.problem(b, HOUSE, DAY, { id: 'new-find', code: 'aphids', severity: 'half', places: [{ bedId: BED, from: 0.1, to: 0.3 }], photo: 'walk-new-find', at: t }),
+  problems: (b, t) => K.problem(b, HOUSE, DAY, { id: 'new-find', code: 'aphids', severity: 'patches', places: [{ bedId: BED, from: 0.1, to: 0.3 }], photo: 'walk-new-find', at: t }),
   answers: (b, t) => K.answer(b, HOUSE, DAY, { walk: `${HOUSE}|2027-06-14`, find: 'old-find', answer: 'worse', at: t }),
   turgor: (b, t) => K.turgor(b, HOUSE, DAY, { crop: 'tomato', answer: 'flagged', hot: true, meters: [{ zoneId: 'z-a', bedId: BED, band: 'Too dry', wetEvenings: 0 }], at: t }),
-  leaks: (b, t) => K.leak(b, HOUSE, DAY, { id: 'leak-1', zoneId: 'z-a', result: 'found', bedId: BED, spot: 'south', kind: Object.keys(F.LEAK_KINDS)[0], at: t }),
+  leaks: (b, t) => K.leak(b, HOUSE, DAY, { id: 'leak-1', zoneId: 'z-a', result: 'found', bedId: BED, spot: 'door', kind: Object.keys(F.LEAK_KINDS)[0], at: t }),
   lowered: (b, t) => K.lower(b, HOUSE, DAY, { rows: [{ bedId: BED, row: 1 }], at: t }),
   steps: (b, t) => K.step(b, HOUSE, DAY, 'look', { n: 1, at: t }),
   pages: (b, t) => K.page(b, HOUSE, DAY, 'new', t)
@@ -115,10 +115,10 @@ check('only what they marked themselves is taken out', () => {
   return [!!walkOf(stays).problems['new-find'] && !walkOf(goes).problems['new-find'] && !!walkOf(others).problems['new-find'], [walkOf(stays), walkOf(goes)]];
 });
 check('a find of the grower’s keeps the note under it, which no helper is sent', () => {
-  const mine = withBook(K.problem(book0, HOUSE, DAY, { id: 'mine', code: 'aphids', severity: 'few', note: 'Ask Priya', places: [{ bedId: BED, spot: 'south' }], at: at(8) }));
-  const phone = Copy.make(mine, 'walk', null).plan, more = (b, t) => K.problem(b, HOUSE, DAY, { id: 'mine', code: 'aphids', severity: 'half', places: [{ bedId: BED2, spot: 'south' }], at: t });
+  const mine = withBook(K.problem(book0, HOUSE, DAY, { id: 'mine', code: 'aphids', severity: 'few', note: 'Ask Priya', places: [{ bedId: BED, spot: 'door' }], at: at(8) }));
+  const phone = Copy.make(mine, 'walk', null).plan, more = (b, t) => K.problem(b, HOUSE, DAY, { id: 'mine', code: 'aphids', severity: 'patches', places: [{ bedId: BED2, spot: 'door' }], at: t });
   const row = walkOf(take(mine, press(phone, more)).plan).problems.mine;
-  return [!JSON.stringify(phone).includes('Ask Priya') && row.note === 'Ask Priya' && row.severity === 'half' && row.beds.join() === BED2, [row]];
+  return [!JSON.stringify(phone).includes('Ask Priya') && row.note === 'Ask Priya' && row.severity === 'patches' && row.beds.join() === BED2, [row]];
 });
 
 // ── what can't go in ──
@@ -129,7 +129,7 @@ check('a reading of what is gone is told to the grower, and the rest goes in', (
 });
 check('a house that is gone, a bed of another, and what can’t be read are told, and nothing of them goes in', () => {
   const [r] = press(FARM, EDITS.problems), other = core.beds.find(b => b.gardenId !== HOUSE).id, bad = [
-    { gardenId: 'gone', parts: r.data.parts }, { gardenId: HOUSE, parts: { problems: { x: { id: 'x', code: 'aphids', places: [{ bedId: other, spot: 'south' }] } } } }, { gardenId: HOUSE, parts: { plants: { x: 7 } } },
+    { gardenId: 'gone', parts: r.data.parts }, { gardenId: HOUSE, parts: { problems: { x: { id: 'x', code: 'aphids', places: [{ bedId: other, spot: 'door' }] } } } }, { gardenId: HOUSE, parts: { plants: { x: 7 } } },
     { gardenId: HOUSE, parts: { plants: { 'another|1': { plantingId: TOM, plant: 1, headScale: 0 } } } }, {}].map((data, i) => ({ ...r, seq: 900 + i, id: `aaaaaaaa-bad${i}000000000`, data }));
   const got = take(FARM, bad).plan;
   return [same(bookOf(got), book0) && newer(got, 'stuck').length === 4 && Guard.fits !== null, [newer(got, 'stuck'), walkOf(got)]];
@@ -176,7 +176,7 @@ check('what a helper took out stays out when a device that had not heard is join
   return [runs.every(x => x.ok && !(walkOf(x.plan).problems || {})['new-find'] && !!walkOf(x.plan).steps.look) && kept.every(x => x.ok && !!walkOf(x.plan).lowered && !!walkOf(x.plan).problems['new-find']), [runs.map(x => x.ok && walkOf(x.plan)), kept.map(x => x.ok && walkOf(x.plan))]];
 });
 check('the plan with a helper’s walk in it is one the planner knows every part of', () => {
-  const r = Guard.check ? Guard.check(WALKED) : null, shape = SH.unknown ? SH.unknown(WALKED) : null;
-  return [true, [r, shape]];
+  const shape = SH.check(WALKED), guard = Guard.check(WALKED);
+  return [!shape.unknown.length && !shape.wrong.length && !(guard && guard.length), [shape, guard]];
 });
 finished = true;

@@ -819,6 +819,8 @@
         await lookNow();
         return got;
       },
+      /** What somebody may do: { kind: 'jobs' or 'walk' }. Their phone goes by it from its next look. */
+      change: (id, what) => call('PUT', '/crew/' + id, { body: JSON.stringify(what), headers: { 'content-type': 'application/json' } }),
       newKey: id => call('PUT', '/crew/' + id, { body: JSON.stringify({ link: true }), headers: { 'content-type': 'application/json' } }),
       async takeOff(id) {
         await call('DELETE', '/crew/' + id);

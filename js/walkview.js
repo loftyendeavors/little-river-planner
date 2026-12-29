@@ -1054,7 +1054,7 @@
       /** The house is walked and kept: the page that sums it up. A save that was refused leads back to the start, where the house still says Carry on. */
       function end() {
         keepPlace(stop);
-        if (!K.passed(book(), stop.gardenId, day).includes('finish')) return leave();
+        if (!passedOf(stop).includes('finish')) return leave();
         if (cur) hist.push(cur);
         show({ name: 'end', arg: undefined, id: 'end' }, 1);
       }
@@ -1229,7 +1229,7 @@
           walked: opts.walked || null,
           onLeakSaved: opts.onLeakSaved || null,
           pages: () => pagesOf(stop),
-          change: () => walkHouse(stop, -1),
+          change: () => (opts.walked ? openWalk(stop, undefined, { whole: true, way: -1 }) : walkHouse(stop, -1)),
           nextHouse: () => nextHouse(stop)
         }), cur.arg);
       }
@@ -1250,7 +1250,9 @@
     /** How much of a house is walked today, and what its card on the start says. */
     function houseState(stop) {
       const id = stop.gardenId;
-      const passed = K.passed(book(), id, day);
+      const passed = passedOf(stop);
+      const { finish } = kept(stop)?.pages || {};
+      if (!App.crew && finish && !passed.includes('finish')) return { at: 'walked', walked: { who: finish.who, at: finish.at, day }, lines: [ASK.end.walked(finish.who, clock(finish.at)) + '.', ASK.end.waits] };
       const pages = pagesOf(stop);
       const resume = K.resumeAt(passed, [...new Set(pages.map(recordName))]);
       if (passed.length && !resume) {
@@ -1312,7 +1314,7 @@
     function walkHouse(stop, way) {
       const state = houseState(stop);
       if (state.done) sessionFor(stop).reopen = true;
-      openWalk(stop, state.at, { whole: true, way });
+      openWalk(stop, state.at, { whole: true, way, walked: state.walked });
     }
 
     /** The house to walk once this one is done: the next one not finished, or null. */

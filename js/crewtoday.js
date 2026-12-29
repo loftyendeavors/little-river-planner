@@ -10,6 +10,7 @@
  *   LRFCrewToday.addedBy(t)           "added by Maya", '' for one of the grower's own To dos
  *   LRFCrewToday.card(t, m, parts)    a job's card
  *   LRFCrewToday.over(m)              the card that lies over the page: what is in the way of a job, or a job to add
+ *   LRFCrewToday.walkCard(over)       "Walk the houses", over the jobs or under them
  *   LRFCrewToday.addKey()             "Add job"
  *   LRFCrewToday.shut()               that card closed; true where one was open
  *   LRFCrewToday.clock(at)            a moment as the page says it: 9:05
@@ -67,6 +68,26 @@
   function under(t) {
     const told = isOpen(t) ? toldOf(t) : null;
     return [h('small', told ? toldWords(told) : whereOf(t)), held(t) ? h('small', holds(t)) : null];
+  }
+
+  // ── the walk ──
+  /**
+   * Its card, for whoever is let in to walk the houses: over the jobs while a house is still to be walked this week, under them after. Null where
+   * this is not its place, or nothing stands in a house.
+   */
+  function walkCard(over) {
+    if (!App.crew.walks()) return null;
+    const today = App.today();
+    const houses = root.LRFWalkView.houses(today);
+    const { walks = {} } = (App.state.plan.lrfNext || {}).waterFeed || {};
+    const ends = houses.map(stop => Object.values(walks).filter(w => w.gardenId === stop.gardenId && w.pages && w.pages.finish).map(w => w.date).sort().pop() || '');
+    const monday = root.LRFAdviceLog.weekOf(today);
+    const due = ends.some(day => day < monday);
+    if (!houses.length || due !== over) return null;
+    const last = ends.sort().pop();
+    const when = last ? `, last walked ${last === today ? 'today' : UI.day(E.s2d(last))}` : '';
+    return h('section.np-card.np-crew-news.np-crew-walk', { 'aria-label': 'Walk the houses', dataset: { hook: 'crew-walk-card' } }, h('div.np-crew-line', h('p', h('b', 'Walk the houses'), h('small', `${num(houses.length)} ${houses.length === 1 ? 'house' : 'houses'}${when}`)),
+      P.key('Walk', () => root.LRFWalkView.open(), { look: due ? 'go' : 'white', hook: 'crew-walk' })));
   }
 
   // ── who and when ──
@@ -189,5 +210,5 @@
     toast(`${t.title} is back on the list`);
   }
 
-  root.LRFCrewToday = { page, can, where: whereOf, under, did, addedBy, card, over, addKey, shut, done, tick, back, clock };
+  root.LRFCrewToday = { page, can, where: whereOf, under, did, addedBy, card, over, walkCard, addKey, shut, done, tick, back, clock };
 })(window);
