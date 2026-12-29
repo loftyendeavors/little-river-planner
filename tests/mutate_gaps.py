@@ -1,9 +1,10 @@
-"""Deliberate faults in Scout's figure for a crop that is missing one (js/gaps.js): each must fail tests/gaps_test.cjs with an assertion.
-usage: python3 mutate_gaps.py <repo-dir> <faults-dir> <tests-dir> [list | node [words…]]"""
+"""Deliberate faults in Scout's figure for a crop that is missing one. node (js/gaps.js): each must fail tests/gaps_test.cjs with an
+assertion. page (the fields and Scout's line, js/cropview.js): each must fail a named line of tests/crop_gaps_check.py, half a minute a fault.
+usage: python3 -I mutate_gaps.py <app> <faults-dir> <tests-dir> [node | page | list] [words…]"""
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
-repo, work, tests = map(Path, sys.argv[1:4])
+app, work, tests = (Path(x).resolve() for x in sys.argv[1:4])
 FAULTS = [
     ("one relative of several is enough", "list.every(x => x === list[0])", "true"),
     ("the crop list stands over what the farm typed", "typed.length ? typed : have,", "have,"),
@@ -30,24 +31,53 @@ FAULTS = [
     ("a sowing date gained is no move", "'sow', 'start', 'first', 'last'", "'first', 'last'"),
     ("a double booking is not seen", "out.booked = pairs(after) - pairs(before);", ""),
     ("a dollar that moves is not seen", "worth(after) - worth(before)", "0"),
+    ("the note of a figure changed by hand stays", "was.took != null ? D.settingsOps", "was.took === null ? D.settingsOps"),
+    ("typing a figure takes a refusal back", "isObj(was) && was.took != null ?", "isObj(was) ?"),
+    ("more drip lines than a bed can have are offered", "(field !== 'drip' || x.value <= most)", "true"),
 ]
-if sys.argv[4:] == ["list"]:
-    print(json.dumps({"node": len(FAULTS)}))
+PAGE = [
+    ("a figure that moves a date goes with the others", "L.filter(o => o.sure && !movesOf(o).any)", "L.filter(o => o.sure)"),
+    ("the second half of a double press saves", "restFoot(press())", "press()"),
+    ("a figure emptied by hand is offered again", "(o ? G.refuseOps(plan, [o]) : own)", "own"),
+    ("a Backspace too many refuses", "if (el.value || typing) return;", "if (el.value) return;"),
+    ("the × drops the keyboard", "goField(m, field); refuse([o]);", "refuse([o]);"),
+    ("what a figure moves is not said", "movesSaid(first)}`", "''}`"),
+    ("a seller's page is not linked", "fromWords(gap.words, gap.url)", "gap.words"),
+]
+mode, words = (sys.argv[4] if len(sys.argv) > 4 else "node"), [w.lower() for w in sys.argv[5:]]
+if mode == "list":
+    print(json.dumps({"node": len(FAULTS), "page": len(PAGE)}))
     sys.exit()
-wanted = sys.argv[5:]
-chosen = [f for f in FAULTS if not wanted or any(w.lower() in f[0].lower() for w in wanted)]
-source, missed, broken = (repo / "js/gaps.js").read_text(), [], []
-for i, (name, was, now) in enumerate(chosen):
+rel = "js/cropview.js" if mode == "page" else "js/gaps.js"
+chosen = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w in f[0].lower() for w in words)]
+source, caught, missed, broken = (app / rel).read_text(encoding="utf-8"), [], [], []
+copy = work / f"gaps-{mode}"
+work.mkdir(parents=True, exist_ok=True)
+shutil.rmtree(copy, ignore_errors=True)
+shutil.copytree(app, copy) if mode == "page" else shutil.copytree(app / "js", copy / "js")
+
+
+def fails():
+    """Does the check fail a line of its own? None: it gave no result."""
+    if mode == "node":
+        out = subprocess.run(["node", "--test", "--test-reporter=tap", str(tests / "gaps_test.cjs")], env={**os.environ, "LRF_APP": str(copy)}, capture_output=True, text=True).stdout
+        return "ERR_ASSERTION" in out if re.search(r"^# pass [1-9]", out, re.M) else None
+    out = subprocess.run(["python3", "-I", str(tests / "crop_gaps_check.py"), str(copy), str(work / "shots")], env={**os.environ, "STOP_AT_FAIL": "1"}, capture_output=True, text=True).stdout
+    try:
+        return any(name != "the check finished" for name in json.loads(out[out.rfind('{"passed"'):])["failed"])
+    except ValueError:
+        return None
+
+
+if fails() is not False:
+    print("with no fault in it the check fails already: nothing can be shown to be caught")
+    chosen, broken = [], ["(the check fails with no fault in it)"]
+for name, was, now in chosen:
     if source.count(was) != 1:
         broken.append(name)
-        print("BROKEN  " + name)
+        print("BROKEN  " + name, flush=True)
         continue
-    app = work / f"gaps-{i}"
-    shutil.copytree(repo / "js", app / "js", dirs_exist_ok=True)
-    changed = source.replace(was, now)
-    (app / "js/gaps.js").write_text(changed)
-    got = subprocess.run(["node", "--test", "--test-reporter=tap", str(tests / "gaps_test.cjs")], env={**os.environ, "LRF_APP": str(app)}, capture_output=True, text=True).stdout
-    caught = "ERR_ASSERTION" in got and re.search(r"^# pass [1-9]", got, re.M)
-    if not caught: missed.append(name)
-    print(("caught  " if caught else "MISSED  ") + name)
-print(json.dumps({"faults": len(chosen), "caught": len(chosen) - len(missed), "missed": missed, "broken": broken}))
+    (copy / rel).write_text(source.replace(was, now), encoding="utf-8")
+    (caught if fails() else missed).append(name)
+    print(("caught  " if name in caught else "MISSED  ") + name, flush=True)
+print(json.dumps({"faults": len(chosen), "caught": len(caught), "missed": missed, "broken": broken}))

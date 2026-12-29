@@ -454,6 +454,9 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   one green key that names what it saves. One Save is one step and one Undo; what a change asks today (ground booked twice, what a product counts as) is asked once, for all of them. Leaving with something
   waiting asks: Save, Leave without saving, Stay. A change that arrives from another device goes into the plan, and what waits goes on waiting on top of it. Ctrl+Z takes back the last figure that waits.
   Undo, one price confirmed, a name, a photo, a crop, unit or product added or taken away, and the answers under Check that do a whole group are done at once.
+- **Scout's figure in an empty field is thin and green on pale green,** with Scout's crest at one end and a round × at the other, and its source under the field's name. Pressed, it turns to ink and waits
+  for Save. On a computer typing goes over it, Enter takes it, Escape and Delete refuse it, and Tab goes past; on a phone it is a key, so no keyboard comes up. One line at the foot answers for all of them at once,
+  or says what the last one would move. For half a second after a press there the foot takes no other press, because the next key stands at the same spot.
 - **What a step did is said along the foot of the card, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
 - **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its card, the "Sold by" table, where
   the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch"). A price with no share of the harvest is kept, asked about and not counted.

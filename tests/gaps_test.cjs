@@ -92,6 +92,7 @@ test('nothing is offered where the figure stands, or the crop does not need it',
 test('a figure refused stays refused until it is another one', () => {
   const crops = [crop('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { tapeLines: 2 })], eng = farm(crops), o = offer(eng, 'x', 'drip');
   assert.equal(o.value, 2);
+  assert.deepEqual(G.offers(eng, D.crop(eng, 'x'), { most: 1 }), [], 'more lines than a bed can have are not offered');
   const no = after(eng, G.refuseOps(eng.plan, [o]));
   assert.equal(offer(no, 'x', 'drip'), null);
   assert.equal(offer(after(no, D.cropOps(no, no.crop('a'), { tapeLines: 3 })), 'x', 'drip')?.value, 3, 'its relative was given another count, so there is something new to say');
@@ -115,8 +116,15 @@ test('a figure kept is written with its source and day, which go when the figure
   assert.equal(E.d2s(yes.calc(yes.planting('p')).sow), '2027-04-20', 'planted June 1 after 42 days in the tray');
   assert.deepEqual(G.taken(yes, yes.crop('x'), 'nursery'), { from: 'as on Moonfruit (Round)', short: 'as on Moonfruit (Round)', day: '2026-12-29' });
   assert.equal(offer(yes, 'x', 'nursery'), null);
-  const typed = after(yes, D.cropOps(yes, yes.crop('x'), { gh: 5, startDays: 35 }));
+  const elsewhere = after(yes, D.cropOps(yes, yes.crop('x'), { gh: 5, startDays: 35 }));
+  assert.equal(G.taken(elsewhere, elsewhere.crop('x'), 'nursery'), null, 'changed by a page that knows nothing of the note');
+  const typed = after(yes, [...D.cropOps(yes, yes.crop('x'), { gh: 5, startDays: 35 }), ...G.ownOps(yes.plan, 'x', 'nursery')]);
   assert.equal(G.taken(typed, typed.crop('x'), 'nursery'), null);
+  assert.equal(typed.plan.settings.scoutGaps, undefined, 'nothing is left of the note');
+  const back = after(typed, D.cropOps(typed, typed.crop('x'), { gh: 6, startDays: 42 }));
+  assert.equal(G.taken(back, back.crop('x'), 'nursery'), null, 'the same days typed later are the grower’s own');
+  const no = after(eng, G.refuseOps(eng.plan, [offer(eng, 'x', 'nursery')]));
+  assert.deepEqual(G.ownOps(no.plan, 'x', 'nursery'), [], 'a refusal stands, whatever is typed');
 });
 
 test('what a figure moves is found: a sowing date gained, a first picking, a bed booked twice', () => {

@@ -113,7 +113,7 @@
 .np-crops .np-cr-pen > .np-cr-f::placeholder { color: var(--np-g4); }
 .np-crops .np-cr-pen > .np-cr-f:not(:placeholder-shown, button) { color: var(--np-ink); font-weight: 600; }
 .np-cr-pen > .np-cr-u { flex: none; margin-right: var(--np-space-4); color: inherit; }
-.np-cr-pen > .np-cr-crest { position: absolute; left: -16px; }
+.np-cr-pen > .np-cr-crest { position: absolute; left: -12px; }
 .np-cr-crest { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--np-corner-round); background: var(--np-white); }
 .np-cr-crest svg { width: 20px; height: 20px; }
 .np-cr-no { flex: none; display: grid; place-items: center end; width: 32px; height: 100%; padding: 0 var(--np-space-4) 0 0; border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-g4); }
@@ -128,6 +128,7 @@
 @media (prefers-reduced-motion: reduce) { .np-cr-pen { animation: none; } }
 .np-crops .np-cr-sg .np-cr-pen > .np-cr-f { width: 0; max-width: none; height: 100%; padding: 0 0 0 var(--np-space-8); line-height: 24px; text-align: left; }
 /* Scout's one line at the foot of the crop */
+.np-crops[data-rests] :is(.np-cr-scout, .np-cr-wait, .np-cr-said) { pointer-events: none; }
 .np-cr-scout { flex: none; display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-top: 1px solid var(--np-line); }
 .np-cr-scout > .np-cr-crest { width: 40px; height: 40px; }
 .np-cr-scout > .np-cr-crest svg { width: 32px; height: 32px; }
@@ -439,6 +440,7 @@ p.np-cr-add { margin-top: var(--np-space-8); }
 .np-crops[data-phone] :is(.np-cr-side, .np-cr-l) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(136px, max-content); align-items: center; min-height: var(--np-key-big); border-top: 1px solid var(--np-line); }
 .np-crops[data-phone] :is(.np-cr-side, .np-cr-l) :is(.np-cr-box, .np-cr-f) { height: var(--np-key); }
 .np-crops[data-phone] .np-cr-pen { --np-cr-tall: var(--np-key); min-width: 160px; }
+.np-crops[data-phone] .np-cr-l .np-cr-pen > .np-cr-crest { left: -16px; }
 .np-crops[data-phone] .np-cr-sg .np-cr-pen { min-width: 0; }
 .np-crops[data-phone] .np-cr-sg.pen > small { display: none; }
 .np-crops[data-phone] .np-cr-l .np-cr-pen > .np-cr-f { height: 100%; margin-right: var(--np-space-12); }

@@ -389,15 +389,16 @@
     const [x, y] = [amount(main(a)), amount(main(b))], unit = /^[\d.,]+(.*)$/, same = unit.exec(x) && unit.exec(y) && unit.exec(x)[1] === unit.exec(y)[1];
     if (x !== y) return ['This season ', h('b.np-cr-to', `${same ? x.slice(0, x.length - unit.exec(x)[1].length) : x} to ${y}`), ' ', less(a.worth, b.worth)];
     if (Math.abs(a.worth - b.worth) >= 0.5) return ['This season ', h('b.np-cr-to', `${money(a.worth)} to ${money(b.worth)}`), ' ', less(a.worth, b.worth)];
-    let n = 0, most = 0;
+    let n = 0, most = 0, sown = 0;
     for (const p of from.plan.plantings) {
       const was = p.cropId === id && from.eng.calc(p), now = was && to.eng.planting(p.id) && to.eng.calc(to.eng.planting(p.id));
-      if (!now || +was.first === +now.first && +was.last === +now.last) continue;
+      if (!now || +was.first === +now.first && +was.last === +now.last) { if (now && !was.sow && now.sow) sown++; continue; }
       n++;
       const shift = E.dayDiff(now.first, was.first);
       if (Math.abs(shift) > Math.abs(most)) most = shift;
     }
-    return n ? ['This season ', h('b.np-cr-to', plural(n, 'planting')), most ? ` picked up to ${plural(Math.abs(most), 'day')} ${most > 0 ? 'later' : 'sooner'}` : ' picked to another day'] : ['This season ', h('b.np-cr-to', x === 'nothing' ? 'as it is' : x), ' as it is'];
+    if (!n && sown) return ['This season ', h('b.np-cr-to', plural(sown, 'planting')), ` ${sown === 1 ? 'gets' : 'get'} a sowing date`];
+    return n ? ['This season ', h('b.np-cr-to', plural(n, 'planting')), most ? ` picked up to ${plural(Math.abs(most), 'day')} ${most > 0 ? 'later' : 'sooner'}` : ' picked to another day'] : ['This season ', h('b.np-cr-to', x === 'nothing' ? 'as it is' : x), x === 'nothing' ? '' : ' as it is'];
   }
   /** Cancel, and the one key that saves. */
   const waitKeys = () => [key('Cancel', letGo, { look: PHONE.matches ? 'white' : undefined, shut: !!wait.saving }, { hook: 'cd-cancel', key: 'cancel' }), key(`Save ${saveWords(PHONE.matches)}`, () => saveAll(), { look: 'go', shut: !!wait.saving }, { hook: 'cd-save', key: 'save' })];
@@ -576,16 +577,15 @@
   }
   function setNursery(m, p, n) {
     const change = p.env === 'tower' ? { rockwoolDays: n } : n == null ? { gh: null, startDays: null } : { gh: n / 7, startDays: n };
-    if (n == null && p.env !== 'tower') return recordStep(m, words(m, null, App.nurseryWord('nursery days back to the default')), cleared(m, 'nursery', D.cropOps(App.state.engine, m.c, change)));
-    return setRecord(m, change, n == null ? 'rockwool days back to the default' : `${p.env === 'tower' ? 'rockwool' : App.nurseryWord('nursery')} ${fromTo(p.nursery, n)} days`);
+    const name = p.env === 'tower' ? 'rockwool' : App.nurseryWord('nursery'), ops = D.cropOps(App.state.engine, m.c, change);
+    return recordStep(m, words(m, null, n == null ? `${name} days back to the default` : `${name} ${fromTo(p.nursery || null, n)} days`), p.env === 'tower' ? ops : answered(m, 'nursery', n, ops));
   }
-  function setDrip(m, n) {
-    const ops = D.cropOps(App.state.engine, m.c, { tapeLines: n });
-    return ops ? App.revise(words(m, null, n == null ? 'drip lines per bed not set' : `drip lines per bed ${fromTo(+m.c.tapeLines > 0 ? m.c.tapeLines : null, n)}`), n == null ? cleared(m, 'drip', ops) : ops, { still: true, more: App.feature('water') ? 'water and feed count by it' : '' }) : false;
-  }
+  /** A count of drip lines moves no sowing: what it does is said of the water. */
+  const dripStep = (label, ops) => (ops ? App.revise(label, ops, { still: true, more: App.feature('water') ? 'water and feed count by it' : '' }) : false);
+  const setDrip = (m, n) => dripStep(words(m, null, n == null ? 'drip lines per bed not set' : `drip lines per bed ${fromTo(+m.c.tapeLines > 0 ? m.c.tapeLines : null, n)}`), answered(m, 'drip', n, D.cropOps(App.state.engine, m.c, { tapeLines: n })));
   function setSeason(m, v) {
     const ops = D.cropOps(App.state.engine, m.c, { fieldSeason: v === (App.state.engine.lib.fieldSeasons[m.id] || 'none') ? null : v });
-    return recordStep(m, words(m, null, v === 'none' ? 'no field season' : `a ${v}-season crop`), v === 'none' ? cleared(m, 'season', ops) : ops);
+    return recordStep(m, words(m, null, v === 'none' ? 'no field season' : `a ${v}-season crop`), answered(m, 'season', v === 'none' ? null : v, ops));
   }
   const setHarvest = (m, p, n) => App.setSell(m.id, { days: n }, words(m, null, n == null ? 'harvest days back to the default' : `harvest ${fromTo(p.season ? null : p.window, n)} days`));
   const setTurnover = (m, p, n) => App.setSell(m.id, { turnover: n }, words(m, null, n == null ? 'turnover back to the farm’s' : `turnover ${fromTo(p.turnover, n)} days`), { still: true, more: n == null ? '' : `each bed is free ${plural(Math.abs(n - p.turnover), 'day')} ${n > p.turnover ? 'later' : 'sooner'}` });
@@ -684,7 +684,7 @@
   function offersOf(m, eng = App.state.engine) {
     let kept = offered.get(eng);
     if (!kept || kept.pages !== pages.size) offered.set(eng, kept = { pages: pages.size, by: new Map(), moves: new Map() });
-    if (!kept.by.has(m.id)) kept.by.set(m.id, G.offers(eng, m, { pages, seller: root.LRFSeeds.page.supplierShort }));
+    if (!kept.by.has(m.id)) kept.by.set(m.id, G.offers(eng, m, { pages, seller: root.LRFSeeds.page.supplierShort, most: root.LRFWaterFeed.MOST_LINES }));
     return kept.by.get(m.id);
   }
   const offerOf = (m, field) => offersOf(m).find(o => o.field === field) || null;
@@ -696,23 +696,36 @@
   }
   const SEASON = { none: 'Not set', cool: 'Cool', warm: 'Warm' };
   const GAP = {
-    nursery: { key: m => `strip|${m.id}|${m.places.find(p => p.env !== 'tower').env}|nursery`, says: n => String(n), full: n => plural(n, 'nursery day'), set: (m, n) => setNursery(m, m.places.find(p => p.env !== 'tower'), n) },
+    nursery: { key: m => `strip|${m.id}|${m.places.find(p => p.env !== 'tower').env}|nursery`, says: n => String(n), full: n => App.nurseryWord(plural(n, 'nursery day')), set: (m, n) => setNursery(m, m.places.find(p => p.env !== 'tower'), n) },
     season: { key: m => `season|${m.id}`, says: v => SEASON[v], full: v => `${v} season`, set: (m, v) => setSeason(m, v) },
     drip: { key: m => `rec|${m.id}|tapeLines`, says: n => String(n), full: n => plural(n, 'drip line'), set: (m, n) => setDrip(m, n) }
   };
   const fullOf = o => GAP[o.field].full(o.value);
+  /** The name of the figure of one crop, and of the kind over all crops: "season", "seasons". */
+  const oneOf = field => (field === 'season' ? 'season' : kindName(field)), kindName = field => App.nurseryWord(G.NAME[field]);
   /** Take one: it waits for Save under the name of its own field, so that typing another figure there takes its place. */
   function keepGap(o) {
     const g = GAP[o.field], m = () => crops().get(o.crop);
-    return hold(g.key(m()), o.value, v => (v === o.value ? recordStep(m(), words(m(), null, `${fullOf(o)} (${o.short})`), G.keepOps(App.state.engine, o, App.today())) : g.set(m(), v)),
+    const keep = () => { const label = words(m(), null, `${fullOf(o)} (${o.short})`), ops = G.keepOps(App.state.engine, o, App.today()); return o.field === 'drip' ? dripStep(label, ops) : recordStep(m(), label, ops); };
+    return hold(g.key(m()), o.value, v => (v === o.value ? keep() : g.set(m(), v)),
       () => { const v = G.stands(App.state.engine, m().c, o.field); return v == null ? '' : g.says(v); });
   }
-  const refuse = L => act(() => App.revise(`${crops().get(L[0].crop).c.name}: ${L.length > 1 ? `${L.length} figures` : G.NAME[L[0].field]} left empty`, G.refuseOps(App.state.plan, L), { still: true }));
-  /** A figure cleared by hand is a no to Scout's as well: the field stays empty. */
-  function cleared(m, field, ops) {
+  const refuse = L => act(() => App.revise(`${crops().get(L[0].crop).c.name}: ${L.length > 1 ? `${L.length} figures` : oneOf(L[0].field)} left empty`, G.refuseOps(App.state.plan, L), { still: true }));
+  /** The steps of a figure the grower typed or cleared by hand. Typed, it is no longer Scout's; cleared, that is a no to Scout's as well, and the field stays empty. */
+  function answered(m, field, value, ops) {
     if (!ops) return ops;
+    const { plan } = App.state, own = G.ownOps(plan, m.id, field);
+    if (value) return [...ops, ...own];
     const after = App.engineAfter(ops), now = D.crop(after, m.id, App.shows(after), ui.asked.get(m.id)), o = now && offersOf(now, after).find(x => x.field === field);
-    return o ? [...ops, ...G.refuseOps(after.plan, [o])] : ops;
+    return [...ops, ...(o ? G.refuseOps(plan, [o]) : own)];
+  }
+  /** At a computer the keyboard goes to the field that was answered, which the next drawing leaves it in. On a phone that would bring up the keys. */
+  function goField(m, field) {
+    const none = PHONE.matches || field === 'nursery' && m.places.every(p => p.env === 'tower');
+    const at = none ? null : [...$('cdSheet').querySelectorAll('[data-key]')].find(el => el.dataset.key === GAP[field].key(m));
+    if (!at) return;
+    menuQuiet = true;
+    try { at.focus({ preventScroll: true }); } finally { menuQuiet = false; }
   }
   const crest = () => h('span.np-cr-crest', { 'aria-hidden': 'true' }, document.querySelector('#pmark svg').cloneNode(true));
   /** Where a figure of Scout's comes from: on a seller's page, the way to that page. */
@@ -735,9 +748,12 @@
     if (typed) el.placeholder = g.says(o.value);
     el.setAttribute('aria-label', typed ? `${el.getAttribute('aria-label')}. Scout suggests ${label}` : `Keep ${label}`);
     el.title = o.words;
+    let typing = false;   // one Backspace too many while typing is no answer to Scout
+    el.addEventListener('input', () => { typing = true; });
+    el.addEventListener('blur', () => { typing = false; });
     el.addEventListener('click', () => { if (!el.value) keepGap(o); });
     el.addEventListener('keydown', e => {
-      if (el.value) return;
+      if (el.value || typing) return;
       const no = ['Escape', 'Delete', 'Backspace'].includes(e.key);
       if (!no && !(typed && e.key === 'Enter')) return;
       e.preventDefault();
@@ -745,30 +761,41 @@
       if (no) refuse([o]); else keepGap(o);
     });
     return h('span.np-cr-pen', { dataset: { gap: field } }, crest(), el, unit ? h('span.np-cr-u', unit) : null,
-      h('button.np-cr-no', { type: 'button', tabIndex: -1, 'aria-label': `Leave ${G.NAME[field]} empty`, title: 'Leave it empty', dataset: { hook: 'cd-gap-no' }, onclick: e => { e.preventDefault(); e.stopPropagation(); refuse([o]); } }, h('i', P.icon('close'))));
+      h('button.np-cr-no', { type: 'button', tabIndex: -1, 'aria-label': `Leave ${oneOf(field)} empty`, title: 'Leave it empty', dataset: { hook: 'cd-gap-no' }, onclick: e => { e.preventDefault(); e.stopPropagation(); goField(m, field); refuse([o]); } }, h('i', P.icon('close'))));
   }
   /** What keeping one does to the season, in a few words. */
   function movesSaid(o) {
     const x = movesOf(o), said = [];
     if (x.sown) said.push(`${plural(x.sown, 'planting')} ${x.sown === 1 ? 'gets' : 'get'} a sowing date`);
-    if (x.first) said.push(`first picked ${plural(Math.abs(x.first), 'day')} ${x.first < 0 ? 'sooner' : 'later'}`);
+    if (x.first) said.push(`${x.dates > 1 ? 'picked up to' : 'first picked'} ${plural(Math.abs(x.first), 'day')} ${x.first < 0 ? 'sooner' : 'later'}`);
     else if (x.dates && !x.sown) said.push(`${plural(x.dates, 'planting')} on another day`);
     if (Math.abs(x.dollars) >= 0.5) said.push(`${money(Math.abs(x.dollars))} ${x.dollars < 0 ? 'less' : 'more'}`);
     if (x.booked > 0) said.push(`${plural(x.booked, 'bed')} booked twice`);
-    return said.join(', ') || 'Moves no date';
+    return said.join(', ') || `Moves no date${o.field === 'drip' && App.feature('water') ? '. Water and feed count by it' : ''}`;
+  }
+  /**
+   * After a press in Scout's line another key stands at the same spot: the next question, or Save. For a moment nothing along the foot can be
+   * pressed, so that the second half of a double press answers nothing.
+   */
+  let resting = 0;
+  function restFoot(done) {
+    const host = $('cdWrap'), mine = ++resting;
+    host.toggleAttribute('data-rests', true);
+    Promise.resolve(done).finally(() => setTimeout(() => { if (mine === resting) host.removeAttribute('data-rests'); }, 500));
   }
   /** Scout's one line at the foot of a crop: how many it can fill, and the two keys that answer for all of them. */
   function scoutLine(m) {
     const say = (head, more, ...keys) => h('div.np-cr-scout', { dataset: { hook: 'cd-scout' } }, crest(), h('p', h('b', head), more ? h('small', more) : null), h('div', keys));
-    const one = (text, press, hook, look) => key(text, press, { look }, { hook, key: hook });
-    const kind = G.toAsk(App.state.plan), answered = on => act(() => App.revise(`Scout ${on ? 'goes on suggesting' : 'suggests no more'} ${G.NAME[kind]}`, G.askOps(App.state.plan, kind, on), { still: true }));
-    if (kind) return say(`Stop suggesting ${G.NAME[kind]}?`, '', one('Keep suggesting', () => answered(true), 'cd-gap-go'), one('Stop', () => answered(false), 'cd-gap-stop'));
+    const one = (text, field, press, hook, look) => key(text, () => { goField(m, field); restFoot(press()); }, { look }, { hook, key: hook });
+    const kind = G.toAsk(App.state.plan), go = on => act(() => App.revise(`Scout ${on ? 'goes on suggesting' : 'suggests no more'} ${kindName(kind)}`, G.askOps(App.state.plan, kind, on), { still: true }));
+    if (kind) return say(`Stop suggesting ${kindName(kind)}?`, '', one('Keep suggesting', kind, () => go(true), 'cd-gap-go'), one('Stop', kind, () => go(false), 'cd-gap-stop'));
     const L = offersOf(m), [first] = L;
     if (!L.length) return null;
-    if (L.length === 1) return say(fullOf(first).replace(/^./, x => x.toUpperCase()) + '?', `${first.words.replace(/^./, x => x.toUpperCase())}. ${movesSaid(first)}`, one('Leave it empty', () => refuse(L), 'cd-gap-none'), one(`Keep ${GAP[first.field].says(first.value)}`, () => keepGap(first), 'cd-gap-keep', 'pale'));
-    const free = L.filter(o => o.sure && !movesOf(o).any), rest = L.length - free.length;
-    return say(`Scout can fill ${num(L.length)}`, rest ? `Not in the plan yet. ${rest === 1 ? 'One moves' : `${num(rest)} move`} a date: press it in its field` : 'Not in the plan yet', one('None of these', () => refuse(L), 'cd-gap-none'),
-      free.length ? one(`Keep ${num(free.length)}`, () => free.forEach(keepGap), 'cd-gap-keep', 'pale') : null);
+    const none = words => one(words, first.field, () => refuse(L), 'cd-gap-none');
+    if (L.length === 1) return say(fullOf(first).replace(/^./, x => x.toUpperCase()) + '?', `${first.words.replace(/^./, x => x.toUpperCase())}. ${movesSaid(first)}`, none('Leave it empty'), one(`Keep ${GAP[first.field].says(first.value)}`, first.field, () => keepGap(first), 'cd-gap-keep', 'pale'));
+    const free = L.filter(o => o.sure && !movesOf(o).any), rest = L.length - free.length, dated = L.filter(o => movesOf(o).any).length;
+    const why = !rest ? '' : `. ${dated < rest ? (rest === 1 ? 'Two sources differ on one: press it' : `${num(rest)} to answer one by one: press each`) : rest === 1 ? 'One moves a date: press it' : `${num(rest)} move a date: press each`} in its field`;
+    return say(`Scout can fill ${num(L.length)}`, `Not in the plan yet${why}`, none('None of these'), free.length ? one(`Keep ${num(free.length)}`, free[0].field, () => Promise.all(free.map(keepGap)), 'cd-gap-keep', 'pale') : null);
   }
   /** In the list: that Scout has figures for a planted crop. */
   const scoutNote = (m, brief) => { const n = m.n ? offersOf(m).length : 0; return n ? h('small.np-cr-sn2', { title: `${num(n)} from Scout` }, crest(), brief ? num(n) : `${num(n)} from Scout`) : null; };
@@ -827,7 +854,9 @@
     if (t?.source === 'library') return recordBase(m, env === 'tower' && m.c.towerDays > 0 ? 'towerDays' : 'dtm');
     return { guide: 'Guide', supplier: 'Supplier', crop: 'Crop', 'crop-mine': 'Crop' }[t?.source];
   }
-  const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: p.nursery, base: recordBase(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), reset: 'Use default', mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : App.feature('nursery') ? 'nursery' : 'tray'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
+  /** Raised in the nursery with no days given, the box is empty: a 0 would read as a figure. */
+  const noDays = (m, p) => p.env !== 'tower' && D.raised(m.c) && !p.nursery;
+  const nurseryBox = (m, p, at) => box({ key: `${at}|${m.id}|${p.env}|nursery`, value: noDays(m, p) ? null : p.nursery, ph: noDays(m, p) ? 'not set' : '', base: recordBase(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), reset: 'Use default', mine: recordMine(m, p.env === 'tower' ? 'rockwoolDays' : 'gh'), whole: true, max: 366, label: `${full(m)}, ${p.env === 'tower' ? 'rockwool' : App.feature('nursery') ? 'nursery' : 'tray'} days ${IN[p.env]}`, save: n => setNursery(m, p, n) });
   const recordMine = (m, key) => D.cropFig(App.state.engine, m.c, key).mine;
   const keptSaid = p => (p.timing && p.timing.off && p.timing.mine ? `Kept as ${p.timing.mine} days from ${FROM[p.timing.start]}.` : null);
   const daysSource = m => m.hc.micro ? 'Tray plan' : App.state.engine.varietiesOf(m.id).length ? 'Variety' : 'Planting';
@@ -1139,7 +1168,7 @@
       phone ? [ui.table ? one('Every crop', 'Season and revenue', () => goTo('assume'), 'cd-all') : one('One figure', 'Prices, yields and days, down one column', () => goTo('one'), 'cd-table'), checkKey(), confirmKey()] : null, put,
       phone ? null : one('Find a crop or variety', 'In this list', findPress, 'cd-finding'), one('Add a crop', 'One the planner knows, or a name of your own', () => adder(''), 'cd-add'),
       one('Every crop’s defaults', 'What a crop follows until it has a figure of its own', () => open('farm'), 'cd-every'),
-      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${G.NAME[field]} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${G.NAME[field]} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seed', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
+      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${kindName(field)} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${kindName(field)} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seed', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
   }
   function drawHead(host) {
     const all = crops(), S = seasonOf(), phone = PHONE.matches, own = onPhone();
@@ -1220,8 +1249,8 @@
     const S = [];
     // the first place in soil that has none carries Scout's days: they are one figure for all of them
     const o = raised && !p.nursery && p === m.places.find(x => x.env !== 'tower') ? offerOf(m, 'nursery') : null, days = o ? o.value : p.nursery;
-    const typed = raised ? nurseryBox(m, o ? { ...p, nursery: null } : p, 'strip') : null;
-    if (raised) S.push(stage(o ? '.s1.pen' : '.s1', o ? penned(m, 'nursery', typed, daysWord(days)) : typed, o ? '' : daysWord(days), p.env === 'tower' ? 'Rockwool' : App.nurseryWord('Nursery'), { background: o ? 'var(--np-g1)' : T[0], flexGrow: String(Math.max(days, 1)) }));
+    const typed = raised ? nurseryBox(m, p, 'strip') : null;
+    if (raised) S.push(stage(o ? '.s1.pen' : '.s1', o ? penned(m, 'nursery', typed, daysWord(days)) : typed, o || noDays(m, p) ? '' : daysWord(days), p.env === 'tower' ? 'Rockwool' : App.nurseryWord('Nursery'), { background: o ? 'var(--np-g1)' : T[0], flexGrow: String(Math.max(days, 1)) }));
     S.push(stage('.s2', p.varies || m.hc.micro ? byDays(m, p, toVarieties) : growingBox(m, p, 'strip'), daysWord(p.days), 'Growing', { background: T[1], flexGrow: String(Math.max(p.days, 1)) }));
     const start = x(first), wait = start - x(E.addDays(first, -lead));
     const look = { background: T[3], width: `${(x(E.addDays(last, 1)) - start).toFixed(2)}%` }, over = `${p.once ? 'One cut' : 'Picked'}, ${day(first)}${+last > +first ? ` to ${day(last)}` : ''}`;
