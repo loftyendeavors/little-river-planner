@@ -984,7 +984,9 @@
         const to = Date.parse(fill.at);
         const ranOut = empty.some(x => x.tankId === tank.id && Date.parse(x.at) > from && Date.parse(x.at) <= to);
         const left = fill.remainder ?? (ranOut ? 0 : null);
-        if (previous.unsettled.length || current.unsettled.length || !finite(left) || !(start.gallons >= left)) continue;
+        // a part fill put on top of what the days said was left (js/dosatrons.js): what it started from is a guess, and so is what went missing
+        const guessed = start.added != null;
+        if (previous.unsettled.length || current.unsettled.length || guessed || !finite(left) || !(start.gallons >= left)) continue;
         const inPeriod = runs.filter(r => r.ms >= from && r.ms < to && (!r.feed || D.feedOf(r.feed.tankId) === d.id));
         if (inPeriod.some(r => r.disputed || r.feed?.mode === 'part' && !finite(r.feed.treated))) continue;
         const expected = inPeriod.reduce((sum, r) => sum + (r.feed?.mode === 'part' ? r.feed.treated : r.expected) / (r.feed?.ratio || start.ratio || d.ratio), 0);

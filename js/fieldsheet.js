@@ -4,7 +4,7 @@
  * and the job, how many, and a box. After it each spacing of the day once, drawn as a bed's end with the measures outside the bed; and a page
  * of its own for a bed that takes several varieties, the whole bed to scale with where each one starts. Black on letter paper, in points.
  *
- * What is picked is not on it (the picking sheet has it), and what is recorded or skipped is left off. Nothing here writes the plan.
+ * What is picked is not on it (the pick sheet has it), and what is recorded or skipped is left off. Nothing here writes the plan.
  */
 (function (root) {
   'use strict';

@@ -35,7 +35,7 @@
   // the words a view is also found by: what a grower calls what is on it
   const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
     ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed', 'field', 'fields']],
-    ['pick', ['harvest', 'pick', 'picking', 'sheet']], ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
+    ['harvest', ['harvest', 'revenue', 'picking']], ['pick', ['harvest', 'pick', 'picking', 'sheet']], ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
   const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', pick: 'harvest', orders: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
   // what two pages were called before the bar had six words (#1302): both are still found by that name
   const WAS = { assume: 'Crop data', seeds: 'Seeds' };
@@ -126,6 +126,14 @@
         thumb: { sign: 'file' },
         go: goNurseryPrint,
         rank: 2
+      }));
+    }
+    if (viewOpen('pick') && root.LRFPickSheet) {
+      out.push(thing('action', 'action:print-pick', 'Print pick sheet', ['picking list', 'harvest sheet', 'pick and pack', 'crew sheet', 'crates', 'orders'], {
+        detail: 'What to pick, where, and for whom',
+        thumb: { sign: 'file' },
+        go: goPickPrint,
+        rank: 0
       }));
     }
     if (viewOpen('sow') && !framed) {
@@ -505,6 +513,11 @@
     if (phone()) root.LRFSowView.openPage('trays');
     else root.LRFTraysView.open('week');
     root.LRFPrint.open('nursery', root.LRFSowView.where());
+  }
+  function goPickPrint() {
+    if (phone()) root.LRFSowView.openPage('pick');
+    else App.setView('pick');
+    root.LRFHarvestPage.print();
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');

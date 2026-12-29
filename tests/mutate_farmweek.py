@@ -71,6 +71,7 @@ faults = {
         ("midday ignores the second meter", "farmcore.js", "if (meters?.length) return middayPriority(", "if (false) return middayPriority(", "midday answers"),
         ("leak forgets the first five draws", "farmcore.js", "history.length < 6", "history.length < 5", "leak draw"),
         ("leak shared injector double counts a sign", "farmcore.js", "if (shared) pending.set", "if (false) pending.set", "leak draw"),
+        ("leak is read from a guess", "farmcore.js", "const guessed = start.added != null;", "const guessed = false;", "a leak is never read"),
         ("leak ignores the learned spread", "farmcore.js", "center + 3 * spread, floor);", "100, floor);", "leak limits"),
         ("leak dismissal loses the learned floor", "advicelog.js", "percent: figure(a.to) || 0", "percent: 0", "leak limits"),
         ("leak dismissal never expires", "farmcore.js", "if (after <= 1 && a.percent > best)", "if (a.percent > best)", "leak dismissal"),

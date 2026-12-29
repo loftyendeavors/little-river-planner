@@ -889,7 +889,7 @@
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    if (K.S && K.S.houses[id]) openHouse(id);
+    openHouse(id);
   }
   /** Have the houses and the forecast read while another page is open, as Climate has them read: at most every 5 minutes. */
   function lend(page) {
@@ -898,5 +898,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading };
 })(window);

@@ -25,14 +25,22 @@
   let m = null, pressed = 0;   // pressed: when a key last changed the harvest log
 
   // ── what there is to pick ──
+  /** The orders as last read: { view, days }, the days of delivery. */
+  function deliveries() {
+    const view = Orders.lastBook(App);
+    return { view, days: view ? Orders.deliveryDays(view) : [] };
+  }
+  /** What there is to pick for a day, ordered or not, with the day's orders. */
+  function sheetOf(day, { view, days } = deliveries()) {
+    const eng = App.seenEngine(), of = days.find(d => d.day === day), wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
+    return { ...H.read({ eng, day, today: App.today(), entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: App.shows(eng).planting, asked, before: asked ? H.before(days, day, wants) : undefined }), of, asked: !!asked };
+  }
   function read() {
-    const eng = App.seenEngine(), today = App.today(), sh = App.shows(eng), view = Orders.lastBook(App), days = view ? Orders.deliveryDays(view) : [], open = d => d.sent !== d.orders.length;
-    const next = days.find(d => d.day >= today && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')), day = ui.day || (next ? next.day : today), of = days.find(d => d.day === day);
-    const wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
-    const got = H.read({ eng, day, today, entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: sh.planting, asked, before: asked ? H.before(days, day, wants) : undefined });
-    const mode = asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
+    const today = App.today(), told = deliveries(), { view, days } = told, open = d => d.sent !== d.orders.length;
+    const next = days.find(d => d.day >= today && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')), day = ui.day || (next ? next.day : today), got = sheetOf(day, told);
+    const mode = got.asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
     for (const s of stops) for (const x of s.lines) x.stop = s;
-    m = { ...got, days, of, asked: !!asked, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
+    m = { ...got, days, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
       late: days.filter(d => d.day < today && d.day !== day && open(d)), waiting: days.filter(d => d.day >= today).reduce((n, d) => n + d.pending, 0), view };
     m.at = lines.find(x => x.key === ui.at) || m.left[0] || lines[0] || null;
     if (!m.at || m.at.key !== ui.at) letGo();
@@ -72,6 +80,12 @@
     book.reading = false;
     book.read = Date.now();
     if (here()) draw();
+  }
+
+  /** The orders read again where the ones here are not the last: the words of what went wrong, or ''. */
+  async function freshOrders() {
+    if (Orders.enabled(App) && (!Orders.lastBook(App) || Orders.bookIsOld(App) || Date.now() - book.read > LATE)) await readOrders();
+    return book.error;
   }
 
   // ── what the grower does ──
@@ -386,30 +400,7 @@
   }
 
   // ── on paper ──
-  function print() {
-    let host = $('printSheet');
-    if (!host) document.body.append(host = h('div', { id: 'printSheet' }));
-    const orders = m.asked && m.mode === 'ordered' ? [...new Set(m.lines.flatMap(x => x.kitchens.map(k => k.name)))].sort((a, b) => a.localeCompare(b)) : [], cell = (x, name) => x.kitchens.filter(k => k.name === name);   // a kitchen may have two orders on one day
-    const remarks = m.of ? m.of.orders.filter(o => o.note && ['reserved', 'final'].includes(o.state)) : [];
-    const beds = x => [...new Set(x.plantings.map(p => [Bed.nameOf(p), Bed.untilOf(p).replace('\u00a0', ' ')].filter(Boolean).join(', ')))].join('; ');
-    const each = (x, name) => (cell(x, name).length ? [num(cell(x, name).reduce((n, k) => n + k.amount, 0), 3), h('small', [...new Set(cell(x, name).map(k => k.note).filter(Boolean))].join(', '))] : '–');
-    const rowOf = x => h('tr', h('td', String(x.stop.n)), h('td', h('b', x.name)), h('td', where(x), x.plantings.length ? h('small', beds(x)) : null),
-      h('td', h('b', x.done ? 'Picked' : amount(x, x.need)), x.have > 0 ? h('small', `of ${amount(x, x.total)}`) : null), orders.map(name => h('td', each(x, name))), h('td'));
-    add(clear(host), h('div.np-hv-paper', h('h1', `Harvest sheet · ${longDay(m.day)}`),
-      h('table', h('thead', h('tr', ['Stop', 'Crop', 'Beds', 'To pick', ...orders, 'Picked'].map(t => h('th', t)))), h('tbody', m.lines.map(rowOf))), remarks.map(o => h('p', h('b', `${o.name}: `), o.note))));
-    document.body.classList.add('printing');
-    const done = () => {
-      document.body.classList.remove('printing');
-      root.removeEventListener('afterprint', done);
-    };
-    root.addEventListener('afterprint', done);
-    try {
-      root.print();
-    } catch (_) {
-      toast('Printing is not available in this view.');
-    }
-    setTimeout(done, 1500);
-  }
+  const print = () => root.LRFPrint.open('pick', { day: m.day, form: m.mode });
 
   // ── drawing ──
   let drawing = false;   // the box takes the focus back, and the grower did not press it
@@ -454,5 +445,5 @@
     if (!pages.includes('pick') || !App.state.ready) return pages[0];
     return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
   }
-  root.LRFHarvestPage = { init, draw, opensOn, setDay, line: () => (m ? m.at : null) };
+  root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null) };
 })(window);
