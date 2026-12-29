@@ -402,7 +402,7 @@ with sync_playwright() as pw:
     check("the last day of every house on one page: its dew point, the hours it was damp and its gas", all(w in text for w in ("Dew point", "42°", "0 of 24 h", "$6")), text[:1500])
     page.keyboard.press("Escape")
     row = bar(page)
-    check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water", "Equipment"], row)
+    check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water", "Equipment", "Pests"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     open_house(page)
     check("a house opens", wait(page, "Vents and heat"), None)
