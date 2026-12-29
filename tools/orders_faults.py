@@ -129,6 +129,9 @@ faults = [
     ("lrf-plan-sync.js", "if (optional && (!obj ||", "if (false && (!obj ||"),
     ("book.mjs", "Math.min(line.requested,line.share ?? line.requested,", "Math.min(line.requested,"),
     ("book.mjs", "({ approved, share, sku, res", "({ approved, sku, res"),
+    # No day on read as any day on an order; and days with no time to choose.
+    ("book.mjs", "check(rule.days.includes(weekday(day)),", "check(!rule.days.length || rule.days.includes(weekday(day)),"),
+    ("book.mjs", "(times.length || !days.length)", "true"),
     # A chef's link let through to the setting.
     ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
 ]
@@ -144,7 +147,7 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "cheflinks.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js",
+                "sales.js", "cheflinks.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js", "towers.js", "net.js", "features.js", "merge.js",
                 "orders", "lrf-plan-sync.js", "book.mjs", "billing.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
     farm_data = scratch / "tests" / "farm" / "data"
     farm_data.mkdir(parents=True)

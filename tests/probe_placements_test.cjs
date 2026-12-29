@@ -816,6 +816,9 @@ check('soil feel disagreeing with a meter steps its placement out until reseated
   assert.match(EQ.soilDisagreesWithMeter('moist', { feel: 'dry' }), /dry line/);
   assert.match(EQ.soilDisagreesWithMeter('dry', { feel: 'full' }), /full/);
   assert.equal(EQ.soilDisagreesWithMeter('wet', { value: 70, dryLine: 80, fullLine: 75 }), null);
+  // A meter far from the others: dry soil is against the high one, damp soil against the low one, whatever their own lines say
+  assert.deepEqual(['above', 'below'].map(side => ['dry', 'moist', 'wet'].map(feel => Boolean(EQ.soilDisagreesWithMeter(feel, { side, pctFull: 64, dryLine: 35 })))),
+    [[true, false, false], [false, true, true]]);
   const unspotted = EQ.placeProbe(baseBook, {
     gateway: 'Clock house',
     channel: 'soil_moisture_ec_ch7',

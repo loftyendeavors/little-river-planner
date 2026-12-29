@@ -40,7 +40,7 @@ function closes(rule, date) {
   return Math.min(instant(before,rule.by), instant(date,rule.times[rule.times.length-1].from));
 }
 const clock = t => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
-// The grower's delivery days, times and cut-off. null goes back to any of the next 14 days.
+// The grower's delivery days, times and cut-off. No day on means no deliveries; null goes back to any of the next 14 days.
 export function saveDelivery(book, input) {
   check(input.revision === book.revision, 'Orders changed. Refresh before saving delivery times.', 409);
   if (input.delivery === null) {
@@ -48,9 +48,9 @@ export function saveDelivery(book, input) {
     return;
   }
   const { days, times, by, before } = input.delivery || {};
-  check(Array.isArray(days) && days.length && days.every(d => Number.isInteger(d) && d >= 1 && d <= 7) &&
+  check(Array.isArray(days) && days.every(d => Number.isInteger(d) && d >= 1 && d <= 7) &&
     new Set(days).size === days.length, 'Choose each delivery day once.');
-  check(Array.isArray(times) && times.length && times.length <= 12 &&
+  check(Array.isArray(times) && (times.length || !days.length) && times.length <= 12 &&
     times.every(t => clock(t?.from) && clock(t.to) && t.from < t.to) &&
     new Set(times.map(t => t.from+t.to)).size === times.length,
     'List 1 to 12 delivery times, each once, each ending after it starts.');

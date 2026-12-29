@@ -270,7 +270,7 @@ try:
         sheet_bad = ['tasks sheet: ' + line.strip()[:140] for line in sheet_all.split('\n') if said.search(line)]
         pick_seen, pick_bad = [], []
         if page.locator('[data-hook=task-pick]').count():
-            page.locator('[data-hook=task-pick]').first.click()
+            page.evaluate('LRFSowView.harvestForm()')
             pick_seen = words('tasks record harvest', 100)
             pick_bad = [o for o in page.evaluate("[...document.querySelectorAll('dialog[open] select[aria-label=\"Harvest planting\"] option')].map(o => o.textContent)") if said.search(o)]
             page.keyboard.press('Escape')
