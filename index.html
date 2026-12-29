@@ -43,6 +43,7 @@
 <link rel="stylesheet" href="css/page-seed.css">
 <link rel="stylesheet" href="css/page-seedphone.css">
 <link rel="stylesheet" href="css/page-seedwall.css">
+<link rel="stylesheet" href="css/page-pests.css">
 <link rel="stylesheet" href="css/page-harvest.css">
 <link rel="stylesheet" href="css/page-towers.css">
 <link rel="stylesheet" href="css/page-crates.css">
@@ -94,6 +95,7 @@
         <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
         <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="The week’s water, feed, the clocks and the records, for the whole farm">Water</button>
         <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks and other equipment: what is offline, empty or to be filled">Equipment</button>
+        <button type="button" class="np-tab" data-view-btn="pests" data-own-head data-last data-hook="view-tab" aria-pressed="false" hidden title="What was looked at, sprayed and released, how long to keep out, and what is due next">Pests</button>
       </div>
     </div>
     <!-- Water and Equipment stand under Houses and Field; their tabs go to the word they are open under (js/main.js, drawWords) -->
@@ -263,6 +265,7 @@
     <div class="view view-climate" id="climateView"></div>
     <div class="view view-fields" id="fieldsView"></div>
     <div class="view view-equipment" id="equipmentView"></div>
+    <div class="view view-pests np" id="pestsView"><div class="np-pests" id="pestsWrap"></div></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
       <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section></div>
@@ -447,6 +450,7 @@
 <script src="js/todayseason.js"></script>
 <script src="js/todayfarm.js"></script>
 <script src="js/todayarrange.js"></script>
+<script src="js/todayasked.js"></script>
 <script src="js/todayputoff.js"></script>
 <script src="js/crewtoday.js"></script>
 <script src="js/crewnews.js"></script>
@@ -577,6 +581,9 @@
 <script src="js/walkplants.js"></script>
 <script src="js/walkwater.js"></script>
 <script src="js/walkfinds.js"></script>
+<script src="js/pestproducts.js"></script>
+<script src="js/pestspage.js"></script>
+<script src="js/pestform.js"></script>
 <script src="js/walklab.js"></script>
 <script src="js/walkweek.js"></script>
 <script src="js/walklower.js"></script>
