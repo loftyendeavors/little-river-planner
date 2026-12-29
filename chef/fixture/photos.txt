@@ -238,7 +238,7 @@ m_cress            dw680c125b/images/products/vegetables/0382mg_02_cress.jpg    
 m_amaranth         dw3652aa2f/images/products/vegetables/02247mg_04_garnet_red.jpg                 vegetables/microgreens/microgreen-vegetables/amaranth-garnet-red-organic-microgreen-seed-2247MG.html
 m_chervil          dw28fc029e/images/products/vegetables/02441m_03_vertissimomicro.jpg             vegetables/microgreens/microgreen-herbs/chervil-microgreen-seed-2441M.html
 oxalis https://live.staticflickr.com/3780/9293783025_29e02fbd12_b.jpg https://flickr.com/photos/47439717@N05/9293783025 1023 674 image/jpeg 95870 ea13a0b3bac2aeee2d126d1920ecfc9c031550fe702ceab018ed4a327b20ebe0
-# Photos here are Johnny's wherever Johnny's sells the crop. It has none of anemone, callas, crocosmia, freesia, ginger, peonies or sunchokes: they show a letter.
+# Photos here are Johnny's wherever Johnny's sells the crop. It has none of anemone, callas, crocosmia, freesia, ginger, peonies or sunchokes, and for tarragon only another plant, Mexican tarragon: these show a letter.
 tulips             dwdd416b5e/images/products/flowers/4844_02_blushblend.jpg                         flowers/tulips/blush-blend-tulip-bulb-4844.html
 # One photo a crop, for crops a grower may add to the plan that had none (Dec 29, 2026). Checked by eye on previews of 640 px.
 # A crop the store pictures already by one of its varieties is not here: the planner's js/thumbs.js names that photo for it.
@@ -313,9 +313,7 @@ blueberries        dwee254e0c/images/products/fruit/5404_01_bluecrop_vendor_blue
 sweet_potatoes     dw0f329a1e/images/products/vegetables/04044g_01_cuvington.jpg                  vegetables/sweet-potatoes/covington-organic-sweet-potato-slips-4044G.html
 rhubarb            dw33b91d8e/images/products/fruit/0068g_01_victoria.jpg                         fruits/rhubarb/rhubarb-crowns/victoria-rhubarb-crowns-68.html
 salsify            dw44e3e720/images/products/vegetables/00520_01_mammothsandwichisld.jpg         vegetables/salsify/mammoth-sandwich-island-salsify-seed-520.html
-# Tarragon is Mexican tarragon, which Johnny's sells in place of the French.
 mache              dw83e9dfec/images/products/vegetables/00419_01_vit.jpg                            vegetables/greens/specialty-greens/vit-green-seed-419.html
 purslane           dw58b1f194/images/products/vegetables/02257m_02_grunermicro.jpg                   vegetables/microgreens/microgreen-vegetables/purslane-red-gruner-microgreen-seed-2257M.html
 lemongrass         dwc25fbf92/images/products/herbs/04074_01_e_indianlemon_cleanedseed.jpg           herbs/lemon-grass/lemon-grass-east-indian-cleaned-seed-lemon-grass-seed-4074.html
 horseradish        dw817c6e11/images/products/vegetables/00399_01_horseradish.jpg                    vegetables/horseradish/horseradish-roots-399.html
-tarragon           dw968660eb/images/products/herbs/02273_01_mexmintmarig.jpg                        herbs/mexican-mint-marigold/mexican-mint-marigold-herb-seed-2273.html
