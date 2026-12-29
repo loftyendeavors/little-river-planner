@@ -1058,11 +1058,13 @@
     const lotOf = (model=stockModel()) => [...model.old,...model.free,...model.done].find(g=>g.id===lot.id);
     // What one costs the kitchen it is offered to. Two kitchens can have two prices, so another kitchen's is never quoted.
     function priceOf(s,buyer) {
-      const {app} = source, eng = app.state.engine, crop = cropOf(s.row), thing = !s.row.includes('__') && s.row!==crop && s.row.slice(crop.length+1);
+      const {app,F} = source, eng = app.state.engine, crop = cropOf(s.row), thing = !s.row.includes('__') && s.row!==crop && s.row.slice(crop.length+1);
       const own = thing ? null : (app.state.plan?.customers || []).find(c=>c.id===buyer)?.prices?.[crop];
-      const listed = thing ? eng.thingsOf?.(crop)?.find(t=>t.id===thing) : eng.harvestFor?.(crop);
-      return root.LRFOrderStock.priceFor({slot:s,buyer,orders:data.orders,own:own && {unit:own.unit,price:own.price},
-        listed:listed && (thing ? {unit:listed.unit,price:listed.price} : {unit:listed.micro ? 'tray' : listed.unit?.value,price:listed.price?.value})});
+      const priceOn = h => h && {unit:h.micro ? 'tray' : h.unit?.value,price:h.price?.value};
+      // The varieties grown for sale set the price a kitchen is offered, as on its own page.
+      const grown = thing ? [] : (F.kept(eng,{use:'commercial'}).rows.find(r=>r.cropId===crop && r.unit===s.unit && !r.thing)?.varieties || []).filter(v=>v.id && v.total>1e-9);
+      const listed = thing ? [eng.thingsOf?.(crop)?.find(t=>t.id===thing)] : grown.length ? grown.map(v=>priceOn(eng.harvestFor?.(crop,v.id))) : [priceOn(eng.harvestFor?.(crop))];
+      return root.LRFOrderStock.priceFor({slot:s,buyer,orders:data.orders,own:own && {unit:own.unit,price:own.price},listed});
     }
     function lotDetail(g) {
       const eng = source.app.state.engine, today = localDay(), s = g.slot, crop = cropOf(s.row);
@@ -1095,6 +1097,7 @@
     async function addLot(key) {
       const g = lotOf(), o = data.orders.find(x=>x.key===key);
       if (!g || !o) return;
+      error = '';
       const {row,unit} = g.slot, mine = o.lines.map((l,i)=>({l,i})).filter(x=>x.l.row===row && x.l.unit===unit), plain = mine.find(x=>!x.l.variant);
       choose(key);
       tab = 'orders';
@@ -1103,11 +1106,10 @@
       const d = draftOf(o);
       // Each picking joins what the change says by now, once: Wednesday's go on top of Monday's.
       const more = value => String((Math.round(Number(value)*1000)+g.amount)/1000), added = d.add.find(l=>l.row===row && l.unit===unit && !l.variant);
-      if (d.lots?.includes(g.id)) error = '';
-      else if (plain) d.values[plain.i] = more(d.values[plain.i]);
+      if (d.lots?.includes(g.id)) return paint();
+      if (plain) d.values[plain.i] = more(d.values[plain.i]);
       else if (added) added.value = more(added.value);
-      else {
-        await loadOffers(o);
+      else if (await loadOffers(o)) {
         const c = addable(o,d).find(x=>x.row===row && x.unit===unit && !x.variant);
         if (c) d.add.push(newLine(c,g.amount));
         else if (mine.length) d.values[mine[0].i] = more(d.values[mine[0].i]);

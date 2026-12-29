@@ -52,15 +52,17 @@
   }
 
   /**
-   * What one costs a kitchen, in cents, or 0: the price set for it, else the farm's own, else what it last paid. own, listed:
-   * { unit, price } in dollars. A price in another unit, on a declined order or for one variety says nothing about the crop.
+   * What one costs a kitchen, in cents, or 0: the price set for it, else the farm's own, else what it last paid. own: { unit, price } in
+   * dollars; listed: one of those for each variety grown. Varieties at different prices give no one price for the crop, and none is
+   * said. A price in another unit, on a declined order or for one variety says nothing about the crop.
    */
   function priceFor({slot,buyer,orders,own,listed}) {
     const unit = u => String(u || '').trim().toLowerCase();
-    for (const p of [own,listed]) {
-      const cents = p && unit(p.unit)===unit(slot.unit) ? Math.round(Number(p.price)*100) : 0;
-      if (cents>0) return cents;
-    }
+    const cents = p => p && unit(p.unit)===unit(slot.unit) ? Math.max(0,Math.round(Number(p.price)*100)) || 0 : 0;
+    if (cents(own)) return cents(own);
+    const each = new Set((listed || []).map(cents));
+    if (each.size>1) return 0;
+    if ([...each][0]) return [...each][0];
     const paid = orders.filter(o=>o.buyer===buyer && live(o)).sort((a,b)=>b.day.localeCompare(a.day)).flatMap(o=>o.lines).find(l=>same(l,slot) && !l.variant);
     return paid?.cents || 0;
   }
