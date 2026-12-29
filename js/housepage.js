@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A greenhouse's own page, opened from Climate, from Today and from the row of houses (#1306): its air and set points, its doors and shade cloth, its
- * vents and heat, the root zone of its beds, the farm walk's finds in it, the day it has behind it and the night ahead. It is made from the shared
+ * vents and heat, the root zone of its beds, the farm walk's finds in it, the diseases it is open to (js/houserisk.js), the day it has behind it and the night ahead. It is made from the shared
  * parts (js/parts.js, css/page-house.css) and works nothing out: what is set and sent is js/climateset.js's, the switches js/climateboard.js's,
  * the doors and the cloth js/climatehand.js's, the charts js/climatecharts.js's. A house with no controller has its water and its crops only.
  *
@@ -132,6 +132,15 @@
             at.why = !at.why;
             draw();
           }, { look: 'quiet' }), 'why')));
+    }
+    /** The farm model's word on this house's week, in the words Water and the walk use, and the air it holds the house at. Read only: a key here would be a second place to set the air. */
+    const weekOf = id => {
+      const x = view.houseOf(id), g = garden(id), old = x && (!x.now || H.isOld(x, Date.now()));
+      return g && root.LRFHouseWeek.say({ ...root.LRFHouseWeek.now(g.id), steer: x && x.settings ? x.settings.set.steer : null, silent: old ? (x.now ? `This house has not been read since ${readAt(x)}` : 'This house is not read') : '' });
+    };
+    function weekCard(id) {
+      const w = weekOf(id), row = (words, key) => h('div.np-hs-row', h('p', h('b', words), w.air.from[key] === null ? null : h('small', `${deg(w.air.from[key])} without the move`)), h('b.np-hs-figure', deg(w.air[key])));
+      return w && h('section.np-card.np-hs-week', { 'aria-label': 'This week', dataset: { hook: 'house-week' } }, h('header', h('h3', 'This week')), h('b', w.title), w.says.map(words => h('p.np-hs-line', words)), w.air ? [row('Day air', 'day'), row('Night air', 'night')] : null);
     }
     function airCard(x) {
       const st = H.state(x, Date.now()), old = !x.now || H.isOld(x, Date.now()), age = K.readingAgeMin(x), piloted = BOARD.pilotSays(x);
@@ -285,6 +294,7 @@
       charts.push([box, paint]);
       return box;
     };
+    const RISK = root.LRFHouseRisk.start({ garden, name: nameOf, chart, draw });
     /** A mouse over the day's chart, or a finger along it, is told what each hour was. */
     function follow(box, day) {
       if (!day) return;
@@ -358,13 +368,13 @@
       return all.length ? h('div.np-hs-col', all) : null;
     };
     function laptop(id, x) {
-      const wide = innerWidth >= 2400, narrow = innerWidth < 1400, doors = x && doorsCard(id), heat = x && heatCard(x), water = waterCard(id), crop = cropsCard(id), night = x && tonightCard(x), past = x && pastCard(x), rest = more(id);
-      if (!x) return h('div.np-hs-grid', { style: { '--cols': narrow ? 3 : 4 } }, narrow ? null : column(h('section.np-card.np-hs-bare', { 'aria-label': 'Air' }, h('header', h('h3', 'Air')), P.houseOf(nameOf(id)), h('b', 'No thermometer yet'), h('p.np-hs-line', 'Its air is not read. Its water and its crops come from the plan and the farm walk.'))), column(water), column(crop), column(rest));
+      const wide = innerWidth >= 2400, narrow = innerWidth < 1400, doors = x && doorsCard(id), heat = x && heatCard(x), water = waterCard(id), crop = cropsCard(id), night = x && tonightCard(x), past = x && pastCard(x), rest = more(id), risk = RISK.card(id, x), week = weekCard(id);
+      if (!x) return [h('div.np-hs-grid', { style: { '--cols': narrow ? 3 : 4 } }, narrow ? null : column(h('section.np-card.np-hs-bare', { 'aria-label': 'Air' }, h('header', h('h3', 'Air')), P.houseOf(nameOf(id)), h('b', 'No thermometer yet'), h('p.np-hs-line', 'Its air is not read. Its water and its crops come from the plan and the farm walk.'))), column(water), column(week, crop), column(rest)), risk];
       if (!water) return h('div.np-hs-grid', { style: { '--cols': narrow ? 3 : 4 } }, column(airCard(x)), column(doors, heat), h('div.np-hs-col', { 'data-wide': !narrow }, past, night, rest));   // with Water off the days stand beside the air, and no gap is left
       const pair = (a, b) => h('div.np-hs-grid', { style: { '--cols': 2 } }, a, b);
-      if (!wide && !narrow) return h('div.np-hs-grid', { style: { '--cols': 4 } }, column(airCard(x)), column(doors, heat), h('div.np-hs-col', { 'data-wide': true }, pair(water, crop), past, pair(night, rest)));
-      const cols = wide ? [[airCard(x)], [doors], [heat, night], [water], [crop, rest]] : [[airCard(x)], [doors, heat], [water, crop, night, rest]];
-      return [h('div.np-hs-grid', { style: { '--cols': cols.length } }, cols.map(cards => column(...cards))), past];
+      if (!wide && !narrow) return h('div.np-hs-grid', { style: { '--cols': 4 } }, column(airCard(x), week), column(doors, heat), h('div.np-hs-col', { 'data-wide': true }, pair(water, crop), risk, past, pair(night, rest)));
+      const cols = wide ? [[airCard(x)], [week, doors], [heat, night], [water], [crop, rest]] : [[airCard(x), week], [doors, heat], [water, crop, night, rest]];
+      return [h('div.np-hs-grid', { style: { '--cols': cols.length } }, cols.map(cards => column(...cards))), risk, past];
     }
     function sub(name, which) {
       at.sub = name;
@@ -379,8 +389,8 @@
       const note = at.sub === 'heat' ? 'Heat and vents' : at.sub === 'past' ? 'The last days' : x ? `${st.level === 'ok' ? 'Well' : st.word}${x.now ? ` at ${readAt(x)}` : ''}` : crops(id);
       const head = P.phoneHead(title, { note, back: at.sub ? () => sub('') : close, keys: at.sub ? null : h('div.np-trio', next(-1), next(1)) });
       const body = at.sub === 'heat' ? [h('section.np-card', setPoints(x)), heatCard(x)] : at.sub === 'past' ? [pastCard(x), tonightCard(x), more(id)]
-        : part === 'water' ? [waterCard(id), x ? null : more(id)] : part === 'crops' ? [cropsCard(id)]
-          : [needsCard(x), airCard(x), doorsCard(id), phoneRow('Heat and vents', x.hold ? 'Settings are locked' : 'Set points, vents, heat, close up for wind', () => sub('heat'), 'heat'), x.now ? phoneRow('The last days', lead(x).text, () => sub('past'), 'past') : more(id)];
+        : part === 'water' ? [waterCard(id), x ? null : more(id)] : part === 'crops' ? [x ? null : weekCard(id), cropsCard(id), RISK.card(id, x)]
+          : [needsCard(x), airCard(x), weekCard(id), doorsCard(id), phoneRow('Heat and vents', x.hold ? 'Settings are locked' : 'Set points, vents, heat, close up for wind', () => sub('heat'), 'heat'), x.now ? phoneRow('The last days', lead(x).text, () => sub('past'), 'past') : more(id)];
       return [head, h('div.np-hs-stack', body), at.sub || parts.length < 2 ? null : h('nav.np-hs-thumb', { 'aria-label': 'Of this house' }, parts.map(([key, words]) => {
         const b = named(P.key(words, () => {
           at.part = key;
@@ -489,7 +499,7 @@
       width = innerWidth;
       draw();
     });
-    return { open, close, back, draw, bar, at: () => at.id, of: { garden, bare, crops, readAt, asks, bandOf } };
+    return { open, close, back, draw, bar, at: () => at.id, of: { garden, bare, readAt, asks, weekOf } };
   }
   root.LRFHousePage = { start };
 })(window);
