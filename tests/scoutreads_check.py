@@ -96,7 +96,7 @@ with sync_playwright() as pw:
     seen = text("#climateView")
     days = weather["days"]
     page.get_by_role("button", name="Full forecast").click()
-    page.wait_for_selector("dialog[open]")
+    page.wait_for_function("/\\d°\\s+outside/.test(document.querySelector('dialog[open]')?.innerText)")   # its charts are drawn a frame after it opens
     sheet = text("dialog[open]")
     page.keyboard.press("Escape")
     check("today's high, and tomorrow's high and low, are the forecast's on Climate", f"Outside today {days[0]['highF']}° the high" in seen and f"{days[1]['highF']}° {days[1]['lowF']}° outside" in sheet, [days[:2], seen[-400:], sheet])
