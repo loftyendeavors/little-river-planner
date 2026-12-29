@@ -786,16 +786,16 @@
   /** Scout's one line at the foot of a crop: how many it can fill, and the two keys that answer for all of them. */
   function scoutLine(m) {
     const say = (head, more, ...keys) => h('div.np-cr-scout', { dataset: { hook: 'cd-scout' } }, crest(), h('p', h('b', head), more ? h('small', more) : null), h('div', keys));
-    const one = (text, field, press, hook, look) => key(text, () => { goField(m, field); restFoot(press()); }, { look }, { hook, key: hook });
+    const one = (text, field, press, data, look) => key(text, () => { goField(m, field); restFoot(press()); }, { look }, { key: data.hook, ...data });
     const kind = G.toAsk(App.state.plan), go = on => act(() => App.revise(`Scout ${on ? 'goes on suggesting' : 'suggests no more'} ${kindName(kind)}`, G.askOps(App.state.plan, kind, on), { still: true }));
-    if (kind) return say(`Stop suggesting ${kindName(kind)}?`, '', one('Keep suggesting', kind, () => go(true), 'cd-gap-go'), one('Stop', kind, () => go(false), 'cd-gap-stop'));
+    if (kind) return say(`Stop suggesting ${kindName(kind)}?`, '', one('Keep suggesting', kind, () => go(true), { hook: 'cd-gap-go' }), one('Stop', kind, () => go(false), { hook: 'cd-gap-stop' }));
     const L = offersOf(m), [first] = L;
     if (!L.length) return null;
-    const none = words => one(words, first.field, () => refuse(L), 'cd-gap-none');
-    if (L.length === 1) return say(fullOf(first).replace(/^./, x => x.toUpperCase()) + '?', `${first.words.replace(/^./, x => x.toUpperCase())}. ${movesSaid(first)}`, none('Leave it empty'), one(`Keep ${GAP[first.field].says(first.value)}`, first.field, () => keepGap(first), 'cd-gap-keep', 'pale'));
+    const none = words => one(words, first.field, () => refuse(L), { hook: 'cd-gap-none' });
+    if (L.length === 1) return say(fullOf(first).replace(/^./, x => x.toUpperCase()) + '?', `${first.words.replace(/^./, x => x.toUpperCase())}. ${movesSaid(first)}`, none('Leave it empty'), one(`Keep ${GAP[first.field].says(first.value)}`, first.field, () => keepGap(first), { hook: 'cd-gap-keep' }, 'pale'));
     const free = L.filter(o => o.sure && !movesOf(o).any), rest = L.length - free.length, dated = L.filter(o => movesOf(o).any).length;
     const why = !rest ? '' : `. ${dated < rest ? (rest === 1 ? 'Two sources differ on one: press it' : `${num(rest)} to answer one by one: press each`) : rest === 1 ? 'One moves a date: press it' : `${num(rest)} move a date: press each`} in its field`;
-    return say(`Scout can fill ${num(L.length)}`, `Not in the plan yet${why}`, none('None of these'), free.length ? one(`Keep ${num(free.length)}`, free[0].field, () => Promise.all(free.map(keepGap)), 'cd-gap-keep', 'pale') : null);
+    return say(`Scout can fill ${num(L.length)}`, `Not in the plan yet${why}`, none('None of these'), free.length ? one(`Keep ${num(free.length)}`, free[0].field, () => Promise.all(free.map(keepGap)), { hook: 'cd-gap-keep' }, 'pale') : null);
   }
   /** In the list: that Scout has figures for a planted crop. */
   const scoutNote = (m, brief) => { const n = m.n ? offersOf(m).length : 0; return n ? h('small.np-cr-sn2', { title: `${num(n)} from Scout` }, crest(), brief ? num(n) : `${num(n)} from Scout`) : null; };

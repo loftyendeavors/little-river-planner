@@ -208,9 +208,8 @@ def laptop(c):
     page.evaluate("() => { LRFApp.varietyRecord = async id => (id === 'gap-v' ? { id, catalogSourceText: 'Sow 2-3 weeks before planting out.' } : null); }")
     c.open('gap-two')
     check('after a reload what was refused stays refused, and the kind stays stopped with no question asked again', kept and c.js(OFFERED) == ['drip', 'nursery'] and not c.there('cd-gap-stop'), [kept, c.js(OFFERED)])
-    page.click('.np-cr-dots > button:visible')
-    c.settle()
-    c.hook('cd-gap-again-season')
+    c.hook('cd-more')
+    c.press('[data-key="cd-gap-again-season"]')
     check('turned on again from the three dots, the kind is offered again, and not where it was refused', not c.js("() => LRFGaps.stopped(LRFApp.state.plan, 'season')") and c.js(OFFERED) == ['drip', 'nursery'])
 
     # ── a figure from the seller's page ──
