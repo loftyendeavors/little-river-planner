@@ -15,6 +15,7 @@
   display: grid; grid-template-rows: var(--np-key) minmax(0, 1fr); gap: var(--np-space-12); min-width: 0; min-height: 0; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); overflow: hidden; user-select: none;
 }
 .np-map .np-key small { font: 600 var(--np-type-15)/20px var(--np-face); color: var(--np-g4); }
+.np-map-ask > span { display: contents; }
 .np-map-ask .np-icon { width: 16px; height: 16px; stroke-width: 2.4; }
 .np-map .np-key[aria-disabled="true"] { cursor: default; }
 .np-map .np-map-strip .np-key { height: var(--np-key-bar); }
@@ -481,7 +482,9 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map > .np-head > .np-keys { flex: 1; gap: var(--np-space-8); margin: 0; }
 .phone > .np-map > .np-head > .np-keys .np-key { padding: 0 var(--np-space-12); }
 .phone > .np-map > .np-head > .np-keys .np-key .np-icon { width: 16px; height: 16px; stroke-width: 2.4; }
-.phone > .np-map > .np-head > .np-keys .np-map-ask { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+/* its words stand in two lines, since the day in large type leaves no room for them in one */
+.phone > .np-map > .np-head > .np-keys .np-map-ask { flex: 0 1 min-content; min-width: 0; overflow: hidden; white-space: normal; text-align: left; line-height: 18px; }
+.phone > .np-map > .np-head > .np-keys .np-map-ask > span { display: block; }
 .phone > .np-map > .np-head > .np-keys .np-key:is([aria-label="Find"], .np-crest) { width: var(--np-key); padding: 0; }
 .phone > .np-map > .np-head > .np-keys .np-key[aria-label="Find"] .np-icon { width: 24px; height: 24px; stroke-width: 2; }
 .phone > .np-map > .np-head > .np-keys .np-crest svg { width: 28px; height: 28px; }
@@ -490,6 +493,13 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-map-daykey b { display: flex; align-items: center; gap: var(--np-space-4); font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.02em; }
 .np-map-daykey small { display: block; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
 .np-map-daykey .np-icon { width: 16px; height: 16px; }
+/* narrower phones: the day gives way, so that the question and Scout stay on the page */
+@media (max-width: 379px) { .np-map-daykey .np-icon { display: none; } }
+@media (max-width: 359px) {
+  .np-map-daykey b { font-size: var(--np-type-20); line-height: 24px; }
+  .phone > .np-map > .np-head > .np-keys .np-map-ask { padding: 0 var(--np-space-8); }
+  .np-map-daykey small span { display: none; }
+}
 .phone > .np-map .np-turns, .phone > .np-map:not([data-open]) :is(.np-way, .np-map-where), .phone > .np-map[data-open] > .np-head > .np-keys { display: none; }
 .phone > .np-map .np-way { margin: 0; opacity: 1; visibility: visible; }
 /* a garden's name is the key to its settings, whose sign has a square of its own */

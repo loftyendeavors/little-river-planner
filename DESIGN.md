@@ -107,7 +107,7 @@ field. Where many things are compared at once, rows, bars and cells stay: the Ti
 What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 
 - **The top**, in this order: the page's name at 20 at the left over one gray line, the page's own keys, Scout last (`phoneHead`; a back key of 48 before the name on a page
-  opened from another). The day can be the name, and is then pressed to pick another. Under it, where the place holds more than one page, the choice between them
+  opened from another). The day can be the name, and is then pressed to pick another; on the Map it is at 30, with "Map" under it (at 20 under 360 wide). Under it, where the place holds more than one page, the choice between them
   (`phoneSides`: Climate and Water, Forecast and Orders), then the page's own tabs, words with a line (`phoneTabs`). Nothing else stands over a page. Undo and Redo are under More.
 - **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
   crop (`houseOf`).

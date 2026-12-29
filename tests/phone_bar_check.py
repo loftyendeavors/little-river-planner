@@ -2,7 +2,7 @@
 
 usage: python3 -I phone_bar_check.py <app-dir>
 """
-import functools, http.server, json, os, sys, threading
+import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -69,7 +69,11 @@ with sync_playwright() as p:
         for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
-        check(at + "every page's top stands 16 from each edge, with its name at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and t["name"].startswith({"Climate": "Houses"}.get(n, n) if n != "Today" else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) for n, t in tops.items()), tops)
+        def leads(name, says):   # Today and the Map lead with their day, and the Map's name stands under it: out of season its day is months from today
+            if name == "Today": return says.startswith(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
+            if name == "Map": return re.match(r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}Map\b", says) is not None
+            return says.startswith({"Climate": "Houses"}.get(name, name))
+        check(at + "every page's top stands 16 from each edge, with its name or its day at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and leads(n, t["name"]) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
         press("harvest"); page.click('.np-sides [data-side="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
