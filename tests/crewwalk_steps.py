@@ -7,7 +7,7 @@ The rules under test:
   - it changes nothing else of the plan;
   - a house they finished waits on the grower's Today until the grower has gone through its move.
 """
-import json, os, re
+import base64, os, re
 
 PAGE = """() => { const p = document.querySelector('.np-walk-page[data-page]:not([data-gone])');
   return p && { id: p.dataset.page, words: p.querySelector('.np-walk-words').innerText.replace(/\\s+/g, ' ').trim(), keys: [...p.querySelectorAll('button')].filter(b => b.checkVisibility()).map(b => b.getAttribute('aria-label') || b.innerText.trim()) }; }"""
@@ -15,7 +15,7 @@ GROWERS = ['worked', 'set', 'move', 'ways', 'also', 'lab', 'names']
 BOOK = "(LRFApp.state.plan.lrfNext.waterFeed || {})"
 
 
-def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, signal, listed, repo):
+def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, signal, listed):
     def press(page, selector):
         """A press in the walk, whose pages take none for the first moment they stand."""
         page.clock.fast_forward(1000)
@@ -70,7 +70,10 @@ def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, sig
     shot(maya, 'walk-start')
     seen = [press(maya, '[data-hook="walk-house"]')]
     check('no key of Scout’s stands on it', not [k for k in seen[0]['keys'] if 'Scout' in k], seen[0])
-    photo = os.path.join(repo, 'pictures', 'walk-house-tomato.webp')
+    # a photo of nothing but detail, the heaviest there can be
+    photo = {'name': 'leaf.png', 'mimeType': 'image/png', 'buffer': base64.b64decode(maya.evaluate("""() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 800; c.height = 600;
+      const d = x.createImageData(800, 600); for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i))); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255;
+      x.putImageData(d, 0, 0); return c.toDataURL().split(',')[1]; }"""))}
     taken = False
     for _ in range(24):
         now = seen[-1]

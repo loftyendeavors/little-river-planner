@@ -179,7 +179,7 @@ with sync_playwright() as pw:
         return page
 
     if WALK:
-        walk_steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, signal, listed, repo)
+        walk_steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, signal, listed)
         check('no page threw', not errors, errors)
         browser.close()
         done()

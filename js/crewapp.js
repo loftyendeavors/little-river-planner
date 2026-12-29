@@ -27,6 +27,7 @@
   const EVERY = 60000;   // how often an open page looks for what the others did, in ms
   const SETTLE = 1200;   // how long after a press the page is left to stand, in ms: the row pressed is still folding away
   const WEEK = 7 * 86400000;
+  const HEAVIEST = 120 * 1024;   // letters of a photo in a record of the walk: the service takes 128 KB with the words around it (worker/lrf-plan-sync.js)
 
   const stored = key => {
     try {
@@ -307,7 +308,8 @@
       });
       return !!label;
     };
-    App.keepThumb = async (id, uri) => {
+    App.keepThumb = async (id, taken) => {
+      const uri = await lighter(taken);
       root.LRFThumbs.putAll({ [id]: uri });
       inside = true;   // the page is drawn again with the find itself, which is saved next: a plan that changes before that closes the walk
       try {
@@ -317,6 +319,18 @@
       }
       return true;
     };
+  }
+  /** A photo as large as one record may be: leaves close up can come out heavier than the service takes. */
+  async function lighter(uri) {
+    let made = uri;
+    for (const px of [480, 360, 240]) {
+      if (made.length <= HEAVIEST) break;
+      const img = new Image();
+      img.src = uri;
+      await img.decode();
+      made = await root.LRFThumbs.make(img, px);
+    }
+    return made;
   }
   async function start() {
     if (link && !stored('lrf-crew') && (await spared().catch(() => false))) {
