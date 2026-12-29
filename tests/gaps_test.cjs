@@ -10,7 +10,7 @@
  */
 const path = require('path'), test = require('node:test'), assert = require('node:assert/strict');
 const app = process.env.LRF_APP || path.join(__dirname, '..'), at = f => require(path.resolve(app, 'js', f));
-const Lib = at('library.js'), E = at('engine.js'), D = at('cropdata.js'), G = at('gaps.js'), Merge = at('merge.js');
+const Lib = at('library.js'), E = at('engine.js'), D = at('cropdata.js'), G = at('gaps.js'), Merge = at('merge.js'), Seeds = at('seedlib.js');
 
 const crop = (id, name, more = {}) => ({ id, name, method: 'TP', plantingMaterial: 'seed', prop: 'plug', dtm: 60, hw: 28, inRow: 12, rowSp: 12, spc: 1, yield: 1, price: 2, unit: 'each', ...more });
 const variety = (id, cropId, more = {}) => ({ id, cropId, name: id, supplier: 'Acme', url: `https://seeds.example/${id}`, ...more });
@@ -65,6 +65,11 @@ test('a page gives a season only where it says one, and a page for a hardy crop 
   assert.equal(G.pageSays('Sow 2-3 weeks before planting out. For fall, 6-8 weeks before transplanting.').weeks, null, 'two spans are no answer');
   assert.equal(G.pageSays('Sow successions every 2-3 weeks. Blooms 8 weeks before others.').weeks, null);
   assert.deepEqual(G.pageSays('Sow 3 weeks prior to setting out.').weeks, [3, 3]);
+  assert.equal(G.pageSays('Start indoors 6-8 weeks before last frost. Harden off 1 week before transplanting.').weeks, null, 'a week of hardening off is not the time in the tray');
+  assert.equal(G.pageSays('Cultivate soil 2-4 weeks before planting to work in cover crops.').weeks, null, 'nor is what is done to the bed');
+  assert.equal(G.pageSays('Spacing: 6 in. Weeks: 6 weeks before transplanting.').weeks, null, 'a span that no word calls sowing is not enough by itself');
+  assert.deepEqual(G.pageSays('Sow 5-6 weeks before transplanting, and harden off 1 week before planting out.').weeks, [5, 6]);
+  assert.deepEqual(G.pageSays('About 5–6 weeks before transplanting, sow 1/4" deep.').weeks, [5, 6]);
 });
 
 test('of several varieties planted the figure is one that all their pages allow', () => {
@@ -87,6 +92,19 @@ test('nothing is offered where the figure stands, or the crop does not need it',
   assert.equal(G.blank(eng, D.crop(eng, 'sown'), 'nursery'), false, 'sown in the bed it has no nursery days');
   assert.equal(G.blank(eng, D.crop(eng, 'years'), 'season'), false);
   assert.equal(G.blank(eng, D.crop(eng, 'sown'), 'season'), true);
+});
+
+test('the days a new crop starts with are nobody’s word, so no relative borrows them', () => {
+  const fresh = Seeds.newCrop({ name: 'Moonfruit (Long)', family: '', method: 'TP', material: 'seed' }, 'new');
+  assert.equal(offer(farm([crop('x', 'Moonfruit (Tiny)'), fresh]), 'x', 'nursery'), null);
+  assert.equal(offer(farm([crop('x', 'Moonfruit (Tiny)'), fresh, crop('a', 'Moonfruit (Round)', { gh: 8 })]), 'x', 'nursery')?.value, 56, 'days typed before days were kept apart from weeks still count');
+  assert.equal(offer(farm([crop('x', 'Moonfruit (Tiny)'), { ...fresh, startDays: 28 }]), 'x', 'nursery')?.value, 28, 'the same days typed by the grower do');
+});
+
+test('a crop as often grown from a tuber gets no nursery days until the grower says it is from seed', () => {
+  const kin = crop('a', 'Dahlia (Ball)', { gh: 6, startDays: 42, plantingMaterial: 'seed' }), eng = farm([crop('x', 'Dahlia (Tiny)', { plantingMaterial: undefined }), kin]);
+  assert.equal(offer(eng, 'x', 'nursery'), null);
+  assert.equal(offer(farm([crop('x', 'Dahlia (Tiny)', { plantingMaterial: 'seed' }), kin]), 'x', 'nursery')?.value, 42);
 });
 
 test('a figure refused stays refused until it is another one', () => {
@@ -141,9 +159,18 @@ test('what a figure moves is found: a sowing date gained, a first picking, a bed
   assert.equal(got.first, 40);
 });
 
-test('answers given on two devices are joined, also where neither had one before', () => {
-  const base = farm([crop('x', 'Moonfruit')]).plan, copy = x => JSON.parse(JSON.stringify(x)), here = copy(base), there = copy(base);
-  here.settings.scoutGaps = { 'x|drip': { no: 2 } };
-  there.settings.scoutGaps = { 'x|season': { no: 'warm' } };
-  assert.deepEqual(Merge.merge(base, here, there).plan.settings.scoutGaps, { 'x|drip': { no: 2 }, 'x|season': { no: 'warm' } });
+test('answers given on two devices are joined answer by answer, each taken whole', () => {
+  const plan = farm([crop('x', 'Moonfruit')]).plan, withGaps = gaps => ({ ...plan, settings: { ...plan.settings, ...(gaps ? { scoutGaps: gaps } : {}) } });
+  const join = (base, here, there) => { const got = Merge.merge(withGaps(base), withGaps(here), withGaps(there)); return [got.plan.settings.scoutGaps, got.report.items.length]; };
+  const no = { no: 2 }, took = { took: 35, from: 'as on Moonfruit', short: 'as on Moonfruit', day: '2026-12-29' };
+  assert.deepEqual(join(null, { 'x|drip': no }, { 'x|season': { no: 'warm' } }), [{ 'x|drip': no, 'x|season': { no: 'warm' } }, 0], 'also where neither had one before');
+  assert.deepEqual(join({ 'x|nursery': took }, { 'x|nursery': took, 'y|drip': no }, null), [{ 'y|drip': no }, 0], 'the last note taken away there takes nothing else with it');
+  assert.deepEqual(join({ 'x|nursery': took }, null, { 'x|nursery': took, 'ask|drip': 'off' }), [{ 'ask|drip': 'off' }, 0]);
+  assert.deepEqual(join({ 'x|nursery': took }, null, null), [undefined, 0]);
+  for (const [here, there] of [[{ no: 35 }, took], [took, { no: 35 }]]) assert.deepEqual(join(null, { 'x|nursery': here }, { 'x|nursery': there }), [{ 'x|nursery': took }, 1], 'kept here and refused there: the figure is in the plan, so its source stays with it, and it is said');
+});
+
+test('a refusal taken back is gone, also after another device answered', () => {
+  const back = Merge.joinOne('settings', { scoutGaps: { 'x|drip': { no: 2 } } }, {}, { scoutGaps: { 'x|drip': { no: 2 }, 'y|drip': { no: 3 } } });
+  assert.deepEqual(back.value.scoutGaps, { 'y|drip': { no: 3 } });
 });

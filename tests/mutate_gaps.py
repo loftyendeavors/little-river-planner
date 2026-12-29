@@ -1,6 +1,6 @@
 """Deliberate faults in Scout's figure for a crop that is missing one. node (js/gaps.js): each must fail tests/gaps_test.cjs with an
 assertion. page (the fields and Scout's line, js/cropview.js): each must fail a named line of tests/crop_gaps_check.py, half a minute a fault.
-usage: python3 -I mutate_gaps.py <app> <faults-dir> <tests-dir> [node | page | list] [words…]"""
+usage: python3 -I mutate_gaps.py <app> <faults-dir> <tests-dir> [node | join | page | list] [words…]"""
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -18,7 +18,7 @@ FAULTS = [
     ("a relative and a page that disagree pass as sure", "sure: !differ", "sure: true"),
     ("weeks are offered as days", "(lo + hi) / 2 * 7", "(lo + hi) / 2"),
     ("a figure that stands is offered again", "HAS[field].value(eng, c) != null) return false", "false) return false"),
-    ("a crop sown in the bed gets nursery days", "return D.raised(c) && at.length", "return at.length"),
+    ("a crop sown in the bed gets nursery days", "return D.raised(c) && !", "return !"),
     ("a perennial is asked for its season", "return !eng.isPerennial(c);", "return true;"),
     ("a refused figure comes back", "answer(eng.plan, o.crop, o.field).no !== o.value", "true"),
     ("another figure stays refused too", "answer(eng.plan, o.crop, o.field).no !== o.value", "answer(eng.plan, o.crop, o.field).no == null"),
@@ -34,6 +34,15 @@ FAULTS = [
     ("the note of a figure changed by hand stays", "was.took != null ? D.settingsOps", "was.took === null ? D.settingsOps"),
     ("typing a figure takes a refusal back", "isObj(was) && was.took != null ?", "isObj(was) ?"),
     ("more drip lines than a bed can have are offered", "(field !== 'drip' || x.value <= most)", "true"),
+    ("the days a new crop starts with pass for typed ones", "=== FRESH_WEEKS && own(eng, c).startDays == null", "=== -1"),
+    ("a dahlia gets days without a word on seed or tuber", "!(TUBERS.test(c.name) && own(eng, c).plantingMaterial == null)", "true"),
+    ("weeks of hardening off pass for weeks in the tray", "return sown > other;", "return true;"),
+    ("weeks that no word calls sowing are enough", "told.includes(true) && spans.length", "spans.length"),
+]
+JOIN = [
+    ("the last answer taken away on one device takes the other's with it", "    'settings.scoutGaps': joinAnswers,\n", ""),
+    ("half an answer is taken from each device", "    'settings.scoutGaps.*': joinGap,\n", ""),
+    ("a figure kept loses its source to a refusal elsewhere", "m.took != null && isObj(t) && t.took == null ? m : t", "m.took == null ? m : t"),
 ]
 PAGE = [
     ("a figure that moves a date goes with the others", "L.filter(o => o.sure && !movesOf(o).any)", "L.filter(o => o.sure)"),
@@ -43,13 +52,14 @@ PAGE = [
     ("the × drops the keyboard", "goField(m, field); refuse([o]);", "refuse([o]);"),
     ("what a figure moves is not said", "movesSaid(first)}`", "''}`"),
     ("a seller's page is not linked", "fromWords(gap.words, gap.url)", "gap.words"),
+    ("a crop taken away while its figure waits stops the page", "if (!m()) return null; const v", "const v"),
 ]
 mode, words = (sys.argv[4] if len(sys.argv) > 4 else "node"), [w.lower() for w in sys.argv[5:]]
 if mode == "list":
-    print(json.dumps({"node": len(FAULTS), "page": len(PAGE)}))
+    print(json.dumps({"node": len(FAULTS), "join": len(JOIN), "page": len(PAGE)}))
     sys.exit()
-rel = "js/cropview.js" if mode == "page" else "js/gaps.js"
-chosen = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w in f[0].lower() for w in words)]
+rel = {"page": "js/cropview.js", "join": "js/merge.js"}.get(mode, "js/gaps.js")
+chosen = [f for f in {"page": PAGE, "join": JOIN}.get(mode, FAULTS) if not words or any(w in f[0].lower() for w in words)]
 source, caught, missed, broken = (app / rel).read_text(encoding="utf-8"), [], [], []
 copy = work / f"gaps-{mode}"
 work.mkdir(parents=True, exist_ok=True)
@@ -59,7 +69,7 @@ shutil.copytree(app, copy) if mode == "page" else shutil.copytree(app / "js", co
 
 def fails():
     """Does the check fail a line of its own? None: it gave no result."""
-    if mode == "node":
+    if mode != "page":
         out = subprocess.run(["node", "--test", "--test-reporter=tap", str(tests / "gaps_test.cjs")], env={**os.environ, "LRF_APP": str(copy)}, capture_output=True, text=True).stdout
         return "ERR_ASSERTION" in out if re.search(r"^# pass [1-9]", out, re.M) else None
     out = subprocess.run(["python3", "-I", str(tests / "crop_gaps_check.py"), str(copy), str(work / "shots")], env={**os.environ, "STOP_AT_FAIL": "1"}, capture_output=True, text=True).stdout

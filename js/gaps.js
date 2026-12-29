@@ -47,16 +47,30 @@
   }
 
   // ───────────────────────── a seller's page ─────────────────────────
+  // "4 to 6 weeks before planting out" counts only where the words it belongs to speak of sowing: a page also gives weeks for hardening off and for the bed
+  const SOWN = /\b(?:sow|start|seed(?!ling))\w*/gi, OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/gi, ENDS = /[.!;](?=\s)/g;
   const WEEKS = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*weeks?\s+(?:before|prior\s+to)\s+(?:planting|transplanting|setting|moving)\b/gi;
   const AFTER_FROST = /after (?:(?:all|the|any) )*(?:danger of (?:a )?frost|(?:last|final|spring) (?:spring )?frost)/i;
   const EARLY = /as (?:early|soon) as (?:the )?(?:soil|ground) can be worked/i;
   // A page for a hardy crop may still say "after danger of frost" of its direct sowing: one that speaks of cold or cool weather too says no season
   const HARDY = /cold[- ](?:hardy|toleran)|frost[- ]toleran|cool[- ](?:weather|season|warm)|hardy annual|hardiness zones: biennial|in early spring/i;
+  const lastAt = (text, word) => [...text.matchAll(word)].reduce((_, m) => m.index, -1);
+  /** Is the span at `m` the time from sowing? The nearest word before it in its sentence says, or, where none stands there, the first one after it. Null: no word says. */
+  function ofSowing(page, m, from) {
+    const before = page.slice(from, m.index), said = before.slice(lastAt(before, ENDS) + 1), sown = lastAt(said, SOWN), other = lastAt(said, OTHER);
+    if (sown >= 0 || other >= 0) return sown > other;
+    const after = page.slice(m.index + m[0].length).split(ENDS)[0];
+    const first = word => {
+      const hit = [...after.matchAll(word)][0];
+      return hit ? hit.index : Infinity;
+    };
+    return first(SOWN) === first(OTHER) ? null : first(SOWN) < first(OTHER);
+  }
   /** What one page says outright: weeks: [least, most] from sowing to planting out, season: 'warm' or 'cool'. Null where it doesn't, or says two things. */
   function pageSays(text) {
     const page = String(text || '').replace(/\s+/g, ' ');
-    const spans = [...page.matchAll(WEEKS)].map(m => [+m[1], +(m[2] || m[1])]).filter(([a, b]) => a > 0 && b >= a && b * 7 <= MOST_DAYS);
-    const one = spans.length && spans.every(s => s[0] === spans[0][0] && s[1] === spans[0][1]) ? spans[0] : null;
+    const found = [...page.matchAll(WEEKS)], told = found.map((m, i) => ofSowing(page, m, i ? found[i - 1].index + found[i - 1][0].length : 0)), spans = found.filter((m, i) => told[i] !== false).map(m => [+m[1], +(m[2] || m[1])]).filter(([a, b]) => a > 0 && b >= a && b * 7 <= MOST_DAYS);
+    const one = told.includes(true) && spans.length && spans.every(s => s[0] === spans[0][0] && s[1] === spans[0][1]) ? spans[0] : null;
     const late = AFTER_FROST.test(page), early = EARLY.test(page);
     return { weeks: one, season: late && !early && !HARDY.test(page) ? 'warm' : early && !late ? 'cool' : null };
   }
@@ -68,8 +82,9 @@
     const season = eng.fieldSeasonFor(c);
     return season === 'none' ? null : season;
   }
+  const FRESH_WEEKS = 4;   // what js/seedlib.js, newCrop, starts a transplanted crop with; days that were typed are written as days too
   const HAS = {
-    nursery: { value: (eng, c) => nurseryOf(c), mine: (eng, c) => +own(eng, c).gh > 0 },
+    nursery: { value: (eng, c) => nurseryOf(c), mine: (eng, c) => +own(eng, c).gh > 0, unsaid: (eng, c) => +own(eng, c).gh === FRESH_WEEKS && own(eng, c).startDays == null },
     season: { value: seasonOf, mine: (eng, c) => !!own(eng, c).fieldSeason },
     drip: { value: (eng, c) => (+c.tapeLines > 0 ? +c.tapeLines : null), mine: (eng, c) => +own(eng, c).tapeLines > 0 }
   };
@@ -85,11 +100,13 @@
     if (c.micro || m.cover || HAS[field].value(eng, c) != null) return false;
     if (field === 'nursery') {
       const at = m.places.filter(p => p.env !== 'tower');
-      return D.raised(c) && at.length > 0 && at.every(p => !p.nursery);
+      return D.raised(c) && !(TUBERS.test(c.name) && own(eng, c).plantingMaterial == null) && at.length > 0 && at.every(p => !p.nursery);
     }
     if (field === 'season') return !eng.isPerennial(c);   // one that stands for years is planted once: the field's opening day is not asked of it
     return inSoil(eng, m);
   }
+  // Crops as often grown from a tuber or a slip: which it is, "Started" says, and without it days in a tray would be a guess
+  const TUBERS = /\b(dahlia|sweet ?potato|ranunculus|anemone|tuberose|caladium|canna|ginger|turmeric)/i;
   const agree = list => (list.length && list.every(x => x === list[0]) ? list[0] : null);
 
   function fromVarieties(eng, m) {
@@ -97,7 +114,7 @@
     return value == null ? null : { value, kind: 'variety', words: 'as on its varieties', short: 'its varieties' };
   }
   function fromKin(eng, m, field, most) {
-    const have = kinOf(eng, m.c).map(c => ({ c, value: HAS[field].value(eng, c), mine: HAS[field].mine(eng, c) })).filter(x => x.value != null && (field !== 'drip' || x.value <= most));
+    const have = kinOf(eng, m.c).filter(c => !(HAS[field].unsaid && HAS[field].unsaid(eng, c))).map(c => ({ c, value: HAS[field].value(eng, c), mine: HAS[field].mine(eng, c) })).filter(x => x.value != null && (field !== 'drip' || x.value <= most));
     const typed = have.filter(x => x.mine), from = typed.length ? typed : have, value = agree(from.map(x => x.value));
     if (value == null) return null;
     // named by the one the farm grows most: that is the figure the grower knows

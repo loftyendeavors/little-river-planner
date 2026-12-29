@@ -707,8 +707,9 @@
   function keepGap(o) {
     const g = GAP[o.field], m = () => crops().get(o.crop);
     const keep = () => { const label = words(m(), null, `${fullOf(o)} (${o.short})`), ops = G.keepOps(App.state.engine, o, App.today()); return o.field === 'drip' ? dripStep(label, ops) : recordStep(m(), label, ops); };
-    return hold(g.key(m()), o.value, v => (v === o.value ? keep() : g.set(m(), v)),
-      () => { const v = G.stands(App.state.engine, m().c, o.field); return v == null ? '' : g.says(v); });
+    // the crop may be taken away on another device while the figure waits: then there is nothing to write
+    return hold(g.key(m()), o.value, v => m() && (v === o.value ? keep() : g.set(m(), v)),
+      () => { if (!m()) return null; const v = G.stands(App.state.engine, m().c, o.field); return v == null ? '' : g.says(v); });
   }
   const refuse = L => act(() => App.revise(`${crops().get(L[0].crop).c.name}: ${L.length > 1 ? `${L.length} figures` : oneOf(L[0].field)} left empty`, G.refuseOps(App.state.plan, L), { still: true }));
   /** The steps of a figure the grower typed or cleared by hand. Typed, it is no longer Scout's; cleared, that is a no to Scout's as well, and the field stays empty. */

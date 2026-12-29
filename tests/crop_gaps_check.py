@@ -220,6 +220,15 @@ def laptop(c):
     save_crops(page)
     check('days read on the seller’s page lead to that page, and are the middle of the weeks it gives', c.made['url'] in links and c.js(FIGURES, 'gap-page')[0] == 18, [links, c.js(FIGURES, 'gap-page')])
 
+    # ── the crop taken away on another device while Scout's figure for it waits ──
+    c.js("() => { const A = LRFApp, one = A.state.plan.crops.find(x => x.id === 'gap-one'); A.commit('one more crop', [{ kind: 'crop', before: null, after: { ...one, id: 'gap-gone', name: one.name.replace('Early', 'Spare') } }], { unchecked: true }); }")
+    c.open('gap-gone')
+    c.take('season')
+    waited = c.there('cd-save')
+    c.js("() => { const A = LRFApp; A.commit('taken away', [{ kind: 'crop', before: A.state.plan.crops.find(x => x.id === 'gap-gone'), after: null }], { unchecked: true }); }")
+    c.settle()
+    check('a figure for a crop that is gone waits no more, and nothing stands in the way of the next Save', waited and not c.there('cd-save') and not c.errors, [waited, c.there('cd-save'), c.errors])
+
 
 def main():
     shots.mkdir(parents=True, exist_ok=True)
