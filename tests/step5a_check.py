@@ -158,15 +158,16 @@ with sync_playwright() as pw:
         page.screenshot(path=str(shots / "every-tray.png"))
         opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
         check("every tray: opened, the row says which rows of which tray, inside the page's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
-        sheet = js("return V.sheet().textContent;")
-        check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])
+        SHEET = """const day = V.jobs().find(l => l.section === 'harden' && l.members.some(m => m.p.id === arg)).date, row = LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [day])).querySelector(`[data-hook=week-row][data-day="${day}"]`); return [...row.querySelectorAll('[data-hook=week-line]')].map(x => x.textContent).find(x => x.startsWith('Harden off'));"""
+        on_paper = lambda pid: js("const arg = " + json.dumps(pid) + "; " + SHEET)
+        check("every tray: the week's sheet counts a day's trays to carry, each once", "2 trays" in on_paper("p0001"), on_paper("p0001"))
         js(ROW + " el('p0002').querySelector('[data-hook=\"tasks-tick\"]').click(); return null;"); wait(900)
         after = js(ROW + " return { flint: of('p0002').state, marsh: of('p0001').state, sub: el('p0001').querySelector('.tk-sub').textContent };")
         check("every tray: ticking one variety leaves the other to do, its trays as before", after["flint"] == "done" and after["marsh"] == "open" and "trays 1–2 · shared with Flint Dawn" in after["sub"], after)
         # two cabbages sown as one batch of three trays, one already hardened: the other's row and the sheet count its own share
         page.evaluate("(async () => { " + PRE + " const day = V.figures().list.find(l => l.members.some(m => m.p.id === 'p0043')).date; await A.recordWork([{ id: 'p0043', kind: 'sow' }, { id: 'p0084', kind: 'sow' }], { date: day, follow: false }); await A.recordWork([{ id: 'p0084', kind: 'harden' }], { date: A.today(), follow: false }); })()"); wait(900)
-        part = js("const l = V.jobs().find(x => x.section === 'harden' && x.members.some(m => m.p.id === 'p0043')); return { row: V.handling(l, true), sheet: V.sheet().textContent };")
-        check("every tray: with one planting of a batch hardened, the other says its own trays, and the week counts them", part["row"].startswith("1 tray · ") and "sowing" not in part["row"] and "12 trays to carry in all" in part["sheet"], [part["row"], part["sheet"][:500]])
+        part = js("const l = V.jobs().find(x => x.section === 'harden' && x.members.some(m => m.p.id === 'p0043')); return { row: V.handling(l) };")
+        check("every tray: with one planting of a batch hardened, the other says its own trays, and the sheet counts them", part["row"].startswith("1 tray · ") and "sowing" not in part["row"] and "1 tray" in on_paper("p0043"), [part["row"], on_paper("p0043")])
         ctx.close()
     catching_up()
     every_tray()
@@ -539,7 +540,7 @@ with sync_playwright() as pw:
         plant: plant && { key: plant.key, ids: plant.members.map(m => m.p.id), date: plant.date }, undo: S.undo.length };""")
     other = mix["bulb"] or mix["plant"]
     tick(mix["sow"]["key"]); sowpop = popup(); pick(mix["sow"]["date"]); said1 = toast()
-    check("a sowing ticked is said to be sown, on its day, with the seed it took", sowpop and sowpop["head"] == "When was it done?" and " sown " in said1 and ("off stock" in said1 or "untracked" in said1 or "not from a counted lot" in said1) and "late" not in said1, [sowpop, said1])
+    check("a sowing ticked is said to be sown, on its day, with the seed it took", sowpop and sowpop["head"] == "When was it done?" and " sown " in said1 and ("off stock" in said1 or "counted" in said1 or "not from a counted lot" in said1) and "late" not in said1, [sowpop, said1])
     tick(other["key"]); pick(other["date"]); said2 = toast()
     check("what is planted is said to be planted out, on its day", " planted out " in said2 and "late" not in said2, said2)
     two = js(f"""const sow = {json.dumps(mix['sow']['ids'])}.map(id => S.engine.planting(id)), oth = {json.dumps(other['ids'])}.map(id => S.engine.planting(id)), use = p => ((p.workflow || {{}}).seedUse || []).reduce((n, u) => n + u.quantity, 0);
@@ -608,22 +609,24 @@ with sync_playwright() as pw:
     go(page, 'sow'); wait(600)
 
     # ── the printed sheet ──
-    sheet = js("""const s = V.sheet(), f = V.figures().list.filter(l => l.week === now), j = V.jobs().filter(l => l.week === now && !l.passed);
-      const tables = s.querySelectorAll('table'), rows = tables[0].querySelectorAll('tbody tr:not(.wkp-head):not(.wkp-half)');
-      return { h1: s.querySelector('h1').textContent, rows: rows.length, want: f.length + j.length, boxes: [...rows].filter(r => /[☐☑]/.test(r.querySelector('.wkp-box').textContent)).length, done: [...rows].filter(r => r.querySelector('.wkp-box').textContent === '☑').length,
-        wantDone: f.filter(l => l.state === 'done').length + j.filter(l => l.state === 'done').length, heads: [...tables[0].querySelectorAll('tr.wkp-head')].map(r => r.textContent), earlier: !!s.querySelector('h2'), cols: [...tables[0].querySelectorAll('thead th')].map(t => t.textContent) };""")
-    check("the sheet is the week: a row and a box for every job, the done ones ticked, a column to write the day", sheet["rows"] == sheet["want"] and sheet["boxes"] == sheet["rows"] and sheet["done"] == sheet["wantDone"] and sheet["cols"][-1] == "Done on" and sheet["h1"].startswith("Week of May 3"), sheet)
-    check("it is set out by job, and what is late comes after the week", "Harden off" in sheet["heads"] and "Plant out" in sheet["heads"] and any(h.startswith("Sow") for h in sheet["heads"]) and sheet["earlier"], sheet["heads"])
-    sheet2 = js("const s = V.sheet(), t = s.querySelectorAll('table'), out = { h2: (s.querySelector('h2') || {}).textContent, rows: t.length > 1 ? t[1].querySelectorAll('tbody tr:not(.wkp-head):not(.wkp-half)').length : 0, want: V.figures().list.filter(l => l.week < now && l.state !== 'done').length + V.jobs().filter(l => l.week < now && l.state !== 'done').length }; V.showWeek(E.d2s(E.addDays(E.s2d(now), 7))); out.next = [V.sheet().querySelector('h1').textContent, !!V.sheet().querySelector('h2')]; V.showWeek(A.today()); return out;")
-    check("what is late is on this week's sheet, every task of it, because that is where it is listed: a later week's sheet has none", sheet2["h2"] == "Not recorded from earlier weeks" and sheet2["rows"] == sheet2["want"] and sheet2["want"] > 0 and sheet2["next"][0].startswith("Week of May 10") and sheet2["next"][1] is False, sheet2)
+    READ = "const pages = week => LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [week])), next = E.d2s(E.addDays(E.s2d(now), 7)), open = t => t.state === 'open' || t.state === 'part'; "
+    sheet = js(READ + """const el = pages(now), rows = [...el.querySelectorAll('[data-hook=week-row]')], did = r => [...r.querySelectorAll('[data-hook=week-line] b')].map(b => b.textContent);
+      const due = V.tasks().filter(open), days = rows.filter(r => r.dataset.day !== 'late');
+      return { days: days.map(r => r.dataset.day), did: [...new Set(days.flatMap(did))],
+        nursery: days.map(r => [r.children[1].querySelectorAll('[data-hook=week-line]').length > 0, due.some(t => t.due === r.dataset.day && t.half === 'nursery')]),
+        planted: days.map(r => [did(r.children[2]).includes('Plant'), due.some(t => t.due === r.dataset.day && t.id === 'plant')]),
+        late: rows.some(r => r.dataset.day === 'late'), wantLate: due.some(t => t.due < now), next: !!pages(next).querySelector('[data-day=late]') };""")
+    check("the week's sheet is a row a day, with the nursery's work and the field's on the days they have any", len(sheet["days"]) == 7 and {"Sow", "Harden off", "Plant"} <= set(sheet["did"]) and all(a == b for a, b in sheet["nursery"] + sheet["planted"]), sheet)
+    check("what is late is on this week's sheet, because that is where it is listed, and not on a later week's", sheet["wantLate"] and sheet["late"] and not sheet["next"], sheet)
     page.evaluate("(() => { window.__printed = 0; window.print = () => { window.__printed += 1; }; })()")
-    page.click("#wkPrint"); wait(200)
-    pr = js("return { printed: window.__printed, cls: document.body.classList.contains('printing'), sheet: !!document.querySelector('#printSheet .wkp') };")
+    page.click("#wkPrint"); wait(200); page.click('#printCard [data-hook="print-go"]'); wait(100)
+    pr = js("return { printed: window.__printed, cls: document.body.classList.contains('printing'), sheet: !!document.querySelector('#printSheet [data-hook=week-sheet]') };")
     page.emulate_media(media="print"); wait(150)
-    shown = js("return { sheet: getComputedStyle($('printSheet')).display, top: getComputedStyle(document.querySelector('header.np-bar')).display, work: getComputedStyle(document.querySelector('main.work')).display, space: getComputedStyle(document.querySelector('#printSheet .wkp')).whiteSpace };")
+    shown = js("return { sheet: getComputedStyle($('printSheet')).display, top: getComputedStyle(document.querySelector('header.np-bar')).display, work: getComputedStyle(document.querySelector('main.work')).display, card: getComputedStyle($('printCard')).display };")
     page.screenshot(path=str(shots / "week-print.png"), full_page=True)
     page.emulate_media(media="screen"); wait(1700)
-    check("Print the week sends that sheet, and only that sheet, to the printer", pr["printed"] == 1 and pr["cls"] and pr["sheet"] and shown["sheet"] == "block" and shown["top"] == "none" and shown["work"] == "none" and shown["space"] == "normal", [pr, shown])
+    check("Print sends that sheet, and only that sheet, to the printer", pr["printed"] == 1 and pr["cls"] and pr["sheet"] and shown == {"sheet": "block", "top": "none", "work": "none", "card": "none"}, [pr, shown])
+    page.keyboard.press("Escape")
     check("and the page is itself again afterwards", not js("return document.body.classList.contains('printing');"))
     ctx.close()
 

@@ -19,6 +19,17 @@
   const deg = v => `${Math.round(v)}°`;
   const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
   const today = () => H.dateKey(Date.now());
+  /** The Dosatrons that feed some gardens, or all of them with no ids, the one that needs a fill first: { d, look, say, more, rank }. How long a fill lasts is said by the fills that ran out before it. */
+  function feeds(ids) {
+    const b = App.state.plan.lrfNext?.waterFeed || {};
+    return D.all(b).filter(d => !ids || D.bedsFed(b, App.state.plan, d.id).some(bed => ids.includes(bed.gardenId))).map(d => {
+      const levels = D.tanksOf(d).map(t => D.level(b, t)), empty = levels.filter(l => l.state === 'empty').length, filled = levels.filter(l => l.state === 'full').map(l => l.at).sort().at(-1), usual = D.usualDays(levels.find(l => l.lasted.length)?.lasted);
+      const gone = filled ? Math.max(0, Math.floor((Date.now() - Date.parse(filled)) / 864e5)) : null, left = usual === null || gone === null ? null : usual - gone;
+      if (empty) return { d, rank: 0, look: 'hot', say: levels.length < 2 ? 'Fill it today' : 'Fill both today', more: D.outOfStep(b, d) ? 'The two are out of step' : 'Plain water until then' };
+      if (left !== null) return { d, rank: 1 + Math.max(0, left), look: left < 1 ? 'amb' : null, say: left < 1 ? 'Due for a fill' : `About ${plural(left, 'day')} left`, more: `Day ${num(gone)} of about ${num(usual)}` };
+      return { d, rank: 900, look: null, say: gone === null ? 'Fill not marked yet' : gone ? `Filled ${plural(gone, 'day')} ago` : 'Filled today', more: gone === null ? 'Mark it at the next fill' : 'How long it lasts is not known yet' };
+    }).sort((x, y) => x.rank - y.rank);
+  }
   const DOOR = () => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M3 4.5h18M5.5 4.5V20h5.5V4.5M13 4.5V20h5.5V4.5M9 12v1.5M15 12v1.5' }));
   /** Keeps the keyboard's place when the page is drawn again: the key by the same name takes it. */
   const named = (el, name, hook) => {
@@ -48,17 +59,6 @@
     const byNeed = rows => [...rows].sort((a, b) => (RANK[a.now?.state] ?? 4) - (RANK[b.now?.state] ?? 4) || (a.ends?.level ?? 999) - (b.ends?.level ?? 999));
     const zoneName = z => root.LRFWaterWeekView.shortName(z);
     const minutes = w => (w.minutesADay == null ? '' : w.runsADay > 3 ? `${num(w.minutesARun)} min × ${num(w.runsADay)} runs a day` : `${num(w.minutesADay)} min a day`);
-    /** The Dosatrons that feed some gardens, the one that needs a fill first: { d, look, say, more, rank }. How long a fill lasts is said by the fills that ran out before it. */
-    function feeds(ids) {
-      const b = App.state.plan.lrfNext?.waterFeed || {};
-      return D.all(b).filter(d => D.bedsFed(b, App.state.plan, d.id).some(bed => ids.includes(bed.gardenId))).map(d => {
-        const levels = D.tanksOf(d).map(t => D.level(b, t)), empty = levels.filter(l => l.state === 'empty').length, filled = levels.filter(l => l.state === 'full').map(l => l.at).sort().at(-1), usual = D.usualDays(levels.find(l => l.lasted.length)?.lasted);
-        const gone = filled ? Math.max(0, Math.floor((Date.now() - Date.parse(filled)) / 864e5)) : null, left = usual === null || gone === null ? null : usual - gone;
-        if (empty) return { d, rank: 0, look: 'hot', say: levels.length < 2 ? 'Fill it today' : 'Fill both today', more: D.outOfStep(b, d) ? 'The two are out of step' : 'Plain water until then' };
-        if (left !== null) return { d, rank: 1 + Math.max(0, left), look: left < 1 ? 'amb' : null, say: left < 1 ? 'Due for a fill' : `About ${plural(left, 'day')} left`, more: `Day ${num(gone)} of about ${num(usual)}` };
-        return { d, rank: 900, look: null, say: gone === null ? 'Fill not marked yet' : gone ? `Filled ${plural(gone, 'day')} ago` : 'Filled today', more: gone === null ? 'Mark it at the next fill' : 'How long it lasts is not known yet' };
-      }).sort((x, y) => x.rank - y.rank);
-    }
     const findsIn = ids => ids.flatMap(id => root.LRFTodayFarm.findsOf(id, today()).map(f => ({ ...f, gardenId: id }))).sort((a, b) => b.worse - a.worse || b.date.localeCompare(a.date));
 
     // ── one thing in a column ──
@@ -80,7 +80,7 @@
       else if (phone()) root.LRFSowView.openWater();
       else App.setView('water');
     };
-    const toWater = id => wet('houses', () => root.LRFWaterView.openGarden(id)), toWeek = wet('houses', week), toFields = wet('field', week);
+    const toWater = id => wet('houses', () => root.LRFWaterView.openGarden(id)), toWeek = wet('houses', week), toFields = () => (phone() ? root.LRFSowView.openPage('fields') : App.setView('fields'));
     const toFeed = wet('houses', () => root.LRFWaterView.openDosatrons('feed'));
     const walk = id => root.LRFWalkView.open(id);
 
@@ -400,5 +400,5 @@
     });
     return { draw, rest, back, shown: () => !page.hidden, focus: id => page.querySelector(`[data-at="${CSS.escape('name.' + id)}"]`)?.focus({ preventScroll: true }) };
   }
-  root.LRFHousesView = { start };
+  root.LRFHousesView = { start, feeds };
 })(window);

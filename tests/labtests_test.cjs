@@ -1080,4 +1080,8 @@ if (OLD && fs.existsSync(path.join(OLD, 'planshape.js'))) {
     { oldProbs, oldMergedOk: oldMerged.ok, oldHasWf, count: oldCarried.keep.waterFeed?.labTests?.length, oldFarmLabs, newFarmLabs });
 }
 
+check('a reading is known for its element by the names labs print, and one that names none is no element',
+  ['Nitrate-N', 'Total N', 'Potassium', 'K2O', 'Phosphorus', 'Calcium', 'Mg', 'Sulfur', 'SO4-S', 'Sodium', 'Organic matter', 'Manganese'].map(L.elementOf).join() === 'N,N,K,K,P,Ca,Mg,S,S,,,',
+  ['Nitrate-N', 'Total N', 'Potassium', 'K2O', 'Phosphorus', 'Calcium', 'Mg', 'Sulfur', 'SO4-S', 'Sodium', 'Organic matter', 'Manganese'].map(L.elementOf));
+
 finished = true;

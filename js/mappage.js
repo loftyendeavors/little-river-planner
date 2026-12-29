@@ -54,7 +54,7 @@
     own.where.title = 'Garden settings';
     own.where.dataset.hook = 'map-garden';
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
-    own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
+    own.week = Parts.key([own.weekName = h('span', 'This week'), ' ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
@@ -198,7 +198,9 @@
     const note = own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
     own.dayNote.replaceChildren('Map', h('span', note && `, ${note.toLowerCase()}`));
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
-    own.openCount.textContent = say.open(day);
+    const open = say.open(day), from = open ? '' : say.openFrom(day);
+    own.openCount.textContent = from ? `from ${from}` : open;
+    own.weekName.textContent = t.true && day === t.day ? 'This week' : `Week of ${say.said(say.dateOf[day])}`;
     own.weekCount.textContent = say.week(day);
     own.curve.setAttribute('aria-valuenow', day);
     own.curve.setAttribute('aria-valuetext', own.date.textContent);
@@ -546,20 +548,20 @@
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
   async function photos(say) {
-    const all = root.LRFThumbs.all();
-    if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.get(id));
-    photosFrom = { all, say };
+    const turn = root.LRFThumbs.turn();
+    if (photosFrom && photosFrom.turn === turn && photosFrom.say === say) return false;
+    const list = say.photos().filter(id => root.LRFThumbs.pic(id));
+    photosFrom = { turn, say };
     return studio.photos(new Map(await blobs(list)));
   }
   const blobs = list => Promise.all(list.map(async id => {
-    const uri = root.LRFThumbs.get(id);
+    const uri = root.LRFThumbs.pic(id);
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
     return [id, kept.get(uri)];
   }));
   /** These varieties' pictures for what the page draws itself. True: some were not there before. */
   async function pictures(ids) {
-    const list = [...new Set(ids)].filter(id => root.LRFThumbs.get(id) && !(id in studio.here));
+    const list = [...new Set(ids)].filter(id => root.LRFThumbs.pic(id) && !(id in studio.here));
     if (list.length) await studio.take(await blobs(list));
     return list.length > 0;
   }

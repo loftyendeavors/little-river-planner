@@ -238,8 +238,8 @@ with sync_playwright() as pw:
           abs(tiny_row["need"] - 0.044) < 1e-6 and tiny_row["buy"] == 1 and tiny_row["cells"][1] == "0.044 cu ft", tiny_row)
     clear_undo()
 
-    car = js("const r = sup().rows.find(r => r.id === 'carrier'); return r ? { need: r.need, pockets: r.pockets, link: !!row('carrier').querySelector('[data-hook=supply-carrier-setting]') } : null")
-    check("the legacy stock row shows its 15-pot capacity and opens the farm carrier setting", bool(car) and car["pockets"] == 15 and car["link"] and car["need"] > 0, car)
+    car = js("const r = sup().rows.find(r => r.id === 'carrier'); return r ? { need: r.need, pockets: r.pockets, link: !!row('carrier').querySelector('[data-hook=supply-carrier-setting]'), bench: S.engine.potsPerCarrier({}), said: row('carrier').textContent } : null")
+    check("with no size chosen the carrying tray is counted at the pots the benches count by, says so, and opens the farm's setting", bool(car) and car["pockets"] == car["bench"] and str(car["pockets"]) in car["said"] and car["link"] and car["need"] > 0, car)
     if car and car.get("link"):
         page.locator('[data-hook=supply-carrier-setting]').first.click(); wait()
         page.locator('[data-key="farm|carrier"]').select_option("10"); save_crops(page); wait()
@@ -316,7 +316,7 @@ with sync_playwright() as pw:
           and "May 7" in mid_ui["peak"]
           and sup_del["tray"] and sup_del["tray"][1] == "1" and sup_del["tray"][6] == "0.2"
           and sup_del["pot"] and sup_del["pot"][1] == "21" and sup_del["pot"][6] == "0.42"
-          and sup_del["car"] and sup_del["car"][1] == "2" and "May 7" in sup_del["car"][2]
+          and sup_del["car"] and sup_del["car"][1] == "3" and "May 7" in sup_del["car"][2]
           and sup_del["mix"] and sup_del["mix"][1] == "0.62 cu ft",
           {"mid_ui": mid_ui, "sup_del": sup_del})
 

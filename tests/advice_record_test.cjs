@@ -115,4 +115,17 @@ const riseAns = parsedAnswers.find(x => x.kind === 'rise');
 check('leak answers keep the dismissed observation time and sign kind',
   !!drawAns && drawAns.observed === Date.parse(MON + 'T09:00:00Z') && drawAns.percent === 145
   && !!riseAns && riseAns.observed === Date.parse(at('09')) && riseAns.percent === 0, parsedAnswers);
+
+// 4. the answer to a new feed recipe (#856)
+const RECIPE = { b: { 'hydroponic-5-11-26': 1.625, 'potassium-nitrate': 0.0625 } };
+const recipeSaid = (on, fate, hour, more = {}) => A.answerFeed(on, G, WED, { dosatronId: 'd1', fate, from: 'as it is', to: 'as suggested', recipe: RECIPE, basis: 'one', seen: ['lab:s1:K'], at: at(hour), ...more });
+const said = recipeSaid({}, 'approved', '08'), denied = recipeSaid(said, 'declined', '09');
+check('the answer to a new feed recipe keeps the recipe and what it rested on; the last one stands, and none does once it is taken back',
+  A.feedAnswer(said, 'd1').recipe.b['potassium-nitrate'] === 0.0625 && A.feedAnswer(said, 'd1').seen.join() === 'lab:s1:K' && A.feedAnswer(denied, 'd1').fate === 'declined'
+  && A.feedAnswer(recipeSaid(denied, 'open', '10'), 'd1') === null && A.feedAnswer(said, 'd2') === null && !SH.check(withBook(farm, denied)).wrong.length, A.feedAnswers(denied, 'd1'));
+check('a recipe with no pounds, a tank a pair does not have or nothing it rests on is refused',
+  [{ recipe: {} }, { recipe: { b: { x: -1 } } }, { recipe: { c: { x: 1 } } }, { basis: 'a guess' }, { dosatronId: '' }].every(more => refused(() => recipeSaid({}, 'approved', '08', more))));
+const twoSaid = (a, b) => A.feedAnswer(M.merge(start, withBook(farm, a), withBook(farm, b)).plan.lrfNext.waterFeed, 'd1')?.fate;
+check('a yes on one device and a later no on another: the later answer stands whichever is taken in',
+  twoSaid(said, recipeSaid({}, 'declined', '09')) === 'declined' && twoSaid(recipeSaid({}, 'declined', '09'), said) === 'declined', [twoSaid(said, recipeSaid({}, 'declined', '09')), twoSaid(recipeSaid({}, 'declined', '09'), said)]);
 finished = true;

@@ -79,7 +79,7 @@ def run(browser, width):
     field, body = page.locator("#pinput"), page.locator("#pbody")
     confirm = body.locator(".river-confirm")
     if width < 500:   # on a phone Scout stands on More, and on the key that starts the day
-        page.click('#phoneBar [data-place="more"]'); page.click('[data-hook="more-scout"]')
+        page.click('#phoneBar [data-place="more"]'); page.click('#morePage .np-top .np-crest')
     else: page.click("#pmark")
     check("Scout opens as one card with no old sheet or confirm", page.is_visible("#pcard") and not confirm.count() and not page.locator("#psheet").count())
     field.fill("sow")

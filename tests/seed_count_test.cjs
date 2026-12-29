@@ -170,6 +170,58 @@ test('two devices: a count on one and a sowing recorded on the other both surviv
     same([lotOf(out.plan, lot.id).quantity, out.plan.plantings.find(x => x.id === p.id).done.sow || out.plan.plantings.find(x => x.id === p.id).done.field, !!SL.countList(engine(out.plan), out.plan.seedInventory, { today: TODAY, year: YEAR }).rows.find(r => r.key === lot.id).mark], [left - 3, day, true]);
   }
 });
+test('a count that is an estimate says so until it is counted again, and sowing from it leaves it one', () => {
+  const eng = engine(FARM), p = FARM.plantings.find(x => { const s = SL.sowing(eng, x); return s && !s.sown && !s.failed && s.stockUnit === 'seeds' && s.estimate > 0 && SL.lotsToUse(FARM.seedInventory, s.key, 'seeds').some(l => l.quantity >= s.estimate + 10); });
+  const s = SL.sowing(eng, p), id = SL.lotsToUse(FARM.seedInventory, s.key, 'seeds')[0].id, day = s.planned.toISOString().slice(0, 10), about = plan => [lotOf(plan, id).quantity, lotOf(plan, id).about === true];
+  const guessed = withStock(FARM, SL.countLot(FARM.seedInventory, id, { quantity: 84, about: true }, phone()));
+  const sown = SL.recordSowing(engine(guessed), guessed.seedInventory, p, { date: day, quantity: 3 }, { ...laptop(), today: day }), after = { ...guessed, plantings: guessed.plantings.map(x => (x.id === p.id ? sown.planting : x)), seedInventory: sown.inventory };
+  const back = SL.takeBackSowing(engine(after), after.seedInventory, sown.planting, { ...laptop(), today: day });
+  same([about(guessed), about(after), about(withStock(FARM, back.inventory))], [[84, true], [81, true], [84, true]]);
+  const year = SL.countLot(guessed.seedInventory, id, { year: 2025 }, phone()), counted = SL.countLot(guessed.seedInventory, id, { quantity: 84 }, phone()), typed = SL.updateLot(guessed.seedInventory, id, { quantity: 80 }, 'count', phone());
+  same([year, counted, typed].map(inv => about(withStock(FARM, inv))), [[84, true], [84, false], [80, false]]);
+});
+test('packets poured together at what they were said to hold are an estimate where one of them was; counted anew they are not', () => {
+  const a = one({ quantity: 40 }), b = one({ quantity: 20, about: true }, a.plan), pour = n => SL.pourLots(b.plan.seedInventory, [a.id, b.id], n, phone()).lots.at(-1).about === true;
+  same([lotOf(b.plan, b.id).about, pour(60), pour(57)], [true, true, false]);
+});
+test('two devices: whether a count is an estimate goes with the count that stands', () => {
+  const r = listOf(FARM).rows.find(x => x.lot && x.lot.quantity > 90), start = withStock(FARM, SL.countLot(FARM.seedInventory, r.key, { quantity: 84, about: true }, device('before', '09')())), count = (who, quantity, about) => withStock(start, SL.countLot(start.seedInventory, r.key, { quantity, about }, who()));
+  const says = (m, t) => { const out = joined(start, m, t), l = lotOf(out.plan, r.key); return [l.quantity, l.about === true]; };
+  same(says(count(phone, 80), count(laptop, 90, true)), [90, true]);
+  same(says(count(phone, 90, true), count(laptop, 80)), [80, false]);
+  same(says(count(phone, 80), start), [80, false]);
+  same(says(start, count(laptop, 80)), [80, false]);
+  same(says(count(phone, 84), count(laptop, 90, true)), [90, true]);
+});
+test('two devices: a packet poured here while one of its lots was counted there is as sure as the counts it is made of', () => {
+  const a = one({ quantity: 20 }), b = one({ quantity: 64 }, a.plan), was = about => withStock(b.plan, SL.countLot(b.plan.seedInventory, b.id, { quantity: 64, about }, device('before', '09')()));
+  const says = (start, held, quantity, about, then) => {
+    const marked = withStock(start, [a.id, b.id].reduce((inv, id) => { const l = lotOf(start, id); return SL.countLot(inv, id, { quantity: l.quantity, about: l.about === true, noYear: true }, device('marked', '10')()); }, start.seedInventory));
+    if (then) start = marked;   // both gone through in the count, so the packet is too
+    const poured = SL.pourLots(start.seedInventory, [a.id, b.id], held, laptop()), into = poured.lots.at(-1).id, pour = withStock(start, then ? then(poured, into, laptop()) : poured), count = withStock(start, SL.countLot(start.seedInventory, b.id, { quantity, about }, phone()));
+    const [x, y] = [[pour, count], [count, pour]].map(([m, t]) => { const l = lotOf(joined(start, m, t).plan, into); return [l.quantity, l.about === true]; });
+    same(x, y);
+    return x;
+  };
+  same([says(was(false), 84, 70, true), says(was(false), 84, 60, true)], [[90, true], [80, true]]);   // more than was poured, and less
+  same([says(was(true), 84, 70, false), says(was(true), 84, 60, false)], [[90, false], [80, false]]);
+  same([says(was(false), 81, 70, true), says(was(true), 81, 70, false)], [[87, false], [87, false]]);   // counted anew as it was poured
+  const after = said => (inv, id, who) => SL.countLot(inv, id, said, who);
+  same([says(was(false), 84, 64, true, after({ quantity: 84 })), says(was(false), 84, 64, false, after({ quantity: 84, about: true }))], [[84, false], [84, true]]);   // counted after, at what it was said to hold
+  same([says(was(false), 84, 70, true, after({ year: 2025 })), says(was(true), 84, 64, false, after({ year: 2025 }))], [[90, true], [84, false]]);   // its year alone counts nothing
+});
+test('two devices poured the same lots: the seed left in the second packet is no estimate for a lot it no longer holds', () => {
+  const a = one({ quantity: 20 }), b = one({ quantity: 64 }, a.plan), c = one({ quantity: 30 }, b.plan), start = c.plan;
+  const here = SL.pourLots(SL.countLot(start.seedInventory, b.id, { quantity: 64, about: true }, laptop()), [a.id, b.id], 80, laptop()), there = SL.pourLots(start.seedInventory, [a.id, b.id, c.id], 114, phone());
+  for (const [m, t] of [[here, there], [there, here]]) same([here, there].map(inv => lotOf(joined(start, withStock(start, m), withStock(start, t)).plan, inv.lots.at(-1).id)).map(l => [l.quantity, l.about === true]), [[80, false], [30, false]]);
+});
+test('two devices poured the same lots, one of them an estimate, and one sowed from its packet: the packet left is an estimate', () => {
+  const eng = engine(FARM), p = FARM.plantings.find(x => { const y = SL.sowing(eng, x); return y && !y.sown && !y.failed && y.stockUnit === 'seeds'; }), s = SL.sowing(eng, p), day = s.planned.toISOString().slice(0, 10);
+  const lots = SL.addLot(SL.addLot(SL.emptyInventory(), { key: s.key, unit: 'seeds', quantity: 20, status: 'usable', year: 2026, about: true }, phone()), { key: s.key, unit: 'seeds', quantity: 64, status: 'usable', year: 2026 }, phone());
+  const start = { ...FARM, seedInventory: lots }, pour = who => withStock(start, SL.pourLots(lots, lots.lots.map(l => l.id), 84, who())), there = pour(laptop), mine = pour(phone);
+  const sown = SL.recordSowing(engine(mine), mine.seedInventory, p, { date: day, quantity: 20 }, { ...phone(), today: day }), here = { ...mine, plantings: mine.plantings.map(x => (x.id === p.id ? sown.planting : x)), seedInventory: sown.inventory };
+  for (const [m, t] of [[here, there], [there, here]]) same(joined(start, m, t).plan.seedInventory.lots.filter(l => l.quantity > 0).map(l => [l.quantity, l.about === true]), [[64, true]]);
+});
 test('looking changes nothing: the farm’s stock and its needs are as they were', () => {
   const before = JSON.stringify(FARM);
   listOf(FARM); SL.countShort(listOf(FARM));

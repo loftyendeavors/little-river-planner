@@ -180,4 +180,16 @@ check('canUseStore upgrades a prior supplier fetch with matching signature to th
 check('canUseStore detects an external replacement (synced grower upload) and protects it',
   T.canUseStore(uriB, { k: 'store', id: 'v_kardinata', sz: '640', rev: 'etag-old', s: sigA }, fKard) === 'protect');
 
+// 5. A variety with no photo of its own shows its crop's, and the two are never mixed up.
+const cropCat = { photos: { v_contessa: { 640: [640, 425] }, bok_choy: { 640: [640, 425] }, m_radish: { 640: [640, 425] }, v_donato: { 640: [640, 425] }, v_banana: { 640: [640, 425] }, nasturtium: { 640: [640, 425] } } };
+const cropIds = [{ id: 'tomato', name: 'Heirlooms' }, { id: 'c_1', name: 'Tomato (Bush)' }, { id: 'c_2', name: 'Pak Choi' }, { id: 'mg_radish', name: 'Micro · Radish', method: 'MICRO' }, { id: 'c_3', name: 'Sweet potato' }, { id: 'c_4', name: 'Micro - Nasturtium', method: 'MICRO' }].map(c => T.cropStoreId(c, cropCat));
+check('a crop finds its photo by id or by its whole name, and a microgreen never takes the grown plant\'s',
+  JSON.stringify(cropIds) === JSON.stringify(['v_contessa', 'v_contessa', 'bok_choy', 'm_radish', '', '']), cropIds);
+T.set({ own: uriA });
+T.setCrops({ tomato: uriB });
+T.index({ varieties: [{ id: 'own', cropId: 'kale', name: 'Own' }, { id: 'bare', cropId: 'tomato', name: 'Bare' }, { id: 'none', cropId: 'okra', name: 'None' }], plantings: [] });
+check('a variety with no photo shows its crop\'s, and is still known to have none of its own',
+  T.pic('own') === uriA && T.pic('bare') === uriB && T.pic(T.varietyOf('tomato')) === uriB && T.pic('none') === '' && T.get('bare') === '' && !T.has('bare') && Object.keys(T.all()).join() === 'own',
+  { bare: T.pic('bare') === uriB, all: Object.keys(T.all()) });
+
 finished = true;

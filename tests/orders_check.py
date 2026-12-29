@@ -241,27 +241,38 @@ with sync_playwright() as p:
 
     # Inventory is the service's own figures
     whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
-    figures = lambda name: page.locator(".fo-iv", has_text=name).locator("[data-part]").all_inner_texts()
+    lots = lambda name: page.locator("[data-go=iv]:visible", has_text=name)
+    def lot(name):
+        """The card of one crop: beside the list, or its own step where one column fits."""
+        if WIDTH <= 1100 and not page.locator(".np-iv-list").is_visible(): (page.locator('.np-orders-top [aria-label="Back"]')).click()
+        (lots(name) if lots(name).count() else page.locator(f'.np-iv-done [aria-label="{name}"]')).first.click()
+        return page.locator(".np-iv-one")
+    shot("8_inventory"); fits("inventory")
+    figures = lambda name: [g.replace("\n", " ").strip() for g in lot(name).locator("[data-part]").all_inner_texts()]
     wrong = []
     for s in view()["stock"]:
         name = next(c[1] for c in CROPS if c[0] == s["row"])
-        got = [g.replace("\n", " ").strip() for g in figures(name)]
-        want = [f"{s[k] / 1000:g} {word}" for k, word in (("out", "sent"), ("held", "promised"), ("other", "other use"), ("free", "free"), ("needed", "to pick")) if s.get(k)]
-        if got != want: wrong.append((name, got, want))
+        want = [f"{s[k] / 1000:g} {word}" for k, word in (("picked", "picked"), ("out", "sent"), ("held", "promised"), ("other", "other use"), ("free", "free"), ("needed", "to pick")) if s.get(k) and s[k] > 0]
+        if figures(name) != want: wrong.append((name, figures(name), want))
     check("Inventory's figures are the service's", not wrong, wrong)
-    shot("8_inventory"); fits("inventory")
-    free = page.locator(".fo-iv", has_text="Cucumbers")
+    free = lot("Cucumbers"); shot("8a_offer"); fits("offering a crop")
+    check("the words say what is free, when it was picked and the farm's price", "0.25 lb of cucumbers free, picked today, $2.50 a lb" in text(".np-iv-one .np-or-words"), text(".np-iv-one"))
+    free.locator("[data-go=iv-who]", has_text="Dune House").click()
+    check("the text is for the kitchen chosen, with its next delivery", "with Friday’s order?" in text(".np-iv-one .np-or-words") and "Dune%20" not in free.locator("[data-iv-sms]").get_attribute("href") and "Text Dune House" in free.inner_text(), free.inner_text())
+    go("iv-words").click(); page.locator("[data-iv-words]").fill("Cukes & more")
+    check("typed words are the ones sent", page.locator("[data-iv-sms]").get_attribute("href") == "sms:?&body=Cukes%20%26%20more")
     free.locator("[data-go=use]").click(); page.locator(".fo-dialog [data-amount]").fill("9"); page.locator(".fo-dialog [type=submit]").click()
     check("other use past what is free is refused in the form", "up to 0.25 lb" in text(".fo-dialog [role=status]"))
     page.locator(".fo-dialog [data-amount]").fill("0.25"); page.locator(".fo-dialog [data-go=reason]", has_text="Donation").click(); shot("9_use")
     page.locator(".fo-dialog [type=submit]").click(); settle()
-    check("other use is taken from what is free", [g.split()[0] for g in figures("Cucumbers")] == ["5.75", "0.25"] and free.locator("[data-go=use]").count() == 0, figures("Cucumbers"))
-
+    check("other use is taken from what is free, and the crop has nothing more to offer", figures("Cucumbers")[-1] == "0.25 other use" and page.locator(".np-iv-one [data-iv-sms]").count() == 0, figures("Cucumbers"))
     # A short harvest is shared among the requests still to review
-    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.was = b.dataset.week; b.dataset.week = '2027-08-02'; }"); go("harvest", '[data-row="lettuce_head"]').click()
+    # The page's own key with another week on it: a crop short that week has the same one
+    plus = lambda week: page.locator(".np-iv-list [data-go=iv]").first.evaluate("(b, week) => { const k = document.createElement('button'); Object.assign(k.dataset, { go: 'harvest', row: 'lettuce_head', unit: 'head', week }); b.after(k); k.click(); k.remove(); }", week)
+    plus("2027-08-02")
     check("a harvest for a later week's orders is not recorded in this one", page.locator("dialog.pick-sheet").count() == 0)
-    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.week = b.dataset.was; }"); go("harvest", '[data-row="lettuce_head"]').click(); form = page.locator("dialog.pick-sheet")
-    check("the + of a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
+    plus("2027-07-26"); form = page.locator("dialog.pick-sheet")
+    check("a harvest asked for a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
     planting = form.locator('[aria-label="Harvest planting"]')
     if not planting.input_value(): planting.select_option(index=1)
     form.locator('[aria-label="Marketable quantity"]').fill("16"); form.locator('[data-hook="pick-save"]').click(); synced(); page.wait_for_timeout(50); settle()
@@ -280,6 +291,17 @@ with sync_playwright() as p:
     check("approving a share is not told as a change to the harvest", page.locator(".np-or-warn").count() == 0)
     kept = next(o for o in view()["orders"] if o["name"] == "Harbor Café")
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
+
+    # What is free goes on a kitchen's approved order as a change still to save
+    orders_page(); whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    lot("Lettuce"); shot("10a_offer"); page.locator(".np-iv-one [data-go=iv-who]", has_text="Harbor Café").click(); go("iv-add").click()
+    put = page.evaluate("() => [...document.querySelectorAll('.np-orders input')].map(i => i.value)")
+    check("the 4 heads left join the kitchen's 12, and nothing is saved yet", "16" in put and next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"][0]["approved"] == 12000, put)
+    shot("10b_added"); whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    lot("Lettuce"); page.locator(".np-iv-one [data-go=iv-who]", has_text="Harbor Café").click(); go("iv-add").click()
+    put = page.evaluate("() => [...document.querySelectorAll('.np-orders input')].map(i => i.value)")
+    check("the same picking added twice counts once", "16" in put and "20" not in put, put)
+    page.locator('[data-go="unchange-draft"]:visible').click()
 
     # An answer given by mistake is taken back
     orders_page(); openo(kept["key"])
@@ -391,6 +413,13 @@ with sync_playwright() as p:
     openo(kept["key"]); go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
     go("all").click(); go("pack").click(); settle(); ask(tick=True); refresh(); show()
     check("the packed order has its invoice", "Invoice 1082" in order_text() and "Not sent yet" in order_text(), order_text())
+    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click(); shot("14a_invoices"); fits("invoices")
+    due = sum((l["final"] * l["cents"] + 500) // 1000 for l in next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"]) / 100
+    check("Invoices counts what is still to send", f"1 to send, ${due:.2f}" in text(".np-orders-top"), text(".np-orders-top"))
+    page.locator(f'.np-bi-end [data-go=bi][data-key="{kept["key"]}"]').click(); shot("14b_invoice"); fits("an open invoice")
+    check("the open invoice reads as it was packed, with where it goes over the press", f"${due:.2f}" in text(".np-bi-paper footer") and "books@harbor.example" in text(".np-bi-send") and go("bill-yes").inner_text() == f"Send, ${due:.2f}", text(".np-bi"))
+    check("and nothing is mailed by looking", not view()["orders"][-1].get("invoice", {}).get("mail"))
+    go("bi-order").click()
     with page.expect_popup() as paper: go("pdf").click()
     paper.value.close(); settle()
     go("bill").click()
@@ -406,6 +435,8 @@ with sync_playwright() as p:
     go("bc-show").click(); card("harbor").locator(".bc-yes").click(); settle(); openo(kept["key"]); go("bill").click(); go("bill-yes").click(); settle()
     check("one press sends it, and the key is gone", all(x in order_text() for x in ("Emailed", "pay@harbor.example")) and go("bill").count() == 0, order_text())
     shot("16_sent")
+    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click()
+    check("a sent invoice says so and waits for nothing", "Sent" in text(f'[data-bi="{kept["key"]}"]') and "to send" not in text(".np-orders-top"), text(".np-bi-list")); shot("16a_invoices")
 
     # A fresh book over the same picked lettuce (56 heads), two days later: the first kitchens' day is past and was never sent
     node.kill()
@@ -422,6 +453,37 @@ with sync_playwright() as p:
     openo(keys("Dune House")); go("sharing").click()
     left = page.locator('[data-split="0"]').first.input_value(); shot("18_unfit"); fits("a share that no longer fits")
     check("a share typed by hand that no longer fits stays as typed, and that is said", left == "20" and "Lettuce" in said and "Reduce by 4 heads" in text("#fo-balance-0"), [left, said])
+
+    # Delivery days: a small window over Orders
+    orders_page()
+    dd, hook = page.locator(".np-dd"), lambda name: page.locator(f'[data-hook="{name}"]')
+    def wheel(name, words):
+        page.locator(f'.np-dd-wheel[aria-label="{name}"] [role=option]').get_by_text(words, exact=True).click()
+    hook("orders-days").click()
+    shot("20_days")
+    check("nothing is set yet, and Save waits for a change", "Not set yet" in dd.inner_text() and hook("dd-save").is_disabled(), dd.inner_text())
+    dd.get_by_role("button", name="Tuesday").click(); dd.get_by_role("button", name="Sunday").click()
+    check("a day on needs a time before it is saved", hook("dd-save").is_disabled() and "Add a time" in text(".np-dd-note"), dd.inner_text())
+    hook("dd-add").click(); hook("dd-done").click()
+    hook("dd-add").click(); wheel("Starts", "9 am")
+    check("a time over another one waits, and says why", hook("dd-done").is_disabled() and "8 to 9:30 am" in text(".np-dd-note"), dd.inner_text())
+    wheel("Starts", "10 am"); wheel("Ends", "11:30 am"); page.wait_for_timeout(300); shot("21_time"); hook("dd-done").click()
+    hook("dd-close").click(); page.locator('.np-dd-wheel[aria-label="Hour"]').press("ArrowDown"); wheel("Day", "2 days before"); page.wait_for_timeout(300); shot("22_close"); hook("dd-done").click()
+    shot("23_set")
+    state["fail"] = "Orders changed. Refresh before saving delivery times."; hook("dd-save").click(); settle()
+    check("a save that fails says so in the window and keeps what was set", dd.is_visible() and "Orders changed" in text(".np-dd-note") and hook("dd-time").count() == 2, dd.inner_text() if dd.count() else None)
+    hook("dd-save").click(); settle()
+    check("the service keeps the days, the times and when orders close", view()["delivery"] == {"days": [2, 7], "by": "13:00", "before": 2,
+          "times": [{"from": "08:00", "to": "09:30"}, {"from": "10:00", "to": "11:30"}]} and dd.count() == 0, view()["delivery"])
+    hook("orders-days").click(); hook("dd-time").first.click(); hook("dd-remove").click()
+    page.keyboard.press("Escape"); check("Escape closes the window with nothing saved", dd.count() == 0 and len(view()["delivery"]["times"]) == 2)
+    hook("orders-days").click(); dd.get_by_role("button", name="Tuesday").click(); dd.get_by_role("button", name="Sunday").click()
+    check("with no day on it says what that means", "Chefs can’t order" in dd.inner_text(), dd.inner_text())
+    ask(path="/farm", harvest=state["harvest"], input={"action": "delivery-save", "revision": view()["revision"], "delivery": {**view()["delivery"], "days": [5]}})
+    hook("dd-save").click(); settle()
+    check("days saved on another device meanwhile are shown, not written over", view()["delivery"]["days"] == [5] and "another device" in text(".np-dd-note") and dd.get_by_role("button", name="Friday").get_attribute("aria-pressed") == "true", [view()["delivery"], dd.inner_text() if dd.count() else None])
+    dd.get_by_role("button", name="Friday").click()
+    hook("dd-save").click(); settle(); check("and that is saved", view()["delivery"]["days"] == [], view()["delivery"])
     check("no script error", not errors, errors)
     browser.close()
 node.kill()

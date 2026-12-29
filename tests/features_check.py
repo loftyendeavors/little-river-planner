@@ -1,8 +1,9 @@
-"""Towers and Crates and containers switched off in Features (#355), on the made-up farm in a real browser.
+"""Greenhouses, Towers and Crates and pots left out on the farm's page (#355, #1382), on the made-up farm in a real browser.
 
-Off, no screen speaks of a tower, a crate, a container or rockwool, nor names a garden or container type that only they hold.
-Nothing is deleted or changed, an edit made while they are hidden does not reach them, and switched on again every record is
-back. On a plan that holds no switch (every plan made before #342, the owner's among them) both read on.
+Off, no screen speaks of a tower, a crate, a container or rockwool, nor names a garden or container type that only they hold, and
+with Greenhouses off none names a house or a tunnel. Nothing is deleted or changed, an edit made while they are hidden does not
+reach them, and switched on again every record is back. On a plan that holds no switch all read on. A switch says the dollars that
+go before it is pressed, nothing is in the plan until the key that names it, and the pages then say what the switch said.
 usage: python3 -I features_check.py <app-dir>
 """
 import functools
@@ -265,7 +266,7 @@ try:
         kinds = {t['id'] for t in rows}
         check('Off, Tasks lists no tower seedlings, no crates moved out and no hidden place, week after week',
               not seen and 'rockwool' not in kinds and 'move' not in kinds and len(rows) < tasks_on, {'words': seen[:6], 'rows': [tasks_on, len(rows)]})
-        sheet_all = page.evaluate("""(() => { const el = LRFSowView.sheet(); document.body.append(el);
+        sheet_all = page.evaluate("""(() => { const el = LRFPaper.lay(host => LRFWeekSheet.draw(host, 'week', [LRFSowView.where().week])); document.body.append(el);
           const text = el.innerText; el.remove(); return text; })()""")
         sheet_bad = ['tasks sheet: ' + line.strip()[:140] for line in sheet_all.split('\n') if said.search(line)]
         pick_seen, pick_bad = [], []
@@ -373,9 +374,9 @@ try:
         view('harvest')
         page.wait_for_timeout(120)
         hv = page.evaluate("""(() => { const sum = m => m.rows.reduce((n, r) => n + r.worth, 0), plan = LRFApp.state.plan;
-          return { model: sum(LRFHarvestView.model()), seen: sum(LRFForecast.kept(LRFApp.seenEngine(), { year: LRFApp.planYear() })), full: sum(LRFForecast.build(LRFEngine.create({ ...plan, settings: { ...plan.settings, features: {} } }, LRFLibrary), { year: LRFApp.planYear() })) }; })()""")
-        check('Off, Forecast model matches seenEngine and drops hidden tower and crate revenue',
-              abs(hv['model'] - hv['seen']) < 0.01 and hv['model'] < hv['full'], hv)
+          return { model: sum(LRFHarvestView.model()), kept: sum(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() })), full: sum(LRFForecast.build(LRFEngine.create({ ...plan, settings: { ...plan.settings, features: {} } }, LRFLibrary), { year: LRFApp.planYear() })) }; })()""")
+        check('Off, the Forecast drops the towers’ and crates’ revenue still to come, and is the one forecast every page reads',
+              abs(hv['model'] - hv['kept']) < 0.01 and hv['model'] < hv['full'], hv)
 
         view('succession')
         page.wait_for_timeout(120)
@@ -409,16 +410,140 @@ try:
         check('Switched on again, every space is drawn, Tasks lists every row and the records are the very ones',
               map_spaces() == spaces_on and page.evaluate('LRFSowView.tasks().length') == tasks_on and page.evaluate(RECORDS) == records,
               {'spaces': [spaces_on, map_spaces()], 'tasks': [tasks_on, page.evaluate('LRFSowView.tasks().length')]})
-        farm_page(page)
-        side = page.locator('[data-hook=feature-row][data-feature=towers] [data-hook=feature-switch]')
-        side.focus()
-        page.keyboard.press('Enter'); page.wait_for_timeout(200)
-        page.keyboard.press('Escape'); page.wait_for_timeout(200)
-        left = page.evaluate("LRFApp.feature('towers')") and side.evaluate('el => el === document.activeElement')
-        page.keyboard.press('Enter'); page.click('dialog[open] .btn.primary'); page.wait_for_timeout(250)
-        turned = page.evaluate("!LRFApp.feature('towers')") and side.evaluate('el => el === document.activeElement')
+
+        # ── the switches: in the middle of the season, so that some is picked and some is to come ──
         page.evaluate("while (LRFApp.state.undo.length) LRFApp.undo()")
-        check('By keyboard a part is asked about before it goes, Escape keeps it, and the switch keeps the focus throughout', left and turned, [left, turned])
+        page.wait_for_timeout(600)   # undone, and kept so before the page is opened again on a day in July
+        page.clock.set_fixed_time('2027-07-08T14:00:00Z')
+        page.reload()
+        page.wait_for_function('window.LRFApp?.state.ready')
+        page.wait_for_timeout(400)
+        farm_page(page)
+        ALL_IN = "Math.round(LRFForecast.kept(LRFApp.state.engine, { year: LRFApp.planYear() }).rows.reduce((n, r) => n + r.worth, 0))"
+        tile = lambda key: page.locator(f'[data-hook=feature-row][data-feature={key}]')
+        money = lambda text: [int(x.replace(',', '')) for x in re.findall(r'\$([\d,]+)', text)]
+        side = tile('greenhouses').locator('[data-hook=feature-switch]')
+        before, undo0 = page.evaluate(ALL_IN), page.evaluate('LRFApp.state.undo.length')
+        would = page.evaluate("['greenhouses', 'towers', 'crates'].map(k => Math.round(LRFForecast.goes(LRFApp.state.engine, k, LRFApp.today(), { year: LRFApp.planYear() }).worth))")
+        said_first = [money(tile(k).inner_text()) for k in ['greenhouses', 'towers', 'crates', 'water']]
+        check('Each switch carries the dollars that go before it is pressed, and a part no crop stands in carries none', all(would) and said_first == [[n] for n in would] + [[]], [would, said_first])
+        side.focus()
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(200)
+        goes = page.locator('[data-hook=parts-goes]').inner_text()
+        waits = page.evaluate("LRFApp.feature('greenhouses')") and side.get_attribute('aria-checked') == 'false' and page.locator('[data-hook=parts-save]').inner_text() == 'Leave out greenhouses'
+        check('Pressed, it only waits: what goes is said, the green key names it, the plan is as it was, and the switch keeps the focus',
+              waits and page.evaluate('LRFApp.state.undo.length') == undo0 and money(goes)[0] == before and abs(before - money(goes)[1] - would[0]) <= 1 and side.evaluate('el => el === document.activeElement'), [waits, before, would, goes[:200]])
+        page.evaluate("LRFApp.setView('assume')")
+        page.locator('[data-hook=parts-stay]').click()
+        stayed = page.evaluate('LRFApp.state.view') == 'farm' and side.get_attribute('aria-checked') == 'false'
+        page.locator('[data-hook=parts-cancel]').click()
+        check('Leaving the page with a switch waiting asks, Stay stays, and Cancel puts the switch back', stayed and side.get_attribute('aria-checked') == 'true' and page.evaluate("document.querySelector('[data-hook=parts-goes]').hidden"), stayed)
+
+        # a house and a field each have a job due today, the house an open find of the farm walk; and some seed is short that only houses would sow
+        page.evaluate("""(() => { const A = LRFApp, K = LRFWalkLog, S = A.state, at = '2027-07-05T12:00:00Z', on = '2027-07-05', due = '2027-07-08';
+          const house = S.plan.gardens.find(g => g.name === 'House A').id, field = S.plan.gardens.find(g => g.type === 'field').id, code = Object.keys(LRFCore.PROBLEMS).find(c => !K.NOT_ASKED_AGAIN.includes(c));
+          let book = K.problem(S.plan.lrfNext?.waterFeed || {}, house, on, { id: 'find-1', code, bedId: S.plan.beds.find(b => b.gardenId === house).id, severity: 'few', spot: K.SPOTS[0], at });
+          for (const [id, gardenId, text] of [['job-1', house, 'Tie up the vines'], ['job-2', field, 'Mend the gate']]) book = K.task(book, { id, text, gardenId, due, date: on, at });
+          A.saveWaterFeed(book, 'Farm walk'); })()""")
+        only = page.evaluate("""(() => { const e = LRFApp.state.engine, house = p => LRFFeatures.partOf(e, e.bedOf(p.bedId)) === 'greenhouses';
+          return LRFSeedLib.required(e, { today: LRFApp.today() }).rows.filter(r => r.variety && r.items.length && r.items.every(i => house(i.p))).map(r => r.variety.id); })()""")
+
+        def work():
+            page.evaluate("LRFApp.setView('sow'); LRFSowView.show(LRFApp.today())")
+            page.wait_for_timeout(250)
+            seen = page.locator('#swWrap').inner_text()
+            page.locator('.np-today nav button', has_text='Rest of the farm').click()
+            page.wait_for_timeout(250)
+            seen += page.locator('#swWrap').inner_text()
+            view('seeds')
+            page.click('#sdWrap [data-filter=short]')
+            page.wait_for_timeout(250)
+            short = page.evaluate("ids => ids.filter(id => document.querySelector(`.np-sd-r[data-variety=\"${id}\"]`)).length", only)
+            return ['Tie up the vines' in seen, 'House A' in seen, 'Mend the gate' in seen, short > 0]
+
+        had = work()
+        switch('greenhouses', False)
+        kept = work()
+        check('With Greenhouses left out, its jobs and finds are off Today and its seed is off the list of what is short; a field job stays', had == [True] * 4 and kept == [False, False, True, False], [had, kept])
+        covered = page.evaluate("(() => { const e = LRFApp.state.engine, v = LRFApp.shows(); return e.plan.gardens.filter(g => !v.garden(g)).map(g => g.name); })()")
+        left_in = money(goes)[1]
+        said = re.compile(r'\b(greenhouses|climate|tunnels?|houses|each house|' + '|'.join(re.escape(n) for n in covered) + r')\b', re.I)   # the nursery's own heated benches are not Greenhouses
+        seen = []
+        for name in ['map', 'sow', 'timeline', 'succession', 'trays', 'fields', 'water', 'equipment', 'harvest', 'pick', 'seeds', 'assume']:
+            view(name)
+            seen += words(name)
+        page.evaluate("LRFCropView.open('farm')")
+        seen += words('every crop’s defaults')
+        page.evaluate("LRFApp.setView('timeline'); LRFOpenings.open()")
+        seen += words('open ground', 700)
+        page.keyboard.press('Escape')
+        for query in ['tomato', covered[0]]:
+            page.evaluate("LRFApp.setView('map'); LRFFind.open()")
+            page.keyboard.type(query)
+            seen += [line for line in words('find ' + query) if query not in line]
+            page.keyboard.press('Escape')
+        bar_words = page.evaluate("[...document.querySelectorAll('.np-words .np-word')].filter(w => !w.hidden).map(w => w.dataset.word)")
+        check('With Greenhouses left out no page names a house or a tunnel, and the bar closes up over Houses',
+              covered and not seen and 'houses' not in bar_words and 'field' in bar_words and page.evaluate(RECORDS) == records, {'seen': seen[:6], 'bar': bar_words})
+        view('assume')
+        page.evaluate("LRFCropView.open('')")
+        page.wait_for_timeout(300)
+        crops_say = page.evaluate("document.body.innerText.match(/\\$([\\d,]+)\\s+projected/)?.[1]")
+        view('harvest')
+        page.wait_for_timeout(300)
+        forecast_says = money(page.locator('[data-hook=fc-season-total]').first.inner_text())
+        today_says = money(page.evaluate("LRFTodaySeason.list(LRFApp.today()).find(c => c.id === 'revenue').title"))
+        said_by = [page.evaluate(ALL_IN), *money('$' + (crops_say or '0')), *forecast_says[:1], *today_says]
+        check('Crops, Forecast and Today then say the revenue the switch said would be left, what is picked already with it', len(said_by) == 4 and all(abs(n - left_in) <= 1 for n in said_by), [left_in, said_by])
+        # a June week of a crop picked in a house: the figure holds what the house gave, and the list under it names no bed of the house
+        june = page.evaluate("""(() => { const m = LRFHarvestView.model(), v = LRFApp.shows(), F = LRFForecast;
+          for (const c of F.periods(m, 'week')) for (const r of m.rows) {
+            const of = r.plantings.map(x => [v.planting(x.p), F.share(x, c.i0, c.i1)]).filter(([, n]) => n > 0.5);
+            if (of.length && of.some(([shown]) => !shown)) { LRFHarvestView.showPeriod({ key: r.key, unit: r.unit, from: c.start, to: c.end, grain: 'week' }); return { crop: r.name, shown: of.filter(([shown]) => shown).length }; }
+          } })()""")
+        page.wait_for_timeout(200)
+        card = page.locator('[data-hook=fc-from]')
+        told = {'june': june, 'rows': card.locator('[data-hook=fc-from-row]').count(), 'gone': card.locator('[data-hook=fc-from-gone]').count(), 'names': [x for x in words('a June figure') if x]}
+        check('A June figure with picking from a house keeps it, says how much came from what is now left out, and names no house', june and told['rows'] == june['shown'] and told['gone'] == 1 and not told['names'], told)
+        page.keyboard.press('Escape')
+
+        farm_page(page)
+        for key in ['greenhouses', 'towers']:
+            tile(key).locator('[data-hook=feature-switch]').click()
+        both = page.locator('[data-hook=parts-save]').inner_text()
+        ways = money(page.locator('.np-goes-sum').inner_text())[-2:]
+        check('One part going while another comes back: each is said by its own dollars', all(abs(a - b) <= 1 for a, b in zip(ways, [would[1], would[0]])), [ways, would])
+        undo1 = page.evaluate('LRFApp.state.undo.length')
+        page.click('[data-hook=parts-save]')
+        page.wait_for_timeout(200)
+        one = page.evaluate("LRFApp.feature('greenhouses') && !LRFApp.feature('towers')") and page.evaluate('LRFApp.state.undo.length') == undo1 + 1
+        page.evaluate("while (LRFApp.state.undo.length) LRFApp.undo()")
+        page.wait_for_timeout(200)
+        check('Two switches are one save and one Undo, and undone the farm is whole again', both == 'Save 2 changes' and one and page.evaluate(ALL_IN) == before and page.evaluate(RECORDS) == records and money(tile('greenhouses').inner_text()) == [would[0]], [both, one])
+        # a house and the field share this week's basil, and the house gave some of it before it was left out
+        page.evaluate("""(() => { const A = LRFApp, e = A.state.engine, F = LRFForecast, house = p => LRFFeatures.partOf(e, e.bedOf(p.bedId)) === 'greenhouses';
+          const p = F.kept(e).rows.find(r => r.name === 'Basil').plantings.map(x => x.p).find(house), { thing, unit } = A.harvestProducts(p)[0];
+          A.recordHarvest({ id: 'pick-1', plantingId: p.id, date: '2027-07-06', thing, unit, marketable: 20, culls: 0 }); })()""")
+        page.evaluate('LRFApp.setFeatures({ greenhouses: false })')
+        page.evaluate("LRFApp.setView('sow'); LRFSowView.show(LRFApp.today())")
+        page.wait_for_timeout(250)
+        due = page.locator('[data-hook=today-picking] p', has_text='Basil').inner_text()
+        view('assume')
+        page.locator('#cdSheet').get_by_role('button', name='Close this crop').click()   # beside an open crop the list has no column for this week
+        basil = page.evaluate("LRFApp.state.engine.crops().find(c => c.name === 'Basil').id")
+        page.wait_for_timeout(250)
+        ready = page.locator(f'.np-cr-r[data-crop="{basil}"] .c-week b').first.inner_text()
+        left = re.search(r'\b0 of (\d+) lb', due)
+        check('This week’s picking is what the beds that are left give, the same on Today and on Crops, with nothing a house gave counted against it', bool(left) and ready == left[1], [due, ready])
+        page.clock.set_fixed_time('2027-03-05T14:00:00Z')
+        shared = page.evaluate("""(() => { const v = LRFApp.shows(), l = LRFSowView.figures().list.find(l => l.unit === 'seeds' && l.variety && LRFSowView.seen(l) && !l.doneAmount && l.members.some(m => !v.planting(m.p)));
+          if (!l) return null;
+          LRFApp.setView('seeds'); LRFSeeds.select({ type: 'variety', id: l.variety.id });
+          return { date: l.date, amount: l.amount }; })()""")
+        page.wait_for_timeout(300)
+        asked = page.evaluate("[...document.querySelectorAll('[data-hook=seed-day]')].map(d => d.dataset.need)")
+        check('A sowing a house shares with a bed is sown whole, so Seed asks for all of it', shared and f"seeds={shared['amount']}" in asked, [shared, asked])
         check('No error on the page', not errors, errors[:3])
         browser.close()
 except Exception as error:   # a check that stops says so in its result

@@ -18,6 +18,16 @@ app, work, tests, plan = map(Path, sys.argv[1:5])
 mode, *terms = sys.argv[5:]
 faults = {
     "node": [
+        ("a new recipe forgets what the leftover holds", "dosatrons.js", "(now[id] || 0) * holds - (was[id] || 0) * left", "(now[id] || 0) * (holds - left)", "a recipe said yes to is weighed"),
+        ("a fill weighs the new recipe and the Dosatron keeps the old", "dosatrons.js", "Object.keys(rates).length ? withRecipe(d, rates) : d", "d", "a recipe said yes to is weighed"),
+        ("only the fill that brought a recipe in keeps it", "dosatrons.js", "next || (broughtIn(book, d, slot) ? rateOf(d, slot) : null)", "next", "the fill that brought a recipe in is taken back"),
+        ("a yes outlives the formula it was given over", "dosatrons.js", " || !underOne(yes, d)) return null", ") return null", "a yes given over one formula"),
+        ("a fill's recipe stands over a formula chosen since", "dosatrons.js", " && underOne(r, d)).at(-1)", ").at(-1)", "a recipe that came in with a fill stands"),
+        ("a fill's recipe is written on the Dosatron with the next change", "dosatrons.js", "theirs ? { ...fields, recipe: had.recipe } : fields", "fields", "a fill taken back takes its recipe back also"),
+        ("a leftover too strong for the new recipe is topped up", "dosatrons.js", "if (lb < -0.0005) throw", "if (false) throw", "less of a product over leftover stock"),
+        ("a yes waits for ever", "dosatrons.js", "since > YES_DAYS * DAY || ", "", "a no, a yes taken back"),
+        ("a Dosatron off autopilot still takes the new recipe", "dosatrons.js", "isPair(d) && d.autopilot !== false ? adviceLog()", "isPair(d) ? adviceLog()", "a no, a yes taken back"),
+        ("a fill taken back leaves the new recipe standing", "dosatrons.js", "W.groups(book, 'refill').map(g => g.chosen).filter(r => r.mix)", "W.values(book.reports).filter(r => r.mix)", "a fill taken back takes its recipe back with it"),
         ("a pair mixes at two ratios", "dosatrons.js", "gallons: d.tanks[slot].gallons, ratio: d.ratio, beds: [],", "gallons: d.tanks[slot].gallons, ratio: slot === 'a' ? d.ratio : 200, beds: [],",
          "a pair holds one ratio"),
         ("half a pair's strength is given as the whole", "dosatrons.js", "parts.some(p => p?.[key] == null) ? null : parts.reduce((total, p) => total + p[key], 0)", "parts.every(p => p?.[key] == null) ? null : parts.reduce((total, p) => total + (p?.[key] ?? 0), 0)",
@@ -117,8 +127,8 @@ faults = {
          "mixes.some(m => !m)", "mixes.every(m => !m)",
          "elements() returns null when any tank mix is not said"),
         ("mixOf ignores a pair's custom recipe", "dosatrons.js",
-         "const src = d.recipe ? (isObj(d.recipe[slot]) ? d.recipe[slot] : null) : FORMULAS[d.formula]?.[slot];",
-         "const src = FORMULAS[d.formula]?.[slot];",
+         "const src = !isPair(d) ? null : d.recipe ? d.recipe[slot] : FORMULAS[d.formula]?.[slot];",
+         "const src = !isPair(d) ? null : FORMULAS[d.formula]?.[slot];",
          "a pair recipe overrides its formula"),
         ("dosatron() drops a pair's custom recipe", "dosatrons.js",
          "recipe: cleanRecipe(fields?.recipe, book),", "recipe: null,",

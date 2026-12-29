@@ -741,7 +741,7 @@
     }
     return weight > 0 ? sum / weight : 1;
   }
-  /** Past watering days for one valve over the last week up to `day` (#1012). Disputed, untimed or unknown-inch runs return null instead of fabricating 0. */
+  /** Past watering days for one valve over the last week up to `day` (#1012), each with its runs ({ at, inches }). Disputed, untimed or unknown-inch runs return null instead of fabricating 0. */
   function pastWaterDays(ctx, zone, day, areaOf, forecast, link, earliestObs) {
     const { eng, runs, farmDay } = ctx;
     const winStart = addDays(day, 1 - SAME_WEEK);
@@ -772,6 +772,7 @@
       return null;
     }
     const appliedByDay = new Map();
+    const runsByDay = new Map();
     let firstDay = null;
     for (const group of mine) {
       if (group.workConflict) {
@@ -794,7 +795,9 @@
       if (gallons === null || !area) {
         return null;
       }
-      appliedByDay.set(d, (appliedByDay.get(d) || 0) + W.inchesOver(gallons, area));
+      const inches = W.inchesOver(gallons, area);
+      appliedByDay.set(d, (appliedByDay.get(d) || 0) + inches);
+      runsByDay.set(d, [...(runsByDay.get(d) || []), { at: runTimeOf(group), inches }]);
     }
     if (earliestObs && earliestObs >= winStart && earliestObs < firstDay) {
       firstDay = earliestObs;
@@ -822,7 +825,7 @@
         // under a cloth marked on that day, that much less was used, as for the days to come; a use that was given is left as given
         etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link) * (1 - F.gardenCut(eng, zone.gardenId, d));
       }
-      days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3) });
+      days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3), ...(runsByDay.has(d) ? { runs: runsByDay.get(d) } : {}) });
     }
     return days.length ? days : null;
   }

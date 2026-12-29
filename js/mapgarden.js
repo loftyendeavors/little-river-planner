@@ -375,7 +375,7 @@
         return flat ? [q[0], q[1], d, d] : [q[0], q[1] + q[3] - d, d, d];
       };
       const list = boxes.filter(([id]) => to.has(id)).map(([id, q]) => {
-        const b = this.lay.bed(id), parts = this.say.partsOf(b, this.view.day), tone = parts.length ? Draw.tones.crop(parts[0]) : this.say.isOpen(id, this.view.day) ? Draw.tones.open() : Draw.tones.rest(), uri = parts.length && root.LRFThumbs.get(parts[0].photos[0]);
+        const b = this.lay.bed(id), parts = this.say.partsOf(b, this.view.day), tone = parts.length ? Draw.tones.crop(parts[0]) : this.say.isOpen(id, this.view.day) ? Draw.tones.open() : Draw.tones.rest(), uri = parts.length && root.LRFThumbs.pic(parts[0].photos[0]);
         const photo = uri ? h('img', { src: uri, alt: '' }) : null, white = h('u'), el = h('i', { style: { background: Draw.fill(tone) } }, photo, white), a = at(q, from), z = at(to.get(id), N.at);
         host.append(el);
         return { el, photo, white, a, z, ha: end(a, level), hz: end(z, N.laid.level) };

@@ -425,22 +425,28 @@
     if (found.length !== 1) throw new Error('That lot is no longer there.');
     return found[0];
   }
-  /** A new lot. input: { key, unit, quantity, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate? } */
+  /** A new lot. input: { key, unit, quantity, about?, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate? } */
   function addLot(inventory, input, ctx) {
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
     const lot = { quantity: amountOf(input.quantity, unit, 'Quantity'), year: yearOf(input.year === undefined ? ctx.year : input.year), supplier: String(input.supplier || '').trim(), lotNumber: String(input.lotNumber || '').trim(), usable: status === 'usable',
       storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
+    if (input.about === true) lot.about = true;
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
     if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = Number.isInteger(input.packs) && input.packs > 1 ? input.packs : 1; }
     for (const key of ['packLabel', 'orderDate']) if (input[key]) lot[key] = String(input[key]);
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
-  /** Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier, germination (a percent). `kind` is the change log's word for the change. */
+  /**
+   * Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier, germination (a percent). `kind` is the change log's word for the change.
+   * about: true says the quantity is an estimate, as a count from a photo is. It stays with the lot while seed is sown from it or comes
+   * back, and a count that doesn't say it takes it off.
+   */
   function updateLot(inventory, id, patch, kind, ctx, reason) {
     const lib = readable(inventory), before = findLot(lib, id), after = { ...before };
     if ('quantity' in patch) after.quantity = amountOf(patch.quantity, before.unit, 'Quantity');
+    if (patch.about === true) after.about = true; else if ('about' in patch || ('quantity' in patch && kind === 'count')) delete after.about;
     if ('year' in patch) after.year = yearOf(patch.year);
     for (const key of ['lotNumber', 'storageNote', 'note', 'supplier']) if (key in patch) after[key] = String(patch[key] || '').trim();
     if ('germination' in patch) { const said = germOf(patch.germination); if (said.percent !== percentOf(before)) after.germination = said; }
@@ -543,7 +549,10 @@
       const after = { ...before, quantity: 0, updatedAt: ctx.now };
       lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'pour', before, after, `Poured into ${lot.id}`, ctx);
     }
-    const held = lots.reduce((n, l) => n + Number(l.quantity), 0), full = { ...lot, quantity: lot.unit === 'g' ? trim6(held) : held };
+    const held = lots.reduce((n, l) => n + Number(l.quantity), 0);
+    // the sum of what they were said to hold is no surer than they were; another amount is a count of its own
+    if (lots.some(l => l.about === true) && Math.abs(held - lot.quantity) < 1e-6) lot.about = true;
+    const full = { ...lot, quantity: lot.unit === 'g' ? trim6(held) : held };
     lib.lots.push(lot); logged(lib, 'pour', null, full, 'Poured from ' + lots.map(l => l.id).join(', '), ctx);
     if (Math.abs(full.quantity - lot.quantity) > 1e-6) logged(lib, 'count', full, lot, COUNTED_IN, ctx);
     // a count in hand that has been through all of them has been through this one
@@ -1133,7 +1142,7 @@
       if (!u.lotId || !(q > 0)) continue;
       const lot = (lib && Array.isArray(lib.lots) ? lib.lots : []).find(l => l && l.id === u.lotId && l.deleted !== true && l.unit === u.unit);
       if (!lot) { lost = trim6(lost + q); continue; }
-      lib = updateLot(lib, lot.id, { quantity: u.unit === 'g' ? trim6((Number(lot.quantity) || 0) + q) : (Number(lot.quantity) || 0) + q }, 'count', ctx, `Sowing ${batchId} taken back: ${q} ${u.unit} returned`) || lib;
+      lib = updateLot(lib, lot.id, { quantity: u.unit === 'g' ? trim6((Number(lot.quantity) || 0) + q) : (Number(lot.quantity) || 0) + q, about: lot.about === true }, 'count', ctx, `Sowing ${batchId} taken back: ${q} ${u.unit} returned`) || lib;
       passOn(lib, lot.id, ctx);
       returned = trim6(returned + q);
     }
@@ -1534,7 +1543,7 @@
     return lib;
   }
   /**
-   * A lot is counted. said: { quantity } what is left, { year } the year on it, or { noYear: true } when it can't be told, which takes a
+   * A lot is counted. said: { quantity } what is left, with { about: true } where that is an estimate, { year } the year on it, or { noYear: true } when it can't be told, which takes a
    * wrong one off. A year alone counts nothing: before what is left is said, it is only kept on the lot.
    */
   function countLot(inventory, lotId, said, ctx) {
@@ -1544,12 +1553,16 @@
       if (said.noYear) throw new Error('Say what is left first, then that its year can’t be told.');
       return updateLot(inventory, lotId, { year: patch.year }, 'details', ctx);
     }
-    if (said.quantity !== undefined) patch.quantity = said.quantity;
-    return markCounted(updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId, was, ctx, said.year ? false : said.noYear);
+    if (said.quantity !== undefined) { patch.quantity = said.quantity; patch.about = said.about === true; }
+    const counted = said.quantity !== undefined, after = updateLot(inventory, lotId, patch, counted ? 'count' : 'details', ctx, 'Seed count') || lib, lot = findLot(after, lotId);
+    // A poured packet found to hold just what its lots were said to is counted all the same: with a line in the log, a join with another
+    // device goes by this count and not by those lots (js/merge.js).
+    if (counted && after === lib && partsOf(lot).length) logged(lib, 'count', lot, { ...lot, updatedAt: ctx.now }, 'Seed count', ctx);
+    return markCounted(after, lotId, was, ctx, said.year ? false : said.noYear);
   }
   /** "None" where nothing is entered: nothing to change, and it is remembered. */
   const countNone = (inventory, rowKey, ctx) => markCounted(readable(inventory), rowKey, null, ctx);
-  /** A packet found in the count that no lot stands for: a new lot, counted. packet: { key, unit, quantity, packSize, supplier, year? }. */
+  /** A packet found in the count that no lot stands for: a new lot, counted. packet: { key, unit, quantity, about?, packSize, supplier, year?, lotNumber? }. */
   function countAdd(inventory, packet, ctx) {
     const lib = addLot(inventory, { ...packet, status: 'usable', year: packet.year || '' }, ctx), lot = lib.lots[lib.lots.length - 1];
     markCounted(lib, lot.id, 0, ctx);

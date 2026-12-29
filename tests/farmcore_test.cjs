@@ -338,6 +338,19 @@ t('FAO-56: Table 22 depletion at 5 mm a day, more allowed when the crop drinks l
   assert.deepStrictEqual(['rawIn', 'drIn', 'state'].map(k => F.soilWater({ method: 'soil', crop: 'tomato' }, days)[k]), [0.85, 0.72, 'ok']);
   assert.strictEqual(F.soilWater({ method: 'soil', crop: 'tomato' }, days, [{ date: '2027-05-12', feel: 'soggy' }]).state, 'saturated');
 });
+t('water run after a squeeze comes on top of what the hand felt; before it, or where either has no time, the squeeze stands for its day', () => {
+  const day = '2027-05-12', at = hour => `${day}T${hour}:00.000Z`;
+  const read = (runAt, feltAt, feel = 'dry', inches = 1.5) => {
+    const soil = F.soilWater({ method: 'soil', crop: 'tomato', tawIn: 2 }, [{ date: day, etcIn: 0.1, appliedIn: inches, runs: [{ at: runAt, inches }] }], [{ date: day, feel, at: feltAt }]);
+    const call = F.irrigationCall({ id: 'z', method: 'soil', inPerHour: 0.3 }, soil, {});
+    return [soil.state, call.run, soil.drIn];
+  };
+  const dry = ['dry', true, read(undefined, undefined)[2]];
+  assert.ok(dry[2] > 0.9 && dry[2] < 1.5);
+  assert.deepStrictEqual(read(at('16:00'), at('13:00')), ['wet', false, 0]);
+  assert.deepStrictEqual([read(at('11:00'), at('13:00')), read(undefined, at('13:00')), read(at('16:00'), undefined)], [dry, dry, dry]);
+  assert.strictEqual(read(at('16:00'), at('13:00'), 'dry', 0.5)[2], Number((dry[2] - 0.5).toFixed(2)), 'a short run only makes up its own inches');
+});
 t('irrigation: a saturated bed gets no water; a refill fills to full; bags leach', () => {
   assert.strictEqual(F.irrigationCall({ id: 'z' }, { state: 'saturated', share: 0, rawIn: 0.85, drIn: 0 }, { etcIn: 0.1 }).why, 'too-wet');
   const mid = { state: 'ok', share: 0.6, rawIn: 0.85, drIn: 0.51, source: 'feel' };
@@ -2182,6 +2195,10 @@ t('leak repair day credits only water run outside the broken interval even witho
   x.book.reports.repaired = { ...run, job: 'repaired', id: 'repaired', at: x.time(12, 15) };
   assert.equal(balance(0.4), balance(0.2, x.time(12, 15)));
   assert.ok(balance(0.4) < dry);
+  // the same after the hand found it dry that morning: the run that was lost adds nothing to it
+  const felt = (...hours) => F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, soil: { east: { obs: [{ date: DATE, feel: 'dry', at: x.time(12, 8) }],
+    days: [{ date: DATE, appliedIn: 0.2 * hours.length, etcIn: 0.2, runs: hours.map(h => ({ at: x.time(12, h), inches: 0.2 })) }] } } }).rows.water[0].soil.drIn;
+  assert.deepStrictEqual([felt(12), felt(12, 15)], [felt(), Number((felt() - 0.2).toFixed(2))]);
 });
 t('backdated drip repair releases the zone on the right Monday and counts irrigation after the repair day', () => {
   const K = req('walklog.js');
@@ -2997,6 +3014,157 @@ t('houseMove silent houseAir never counts as cool and bed-scoped tissue test sta
     evidence: { tissue: { date: '2027-06-20', bedIds: fullBeds, values: { N: 6.2 } }, ranges: { N: [3.5, 5.0] } }
   });
   assert.strictEqual(fullOnly.ways.find(w => w.id === 'feed').ruledOut, 'Leaf or sap test shows nitrogen is already high.');
+});
+// ── the feed at the dripper, and a new recipe at the fill (#856) ──
+/* House B in bags on a pair of 20 gallon tanks of 5-11-26 and calcium nitrate, which lasts 10 days and was last filled on May 4, so it is
+   due on May 14: the day after DATE. On DATE its cucumber and peppers are 40 days in. */
+const D856 = req('dosatrons.js'), L856 = req('labtests.js'), A856 = req('advicelog.js'), K856 = req('walklog.js');
+const bagged = { ...plan, beds: plan.beds.map(b => (b.gardenId === B ? { ...b, media: 'bag' } : b)) }, engBags = E.create(bagged, Lib);
+let marks856 = 0;
+const markOn = (day, hour, on = plan) => ({ at: `2027-${day}T${hour}:00:00.000Z`, entered: `2027-${day}T${hour}:00:00.000Z`, plan: on });
+const fillOn = (book, id, day, hour, on) => D856.refill(book, id, { ...markOn(day, hour, on), id: () => `fill${++marks856}` });
+const emptyOn = (book, id, day, hour, on) => ['a', 'b'].reduce((b, slot) => D856.empty(b, id, slot, { ...markOn(day, hour, on), id: `out${++marks856}` }), book);
+const shelf856 = ids => Object.fromEntries(ids.map(id => [id, W799.product(id, D856.PRODUCTS[id])]));
+const KNO3 = 'potassium-nitrate', EPSOM = 'epsom-salt', CALCIUM = 'calcium-nitrate';
+const pairIn = (garden, formula, on) => {
+  let book = D856.save({ products: shelf856([KNO3, EPSOM, CALCIUM]) }, 'd', { name: 'Pair', formula, tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+  book = fillOn(D856.feedPlace(book, 'garden', garden, 'd'), 'd', '04-24', '16', on);
+  return fillOn(emptyOn(book, 'd', '05-04', '16', on), 'd', '05-04', '18', on);
+};
+const bags856 = pairIn(B, 'fruiting', bagged);
+const guideB = (book, day = DATE) => F.feedGuide({ engine: engBags, book }, 'd', day);
+const elementIn = (guide, el) => guide.elements.find(e => e.el === el);
+const labB = (book, id, kind, date, analyte, value, range) => L856.save(book, id, { kind, date, gardenId: B, bedIds: [], readings: [{ analyte, value: String(value), unit: 'ppm', range, method: 'Meter' }] }, bagged);
+const lowK = (book, id, date, kind = 'sap') => labB(book, id, kind, date, 'Potassium', 2100, [3000, 4000]);
+const answered = (book, fate, day = DATE) => {
+  const { suggestion } = guideB(book, day);
+  return A856.answerFeed(book, 'farm', day, { dosatronId: 'd', fate, from: 'as it is', to: 'as suggested', recipe: suggestion.next, basis: suggestion.basis, seen: suggestion.seen, at: `${day}T20:00:00.000Z` });
+};
+const drainOn = (book, day, ec) => K856.drain(book, K856.keyOf(B, day), 'pepper', { inOz: 32, outOz: 8, ec, at: `${day}T15:00:00.000Z` });
+const saltStep = guide => guide.suggestion?.recipe.map(r => [r.tank, r.product, r.lbPerGal, r.lbFullTank]);
+
+t('a feed’s ppm stands beside what crops in bags want at their age, and beds in the ground have no such aim', () => {
+  const guide = guideB(bags856), k = elementIn(guide, 'K');
+  assert.deepEqual([k.ppm, k.aim, k.heading], [210.1, [200, 350], 'no test']);
+  assert.deepEqual([guide.fillDay, guide.suggestion], ['2027-05-14', null]);
+  // the cucumber's own nitrogen in its first five weeks has no published figure, so the two crops together have none
+  assert.deepEqual([elementIn(guideB(bags856, '2027-05-04'), 'N').aim, elementIn(guideB(bags856, '2027-05-04'), 'K').aim], [null, [150, 350]]);
+  assert.equal(elementIn(F.feedGuide({ engine: eng, book: bags856 }, 'd', DATE), 'K').aim, null);
+});
+t('one low potassium test adds 1/16 lb of potassium nitrate a gallon at the next fill, and a second that agrees 1/8 lb', () => {
+  const one = guideB(lowK(bags856, 's1', '2027-05-08'));
+  assert.deepEqual(saltStep(one), [[2, 'Potassium nitrate', 0.0625, 1.25]]);
+  assert.deepEqual(one.suggestion.change, [{ el: 'K', ppm: 14.3 }, { el: 'N', ppm: 5.1 }]);
+  assert.deepEqual([one.suggestion.basis, one.suggestion.atFill, one.suggestion.answer], ['one', '2027-05-14', 'waiting']);
+  const two = guideB(lowK(lowK(bags856, 's1', '2027-05-08'), 's2', '2027-05-10'));
+  assert.deepEqual([saltStep(two), two.suggestion.basis], [[[2, 'Potassium nitrate', 0.125, 2.5]], 'agree']);
+  // drain EC under what the roots want agrees with a test, and by itself points at nothing
+  const drained = (book, ec) => guideB(drainOn(book, '2027-05-10', ec));
+  assert.deepEqual([elementIn(drained(bags856, 2.5), 'K').heading, drained(bags856, 2.5).suggestion], ['no test', null]);
+  assert.equal(elementIn(drained(labB(bags856, 's1', 'sap', '2027-05-08', 'Potassium', 3500, [3000, 4000]), 2.5), 'K').heading, 'steady');
+  assert.deepEqual([2.5, 3.8, 4.6].map(ec => elementIn(drained(lowK(bags856, 's1', '2027-05-08'), ec), 'K')).map(k => [k.heading, k.readings]), [['falling', 2], ['falling', 1], ['disagree', 2]]);
+});
+t('readings that disagree, a newer one that is in range, a full tank and a switched-off autopilot each suggest nothing', () => {
+  const low = lowK(bags856, 's1', '2027-05-08');
+  const against = guideB(labB(low, 't1', 'tissue', '2027-05-09', 'Potassium', 6, [2, 4]));
+  assert.deepEqual([elementIn(against, 'K').heading, against.suggestion], ['disagree', null]);
+  const healed = guideB(labB(low, 's2', 'sap', '2027-05-10', 'Potassium', 3500, [3000, 4000]));
+  assert.deepEqual([elementIn(healed, 'K').heading, healed.suggestion], ['steady', null]);
+  assert.equal(guideB(low, '2027-05-10').suggestion, null);
+  assert.equal(guideB(D856.save(low, 'd', { ...D856.one(low, 'd'), autopilot: false })).suggestion, null);
+  assert.equal(guideB(lowK(bags856, 'old', '2027-04-05')).suggestion, null);
+});
+t('a test with no range of its own speaks once it has moved more than a tenth from the last one like it', () => {
+  const plain = (book, id, date, value) => labB(book, id, 'soil-extract', date, 'Magnesium', value);
+  const heading = value => elementIn(guideB(plain(plain(bags856, 'e1', '2027-04-20', 40), 'e2', '2027-05-10', value)), 'Mg').heading;
+  assert.deepEqual([heading(30), heading(38), heading(50)], ['falling', 'steady', 'rising']);
+});
+t('a step is held back in words where the salt is not on the shelf or brings another element that is high', () => {
+  const low = lowK(bags856, 's1', '2027-05-08'), why = guide => elementIn(guide, 'K').basis.at(-1).text;
+  const bare = guideB({ ...low, products: shelf856([EPSOM, CALCIUM]) });
+  assert.deepEqual([bare.suggestion, /not among your fertilizers/.test(why(bare))], [null, true]);
+  const leafy = guideB(labB(low, 't1', 'tissue', '2027-05-09', 'Nitrogen', 6.5, [4, 6]));
+  assert.deepEqual([leafy.suggestion, /also moves nitrogen/.test(why(leafy))], [null, true]);
+});
+t('a salt is held back by what it holds itself, also where the blend beside it does not say how much of that it has', () => {
+  const leaf = (book, id, analyte, value, range) => labB(book, id, 'tissue', '2027-05-08', analyte, value, range), blend = pairIn(B, 'tomato', bagged), short = leaf(blend, 't1', 'Magnesium', 0.2, [0.3, 0.6]);
+  assert.deepEqual([elementIn(guideB(short), 'S')?.ppm ?? null, saltStep(guideB(short)).map(r => r[1])], [null, ['Epsom salt']]);
+  const high = guideB(leaf(short, 't2', 'Sulfur', 1.4, [0.3, 0.8]));
+  assert.deepEqual([high.suggestion, /also moves sulfur/.test(elementIn(high, 'Mg').basis.at(-1).text)], [null, true]);
+});
+t('only a drain check is read as the drain’s EC: a pour-through or a lab’s stands for neither side', () => {
+  const checked = (method, ec) => elementIn(guideB(W799.saveFertilityCheck(lowK(bags856, 's1', '2027-05-08'), { id: 'c1', bedId: bedOfCrop(B, 'pepper'), cropId: 'pepper', plantingId: '', date: '2027-05-10', method, ec }, bagged)), 'K');
+  assert.deepEqual([['drain', 2], ['pour', 2], ['lab', 2], ['pour', 5]].map(([method, ec]) => checked(method, ec)).map(k => [k.heading, k.readings]), [['falling', 2], ['falling', 1], ['falling', 1], ['falling', 1]]);
+});
+t('nothing is asked about a tank that was filled today, though the other one of the pair is still to be filled', () => {
+  const low = lowK(bags856, 's1', '2027-05-08'), out = emptyOn(low, 'd', '05-14', '16', bagged);
+  const filled = slot => D856.refill(out, 'd', { ...markOn('05-14', '18', bagged), id: () => `fill${++marks856}`, slots: [slot] });
+  assert.deepEqual(saltStep(guideB(out, '2027-05-14')), [[2, 'Potassium nitrate', 0.0625, 1.25]]);
+  assert.deepEqual([saltStep(guideB(filled('a'), '2027-05-14')), guideB(filled('b'), '2027-05-14').suggestion], [[[2, 'Potassium nitrate', 0.0625, 1.25]], null]);
+  assert.ok(guideB(D856.empty(filled('b'), 'd', 'b', { ...markOn('05-23', '16', bagged), id: `out${++marks856}` }), '2027-05-23').suggestion);
+  // where only the calcium is ever marked empty, nobody knows how long the other tank lasts, and it is asked about with the calcium
+  const calcium = (book, day) => D856.empty(book, 'd', 'a', { ...markOn(day, '16', bagged), id: `out${++marks856}` }), once = D856.save({ products: shelf856([KNO3, EPSOM, CALCIUM]) }, 'd', { name: 'Pair', formula: 'fruiting', tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+  const halfSaid = calcium(fillOn(D856.feedPlace(once, 'garden', B, 'd'), 'd', '05-04', '16', bagged), '05-14');
+  assert.deepEqual(saltStep(guideB(lowK(halfSaid, 's1', '2027-05-08'), '2027-05-14')), [[2, 'Potassium nitrate', 0.0625, 1.25]]);
+});
+t('a leaf that looks short of potassium on two walks is one reading, and says nothing more once it looks better', () => {
+  const find = (book, day) => K856.problem(book, B, day, { code: 'kDef', id: `find-${day}`, beds: [bedOfCrop(B, 'pepper')], at: `${day}T15:00:00.000Z` });
+  const seen = find(find(bags856, '2027-05-05'), '2027-05-12'), k = elementIn(guideB(seen), 'K');
+  assert.deepEqual([k.heading, k.readings], ['falling', 1]);
+  const better = K856.answer(seen, B, '2027-05-13', { walk: K856.keyOf(B, '2027-05-12'), find: 'find-2027-05-12', answer: 'better', at: '2027-05-13T15:00:00.000Z' });
+  assert.equal(elementIn(guideB(better), 'K').readings, 1);   // the first find was not asked about again
+  const both = K856.answer(better, B, '2027-05-13', { walk: K856.keyOf(B, '2027-05-05'), find: 'find-2027-05-05', answer: 'gone', at: '2027-05-13T15:05:00.000Z' });
+  assert.equal(elementIn(guideB(both), 'K').heading, 'no test');
+});
+t('a recipe said yes to goes in at the fill and uses its reading up; a test that was still at the lab then earns the other half', () => {
+  const yes = answered(lowK(bags856, 's1', '2027-05-08'), 'approved');
+  assert.deepEqual([guideB(yes).suggestion.answer, saltStep(guideB(yes))], ['accepted', [[2, 'Potassium nitrate', 0.0625, 1.25]]]);
+  const filled = fillOn(emptyOn(yes, 'd', '05-14', '16', bagged), 'd', '05-14', '18', bagged), later = guideB(filled, '2027-05-22');
+  assert.deepEqual([elementIn(later, 'K').ppm, elementIn(later, 'K').heading, later.suggestion], [224.4, 'no test', null]);
+  const back = guideB(lowK(filled, 's2', '2027-05-12'), '2027-05-22');
+  assert.deepEqual(back.suggestion.recipe.map(r => [r.product, r.from, r.to]), [['Potassium nitrate', 0.0625, 0.125]]);
+});
+t('a recipe said no to stays away until a reading it was not told of comes in', () => {
+  const no = answered(lowK(bags856, 's1', '2027-05-08'), 'declined');
+  assert.equal(guideB(no).suggestion, null);
+  assert.deepEqual(saltStep(guideB(lowK(no, 's2', '2027-05-10'))), [[2, 'Potassium nitrate', 0.125, 2.5]]);
+  // the drain gone low since then is something new, and one that was low already is not
+  assert.deepEqual(saltStep(guideB(drainOn(no, '2027-05-11', 2.5))), [[2, 'Potassium nitrate', 0.125, 2.5]]);
+  const knew = answered(drainOn(lowK(bags856, 's1', '2027-05-08'), '2027-05-10', 2.5), 'declined');
+  assert.equal(guideB(drainOn(knew, '2027-05-12', 2.4)).suggestion, null);
+});
+/* House A's tomatoes stand in the ground on calcium nitrate and potassium nitrate: a soil test and the water of the week make the recipe. */
+const ground856 = pairIn(A, 'nitrates', plan), guideA = (book, day = DATE) => F.feedGuide({ engine: eng, book }, 'd', day);
+const soilA = (book, readings) => L856.save(book, 'soil', { kind: 'soil', date: '2027-03-10', gardenId: A, bedIds: [], readings }, plan);
+const morganK = value => ({ analyte: 'Potassium', value: String(value), unit: 'lb/A', method: 'Modified Morgan' });
+const poundsOf856 = guide => guide.suggestion && { a: guide.suggestion.next.a?.[CALCIUM] || 0, b: guide.suggestion.next.b?.[KNO3] || 0 };
+t('a tomato in the ground gets its potassium by the soil test’s class: none asked for at medium, more at low, none given at over', () => {
+  assert.deepEqual([guideA(ground856).suggestion, guideA(soilA(ground856, [morganK(500)])).suggestion], [null, null]);
+  assert.deepEqual(poundsOf856(guideA(soilA(ground856, [morganK(300)]))), { a: 0.435, b: 0.725 });
+  assert.deepEqual(poundsOf856(guideA(soilA(ground856, [morganK(1300)]))), { a: 0.65 + 0.425, b: 0 });
+  assert.equal(guideA(soilA(ground856, [morganK(300)]), '2027-04-20').suggestion, null);   // 17 days in: too young for the weekly nitrogen
+});
+t('a tomato in the ground gets the week’s nitrogen over the week’s water, less the nitrate a soil test found', () => {
+  const zone = { id: 'za', gardenId: A, name: 'Tomatoes', beds: plan.beds.filter(b => b.gardenId === A && b.active !== false).map(b => b.id), rate: 1, on: true };
+  const watered = book => A856.approveWeek({ ...book, zones: { za: zone } }, DATE, { zones: { za: { minutesADay: 30, minutesARun: 15, runsADay: 2, state: 'ok', startLevel: 1 } }, at: '2027-05-10T12:00:00.000Z' });
+  const ground = W799.bedBasis(eng, plan.gardens.find(g => g.id === A)), sqft = zone.beds.reduce((sum, id) => sum + ground.areaOf(id), 0);
+  const ppmFor = lb => lb * 453592.37 / (30 * 7 * 3.785411784 * 1000 / sqft);   // the same pounds in the same water, by the gallon
+  const asked = book => { const { suggestion } = guideA(watered(book)); return suggestion && D856.elements(book, D856.withRecipe(D856.one(book, 'd'), suggestion.next)).N; };
+  assert.ok(Math.abs(asked(soilA(ground856, [morganK(500)])) - ppmFor(0.25)) < 2, `${asked(soilA(ground856, [morganK(500)]))} against ${ppmFor(0.25)}`);
+  assert.ok(Math.abs(asked(soilA(ground856, [morganK(500), { analyte: 'Nitrate-N', value: '30', unit: 'ppm' }])) - ppmFor(0.25 * 0.8)) < 2);   // 30 ppm is 60 lb an acre of the season's 300
+});
+t('a recipe from a soil test that was said no to stays away when only the water changes, and comes back with a new test', () => {
+  const zone = { id: 'za', gardenId: A, name: 'Tomatoes', beds: plan.beds.filter(b => b.gardenId === A && b.active !== false).map(b => b.id), rate: 1, on: true };
+  const watered = (book, minutes) => A856.approveWeek({ ...book, zones: { za: zone } }, DATE, { zones: { za: { minutesADay: minutes, minutesARun: minutes / 2, runsADay: 2, state: 'ok', startLevel: 1 } }, at: '2027-05-10T12:00:00.000Z' });
+  const first = watered(soilA(ground856, [morganK(300)]), 30), { suggestion } = guideA(first);
+  const no = A856.answerFeed(first, 'farm', DATE, { dosatronId: 'd', fate: 'declined', from: 'as it is', to: 'as suggested', recipe: suggestion.next, basis: suggestion.basis, seen: suggestion.seen, at: `${DATE}T20:00:00.000Z` });
+  assert.notDeepEqual(poundsOf856(guideA(watered(first, 24))), poundsOf856(guideA(first)));
+  assert.deepEqual([30, 24].map(minutes => guideA(watered(no, minutes)).suggestion), [null, null]);
+  const again = readings => guideA(L856.save(watered(no, 24), 'soil2', { kind: 'soil', date: '2027-05-09', gardenId: A, bedIds: [], readings }, plan)).suggestion;
+  assert.ok(again([morganK(300)]));
+  const sameDay = L856.save(no, 'soil2', { kind: 'soil', date: '2027-03-10', gardenId: A, bedIds: [], readings: [morganK(300)] }, plan);
+  assert.ok(guideA(sameDay).suggestion, 'a second bed’s test of that day is a new test');
+  assert.ok(again([{ analyte: 'Nitrate-N', value: '30', unit: 'ppm' }]));
 });
 finished = true;
 

@@ -98,7 +98,7 @@ with sync_playwright() as p:
 
         page.evaluate("LRFMapPage.acts().whole()")
         page.wait_for_function("() => { const A = LRFMapPage.acts(); return !A.tool() && !A.garden.now; }")
-        page.locator(".np-map-three").get_by_role("button", name="This week").click()
+        page.locator(".np-map-three button").first.click()   # it names the week the Map stands on
         want = page.evaluate("() => { const rows = [...document.querySelectorAll('.np-fm-list .np-fm-row')], r = rows.find(r => r.innerText.includes('Plant')) || rows[0]; return [r.beds, r.querySelector('b').textContent, rows.indexOf(r)]; }")
         lines.nth(want[2]).click()
         page.wait_for_function("beds => { const f = LRFMapPage.acts().face(); return f && beds.includes(f.bed); }", arg=want[0])
