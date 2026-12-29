@@ -44,10 +44,9 @@ same('taken, the same rules have nothing more to say', HC.suggest({ set, prog: {
 same('a house with no crop and vents kept closed is told nothing', HC.suggest({ set: { ...set, alarm1l: 33, vent3: { ...vent, mode: 'OFF' }, vent4: { ...vent, mode: 'OFF', wind1OR: 0 } }, prog: { daysp: 38, nitsp: 45, difsp: 45 }, list: things, advise: null }).length, 0);
 const wide = HC.suggest({ set: { ...set, vent3: { ...vent, st: 6 }, vent4: { ...vent, st: 6 } }, prog: { ...prog, daysp: 75 }, list: things, advise: null })[0];
 check('vents fully open only past the hot alarm are given a step that opens them before it', wide.fields.st === 4 && 75 + 5 * wide.fields.st < set.alarm1h, wide);
-const bounds = over => HC.limits(C.recipes.tomato, 2, over), walk = { lean: 1, saw: 'x' }, at = (daysp, lean) => HC.suggest({ set, prog: { ...prog, daysp, nitsp: 67, difsp: 67 }, list: things, advise: advise(), boundsAt: bounds, steer: { lean, speed: 0 }, walk }).filter(q => q.id === 'set').map(q => [q.kind, q.from, q.to]);
-same('the walk asks for a step to fruit: it is told apart from the light', at(72, 0), [['steer', 72, 75]]);
+const bounds = over => HC.limits(C.recipes.tomato, 2, over), at = (daysp, lean) => HC.suggest({ set, prog: { ...prog, daysp, nitsp: 67, difsp: 67 }, list: things, advise: advise(), boundsAt: bounds, steer: { lean, speed: 0 } }).filter(q => q.id === 'set').map(q => [q.kind, q.from, q.to]);
 same('taken, it stays: the light does not take it back, and it is not asked for again', at(75, 1), []);
-check('Autopilot may follow the light and nothing else', HC.suggest({ set: { ...set, vent3: { ...vent, st: 6 } }, prog, list: things, advise: advise(), boundsAt: bounds, walk }).every(q => HC.mayPilot(q) === (q.kind === 'light')), null);
+check('Autopilot may follow the light and nothing else', HC.suggest({ set: { ...set, vent3: { ...vent, st: 6 } }, prog, list: things, advise: advise(), boundsAt: bounds }).every(q => HC.mayPilot(q) === (q.kind === 'light')), null);
 same('and no further than the recipe, in whole degrees though the guide has halves: tomato nights 65 to 69, days 65 to 80, 3 a day', bounds(3), { night: [65, 69], day: [65, 80], pace: 3 });
 const aim = (lean, speed, b) => Object.values(HC.aim({ advise: advise(), over: 3, steer: { lean, speed }, bounds: b || bounds(3) }));
 same('balance moves the day alone, speed moves day and night together, and neither leaves the bounds', [aim(0, 0), aim(1, 0), aim(-1, 0), aim(0, -2), aim(0, 1), aim(3, 2), aim(0, 0, { night: [60, 64], day: [60, 70] })], [[67, 72], [67, 75], [67, 72], [65, 70], [68, 73], [69, 80], [64, 70]]);
@@ -135,7 +134,7 @@ check('on Glass GH at 40 F, a non-heat change (vents or cooling) goes through wh
     const under = s.h1.offset, first = s.vent3.mode === 'OFF' ? s.c1.offset : s.vent3.st, steer = { lean, speed: 0, ...s.steer };
     const told = (over, l) => ({ ...C.advise({ crop, sun, lean: l, settings: { h1t: under, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp } }), sky: '', crop: '' });
     const boundsAt = over => ({ ...HC.limits(C.recipes[crop], under, over), ...s.steer });   // as boundsOf() in js/climateboard.js
-    return HC.suggest({ set: s, prog, list: HC.things(s, names).things, advise: told, steer, boundsAt, walk: { lean: 1, saw: '' } }).map(q => [q.kind, q.stage, q.id === 'set' ? q.to + (q.stage === 'day' ? first : -under) : q.to]);   // as temperatures
+    return HC.suggest({ set: s, prog, list: HC.things(s, names).things, advise: told, steer, boundsAt }).map(q => [q.kind, q.stage, q.id === 'set' ? q.to + (q.stage === 'day' ? first : -under) : q.to]);   // as temperatures
   };
   const differ = [];
   let pairs = 0;

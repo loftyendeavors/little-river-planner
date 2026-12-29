@@ -99,9 +99,9 @@ with sync_playwright() as pw:
     page.wait_for_function("/\\d°\\s+outside/.test(document.querySelector('dialog[open]')?.innerText)")   # its charts are drawn a frame after it opens
     sheet = text("dialog[open]")
     page.keyboard.press("Escape")
-    check("today's high, and tomorrow's high and low, are the forecast's on Climate", f"Outside today {days[0]['highF']}° the high" in seen and f"{days[1]['highF']}° {days[1]['lowF']}° outside" in sheet, [days[:2], seen[-400:], sheet])
+    check("today's high, and tomorrow's high and low, are the forecast's on Climate", f"{days[0]['highF']}° high today {weather['tonightLowF']}° tonight" in seen and f"{days[1]['highF']}° {days[1]['lowF']}° outside" in sheet, [days[:2], seen[-400:], sheet])
     check("the chance of rain is the forecast's own, on its day alone", days[1]["rainChancePct"] == service.FACTS["rain"] and f"Monday, {days[1]['rainChancePct']}% chance" in sheet and max(d["rainChancePct"] for d in days if d != days[1]) < 50, days)
-    check("tonight's low and the air outside are Climate's", f"Tonight {weather['tonightLowF']}°" in seen and f"At 11 am {weather['outsideNowF']}°" in seen, [weather, seen[-400:]])
+    check("tonight's low and the air outside are Climate's", f"Tonight {weather['tonightLowF']}° outside" in seen and f"{weather['outsideNowF']}° outside at 11 am" in seen, [weather, seen[-400:]])
     check("a day is sent whole or not at all, with its weekday", [d["day"] for d in days] == ["Sunday, Jun 27, 2027", "Monday, Jun 28, 2027", "Tuesday, Jun 29, 2027", "Wednesday, Jun 30, 2027", "Thursday, Jul 1, 2027", "Friday, Jul 2, 2027", "Saturday, Jul 3, 2027"], days)
     page.evaluate("LRFClimateView.openAt('a')")
     page.wait_for_function("/Low last night/.test(document.querySelector('#climateView').innerText)")

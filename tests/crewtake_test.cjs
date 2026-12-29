@@ -236,6 +236,11 @@ const bothWays = (start, one, two) => {
   return [M.merge(start, a, b, order), M.merge(start, b, a, order), ...[[a, b], [b, a]].map(pair => M.merge(saved(start), ...pair.map(saved), order)).map(r => (r.ok ? { ...r, plan: opened(r.plan) } : r))];
 };
 const held = plan => { const n = plan.lrfNext, tasks = n.waterFeed.tasks; return [(n.harvestEntries || []).length, Object.keys(tasks).length - 1, ((tasks[TODO] || {}).tick || {}).on ? 1 : 0, Object.keys(crewOf(plan).open).length]; };
+check('the name the crew knows the owner by: joined with what another device took in, and undone, it does not come back', () => {
+  const crew = c => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), crew: c } }), named = crew({ owner: 'Alex' }), start = crew({}), took = crew({ upTo: 4, open: {} });
+  const both = [M.merge(start, named, took, order), M.merge(start, took, named, order)].map(r => crewOf(r.plan)), gone = [M.merge(named, crew({}), named, order), M.merge(named, crew({}), crew({ owner: 'Alex', upTo: 4 }), order)].map(r => crewOf(r.plan));
+  return [both.every(c => c.owner === 'Alex' && c.upTo === 4) && gone.every(c => !(c || {}).owner), both, gone];
+});
 check('what a helper took back stays taken back when a device that had not heard of it joins one that had', () => {
   const lagging = take(BASE, EACH).plan, ahead = take(lagging, EACH.map(r => rec('undo', { of: r.id }))).plan, both = bothWays(BASE, lagging, ahead);
   return [same(held(lagging), [1, 1, 1, 2]) && both.every(r => r.ok && !r.report.items.length && same(held(r.plan), [0, 0, 0, 0]) && crewOf(r.plan).upTo === crewOf(ahead).upTo), held(lagging), held(ahead), both.map(r => [r.ok, r.why, r.report.items, r.plan && held(r.plan)])];

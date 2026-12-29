@@ -53,7 +53,7 @@
 
   // ── the tanks and the meters ──
   function tanksCard() {
-    const tanks = root.LRFHousesView.feeds(), [first] = tanks, fill = id => () => root.LRFWaterView.openDosatrons('feed', id);
+    const tanks = root.LRFHouseSections.feeds(), [first] = tanks, fill = id => () => root.LRFWaterView.openDosatrons('feed', id);
     return h('section.np-card', { id: 'eqTanks', 'aria-label': 'Tanks and Dosatrons', dataset: { hook: 'equipment-tanks' } }, h('header', h('h3', 'Tanks and Dosatrons')), tanks.length ? null : h('p', 'No Dosatron is set up yet.'),
       tanks.map(f => row(f.d.name, f.more, f.say, f.look, fill(f.d.id), 'tank.' + f.d.id)),
       h('div.np-fl-keys', first?.rank === 0 ? named(P.key('Open the fill', fill(first.d.id), { look: 'go' }), 'fill') : null, named(P.key('All of Feed', () => root.LRFWaterView.openPart('Feed')), 'feed'), named(P.key('Fertilizer on hand', () => root.LRFWaterView.openShelf()), 'shelf')));

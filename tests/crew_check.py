@@ -291,6 +291,15 @@ with sync_playwright() as pw:
       LRFApp.setDate(LRFEngine.s2d(LRFApp.today()));
       return out; }""")
     check('open ground is named there, with no key to plant it', ground['open'] > 0 and not ground['plant'], ground)
+    bare = maya.evaluate("""async () => {
+      const plan = LRFApp.state.plan;
+      LRFApp.showCopy({ ...plan, beds: plan.beds.map(b => ({ ...b, active: false })) });
+      for (let i = 0; i < 100 && !document.querySelector('.np-map[data-none]'); i++) await new Promise(done => setTimeout(done, 20));
+      const el = document.querySelector('.np-map[data-none] .np-none'), said = [el?.innerText.trim(), el?.querySelectorAll('button').length];
+      LRFApp.showCopy(plan);
+      for (let i = 0; i < 100 && document.querySelector('.np-map[data-none]'); i++) await new Promise(done => setTimeout(done, 20));
+      return said; }""")
+    check('a farm with no bed has no key to make a garden there', bare == ['No bed is drawn yet.', 0], bare)
     can = maya.evaluate("""() => { const t = LRFSowView.tasks().find(x => x.state === 'open'), was = JSON.stringify(LRFApp.state.plan);
       const said = LRFApp.recordWork(t.items(), { date: LRFApp.today() });
       return [!!said, JSON.stringify(LRFApp.state.plan) === was]; }""")
@@ -370,6 +379,12 @@ with sync_playwright() as pw:
     check('done, it no longer waits', until(laptop, f"() => !({news})().length") and not laptop.evaluate('LRFApp.crewOpen().length'), laptop.evaluate(news))
     laptop.evaluate('LRFApp.undo()')
     check('and taken back, it waits again', until(laptop, f"() => ({news})().length === 1"), laptop.evaluate(news))
+    # a sowing over two weeks late has left the list for its own window: as if this one had waited so long
+    laptop.evaluate('(LRFTodayMissed.wait = -1, LRFSowView.render())')
+    laptop.click('[data-hook="crew-see"]')
+    check('a job that has left the list is opened where it stands now', 'Meadow Tide' in laptop.evaluate("document.querySelector('dialog[open].np-missed-window')?.innerText || ''"))
+    laptop.keyboard.press('Escape')
+    laptop.evaluate('(LRFTodayMissed.wait = 14, LRFSowView.render())')
     # a job in a garden the farm leaves out would be on nobody's list, so that garden is not offered
     laptop.evaluate("LRFApp.setFeature('greenhouses', false)")
     fewer = sees(maya, "() => !LRFApp.feature('greenhouses')")

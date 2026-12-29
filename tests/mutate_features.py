@@ -47,6 +47,11 @@ faults = {
         ("search finds the hidden spaces", "find.js",
          "eng = App.seenEngine(), plan = eng.plan,", "eng = App.state.engine, plan = eng.plan,",
          "Off, the Forecast, Seeds"),
+        ("the Nursery's page stays open with Nursery off", "traysview.js",
+         "const yes = App.feature('nursery');", "const yes = true;", "With Nursery left out its page"),
+        ("lines keep the nursery's name with Nursery off", "features.js",
+         "(nursery || typeof text !== 'string' ? text : text", "(true ? text : text",
+         "With Nursery left out no page"),
     ],
 }
 if mode == "list":
