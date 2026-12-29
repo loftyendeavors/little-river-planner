@@ -85,7 +85,7 @@
   }
   function where() {
     const eng = App.state.engine, houses = F.houseIds(eng), today = App.today();
-    const all = eng.plan.gardens.filter(g => g.active !== false && Page.bedsOf(g.id).length && !Page.bedsOf(g.id).every(id => eng.isRack(eng.bedOf(id))));
+    const all = eng.plan.gardens.filter(g => g.active !== false && Page.named(g.id) && Page.bedsOf(g.id).length && !Page.bedsOf(g.id).every(id => eng.isRack(eng.bedOf(id))));
     const group = (words, list) => (list.length ? [h('h3', words), list.map(g => h('button', { type: 'button', dataset: { hook: 'pest-where', garden: g.id }, onclick: () => {
       Object.assign(now, { gardenId: g.id, beds: null, code: '', why: undefined, product: null });
       go(now.kind === 'look' ? 'look' : 'product');

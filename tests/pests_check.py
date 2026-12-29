@@ -149,6 +149,13 @@ def run(page):
         paper = " ".join(js("window.sheet").replace("\u00a0", " ").split())
         check("on paper each spray has its product, its place, its hours and its times", all(x in paper for x in ("OSO", "House A", "keep out 4 hours", "8:55 to 9:45 am", "Swirskii")), paper)
 
+    # a farm that leaves its greenhouses out has the page under Field, with nothing of a house on it
+    sign = lambda: js("[LRFParts.wordOf('pests'), LRFPestsPage.record().some(x => x.places.some(p => p.gardenId === 'g-house-a')), LRFPestsPage.read().out.some(x => x.row.places.some(p => p.gardenId === 'g-house-a')), LRFParts.pagesUnder('houses').length > 0]")
+    was = sign(); js("LRFApp.setFeature('greenhouses', false)"); page.wait_for_timeout(300); off = sign()
+    check("with Greenhouses left out Pests stands under Field and names no house", was == ["houses", True, True, True] and off == ["field", False, False, False], [was, off])
+    js("LRFApp.setFeature('greenhouses', true)"); page.wait_for_timeout(300)
+    check("and what was written down there comes back with them", sign() == was, sign()); js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-out")
+
     # left open, the page lets go by itself
     page.clock.run_for(4 * 3600 * 1000)
     check("the hours run down while the page is open", all("House A" not in x for x in hook("pest-out").all_inner_texts()), hook("pest-out").all_inner_texts())

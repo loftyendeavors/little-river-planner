@@ -96,13 +96,16 @@
       const beds = [...new Set(Walk.placesOf(row).map(x => x.bedId))];
       walked.push({ id: `walk:${w.gardenId}:${w.date}:${id}`, kind: 'look', walk: true, day: w.date, at: row.at || '', code: row.code, level: row.severity, photos: row.photos || [], places: [{ gardenId: w.gardenId, bedIds: beds }] });
     }
-    return [...mine, ...walked].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
+    return [...mine, ...walked].filter(kept).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
   }
+  /** A garden of a part of the farm that is left out is not named: what was written down there is kept, and comes back with it. */
+  const named = id => !gardenOf(id) || App.shows().garden(gardenOf(id));
+  const kept = row => !row.places.length || row.places.some(x => named(x.gardenId));
   const grows = (gardenId, bedIds, iso) => (bedIds.length ? bedIds : bedsOf(gardenId)).some(id => App.state.engine.cropsAt(id, E.s2d(iso)).length > 0);
   /** What stands now: { now, today, out, next, looks, sprays } from js/pestlog.js, and which spray holds which picking. */
   function read(now = Date.now()) {
-    const today = App.today(), b = book(), sprays = Log.entries(b).filter(x => x.kind === 'spray');
-    return { now, today, out: Log.keepOut(b, now), next: Log.nextReleases(b, grows, bedsOf), looks: Log.looksAgain(b, bedsOf), waits: sprays.map(row => ({ row, ...waitOf(row, now) })).filter(x => x.holds) };
+    const today = App.today(), b = book(), sprays = Log.entries(b).filter(x => x.kind === 'spray' && kept(x));
+    return { now, today, out: Log.keepOut(b, now).filter(x => kept(x.row)), next: Log.nextReleases(b, grows, bedsOf).filter(x => named(x.gardenId)), looks: Log.looksAgain(b, bedsOf).filter(kept), waits: sprays.map(row => ({ row, ...waitOf(row, now) })).filter(x => x.holds) };
   }
   /** What one spray says of picking where it was: { from, unknown, holds }, read through the rules as for a bed. */
   function waitOf(row, now) {
@@ -304,6 +307,8 @@
   function init() {
     const tab = document.querySelector('[data-view-btn="pests"]');
     const allow = () => {
+      const pages = document.querySelector(`.np-words [data-word="${root.LRFWaterView.wordsNow()[0]}"] .np-pages`);
+      if (!pages.contains(tab)) pages.append(tab);   // under Houses, and under Field on a farm that has none or leaves them out
       tab.hidden = !shown();
       if (tab.hidden && App.state.view === 'pests') App.setView(phone() ? 'sow' : 'map');
     };
@@ -313,5 +318,5 @@
     document.addEventListener('visibilitychange', () => document.hidden || draw());
     allow();
   }
-  root.LRFPestsPage = { init, draw, read, dueNow, keepOut, pic, picOf, picFor, problemName, problemsAt, kindOf, placeWords, bedsOf, cropWords, standing, shortDay, weekDay, dayWord, until, hour, orderOf, list, low, hung, orderedAll, record, shown };
+  root.LRFPestsPage = { init, draw, read, dueNow, keepOut, pic, picOf, picFor, problemName, problemsAt, kindOf, placeWords, bedsOf, cropWords, standing, shortDay, weekDay, dayWord, until, hour, orderOf, list, low, hung, orderedAll, record, shown, named };
 })(window);
