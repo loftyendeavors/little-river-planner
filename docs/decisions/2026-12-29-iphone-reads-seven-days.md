@@ -6,4 +6,4 @@ What the record holds, what is never in it, where it lives and who can read it w
 
 Claude's choices: it is built after the designs already kept, as that page said. Deliveries are left out, because they name a restaurant. The grower gives Claude a key once, where the page said "one sign-in": a connector of one's own can send a fixed key, and the key opens this record alone. Who can read it is the same.
 
-It changes "The next job on an iPhone" in `docs/PRODUCT.md`. The build is #1744, then #1745.
+It changes "The next job on an iPhone" in `docs/product/shell.md`. The build is #1744, then #1745.
