@@ -1541,6 +1541,27 @@
     });
   }
 
+  // Turns that answered a question. What was told (a pick, a count, a note) or not understood is no question to go on from.
+  const ANSWERED = new Set(['ai', 'local', 'walk', 'day', 'grow']);
+
+  /** What a follow-up is about: the last two questions, and the bed or planting Scout is on. One that names a customer, a chef
+   *  or a price stays here, as it would if it were asked now. */
+  function goingOn() {
+    const before = turns
+      .filter(t => t.q && ANSWERED.has(t.kind))
+      .slice(-2)
+      .map(t => t.q)
+      .filter(q => !keptHere(q));
+    const { b, p } = subj || {};
+    const eng = A.seenEngine();
+    // named the way a look-up names it, so the AI can ask for that bed's record
+    const open = b ? eng.gardenOf(b).name + (/^\d/.test(b.bed) ? ' bed ' : ' ') + b.bed + (p ? ', ' + (eng.variety(p.varietyId)?.name || subj.r.c.name) : '') : '';
+    return { ...(before.length ? { before } : {}), ...(open && open.length <= 80 && !keptHere(open) ? { open } : {}) };
+  }
+
+  /** "And bed 5?" after an answer from the AI goes on with that question, which the planner's own rules don't know. */
+  const goesOn = q => turns.at(-1)?.kind === 'ai' && /^(?:and|what about|how about)\b/.test(q);
+
   async function cloud(text, query, state, opts = {}) {
     const s = service();
     const spoken = !!opts.spoken;
@@ -1559,6 +1580,7 @@
     const reads = [];
     let last = false;
     let older = false;
+    let about = goingOn();
     try {
       let data;
       for (;;) {
@@ -1570,7 +1592,7 @@
           cache: 'no-store',
           referrerPolicy: 'no-referrer',
           headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
+          body: JSON.stringify({ text, ...about, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
         });
         data = await res.json();
         if (request !== ctl) return;
@@ -1581,6 +1603,11 @@
             spoken,
             speech: 'I’ve used up my AI answers for today, but I can still answer from the plan.',
           });
+        }
+        // A service that doesn't take what a follow-up is about refuses it before it counts a call: the question then goes alone.
+        if (res.status === 400 && Object.keys(about).length) {
+          about = {};
+          continue;
         }
         if (!res.ok) throw Error();
         older = older || data.first === 'slow';
@@ -2033,7 +2060,8 @@
     }
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
-    if (!previous) {
+    const onward = goesOn(qClean);
+    if (!previous && !onward) {
       const eng = A.seenEngine();
       const curAnchor = anchor?.plan === state.plan ? anchor.id : subj?.b?.id || null;
       const spotted = root.LRFRiverWalk.spot(text, eng, curAnchor);
@@ -2090,7 +2118,7 @@
       }
     }
 
-    if (routes.some(r => r.id === 'view:map')) {
+    if (!onward && routes.some(r => r.id === 'view:map')) {
       const eng = A.seenEngine();
       const bed = root.LRFRiverWalk.resolve(text, eng, anchor?.plan === state.plan ? anchor.id : null, A.state.date);
       if (bed?.gap) return sayInfo(text, 'I don’t have that', bed.message, [], { spoken });

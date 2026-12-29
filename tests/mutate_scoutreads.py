@@ -1,4 +1,4 @@
-"""Deliberate faults for Scout's look-ups about a house, the weather, harvests and a zone's week: each is put into a copy of the app
+"""Deliberate faults for Scout's look-ups about a house, the weather, harvests and a zone's week, and for what goes with a follow-up: each is put into a copy of the app
 folder, and scoutreads_check.py must fail.
 usage: python3 -I mutate_scoutreads.py <app> <scratch> <tests-dir> [page | list] [words…]     about 10 seconds each"""
 import json, os, shutil, subprocess, sys
@@ -8,7 +8,7 @@ from pathlib import Path
 app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"
 words = [w.lower() for w in sys.argv[5:]]
-SR, CV = "js/scoutreads.js", "js/climateview.js"
+SR, CV, RB = "js/scoutreads.js", "js/climateview.js", "js/riverbar.js"
 PAGE = [
     ("an old reading passes for a new one", SR, "needsALook: state.level === 'ok' ? '' : state.word", "needsALook: ''"),
     ("last night is called by one day", SR, "from: named(E.addDays(day, -1))", "from: named(day)"),
@@ -35,6 +35,14 @@ PAGE = [
     ("the first of two zones is taken", SR, "if (mine.length !== 1) return { gap: mine.length", "if (!mine.length) return { gap: mine.length"),
     ("this week's water is given for another week", SR, "if (on < W.monday || on > sunday) return", "if (false) return"),
     ("every zone is approved once one is", SR, "W.approved?.zoneIds.includes(r.zoneId) ?", "W.approved ?"),
+    ("an earlier question goes out unread by the guard", RB, "      .map(t => t.q)\n      .filter(q => !keptHere(q));", "      .map(t => t.q);"),
+    ("a third question goes along", RB, "      .slice(-2)\n", "      .slice(-3)\n"),
+    ("what was told to Scout goes along as a question", RB, "t.q && ANSWERED.has(t.kind)", "t.q"),
+    ("the last answer goes along", RB, "      .map(t => t.q)\n", "      .map(t => t.q + ' ' + t.speech)\n"),
+    ("the open bed is left out", RB, "!keptHere(open) ? { open } : {}", "false ? { open } : {}"),
+    ("a service from before it leaves a follow-up without an answer", RB, "res.status === 400 && Object.keys(about).length", "false"),
+    ("a bed named after an answer from the AI is answered from the plan", RB, "const goesOn = q => turns", "const goesOn = q => false && turns"),
+    ("a bed named after an answer from the plan goes to the AI", RB, "turns.at(-1)?.kind === 'ai' && ", ""),
 ]
 faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]
 if mode == "list":
