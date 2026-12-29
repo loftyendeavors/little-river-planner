@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ui from '../js/orders.js';
+import keeping from '../js/keeping.js';
+import orderStock from '../js/orderstock.js';
+Object.assign(globalThis,{LRFKeeping:keeping,LRFOrderStock:orderStock});
 const week='2027-08-09',day='2027-08-12';
 const line={row:'tom',name:'Field tomatoes',unit:'lb',requested:12000};
 const order={name:'Kitchen A',day,week,state:'pending',key:'a',lines:[line]};
@@ -130,7 +133,7 @@ test('Record other use enforces whole numbers for counted units and keeps Orders
     calls.push(input);
     if (failNext) { const err=failNext; failNext=null; throw err; }
     return structuredClone(view);
-  });
+  },{app:{state:{engine:{crop:()=>null,planting:()=>null}},harvestEntries:()=>[]},F:{kept:()=>({rows:[]})}});
   host.press('stock');
   host.press('use',{index:'0'});
   const before=calls.length;
@@ -142,7 +145,7 @@ test('Record other use enforces whole numbers for counted units and keeps Orders
   await host.submit('0','2');
   assert.equal(calls.length,before+1);
   assert.equal(calls.at(-1).amount,2000);
-  assert.match(host.innerHTML,/fo-stock/);
+  assert.match(host.innerHTML,/np-iv-list/);
   assert.match(host.innerHTML,/Other use/);
   assert.match(host.innerHTML,/Check the amount and selling unit\./);
 
@@ -178,7 +181,7 @@ test('Marketable harvest and uncovered stock resolve planner crop names instead 
     {cropId:'tom',unit:'lb',name:'Tomatoes'},
     {cropId:'micro',thing:'pea',unit:'tray',name:'Pea shoots'}
   ];
-  const source={app:{state:{engine:eng}},F:{kept:()=>({rows:forecastRows})}};
+  const source={app:{state:{engine:eng},harvestEntries:()=>[]},F:{kept:()=>({rows:forecastRows})}};
   const celeriacStock={row:celeriacId,sku:celeriacId+'|each',unit:'each',week:'2027-07-12',picked:8000,held:0,out:0,other:0,free:8000};
   const beetStock={row:'beet',sku:'beet|bunch',unit:'bunch',week:'2027-07-12',picked:10000,held:0,out:0,other:0,free:10000};
   const secondUnitStock={row:'tom__lb',sku:'tom|lb',unit:'lb',week:'2027-07-12',picked:5000,held:0,out:0,other:0,free:5000};
@@ -190,7 +193,7 @@ test('Marketable harvest and uncovered stock resolve planner crop names instead 
   const host=harvestHost();
   await ui.mount(host,async ()=>structuredClone(view),source);
   host.press('stock');
-  for (const name of ['Celeriac','Beets','Tomatoes','Pea shoots']) assert.ok(host.innerHTML.includes('<div class="fo-nm"><b>'+name+'</b>'),name);
+  for (const name of ['Celeriac','Beets','Tomatoes','Pea shoots']) assert.ok(host.innerHTML.includes('<span class="np-iv-nm"><b>'+name+'</b>'),name);
   assert.doesNotMatch(host.innerHTML,/<b>[^<]*98bd921f/);
 
   const deficits=ui.uncovered(view,source);
