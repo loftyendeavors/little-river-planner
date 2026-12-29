@@ -9,7 +9,7 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, T = root.LRFTrays, Paper = root.LRFPaper;
   const { h, num, day } = UI, d = iso => E.s2d(iso);
   const KEPT = 'lrf-next:print-';   // the form last chosen, sheet by sheet
-  let box = null, from = null, now = null, sized = null;
+  let box = null, now = null, sized = null;
   const phone = () => document.body.classList.contains('phone');
   /** Those whose page is on: a part switched off in Features has no sheet (#355). */
   const sheets = () => [root.LRFFieldSheet, root.LRFNurserySheet, root.LRFPickSheet, root.LRFWeekSheet].filter(x => !document.querySelector(`[data-view-btn="${x.page}"]`).hidden);
@@ -127,54 +127,27 @@
   }
 
   // ── open and close ──
-  const outside = e => {
-    if (!box) return;
-    const r = box.getBoundingClientRect(), on = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!on) close();
-  };
-  const onKey = e => {
-    if (e.key !== 'Escape' || !box || e.defaultPrevented) return;
-    e.preventDefault();
-    e.stopPropagation();
-    back();
-  };
-  /** Closed by hand: the keyboard is again on the key that opened the window, or on the one drawn in its place since. */
-  function back() {
-    const was = from;
-    close();
-    const key = was && (was.isConnected ? was : was.id && document.getElementById(was.id));
-    if (key) key.focus({ preventScroll: true });
-  }
-  function close() {
-    if (!box) return;
+  function leave() {
     sized.disconnect();
-    box.close();
-    box.remove();
-    box = from = now = sized = null;
-    document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', onKey, true);
+    box = now = sized = null;
   }
+  const close = () => {
+    if (box) root.LRFBarCard.shut();
+  };
   /** Open on a sheet, for a day, or for the whole of a week where `day` is null. Without a form asked for, firstForm. */
   function open(id, { day: on, week, form } = {}) {
-    close();
-    root.LRFLooseEnds.close();   // one card of the bar at a time
-    const at = document.activeElement, sheet = sheets().find(x => x.id === id);
-    from = at && at !== document.body ? at : null;
-    now = { sheet, day: on || null, week: on ? T.monday(on) : week, form: null };
+    const at = document.activeElement, card = P.sheet('Print', { id: 'printCard', close: root.LRFBarCard.back, hook: 'print-card' }, h('div.np-pr-side'), h('div.np-pr-pages', { tabindex: '0', role: 'group', 'aria-label': 'The pages as they print' }));
+    card.classList.add('np-pr');
+    root.LRFBarCard.open(card, { from: at && at !== document.body ? at : null, leave });
+    box = card;
+    now = { sheet: sheets().find(x => x.id === id), day: on || null, week: on ? T.monday(on) : week, form: null };
     now.form = form || firstForm();
-    box = P.sheet('Print', { id: 'printCard', close: back, hook: 'print-card' }, h('div.np-pr-side'), h('div.np-pr-pages', { tabindex: '0', role: 'group', 'aria-label': 'The pages as they print' }));
-    box.classList.add('np-bar-card', 'np-pr');
-    document.body.append(box);
-    if (phone()) box.showModal();
-    else box.show();   // the page behind stays in sight and in use
     draw();
     const main = box.querySelector('.np-pr-go .np-key') || box.querySelector('.np-pr-side button');
     main.focus({ preventScroll: true });
     freshen(form);
     sized = new ResizeObserver(fit);
     sized.observe(box.querySelector('.np-pr-pages'));
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', onKey, true);
   }
   App.on('plan', () => draw(true));
   root.LRFPrint = { open, close };

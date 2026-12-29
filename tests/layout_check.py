@@ -96,7 +96,7 @@ with sync_playwright() as pw:
         page.locator('[data-hook="changes-open"]').click(); page.wait_for_timeout(300)
     wc = page.evaluate("(() => {" + HOOKS + """
       const d = document.querySelector('dialog[open]');
-      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-build', d).length : 0 };
+      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-thing', d).length : 0 };
     })()""")
     if wc["open"]:
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
@@ -166,7 +166,7 @@ with sync_playwright() as pw:
         page_p.locator('[data-hook="changes-open"]').click(); page_p.wait_for_timeout(300)
     phone_wc = page_p.evaluate("(() => {" + HOOKS + """
       const d = document.querySelector('dialog[open]');
-      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-build', d).length : 0 };
+      return { open: !!d, lead: d ? drawn(hook('changes-lead', d)) : false, builds: d ? hooks('changes-thing', d).length : 0 };
     })()""")
     if phone_wc["open"]:
         page_p.keyboard.press("Escape"); page_p.wait_for_timeout(200)

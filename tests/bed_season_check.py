@@ -482,8 +482,8 @@ def run_surface(context, floating):
         select_bed(sample["bed"])
         if row.count() and row.get_attribute("aria-expanded") != "true":
             row.click()
-        # A real modal leaves the row drawn behind it, but the row's shortcut must be out of reach.
-        dialog = page.locator("dialog:modal")
+        # The card stands beside the row and does not cover it, but the row's shortcut must be out of reach while the focus is in the card.
+        dialog = page.locator("#changesDlg")
         in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
         kept_behind_dialog = {}
         for shortcut in ("Delete", "Backspace"):

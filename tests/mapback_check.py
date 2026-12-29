@@ -149,11 +149,20 @@ try:
                     ink, spots = page.evaluate('''() => { const view = LRFMapPage.view(), at = view.host.getBoundingClientRect();
                       const between = g => g.beds.slice(1).map((b, i) => { const [p, q] = [g.beds[i].q, b.q], across = q[0] >= p[0] + p[2];   // the strip of ground between two beds, near its start
                         return across ? [(p[0] + p[2] + q[0]) / 2, Math.max(p[1], q[1]) + p[3] * 0.06, 0, 0] : [Math.max(p[0], q[0]) + p[2] * 0.06, (p[1] + p[3] + q[1]) / 2, 0, 0]; });
-                      return [getComputedStyle(document.querySelector('.np-map')).getPropertyValue('--np-ground-ink'), LRFMapPage.lay().gardens.filter(g => g.kind === 'beds').flatMap(g => between(g).filter(([x, y]) => !g.beds.some(b => x > b.q[0] - 0.5 && x < b.q[0] + b.q[2] + 0.5 && y > b.q[1] - 0.5 && y < b.q[1] + b.q[3] + 0.5))).map(q => view.screen(q)).map(([x, y]) => [at.left + x, at.top + y])]; }''')
+                      return [getComputedStyle(document.querySelector('.np-map')).getPropertyValue('--np-ground-ink'), LRFMapPage.lay().gardens.filter(g => g.kind === 'beds' && !g.house).flatMap(g => between(g).filter(([x, y]) => !g.beds.some(b => x > b.q[0] - 0.5 && x < b.q[0] + b.q[2] + 0.5 && y > b.q[1] - 0.5 && y < b.q[1] + b.q[3] + 0.5))).map(q => view.screen(q)).map(([x, y]) => [at.left + x, at.top + y])]; }''')
                     shot, white = Image.open(io.BytesIO(page.screenshot())).convert('RGB'), [int(ink.strip()[i:i + 2], 16) for i in (1, 3, 5)]
                     stand = sorted(against(white, shot.getpixel((round(x), round(y)))) for x, y in spots)
                     check(f'words on {ground} keep 4 to 1 on {green}, {size}', len(stand) > 5 and stand[0] >= 4, [round(v, 2) for v in stand[:4]])
                     print(f'    worst contrast on {ground}, {green} {size}: {stand[0]:.2f}', file=sys.stderr)
+                    # a house's roof is lit, so its floor is shaded under a word: read where the words lie, on each kind of house, with the words themselves left out
+                    under = page.evaluate('''() => ['glass', 'tunnel', 'shade'].map(house => { const c = document.createElement('canvas'), g = c.getContext('2d'), seen = []; c.width = 900; c.height = 700;
+                      g.fillText = (t, x, y) => { const m = g.getTransform(), w = g.measureText(t).width; for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) { const p = m.transformPoint(new DOMPoint(x + w * f, y - 4)); seen.push([p.x, p.y]); } };
+                      const word = ['Red tomatoes'], one = (id, q, level) => ({ id, q, level, state: 'open', word, crops: [], parts: [], number: '' });
+                      const spec = { kind: 'beds', house, sheet: [10, 10, 150, 90], thick: 15, beds: [one('a', [20, 20, 15, 40], false), one('b', [70, 20, 15, 40], false), one('c', [100, 80, 8, 12], true)] };
+                      LRFMapDraw.garden(g, spec, { S: 3, dpr: 1 });
+                      return seen.map(([x, y]) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3)); })''')
+                    dim = [min(against(white, tuple(px)) for px in house) if house else 0 for house in under]
+                    check(f'words on the floor of a house keep 4 to 1 on {ground}, {green}, {size}', min(dim) >= 4, [round(v, 2) for v in dim] + [[len(h) for h in under]])
                     page.evaluate("document.querySelector('.np-behind-choices').style.visibility = ''")
                 page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
                 land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
