@@ -1,6 +1,6 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
 import { newBook, kitchen, offers, monday, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
-import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
+import { invoiceBody, createInvoice, target, invoicePdf, invoicesPaid, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
 
@@ -134,6 +134,7 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   if (path === '/farm' && Array.isArray(harvest) && /^(qb|invoice-|bill-)/.test(input.action)) {
     const { book } = await read(env);
     if (input.action === 'invoice-pdf') return view(book,{pdf:await invoicePdf(env,book.orders.find(o=>o.key===input.key)?.invoice,send)});
+    if (input.action === 'invoice-paid') return view(book,{paid:await invoicesPaid(env,book.orders,send)});
     if (input.action === 'invoice-send') {
       await sendInvoice(env,input,now,send);
       return view((await read(env)).book);
