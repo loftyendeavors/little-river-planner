@@ -53,7 +53,7 @@ with sync_playwright() as pw:
 
     # ── Tasks: the name, and how far ahead it lists ──
     nav = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim());")
-    check('the pages are Map, Tasks, Timeline, Successions, Nursery, Forecast, Harvest sheet, Every crop and Seed, under the Map and the six words (Water, Climate, Equipment and Fields on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate', 'Equipment', 'Fields')] == ['Map', 'Tasks', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Harvest sheet', 'Every crop', 'Seed'], nav)
+    check('the pages are Map, Tasks, Timeline, Successions, Nursery, Forecast, Harvest sheet, Every crop and Seed, under the Map and the six words (Water, Climate, Equipment, Pests and Fields on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate', 'Equipment', 'Pests', 'Fields')] == ['Map', 'Tasks', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Harvest sheet', 'Every crop', 'Seed'], nav)
     go(page, 'sow'); wait(800)
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""
