@@ -26,13 +26,18 @@ FAULTS = [
  ("what was bought stays in the old unit", "lot.purchasedQuantity * by('purchasedQuantity')", "lot.purchasedQuantity", "however much of it was left"),
  ("a packet turned with its lot is turned twice", "log.slice(set(field))", "log", "turned into seeds with it"),
  ("plants are counted as seed", "(l.unit === 'seeds' || l.unit === 'g') && /^[vc]", "l.unit && /^[vc]", "the list"),
+ ("sowing from an estimate makes it sure", "('quantity' in patch && kind === 'count')) delete after.about", "'quantity' in patch) delete after.about", "sowing from it"),
+ ("a new count is still an estimate", "('quantity' in patch && kind === 'count')) delete after.about", "false) delete after.about", "sowing from it"),
+ ("seed that comes back makes an estimate sure", ", about: lot.about === true }, 'count', ctx, `Sowing", " }, 'count', ctx, `Sowing", "sowing from it"),
+ ("a packet poured from an estimate is sure", "if (lots.some(l => l.about === true) &&", "if (false &&", "poured together"),
+ ("a poured packet counted anew is an estimate", "&& Math.abs(held - lot.quantity) < 1e-6) lot.about", "&& held) lot.about", "poured together"),
+ ("whether it is an estimate comes from the other count", "if (to.counted && Boolean(", "if (false && Boolean(", "goes with the count", "js/merge.js"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]
 copy = scratch / "mutant-seedcount"
 if copy.exists(): shutil.rmtree(copy)
 shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
-target = copy / "js/seedlib.js"; original = target.read_text(encoding="utf-8")
 def run():
     out = subprocess.run(["node", str(tests / "seed_count_test.cjs"), str(copy), str(plan), str(tests / "farm/data/inventory.json")], capture_output=True, text=True, timeout=120)
     try: return json.loads(out.stdout.strip().splitlines()[-1])
@@ -40,9 +45,10 @@ def run():
 base = run()
 if not base or not base.get("finished") or base["failed"]: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
 caught, missed, broken = [], [], []
-for name, was, new, line in faults:
+for name, was, new, line, *file in faults:
+    target = copy / (file[0] if file else "js/seedlib.js"); original = target.read_text(encoding="utf-8")
     if original.count(was) != 1: broken.append(name); print("BROKEN", name, "count=", original.count(was), flush=True); continue
     target.write_text(original.replace(was, new), encoding="utf-8")
-    said = run(); found = bool(said) and any(line in f for f in said["failed"])
+    said = run(); target.write_text(original, encoding="utf-8"); found = bool(said) and any(line in f for f in said["failed"])
     (caught if found else missed).append(name); print("caught" if found else "MISSED", name, flush=True)
 print(json.dumps({"mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}))

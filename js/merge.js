@@ -585,7 +585,7 @@
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
       if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt, counted: theirsOnly.get(lot.id) ? lt : own ? lm : null });
     }
     for (const [id, twice] of pouredTwice(start, mine, theirs, plan)) { const to = out.get(id); if (to) Object.assign(to, { q: round6(to.q - twice.found), twice }); }
     return out;
@@ -766,6 +766,8 @@
         q = 0;
       }
       if (!near(num(lot.quantity), q)) lots[i] = { ...lot, quantity: q };
+      // whether it is an estimate goes with the count that stands
+      if (to.counted && Boolean(to.counted.about) !== Boolean(lots[i].about)) { const { about, ...rest } = lots[i]; lots[i] = to.counted.about ? { ...rest, about: true } : rest; }
     }
     return { ...plan, plantings, seedInventory: { ...inv, lots, ...(Array.isArray(log) ? { adjustments: log } : {}) } };
   }
