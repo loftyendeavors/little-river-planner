@@ -34,7 +34,7 @@ FAULTS = [
  ("an ask with nothing left for it is hidden", K, "k.asks.filter(a => !a.over || !a.row)", "k.asks.filter(a => a.weeks.length || !a.row)", "nothing left for it"),
  ("a week with no figure is told one", K, "[sure, open].filter(part => part.length)", "[weeks]", "wanting more"),
  ("of two sent on one day the older stands", M, " || (mine.told === theirs.told && older)", "", "never lost to an answer"),
- ("a crop no longer asked for is still held", K, "        if (of === year && k.read && !k.asks.some(a => a.key === key && a.answer)) continue;\n", "", "while its page is paused"),
+ ("a crop no longer asked for is still held", K, "if (k.asks.some(a => a.key === key && a.answer)) seasons.set(", "seasons.set(", "while its page is paused"),
  ("weeks not asked for are said with the rest", K, "runs = runsOf(yes, weekAfter)", "runs = runsOf(yes, key => all[all.indexOf(key) + 1])", "said apart"),
  ("a yes for weeks that are over is still told", K, " && !a.weeks.some(w => a.answer.weeks?.[w.key] != null)) a.answer = null;", " && false) a.answer = null;", "once its weeks are over"),
  ("stems are not held against flowers counted singly", K, "r.group === 'flower' && r.unit === 'each' ? 'stem' : r.unit", "r.unit", "counted singly"),
