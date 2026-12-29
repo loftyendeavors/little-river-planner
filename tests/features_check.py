@@ -513,7 +513,7 @@ try:
         left_in = money(goes)[1]
         said = re.compile(r'\b(greenhouses|climate|tunnels?|houses|each house|' + '|'.join(re.escape(n) for n in covered) + r')\b', re.I)   # the nursery's own heated benches are not Greenhouses
         seen = []
-        for name in ['map', 'sow', 'timeline', 'succession', 'trays', 'fields', 'water', 'equipment', 'harvest', 'pick', 'seeds', 'assume']:
+        for name in ['map', 'sow', 'timeline', 'succession', 'trays', 'fields', 'water', 'equipment', 'pests', 'harvest', 'pick', 'seeds', 'assume']:
             view(name)
             seen += words(name)
         page.evaluate("LRFCropView.open('farm')")
