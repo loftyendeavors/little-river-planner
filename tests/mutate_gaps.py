@@ -1,6 +1,6 @@
 """Deliberate faults in Scout's figure for a crop that is missing one (js/gaps.js): each must fail tests/gaps_test.cjs with an assertion.
-usage: python3 mutate_gaps.py <repo-dir> <faults-dir> <tests-dir>"""
-import os, re, shutil, subprocess, sys
+usage: python3 mutate_gaps.py <repo-dir> <faults-dir> <tests-dir> [list | node [words…]]"""
+import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 repo, work, tests = map(Path, sys.argv[1:4])
@@ -31,15 +31,23 @@ FAULTS = [
     ("a double booking is not seen", "out.booked = pairs(after) - pairs(before);", ""),
     ("a dollar that moves is not seen", "worth(after) - worth(before)", "0"),
 ]
-source, bad = (repo / "js/gaps.js").read_text(), 0
-for i, (name, was, now) in enumerate(FAULTS):
+if sys.argv[4:] == ["list"]:
+    print(json.dumps({"node": len(FAULTS)}))
+    sys.exit()
+wanted = sys.argv[5:]
+chosen = [f for f in FAULTS if not wanted or any(w.lower() in f[0].lower() for w in wanted)]
+source, missed, broken = (repo / "js/gaps.js").read_text(), [], []
+for i, (name, was, now) in enumerate(chosen):
+    if source.count(was) != 1:
+        broken.append(name)
+        print("BROKEN  " + name)
+        continue
     app = work / f"gaps-{i}"
     shutil.copytree(repo / "js", app / "js", dirs_exist_ok=True)
     changed = source.replace(was, now)
     (app / "js/gaps.js").write_text(changed)
     got = subprocess.run(["node", "--test", "--test-reporter=tap", str(tests / "gaps_test.cjs")], env={**os.environ, "LRF_APP": str(app)}, capture_output=True, text=True).stdout
-    caught = changed != source and "ERR_ASSERTION" in got and re.search(r"^# pass [1-9]", got, re.M)
-    bad += not caught
+    caught = "ERR_ASSERTION" in got and re.search(r"^# pass [1-9]", got, re.M)
+    if not caught: missed.append(name)
     print(("caught  " if caught else "MISSED  ") + name)
-print(f"{len(FAULTS) - bad} of {len(FAULTS)} caught")
-sys.exit(bool(bad))
+print(json.dumps({"faults": len(chosen), "caught": len(chosen) - len(missed), "missed": missed, "broken": broken}))

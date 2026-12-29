@@ -113,7 +113,7 @@ test('a figure kept is written with its source and day, which go when the figure
   const yes = after(eng, G.keepOps(eng, offer(eng, 'x', 'nursery'), '2026-12-29')), own = D.ownRec(yes.plan, 'x');
   assert.deepEqual([own.gh, own.startDays], [6, 42]);
   assert.equal(E.d2s(yes.calc(yes.planting('p')).sow), '2027-04-20', 'planted June 1 after 42 days in the tray');
-  assert.deepEqual(G.taken(yes, yes.crop('x'), 'nursery'), { from: 'as on Moonfruit (Round)', day: '2026-12-29' });
+  assert.deepEqual(G.taken(yes, yes.crop('x'), 'nursery'), { from: 'as on Moonfruit (Round)', short: 'as on Moonfruit (Round)', day: '2026-12-29' });
   assert.equal(offer(yes, 'x', 'nursery'), null);
   const typed = after(yes, D.cropOps(yes, yes.crop('x'), { gh: 5, startDays: 35 }));
   assert.equal(G.taken(typed, typed.crop('x'), 'nursery'), null);

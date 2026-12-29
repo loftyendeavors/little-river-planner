@@ -14,7 +14,7 @@
  * Where a relative and a page disagree both are named, and `sure` is false: such a figure is never taken with others in one press.
  *
  * What the grower answered is in the plan, at settings.scoutGaps: `<crop>|<field>` holds { no: figure } for one refused and
- * { took, from, day } for one kept, and `ask|<field>` whether to go on offering that kind ('on', 'off'). A key to an answer, so that
+ * { took, from, short, day } for one kept, and `ask|<field>` whether to go on offering that kind ('on', 'off'). A key to an answer, so that
  * two devices are joined answer by answer.
  */
 (function (root, factory) {
@@ -69,6 +69,8 @@
     season: { value: (eng, c) => { const s = eng.fieldSeasonFor(c); return s === 'none' ? null : s; }, mine: (eng, c) => !!own(eng, c).fieldSeason },
     drip: { value: (eng, c) => (+c.tapeLines > 0 ? +c.tapeLines : null), mine: (eng, c) => +own(eng, c).tapeLines > 0 }
   };
+  /** The figure in force, or null while there is none. */
+  const stands = (eng, c, field) => HAS[field].value(eng, c);
   const inSoil = (eng, m) => {
     const beds = (eng.plan.plantings || []).filter(p => p.cropId === m.id).map(p => eng.bedOf(p.bedId)).filter(Boolean);
     return beds.length ? beds.some(b => eng.isSoilBed(b)) : m.places.some(p => p.env !== 'tower');
@@ -85,7 +87,7 @@
 
   function fromVarieties(eng, m) {
     const days = eng.varietiesOf(m.id).map(D.varietyDays).filter(d => d.one > 0).map(d => d.one), value = agree(days);
-    return value == null ? null : { value, kind: 'variety', words: 'as on its varieties' };
+    return value == null ? null : { value, kind: 'variety', words: 'as on its varieties', short: 'its varieties' };
   }
   function fromKin(eng, m, field) {
     const have = kinOf(eng, m.c).map(c => ({ c, value: HAS[field].value(eng, c), mine: HAS[field].mine(eng, c) })).filter(x => x.value != null);
@@ -93,7 +95,7 @@
     if (value == null) return null;
     // named by the one the farm grows most: that is the figure the grower knows
     const grown = id => (eng.plan.plantings || []).filter(p => p.cropId === id).length, [{ c }] = from.sort((a, b) => grown(b.c.id) - grown(a.c.id));
-    return { value, kind: typed.length ? 'kin' : 'list', words: typed.length ? `as on ${c.name}` : `as ${c.name} in the crop list` };
+    return { value, kind: typed.length ? 'kin' : 'list', words: typed.length ? `as on ${c.name}` : `as ${c.name} in the crop list`, short: typed.length ? `as on ${c.name}` : 'crop list' };
   }
   /** The pages of the varieties planted; of a crop with none planted, of all it has. `pages`: variety id → text. */
   function fromPages(eng, m, field, pages, seller) {
@@ -101,6 +103,7 @@
     const said = read.filter(x => (field === 'nursery' ? x.says.weeks : x.says.season));
     if (!said.length) return null;
     const { v } = said[0], name = seller(v), at = { kind: 'page', variety: v.id, url: v.url || '' }, page = name ? `${name} page` : 'the seller’s page';
+    at.short = page;
     if (field === 'season') {
       const value = agree(said.map(x => x.says.season));
       return value ? { ...at, value, words: `${page}, ${value === 'warm' ? 'after last frost' : 'once soil can be worked'}` } : null;
@@ -110,7 +113,8 @@
     return lo > hi ? null : { ...at, value: Math.round((lo + hi) / 2 * 7), least: lo * 7, most: hi * 7, words: `${page}, ${lo === hi ? lo : `${lo} to ${hi}`} ${hi === 1 ? 'week' : 'weeks'}` };
   }
   /**
-   * The figure for one empty field, or null: { crop, field, value, words, url, sure }. `words` says where it comes from.
+   * The figure for one empty field, or null: { crop, field, value, words, short, url, sure }. `words` says where it comes from,
+   * `short` as much of it as a narrow column holds.
    * `pages` (variety id → text) are the seller's pages read so far, `seller(variety)` its short name with its 's.
    */
   function figure(eng, m, field, { pages = new Map(), seller = v => v.supplier || '' } = {}) {
@@ -119,7 +123,7 @@
     const best = near || page;
     if (!best) return null;
     const differ = !!near && !!page && (field === 'nursery' ? near.value < page.least || near.value > page.most : near.value !== page.value);
-    return { crop: m.id, field, value: best.value, kind: best.kind, words: differ ? `${near.words}. ${page.words}` : best.words, url: page && (differ || best === page) ? page.url : '', sure: !differ };
+    return { crop: m.id, field, value: best.value, kind: best.kind, words: differ ? `${near.words}. ${page.words}` : best.words, short: differ ? 'two sources differ' : best.short, url: page && (differ || best === page) ? page.url : '', sure: !differ };
   }
 
   // ───────────────────────── what was answered ─────────────────────────
@@ -131,10 +135,10 @@
   function offers(eng, m, options) {
     return FIELDS.filter(field => !stopped(eng.plan, field)).map(field => figure(eng, m, field, options)).filter(o => o && answer(eng.plan, o.crop, o.field).no !== o.value);
   }
-  /** Where a figure in force came from, when it was taken from Scout and has not been changed since: { from, day }, or null. */
+  /** Where a figure in force came from, when it was taken from Scout and has not been changed since: { from, short, day }, or null. */
   function taken(eng, c, field) {
     const a = answer(eng.plan, c.id, field);
-    return a.took != null && a.took === HAS[field].value(eng, c) ? { from: String(a.from || ''), day: String(a.day || '') } : null;
+    return a.took != null && a.took === HAS[field].value(eng, c) ? { from: String(a.from || ''), short: String(a.short || a.from || ''), day: String(a.day || '') } : null;
   }
   /** The kind to ask about, once: refused on two crops or more, and never answered. */
   function toAsk(plan) {
@@ -148,7 +152,7 @@
   /** Write the figure on the crop's record, with where it came from and the day it was taken. */
   function keepOps(eng, o, day) {
     const ops = D.cropOps(eng, eng.crop(o.crop), CHANGE[o.field](o.value));
-    return ops && [...ops, ...settled(eng.plan, { [`${o.crop}|${o.field}`]: { took: o.value, from: o.words, day } })];
+    return ops && [...ops, ...settled(eng.plan, { [`${o.crop}|${o.field}`]: { took: o.value, from: o.words, short: o.short, day } })];
   }
   const refuseOps = (plan, list) => settled(plan, Object.fromEntries(list.map(o => [`${o.crop}|${o.field}`, { no: o.value }])));
   const askOps = (plan, field, on) => settled(plan, { [`ask|${field}`]: on ? 'on' : 'off' });
@@ -177,5 +181,5 @@
     return out;
   }
 
-  return { FIELDS, NAME, wordOf, kinOf, pageSays, blank, figure, offers, taken, stopped, toAsk, keepOps, refuseOps, askOps, moves };
+  return { FIELDS, NAME, wordOf, kinOf, pageSays, stands, blank, figure, offers, taken, stopped, toAsk, keepOps, refuseOps, askOps, moves };
 });
