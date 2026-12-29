@@ -158,6 +158,9 @@ def run(p, width):
     picture("offer")
     ev("LRFUI.toast('Your last change isn’t saved yet')")
     check(name("while she asks, a warning about the real plan is seen"), page.locator(".np-toast", has_text="isn’t saved yet").is_visible())
+    if page.locator("#phoneBar [data-place=more]").is_visible():
+        page.click("#phoneBar [data-place=more]")
+        check(name("More is not covered while she asks"), not page.locator(".np-tour").is_visible() and page.locator("#morePage").is_visible())
     ev("LRFSowView.openPage('timeline')")
     gone = page.locator(".np-tour").count()
     ev("LRFSowView.openPage('sow')")

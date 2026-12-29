@@ -25,6 +25,10 @@
 .np-tour-pages span { position: absolute; top: 6px; right: 6px; }
 .np-tour-pages span .np-icon { width: 16px; height: 16px; }
 .np-tour:focus { outline: none; }
+/* over the grower's own plan she only asks, so whatever is opened lies on top of her card */
+body:not(.practice) .np-tour { z-index: 29; }
+/* More is a whole page on a phone, and none of the stops is on it */
+body:has(#morePage:not([hidden])) :is(.np-tour, .np-tour-light) { visibility: hidden; }
 /* one card of hers at a time: while she is asked something, or goes through the day, the tour waits behind */
 body:has(#pcard:not([hidden]), #pguide:not([hidden])) .np-tour { visibility: hidden; }
 .np-tour-light { position: fixed; z-index: 96; pointer-events: none; border-radius: var(--np-corner-12); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--np-g4), 0 16px 36px 4px rgba(12, 44, 28, 0.38); transition: left var(--speed-move) var(--ease), top var(--speed-move) var(--ease), width var(--speed-move) var(--ease), height var(--speed-move) var(--ease); }
