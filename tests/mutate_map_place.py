@@ -93,8 +93,8 @@ PAGE = [
     (
         'a cloud plan of another year keeps the previous year day and zoom',
         AS,
-        'if (yearOf(was) !== yearOf(core)) return false;',
-        'if (false && yearOf(was) !== yearOf(core)) return false;',
+        'sameFarm(was, core) && yearOf(was) === yearOf(core);',
+        'sameFarm(was, core);',
         'a cloud plan of another year opens on that year usual day',
     ),
     (
