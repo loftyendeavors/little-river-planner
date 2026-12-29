@@ -357,6 +357,12 @@ with sync_playwright() as pw:
     check('done, it no longer waits', until(laptop, f"() => !({news})().length") and not laptop.evaluate('LRFApp.crewOpen().length'), laptop.evaluate(news))
     laptop.evaluate('LRFApp.undo()')
     check('and taken back, it waits again', until(laptop, f"() => ({news})().length === 1"), laptop.evaluate(news))
+    # a sowing over two weeks late has left the list for its own window: as if this one had waited so long
+    laptop.evaluate('(LRFTodayMissed.wait = -1, LRFSowView.render())')
+    laptop.click('[data-hook="crew-see"]')
+    check('a job that has left the list is opened where it stands now', 'Meadow Tide' in laptop.evaluate("document.querySelector('dialog[open].np-missed-window')?.innerText || ''"))
+    laptop.keyboard.press('Escape')
+    laptop.evaluate('(LRFTodayMissed.wait = 14, LRFSowView.render())')
     # a job in a garden the farm leaves out would be on nobody's list, so that garden is not offered
     laptop.evaluate("LRFApp.setFeature('greenhouses', false)")
     fewer = sees(maya, "() => !LRFApp.feature('greenhouses')")

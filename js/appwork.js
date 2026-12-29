@@ -953,7 +953,8 @@
     function setCrewOwner(owner) {
       const { crew } = state.plan.lrfNext || {};
       if (!owner || (crew && crew.owner === owner)) return false;
-      return commit('Your name for the crew', [{ kind: 'own', key: 'crew', before: crew, after: { ...crew, owner } }], { page: true });
+      // undone, an empty record stays: a join with another device never takes away a key that both once held, so the name would come back
+      return commit('Your name for the crew', [{ kind: 'own', key: 'crew', before: crew || {}, after: { ...crew, owner } }], { page: true });
     }
     const jobWork = (input, engine = state.engine) => Recording.jobWork(engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
