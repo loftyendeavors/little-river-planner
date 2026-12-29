@@ -108,7 +108,7 @@ A crop's weeks in the Forecast are one bar: its color runs from the middle of on
 What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 
 - **The top**, in this order: the page's name at 20 at the left over one gray line, the page's own keys, Scout last (`phoneHead`; a back key of 48 before the name on a page
-  opened from another). The day can be the name, and is then pressed to pick another. Under it, where the place holds more than one page, the choice between them
+  opened from another). The day can be the name, and is then pressed to pick another; on the Map it is at 30, with "Map" under it (at 20 under 360 wide). Under it, where the place holds more than one page, the choice between them
   (`phoneSides`: Climate and Water, Forecast and Orders), then the page's own tabs, words with a line (`phoneTabs`). Nothing else stands over a page. Undo and Redo are under More.
 - **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
   crop (`houseOf`).
@@ -136,11 +136,14 @@ Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 
 Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
 with something to settle while Loose ends are walked.
 
-**A bed from above is one drawing** (`js/mapdrip.js`): a bed's card draws it to scale, its rows left to right, and All details (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+**An estimate is a soft shaft, not a bar**: the likely first pick on a bed's card (`js/winterlight.js`) fades at both ends, on the same months as the year above it, for a range has no hard edges.
+
+**A bed from above is one drawing** (`js/mapdrip.js`): a bed's card (`js/mapbed.js`) draws it to scale, its rows left to right, each planting on its own part, and the crop card on the Timeline (`js/cardbed.js`) draws the same ground, rows and plants with its measurements.
+A plant is a dot with pale room round it, at its true spacing; the drip lines lie over the room and under the dots. One planting in the bed has its inches written on it, from plant to plant and from row to row; plantings that share a bed have their names there.
 The Map lays the same drip lines over that bed's rows (`draw.tape`).
 Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
 
-**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
+**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details of a tower or a crate, Find. It is as tall as what it holds, at most the page; the farm is never
 drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
 on white, with little ink.
 
@@ -316,6 +319,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
+- **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
 - **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
@@ -491,6 +495,9 @@ first kind.
 
 - **What needs the grower stands first, by name.** Three at most, the first of every kind before the second of any, so a long kind never hides a short one. Each
   says what is wrong in one line, and its key goes to that very thing. The first key is the solid green one. What is left of a kind is one line with its count.
+- **Where one press can safely settle it, the key is the answer.** The row names the answer ("Front Field South 6 is open, 20 ft"), the key gives it, and the row then says so on a
+  tinted ground with Undo in the key's place, while the next key turns green. Only the last answer has its row. The row's words still open the place, for another answer. A thing with
+  no safe answer keeps the key that opens the place.
 - **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
 - **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed as a computer has it says so and has no key.
 
@@ -501,7 +508,7 @@ first kind.
 | Needs you (counted) | What Climate lists: a storm, a house in trouble, something left off, a house's changes that wait for a yes | Climate, at that house |
 | | What Water lists: the week's water, an extra run, a leak, a zone off, an empty tank | Water, at This week; a tank at its fill |
 | | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
-| | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
+| | Plantings with no bed yet. The answer is an open bed of the same kind and length for all of its days, with nothing to warn of | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no line can count | Seed, with the lots as the card beside the list |
 | When you have a minute (not counted) | Plantings with figures of their own | Crops, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crops, at Check |

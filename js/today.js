@@ -308,7 +308,7 @@
       rows.push(onTop.map(t => rowEl(t, m)), m.own.map(t => rowEl(t, m)), house.map(houseEl));
       if (!m.live && !m.later) {
         rows.push(m.done.map(t => doneEl(t, m)));
-        if (m.missed) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.missed)} of that day ${m.missed === 1 ? 'was not done, and is' : 'were not done, and are'} on today’s list.`));
+        if (m.unsown) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.unsown)} of that day ${m.unsown === 1 ? 'was not done, and is' : 'were not done, and are'} on Today.`));
       } else {
         const [far] = large() ? weekOn(m) : [], next = m.next.filter(t => !far || t.due < far.due).slice(0, Math.max(0, FULL_LIST - n));   // next week's jobs have a card of their own under the list there
         if (next.length) rows.push(restLine('Next'), next.map(t => rowEl(t, m, true)));
@@ -453,7 +453,7 @@
   }
   /** The four weeks after the one on screen; each opens as a whole week. A sowing with no seed is said here, while there is time to order it. */
   function soonCard(m, few) {
-    const from = m.week > T.monday(m.now) ? m.week : T.monday(m.now), all = root.LRFSowView.tasks().filter(isOpen), without = unseeded(all, m.stock);
+    const from = m.week > T.monday(m.now) ? m.week : T.monday(m.now), all = root.LRFSowView.standing().filter(isOpen), without = unseeded(all, m.stock);
     const rows = (few ? [1, 2] : [1, 2, 3, 4]).map(i => {
       const a = plus(from, 7 * i), z = plus(a, 6), mine = all.filter(t => t.due >= a && t.due <= z), away = diff(a, T.monday(m.now)) / 7, by = new Map();
       for (const t of mine) {
@@ -533,10 +533,11 @@
       if (ahead && m.done.length + house.length) body.push(h('section.np-wk-day', h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.week), dataset: { act: 'fold', half: 'week', hook: 'tasks-done-fold' } }, `${recorded([...m.done, ...house])}${m.live ? ' this week' : ''}`, P.icon('down')), m.shown.week ? h('div', days.map(k => kindsEl(m, `did-${k}`, m.done.filter(t => t.on === k), true)), house.map(houseEl)) : null));
       if (body.length < 2) body.push(h('section.np-wk-day', h('p.np-do-rest', ahead ? 'Nothing is planned this week.' : 'Nothing was recorded this week.')));
     }
-    return [headOf(m), stripOf(m), leadEl(m), body, h('div.np-farm-col', soonCard(m)), underEl(), over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
+    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), body, h('div.np-farm-col', soonCard(m)), underEl(), over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
   }
 
   // ── the page ──
+  const missedEl = m => (App.crew ? null : root.LRFTodayMissed.line(m));   // to drop one or give it a new day is the grower's
   const underEl = () => h('div.np-under', harvestKey(), App.crew ? null : act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' }));
   /** Climate's headline over the day while it calls for the grower now, a storm before all else: the work can wait, open vents cannot. */
   function leadEl(m) {
@@ -546,12 +547,12 @@
   }
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = Crew()?.over(m, partsOf) || PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
-    if (phone()) return [headOf(m), stripOf(m), leadEl(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
+    if (phone()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
-    if (large()) return [headOf(m), stripOf(m), leadEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
+    if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, workCard(m), nextCard(m)), farmEl(m, over))];
     const beside = sidesOf(dayCards(m), over);
-    return [headOf(m), stripOf(m), leadEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, workCard(m)), beside)];
+    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, workCard(m)), beside)];
   }
   const colsOf = beside => (beside.some(el => el.matches('.np-day-wide')) ? 3 : beside.length + 1);
   /** The columns beside the work. A card that wants two of them has both, with the others in a row under it, unless a job's card (over) has the first. */
@@ -623,7 +624,11 @@
   function refresh() {
     const m = pageNow(), hosts = m.day ? [...document.querySelectorAll('#swWrap .np-farm-col')] : [];
     document.querySelector('#swWrap .np-lead')?.replaceWith(leadEl(m));
-    if (!hosts.length || Arrange.on()) return;
+    if (Arrange.on()) return;
+    asks();
+    // Rest of the farm is drawn once. A water card that waited there for the forecast is drawn again when it comes.
+    if (m.farm && !phone() && document.querySelector('#swWrap .np-zones[data-blind]') && !root.LRFWaterView.forToday()?.blind) root.LRFSowView.render();
+    if (!hosts.length) return;
     if (phone()) {
       hosts[0].replaceChildren(...dayCards(m).map(c => (c.small ? c.small() : c.el)));
       return;
@@ -660,10 +665,11 @@
     UI.clear(host);
     if (large()) m.farm = false;
     if (!m.live || !m.day || phone()) Arrange.stop();
-    if ((!m.day && !phone()) || Arrange.on() || (m.farm && !phone())) PutOff.drop();
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : phone() ? weekEl(m) : [headOf(m), stripOf(m), leadEl(m)]));
+    if (!root.LRFTodayMissed.on() && ((!m.day && !phone()) || Arrange.on() || (m.farm && !phone()))) PutOff.drop();
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : phone() ? weekEl(m) : [headOf(m), stripOf(m), leadEl(m), root.LRFTodayMissed.line(m)]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
+    root.LRFTodayMissed.refresh();
   }
   // a window made wider or narrower takes or gives a column
   for (const at of ['(min-width: 1400px)', '(min-width: 2400px)']) root.matchMedia?.(at).addEventListener('change', () => root.LRFSowView.render());

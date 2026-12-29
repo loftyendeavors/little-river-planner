@@ -12,6 +12,9 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -61,6 +64,7 @@ HUNT = """() => {
 def run(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 840}, is_mobile=width < 500,
                             has_touch=width < 500, timezone_id="America/New_York")
+    page.add_init_script(LATE_STAY)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(12000)
     page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))

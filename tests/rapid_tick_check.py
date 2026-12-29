@@ -22,6 +22,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
+
+
 FIND_PAIR = """() => {
   const app = LRFApp, today = app.today(), lots = app.inventoryNow().lots;
   const candidates = LRFSowView.tasks().filter(t => t.sow && t.half === 'nursery' && t.state === 'open' && t.due === today);
@@ -539,6 +542,7 @@ def main():
         context = browser.new_context(viewport={'width': width, 'height': 1000}, timezone_id='America/New_York',
                                       has_touch=width <= 700, is_mobile=width <= 700, service_workers='block')
         context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(address + '/') else route.abort())
+        context.add_init_script(LATE_STAY)
         page = context.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
         try:

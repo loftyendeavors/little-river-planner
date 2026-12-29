@@ -4,19 +4,18 @@
  *   const drawer = new LRFMapCard.Drawer()     drawer.el stands in the page
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page
  *   drawer.hide(), drawer.key                  key: null while it is away
- *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting), drip };
- *                                              with no details and no move it is only to look at
- *                                              drip: the bed from above with its drip lines, as elements (js/mapdrip.js), or null
+ *   LRFMapCard.bed(card, acts)                 a tower's or a crate's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting) };
+ *                                              with no details and no move it is only to look at, as every bed's is on a helper's phone
  *   LRFMapCard.close(act)                      the key that puts a card away
  *   LRFMapCard.find(acts)                      { parts, input, list, fill(rows) }: Find, and the crops to plant. acts: { title, note, close, type(words) }
- *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers
+ *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers, and BED, how much with the card of a bed of ground (js/mapbed.js) in it
  *
- * No figure is worked out here. Today's crop card (js/cropcard.js) stands in "All details" as it is, drawn by js/card.js.
+ * No figure is worked out here. A bed of ground has its one card (js/mapbed.js), drawn by js/card.js; so is the crop card in "All details" of what stands on a tower or in a crate.
  */
 (function (root) {
   'use strict';
   const { Spring, LEN, still, move } = root.LRFSpring, { h, clear } = root.LRFUI, Parts = root.LRFParts;
-  const WIDE = 432;
+  const WIDE = 432, BED = 448;
 
   class Drawer {
     constructor() {
@@ -64,7 +63,7 @@
     if (card.several) {
       return [head, h('div.np-several', card.several.map(p => h('button', { type: 'button', disabled: !acts.details, dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when)))), figures(card.figures), all()];
     }
-    return [head, h('p.np-led', card.led), acts.drip || null, facts(card.facts), acts.details ? h('div.np-card-keys', all(), Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' })) : null];
+    return [head, h('p.np-led', card.led), facts(card.facts), acts.details ? h('div.np-card-keys', all(), Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' })) : null];
   }
 
   // ── Find ──
@@ -85,5 +84,5 @@
     } };
   }
 
-  root.LRFMapCard = { Drawer, bed, close, find, row, WIDE };
+  root.LRFMapCard = { Drawer, bed, close, find, row, WIDE, BED };
 })(window);
