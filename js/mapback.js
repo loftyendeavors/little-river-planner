@@ -113,7 +113,7 @@
     /** Where words stand on the land with the whole farm in sight: what is drawn on the land steps back there. */
     function calm() {
       const at = view.host.getBoundingClientRect(), { s, x, y } = view.home(), out = [];
-      for (const { g, text, w } of view.names.values()) if (text) out.push([at.left + (g.sheet[0] - x) * s + view.w / 2, at.top + (g.sheet[1] - y) * s + view.h / 2 - 24, w, 18]);
+      for (const { g, text, w, aside, up } of view.names.values()) if (text) out.push([at.left + (g.sheet[0] - x) * s + view.w / 2 + (aside || 0), at.top + (g.sheet[1] - y) * s + view.h / 2 - up - 1, w, 18]);
       for (const words of page.querySelectorAll('.np-head > h1, .np-map-day')) {
         const r = words.getBoundingClientRect();
         if (r.width) out.push([r.left, r.top, r.width, r.height]);

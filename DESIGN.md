@@ -175,12 +175,20 @@ On a phone one tower fills the page: its sections are numbered from the top and 
 **Crates** (`js/cratespage.js`, `js/cratepic.js`, `css/page-crates.css`) are drawn from above, three at a time and to scale, with the net over them and a round photo of the flower where each plant stands; the whole row lies small under them, with a green window on the three. Beside them each flower has its count and a choice of every other square, one or two to a square, and small drawings of the ways the flowers can share the crates. Crates planted alike on one day are one key at the top.
 On a phone one crate fills the page between its neighbors. The flower in hand is bright and the others faint, and what is planted is drawn as young plants.
 
+**Fill Short Weeks** (`js/shortpage.js`, `css/page-short.css`) stands a crop's months side by side, a tile a week, each filled as high as there is to pick: pale green for what is planned, orange where the week is under the grower's limit, deep green for what the planting shown would add. A small key over the weeks names the three, and every figure on the card has its unit. The green card beside them is the planting for the week pressed: its picture, the week's amount now and with it, its dates, the rockwool sheets or plug trays to start, where it goes and how many plants of each variety. A week that is not short says where its picking stands instead.
+On a phone the card comes first, then the limit, and the weeks lie five across under their month.
+
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapscene.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page, and the Map on a phone, has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone. A drawn picture (lily pads, a river valley, a carved swell) needs no place, and while it is chosen its pale version lies there instead.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
 The light comes from the top. On the light greens words are ink, on Deep green, Terraced fields and the drawn pictures they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
 dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot) is white and does not change with the ground.
 **A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
 little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
+
+**Towers and crates on the Map** (`js/mapcrates.js`) stand on the garden's own green with soft hills behind them, their words in white on it. From the whole farm a row of towers
+is one real tower, as grown as its plants are, with how many there are under it. Opened, every tower stands with those that are picked the same day, on as many lines as let
+them stand tallest. A crop's crates are its photo, its name, its next day and a small square each: its photo while they are picked, green while they grow, an outline while they are
+to be planted; what is done is left out. Where a figure is asked, or beds come forward, a tower from the whole farm is a round bed again, since each then has an answer of its own.
 
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
