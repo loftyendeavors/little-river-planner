@@ -201,14 +201,6 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 
 body.phone:has(.np-hv-window[open]) .toast { display: none; }   /* it would lie over the window's rows */
 
-/* ── on paper ── */
-.np-hv-paper { white-space: normal; font: 11pt/1.4 var(--np-face); color: #000; }
-.np-hv-paper h1 { margin: 0 0 var(--np-space-12); font: 600 16pt/1.3 var(--np-face); }
-.np-hv-paper table { width: 100%; border-collapse: collapse; }
-.np-hv-paper :is(th, td) { padding: var(--np-space-8); border-bottom: 1px solid #999; text-align: left; vertical-align: top; }
-.np-hv-paper tr { break-inside: avoid; }
-.np-hv-paper small { display: block; font-size: 9pt; }
-.np-hv-paper th:last-child { min-width: 28mm; }
 @media (max-width: 359px) {   /* the words are worth more than a photo */
   .phone :is(.np-hv-strip .np-hv-pic, .np-hv-band > .np-hv-photo) { display: none; }
   .phone :is(.np-hv-strip:not([data-open]), .np-hv-strip > div:first-child) { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; }

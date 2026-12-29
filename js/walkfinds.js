@@ -719,6 +719,26 @@
   // ── is it better? A page for each problem still open from an earlier walk ──
   const openOf = ctx => K.openFinds(ctx.book, ctx.house.id, ctx.day);
 
+  const ROWS = 9, SLACK = 0.034, MOST_BEDS = 8;   // rows of plants drawn to a bed; how far outside a stretch a row still counts; more beds than fit a phone
+  /** Where a mark lies on its bed, 0 at the north end and 1 at the south. One kept by its third fills the third, since nobody measured where in it. */
+  const spanOf = m => (m.from === undefined ? [SPOT_ORDER.indexOf(m.parts[0]) / SPOT_ORDER.length, (SPOT_ORDER.indexOf(m.parts.at(-1)) + 1) / SPOT_ORDER.length] : [m.from, m.to]);
+  /** The house's beds, small, with the plants marked in a find colored; only the marked beds in a big house. Null where no bed was marked, or too many to draw. */
+  function foundBeds(ctx, row) {
+    const marks = stretches(row), isMarked = b => marks.some(m => m.id === b.id);
+    const inHouse = (ctx.engine.plan.beds || []).filter(b => b.gardenId === ctx.house.id && b.active !== false);
+    const beds = inHouse.length > MOST_BEDS ? inHouse.filter(isMarked) : inHouse;
+    if (beds.length > MOST_BEDS || !beds.some(isMarked)) return null;
+    const rows = Array.from({ length: ROWS }, (_, i) => i);
+    return h('div.np-walk-minis', { 'aria-hidden': 'true' }, beds.map(b => {   // the question under them says the same places in words
+      const lit = new Set(marks.filter(m => m.id === b.id).flatMap(m => {
+        const [from, to] = spanOf(m), at = i => (i + 0.5) / ROWS;
+        const inIt = rows.filter(i => at(i) >= from - SLACK && at(i) <= to + SLACK);
+        return inIt.length ? inIt : [Math.min(ROWS - 1, Math.floor((from + to) / 2 * ROWS))];
+      }));
+      return h('div', { 'data-on': isMarked(b) }, h('b', String(b.bed || b.id)), h('span', rows.map(i => [h('i', { 'data-on': lit.has(i) }), h('i', { 'data-on': lit.has(i) })])));
+    }));
+  }
+
   function openPage(ctx, key) {
     const item = openOf(ctx).find(row => itemKey(row) === key);
     if (!item) return ctx.next();
@@ -739,7 +759,9 @@
     const hasJob = () => J.jobsOf(answered(), ctx.house.id, ctx.day, { beds: ctx.engine.plan.beds }).some(job => job.key === 'find:' + (item.row.id || item.find));
     const follows = () => (picked === 'gone' ? say.gone : hasJob() ? say.job : say.again);
 
-    const plate = h('p.np-walk-tag', { 'data-foot': true }, [ASK.open.found(shortDate(item.date)), sample ? ASK.open.lab(sample.days) : ASK.open.said[Walk.kit.labSaid(ctx, item)]].filter(Boolean).join('. '));
+    const said = [ASK.open.found(shortDate(item.date)), sample ? ASK.open.lab(sample.days) : ASK.open.said[Walk.kit.labSaid(ctx, item)]].filter(Boolean).join('. ');
+    const beds = foundBeds(ctx, item.row);
+    const plate = beds ? h('div.np-walk-tag.np-walk-found', { 'data-foot': true }, h('p', said), beds) : h('p.np-walk-tag', { 'data-foot': true }, said);
     const result = Walk.kit.labWaits(ctx, item) ? P.key('Lab result', () => ctx.go('lab:' + key), { look: 'white', big: true }) : null;
     if (result) result.dataset.hook = 'walk-lab';
     const nameIt = isUnnamed(item) ? P.key(ASK.names.own, () => {
