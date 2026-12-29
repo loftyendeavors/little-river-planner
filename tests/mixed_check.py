@@ -102,7 +102,7 @@ with sync_playwright() as pw:
     again = js("return ask()")
     check("the next variety for that bed is asked too, and offered a third of it", bool(again) and again["ways"][0][0] == "length" and "All 3 take" in again["ways"][0][2] and js("return S.undo.length") == 1, again)
     click("#shareAsk [data-way=length]", 600)
-    two = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') }", sub)
+    two = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') || (document.querySelector('[data-hook=card-said-text]') || {}).textContent || '' }", sub)
     third = sub["cap"] / 3
     check("split again: three equal shares, exact to the bed, one more step", len(two["list"]) == 3 and all(abs(x["len"] - third) < 1e-6 for x in two["list"]) and abs(two["list"][2]["a1"] - sub["cap"]) < 1e-6 and two["undo"] == 2 and "as each of the 3 has" in two["toast"], two)
     drop(2)

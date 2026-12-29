@@ -5,7 +5,7 @@
 :has(> .np-today:only-child):not(body) { height: 100%; }
 .np-today:not([data-week]) { padding-bottom: var(--np-space-24); }
 .np-today:not([data-phone], [data-week]) { display: flex; flex-direction: column; gap: var(--np-space-12); height: 100%; min-height: 640px; }
-.np-today[data-week]:not([data-phone]) > .np-week { margin-top: var(--np-space-12); }
+.np-today[data-week]:not([data-phone]) > :is(.np-week, .np-missed) { margin-top: var(--np-space-12); }
 .np-today :where(small) { font-size: var(--np-type-15); color: var(--np-mut); }
 .np-today small[data-look="hot"], .np-today p[data-look="hot"], .np-today span[data-look="hot"], .np-today b[data-look="hot"] { color: var(--np-hot-ink); font-weight: 600; }
 .np-today small[data-look="amb"], .np-today p[data-look="amb"], .np-today span[data-look="amb"] { color: var(--np-amb-ink); }
@@ -383,3 +383,32 @@
 }
 [data-phone] .np-sums button, [data-phone] .np-sums button:is([data-look], [aria-pressed="true"]) { height: auto; min-height: 76px; justify-content: flex-start; padding-top: var(--np-space-16); padding-bottom: var(--np-space-16); }
 [data-phone] .np-sums button > span:not(.np-stack) > span { white-space: normal; text-align: left; }
+
+/* ── sowings never done: one line under the days, and the window it opens ── */
+.np-missed { flex: none; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: var(--np-space-8) var(--np-space-16) var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-missed > span:nth-child(2) { flex: 1; min-width: 0; }
+.np-missed > span:nth-child(2) > b { margin-right: var(--np-space-8); font-size: var(--np-type-16); }
+.np-missed small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-missed-n { flex: none; min-width: 32px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-16)/32px var(--np-face); text-align: center; }
+.np-missed .np-tile { box-shadow: 0 0 0 2px var(--np-sheet); }
+.np-missed-go { flex: none; color: var(--np-g4); font-weight: 600; }
+.np-missed > .np-icon { color: var(--np-g4); }
+.phone .np-missed > span:nth-child(2) > b, .phone .np-missed small { display: block; margin: 0; }
+.phone .np-missed small { font: 400 var(--np-type-13)/16px var(--np-face); }
+.phone .np-missed :is(.np-stack, .np-missed-go) { display: none; }
+.np-missed-window { width: min(640px, calc(100vw - 32px)); }
+.np-missed-list { display: grid; gap: var(--np-space-24); }
+.np-missed-said { position: sticky; bottom: calc(-1 * var(--np-space-24)); }
+.np-missed-said > p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8); margin: var(--np-space-16) calc(-1 * var(--np-space-24)) calc(-1 * var(--np-space-24)); padding: var(--np-space-12) var(--np-space-24); background: var(--np-g1); color: var(--np-ink); }
+.np-missed-said > p > span { flex: 1; min-width: 0; }
+.np-missed-list section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); padding-bottom: var(--np-space-8); }
+.np-missed-list h3 { font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-missed-list header p { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-missed-row { display: grid; grid-template-columns: auto 40px minmax(0, 1fr) auto auto; align-items: center; gap: var(--np-space-4) var(--np-space-12); padding: var(--np-space-8) 0; border-top: 1px solid var(--np-line); }
+.np-missed-row > p :is(b, small) { display: block; }
+.np-missed-row > p b { color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-missed-row > p small { color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-missed-age { color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); white-space: nowrap; }
+.np-missed-row > .np-off { grid-column: 1 / -1; padding: var(--np-space-8) 0; }
+.phone .np-missed-row { grid-template-columns: auto 40px minmax(0, 1fr) auto; }
+.phone .np-missed-row > .np-two { grid-column: 1 / -1; }

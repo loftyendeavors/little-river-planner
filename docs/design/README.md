@@ -17,6 +17,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
+| Sowings never done, on one line on Today | `late-line/round-1/` | **Kept** (Dec 28, 2026) | Built, #1626 |
 
 ## Seeing and changing the plan
 | Part | Newest drawing | State | Next |
