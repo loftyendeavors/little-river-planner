@@ -97,7 +97,7 @@
     const A = (x, y, ww, hh, fill, more = '') => `<rect x="${(x - ww / 2).toFixed(2)}" y="${(-y - hh).toFixed(2)}" width="${ww}" height="${hh}" fill="${fill}" ${more}/>`, st = (c = EDGE, s = 0.16) => `stroke="${c}" stroke-width="${s}"`;
     const fan = (x, y, r, n, run, box) => `${box ? A(x, y - r - 0.18, 2 * r + 0.36, 2 * r + 0.36, '#aebbb9', st('#7c8f8b', 0.12) + ' rx=".16"') : ''}<circle cx="${x}" cy="${-y}" r="${r}" fill="${box ? '#54666a' : '#fff'}" ${st('#6b7d7a', 0.13)}/><g class="${run ? 'fs-setup-fan' : ''}" style="transform-origin:${x}px ${-y}px"><g transform="translate(${x} ${-y})" fill="${box ? '#dfe7ea' : '#7fa3b5'}">${[...Array(n)].map((_, i) => `<path d="M0 0C${r * 0.12} ${-r * 0.5} ${r * 0.62} ${-r * 0.9} ${r * 0.42} ${-r * 0.93}C0 ${-r * 0.98} ${-r * 0.28} ${-r * 0.5} 0 0Z" transform="rotate(${360 / n * i})"/>`).join('')}</g></g>`;
     const louvre = (x, y, s) => A(x, y, s, s, '#fff', st('#8b9a97', 0.12) + ' rx=".12"') + [...Array(5)].map((_, i) => A(x, y + 0.2 + i * (s - 0.4) / 5, s - 0.5, (s - 0.4) / 5 - 0.14, '#9fb0b2')).join('');
-    const heat = (x, y, main) => `<path d="M${x - 1} ${-y - 1.9}V${-y - 3}M${x + 1} ${-y - 1.9}V${-y - 3}" ${st('#6b7d7a', 0.12)}/>` + A(x, y, 3.2, 1.9, '#f4f5f1', st('#6b7d7a', 0.14) + ' rx=".22"') + [0.42, 0.86, 1.3].map(q => A(x - 0.35, y + q, 1.7, 0.2, main ? '#e3a23c' : '#b9c4bd', 'rx=".1"')).join('') + `<circle cx="${x + 1.1}" cy="${-y - 1.4}" r=".17" fill="${main ? '#e3a23c' : '#b9c4bd'}"/>`;
+    const heat = (x, y, main) => `<path d="M${x - 1} ${-y - 1.9}V${-y - 3}M${x + 1} ${-y - 1.9}V${-y - 3}" ${st('#6b7d7a', 0.12)}/>` + A(x, y, 3.2, 1.9, '#f4f5f1', st('#6b7d7a', 0.14) + ' rx=".22"') + [0.42, 0.86, 1.3].map(q => A(x - 0.35, y + q, 1.7, 0.2, main ? '#3c908a' : '#b9c4bd', 'rx=".1"')).join('') + `<circle cx="${x + 1.1}" cy="${-y - 1.4}" r=".17" fill="${main ? '#3c908a' : '#b9c4bd'}"/>`;
     const trees = (dx, s, c) => { let t = ''; for (let i = 0; i < Math.ceil(vw / 5.5) + 1; i++) { const q = x0 + i * 5.5 + dx, r = (2 + ((i * 37 + dx * 10) % 10) / 8) * s; t += `<ellipse cx="${q.toFixed(1)}" cy="${(-gy * 0.35 - 1.2 * s).toFixed(2)}" rx="${(3.4 * s).toFixed(2)}" ry="${Math.abs(r).toFixed(2)}" fill="${c}"/>`; } return t; };
     let o = trees(1.4, 1.5, '#86b5a0') + trees(-1, 0.95, '#4a8d64') + `<rect x="${x0}" y="${-gy * 0.35}" width="${vw}" height="${gy * 1.4}" fill="url(#csetG)"/><path d="M${-W - 1.6} 0H${W + 1.6}L${W + 2.2} .7H${-W - 2.2}Z" fill="#e2cf9f"/>`;
     /* the shell */
@@ -122,7 +122,7 @@
     }
     if (G.heater) { o += hot('heater', heat(-8.7 * k, 6.3, true)); pin('heater', -8.7 * k, 7.6); }
     if (G.backup) { o += hot('backup', heat(8.7 * k, 6.3, false)); pin('backup', 8.7 * k, 7.6); }
-    if (G.boiler) { const x = -5.1 * W / 7; o += hot('boiler', A(x, 0.2, 1.9, 2.7, '#f4f5f1', st('#6b7d7a', 0.14) + ' rx=".22"') + `<circle cx="${x}" cy="-2.1" r=".42" fill="#fff" ${st('#6b7d7a', 0.12)}/>` + A(x, 0.6, 1.1, 0.55, '#e3a23c', 'rx=".12"')); pin('boiler', x, 2.1); }
+    if (G.boiler) { const x = -5.1 * W / 7; o += hot('boiler', A(x, 0.2, 1.9, 2.7, '#f4f5f1', st('#6b7d7a', 0.14) + ' rx=".22"') + `<circle cx="${x}" cy="-2.1" r=".42" fill="#fff" ${st('#6b7d7a', 0.12)}/>` + A(x, 0.6, 1.1, 0.55, '#3c908a', 'rx=".12"')); pin('boiler', x, 2.1); }
     if (G.haf) { const x = small ? 5.9 : 11 * k, y = small ? 6 : 4.5; o += hot('haf', [-x, x].map(q => fan(q, y, 0.88, 3, true)).join('')); pin('haf', -x, y); }
     if (G.paddle) {
       const x = at(2.6, 2.6) ?? 3.7 * k, y = at(7.4, 7.4) ?? 9.7;
