@@ -272,7 +272,7 @@ with sync_playwright() as pw:
     on = lambda: talk.locator("#psubjName").inner_text()
     seen = [on()]
     ask("When is it ready?")
-    check("and Scout is on that bed for what is asked next", seen[0].startswith("House B · 3") and on() == seen[0] and [g[0].get("open", "")[:13] for g in got] == ["House A bed 1", "House B bed 3"], [seen, got])
+    check("and Scout is on that bed for what is asked next", seen[0].startswith("House B · 3") and on() == seen[0] and [(g or [{}])[0].get("open", "")[:13] for g in got] == ["House A bed 1", "House B bed 3"], [seen, got])
     ask("How humid was it in House A last night?")
     ask("And bed 2?")
     check("a bed's number is counted in the garden last asked about, not the open bed's", on().startswith("House A · 2"), on())
