@@ -9,7 +9,7 @@
  *   move.hands(open)                              the same out of an opened garden (js/mapgarden.js tells of each that opens)
  *   move.tool                                     what js/mapacts.js asks while a planting is in hand
  *
- * The planner decides: App.preview, over js/mapanswer.js, says where it can stand and with what it would trade; App.place moves it, and Alt
+ * The planner decides: App.preview, over js/mapanswer.js, says where it can stand, no worse for the season than now, and with what it would trade; App.place moves it, and Alt
  * leaves a copy. A bed that trades is lit in its own garden; anywhere else it says so under the hand, and letting go trades.
  */
 (function (root) {
@@ -46,7 +46,7 @@
     function begin(p, far) {
       const can = look(p);
       if (!can.size) {
-        UI.toast(`No other bed is free for ${nameOf(p)} on its days.`);
+        UI.toast(`No other bed can take ${nameOf(p)} on its days.`);
         return false;
       }
       m = { p, id: p.bedId, name: nameOf(p), date: E.s2d(p.date), can, far, to: null, hot: null, hand: null, lifts: [] };
@@ -152,7 +152,14 @@
     }
     async function go(copy) {
       if (!m || !m.to || leaves) return;
-      const { to, p, date, name } = m, a = m.can.get(to), swap = !copy && a.how === 'trade' ? traded(a) : '';
+      const { to, p, date, name } = m;
+      // a copy has none of the work recorded on the planting, so its days, and what the season says to them, can be others
+      if (copy && ask().bed(payload(true), to, date).how === 'worse') {
+        UI.toast(`${say().where(to)} cannot take a copy of ${name} on its days.`);
+        desk.back();
+        return;
+      }
+      const a = m.can.get(to), swap = !copy && a.how === 'trade' ? traded(a) : '';
       leaves = true;   // what is drawn stays until the new plan has been read (farm)
       const ok = await desk.quietly(() => App.place(payload(copy), to, date));
       if (!ok || (!copy && (eng().planting(p.id) || {}).bedId !== to)) {
@@ -218,7 +225,7 @@
       if (!id) return;
       const a = m.can.get(id), b = copy ? ask().bed(payload(true), id, m.date) : a;
       Object.assign(hot.style, { left: `${r[0] - 3}px`, top: `${r[1] - 3}px`, width: `${r[2] + 6}px`, height: `${r[3] + 6}px`, borderRadius: `${Math.min(r[2], r[3]) * 0.2 + 3}px` });
-      clear(tip).append(h('b', say().where(id)), h('small', copy ? (TAKES.includes(b.how) ? `a copy, ${picks(b.res.r)}` : 'no room for a copy') : a.how === 'trade' ? `trades with ${traded(a)}` : a.how === 'part' ? `${UI.num(a.res.r.physicalLength, 1)} ft free, ${picks(a.res.r)}` : picks(a.res.r)));
+      clear(tip).append(h('b', say().where(id)), h('small', copy ? (TAKES.includes(b.how) ? `a copy, ${picks(b.res.r)}` : 'cannot take a copy') : a.how === 'trade' ? `trades with ${traded(a)}` : a.how === 'part' ? `${UI.num(a.res.r.physicalLength, 1)} ft free, ${picks(a.res.r)}` : picks(a.res.r)));
       tip.style.left = `${Math.round(clamp(r[0] + r[2] / 2 - tip.offsetWidth / 2, 8, Math.max(8, view.w - tip.offsetWidth - 8)))}px`;
       tip.style.top = `${Math.round(r[1] > 60 ? r[1] - 44 : r[1] + r[3] + 12)}px`;
     }

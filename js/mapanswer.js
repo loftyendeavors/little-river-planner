@@ -6,8 +6,9 @@
  *   const ask = LRFMapAnswer.of(engine, lay, say)     lay: js/maplay.js, say: js/mapsay.js. Kept while the plan and the beds stand
  *   ask.bed(payload, id, day)      { id, how, first, last, res }. how: 'whole' it goes in, and its first pick comes before the ground closes;
  *                                  'part' only a part of the bed is free; 'late' it goes in, too late to be picked; 'taken' the ground is
- *                                  held, and can be shared; 'trade' a planting that is moved would change places with the one there; 'no'
- *                                  it cannot stand there that day. day: also a date, for a planting that keeps its own
+ *                                  held, and can be shared; 'trade' a planting that is moved would change places with the one there; 'worse'
+ *                                  a planting that is moved or copied, or one it trades with, would be out of season there, and is not where
+ *                                  it stands, or is less so; 'no' it cannot stand there that day. day: also a date, for a planting that keeps its own
  *   ask.all(payload, day)          every bed's answer: a map by id
  *   ask.offered(payload, day)      { beds: the answers a crop is offered, the best first, each with `tier` (1 to 4), `why` and `words`, all }
  *   ask.firstDay(payload, day)     the first day from it on that a bed takes the crop whole, else the first of the year; null: none does
@@ -37,12 +38,30 @@
       const pick = E.validDate(r.first) ? say.dayOf(r.first) : Infinity;
       return pick > (field(b) ? say.season.to : last) || (field(b) && say.dayOf(r.field) > say.season.closes);
     }
+    const goesOut = r => (r.out > r.field ? r.out : r.field), sound = (p, r) => eng.firstSoundDate(r.c, r.b, goesOut(r), p);
+    /** What a new planting is refused for on its day: ground not ready, the field closed, no pick before the season ends. */
+    const outOfSeason = (p, r) => sound(p, r) > goesOut(r) || late({ bed: r.b }, r) || !!Ahead.seasonTrouble(eng, p, r);
+    /** By how much, each on its own: days too early, days past the last field day, days picked after its garden closes; then no pick that year, none before the field's frost, none at all. */
+    function howFar(p, r) {
+      const out = goesOut(r), year = out.getFullYear(), past = (a, z) => (E.validDate(a) && E.validDate(z) ? Math.max(0, E.dayDiff(a, z)) : 0);
+      const pick = E.validDate(r.first) ? r.first : Infinity, yearly = !overWinter(r.c), shuts = E.validDate(r.last) ? E.monthDayDate(r.last.getFullYear(), (r.g || {}).close) : null;
+      return [past(sound(p, r), out), past(out, eng.lastFieldDate(r.c, r.b, year)), past(r.last, shuts), +(yearly && pick > new Date(year, 11, 31)), +(yearly && field({ bed: r.b }) && pick > eng.frostDates(year).first), +(r.harvestDays === 0 && !eng.isCoverCrop(r.c))];
+    }
+    /** A planting may already stand out of season, by the grower's choice: it may go wherever that grows no worse. */
+    function worse(before, after) {
+      const r = eng.evaluate(after), was = eng.calc(before);
+      if (!r || !outOfSeason(after, r)) return false;
+      if (!was || !outOfSeason(before, was)) return true;
+      const now = howFar(before, was);
+      return howFar(after, r).some((n, i) => n > now[i]);
+    }
     function bed(payload, id, day) {
       const b = lay.bed(id), res = App.preview(payload, { bedId: id, date: E.validDate(day) ? day : say.dateOf[day], survey: true }), { r } = res, out = { id, res, how: 'no' };
       if (r && !eng.isCoverCrop(r.c)) Object.assign(out, { first: r.first, last: r.last });   // a cover crop is never picked
       if (res.state === 'split') out.how = 'taken';
       else if (res.state === 'swap') out.how = 'trade';
       else if (r && !res.shiftedFrom && (res.state === 'ok' || res.state === 'partial')) out.how = !payload.plantingId && !payload.waitingId && (late(b, r) || Ahead.seasonTrouble(eng, res.p, r)) ? 'late' : res.state === 'ok' ? 'whole' : 'part';
+      if (payload.plantingId && ['whole', 'part', 'trade'].includes(out.how) && (res.ops || [{ before: eng.planting(payload.plantingId), after: res.p }]).some(o => worse(o.before, o.after))) out.how = 'worse';
       return out;
     }
     const cropOf = payload => {
