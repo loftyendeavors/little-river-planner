@@ -193,7 +193,7 @@
   const BAG_CUFT = 2.8;                        // potting mix is bought by the bag: 2.8 cubic feet, loose fill
   const BAG_NAME = 'Sunshine Mix #5';
   const CASES = { tray: 50, rockwool: 30 };    // plug trays come 50 to a case, rockwool sheets 30
-  const POCKETS = [15, 10];                    // pots a carrying tray holds; the first unless the grower says the other
+  const POCKETS = [15, 10];                    // pots a carrying tray can be said to hold
   const CRATE_FILL_FT = 0.5;                   // a crate filled to grow a crop: about 6 inches of mix
   // Cubic feet of mix one of them takes: round figures to start from, each of which can be typed over.
   const MIX_EACH = { 'tray-50': 0.2, 'tray-72': 0.15, 'tray-128': 0.11, 'tray-200': 0.1, open: 0.15, 'live-unsaid': 0.15, 'pot-4': 0.015, 'pot-4.5': 0.02 };
@@ -211,9 +211,25 @@
     for (const s of spans) { const n = spans.reduce((sum, x) => sum + (x.from <= s.from && s.from < x.to ? count(x) : 0), 0); if (n > most) { most = n; on = new Date(s.from); } }
     return { most, on };
   }
-  const oldCapacity = own => own && POCKETS.includes(+own.pockets) ? +own.pockets : POCKETS[0];
-  // The old stock row has no size in its key. Remember its size at the first explicit carrier choice.
-  const identifyCarriers = own => ({ ...own, legacyCarrierSize: own && POCKETS.includes(own.legacyCarrierSize) ? own.legacyCarrierSize : oldCapacity(own) });
+  const ASSUMED_POCKETS = 10;                  // pots a carrying tray holds until the grower says: the same count on the benches (js/engine.js potsPerCarrier) and in Supplies
+  /**
+   * What Supplies goes by on a farm that has answered it in an earlier build and not chosen since: the size typed there, or 15, which is what a
+   * count of trays on hand was read as holding. Null on any other farm. It stands until the grower chooses, so no count on a shelf changes its meaning.
+   */
+  function heldPockets(own) {
+    if (own && POCKETS.includes(+own.pockets)) return +own.pockets;
+    const have = own && own.have, size = own && POCKETS.includes(own.legacyCarrierSize) ? own.legacyCarrierSize : null;
+    if (!have) return null;
+    return have.carrier != null ? size || 15 : size && have['carrier-' + size] != null ? size : null;   // a count put right since stands under its size
+  }
+  /**
+   * A count of trays from before a size was chosen has no size in its key: the size it was counted as is kept beside it. With nothing counted
+   * no size is kept, so a count that arrives later from a device on an earlier build is still read as that build's 15.
+   */
+  function identifyCarriers(own) {
+    const size = own && POCKETS.includes(own.legacyCarrierSize) ? own.legacyCarrierSize : heldPockets(own);
+    return size ? { ...own, legacyCarrierSize: size } : { ...own };
+  }
   /** Physical carrying trays occupied by each potting lot in the supplied set of bench spans. */
   function carrierLots(eng, items, capacity = eng.potsPerCarrier) {
     const groups = new Map();
@@ -253,7 +269,8 @@
   /**
    * Trays, rockwool, pots, carrying trays, crates and potting mix for the plantings of a plan year, less what is on the shelf.
    * own: the grower's figures (`plan.lrfNext.supplies`): { have: { id: count, bags }, cuft: { id: cubic feet of mix one takes }, pockets: 10 }.
-   * Each row: { id, name, need, how: [words], have, buy, pack, fills, mixEach, mixOwn, mixDefault, perBag, mixCuFt }.
+   * Each row: { id, name, need, how: [words], have, buy, pack, fills, mixEach, mixOwn, mixDefault, perBag, mixCuFt }, and for a carrying tray
+   * pockets (pots it holds), assumed (nobody has said how many) and benches ({ per, n }: the benches' own count, where it goes by another size).
    * Nothing comes back unless it is said to: plug trays, live trays, rockwool, pots and mix are counted over the season;
    * carrying trays, the open trays under rockwool and crates come back, and are counted at the most in use on one day.
    * Mix is in cubic feet and bags. A figure of the grower's beats the round one; one typed in quarts in an earlier build is read as the quarts it was.
@@ -264,8 +281,7 @@
     const reuseTrays = !!(own && own.reuseTrays === true);
     const bagCuFt = own && +own.bagCuFt > 0 ? +own.bagCuFt : BAG_CUFT;
     const bagName = own && String(own.bagName || '').trim() ? String(own.bagName).trim() : BAG_NAME;
-    const legacyPockets = oldCapacity(own);
-    const pockets = eng.carrierSize(null, own) || legacyPockets;
+    const held = heldPockets(own), pockets = eng.carrierSize(null, own) || held || ASSUMED_POCKETS;
     const lots = new Map(), pots = new Map(), potSpans = new Map(), pottedItems = [], plug = new Map(), liveCells = new Map(), crates = new Map();
     let liveOpen = 0, liveUnsaid = 0, sheets = 0, woolCells = 0;
     const trayRow = (cells, name) => { const id = 'tray-' + cells; if (!plug.has(id)) plug.set(id, { id, cells, name: name || `${cells}-cell plug tray`, filled: 0, sold: 0, spans: [] }); return plug.get(id); };
@@ -347,7 +363,7 @@
       const mine = ownMix(own, id);
       const round = extra.mixDefault != null ? extra.mixDefault : MIX_EACH[id] != null ? MIX_EACH[id] : null, each = fills > 0 ? (mine != null ? mine : round) : null;
       const size = extra.pack || null;
-      rows.push({ id, name, need, how: how.filter(Boolean), have: h, buy, pack: size && buy > 0 ? { size, n: Math.ceil(buy / size) } : null, fills, crates: !!extra.crates, pockets: extra.pockets || null,
+      rows.push({ id, name, need, how: how.filter(Boolean), have: h, buy, pack: size && buy > 0 ? { size, n: Math.ceil(buy / size) } : null, fills, crates: !!extra.crates, pockets: extra.pockets || null, assumed: !!extra.assumed, benches: extra.benches || null,
         mixEach: each, mixOwn: fills > 0 && mine != null, mixDefault: fills > 0 ? round : null, perBag: each > 0 ? sig2(bagCuFt / each) : null, mixCuFt: each == null ? null : fills * each });
     };
     // a plug tray is used once by default, or counted at peak concurrent use when reuseTrays is enabled (mix still counts every fill)
@@ -376,15 +392,19 @@
         row('pot-' + size, `${size} in pot`, whole(n), [{ n: whole(n), text: 'filled over the season' }], whole(n));
       }
     }
-    const sizedCarriers = !!(own && own.legacyCarrierSize) || !!eng.carrierSize(null, own) || eng.crops().some(c => POCKETS.includes(c.carrierSize));
-    const legacyStockKey = 'carrier-' + (own && own.legacyCarrierSize || legacyPockets);
-    if (sizedCarriers && have[legacyStockKey] == null) have[legacyStockKey] = have.carrier;
-    const potLots = carrierLots(eng, pottedItems, c => eng.carrierSize(c, own) || legacyPockets);
-    for (const per of POCKETS) {
-      const id = sizedCarriers ? 'carrier-' + per : 'carrier';
-      const lotsOfSize = potLots.filter(lot => lot.per === per);
-      const at = mostAtOnce(lotsOfSize, lot => Math.ceil(lot.n / per - 1e-9));
-      if (at.most || (sizedCarriers && +have[id] > 0)) row(id, sizedCarriers ? `${per}-pot carrying tray` : 'Carrying tray for pots', at.most, [{ n: at.most, text: 'in use at once, at the most', on: at.on }], 0, { pockets: per });
+    // one size for a crop here and on the benches: its own, the farm's, else the one assumed. A farm that counted its trays by another size keeps it until it chooses, and both counts are said
+    const unsaid = c => !eng.carrierSize(c, own), capacity = c => (unsaid(c) && held) || eng.potsPerCarrier(c), potLots = carrierLots(eng, pottedItems, capacity);
+    const onShelf = Object.keys(have).map(id => +(/^carrier-(\d+)$/.exec(id) || [])[1]).filter(per => per > 0 && +have['carrier-' + per] > 0);
+    const plain = held || ASSUMED_POCKETS, sizes = [...new Set([...POCKETS, ...potLots.map(lot => lot.per), ...onShelf])].sort((x, y) => y - x);
+    const sizedCarriers = !!(own && own.legacyCarrierSize) || !!eng.carrierSize(null, own) || eng.crops().some(c => POCKETS.includes(c.carrierSize)) || potLots.some(lot => lot.per !== plain) || onShelf.length > 0;
+    const stockKey = 'carrier-' + (own && own.legacyCarrierSize || plain);
+    if (sizedCarriers && have[stockKey] == null) have[stockKey] = have.carrier;
+    const carriersOf = (list, per) => mostAtOnce(list.filter(lot => lot.per === per), lot => Math.ceil(lot.n / per - 1e-9));
+    const benchLots = held ? carrierLots(eng, pottedItems.filter(it => unsaid(it.r.c) && eng.potsPerCarrier(it.r.c) !== held)) : [];
+    for (const per of sizes) {
+      const id = sizedCarriers ? 'carrier-' + per : 'carrier', at = carriersOf(potLots, per), assumed = potLots.some(lot => lot.per === per && unsaid(eng.crop(lot.cropId)));
+      const other = per === held && benchLots.length ? benchLots[0].per : 0;
+      if (at.most || (sizedCarriers && +have[id] > 0)) row(id, sizedCarriers ? `${per}-pot carrying tray` : 'Carrying tray for pots', at.most, [{ n: at.most, text: 'in use at once, at the most', on: at.on }], 0, { pockets: per, assumed, benches: other ? { per: other, n: carriersOf(benchLots, other).most } : null });
     }
     for (const c of [...crates.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       const at = mostAtOnce(c.spans), round = Math.max(0.05, Math.round(c.ft2 * CRATE_FILL_FT * 20) / 20);
@@ -464,6 +484,8 @@
       } else {
         // After a sized row is edited its canonical count replaces the legacy count for that physical size.
         if (next.legacyCarrierSize && id === 'carrier-' + next.legacyCarrierSize) drop('have', 'carrier');
+        // trays counted while no size is chosen are of the size the page counts by, and stay of it whatever is chosen later
+        if (id === 'carrier' && text !== '' && n > 0 && !next.legacyCarrierSize && !heldPockets(next)) next.legacyCarrierSize = ASSUMED_POCKETS;
         if (text === '' || n === 0) drop('have', id); else put('have', id, Math.round(n * 100) / 100);
       }
     }
@@ -583,5 +605,5 @@
     return { benches: out, kinds };
   }
 
-  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply, benchGrid, benchScale, floor };
+  return { KINDS, KIND_IDS, STANDS, kindName, DRY_QT_PER_CUFT, BAG_CUFT, BAG_NAME, CASES, POCKETS, ASSUMED_POCKETS, heldPockets, MIX_EACH, mixEach, mostAtOnce, identifyCarriers, carrierLots, blank, addBench, setBench, removeBench, moveBench, addArea, setOptions, setCool, removeCool, sharedNames, roomOf, season, supplies, setSupply, benchGrid, benchScale, floor };
 });
