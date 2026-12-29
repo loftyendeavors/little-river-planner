@@ -66,13 +66,13 @@
   }
 
   // ── its words ──
-  /** How it lies in the bed: three figures, each with what it says under it. */
-  function lies(x, y, T, kit) {
+  /** How it lies in the bed: three figures, each with what it says under it. Its drip lines are set on the bed as it stands on the Map's day, so not for a planting that is out of it (no card). */
+  function lies(x, y, T, card, kit) {
     const e = K.eng(), R = y.r, live = y !== x, f = e.footprint(y.p, R), shared = f && f.rows, most = root.LRFWaterFeed.MOST_LINES, sure = T.n > 0 && T.n <= most;
     const rows = shared && f.rows.count < f.rows.total ? `${num(f.rows.count)} of ${K.plural(f.rows.total, 'row')}` : K.plural(R.rows, 'row');
     const apart = (shared ? f.rows.total : R.rows) > 1 ? `${inches(R.rowSp)} apart` : 'down the middle';
     const where = sure ? root.LRFMapDrip.where(T).replace(/^\w/, c => c.toLowerCase()) : T.n ? `${most} is the most` : 'drip lines';
-    const drip = K.cell(where, T.n ? K.plural(T.n, 'drip line') : K.readOnly() ? 'Not set' : 'Say how many', { press: () => root.LRFMapPage.acts().adjust(), warn: T.n > most, key: 'drip', title: 'Where the drip lines lie' });
+    const drip = K.cell(where, T.n ? K.plural(T.n, 'drip line') : K.readOnly() || !card ? 'Not set' : 'Say how many', { press: card ? () => root.LRFMapPage.acts().adjust() : null, warn: T.n > most, key: 'drip', title: 'Where the drip lines lie' });
     drip.dataset.hook = 'map-drip';
     return [kit.mark(K.cell(apart, rows, shared ? { press: () => kit.toggle('rows'), key: 'rows' } : { type: { value: R.rows, set: v => kit.typedLie(x, 'rowsPerBed', v, R.rows, 'Change rows') }, key: 'rows' }), live && (R.rows !== x.r.rows || R.rowSp !== x.r.rowSp)),
       kit.mark(K.cell('between plants', inches(R.inRow), { type: { value: R.inRow, set: v => kit.typedLie(x, 'inRow', v, R.inRow, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow), drip];
@@ -88,7 +88,8 @@
 
   function face(x, C, kit) {
     const e = K.eng(), { p, r } = x, acts = root.LRFMapPage.acts(), now = acts.card(), card = now && now.planting === p.id ? now : null, all = together(x, card), several = all.length > 1, H = C.H;
-    const env = { ...kit.env, go: kit.go }, look = { plain: true, wide: wide() }, year = root.LRFCardYear.make(env, r.b, x, null, look);
+    // the year is made before kit.liveOn says what a pull shows, so it asks for that at each pull
+    const env = { ...kit.env, go: kit.go, live: (...now) => kit.env.live(...now) }, look = { plain: true, wide: wide() }, year = root.LRFCardYear.make(env, r.b, x, null, look);
     const pic = h('div', { dataset: { hook: 'gc-bed' } }), facts = h('div.np-bed-facts'), when = h('div.np-bed-days'), band = h('div.np-bed-money'), bubble = h('span.gc-bubble', { hidden: true, role: 'status' });
     const total = now && now.total, bedTotal = total && total.startsWith('$') ? `Bed total ${total}` : '';
     let drawn = null;
@@ -97,7 +98,7 @@
       const T = linesOf(x, y, card && card.date, places);
       if (y !== drawn || places) clear(pic).append(picture(y, [y, ...all.slice(1)], T, kit));
       drawn = places ? null : y;
-      for (const [box, kids] of [[facts, lies(x, y, T, kit)], [when, kit.whenCells(x, y, true)], [band, money(x, y, C, bedTotal, year.head, kit)]]) {
+      for (const [box, kids] of [[facts, lies(x, y, T, card, kit)], [when, kit.whenCells(x, y, true)], [band, money(x, y, C, bedTotal, year.head, kit)]]) {
         clear(box);
         UI.add(box, kids);
       }
