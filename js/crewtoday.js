@@ -81,8 +81,8 @@
     const houses = root.LRFWalkView.houses(today);
     const { walks = {} } = (App.state.plan.lrfNext || {}).waterFeed || {};
     const ends = houses.map(stop => Object.values(walks).filter(w => w.gardenId === stop.gardenId && w.pages && w.pages.finish).map(w => w.date).sort().pop() || '');
-    const monday = root.LRFAdviceLog.weekOf(today);
-    const due = ends.some(day => day < monday);
+    const { weekOf } = root.LRFAdviceLog;
+    const due = ends.some(day => !day || weekOf(day) < weekOf(today));
     if (!houses.length || due !== over) return null;
     const last = ends.sort().pop();
     const { day: asked } = App.crew.asked() || {};

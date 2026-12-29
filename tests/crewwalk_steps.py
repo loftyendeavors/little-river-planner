@@ -111,6 +111,10 @@ def steps(check, call, token, crew, laptop, phone, takes, sees, until, shot, sig
     card = maya.inner_text('.np-walk-house[data-garden="g-house-a"]')
     check('also after the page is opened again', 'Walked today.' in card, card)
     maya.click('[data-hook="walk-close"]')
+    card = maya.evaluate("""() => { const all = LRFWalkView.houses; LRFWalkView.houses = day => all(day).filter(x => x.gardenId === 'g-house-a'); LRFSowView.render();
+      const list = [...document.querySelectorAll('[data-hook=crew-walk-card]')], [el] = list, under = !!el && document.getElementById('tkLists').compareDocumentPosition(el) === Node.DOCUMENT_POSITION_FOLLOWING, words = el ? el.innerText : '';
+      LRFWalkView.houses = all; LRFSowView.render(); return [list.length, under, words]; }""")
+    check('with every house walked its card stands under her jobs, once', card[:2] == [1, True] and 'last walked today' in card[2], card)
 
     # ── in the grower's plan ──
     signal['Maya'] = True
