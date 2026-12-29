@@ -1628,7 +1628,7 @@
     const base = ground ? ground.rot : 0, to = base + (swapFor(base, dir) ? 90 : 0), list = shapes([bed.id]), [cx, cy] = middle(list, Geo.upright(x.rot));
     if (!tidy(`Rows of ${describe([bed.id])} ${dir === 'ew' ? 'east–west' : 'north–south'}`, Geo.turnAbout(list, cx, cy, to - x.rot), true, false)) refresh();
   }
-  /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings counted once). */
+  /** The most crates a group's plantings stand in at any one time (a stand kept over several plantings, and crates that several flowers share, counted once). */
   function peakNeed(bed) {
     const e = eng(), stands = new Map();
     for (const p of e.plantingsIn(bed.id)) {
@@ -1636,10 +1636,10 @@
       if (!r) continue;
       const key = e.standKey(p) || p.id, from = +e.occupancyFrom(p, r), to = e.occupancyThrough(p, r), n = Math.max(1, Math.round(r.len)), had = stands.get(key);
       const end = to === Infinity ? Infinity : +to;
-      if (had) { had.from = Math.min(had.from, from); had.to = Math.max(had.to, end); had.n = Math.max(had.n, n); } else stands.set(key, { from, to: end, n });
+      if (had) { had.from = Math.min(had.from, from); had.to = Math.max(had.to, end); had.n = Math.max(had.n, n); } else stands.set(key, { p, from, to: end, n });
     }
     const all = [...stands.values()];
-    return all.reduce((most, a) => Math.max(most, all.reduce((sum, b) => sum + (b.from <= a.from && a.from <= b.to ? b.n : 0), 0)), 0);
+    return all.reduce((most, a) => Math.max(most, e.lengthTogether(bed, all.filter(b => b.from <= a.from && a.from <= b.to).map(b => ({ p: b.p, len: b.n })))), 0);
   }
   /** What Lay out under nets would make of a group over its garden's rectangle ground: the count, or null without such a ground. */
   function netFit(bed, across, aisle) {

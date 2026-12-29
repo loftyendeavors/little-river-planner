@@ -620,8 +620,13 @@
     if (!(cap > 0)) return;
     const held = new Float64Array(days);
     spaces.forEach((bed, k) => {
-      const L = feet[k], mine = new Float64Array(days);
-      for (const x of eng.holders(bed, yearStart(), yearEnd(), null)) {
+      const L = feet[k], mine = new Float64Array(days), there = eng.holders(bed, yearStart(), yearEnd(), null), shared = there.filter(x => x.p && eng.sharedCrates(x.p));
+      // crates that several flowers stand in are held once
+      for (const { from, to, n } of eng.cratesInUse(bed, shared.map(x => ({ p: x.p, from: clampDay(x.from), to: x.through === Infinity ? E.addDays(yearEnd(), 1) : E.addDays(clampDay(x.through), 1), len: x.len })))) {
+        for (let i = Math.max(0, idx(from)); i < Math.min(days, idx(to)); i++) mine[i] += n;
+      }
+      for (const x of there) {
+        if (shared.includes(x)) continue;
         const f = x.rect, i0 = Math.max(0, idx(clampDay(x.from))), i1 = x.through === Infinity ? days - 1 : Math.min(days - 1, idx(clampDay(x.through)));
         const ft = Math.min(L, f ? Math.max(0, f.a1 - f.a0) * Math.max(0, f.x1 - f.x0) : +x.len || L);
         for (let i = i0; i <= i1; i++) mine[i] += ft;
@@ -681,7 +686,7 @@
       for (const item of list) { const k = String(item.from) + (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : ''); if (!merged.has(k)) merged.set(k, { key: key + '|' + k, from: item.from, to: 0, list: [] }); const g = merged.get(k); g.list.push(item); g.to = Math.max(g.to, item.to); }
       const groups = [...merged.values()], lanes = lanesFor(groups), lane = laneEl(lanes);
       for (const g of groups) {
-        const n = g.list.length, holds = g.list.reduce((s, x) => s + (x.r.len || 0), 0), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
+        const n = g.list.length, holds = eng.lengthTogether(bed, g.list.map(x => ({ p: x.p, len: x.r.len }))), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
         const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [['', `${plural(n, 'planting')}, ${plural(holds, unit)}`], ['', plural(n, 'planting')], ['', `× ${num(n)}`]], pictured: null,
           title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
         if (el) lane.append(el);
@@ -799,6 +804,10 @@
 
   function render() {
     if (!App.state.ready || App.state.view !== 'timeline') { dirty = true; return; }
+    draw($('tlScroll').scrollTop);
+  }
+  /** The rows drawn afresh, with the page as far down as it was: while they are away it is short, and the browser takes it to the top. */
+  function draw(top) {
     dirty = false; fitList = []; sums.clear(); thumbCache.clear(); hideHint(); pick = pickOf(); roomSaid = []; spots = new Map();
     const eng = App.state.engine, plan = App.state.plan, shows = App.shows(eng);   // Towers or Crates and containers off: their rows are not drawn; nothing is left out of the plan
     const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
@@ -863,6 +872,7 @@
     primeFonts(room ? ['name', 'bar', 'open', 'cell', 'room'] : ['name', 'bar', 'open', 'cell']);
     refit();
     host.append(body);
+    if (top) { $('tlScroll').scrollTop = top; corner(); }
     drawnSelKey = selKeyOf(App.state.sel, pick);
     cursor();
     if (root.LRFTimelineCard) root.LRFTimelineCard.draw();
@@ -1225,7 +1235,7 @@
   }
 
   /** The day at the chart's left edge. Kept as the chart is slid: when its room grows, the browser has already moved a chart that no longer reaches across. */
-  let leftDay = 0;
+  let leftDay = 0, leftTop = 0;
   /** The first time the timeline is on the page, and whenever its room changes: the remembered scale, or the one at rest. The first day on the page stays the first. */
   function settle(wHint) {
     if (App.state.view !== 'timeline') return false;
@@ -1382,7 +1392,7 @@
     // the one hint card for a carried crop's planting, under the pointer
     scroll.addEventListener('pointerover', e => { const el = e.target.closest && e.target.closest('[data-room]'); if (el) showHint(el); else hideHint(); });
     scroll.addEventListener('pointerleave', hideHint);
-    scroll.addEventListener('scroll', () => { hideHint(); corner(); if (scroll.clientWidth === lastScrollW) leftDay = scroll.scrollLeft / ppd; underNames(); }, { passive: true });
+    scroll.addEventListener('scroll', () => { hideHint(); corner(); if (scroll.clientWidth === lastScrollW) { leftDay = scroll.scrollLeft / ppd; leftTop = scroll.scrollTop; } underNames(); }, { passive: true });
     App.on('sel', () => {
       if (App.state.view !== 'timeline') return;
       // a planting chosen somewhere else (the panel, a list) is brought out of whatever summary holds it
@@ -1404,7 +1414,7 @@
     for (const what of ['phone', 'library']) App.on(what, () => { if (App.state.view === 'timeline' && App.state.ready) drawHeadRow(); });
     App.on('view', () => {
       if (App.state.view !== 'timeline') return;
-      if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
+      if (dirty && App.state.ready) draw(leftTop); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
       const sel = App.state.sel;
       if (sel && sel.type === 'planting' && !document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
       if (firstScroll || !sized || pick.bar || pick.bed) requestAnimationFrame(() => {

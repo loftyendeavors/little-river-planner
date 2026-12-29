@@ -1,0 +1,81 @@
+/* ── the crates (js/cratespage.js, js/cratepic.js; #1322) ── the crates planted alike on one day, drawn from above under their net, and beside them how many
+   plants go in a square and which flower stands where. What it shares with the towers (its keys, lists and windows) is in css/page-towers.css. */
+.np-crates { display: flex; flex-direction: column; gap: var(--np-space-12); height: 100%; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+.np-crates small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-ct-note { margin: 0 auto 0 0; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
+.np-ct-told { margin: 0; font-weight: 600; }
+.np-ct-chips { position: relative; flex: none; display: flex; gap: var(--np-space-8); margin: 0 calc(-1 * var(--np-space-24)); padding: 0 var(--np-space-24); overflow-x: auto; scrollbar-width: none; }
+.np-ct-chips > * { flex: none; }
+.np-ct-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--np-g4); }
+.np-ct-chip:disabled { opacity: 0.45; }
+.np-ct-chip .np-ct-face + .np-ct-face { margin-left: calc(-1 * var(--np-space-24)); }
+.np-ct-chip .np-icon { width: 16px; height: 16px; color: var(--np-g4); }
+.np-ct-face, .np-ct-photo { flex: none; display: grid; overflow: hidden; border-radius: var(--np-corner-round); }
+.np-ct-face .thumb, .np-ct-photo .thumb { width: 100%; height: 100%; border-radius: inherit; }
+
+/* ── the drawing ── */
+.np-ct-pic { position: relative; flex: none; }
+.np-ct-pic > * { position: absolute; }
+.np-ct-box { background-size: 100% 100%; filter: drop-shadow(0 2px 3px rgb(27 42 26 / 0.4)); }
+.np-ct-photo { transform: translate(-50%, -50%); box-shadow: 0 0 0 1.5px #fff, 0 2px 4px 1px rgb(0 0 0 / 0.4); }
+.np-ct-photo[data-faint] { opacity: 0.45; }
+.np-ct-plant { background-size: 400% 300%; }
+.np-ct-net { inset: 0; fill: none; pointer-events: none; }
+.np-ct-two { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: var(--np-space-12); min-height: 0; }
+.np-ct-two > .np-card { grid-column: auto; }
+.np-ct-stand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-16); min-height: 0; padding: var(--np-space-16); overflow: auto; background: #d5e0da; }
+.np-ct-bench { display: grid; justify-items: center; gap: var(--np-space-4); }
+.np-ct-heads { position: relative; display: flex; justify-content: center; align-items: baseline; gap: var(--np-space-8); width: 100%; height: 24px; margin: 0; }
+.np-ct-heads > p { position: absolute; margin: 0; text-align: center; white-space: nowrap; }
+.np-ct-heads b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ct-heads p b { margin-right: var(--np-space-8); }
+.np-ct-large { position: relative; }
+.np-ct-ruler { position: absolute; right: calc(100% + var(--np-space-4)); box-sizing: border-box; width: 11px; border: 1.5px solid var(--np-mut); border-width: 1.5px 0; }
+.np-ct-ruler::before { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; border-left: 1.5px solid var(--np-mut); }
+.np-ct-ruler b { position: absolute; top: 50%; right: calc(100% + var(--np-space-4)); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); }
+.np-ct-strip { flex: none; display: flex; align-items: center; gap: var(--np-space-16); }
+.np-ct-row { position: relative; }
+.np-ct-row > i { position: absolute; top: 0; bottom: 0; border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 3px var(--np-g4); transition: left var(--speed-move) var(--ease); }
+
+/* ── how many, and which where ── */
+.np-ct-side { display: flex; flex-direction: column; gap: var(--np-space-16); min-height: 0; padding: var(--np-space-16); }
+.np-ct-side > * { flex: none; }
+.np-ct-side > .np-ct-scroll { flex: 1; display: flex; flex-direction: column; gap: var(--np-space-16); min-height: 0; margin: 0 calc(-1 * var(--np-space-16)); padding: 0 var(--np-space-16); overflow: auto; scrollbar-width: thin; }
+.np-ct-scroll > * { flex: none; }
+.np-ct-side h3 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ct-flowers { display: grid; gap: var(--np-space-16); }
+.np-ct-flower { display: grid; gap: var(--np-space-8); }
+.np-ct-flower > button { display: flex; align-items: center; gap: var(--np-space-12); padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); text-align: left; cursor: pointer; }
+.np-ct-flower > button:disabled { cursor: default; }
+.np-ct-flower :is(b, small) { display: block; }
+.np-ct-flower b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ct-flower .np-seg { display: grid; grid-auto-flow: column; grid-template-columns: 1.6fr; grid-auto-columns: 1fr; background: var(--np-field); }
+.np-ct-side .np-key[data-look="quiet"] { align-self: start; margin-left: calc(-1 * var(--np-space-8)); }
+.np-ct-hows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--np-space-8)); }
+.np-ct-hows button { display: grid; justify-items: center; align-content: space-between; gap: var(--np-space-8); min-width: 0; padding: var(--np-space-8) 0; border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); cursor: pointer; }
+.np-ct-hows button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--np-g4); }
+.np-ct-hows .np-ct-photo { box-shadow: none; }
+.np-ct-last { display: grid; gap: var(--np-space-8); }
+.np-ct-last b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-ct-last .np-seg { background: var(--np-field); }
+
+/* ── a phone ── */
+.phone .np-crates { padding: var(--np-space-16) var(--np-space-16) 0; }
+.phone .np-crates > * { flex: none; }
+.phone .np-crates > .np-tw-list { flex: 1 1 0; }
+.np-tw-line > .np-ct-mini { flex: 0 0 96px; display: grid; place-items: center; }
+.np-ct-mini .np-ct-photo { box-shadow: none; }
+.phone .np-ct-run { margin: 0 calc(-1 * var(--np-space-16)); padding: 0 var(--np-space-16); overflow-x: auto; scrollbar-width: none; }
+.phone .np-crates > .np-ct-area { flex: 1 1 0; position: relative; min-height: 0; margin: 0 calc(-1 * var(--np-space-16)); overflow: hidden; background: #d5e0da; }
+.np-ct-area .np-ct-pic { position: absolute; }
+.np-tw-foot > :is(.np-ct-hand, .np-ct-numbers) { flex: 1 0 100%; }
+.np-ct-hand { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-ct-hand > span { display: grid; grid-template-columns: 40px 1fr; align-items: center; column-gap: var(--np-space-8); padding: var(--np-space-8); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-ct-hand > span[data-now="true"] { background: var(--np-white); box-shadow: inset 0 0 0 3px var(--np-g4); }
+.np-ct-hand > span[data-done] { background: var(--np-g1); }
+.np-ct-hand b { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-ct-hand small { grid-column: 1 / -1; overflow: hidden; color: var(--np-ink); font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.np-ct-numbers { display: flex; gap: var(--np-space-8); overflow-x: auto; scrollbar-width: none; }
+.np-ct-numbers button { flex: 1 0 var(--np-key); display: grid; place-items: center; height: 52px; padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); cursor: pointer; }
+.np-ct-numbers button[data-done] { background: var(--np-g1); color: var(--np-g4); }
+.np-ct-numbers button[aria-current] { box-shadow: inset 0 0 0 3px var(--np-g4); }
