@@ -2,7 +2,7 @@
 /* What the crew left for the grower to answer (#482), over the grower's own list on Today: a job somebody can't do, a record of theirs the
  * plan could not take, and a house somebody walked, whose move for the week is the grower's to pick. js/crewtake.js says what still waits; a job that is done, skipped or put off no longer does.
  *
- *   LRFCrewNews.card()    the card, null while nothing waits
+ *   LRFCrewNews.card()    the card, null while nothing waits; on a helper's phone the walk they have still to do
  *   LRFCrewNews.told(t)   on a job's card: who can't do it and why, null where nobody said so
  */
 (function (root) {
@@ -49,7 +49,8 @@
       move ? P.key('See it', () => root.LRFWalkView.open(x.gardenId, { walked: x }), { look: 'pale', label: `See it: ${titleOf(x)}`, hook: 'crew-see-walk' }) : t ? P.key('See it', () => root.LRFSowView.openTask(t.key), { look: 'pale', label: `See it: ${titleOf(x)}`, hook: 'crew-see' }) : P.key('Seen to', seen, { look: 'pale', label: `Seen to: ${titleOf(x)}`, hook: 'crew-seen-to' }));
   }
   function card() {
-    const waits = App.crew ? [] : App.crewOpen();
+    if (App.crew) return root.LRFCrewToday.walkCard(true);
+    const waits = App.crewOpen();
     return waits.length ? h('section.np-card.np-crew-news', { 'aria-label': 'From the crew', dataset: { hook: 'crew-news' } }, waits.map(row)) : null;
   }
   function told(t) {

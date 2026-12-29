@@ -380,7 +380,8 @@
   function workCard(m) {
     if (unplanted(m)) return firstCard();
     const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m);
-    return h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot);
+    return [h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot),
+      m.live && m.day && App.crew ? Crew().walkCard(false) : null];   // under a helper's jobs, once this week's walk is done
   }
 
   // ── a job's card ──
@@ -577,18 +578,17 @@
     return h('div.np-lead', got ? h('section.np-card', { 'aria-label': 'What matters most now', dataset: { hook: 'today-lead' } }, h('p', { role: 'status' }, h('b', got.text), got.more ? h('small', got.more) : null),
       P.key('Not today', got.away, { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.', hook: 'today-lead-away' }), P.key('Open Climate', () => root.LRFSowView.openPage('climate'), { look: 'white', hook: 'today-lead-open' })) : null);
   }
-  const newsEl = m => (!m.live ? null : App.crew ? Crew().walkCard(true) : root.LRFCrewNews.card());
-  const walkEl = m => (m.live && App.crew ? Crew().walkCard(false) : null);   // on a helper's phone, once this week's walk is done
+  const newsEl = m => (m.live ? root.LRFCrewNews.card() : null);
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = Crew()?.over(m, partsOf) || PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
     const out = m.live ? root.LRFPestSay.outCards() : null;   // who may not go in stands before the work
     const asking = askedOf(m).length > 0;   // a phone has room for the job she asks about and the next few, so the days, the crew's news and the totals wait till she is done
-    if (phone()) return [headOf(m), asking ? null : stripOf(m), out, leadEl(m), asking ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, asking ? null : newsEl(m), workCard(m), underEl(), walkEl(m), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
+    if (phone()) return [headOf(m), asking ? null : stripOf(m), out, leadEl(m), asking ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, asking ? null : newsEl(m), workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
-    if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, out, newsEl(m), workCard(m), walkEl(m), nextCard(m)), farmEl(m, over))];
+    if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, out, newsEl(m), workCard(m), nextCard(m)), farmEl(m, over))];
     const beside = sidesOf(dayCards(m), over);
-    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, out, newsEl(m), workCard(m), walkEl(m)), beside)];
+    return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day', { 'data-cols': colsOf(beside) }, h('div.np-day-col', scout, out, newsEl(m), workCard(m)), beside)];
   }
   const colsOf = beside => (beside.some(el => el.matches('.np-day-wide')) ? 3 : beside.length + 1);
   /** The columns beside the work. A card that wants two of them has both, with the others in a row under it, unless a job's card (over) has the first. */
