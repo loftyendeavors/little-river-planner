@@ -64,7 +64,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md`.
 - **Antigravity may test, and does not build or review.** It is given a pull request or a running build to try, and writes what it did and what it saw there (`.agents/rules/testing.md`).
 - **The order of work** is `docs/ROADMAP.md`, or the issue the owner names. Nobody takes an issue labelled `blocked:owner` or `paused`. A session claims an issue with one comment naming its branch. Labels that name another builder or a past week give nobody the work.
-- **At most three threads build at a time.** A new one waits for a free place; drawing, reading and research don't count.
+- **At most three building threads at a time.** A new one waits for a free place; drawing, reading and research don't count.
 - **Parallel builds need disjoint areas** (§3): each owns its files, and all start from `docs/PRODUCT.md`.
 - **A check that fails by its timing** is mended where it waits, by waiting for the thing itself and never for a number of milliseconds. A failed part is started again once, and only when the change can't have caused it.
 - **A decided rule is never changed silently.** A change to a kept design goes on its issue with a drawing and a recommendation, and to the owner.

@@ -405,7 +405,7 @@ Every module and feature can be turned on or off very easily, on the farm's page
 
 ## The look
 
-Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
+A new page starts as three rough forms. For the one the owner picks, and for a change to a kept page, Claude proposes one direction. All of it is drawn on the owner's own farm before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
 
 **Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
 

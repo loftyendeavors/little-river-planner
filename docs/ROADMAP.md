@@ -7,7 +7,7 @@ The one page of what the planner is building next and in what order. The owner's
 ## Where things stand
 
 - The core jobs are built: map and layout, Timeline and successions, nursery (bench room, sowing tab, tray map, crew sheets), Tasks, seeds and the swap, forecast, sync with record-by-record joining, snapshots, invite links (trial), Features, the chef planning sheet and chef links.
-- **The redesign goes on, and the owner uses the planner on real work every week meanwhile,** from the January 6 sowing on (Dec 29). What he finds goes before new pages.
+- **The redesign goes on, and the owner uses the planner on real work every week meanwhile,** from the January 6 sowing on (Dec 29). What the owner finds goes before new pages.
 - The first sowing of the season, House A's tomatoes, is **January 6, 2027**; the rest starts February 6. House A is planted **the week of March 15**.
 - **Water:** the clocks and their pages, Feed, meters, leaks, the season chart, the bed balance (#799) and the week's sizing (#800) are built. The meters' own scale, the week's approval and the feed rule are not, so the Feed and meter screens leave those parts blank or say "estimated".
 - **Walk:** how the plants look, second signs and stems, leaks, the midday check and problems, in the new look. What is left is on #1442.
