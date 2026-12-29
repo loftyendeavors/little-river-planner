@@ -38,7 +38,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Forecast.** What the plan gives and earns, by week and by crop, which weeks have none, and what could still fill them.
 - **Restaurants.** Each kitchen gets a private link to its own share of the harvest. It never sees another customer or the farm's total.
-- **Kitchens.** What each kitchen asks for this season, week by week against the forecast, is approved, held or declined, and told in one note.
+- **Kitchens.** What each kitchen asks for this season, week by week against the forecast, is approved, held or declined, and told in one note. Each has a page of its own: what it sees, its share, its link and its notes.
 - **Orders.** Requests are reviewed, picked, packed and turned into one QuickBooks Online invoice each.
 
 ### Run the houses and the water
@@ -60,10 +60,10 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Works today | Being built | Planned |
 |---|---|---|
 | Map, on a laptop and on a phone, over the farm's own land | A new look, page by page, on laptop and phone | Accounts with a sign-in, and a guided first setup |
-| Timeline, Successions, crop figures | | Pest and disease risk for each house |
+| Timeline, Successions, crop figures | | Insects by degree days, and what was sprayed and released |
 | Nursery, jobs, seed stock and orders | | |
 | Forecast, restaurant links, orders | | |
-| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone | | |
+| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone, disease risk for each house | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
 

@@ -248,7 +248,8 @@
 
   function start(view) {
     const { App } = view;
-    const mine = new Set(), seasons = {};   // mine: the door presses made on this page, which Undo takes back
+    const mine = new Map(), seasons = {};   // mine: the door marks made on this page, each with the press that made it, which Undo takes back
+    let presses = 0;
     const now = () => Date.now();
     const logOf = id => (((view.saved() || {})[id]) || {}).log;
     const outside = () => ({ now: now(), high: view.high(), low: (view.low() || {}).v, gust: (view.wind() || {}).gust });
@@ -263,11 +264,11 @@
       return view.write({ ...all, [id]: { ...all[id], log } }, label);
     };
     /** A press: always kept, also where the usual day says the same, for only a press stands against the usual day. */
-    function mark(id, end, far) {
+    function mark(id, end, far, press = ++presses) {
       const s = seen(id);
       if (!s || s.net || !s.doors.some(x => x.end === end)) return;
       const key = 'h' + now().toString(36) + Math.random().toString(36).slice(2, 6);
-      mine.add(key);
+      mine.set(key, press);
       put(id, pressed(logOf(id), end, far, now(), key), `${view.name(id)}: ${end} door ${state(far)}`);
     }
     function takeBack(id, end, key) {
@@ -420,8 +421,10 @@
     }
 
     /**
-     * The doors for a house's own page, or null where none is written down: { say, why, warn, figure, effect, leaves, green, rows, ask }. A house with a net, or
+     * The doors for a house's own page, or null where none is written down: { say, why, warn, plain, dries, figure, effect, leaves, green, rows, ask }. plain:
+     * nothing is asked of them, and they stand as marked. dries: what the air outside does to the damp, 'dries', 'wets' or ''. A house with a net, or
      * with a door nobody has measured (ask), has no rows. rows: [{ end, name, known, far, since, to, set(far), undo }]; to: how far it is asked to stand, or null.
+     * press(ends, far) marks some doors with one press, and undo takes the last press back, whichever doors it marked.
      */
     function doorsOf(id) {
       const s = seen(id);
@@ -435,11 +438,17 @@
       else if (!s.known) { say = one ? 'The door is not marked' : 'The doors are not marked'; why = one ? 'Press it when you open or shut it.' : 'Press a door when you open or shut it.'; }
       else say = words(s).replace(/^(Doors?): (.*)$/, (m, w, rest) => cap(rest.startsWith('both') ? rest.replace('both', 'both doors') : one ? 'door ' + rest : rest));
       // what they do now (#1118): the air through, what it carries out, whether it dries, and a heater night that needs a look
-      const now = (view.live?.(id) || {}), out = (view.outside?.() || {}), eff = effect(airNow(id, s, out), Core().doorDamp({ inF: now.inF, inRh: now.inRh, outF: out.tempF, outRh: out.rh, outDewF: out.dewF }), { heatOn: now.heatOn, inF: now.inF, outF: out.tempF });
+      const now = (view.live?.(id) || {}), out = (view.outside?.() || {}), damp = Core().doorDamp({ inF: now.inF, inRh: now.inRh, outF: out.tempF, outRh: out.rh, outDewF: out.dewF }), eff = effect(airNow(id, s, out), damp, { heatOn: now.heatOn, inF: now.inF, outF: out.tempF });
+      const last = Math.max(...s.doors.map(d => mine.get(d.id) || 0));
       const check = heater(id), month = new Date(s.at.now).getMonth();
       if (!tip && check) ({ say: why, action: say } = check);
       else if (!tip && !s.held.length && s.known) ({ why } = eff);
-      return { say: nb(say), why: nb(why), warn: !!tip, figure: tip ? '' : eff.figure, effect: tip ? '' : eff.effect, leaves: s.r.gear.doors.kind === 'Slides' && !one ? 2 : 1, green: month > 2 && month < 10,
+      return { say: nb(say), why: nb(why), warn: !!tip, plain: !tip && !check && !s.held.length && s.known, dries: s.open.length && ['dries', 'wets'].includes(damp) ? damp : '', figure: tip ? '' : eff.figure, effect: tip ? '' : eff.effect, leaves: s.r.gear.doors.kind === 'Slides' && !one ? 2 : 1, green: month > 2 && month < 10,
+        press: (ends, far) => {
+          presses += 1;
+          ends.forEach(end => mark(id, end, far, presses));
+        },
+        undo: last ? () => s.doors.filter(d => mine.get(d.id) === last).forEach(d => takeBack(id, d.end, d.id)) : null,
         rows: s.doors.map(d => ({ end: d.end, name: one ? 'Door' : cap(d.end), known: d.known, far: d.far, since: nb(since(d, s.at.now)), to: tip && tip.ends.includes(d.end) ? 0 : null,
           set: far => mark(id, d.end, far), undo: mine.has(d.id) ? () => takeBack(id, d.end, d.id) : null })) };
     }
@@ -452,6 +461,6 @@
     return { doors: doorsOf, cloth: clothOf, open, doorsAt, heater };
   }
 
-  const api = { clothRead, clothEdit, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, readAt, doorHour, nightLow, advice, effect, words, pressed, picture, start, FAR, KEPT };
+  const api = { clothRead, clothEdit, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, readAt, doorHour, nightLow, advice, effect, words, pressed, picture, start, FAR, GUST, KEPT };
   if (node) module.exports = api; else root.LRFClimateHand = api;
 })(typeof window !== 'undefined' ? window : globalThis);

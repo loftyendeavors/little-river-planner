@@ -71,7 +71,7 @@ PAGE = [
  ("the day picking ends is asked by nobody", CV, "'Crop figures that want a look', look), question }", "'Crop figures that want a look', look) }"),
  ("a day of another year is taken", CV, "E.validDate(date) && date.getFullYear() === year", "E.validDate(date)"),
  ("the day picking ends is set for one crop alone", CV, "await setFarmEnd(md);", "await setEnd(L[0], L[0].places.find(p => p.env === 'heated'), md);"),
- ("the window names only the crops that are asked about", CV, "App.lastPickingMoves('heated', input.value.slice(5))", "endAsked(crops().list).map(m => m.id)"),
+ ("the window names only the crops that are asked about", CV, "endMoves(input.value.slice(5))", "new Set(endAsked(crops().list).map(m => m.id))"),
  ("the window sets another day than the one typed", CV, "const md = input.value.slice(5);", "const md = E.d2s(D.thanksgiving(year)).slice(5);"),
  ("the words of the row open nothing", LE, "dataset: { show: r.key }, onclick: () => go(x.open)", "dataset: { show: r.key }, onclick() {}"),
 ]
