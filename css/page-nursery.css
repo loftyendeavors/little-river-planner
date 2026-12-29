@@ -205,17 +205,17 @@ button.np-bp-bench { padding: 0; border: 0; background: none; color: var(--np-in
 .np-sup-table [data-is="buy"] { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-sup-table :is([data-is="cases"], th:nth-child(5)) { text-align: left; white-space: nowrap; }
 .np-sup-cases > span { display: flex; gap: var(--np-space-4); margin-bottom: var(--np-space-4); }
-.np-sup-cases i { width: 20px; height: 12px; border-radius: 4px; background: var(--np-fruit-1); }
+.np-sup-cases i { width: 20px; height: 12px; border-radius: 4px; background: var(--np-wood); }
 /* the pictures */
 .np-sup-pic { flex: none; width: 72px; height: 40px; }
 .np-sup-pic [data-part="tray"] { fill: var(--np-rim); }
-.np-sup-pic [data-part="soil"] { fill: var(--np-fruit-8); }
-.np-sup-pic [data-part="bare"] { fill: var(--np-fruit-7); }
-.np-sup-pic [data-part="wool"] { fill: var(--np-fruit-4); }
+.np-sup-pic [data-part="soil"] { fill: var(--np-earth); }
+.np-sup-pic [data-part="bare"] { fill: var(--np-card-board); }
+.np-sup-pic [data-part="wool"] { fill: var(--np-wool); }
 .np-sup-pic [data-part="hole"] { fill: var(--np-rim); opacity: 0.6; }
-.np-sup-pic :is([data-part="clay"], [data-part="rim"]) { fill: var(--np-fruit-3); }
-.np-sup-pic [data-part="slat"] { fill: var(--np-fruit-1); }
-.np-sup-pic [data-part="paper"] { fill: var(--np-fruit-7); }
+.np-sup-pic :is([data-part="clay"], [data-part="rim"]) { fill: var(--np-clay); }
+.np-sup-pic [data-part="slat"] { fill: var(--np-wood); }
+.np-sup-pic [data-part="paper"] { fill: var(--np-card-board); }
 .np-sup-pic [data-part="label"] { fill: var(--np-g4); }
 /* a box to type in */
 .np-sup-box { display: inline-flex; align-items: center; gap: var(--np-space-8); width: 88px; height: var(--np-key); padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
