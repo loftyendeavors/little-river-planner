@@ -89,15 +89,17 @@
 
   // ── the record ──
   /** Everything written down, the finds of the farm walk among them, the newest first. A walk's find is the walk's to change. */
-  function record() {
+  function everything() {
     const mine = Log.entries(book()), walked = [];
     for (const w of Walk.walks(book())) for (const [id, row] of Object.entries(w.problems || {})) {
       if (!row || !row.code || row.code === 'unknown') continue;
       const beds = [...new Set(Walk.placesOf(row).map(x => x.bedId))];
       walked.push({ id: `walk:${w.gardenId}:${w.date}:${id}`, kind: 'look', walk: true, day: w.date, at: row.at || '', code: row.code, level: row.severity, photos: row.photos || [], places: [{ gardenId: w.gardenId, bedIds: beds }] });
     }
-    return [...mine, ...walked].filter(kept).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
+    return [...mine, ...walked].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.at).localeCompare(String(a.at))));
   }
+  /** What the pages show of it. */
+  const record = () => everything().filter(kept);
   /** A garden of a part of the farm that is left out is not named: what was written down there is kept, and comes back with it. */
   const named = id => !gardenOf(id) || App.shows().garden(gardenOf(id));
   const kept = row => !row.places.length || row.places.some(x => named(x.gardenId));
@@ -200,7 +202,7 @@
     const due = dueLines(m), days = new Map();
     for (const row of rows) days.set(row.day, [...(days.get(row.day) || []), row]);
     const name = iso => (iso === m.today ? 'Today' : iso === Log.plus(m.today, -1) ? 'Yesterday' : E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
-    return [P.phoneHead('Houses', { keys: writeKey() }), P.phoneSides('pests'), keepOut(m), due.length ? card('Do Today', due) : null,
+    return [P.phoneHead(P.wordOf('pests') === 'houses' ? 'Houses' : 'Field', { keys: writeKey() }), P.phoneSides('pests'), keepOut(m), due.length ? card('Do Today', due) : null,
       rows.length ? card('What Was Done', [...days].map(([iso, all]) => [h('h4.np-pest-day', name(iso)), all.map(row => {
         const said = linesOf(row), press = open(row), body = line(picFor(row), said.name, said.note, state(stateOf(row, m)));
         return press ? h('button.np-pest-press', { type: 'button', dataset: { hook: 'pest-entry', id: row.id }, onclick: press }, body) : body;
@@ -271,14 +273,15 @@
   }
   function widePage(m, rows) {
     const due = dueLines(m), side = [keepOut(m), due.length ? card('Do Today', due) : null, waits(m)].flat().filter(Boolean);
-    return [P.head('Pests', { tabs: P.pagesOf('pests'), view: 'pests', open: v => root.LRFSowView.openPage(v), keys: [rows.length ? P.key('Print The Record', () => print(rows), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
+    return [P.head('Pests', { tabs: P.pagesOf('pests'), view: 'pests', open: v => root.LRFSowView.openPage(v), keys: [rows.length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
       h('div.np-pest-cols12', { 'data-one': !side.length }, h('div.np-pest-side', rows.length ? [season(m, rows), table(m, rows)] : empty()), side.length ? h('div.np-pest-side', side) : null)];
   }
 
   // ── on paper ──
-  /** The record of the year, the oldest day first: for each spray what an inspector asks for, for the rest what was seen and let go. */
-  function print(rows) {
-    const Paper = root.LRFPaper, year = App.today().slice(0, 4), all = rows.filter(row => row.day.slice(0, 4) === year).reverse();
+  /** The record of the year, the oldest day first: for each spray what an inspector asks for, for the rest what was seen and let go. An inspector
+   * asks for every spray, so what lies in a part that is left out is printed too. */
+  function print() {
+    const Paper = root.LRFPaper, year = App.today().slice(0, 4), all = everything().filter(row => row.day.slice(0, 4) === year).reverse();
     const label = row => (row.kind !== 'spray' ? '' : [row.epa && `EPA ${row.epa}`, row.used && `${amount(row.used)} used`, row.rei == null ? 'hours to keep out not entered' : `keep out ${plural(row.rei, 'hour')}`, row.phi == null ? 'days to picking not entered' : row.phi ? `${plural(row.phi, 'day')} to picking` : 'no wait to pick'].filter(Boolean).join(', '));
     const head = () => h('p.np-pr-pest.np-pr-cols', ['Day', 'What', 'Where, and what for', 'How much, and when', 'By'].map(w => h('span', w)));
     Paper.print(host => {

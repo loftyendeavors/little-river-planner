@@ -153,6 +153,11 @@ def run(page):
     sign = lambda: js("[LRFParts.wordOf('pests'), LRFPestsPage.record().some(x => x.places.some(p => p.gardenId === 'g-house-a')), LRFPestsPage.read().out.some(x => x.row.places.some(p => p.gardenId === 'g-house-a')), LRFParts.pagesUnder('houses').length > 0]")
     was = sign(); js("LRFApp.setFeature('greenhouses', false)"); page.wait_for_timeout(300); off = sign()
     check("with Greenhouses left out Pests stands under Field and names no house", was == ["houses", True, True, True] and off == ["field", False, False, False], [was, off])
+    js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-row, #pestsWrap .np-pest-table")
+    if PHONE: check("and a phone's page is headed Field", words("#pestsWrap h1") == "Field", words("#pestsWrap h1"))
+    else:
+        js("window.sheet = undefined"); hook("pest-print").click(); page.wait_for_function("window.sheet !== undefined")
+        check("the printed record still has the sprays of the house", "House A" in js("window.sheet").replace("\u00a0", " "), js("window.sheet"))
     js("LRFApp.setFeature('greenhouses', true)"); page.wait_for_timeout(300)
     check("and what was written down there comes back with them", sign() == was, sign()); js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-out")
 
