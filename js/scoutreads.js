@@ -129,7 +129,7 @@ window.LRFScoutReads = (() => {
     });
   }
 
-  const open = () => LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.items().length);
+  const open = () => LRFSowView.standing().filter(t => ['open', 'part'].includes(t.state) && t.items().length);
   const job = (t, withDay) => {
     const eng = A.seenEngine(),
       members = t.line.members || [];

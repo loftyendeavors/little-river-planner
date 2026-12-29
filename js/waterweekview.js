@@ -56,15 +56,18 @@
   function look(ctx) {
     const read = reading(ctx.status), { week, needs, day } = read, shows = App.shows();
     const seen = id => gardenOf(id) && shows.garden(gardenOf(id));
-    const zones = week.rows.filter(row => row.gardens.some(seen)).map(row => ({ id: row.zoneId, name: row.name, gardenId: row.gardenId, row }));
+    // With no forecast, an approved week's soil is worked out from the one it was sized on. Rain in that may never have come, so no zone's soil is said, now or on Sunday.
+    const blind = read.forecast ? '' : ctx.waiting ? 'Reading the forecast…' : 'Can’t tell without a forecast';
+    const said = row => (blind && row.now ? { ...row, now: null, ends: null, inches: null, why: [{ text: ctx.waiting ? blind : 'There is no forecast to work out its soil with.' }, ...row.why.filter(x => !['soil', 'need', 'rain'].includes(x.kind))] } : row);
+    const zones = week.rows.filter(row => row.gardens.some(seen)).map(row => ({ id: row.zoneId, name: row.name, gardenId: row.gardenId, row: said(row) }));
     const byId = new Map(zones.map(z => [z.id, z]));
     const waits = week.zoneIds.filter(id => byId.has(id) && !week.approved?.zoneIds.includes(id));
     const asks = [];
     if (waits.length) asks.push({ kind: 'week', key: 'week', zoneIds: waits });
-    // An extra run is sized on the week's minutes, so none is asked for until those are approved: the two would water the same dry soil twice.
+    // An extra run is sized on the week's minutes, so none is asked for until those are approved: the two would water the same dry soil twice. Nor is one asked for on an older forecast.
     let later = 0;
     for (const item of needs.items) {
-      const mine = item.zones.filter(z => byId.has(z.zoneId) && (!waits.length || z.answer));
+      const mine = item.zones.filter(z => byId.has(z.zoneId) && ((!waits.length && !blind) || z.answer));
       later += waits.length ? item.zones.filter(z => byId.has(z.zoneId) && !z.answer).length : 0;
       if (mine.length) asks.push({ kind: 'extra', key: item.cause, item, zones: mine.map(z => ({ ...byId.get(z.zoneId), ask: z })) });
     }
@@ -78,7 +81,7 @@
       }
     });
     const offline = H.offline(ctx.status);
-    return { ctx, day, read, week, zones, byId, asks, waits, later, offline, shut: !!App.windowState(), phone: document.body.classList.contains('phone'),
+    return { ctx, day, read, blind, week, zones, byId, asks, waits, later, offline, shut: !!App.windowState(), phone: document.body.classList.contains('phone'),
       carried: needs.carried.filter(x => seen(x.gardenId)), toTodo: needs.toTodo.filter(x => seen(x.gardenId)) };
   }
   const dayWord = (v, iso, style) => (iso === v.day ? 'today' : weekday(iso, style));
@@ -160,9 +163,9 @@
   // ── an extra run, in words ──
   const FELL_BY = { estimate: ' What fell is a radar estimate, not a gauge’s reading.', forecast: ' Nobody has measured what fell: this goes by the last forecast for that day.' };
   const rainDay = item => weekday(item.reason.slice('missed-rain:'.length));
-  const whyExtra = item => (item.came ? `It was approved when ${rainDay(item)}’s rain seemed not to have come. The newest figure says it did.`
+  const whyExtra = (v, item) => (item.came ? `It was approved when ${rainDay(item)}’s rain seemed not to have come. The newest figure says it did.`
     : item.kind === 'rainMissed' && !item.short ? `It was approved when ${rainDay(item)}’s rain seemed not to have come.` : item.kind === 'rainMissed' ? `The week was approved with ${rainDay(item)}’s rain counted in. Without it the soil goes under its dry line before Monday.${FELL_BY[item.fellBy] || ''}`
-      : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
+      : v.blind ? 'It was approved on an earlier forecast. By that one the soil went under its dry line before Monday.' : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
   const weekTitle = v => (v.week.approved ? 'New in the week' : 'The week’s water');
   const taskTitle = task => (task.kind === 'zone-off' ? 'Zone off' : 'Check the flow');
   const extraTitle = ({ zones }) => (zones.length === 1 ? nameOf(zones[0]) : `${zones.length} zones`);
@@ -170,6 +173,8 @@
   const cause = item => (item.came ? `${rainDay(item)}’s rain came after all.`
     : item.kind !== 'rainMissed' ? 'The soil goes too dry before Monday.'
       : item.short ? `Rain didn’t come${item.fellBy === 'gauge' ? ',' : ': an estimated'} ${num(item.short, 2)} in short.` : `Approved when ${rainDay(item)}’s rain seemed missing.`);
+  /** Why there is no forecast; empty while it is still being read. */
+  const noForecast = v => (!root.LRFClimateView.on() ? 'The forecast comes with Climate, which is off in Features.' : v.ctx.waiting ? '' : 'There is no forecast on this device yet.');
 
   /** Opens This week with a zone's card: beside the list, or up from the foot of a phone. */
   const seeZone = (v, id) => {
@@ -179,12 +184,15 @@
   };
   /**
    * The farm's water on Today: how many zones go too dry by Sunday, the driest of them by day, and the extra run that asks for a yes. Null
-   * with no zone whose soil is worked out. { zones, dry, name, chart(tall), week: how many wait for the week's approval, extra: { count, on,
+   * with no zone whose soil is worked out, and { zones, blind, why, open } where an approved week has no forecast to work it out from. { zones, dry, name, chart(tall), week: how many wait for the week's approval, extra: { count, on,
    * spread, minutes }, approve, leave, shut, open }. extra is the first that waits, with its zones that are not left out; minutes is the driest zone's own.
    */
   function forToday(ctx) {
     const v = look(ctx), read = v.zones.filter(z => z.row.now && sundayOf(z));
-    if (!read.length) return null;
+    if (!read.length) {
+      const zones = v.blind && v.week.approved ? v.week.approved.zoneIds.filter(id => v.byId.has(id)).length : 0, why = noForecast(v);
+      return zones ? { zones, blind: why ? 'Can’t tell which zones go too dry' : v.blind, why, open: () => v.ctx.open('This week') } : null;
+    }
     const ask = v.asks.find(x => x.kind === 'extra' && freeIn(x).length), mine = ask ? freeIn(ask) : [];
     const under = z => sundayOf(z).level - z.row.refill, [z] = (mine.length ? mine.map(x => v.byId.get(x.id)) : read).sort((a, b) => under(a) - under(b));
     return { zones: read.length, dry: read.filter(x => sundayOf(x).state === 'Too dry').length, name: nameOf(z), chart: tall => weekChart(v, z, tall), week: v.waits.length, shut: v.shut,
@@ -203,9 +211,9 @@
     const zones = v.zones.filter(z => outside(z.gardenId)).sort((a, b) => under(a) - under(b));
     const mineOf = ask => freeIn(ask).filter(z => outside(z.gardenId)), ask = v.asks.find(x => x.kind === 'extra' && mineOf(x).length), mine = ask ? mineOf(ask) : [];
     return { day: v.day, shut: v.shut, waits: v.waits.length, approveWeek: () => approveWeek(v), approved: v.week.approved ? approvedOn(v) : '',
-      extra: ask ? { ids: mine.map(z => z.id), on: dayWord(v, ask.item.on), missed: ask.item.kind === 'rainMissed', why: whyExtra(ask.item), approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined') } : null,
+      extra: ask ? { ids: mine.map(z => z.id), on: dayWord(v, ask.item.on), missed: ask.item.kind === 'rainMissed', why: whyExtra(v, ask.item), approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined') } : null,
       zones: zones.map(z => ({ id: z.id, gardenId: z.gardenId, gardens: z.row.gardens, name: nameOf(z), beds: book().zones?.[z.id]?.beds || [], state: z.row.now ? z.row.now.state : '', ends: z.row.now ? sundayOf(z).state : '', way: z.row.change?.way || '', minutes: minutesOf(z.row.thisWeek), clock: z.row.clock || '',
-        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer, out: isOut(z.item, z) } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
+        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer, out: isOut(z.item, z) } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(v, z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
         line: () => soilLine(z), chart: tall => weekChart(v, z, tall), open: () => seeZone(v, z.id) })),
       byHand: v.week.byHand.filter(g => outside(g.gardenId) && gardenOf(g.gardenId) && App.shows().garden(gardenOf(g.gardenId))).map(g => ({ id: g.gardenId, name: placeOf(g.gardenId) })) };
   }
@@ -282,6 +290,6 @@
     return { days: read.days, rows: read.week.rows };
   };
   /** What js/waterweekpage.js draws This week with: the week as read, its words, and what each press keeps. */
-  const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn };
+  const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, noForecast, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn };
   root.LRFWaterWeekView = { page, week, forToday, forFields, needsYou, forClocks, settle, shortName };
 })(window);

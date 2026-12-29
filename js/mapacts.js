@@ -4,8 +4,8 @@
  *
  * What is picked is the planner's own pick (App.state.sel), so every door that picks a bed or a planting (Find, Tasks, Openings, Forecast,
  * Loose ends, Scout, Undo) arrives here the same way as a press: its garden opens on a day it stands there, the bed is marked, its card is in.
- * "All details" is the crop card (js/cropcard.js), drawn by js/card.js into the same drawer; it opens too for what has no card of its own: a bed at
- * rest, an opening, a planting that waits for a bed. An open bed asks what goes in.
+ * A bed of ground has one card, js/mapbed.js, drawn by js/card.js into the drawer. For a tower or a crate "All details" is the crop card
+ * (js/cropcard.js), drawn the same way; it opens too for what has no card of its own: a bed at rest, an opening, a planting that waits for a bed. An open bed asks what goes in.
  *
  * On a phone the farm and an opened garden are js/mapfarm.js's, in the place js/mapgarden.js has on a computer: This week and Open ground are lists
  * under the farm there, and beds are pressed in their garden.
@@ -29,7 +29,9 @@
  *   acts.enter(bed)                            the same as a press, from the keyboard
  *   acts.keys()                                the keyboard goes to the card of what a door has picked
  *   acts.full(planting)                        a planting picked, with All details open
- *   acts.details()                             where js/card.js draws, while All details is open
+ *   acts.details()                             where js/card.js draws: a bed's one card, or All details while they are open
+ *   acts.card(), acts.adjust()                 what js/mapsay.js says of the bed of ground picked, and its drip lines set
+ *   acts.move(planting)                        a planting taken to another bed
  */
 (function (root) {
   'use strict';
@@ -504,8 +506,9 @@
       const crate = g && g.kind === 'crates' ? sel.crate || (p && `c${p.cropId}`) || null : null, card = crate ? say().crateCard(crate, view.day) : g && g.kind !== 'crates' && ['planting', 'bed'].includes(sel.type) ? say().card(bed, day, p && p.id) : null;
       // a planting that is not in the card of that day (another year's, one that has failed) has only its details
       const known = card && (!p || card.planting === p.id || (card.several && card.several.some(x => x.id === p.id)));
-      const next = { kind: known ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known, near: !!sel.near };
-      if (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking())) next.kind = 'details';
+      const one = !crate && !!g && g.kind !== 'towers' && !!bed && App.state.engine.isSoilBed(App.state.engine.bedOf(bed)) && (known || !!p);   // a bed of ground: one card holds everything
+      const next = { one, kind: known ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known && !one, near: !!sel.near };
+      if (!one && (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking()))) next.kind = 'details';
       sowing = '';
       show(next, card);
     }
@@ -513,10 +516,7 @@
       face = { ...next, sel: App.state.sel };
       if (mode === 'find' || mode === 'garden') setMode('');
       if (face.kind === 'details') showDetails();
-      else {
-        showBed(card);
-        if (root.LRFCard) root.LRFCard.redraw();
-      }
+      else showBed(card);
       if (garden.now) pickFace();
       else if (face.near) page.mark(face.bed);
       if (keyboard) drawer.el.focus({ preventScroll: true });
@@ -530,11 +530,30 @@
     function showBed(card) {
       const adjust = drip.adjust(card), name = `${card.name}, ${card.sub}`;
       if (adjust) drawer.show(`drip ${face.bed}`, adjust, { name: `Drip lines, ${name}` });
-      else drawer.show(`${face.kind} ${face.bed}`, [jobKey(), ...Cards.bed(card, { ...keysOf(), drip: drip.part(card) })], { name });
+      else if (face.one) {
+        hold(`bed ${face.bed}`, jobKey(), { name });
+        return;
+      } else drawer.show(`${face.kind} ${face.bed}`, [jobKey(), ...Cards.bed(card, keysOf())], { name });
+      if (root.LRFCard) root.LRFCard.redraw();
+    }
+    /** The place js/card.js draws in, with a way back over it; the same card, drawn again where it stands, keeps the grower's place in it. */
+    function hold(key, wayBack, how) {
+      if (drawer.key === key && host.isConnected) {
+        const was = host.previousElementSibling, said = b => (b ? b.textContent : '');
+        if (said(was) !== said(wayBack)) {
+          if (was) was.remove();
+          if (wayBack) host.before(wayBack);
+        }
+        if (!face.one) return;
+      } else {
+        host.replaceChildren();
+        drawer.show(key, [wayBack, host], how);
+      }
+      if (root.LRFCard) root.LRFCard.redraw();
     }
     /** The bed of the card is marked in its garden, and its drip lines lie over its rows there as the card has them. */
     function pickFace() {
-      garden.pick(face.bed, Cards.WIDE);
+      garden.pick(face.bed, face.one ? Cards.BED : Cards.WIDE);
       const card = face.kind === 'bed' && cardNow();
       garden.drip(face.bed, card ? drip.lines(card) : null);
     }
@@ -555,16 +574,7 @@
       const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(card.name, () => {
         show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow() || card);
       }, { icon: 'left' }) : jobKey();
-      if (drawer.key === key && host.isConnected) {   // the same card, drawn again by js/card.js where it stands: the grower keeps the place in it
-        const was = host.previousElementSibling, said = b => (b ? b.textContent : '');
-        if (said(was) === said(wayBack)) return;
-        if (was) was.remove();
-        if (wayBack) host.before(wayBack);
-        return;
-      }
-      host.replaceChildren();
-      drawer.show(key, [wayBack, host], { whole: true, name: 'All details' });
-      if (root.LRFCard) root.LRFCard.redraw();
+      hold(key, wayBack, { whole: !face.one, name: 'All details' });
     }
     /** "All details" pressed, on the card's own crop, or on one of several. */
     function details(planting) {
@@ -629,7 +639,8 @@
     }
 
     return {
-      press, take, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
+      press, take, find, esc, follow, details: () => (face && (face.kind === 'details' || (face.one && !String(drawer.key).startsWith('drip'))) ? host : null),
+      card: () => (face && face.one ? cardNow() : null), move: id => keysOf().move(id), adjust: () => face && drip.start(cardNow()),
       arrange: () => (phone() ? null : mode === 'arrange' ? back() : arranger.start()),   // a phone's farm is not where the gardens are kept
       /** A succession filled in from another page, over its garden (js/successions.js, open): false when it has no bed on the Map. The successions the plan keeps. */
       succession: focus => successions.plan(focus || {}),
@@ -738,7 +749,7 @@
         if (view.front || tool) strip();
         if (mode === 'find' && finder) fill(finder.input.value);
         if (mode === 'crops') plant.fill();
-        if (!face || face.kind === 'details' || face.day != null) return;
+        if (!face || face.kind === 'details' || face.day != null || (root.LRFCard && root.LRFCard.walking())) return;   // a walk through Loose ends sets the day of the next bed just before it picks it
         const card = cardNow();
         if (!card || (face.planting && card.planting !== face.planting && !(card.several || []).some(p => p.id === face.planting))) shut();
         else {

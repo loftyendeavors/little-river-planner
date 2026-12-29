@@ -380,5 +380,5 @@
     return { box: t.box, paint: (x, places) => paint(t, x, places), lines: x => (t.soil ? linesShown(t, x) : null), fits: () => !t.kept || t.kept.R.fits };
   }
 
-  root.LRFCardBed = { make, rowsOf, inRoom };
+  root.LRFCardBed = { make, rowsOf, inRoom, linesOf: (bed, now, x) => linesShown({ bed, now }, x) };
 })(window);
