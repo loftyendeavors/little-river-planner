@@ -82,7 +82,10 @@
       if (shared.planLoads !== started) return;   // a plan opened meanwhile has brought its own photos
       Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
       refreshRemote();
-      Thumbs.index(state.plan); emit('plan');
+      Thumbs.index(state.plan);
+      await loadCropPhotos();
+      if (shared.planLoads !== started) return;
+      emit('plan');
       rebuildThumbs();
     }
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
@@ -203,7 +206,7 @@
      * Fetch and keep thumbnails from the shared photo store (trimming white side bands) or a supplier page.
      * Never overwrites a photo the grower uploaded. With ids, only those varieties are retried.
      */
-    async function rebuildThumbs(ids) {
+    async function rebuildOwn(ids) {
       if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
       if (photoWork.running) { photoWork.again = true; return photoWork; }
       const service = fetchService();
@@ -369,8 +372,60 @@
           emit('photos');
         }
       }
-      if (photoWork.again) return rebuildThumbs();
+      if (photoWork.again) return rebuildOwn();
       return photoWork;
+    }
+    const rebuildThumbs = async ids => {
+      const done = await rebuildOwn(ids);
+      await cropPhotos();
+      return done;
+    };
+    // A crop's photo, for its varieties that have none of their own: { cropId: { id, rev, uri } }, kept in this browser alone and
+    // apart from the varieties' photos, because it comes from the shared store and can be fetched again.
+    let cropKept = null, cropWork = null;
+    const wearCrops = () => Thumbs.setCrops(Object.fromEntries(Object.entries(cropKept || {}).map(([id, k]) => [id, k && k.uri])));
+    async function loadCropPhotos() {
+      if (cropKept) return;
+      let read = null;
+      try { read = shared.store.backend === 'device' ? JSON.parse(await shared.store.loadBlob('cropphotos') || 'null') : null; } catch (_) { /* fetched again */ }
+      cropKept = read && typeof read === 'object' && !Array.isArray(read) ? read : {};
+      wearCrops();
+    }
+    /** The crops the plan has with a variety, or a planting, that no photo shows. */
+    function cropsBare() {
+      const bare = new Set();
+      for (const v of state.plan.varieties || []) if (liveVariety(v) && !Thumbs.get(v.id)) bare.add(v.cropId);
+      for (const p of state.plan.plantings || []) if (!p.varietyId && !Thumbs.has(Thumbs.varietyOf(p.cropId))) bare.add(p.cropId);
+      return [...bare].map(id => state.engine.crop(id)).filter(Boolean);
+    }
+    function cropPhotos() {
+      cropWork = cropWork || fetchCropPhotos().catch(() => {}).finally(() => { cropWork = null; });
+      return cropWork;
+    }
+    async function fetchCropPhotos() {
+      const origin = photoStoreOrigin(), started = shared.planLoads;
+      if (!origin || !state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return;
+      await loadCropPhotos();
+      const bare = cropsBare(), catalog = bare.length ? await loadStoreIndex(origin) : null;
+      if (!catalog || shared.planLoads !== started) return;
+      const want = bare.map(c => ({ crop: c.id, file: Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin) }))
+        .filter(({ crop, file }) => file && !(cropKept[crop] && cropKept[crop].id === file.id && cropKept[crop].rev === file.rev));
+      if (!want.length) return;
+      const got = {};
+      let next = 0;
+      const worker = async () => {
+        while (next < want.length) {
+          const { crop, file } = want[next++];
+          // one that does not come is a letter until the next visit
+          try { got[crop] = { id: file.id, rev: file.rev, uri: await Thumbs.make(await fetchStorePhoto(file.url), 240, { trimBands: true, square: true }) }; } catch (_) { /* as above */ }
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      if (!Object.keys(got).length) return;
+      cropKept = { ...cropKept, ...got };
+      wearCrops();
+      emit('photos');
+      if (shared.store.backend === 'device') try { await shared.store.saveBlob('cropphotos', JSON.stringify(cropKept)); } catch (_) { /* no room: shown now, fetched again next time */ }
     }
     /** What the plan should have pictures of and has not: the farm photo, and varieties whose photo record has no thumbnail kept here. */
     function photoGaps() {

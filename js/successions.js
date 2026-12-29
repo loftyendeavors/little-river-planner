@@ -643,7 +643,7 @@
   }
 
   // ── one row a bed, its strip drawn as the Timeline draws a bed ──
-  const pictureOf = p => p.varietyId && T.has(p.varietyId) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
+  const pictureOf = p => p.varietyId && (T.has(p.varietyId) || T.pic(p.varietyId)) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
   /**
    * One bar in a strip (ph-grow, ph-pick, ph-turn, ph-nursery), placed by share of the strip rather
    * than by the Timeline's pixels a day. It is not a planting of the Timeline: nothing drags it or picks it up.

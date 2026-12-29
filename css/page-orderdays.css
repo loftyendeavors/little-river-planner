@@ -1,0 +1,37 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Delivery days (js/orderdays.js): the window over Orders. All three of its pages stand at one size. */
+.np-dd { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 48px)); }
+.np-dd[open] { display: flex; flex-direction: column; }
+.np-dd > header { flex: none; justify-content: flex-start; gap: var(--np-space-4); padding-bottom: var(--np-space-12); }
+.np-dd > header h2 { flex: 1; }
+.np-dd > header > .np-key:first-child { margin: -12px 0 -12px -12px; }
+.np-dd-days { display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--np-space-4); }
+.np-dd-days button { height: var(--np-key-big); padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-mut); font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-dd-days button[aria-pressed="true"] { background: var(--np-g4); color: var(--np-white); }
+.np-dd-tray { flex: 0 1 auto; min-height: var(--np-key); margin-top: var(--np-space-16); padding: 0 var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-field); overflow: auto; }
+.np-dd-days + .np-dd-tray { margin-top: var(--np-space-24); }
+.np-dd-tray button { display: flex; align-items: center; gap: var(--np-space-8); width: 100%; min-height: var(--np-key); padding: 0; border: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-dd-tray button + button { border-top: 1px solid var(--np-line); }
+.np-dd-tray .np-dd-add, .np-dd-tray .np-dd-close { color: var(--np-mut); font-weight: 400; }
+.np-dd-tray .np-dd-close { display: block; }
+.np-dd-close b { color: var(--np-ink); font-weight: 600; }
+.np-dd > .np-dd-note { flex: none; min-height: 20px; margin-top: var(--np-space-12); }
+.np-dd > .np-dd-note[data-bad] { color: var(--np-hot-ink); }
+.np-dd > footer { flex: none; margin-top: auto; padding-top: var(--np-space-12); }
+.np-dd > footer > .np-key { flex: 1; }
+/* two wheels: five lines of 56 each, the one that counts in a band across both */
+.np-dd-wheels { position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; min-height: 0; }
+.np-dd-wheels[data-close] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.np-dd-wheels::before { content: ""; position: absolute; top: 50%; right: 0; left: 0; height: 72px; margin-top: -36px; border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-dd-wheels > em { position: absolute; top: 50%; left: 50%; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); transform: translate(-50%, -50%); }
+.np-dd-wheel { position: relative; height: 280px; overflow-y: auto; border-radius: var(--np-corner-12); overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.np-dd-wheel::before, .np-dd-wheel::after { content: ""; display: block; height: 112px; }
+.np-dd-wheel > span { display: block; height: 56px; color: var(--np-mut); font: 400 var(--np-type-16)/56px var(--np-face); text-align: center; white-space: nowrap; cursor: pointer; scroll-snap-align: center; }
+.np-dd-wheel > span[aria-selected="true"] { color: var(--np-ink); font-size: var(--np-type-30); font-weight: 600; letter-spacing: -0.03em; }
+/* on a computer it opens under its key; on a phone it stands on the bottom edge */
+@media (min-width: 1000px) {
+  body:not(.phone) .np-dd { margin: 140px 24px 0 auto; }
+  body:not(.phone) .np-dd { max-height: calc(100dvh - 164px); }
+}
+.phone .np-dd { width: 100vw; max-width: none; margin: auto 0 0; padding-bottom: calc(var(--np-space-16) + env(safe-area-inset-bottom)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
+.phone .np-dd > header > .np-key:first-child { margin: -4px 0 -4px -4px; }

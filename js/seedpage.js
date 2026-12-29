@@ -194,7 +194,7 @@
     for (const node of wanted) { if (node === at) at = at.nextSibling; else { body.insertBefore(node, at); tally.moved++; } }
     while (at) { const next = at.nextSibling; at.remove(); at = next; }
   }
-  const pictureOf = id => { const uri = T.get(id); return uri ? uri.length + uri.slice(-12) : T.remoteOf(id); };
+  const pictureOf = id => { const uri = T.remoteOf(id) ? '' : T.pic(id); return uri ? uri.length + uri.slice(-12) : T.remoteOf(id); };
   const signs = x => { const r = x.r; return [x.key, x.crop && cropName(x.crop), x.crop && m.eng.cropColor(x.crop), x.v ? pictureOf(x.v.id) : T.forCrop(x.crop ? x.crop.id : '').length, usesOf(x), r.unit, r.toSow, r.onHand, r.onOrder, r.short, r.first ? +r.first : 0, r.plantings, buyWords(r), isSoon(r), (r.odd || []).length]; };
   const tileOf = x => P.tile({ ...(x.v ? { varietyId: x.v.id } : { cropId: x.crop ? x.crop.id : '', cls: 'faint' }), color: x.crop ? m.eng.cropColor(x.crop) : 'var(--np-line)', label: x.v ? x.v.name : cropName(x.crop) });
   const open = (x, keepFocus) => select(x.v ? { type: 'variety', id: x.v.id, line: x.key } : { type: 'crop', id: x.crop ? x.crop.id : '', line: x.key }, keepFocus);
