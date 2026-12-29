@@ -20,7 +20,7 @@
     if (['fields', 'water', 'equipment'].includes(App.state.view) && document.querySelector(`[data-view-btn="${App.state.view}"]`).hidden) App.setView(document.body.classList.contains('phone') ? 'sow' : 'map');
     if (!yes) {   // nothing of the part stays drawn while it is off
       for (const id of ['wfWrap', 'waterWeek']) document.getElementById(id)?.replaceChildren();
-      root.LRFWaterWeekView?.leave();
+      root.LRFWaterWeekPage?.leave();
     }
   }
   /**
@@ -28,8 +28,8 @@
    * page for the whole farm, and the word Water was opened from says whose zones come first.
    */
   function wordsNow() {
-    const eng = App.state.engine, houses = eng ? root.LRFCore.houseIds(eng) : [];
-    const outside = !houses.length || allGardens().some(g => g.active !== false && !houses.includes(g.id));
+    const eng = App.state.engine, ids = eng ? root.LRFCore.houseIds(eng) : [], shown = eng ? gardens() : [], houses = shown.filter(g => ids.includes(g.id));
+    const outside = !houses.length || houses.length < shown.length;
     return [houses.length ? 'houses' : '', outside ? 'field' : ''].filter(Boolean);
   }
   /** The word it is open under: the one last pressed, or Field where neither was. */
@@ -1472,7 +1472,7 @@
       document.getElementById('waterView').scrollTop = 0;
     };
     return { status: hw.status, alerts: waterAlerts(), waiting: !!root.LRFClimateView?.reading(), save, redraw: render, open: go,
-      record: id => writeWatering(rows('zones').find(z => z.id === id).gardenId, id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
+      record: id => (gardens().length ? writeWatering(rows('zones').find(z => z.id === id)?.gardenId, id) : go('Irrigation')), setUp: () => (gardens().length ? setUpStation('', '') : go('Irrigation')), feed: id => openDosatrons('feed', id), garden: openGarden, leakCard, leakMap: waterMap, checkLeak,
       leakWords: item => ({ verdict: leakVerdict(item), place: leakPlace(item), act: leakAction(item) }) };
   }
   /** The Water page at one of its parts, opened from another page. */
@@ -1505,7 +1505,7 @@
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
       delete document.getElementById('waterWeek').dataset.page;   // another page may read the houses meanwhile, so This week asks for them again when it is back
       return;
     }
@@ -1513,7 +1513,7 @@
     if(!garden) gardenId='';
     if (GV.isOpen()) {
       root.LRFClocksView?.leave();
-      root.LRFWaterWeekView.leave();
+      root.LRFWaterWeekPage.leave();
       host.hidden = true;
       week.hidden = false;
       if (GV.render(week, gardenContext())) return;
@@ -1525,11 +1525,11 @@
     if (lens === 'This week') {
       root.LRFClocksView?.leave();
       if (arrived || !week.firstChild) root.LRFClimateView?.lend({ open: () => App.state.view === 'water' && lens === 'This week' && on(), read: render });
-      root.LRFWaterWeekView.render(week, weekContext());
+      root.LRFWaterWeekPage.render(week, weekContext());
       if (!hw.timer && !hw.busy) hwLoad();
       return;
     }
-    root.LRFWaterWeekView.leave();
+    root.LRFWaterWeekPage.leave();
     if (tanks) {
       root.LRFClocksView?.leave();
       host.replaceChildren();

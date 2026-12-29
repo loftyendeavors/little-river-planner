@@ -78,7 +78,7 @@
   function openAudit() {
     if (audit) return;
     const eng = App.state.engine, sh = App.shows(eng), made = App.auditStudy();
-    const rows = made.rows.filter(r => sh.all || ((r.env !== 'tower' || sh.towers) && r.ids.some(id => { const p = eng.planting(id); return !p || sh.planting(p); })));
+    const rows = made.rows.filter(r => sh.all || (sh.env(r.env) && r.ids.some(id => { const p = eng.planting(id); return !p || sh.planting(p); })));
     const choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));
     const body = h('tbody', { id: 'auBody' }), sum = h('div.au-sum', { id: 'auSum' }), view = auView;
     const apply = h('button.btn.primary', { type: 'button', id: 'auApply' }, 'Apply');

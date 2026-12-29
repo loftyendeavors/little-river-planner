@@ -107,6 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
+    'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act; what was sent has a rule of its own (joinAnswer)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
     'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
@@ -196,7 +197,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.') && !pat.includes('houses.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -585,11 +586,13 @@
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
       if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt, counted: theirsOnly.get(lot.id) ? lt : own ? lm : null });
     }
     for (const [id, twice] of pouredTwice(start, mine, theirs, plan)) { const to = out.get(id); if (to) Object.assign(to, { q: round6(to.q - twice.found), twice }); }
     return out;
   }
+  /** The lot, marked as an estimate or not. One that is so already is handed back as it is. */
+  const markAbout = (lot, is) => { if (is === (lot.about === true)) return lot; const { about, ...rest } = lot; return is ? { ...rest, about: true } : rest; };
   /** A sowing neither side's planting spoke for in this merge (its planting was changed on one side only, or is gone): what only one side changed is that side's. */
   const byLog = (s, m, t) => (near(m, s) ? t : near(t, s) ? m : t);
   /** Set each lot's count. A lot that would go below zero is left at zero, and the seed it could not cover is kept on its sowing as seed used without a counted lot. */
@@ -766,7 +769,15 @@
         q = 0;
       }
       if (!near(num(lot.quantity), q)) lots[i] = { ...lot, quantity: q };
+      // whether it is an estimate goes with the count that stands
+      if (to.counted) lots[i] = markAbout(lots[i], to.counted.about === true);
     }
+    // A packet poured on one device while the other counted a lot that went into it takes that count in, so it is an estimate where a lot
+    // in it is one. Where the packet was counted itself, as it was poured or after, its own count says. A lot whose seed has all gone out of
+    // it makes it none, but doesn't make one that was an estimate sure: a join can take one lot's seed out by way of another.
+    const byId = new Map(lots.filter(isObj).map(l => [l.id, l])), ownCount = new Set(listOf({ log }, 'log').filter(e => e.kind === 'count' && batchIn(e) == null && !String(e.id).startsWith('seed_adjustment_joined_')).map(e => e.lotId));
+    const estimate = (lot, met) => (!partsOf(lot).length || ownCount.has(lot.id) ? lot.about === true : partsOf(lot).some(({ id, quantity }) => (num(quantity) > 1e-6 || lot.about === true) && byId.has(id) && !met.includes(id) && estimate(byId.get(id), [...met, id])));
+    for (let i = 0; i < lots.length; i++) if (isObj(lots[i]) && partsOf(lots[i]).length) lots[i] = markAbout(lots[i], estimate(lots[i], [lots[i].id]));
     return { ...plan, plantings, seedInventory: { ...inv, lots, ...(Array.isArray(log) ? { adjustments: log } : {}) } };
   }
 
@@ -2455,6 +2466,34 @@
     const [low, high] = [m, t].map(x => (isObj(x) && x.upTo) || 0).sort((a, b) => a - b);
     return isObj(out) && low < high ? { ...out, undoFrom: Math.min(low, out.undoFrom ?? low) } : out;
   }
+  /**
+   * An answer to a kitchen (#1308), changed on both devices. What the kitchen was told can't be taken back here, so a sent answer is never
+   * dropped for one that was not: it stands, or stays as the `was` of the new answer that waits to be sent. Of two sent, the later;
+   * on one day, the one that was not there at the start.
+   */
+  function joinAnswer(ctx, pat, path, s, m, t) {
+    const toldOf = x => (!isObj(x) ? null : x.told ? x : isObj(x.was) && x.was.told ? x.was : null), bare = ({ was, ...rest }) => rest;
+    const [mine, theirs] = [toldOf(m), toldOf(t)], older = !!theirs && same(theirs, toldOf(s));
+    const last = mine && (!theirs || String(mine.told) > String(theirs.told) || (mine.told === theirs.told && older)) ? mine : theirs;
+    if (last && t === undefined) return m;
+    if (last && m === undefined) return t;
+    if (last && isObj(m) && isObj(t)) {
+      if (last === m) {
+        const { told, ...sent } = bare(m);
+        // the other device still has it as not sent, or has another answer that the kitchen was not told
+        if (t.told || same(sent, bare(t))) return m;
+      }
+      if (last === t && !m.told) {
+        const { told, ...sent } = bare(t);
+        if (same(sent, bare(m))) return t;
+      }
+      said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+      const stands = t.told ? (m.told ? t : m) : t;
+      return stands.told ? stands : { ...bare(stands), was: bare(last) };
+    }
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return t;
+  }
   const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
 
   // ───────────────────────────── the merge ─────────────────────────────
@@ -2464,6 +2503,7 @@
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
+    'lrfNext.kitchenAnswers.*': joinAnswer,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,
     'lrfNext.houses.*.gear': joinMissing,
@@ -2582,11 +2622,12 @@
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
    * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied. And for what the crew
-   * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again.
+   * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again. And for the answers given to
+   * kitchens (#1308), emptied when the last one is taken back.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return ['houses', 'gapsHidden', 'crew'].reduce((said, key) => at.reduce((plan, of, i) => {
+    return ['houses', 'gapsHidden', 'crew', 'kitchenAnswers'].reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
       return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
     }, said), side);

@@ -762,8 +762,8 @@ def run(pw):
         tracked: uses.filter(u => !u.untracked).reduce((n, u) => n + u.quantity, 0),
         untracked: uses.filter(u => u.untracked).reduce((n, u) => n + u.quantity, 0),
         sableLeft: (A.stockNow()['v:v_named_m2zp87|seeds'] || {}).onHand || 0 };""")
-    check("#749 P2: June 25 Mark all done summarizes 5 sowings completed, 450 seeds used, 25 from inventory, 425 untracked with Undo and Review stock",
-          "5 sowings completed · 450 seeds used · 25 from inventory · 425 untracked" in bulk25["toast"]
+    check("#749 P2: June 25 Mark all done summarizes 5 sowings completed, 450 seeds used, 425 more than counted, with Undo and Review stock",
+          "5 sowings completed · 450 seeds used, 425 more than you had counted" in bulk25["toast"]
           and bulk25["acts"] == ["Undo", "Review stock"] and bulk25["tracked"] == 25 and bulk25["untracked"] == 425 and bulk25["sableLeft"] == 0, bulk25)
 
     # Reload preserves recorded amounts and inventory balance (when browser storage is persistent)
@@ -818,10 +818,10 @@ def run(pw):
       const pfSum = pf && pf.seedSummary;
       A.undo(); A.undo(); V.render();
       return { indivToast, indivActs, fullToast, fullActs, pfOk: !!pf && pf.done.length === 1 && pf.failed.length === 1 && pfSum.units[0].total === 136 && pfSum.units[0].fromInventory === 25 && pfSum.units[0].untracked === 111 };""")
-    check("#749 P2: individual partially tracked sowing summarizes 136 used / 25 inventory / 111 untracked with Review stock",
-          "136 seeds used · 25 from inventory · 111 untracked" in extra25["indivToast"] and extra25["indivActs"] == ["Undo", "Review stock"], extra25)
+    check("#749 P2: individual partially tracked sowing summarizes 136 used, 111 more than counted, with Review stock",
+          "136 seeds used, 111 more than you had counted" in extra25["indivToast"] and extra25["indivActs"] == ["Undo", "Review stock"], extra25)
     check("#749 P2: fully tracked bulk sowing keeps short confirmation (450 seeds off stock) and omits Review stock",
-          "450 seeds off stock" in extra25["fullToast"] and "untracked" not in extra25["fullToast"] and extra25["fullActs"] == ["Undo"], extra25)
+          "450 seeds off stock" in extra25["fullToast"] and "had counted" not in extra25["fullToast"] and extra25["fullActs"] == ["Undo"], extra25)
     check("#749 P2: partial failure counts only successfully recorded jobs and actual usage", extra25["pfOk"], extra25)
 
     # Review stock button in the answer goes to Seeds on an affected variety

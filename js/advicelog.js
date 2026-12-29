@@ -16,6 +16,7 @@
  *   intent   the week's plan: its one move (id, lever, crop, dir; null for a week with none), and the state it
  *            leaves for the next week. A week kept before #1011 has a lean, a lever and a pace instead      the later stands
  *   changes  each figure: what was proposed, and apart from it what was answered and for which figure      the later of each
+ *            (a new feed recipe, "feed|recipe|<Dosatron>|<day>": its answer keeps that recipe and what it rested on)
  *   houses   each set point as Houses holds it, read back                                                  the later stands
  * The whole farm's water for a week is one decision, so it is one record of its own, under FARM ("farm|2027-W26"):
  *   approval the zones with their figures, the forecast they were sized on, and what stood before, for Undo  taken whole, the later stands
@@ -308,6 +309,42 @@
   const propose = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'proposal', { from: plainValue(fields.from), to: plainValue(fields.to) });
   /** The answer, with the figure it was given for. */
   const answerChange = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'answer', { fate: word(fields.fate, ANSWERS, 'an answer'), to: plainValue(fields.to) });
+
+  // ── a new recipe suggested for a Dosatron’s fill ──
+  /** What a recipe rested on: one reading, readings that agree, or the soil test and the water of a crop in the ground. */
+  const FEED_BASIS = ['one', 'agree', 'soil'];
+  /** Pounds a gallon at 1:200 by product, for the tanks the recipe changes. */
+  function recipeKept(raw) {
+    const tanks = Object.entries(isObj(raw) ? raw : {});
+    const good = ([slot, rate]) => ['a', 'b'].includes(slot) && isObj(rate) && Object.values(rate).every(lb => figure(lb) !== null && lb >= 0);
+    if (!tanks.length || !tanks.every(good)) throw Error('Enter the pounds a gallon of the recipe that was suggested.');
+    return Object.fromEntries(tanks.map(([slot, rate]) => [slot, { ...rate }]));
+  }
+  /**
+   * The answer to a suggested recipe, with the whole of what was suggested: { from, to } in words, recipe and basis. The recipe is kept
+   * and not the change, so that weighing by it twice adds nothing twice. seen: the readings on record then, by name: only one that is
+   * not among them can bring a denied recipe back, or stand beside one that was said yes to. formulaAt: the Dosatron's, so that a yes
+   * does not outlive the formula it was given over.
+   */
+  function answerFeed(book, gardenId, day, { dosatronId, fate, from, to, recipe, basis, seen = [], formulaAt, at }) {
+    if (!note(dosatronId) || !dayOf(day)) throw Error('Choose the Dosatron and the day.');
+    const change = { module: 'feed', what: 'recipe', unitId: dosatronId + '|' + day, at };
+    return setChange(propose(book, gardenId, day, { ...change, from, to }), gardenId, day, change, 'answer',
+      { fate: word(fate, ANSWERS, 'an answer'), to: plainValue(to), recipe: recipeKept(recipe), basis: word(basis, FEED_BASIS, 'what it rests on'), seen: seen.map(String), ...(formulaAt ? { formulaAt: String(formulaAt) } : {}) });
+  }
+  /** Every answer to a recipe suggested for one Dosatron, oldest first: [{ day, fate, from, to, recipe, basis, seen, at }]. */
+  function feedAnswers(book, dosatronId) {
+    const start = 'feed|recipe|' + dosatronId + '|';
+    return Object.values(isObj(book?.weeks) ? book.weeks : {}).flatMap(rec => Object.entries(isObj(rec?.changes) ? rec.changes : {}))
+      .filter(([key, change]) => key.startsWith(start) && dayOf(key.slice(start.length)) && isObj(change?.answer) && Number.isFinite(Date.parse(change.answer.at)))
+      .map(([key, change]) => ({ ...change.answer, day: key.slice(start.length), from: change.proposal?.from ?? null }))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  }
+  /** The one that stands: the last, unless it was taken back. */
+  function feedAnswer(book, dosatronId) {
+    const last = feedAnswers(book, dosatronId).at(-1);
+    return last && last.fate !== 'open' ? last : null;
+  }
   // A dismissal is an answer to a specific reading. Use the existing per-change
   // merge and backup rules, keeping each source and reading separate.
   function notALeak(book, item, day, at) {
@@ -407,7 +444,7 @@
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
   const api = { notALeak, leakAnswers, LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
-    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, fateOf, readBack,
+    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, answerFeed, feedAnswers, feedAnswer, fateOf, readBack,
     FARM, approvalOf, approveWeek, undoApproval, approvedBefore, asksAnswered, answerOneOff, oneOffsIn, oneOffsOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
