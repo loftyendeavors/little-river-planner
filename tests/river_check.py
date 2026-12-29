@@ -1656,6 +1656,8 @@ def guide(browser, width):
     reply("Undo.")
     check(name("a number that is not all of the job leaves it for Tasks, and one that is counts as a yes"),
           ev("() => [LRFScoutGuide.read('Yes, all ten trays.').all, LRFScoutGuide.read('Yes, all 5 of them.').all, LRFScoutGuide.read('Yes, all four beds.').unit, LRFScoutGuide.aloud('1.05 and 0.25 and 12')].join()") == "10,5,bed,1.05 and 0.25 and twelve")
+    twice = ev("() => { const t = LRFSowView.tasks().find(t => t.sow && t.line.variety); return LRFScoutGuide.about([t, t]).says; }")
+    check(name("one of two sowings of a variety is not all of it"), twice == [2], twice)
     for words in ("Yes, all ten trays.", "Yes, all but the first one.", "Maybe.", "Yes, on the fifth."):
         said_to_end()
         reply(words)

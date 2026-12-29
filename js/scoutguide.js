@@ -490,7 +490,7 @@
   /**
    * What a question is about: `it` for the ear, in words that make sense without the screen; `short` for her card, under the job itself;
    * `what` for the job's own name on the page, where it is several; `says` the numbers that are all of it. A variety sown two ways on one
-   * day is one variety in all of them.
+   * day is one variety in all of them, but its count is all of it only where she says that count: "yes, one" of two sowings is a part.
    */
   function about(ts) {
     const act = actOf(ts[0]), crops = new Map(), growing = /^(?:potup|harden|out)$/.test(act);
@@ -508,13 +508,13 @@
       const what = t.id === 'rockwool' ? 'sheet' : 'tray';
       return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, short: `the ${crop}${plants}`, says: n ? [n] : [], unit: what };
     }
-    const crates = cratesOf(ts), kinds = kindsOf(ts), says = [...new Set([kinds, ts.length])], varieties = `${kinds} ${ts.every(t => t.line.variety) ? 'varieties' : 'crops'}`;
+    const crates = cratesOf(ts), kinds = kindsOf(ts), says = [...new Set([kinds, ts.length])], jobs = [ts.length], varieties = `${kinds} ${ts.every(t => t.line.variety) ? 'varieties' : 'crops'}`;
     const each = ({ crop, list }) => {
       const n = kindsOf(list);
       return n === 1 ? `the ${crop}${plants}` : n === 2 ? `both kinds of ${crop}` : `all ${n} kinds of ${crop}`;
     };
-    if (named.length === 1) return { says, it: each(named[0]), short: kinds === 1 ? `the ${named[0].crop}${plants}` : kinds === 2 ? 'both' : `all ${kinds}`, what: kinds === 1 ? ts[0].line.variety?.name || named[0].crop : varieties };
-    if (named.length === 2) return { says, it: named.map(each).join(' and '), short: named.map(x => `the ${x.crop}`).join(' and '), what: named.map(x => x.crop).join(' and ') };
+    if (named.length === 1) return { says: kinds === 1 ? jobs : says, it: each(named[0]), short: kinds === 1 ? `the ${named[0].crop}${plants}` : kinds === 2 ? 'both' : `all ${kinds}`, what: kinds === 1 ? ts[0].line.variety?.name || named[0].crop : varieties };
+    if (named.length === 2) return { says: jobs, it: named.map(each).join(' and '), short: named.map(x => `the ${x.crop}`).join(' and '), what: named.map(x => x.crop).join(' and ') };
     const some = named.slice(0, 3).map(x => x.crop), more = named.length - some.length;
     return {
       says: crates ? [crates] : says, it: crates ? `all ${crates} containers` : `all ${kinds} kinds`, short: `all ${crates || kinds}`, what: crates ? `${crates} containers` : varieties,
