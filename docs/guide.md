@@ -122,7 +122,7 @@ Before a new date is applied, the window says which harvests and yields would ch
   - **Open ground:** a white pill marks a stretch when a whole bed is empty. Press it to see what fits, with what fills weeks you run short first. The crop you choose is drawn in the bed, and nothing is planted until you say so. The key at the top keeps only the beds with room.
   - **One garden at a time:** press a garden's name. On a phone the Timeline is under **More**.
   - The **Months** key changes the scale and goes to a day. It also shows the season strip, which plays the season week by week.
-- **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so.
+- **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so. On the **Map**, press an open bed to do the same there: the harvest stands as hills under the beds, the new plantings in dark green, with each week's figure and the beds it comes from below.
 
 ## Nursery and daily jobs
 
