@@ -168,6 +168,7 @@ for n in "$@"; do
     phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near
+    tour) python3 -I $T/tour_check.py $APP 2>&1 | tally tour ;;   # #1296: Scout's tour, every stop pressed at 1280 and 390, left and taken up again, the plan the same after
     practice) python3 -I $T/practice_check.py $APP 2>&1 | tally practice ;;   # #1314: a practice copy: nothing stored, synced or sent but Scout's voice; about two minutes, as fast as she speaks
     scoutvoice) python3 -I $T/scoutvoice_check.py $APP 2>&1 | tally scoutvoice ;;   # #1216: Scout's voice and the live line on the page, with a made-up microphone
     scout) python3 -I $T/scout_check.py $APP 2>&1 | tally scout ;;   # Scout's test questions, answered with no AI (tests/scout/)
@@ -193,6 +194,7 @@ for n in "$@"; do
     crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     short-weeks) python3 -I $T/shortweeks_check.py $APP $S/short-weeks 2>&1 | tally short-weeks ;;   # #1305: the short weeks of a tower and a crate crop filled, one and all, and undone
     pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone
+    forecast-log) python3 -I $T/forecast_log_check.py $APP $REPO 2>&1 | tally forecast-log ;;   # what the Forecast said each week: written by itself or before the first change, undone by nothing, back with a backup; none from the sample, a second window or a practice copy
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen

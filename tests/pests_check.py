@@ -52,6 +52,18 @@ def run(page):
     check("the spray is kept with its hours, its times and the whole house", (row["name"], row["start"], row["end"], row["rei"], row["phi"], row["places"]) == ("OSO", "08:55", "09:25", 4, 0, [{"gardenId": "g-house-a", "bedIds": []}]), row)
     check("the page says to keep out until the same hour", "Keep Out Until 1:25 pm" in words('[data-hook="pest-out"]'), words('[data-hook="pest-out"]'))
 
+    # the farm walk says it too, before anybody is led in
+    def walk(sel):
+        page.clock.fast_forward(1000); page.wait_for_timeout(350); page.locator(sel).first.click(); page.wait_for_timeout(350)
+    js("LRFWalkView.open()"); hook("walk-house").first.wait_for()
+    cards = js("[...document.querySelectorAll('.np-walk-house')].map(x => [x.dataset.garden, x.querySelector('[data-hook=walk-held]')?.textContent.replace(/\\s/g, ' ') || ''])")
+    check("the walk's list says until when, on the house, and leads with another", cards[-1] == ["g-house-a", "Keep Out Until 1:25 pm"] and not cards[0][1] and js("document.querySelector('.np-walk-house .np-key[data-look=go]').closest('.np-walk-house').dataset.garden") != "g-house-a", cards); shot("walk-list")
+    walk('[data-garden="g-house-a"] [data-hook="walk-house"]')
+    check("a sprayed house is said before its first question", "Keep Out Until 1:25 pm" in words('[data-hook="walk-kept"]') and hook("walk-other").count() == 1, words('[data-hook="walk"]')); shot("walk-kept")
+    walk('[data-hook="walk-anyway"]')
+    check("and the walk still goes in when told to", hook("walk-kept").count() == 0 and hook("walk-next").count() == 1, words('[data-hook="walk"]'))
+    walk('[data-hook="walk-close"]')
+
     # a label nobody has read holds the place until it is entered, and is the farm's own from then on
     write("spray", "g-north-field", "radiant"); off = page.locator('[data-hook="pest-bed"][aria-pressed="true"]').first.get_attribute("data-bed"); page.locator(f'[data-bed="{off}"]').click(); hook("pest-rei").fill(""); hook("pest-phi").fill("")
     check("a label left blank keeps out, and says why", words(".np-pest-then").count("Its label is read") == 2, words(".np-pest-then")); save()

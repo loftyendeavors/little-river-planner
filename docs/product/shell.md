@@ -23,7 +23,7 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 
 ## Messages on the phone
 
-Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`); not built yet (#1720).
+Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`). The service that sends them is in (`worker/messages/`); the page and the messages themselves are not built yet (#1720).
 
 - **It starts with emergencies only,** the ones that are emailed, at any hour. They have no switch of their own.
 - **The rest is the grower's choice and comes by day:** the day's jobs, orders, water and damp nights, changes of heat. The grower sets when the day starts and ends.

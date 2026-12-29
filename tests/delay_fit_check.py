@@ -74,7 +74,7 @@ def press(page, day):
         page.locator('#tkPop [data-month="1"]').click(); settle(page)
     page.locator(f'#tkPop .tk-cell[data-pick="{day}"]').click(); settle(page)
 def shut(page): page.keyboard.press("Escape"); settle(page)
-def state(page): return js(page, "return [JSON.stringify(S.plan), S.undo.length];")
+def state(page): return js(page, "return [JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), S.undo.length];")
 SEASON = "return ['p0092', 'p0093'].map(id => { const p = S.engine.planting(id), r = S.engine.calc(p); return [p.date, E.d2s(r.first), Math.round(S.engine.yieldOf(p, r).units * 1000) / 1000]; });"
 
 def run(pw):

@@ -248,6 +248,35 @@
     harvest: 'Saved. It’s in the harvest log.', amend: 'Saved. The harvest log has the new amount.', count: 'Saved. That’s your new seed count.', done: 'Got it, that one’s done.'
   })[kind] || 'Okay, that’s saved.';
 
+  // ── showing a grower around (js/tour.js): on her card and aloud, the same sentence ──
+  const tour = {
+    offer: 'Want me to show you around? It’s five presses, and nothing you do is saved.',
+    tick: 'These are today’s jobs. When you’ve done one, tick it off here.',
+    undo: 'If you tick the wrong one, press Undo and it comes right back.',
+    map: 'Now press Map, and you’ll see the whole farm.',
+    garden: 'Press a garden to see its beds up close.',
+    harvest: 'Last one. Press Harvest to see what you’ll be picking.',
+    end: 'That’s what you’ll use every day. Pick a page and I’ll show you that one too.',
+    another: 'Want to see another one? Pick a page, or stop here for today.',
+    all: 'That’s everything I wanted to show you. Come back and look around any time.',
+    planRows: 'This is your whole season. Every row is a bed, and every bar is a crop growing in it.',
+    planBar: 'The dark end of a bar is when you’ll be picking.',
+    planRoom: 'Open Ground finds the beds with room for one more crop.',
+    nurseryDays: 'Pick a day, and you’ll see what there is to sow.',
+    nurseryTray: 'Each tray tells you what goes in it, and how much seed it takes.',
+    nurseryShort: 'If you’re going to run short of seed, I’ll tell you up here.',
+    housesNow: 'Every house shows how warm it is inside right now.',
+    housesNight: 'And here’s how cold each house should get tonight.',
+    fieldMap: 'This is all your ground outside. Anything in orange needs water.',
+    fieldFirst: 'The beds that need you most are at the top of the list.',
+    waterStart: 'Start here. Pick the beds one valve waters, and I’ll work out the minutes with you.',
+    waterGarden: 'Every garden shows how wet its soil is, and how the week should go.',
+    waterWeek: 'When the minutes look right to you, approve the whole week here.',
+    seedRow: 'Every variety has a bar that shows if you’ve got enough seed.',
+    seedCount: 'When you’ve counted a packet, put the number in here.',
+    seedShort: 'Press here to see only the seed you still need to buy.'
+  };
+
   // ── figures, dates and signs as words ──
   const MONTHS = 'January February March April May June July August September October November December'.split(' ');
   const UNITS = [
@@ -288,5 +317,5 @@
     return clean(text).length <= LIMIT ? text : text.slice(0, LIMIT - REST.length - 20).replace(/([.?])\s[^.?]*$/, '$1') + REST;
   };
 
-  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, amended, finished, changed, moves, saved, clean };
+  return { when, bed, places, place, crop, kind, list, day, next, jobs: short(jobs), needs: short(needs), holds: short(holds), house: short(house), lines: short(lines), gaps, ready, plants, after, seed, stock, which, picked, counted, amended, finished, changed, moves, saved, tour, clean };
 });

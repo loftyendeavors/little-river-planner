@@ -43,6 +43,15 @@ LINK = """async () => { const A = LRFApp, S = A.state, w = ms => new Promise(r =
   if (!asked) return { asked }; document.querySelector('dialog[open] .btn.primary').click(); await until(() => S.undo.length > undo);
   const at = S.plan.gardens.find(x => x.id === g.id).onMap || {}, out = { asked, waited, clean, moved: at.x === 40 && at.y === 900 && at.name === 'Moved', named: S.plan.varieties.find(x => x.id === v.id).short === 'Shorty', else: rest() === before[0], kept: (await A.snapshots()).rows.length > kept };
   A.undo(); return { ...out, undone: marks() === before[1] && rest() === before[0] }; }"""
+# Water and Health (js/mapcare.js): what is not known never passes for fine. Which looks the grown beds have: before anything is written down, and after a look at two of them
+CARE = """async () => { const M = LRFMapPage, C = LRFMapCare, eng = LRFApp.state.engine, today = LRFApp.today(), date = LRFEngine.s2d(today), out = {};
+  const beds = M.lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => eng.cropsAt(b.id, date).length), looks = ask => [...new Set(beds.map(b => C.bed(b, ask).care.look))].join();
+  M.setAsk('water'); out.water = [looks('water'), beds.some(b => C.bed(b, 'water').care.level != null)]; M.setAsk('health'); out.health = looks('health');
+  const [a, b] = beds, row = (id, x, more) => ({ id, kind: 'look', day: today, places: [{ gardenId: eng.gardenOf(eng.bedOf(x.id)).id, bedIds: [x.id] }], at: new Date().toISOString(), ...more });
+  let book = LRFPestLog.save({}, row('t1', a, { none: true })); book = LRFPestLog.save(book, row('t2', b, { code: 'aphids', level: 'many' }));
+  LRFApp.saveWaterFeed(book, 'Looked'); C.changed('health'); out.after = [a, b, beds[2]].map(x => C.bed(x, 'health').care.look).join();
+  M.view().setDay(M.view().day + 9); await new Promise(r => setTimeout(r, 50)); out.ask = M.ask(); return out; }"""
+EXPECTED = {'water': ['none', False], 'health': 'unseen', 'after': 'fine,hot,unseen', 'ask': 'name'}
 def clock(day): return "{const D=Date,at=+new D('%sT12:00:00'),t0=performance.now();globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(at+performance.now()-t0)}static now(){return at+performance.now()-t0}}}" % day
 NAMES = """() => { const v = LRFMapPage.view(), out = [], boxes = [...v.names.values()].filter(n => n.text).map(n => { const q = v.screen(n.g.sheet); return { t: n.text, x: q[0] + 1 + (n.aside || 0), y: q[1] - n.up, w: n.w, h: 16, q }; });
   boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i === j) return; if (i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.push(a.t + ' over ' + b.t);
@@ -335,6 +344,7 @@ async def main():
         await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
+        g = await page(f'{year}-06-20', plan); told = await g.evaluate(CARE); check('a farm with no zone and no look written down has no bed told as wet or as fine, a bed looked at today is fine and one with many pests is not, and another day asks the first question again', told == EXPECTED, told); await g.context.close()
         g = await page(f'{year}-06-20', plan); link = await g.evaluate(LINK); check('an arrangement in a link: asked first, a snapshot kept, the gardens stand there and nothing else changed, one Undo', len(link) == 8 and all(link.values()), link); await g.context.close()
         g = await page(f'{year}-02-15', plan); moved = await g.evaluate(SEASON); check('a planting is moved, copied or traded into no bed where the season treats it worse', moved['indoors'][0] > 0 and not moved['indoors'][1] and not moved['copies'] and moved['trades'] == [True, 0], moved)
         check('beans set out in the field too early, by choice, can still go to another field bed', moved['setOut'] and not g.errors, [moved, g.errors[:2]]); await g.context.close()
