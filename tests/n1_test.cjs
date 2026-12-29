@@ -273,6 +273,9 @@ const only = (e2, mine, fields) => {
     const row = crop10(own).find(r => r.pockets === 15) || {};
     check(`seven trays of 15 ${how} are still what the starts are counted by, with the count of the benches beside them`, row.have === 7 && row.need === older.rows[0].need && !!row.benches && row.benches.n === at10, [own, row]);
   }
+  // an earlier build kept a size as soon as a crop was given one, also where no tray was counted
+  const first = crop10(N.setSupply({ legacyCarrierSize: 15 }, 'have', 'carrier-15', 7)), of = per => first.find(r => r.pockets === per) || {};
+  check('the first trays counted on a farm that chose no size do not change the size its starts are counted by', of(10).need === at10 && of(10).assumed && of(15).have === 7 && of(15).need === 0, first.filter(r => r.pockets));
   // 15 chosen here where nothing was counted, joined with five trays counted on a device still on the earlier build
   const joined = farm({ ...N.setSupply(null, 'pockets', null, 15), have: { carrier: 5 } });
   check('five trays counted on a device on the earlier build are trays of 15 when they arrive', joined.row(15).have === 5 && !joined.row(10).have, [joined.own, said(joined)]);

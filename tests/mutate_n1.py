@@ -14,6 +14,7 @@ NODE = [
  ("Supplies assumes another size than the benches (#788)", "js/nursery.js", "const ASSUMED_POCKETS = 10;", "const ASSUMED_POCKETS = 15;"),
  ("trays counted in an earlier build turn into trays of 10 (#788)", "js/nursery.js", "? size || 15 :", "? size :"),
  ("a count put right under its size no longer says how the farm counts (#788)", "js/nursery.js", "size && have['carrier-' + size] != null ? size : null;", "null;"),
+ ("the first count typed under a size moves the whole farm to that size (#788)", "js/nursery.js", "if (/^carrier-/.test(id) && !heldPockets(next)) delete next.legacyCarrierSize;", ""),
  ("a size is kept beside no count, and claims a count that arrives later (#788)", "js/nursery.js", ": heldPockets(own);\n    return size", ": heldPockets(own) || ASSUMED_POCKETS;\n    return size"),
  ("the benches' count is not said beside an older one (#788)", "js/nursery.js", "const other = per === held && benchLots.length ? benchLots[0].per : 0;", "const other = 0;"),
  ("trays counted with no size chosen take the size chosen later (#788)", "js/nursery.js", "&& !heldPockets(next)) next.legacyCarrierSize = ASSUMED_POCKETS;", "&& false) next.legacyCarrierSize = ASSUMED_POCKETS;"),

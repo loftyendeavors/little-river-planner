@@ -482,6 +482,8 @@
         const cuft = text === '' || n === 0 ? 0 : Math.round(n * bagCuFt * 100) / 100;
         if (cuft > 0) put('have', 'mixCuFt', cuft); else drop('have', 'mixCuFt');
       } else {
+        // a size an earlier build kept beside no count describes nothing: the first count typed under a size must not make it say how the farm counts
+        if (/^carrier-/.test(id) && !heldPockets(next)) delete next.legacyCarrierSize;
         // After a sized row is edited its canonical count replaces the legacy count for that physical size.
         if (next.legacyCarrierSize && id === 'carrier-' + next.legacyCarrierSize) drop('have', 'carrier');
         // trays counted while no size is chosen are of the size the page counts by, and stay of it whatever is chosen later
