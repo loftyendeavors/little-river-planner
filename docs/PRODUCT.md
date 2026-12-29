@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in [`docs/decisions.md`](decisions.md). A build reads the first two sections and the one it works in.
+The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in a file of its own in [`docs/decisions/`](decisions/). A build reads the first two sections and the one it works in.
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
 
@@ -364,6 +364,7 @@ The map is where the farm's information is laid over the ground (owner's word, D
   - A set point, a week of water and moving a planting still need a press; an amount is said back first; no restaurant, price or order is said aloud.
   - **Her screen is pictures and one short question, third drawing, kept** (Dec 23, 2026, 8:11 pm: "keep it"). He had asked at 7:33 pm for "no wordy descriptions and explanations on the scout screen, only beautiful very legible and clear type and if you'd like data from farm planning app in the form of nicely presened photos images of beds or trays or other ui elements with seamless links to their origin. keep this streamlined and classy". Aloud she still speaks in whole sentences. On the screen: the variety's photo, and its trays or its beds on the farm photo, each opening where it comes from while she waits; a warning is figures ("Planting out Jul 3 → Jul 5"). This replaces the "one full question" of her bar above. `docs/design/library/scout-guide-3/`.
   - **Built in two steps:** first her bar, her questions and the saving, over today's Tasks list, with parts the walk by voice (#1217) uses too (#1259); then (#1256) the large job, its motion and the jobs Tasks doesn't hold, once the home page is settled.
+  - **The large job, fifth drawing, kept** (Dec 28, 2026, 4:24 pm). While she asks, the job stands in a block at the top of Today, with its pictures, its name, how much and where. Its line leaves the list, and her bar keeps only the ring, the count, the question and the keys, and a warning's figures. On a phone the days and the totals fold away meanwhile. "Yes" ticks the block, which lifts away; "Not yet" sinks it into the list, where it stands under "Left for later". Still to come: a pick by weight, a find from the walk, a house's set point and the week of water.
 - **Speaking to Scout** (Dec 22, 2026, 12:11 pm and 12:22 pm): built the way every grower will use it, with no extra step. Speech stays on the device where the device has it; Chrome's English speech pack is added on the first press of the microphone, once per computer. Where a device has none (iPhone, some Android phones, other browsers), or Chrome can't add its pack, the clip goes to Whisper on his own Cloudflare account: asked once per device, counted in the day's AI limit, the audio not kept (#1061). A clip is up to 20 seconds (the builder's setting) and is thrown away unsent if the grower types, closes Scout or leaves the page. The words landed in the box for the grower to check and send; since Dec 23 they send themselves (next line).
 - **What Scout says is written to be heard** (Dec 26, 2026, 9:43 pm: "she sounds horrible, the phrasing is odd and abrupt and the wording choices are still bad"). She was reading the screen's labels aloud. Now everything she says is a whole sentence of its own, kept in one place (`js/scoutwords.js`), apart from what the screen shows:
   - The answer comes first, the way one grower would tell another. No heading, no label, nothing said twice.
@@ -405,7 +406,7 @@ Every module and feature can be turned on or off very easily, on the farm's page
 
 ## The look
 
-Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
+A new page starts as three rough forms. For the one the owner picks, and for a change to a kept page, Claude proposes one direction. All of it is drawn on the owner's own farm before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
 
 **Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
 
@@ -437,4 +438,4 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 ## Decisions
 
-What was decided, and when, is in [`docs/decisions.md`](decisions.md), newest first. A new decision goes at the top of that table, and the rule it changes is changed on this page in the same pull request.
+What was decided, and when, is in [`docs/decisions/`](decisions/), a file each, and up to December 29, 2026 in [`docs/decisions.md`](decisions.md). A new decision is a new file, and the rule it changes is changed on this page in the same pull request.

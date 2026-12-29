@@ -1,6 +1,6 @@
 # For agents that work on this repository
 
-This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and the section your work is in.** Why a rule is what it is stands in `docs/decisions.md`, newest first: search it, don't read it through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
+This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and the section your work is in.** Why a rule is what it is stands in `docs/decisions/`, a file for each decision, and in `docs/decisions.md` up to December 29, 2026: search them, don't read them through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
 
 ## Commands
 
@@ -36,7 +36,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Hand over the outcome, not the steps:** the goal, "Done when" and what is already decided. The builder says its plan in a sentence or two, then finishes the whole issue. A small unclear detail is settled the sensible way and named in the report; a product choice goes to the owner (§4).
 - **Build what was asked, no more.** An improvement noticed on the way is suggested on the issue, not built.
 - **Work a farm figure out with code or a tool,** never in a sentence.
-- **Comments say why, in the present tense.** A comment gives the farming or technical reason for what the code does. The copyright line at the head of a file stays. Otherwise a comment names no person, date, quote, drawing round or agent, and calls whoever uses the page "the grower". "The owner's farm" is kept for access, as opposed to an invited farm. An issue number stands only where the reason can't be said in a line. Who decided what, and when, is in `docs/decisions.md`.
+- **Comments say why, in the present tense.** A comment gives the farming or technical reason for what the code does. The copyright line at the head of a file stays. Otherwise a comment names no person, date, quote, drawing round or agent, and calls whoever uses the page "the grower". "The owner's farm" is kept for access, as opposed to an invited farm. An issue number stands only where the reason can't be said in a line. Who decided what, and when, is in `docs/decisions/`.
 - **A reply stopped by a safety filter** is not reworded to get past it. Write on the issue what was stopped; that part goes to another builder or reader. A reading that was stopped is not a reading.
 - **Turn cap.** A T1 not converged after three attempts, or a T2 after one session, stops and writes its state on the issue.
 - **Tidy only what you touch** (about a fifth of the diff at most, so a reading sees the change). When a feature replaces another, delete the old code, styles and checks in the same change: no parallel UI behind a toggle.
@@ -45,7 +45,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 3. Pull requests and merging
 
-- **Visual changes are agreed before they are built.** A new screen, layout or look is drawn first and shown in the review book inside the owner's dashboard. Only "keep it" from the owner, or Approve in the book, approves a design; the pull request opens after that. Small visual tweaks do not wait. Procedure: `.claude/skills/design-round/SKILL.md`.
+- **Visual changes are agreed before they are built.** A new screen, layout or look is drawn first and shown in the review book inside the owner's dashboard. A new page starts as three rough forms, and only the one the owner picks is polished. Only "keep it" from the owner, or Approve in the book, approves a design; the pull request opens after that. Small visual tweaks do not wait. Procedure: `.claude/skills/design-round/SKILL.md`.
 - **One screen, one open pull request. Batch by area** (map, nursery, seeds, successions, tasks, forecast, saving, shell); T1 polish of an area goes in one pull request. T3 goes alone, so a reading of the exact head covers one change.
 - **Draft while building, ready when done, and few pushes after that.** Every push to a ready pull request starts all its checks again: about three machine hours, in a queue every other build shares. So a `t3-reader` or another agent reads the draft, its findings go up in one push, and then it is marked ready. Wait for the checks to end before pushing again, unless they can no longer pass. A pull request not ready by the end of its session is closed or split.
 - **The title is the grower's line in "What changed".** One line on what is different on the page, written for a grower who has not read the code, with nothing of any grower's plan.
@@ -64,6 +64,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md`.
 - **Antigravity may test, and does not build or review.** It is given a pull request or a running build to try, and writes what it did and what it saw there (`.agents/rules/testing.md`).
 - **The order of work** is `docs/ROADMAP.md`, or the issue the owner names. Nobody takes an issue labelled `blocked:owner` or `paused`. A session claims an issue with one comment naming its branch. Labels that name another builder or a past week give nobody the work.
+- **At most three building threads at a time.** A new one waits for a free place; drawing, reading and research don't count.
 - **Parallel builds need disjoint areas** (§3): each owns its files, and all start from `docs/PRODUCT.md`.
 - **A check that fails by its timing** is mended where it waits, by waiting for the thing itself and never for a number of milliseconds. A failed part is started again once, and only when the change can't have caused it.
 - **A decided rule is never changed silently.** A change to a kept design goes on its issue with a drawing and a recommendation, and to the owner.
@@ -80,7 +81,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 6. Zoom Out
 
-A read-only walk of a whole grower job on a running build, never by the builder: before merge when a job's steps change across more than one screen. A walk of a whole batch waits until the owner asks for it. Method and verdicts: `tests/REVIEW.md`.
+A read-only walk of a whole grower job on a running build, never by the builder: before merge when a job's steps change across more than one screen. One agent also walks each day's build in the evening, on a phone and a laptop. Method and verdicts: `tests/REVIEW.md`.
 
 ## 7. The owner's farm and privacy
 

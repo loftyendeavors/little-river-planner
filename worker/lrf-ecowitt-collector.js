@@ -1,8 +1,9 @@
 /* Little River Farm Planner — Ecowitt soil collector (Cloudflare Worker).
  *
  * Polls configured Ecowitt V3 gateways on a 10–15 minute Cron Trigger, normalizes WH52 and moisture-only soil
- * observations plus available probe battery status, backfills bounded history gaps without re-stamping old points,
- * and records unrecoverable outages explicitly. Never reads or writes the planner's plan JSON or Hydrawise records.
+ * observations, the air and leaf sensors in a crop's canopy, and their battery status where sent, backfills bounded
+ * history gaps without re-stamping old points, and records unrecoverable outages explicitly. Never reads or writes
+ * the planner's plan JSON or Hydrawise records.
  *
  * Bindings & environment (set by the owner in Cloudflare; never typed or stored in this repository):
  *   R2 bucket binding:  SOIL                     (writes strictly under ecowitt/)
@@ -54,6 +55,8 @@ const LABEL_RE = /^[a-z0-9][a-z0-9 _-]{0,39}$/i;
 const SOIL_CH_RE = /^soil_ch([1-9]|1[0-6])$/;
 const WH52_CANON_RE = /^soil_moisture_ec_ch([1-9]|1[0-6])$/;
 const WH52_ALT_RE = /^ch_soil_ec_temp_hum([1-9]|1[0-6])$/;
+const AIR_RE = /^temp_and_humidity_ch([1-8])$/;
+const LEAF_RE = /^leaf_ch([1-8])$/;
 const MAC_COLON_RE = /(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}/i;
 const MAC_HEX_RE = /^[0-9a-f]{12}$/i;
 const IMEI_RE = /\d{15}/;
@@ -144,7 +147,24 @@ export function canonicalChannel(vendorKey) {
     const slot = Number(m[1]);
     return { channel: 'soil_moisture_ec_ch' + slot, vendorKey: key, slot, extended: true };
   }
+  m = AIR_RE.exec(key);
+  if (m) return { channel: key, vendorKey: key, slot: Number(m[1]), extended: false, canopy: 'air' };
+  m = LEAF_RE.exec(key);
+  if (m) return { channel: key, vendorKey: key, slot: Number(m[1]), extended: false, canopy: 'leaf' };
   return null;
+}
+
+/** What a channel measures. The gateway's own indoor and outdoor air never reach here: they are not in the crop. */
+function metricsOf(info) {
+  if (info.canopy === 'air') return ['temperature', 'humidity'];
+  if (info.canopy === 'leaf') return ['leaf_wetness'];
+  return info.extended ? ['soilmoisture', 'temperature', 'ec'] : ['soilmoisture'];
+}
+
+/** The readings that say whether a gateway's history has a hole: its soil meters' where it has any, so a canopy sensor that went on sending never hides their missing hours. */
+function readingsForGaps(gwState, observations) {
+  const isSoil = channel => !canonicalChannel(channel)?.canopy;
+  return Object.keys(gwState.channels).some(isSoil) ? observations.filter(o => isSoil(o.channel)) : observations;
 }
 
 function parseCadenceSeconds(env) {
@@ -178,12 +198,12 @@ function normalizeGatewayEntry(entry, index) {
   let channels = null;
   if (entry.channels != null) {
     if (!Array.isArray(entry.channels) || entry.channels.length > 32) {
-      return { error: `Gateway ${id} channels must be a list of soil channel keys.` };
+      return { error: `Gateway ${id} channels must be a list of channel keys.` };
     }
     channels = [];
     for (const ch of entry.channels) {
       const info = canonicalChannel(ch);
-      if (!info) return { error: `Gateway ${id} lists an unsupported soil channel.` };
+      if (!info) return { error: `Gateway ${id} lists an unsupported channel.` };
       if (!channels.includes(info.vendorKey)) channels.push(info.vendorKey);
     }
   }
@@ -287,7 +307,7 @@ function normalizeMetric(kind, rawValue, rawUnit) {
   const raw = decimal(rawValue);
   if (!Number.isFinite(raw)) return null;
   const unit = normalizeUnit(rawUnit);
-  if (kind === 'soilmoisture') {
+  if (kind === 'soilmoisture' || kind === 'humidity' || kind === 'leaf_wetness') {
     if (unit === '%' && raw >= 0 && raw <= 100) return { value: Number(raw.toFixed(6)), unit: '%' };
     return null;
   }
@@ -310,16 +330,14 @@ function normalizeMetric(kind, rawValue, rawUnit) {
 
 function extractBattery(data, info, fields, nowSec) {
   const bag = data && data.battery && typeof data.battery === 'object' && !Array.isArray(data.battery) ? data.battery : null;
-  const candidates = info.extended
-    ? [
-      'soilmoisture_ec_sensor_ch' + info.slot,
-      'soil_moisture_ec_sensor_ch' + info.slot,
-      'soil_ec_sensor_ch' + info.slot
-    ]
-    : [
-      'soilmoisture_sensor_ch' + info.slot,
-      'soil_sensor_ch' + info.slot
-    ];
+  const names = info.canopy === 'air'
+    ? ['temp_humidity_sensor_ch']
+    : info.canopy === 'leaf'
+      ? ['leaf_wetness_sensor_ch']
+      : info.extended
+        ? ['soilmoisture_ec_sensor_ch', 'soil_moisture_ec_sensor_ch', 'soil_ec_sensor_ch']
+        : ['soilmoisture_sensor_ch', 'soil_sensor_ch'];
+  const candidates = names.map(name => name + info.slot);
   let entry = null;
   if (bag) {
     for (const k of candidates) {
@@ -363,8 +381,7 @@ export function parseRealTimePayload(payload, gatewayId, nowMs) {
     const info = canonicalChannel(vendorKey);
     if (!info || !fields || typeof fields !== 'object' || Array.isArray(fields)) continue;
     vendorChannels[info.channel] = info.vendorKey;
-    const metrics = info.extended ? ['soilmoisture', 'temperature', 'ec'] : ['soilmoisture'];
-    for (const metric of metrics) {
+    for (const metric of metricsOf(info)) {
       const item = fields[metric];
       if (!item || typeof item !== 'object') continue;
       const norm = normalizeMetric(metric, item.value, item.unit);
@@ -406,8 +423,7 @@ export function parseHistoryPayload(payload, gatewayId, nowMs) {
     const info = canonicalChannel(vendorKey);
     if (!info || !fields || typeof fields !== 'object' || Array.isArray(fields)) continue;
     vendorChannels[info.channel] = info.vendorKey;
-    const metrics = info.extended ? ['soilmoisture', 'temperature', 'ec'] : ['soilmoisture'];
-    for (const metric of metrics) {
+    for (const metric of metricsOf(info)) {
       const series = fields[metric];
       if (!series || typeof series !== 'object') continue;
       if (typeof series.unit !== 'string') continue;
@@ -671,7 +687,7 @@ function recordGap(gwState, startSec, endSec, reason, checkedAt) {
   gwState.gaps = next.slice(-LIMITS.maxGapsPerGateway);
 }
 
-function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds, checkedAt) {
+function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds, checkedAt, reason = 'no_vendor_history') {
   const holeThreshold = Math.max(cadenceSeconds + 300, 1200);
   const startMs = startSec * 1000;
   const endMs = endSec * 1000;
@@ -687,19 +703,32 @@ function reconcileWindowGaps(gwState, startSec, endSec, obsSecs, cadenceSeconds,
     }
   }
   gwState.gaps = kept;
+  // A hole the window's edge cuts in two is one hole: its piece in here is listed however short, where the rest already is.
+  const goesOnBefore = kept.some(g => Date.parse(g.endAt) === startMs), goesOnAfter = kept.some(g => Date.parse(g.startAt) === endMs);
   const unique = [...new Set(obsSecs.filter(s => s >= startSec && s <= endSec))].sort((a, b) => a - b);
   if (!unique.length) {
-    if (endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, 'no_vendor_history', checkedAt);
+    if (goesOnBefore || goesOnAfter || endSec - startSec >= cadenceSeconds) recordGap(gwState, startSec, endSec, reason, checkedAt);
     return;
   }
   const edges = [startSec, ...unique, endSec];
   for (let i = 1; i < edges.length; i++) {
     const a = edges[i - 1];
     const b = edges[i];
-    if (b - a > holeThreshold) {
-      recordGap(gwState, a, b, 'no_vendor_history', checkedAt);
+    if (b - a > holeThreshold || (i === 1 && goesOnBefore) || (i === edges.length - 1 && goesOnAfter)) {
+      recordGap(gwState, a, b, reason, checkedAt);
     }
   }
+}
+
+/** Gives up on a window whose history can't be had. What was read live in it stands, so only its holes are missing; where a stored day can't be read back, all of it counts as missing. */
+async function giveUpWindow(bucket, gwState, win, cadenceSeconds, checkedAt, reason) {
+  let stored = [];
+  try {
+    stored = readingsForGaps(gwState, await readObservationsInSpan(bucket, gwState.id, win.startSec * 1000, win.endSec * 1000, null));
+  } catch (_) {
+    stored = [];
+  }
+  reconcileWindowGaps(gwState, win.startSec, win.endSec, stored.map(o => Math.floor(Date.parse(o.observedAt) / 1000)), cadenceSeconds, checkedAt, reason);
 }
 
 function updateChannelsFromLive(gwState, parsed, nowMs) {
@@ -953,7 +982,7 @@ export function makeWorker(deps = {}) {
           const stepSec = Math.floor(stepMs / 1000);
           const stepIso = new Date(stepMs).toISOString();
           if (win.endSec <= stepSec - LIMITS.maxBackfillSec) {
-            recordGap(gwState, win.startSec, win.endSec, 'expired', stepIso);
+            await giveUpWindow(env.SOIL, gwState, win, cadenceSeconds, stepIso, 'expired');
             continue;
           }
           if (hitRateLimit || callsMade >= LIMITS.historyCallsPerGateway) {
@@ -984,7 +1013,7 @@ export function makeWorker(deps = {}) {
             gwReport.backfillSkipped += writtenHist.skipped;
             updateChannelsFromBackfill(gwState, parsedHist.observations);
             const storedInWin = await readObservationsInSpan(env.SOIL, gw.id, win.startSec * 1000, win.endSec * 1000, null);
-            const obsSecs = storedInWin.map(o => Math.floor(Date.parse(o.observedAt) / 1000));
+            const obsSecs = readingsForGaps(gwState, storedInWin).map(o => Math.floor(Date.parse(o.observedAt) / 1000));
             reconcileWindowGaps(gwState, win.startSec, win.endSec, obsSecs, cadenceSeconds, stepIso);
             state.consecutive429 = 0;
             state.backoffUntil = 0;
@@ -1001,7 +1030,7 @@ export function makeWorker(deps = {}) {
             } else {
               const tries = (win.tries || 0) + 1;
               if (tries >= LIMITS.windowRetries) {
-                recordGap(gwState, win.startSec, win.endSec, 'history_failed', stepIso);
+                await giveUpWindow(env.SOIL, gwState, win, cadenceSeconds, stepIso, 'history_failed');
               } else {
                 nextPending.push({ ...win, tries });
               }
@@ -1140,7 +1169,7 @@ export function makeWorker(deps = {}) {
     if (channelParam != null && channelParam !== '') {
       const info = canonicalChannel(channelParam.trim());
       if (!info || info.vendorKey !== info.channel) {
-        return json(400, { error: 'Give a valid canonical soil channel key.' }, origin);
+        return json(400, { error: 'Give a valid canonical channel key.' }, origin);
       }
       channelFilter = info.channel;
     }
