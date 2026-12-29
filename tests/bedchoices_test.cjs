@@ -37,7 +37,8 @@ check('the squash sown again that day goes out June 30 and is picked August 21 t
 check('beets sown in the ground are picked July 28 to August 17, 153 bunches', said('Beets') === 'bed  2027-06-09 2027-07-28 2027-08-17 153 bunch', said('Beets'));
 check('pickling cucumbers are picked July 31 to August 29, 612 lb', said('Pickling cucumber') === 'bed  2027-06-09 2027-07-31 2027-08-29 612 lb', said('Pickling cucumber'));
 check('the same crop comes first, then the others by first pick', one.out.list[0].again && one.out.list[0].crop.name === 'Summer squash' && one.out.list.slice(1).every((x, i, all) => !x.again && (!i || all[i - 1].first <= x.first)));
-check('the same crop again is the same variety, as a new planting with nothing recorded', (p => p.varietyId === squash.varietyId && p.id !== squash.id && !p.failed && !p.done && !p.tasks)(one.out.list[0].p));
+const worked = lost(squash.id, '2027-06-09', { edit: { done: { sow: '2027-05-01', field: '2027-05-22' }, tasks: { note: { sow: 'late' } } } }).out.list[0];
+check('the same crop again is the same variety, as a new planting with nothing recorded', (p => p.varietyId === squash.varietyId && p.id !== squash.id && !p.failed && !p.done && !p.tasks)(worked.p) && D(worked.field) === '2027-06-30');
 check('plants that are bought in are not said to be sown', one.out.list.filter(x => x.r.boughtIn).length > 0 && one.out.list.every(x => (x.start === 'plants') === !!x.r.boughtIn && (x.start === 'trays') === !!x.sow));
 
 // ── 2. over the farm ──
@@ -56,7 +57,7 @@ fields.filter((p, i) => i % 3 === 0).forEach((p, i) => {
     // a day sooner it would be sown before the failure, or stand on ground that is held, or go out before its season
     if (D(sooner.r.sow || sooner.r.field) >= on && sooner.ok && D(eng.firstSoundDate(x.r.c, x.r.b, E.addDays(x.field, -1))) < D(x.field)) wrong.late.push(name);
     if (x.r.physicalLength !== Math.min(r.physicalLength, r.cap)) wrong.outside.push(name);
-    if (x.last.getFullYear() !== x.field.getFullYear()) wrong.year.push(name);
+    if (D(x.last) > '2027-12-31') wrong.year.push(name);
   }
 });
 check('there are choices to look at, some of them raised in trays', seen > 200 && trays > 50, [seen, trays]);
@@ -76,8 +77,14 @@ check('one lost in its trays leaves the bed only once the crop before it is out'
 const spring = lost(squash.id, '2027-05-02').out.list, cucumber = spring.find(x => x.crop.name === 'Pickling cucumber');
 check('one lost in spring gives a warm crop its first field day, and a cool one goes in at once', !!cucumber && D(cucumber.field) === '2027-05-15' && spring.some(x => D(x.field) === '2027-05-02'), cucumber && D(cucumber.field));
 const beside = { id: 'beside-1', bedId: squash.bedId, cropId: squash.cropId, date: '2027-05-22', ft: 30 }, part = lost(squash.id, '2027-06-09', { edit: { ft: 40, startFt: 30 }, beside: [beside] });
+const lingers = { ...before, harvestEnd: '2027-05-18' }, waits = lost(squash.id, '2027-05-10', { beside: [lingers] });
+check('a crop before it that holds the bed past the day it was to go in is waited out', D(waits.out.from) === '2027-05-10' && waits.out.list.length > 0 && waits.out.list.every(x => D(x.field) >= '2027-05-26') && waits.out.list.some(x => D(x.field) === '2027-05-26'), waits.out.list.slice(0, 3).map(x => [x.crop.name, D(x.field)]));
+const resting = { ...plan, plantings: one.plan.plantings, beds: plan.beds.map(b => (b.id === squash.bedId ? { ...b, restPeriods: [{ from: '2027-08-25', to: '2027-10-01' }] } : b)) }, rests = B.choices(E.create(resting, Lib), squash.id);
+check('a rest planned for the bed is kept', D(rests.until) === '2027-08-24' && rests.next === null && rests.list.length > 0 && rests.list.every(x => x.last < E.s2d('2027-08-25')) && !rests.list.some(x => x.again));
 check('a planting in a part of its bed leaves that stretch to the others', part.out.ft === 40 && part.out.list.length > 1 && part.out.list[0].again && part.out.list.every(x => x.p.ft === 40 && x.p.startFt === 30 && part.eng.fit(x.p).ok));
 check('one written down as longer than its bed is sown again over the bed', (x => x.again && x.r.physicalLength === 90)(lost(squash.id, '2027-06-09', { edit: { ft: 200 } }).out.list[0]));
+const past = lost(squash.id, '2027-06-09', { edit: { ft: 80, startFt: 30 } }).out;
+check('one written down as running past the end of its bed is sown again to the end', past.ft === 60 && past.list[0].again && past.list.every(x => x.p.ft === 60 && x.p.startFt === 30));
 check('a bed that was planted again before the failure was written down has nothing to offer', lost(squash.id, '2027-06-09', { today: '2027-09-10', beside: [after] }).out.list.length === 0);
 
 // ── 4. what is left out ──
@@ -86,6 +93,10 @@ check('a crop with fewer days to pick than usual stays, with the smaller amount'
 const august = lost(squash.id, '2027-08-20').out;
 check('late in August the squash itself has no time left before the frost', august.list.length > 0 && !august.list.some(x => x.again), names(august));
 check('in October nothing can go in', lost(squash.id, '2027-10-20', { edit: { harvestEnd: '2027-11-10' } }).out.list.length === 0);
+const november = lost(squash.id, '2027-11-08', { edit: { harvestEnd: '2027-11-20' } }).out;
+check('a failure in November is not answered with next year’s crops', !november.why && november.list.length === 0, november.list.map(x => [x.crop.name, D(x.field)]));
+const bulb = whole.crops().find(c => c.material === 'bulb' && +c.dtm > 0 && !whole.isPerennial(c)), corms = bulb && lost(squash.id, '2027-06-01', { edit: { cropId: bulb.id, varietyId: undefined, date: '2027-05-20' } }).out;
+check('a crop grown from bulbs can be put in again, and is not said to be sown', !!corms && corms.list[0].again && corms.list[0].start === 'pieces', corms && names(corms).slice(0, 3));
 const mine = lost(squash.id, '2027-06-09', { edit: { inRow: 36, sowOn: '2027-04-28', harvestEnd: '2027-08-10', note: 'by the gate' } }).out.list[0].p;
 check('the same crop again keeps the spacing it was given, and not the days or the note of the one that was lost', mine.inRow === 36 && !('sowOn' in mine) && !('harvestEnd' in mine) && !('note' in mine), mine);
 check('a planting that has not failed has no choices', B.choices(whole, squash.id).why === 'not-failed');
