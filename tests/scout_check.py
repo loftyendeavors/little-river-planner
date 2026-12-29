@@ -50,12 +50,12 @@ with sync_playwright() as pw:
     for q in page.evaluate(SEEN):
         if not page.is_visible("#pinput"):
             page.keyboard.press("Alt+k")
-        before = page.evaluate("[JSON.stringify(LRFApp.state.plan), LRFApp.state.undo.length]")
+        before = page.evaluate("[JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), LRFApp.state.undo.length]")
         page.fill("#pinput", q["ask"])
         page.press("#pinput", "Enter")
         page.wait_for_function("!document.querySelector('#pbody').textContent.includes('Checking')")
         text = page.locator("#pbody").inner_text() if page.is_visible("#pbody") else ""
-        saved = page.evaluate("[JSON.stringify(LRFApp.state.plan), LRFApp.state.undo.length]") != before
+        saved = page.evaluate("[JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), LRFApp.state.undo.length]") != before
         confirm = page.locator("#pbody .river-confirm").count() > 0
         if q["by"] == "ai":
             waiting.append(q["id"])
@@ -73,7 +73,7 @@ with sync_playwright() as pw:
             page.keyboard.press("Escape")
     # The look-ups the AI may ask for. Each reads the plan and changes nothing; a figure is sent only where the plan holds one.
     reads = page.evaluate("""async () => {
-      const before = JSON.stringify(LRFApp.state.plan), R = LRFScoutReads.read, today = '2027-06-27';
+      const before = JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), R = LRFScoutReads.read, today = '2027-06-27';
       const tomato = await R({ kind: 'crop', name: 'tomatoes', day: today });
       const rows = LRFApp.state.engine.plan.plantings.map(p => ({ p, ...LRFApp.state.engine.calc(p) }))
         .filter(r => r.c && /^tomato/i.test(r.c.name) && r.last >= LRFEngine.s2d(today));
@@ -100,7 +100,7 @@ with sync_playwright() as pw:
         seed: (await R({ kind: 'stock', name: 'Sable Sprite lettuce', day: '' })).rows?.[0]?.onHand,
         misheard: (await R({ kind: 'crop', name: 'Sable Sprit lettuce', day: today })).near ?? [],
         other: !!(await R({ kind: 'crop', name: 'Sable Sprite tomato', day: today })).gap,
-        same: JSON.stringify(LRFApp.state.plan) === before };
+        same: JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v) === before };
     }""")
     for name, ok in [("two crops of one name are both named", not reads["mixed"] or "," in reads["name"]),
                      ("a spacing is sent only where every planting shares it", reads["inRow"] == (reads["one"] if reads["spacings"] == 1 else None)),

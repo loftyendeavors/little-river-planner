@@ -772,3 +772,101 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
   .np-care-card .np-care-pic { width: 40px; height: 40px; }
   .np-care-card b { font-size: var(--np-type-15); }
 }
+/* ── The Year (js/mapyear.js) ── the beds lie over the Map's pictures on a canvas of their own; its foot takes the place of the season's strip.
+   The land steps back under a pale veil, colder in the frost, so that a bare garden can be drawn in lines on it and its name reads on any background */
+.np-map { --np-year-pick: #cbd343; --np-year-grow: #4f9f57; --np-year-frost: #dbe8f3; }
+.np-gardens[data-year] { visibility: hidden; }
+.np-year-farm { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.np-map[data-year] { --np-on: var(--np-ink); --np-on-mut: #13281d; --np-on-count: #17573a; }
+.np-map[data-year]:not([data-land]) { background: color-mix(in srgb, #cfdde8 var(--np-cold, 0%), #dfe8e2); }
+body:has(> .np-map[data-year]) > .np-behind::after { background: color-mix(in srgb, #cfdde8 var(--np-cold, 0%), #dfe8e2); opacity: 0.78; }
+.np-map[data-year] > .np-head .np-key[data-look="go"] { background: var(--np-g4); color: #fff; }
+.np-year-card { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 172px; transform: translateY(100%); opacity: 0; visibility: hidden; transition: transform var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease), visibility var(--speed-move) var(--ease); }
+.np-map[data-year] .np-year-card { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
+.np-year { box-sizing: border-box; display: grid; grid-template-columns: 264px minmax(0, 1fr) 332px; column-gap: var(--np-space-32); height: 100%; padding: var(--np-space-16) var(--np-space-24); border-radius: var(--np-corner-18); background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 4px 14px rgba(27, 58, 42, 0.1); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-year :is(p, h2, ul) { margin: 0; }
+.np-year-day { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: var(--np-space-16); align-content: start; align-items: center; }
+.np-year .np-year-play { width: 56px; height: 56px; padding: 0; }
+.np-year-play .np-icon { width: 24px; height: 24px; }
+.np-year-play .np-icon[data-icon="play"] { fill: currentColor; }
+.np-year-day strong { display: block; color: var(--np-ink); font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.02em; }
+.np-year-day p { margin-top: var(--np-space-4); white-space: nowrap; }
+.np-year-step { grid-column: 1 / -1; display: flex; gap: var(--np-space-8); margin-top: var(--np-space-24); }
+.np-year-step .np-key { height: 40px; background: var(--np-field); }
+.np-year-step .np-key[data-bare] { width: 40px; }
+.np-year-mid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.np-year-keys { display: flex; gap: var(--np-space-4); margin: -4px 0 0 -8px; }
+.np-year-keys button { display: flex; align-items: center; gap: var(--np-space-8); min-width: 122px; height: 40px; padding: 0 var(--np-space-8); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; transition: background var(--speed-press) var(--ease), scale var(--speed-press) var(--ease); }
+.np-year-keys [data-look="soon"] { min-width: 150px; }
+.np-year-keys b { color: var(--np-ink); font-size: var(--np-type-20); }
+.np-year-keys button:active { scale: 0.97; }
+.np-year-keys button[aria-pressed="true"] { background: var(--np-g1); color: var(--np-ink); }
+.np-year-keys i { flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; }
+.np-year-keys [data-look="pick"] i { background: var(--np-year-pick); }
+.np-year-keys [data-look="grow"] i { background: var(--np-year-grow); }
+.np-year-keys [data-look="soon"] i { border: 2.5px solid var(--np-ink); }
+.np-year-keys [data-look="empty"] i { border: 1px solid #6f8579; }
+.np-year-keys .np-year-chosen { min-width: 0; margin-left: auto; background: var(--np-field); color: var(--np-ink); font-weight: 600; }
+.np-year-chosen > span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.np-year-keys .np-year-chosen[hidden] { display: none; }
+.np-year-chosen .np-icon { width: 16px; height: 16px; }
+.np-year-hill { position: relative; margin-top: var(--np-space-8); border-radius: var(--np-corner-8); cursor: ew-resize; touch-action: none; }
+.np-year-hill:focus-visible { outline: 3px solid var(--np-ink); outline-offset: 4px; }
+.np-year-hill > svg { position: absolute; inset: 0 0 20px; width: 100%; height: calc(100% - 20px); }
+.np-year-warm { fill: #eef4ec; }
+.np-year-frost { fill: var(--np-year-frost); }
+.np-year-hill u { position: absolute; bottom: 0; font: 400 var(--np-type-13)/16px var(--np-face); text-decoration: none; }
+.np-year-hill em { position: absolute; top: 4px; font: 400 var(--np-type-13)/16px var(--np-face); white-space: nowrap; }
+.np-year-hill em[hidden] { display: none; }
+.np-year-hill .np-year-top { transform: translateX(-50%); }
+.np-year-hill .np-year-nothing { inset: 32px 0 auto; text-align: center; }
+.np-year-bar { position: absolute; top: 30px; bottom: 28px; border-radius: var(--np-corner-8); background: linear-gradient(90deg, #2f8f58, var(--np-year-grow) var(--cut), var(--np-year-pick) var(--cut)); }
+.np-year-hill .np-year-crop { top: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--np-ink); font-weight: 600; }
+.np-year-hill .np-year-gap { top: 30px; bottom: 28px; display: grid; align-items: center; text-align: center; }
+.np-year-hand { position: absolute; left: -1px; top: -4px; bottom: 20px; width: 2px; background: var(--np-ink); pointer-events: none; will-change: transform; }
+.np-year-hill[data-one] .np-year-hand { background: linear-gradient(var(--np-ink) 8px, transparent 8px 30px, var(--np-ink) 30px); }   /* it breaks where a crop's name stands */
+.np-year-hand::before { content: ""; position: absolute; left: -7px; top: -4px; width: 16px; height: 16px; border-radius: var(--np-corner-round); background: var(--np-ink); box-shadow: 0 0 0 3px #fff; }
+.np-year-list { min-width: 0; }
+.np-year-list h2 { margin-bottom: 6px; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.01em; }
+.np-year-list ul { margin: 0 -8px; padding: 0; list-style: none; }
+.np-year-list li > * { box-sizing: border-box; display: flex; align-items: baseline; gap: var(--np-space-8); width: 100%; height: 32px; padding: 0 var(--np-space-8); border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/32px var(--np-face); text-align: left; }
+.np-year-list li button[aria-pressed="true"] { background: var(--np-g1); }
+.np-year-list :is(b, time) { flex: 0 0 auto; color: var(--np-ink); white-space: nowrap; }
+.np-year-list li b { flex-shrink: 1; min-width: 0; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
+.np-year-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .np-year-list li button:not([aria-pressed="true"]):hover, .np-year-keys button:not([aria-pressed="true"]):hover { background: var(--np-field); } }
+@media (max-width: 1500px) {
+  .np-year { grid-template-columns: 240px minmax(0, 1fr) 280px; column-gap: var(--np-space-24); }
+  .np-year-keys button { min-width: 108px; }
+  .np-year-keys [data-look="soon"] { min-width: 132px; }
+}
+@media (max-width: 1240px) {
+  .np-year { grid-template-columns: 232px minmax(0, 1fr); }
+  body:not(.phone) .np-year-list { display: none; }
+  .np-year-keys button, .np-year-keys [data-look="soon"] { min-width: 0; }
+}
+/* on a phone: tiles on one canvas, and the foot as the sheet under them */
+.np-fm-farm:has(> .np-year-tiles) { padding-bottom: var(--np-space-4); }
+.np-year-tiles { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
+.np-map[data-year] .np-fm-tile { height: 58px; justify-content: flex-start; background: none; box-shadow: none; color: var(--np-ink); }
+.np-map[data-year] .np-fm-tile[data-lit] { color: #fff; }
+.np-map[data-year] .np-fm-tile > b { overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.phone > .np-map .np-year-card { display: none; }
+.phone > .np-map .np-year { display: flex; flex-direction: column; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.phone > .np-map .np-year-day strong, .phone > .np-map .np-year-step { display: none; }
+.phone > .np-map .np-year-day p { margin: 0; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); white-space: normal; }
+.phone > .np-map .np-year-mid { display: contents; }
+.phone > .np-map .np-year-hill { flex: none; order: 1; height: 96px; margin-top: var(--np-space-16); }
+.phone > .np-map .np-year-hill u:nth-of-type(even) { display: none; }
+.phone > .np-map .np-year-keys { flex: none; order: 2; display: grid; grid-template-columns: repeat(4, 1fr); margin: var(--np-space-12) 0 0; }
+.phone > .np-map .np-year-keys button { display: grid; grid-template-columns: auto 1fr; align-content: center; justify-items: start; gap: 0 var(--np-space-8); min-width: 0; height: 56px; padding: 0 var(--np-space-8); font-size: var(--np-type-13); line-height: 16px; }
+.phone > .np-map .np-year-keys b { line-height: 24px; }
+.phone > .np-map .np-year-keys button > span { grid-column: 1 / -1; }
+.phone > .np-map .np-year-list { order: 3; margin-top: var(--np-space-12); }
+.phone > .np-map .np-year-list h2 { margin: 0; font-size: var(--np-type-16); }
+.phone > .np-map .np-year-list li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 var(--np-space-8); height: 56px; border-radius: 0; line-height: 20px; box-shadow: 0 -1px 0 var(--np-line); }
+.phone > .np-map .np-year-list li:first-child > * { box-shadow: none; }
+.phone > .np-map .np-year-list li b { max-width: none; }
+.phone > .np-map .np-year-list li span { grid-row: 2; font-size: var(--np-type-13); line-height: 16px; }
+.phone > .np-map .np-year-list li time { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+@media (max-width: 359px) { .phone > .np-map .np-year-keys button { padding: 0 2px; } }

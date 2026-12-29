@@ -1,9 +1,9 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and five
- * questions change what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
+/* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and the
+ * question at the top changes what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
  *
  * This file is the page: its head, its keys, the strip at its foot, the question's menu and the words over a bed under the pointer. What the
- * beds say is js/mapsay.js, where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
+ * beds say is js/mapsay.js (the farm through the year is js/mapyear.js), where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
  * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
  * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
  *
@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Care = root.LRFMapCare, Draw = root.LRFMapDraw;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Care = root.LRFMapCare, Year = root.LRFMapYear, Draw = root.LRFMapDraw;
   const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
   const { h, s, clear } = UI;
   const FOOT = 68, REACH = 1.2;
@@ -61,7 +61,7 @@
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { icon: 'plus', look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
-    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', own.dayWord = h('span'), Parts.icon('down')), own.dayNote = h('small'));
+    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => (Year.is(ask) ? calendar() : season(!page.hasAttribute('data-season'))) }, h('b', own.dayWord = h('span'), Parts.icon('down')), own.dayNote = h('small'));
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
@@ -187,13 +187,19 @@
     }
     menu(false);
     acts.plays();
+    if (Year.is(ask) && (Year.shows() || Parts.onPhone())) {
+      const { from, to, pace } = Year.run(view.day);
+      Year.plays(true);
+      view.play(from, to, pace);
+      return;
+    }
     const from = say.season.from - 2, to = Math.min(say.days - 1, say.season.to + 18);
     plays('pause');
     view.play(view.day < from - 3 || view.day > say.season.to - 8 ? from : view.day, to);
   }
   function calendar() {
     view.stop();
-    root.LRFSeason.openCalendar(own.day);
+    root.LRFSeason.openCalendar(Year.is(ask) ? own.dayKey : own.day);
   }
   function dayIs(day) {
     const t = today();
@@ -214,12 +220,14 @@
     own.curve.setAttribute('aria-valuenow', day);
     own.curve.setAttribute('aria-valuetext', own.date.textContent);
     unsay();
+    Year.dayIs(day);
     acts.dayIs();
     // while it is drawn along or plays, the rest of the planner hears of the day only when it stands
     drop(own.hands);
     if (!view.playing) own.hands = later(400, hand);
   }
   function mark(exact) {
+    Year.mark(exact);
     if (!own.mark) return;
     const share = exact / (say.days - 1);
     own.mark.style.transform = `translateX(${(share * own.wide).toFixed(2)}px)`;
@@ -242,7 +250,7 @@
 
   // ── the question: which word the beds say. Its key names it, and gives the farm's own figure ──
   function asked() {
-    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')], water: ['Water'], health: ['Health'] }[ask];
+    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')], water: ['Water'], health: ['Health'], year: ['The Year'] }[ask];
     own.ask.replaceChildren(h('span', ...words), Parts.icon('down'));
   }
   /** The day the menu's beds are drawn on: the page's; in winter, when too few beds are planted, the fullest. */
@@ -258,13 +266,15 @@
     const tall = x.beds.length * BED + 6, dpr = root.devicePixelRatio || 1;
     Draw.dress(studio.ground);
     for (const c of own.menu.querySelectorAll('canvas')) {
+      const { ask } = c.closest('button').dataset;
       c.width = wide * dpr;
       c.height = tall * dpr;
       c.style.width = `${wide}px`;
       c.style.height = `${tall}px`;
       const g = c.getContext('2d');
       g.scale(dpr, dpr);
-      Draw.garden(g, say.sampled(x.beds, x.day, c.closest('button').dataset.ask, [0, 0, wide / ROUND, tall / ROUND]), { S: ROUND, dpr });
+      if (Year.is(ask)) Year.sample(c, x.beds, x.day, wide, tall);
+      else Draw.garden(g, say.sampled(x.beds, x.day, ask, [0, 0, wide / ROUND, tall / ROUND]), { S: ROUND, dpr });
     }
   }
   async function drawMenu() {
@@ -302,6 +312,10 @@
     if (menuOpen) own.ask.focus({ preventScroll: true });
     menu(false);
     if (next === ask || (App.crew && Care.is(next))) return;
+    if (Year.is(ask)) {
+      view.stop();
+      Year.leave();
+    }
     const back = careFrom;
     careFrom = null;
     if (Care.is(next)) toToday(back);
@@ -375,7 +389,7 @@
     });
   }
   function sayOf(b, first) {
-    const tool = acts.tool(), { name, rest, label } = (tool && tool.pointed(b.id)) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
+    const tool = acts.tool(), { name, rest, label } = (tool && tool.pointed(b.id)) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool && !Year.shows() ? say.kin(b.id, view.day) : [];
     if (view.front) pointer.to(null);   // what comes forward is what a press means now
     else pointer.to(b.id, kin, false, marked);
     const [what, when] = label || [name, rest];
@@ -383,7 +397,7 @@
     own.said.toggleAttribute('data-first', first);
     // beside the bed: after it, or before it where the page ends
     const w = own.said.offsetWidth, tall = own.said.offsetHeight, r = view.place(b.id), after = r[0] + r[2] + 10;
-    const x = Math.round(after + w <= view.w - 8 ? after : Math.max(8, r[0] - w - 10)), y = Math.round(clamp(r[1] + (r[3] - tall) / 2, 4, Math.max(4, view.h - FOOT - tall - 8)));
+    const x = Math.round(after + w <= view.w - 8 ? after : Math.max(8, r[0] - w - 10)), y = Math.round(clamp(r[1] + (r[3] - tall) / 2, 4, Math.max(4, view.h - view.foot - tall - 8)));
     own.said.style.transform = `translate(${x}px,${y}px)`;
     own.said.dataset.on = '';
     aside([x, y, w, tall]);
@@ -419,6 +433,7 @@
       const c = id && say.crateCard(id, view.day);
       return c ? `${c.name}, ${c.sub}` : `${g.name}, ${say.headline(g, view.day)}`;
     }
+    if (Year.shows()) return Year.words(id, view.day);
     const b = lay.bed(id), { name, rest } = say.pointed(id, view.day, Care.is(ask) ? ask : 'name');
     return `${b.garden.name}, ${g.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.called}: ${name}${rest ? `, ${rest}` : ''}`;
   }
@@ -470,7 +485,7 @@
   let tabbed = false;   // Tab since the last press
   const walks = el => tabbed && !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-map-beds') ? 'garden' : '');
 
-  const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
+  const zoom = by => view.zoomBy(by, view.w / 2, (view.h - view.foot) / 2);
   /** The page may have another size: the farm and an open garden are fitted to it. */
   function fit() {
     const was = [view.w, view.h, view.dpr].join();
@@ -540,10 +555,18 @@
       if (marked && !hovered) pointer.off();
     }, stop: () => {
       plays('play');
+      Year.plays(false);
       hand();
       if (Parts.onPhone()) acts.garden.redraw();   // its list waits while the season plays
     } } });
     view.sleep(Parts.onPhone());
+    Year.create({ own, view, idle: () => studio.idle(), go: goDay, play, today: () => goDay(today().day), slides: exact => {
+      view.stop();
+      view.setDay(exact);
+    }, slid: () => {
+      view.setDay(view.day);
+      hand();
+    } });
     acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && stands(), ask: setAsk, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.opens };
@@ -698,7 +721,7 @@
     }, { look: 'go' })].filter(Boolean));
   }
 
-  // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 5 the question, Esc one step back; from bed to bed where the keyboard is on them ──
+  // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 8 the question, Esc one step back; from bed to bed where the keyboard is on them ──
   function key(e) {
     if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu, #shareAsk') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;

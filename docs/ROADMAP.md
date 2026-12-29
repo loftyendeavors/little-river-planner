@@ -58,7 +58,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
 | Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
-| Forecast | #1701 | Each week's forecast kept as it stood, so the farm can see how good it was. No page. A week that isn't kept can't be worked out later. **Built, in its last checks** | T3 | nothing | eight weeks before the first field picking; the sooner the better |
+| Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29. **Left:** the page that shows it, drawn first | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with the owner there; House B wired like House A, on the owner's word). Not to be asked again | done | done | done |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Scout | **#1016** | Scout explains the house's week | T3 | nothing | Feb 26 |
@@ -91,19 +91,18 @@ Dates are the latest each piece can land and still be ready for House A, not for
 
 Every kept page has one issue a builder can work from. The drawings are on the branch `design/all-together`; the issue says which picture counts. Who builds: `AGENTS.md` §4. Label: `redesign`.
 
-**In,** each kept page with its issue: the shared parts (#1302, #1393), the Map on a computer and a phone (#1389 to #1392), its garden settings, a new grower's Map and making a garden (#1413 to #1415), vents that move together and What comes on when (#1372, #1373), Nursery with its sheets (#1301, #1310), Forecast (#1281), the farm's own yields at the season's end (#1605), every house, the fields and equipment (#1306), Watering clocks (#1377), Feed and tanks (#1380), Orders, Inventory, Invoices and Kitchens (#1308), Delivery days (#1318), the chef's phone (#1386, on its own branch), Today (#1299, #1304, #1715), the Harvest sheet (#1379), Timeline (#1303; its season strip as a ruler is off until asked for), Crops (#1282), Seed (#1300), Pests, step 1 (#1551, #1729), leaving a part of the farm out (#1382), Water and Health on the Map (#1723) and Scout's tour (#1296).
+**In,** each kept page with its issue: the shared parts (#1302, #1393), the Map on a computer and a phone (#1389 to #1392), its garden settings, a new grower's Map and making a garden (#1413 to #1415), vents that move together and What comes on when (#1372, #1373), Nursery with its sheets (#1301, #1310), Forecast (#1281), the farm's own yields at the season's end (#1605), every house, the fields and equipment (#1306), Watering clocks (#1377), Feed and tanks (#1380), Orders, Inventory, Invoices and Kitchens (#1308), Delivery days (#1318), the chef's phone (#1386, on its own branch), Today (#1299, #1304, #1715), the Harvest sheet (#1379), Timeline (#1303; its season strip as a ruler is off until asked for), Crops (#1282), Seed (#1300), Pests, step 1 (#1551, #1729), leaving a part of the farm out (#1382), Water and Health on the Map (#1723), the Map through the year (#1750) and Scout's tour (#1296).
 
-**Being built, or next.** Several are built at once where they share no files. The files that open, join and save the plan (`js/app.js`, `js/appsave.js`, `js/merge.js`, `js/planshape.js`, `js/sync.js`) take one pull request at a time: #1701 first, then #1721, #784 and #770 as each is read and ready.
+**Being built, or next.** Several are built at once where they share no files. The files that open, join and save the plan (`js/app.js`, `js/appsave.js`, `js/merge.js`, `js/planshape.js`, `js/sync.js`) take one pull request at a time: #1721, #784 and #770 as each is read and ready.
 
 | Issue | What | Waits on | Needed by |
 |---|---|---|---|
-| #1721 | When a planting fails, what can still finish in the bed and who to tell. The rule is in; the saved answer, then the page | #1701 | the first field sowings |
-| #784, #787 | The plants that really went in are counted without shrinking the bed, and one recorded sowing can be put right | #1701 | the first field plantings |
-| #770 | A harvest put right in place on a phone | #1701; its drawing is in the review book | the first pickings |
+| #1721 | When a planting fails, what can still finish in the bed and who to tell. The rule is in; the saved answer, then the page | nothing | the first field sowings |
+| #784, #787 | The plants that really went in are counted without shrinking the bed, and one recorded sowing can be put right | nothing | the first field plantings |
+| #770 | A harvest put right in place on a phone | its drawing is in the review book | the first pickings |
 | #1720 | A house near freezing reaches a locked phone. The service first, then the phone's side | nothing | the first cold night with a crop in |
-| #1750 | The Map plays through the year, "The Year". Its drawing is kept (Dec 29, `docs/design/map-year/round-2/`) | nothing | none set |
 | #1759 | Outdoors: one job at a time on the phone, for bright sun and wet or gloved hands. Its drawing is kept (Dec 29, `docs/design/bright-sun/round-3/`) | #1754, #1742 | the first pickings |
-| #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen | #1701, #1721, #784, #770 | The owner's plan changes over last |
+| #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen | #1721, #784, #770 | The owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). **Left:** the older page still plans from a crop and holds towers and crates | a drawing | none set |
 | #1322 | Towers and crates. Their figures, their pages and the Map's pictures are in (#1557, #1583, #1621, #1652). **Left:** checked against the issue's own list, then closed | nothing | |
 | #1376 | Autopilot, every ask on one page | sending: #695 | |
@@ -135,6 +134,7 @@ Part of "Done when" on every issue above.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
+- The next job on the grower's iPhone: the record it reads (#1744, being built), then the switch and the widget (#1745). Its drawings are kept (Dec 29, 2026); the large size, the day in order, has one more round to come.
 
 ## Rules of this page
 
