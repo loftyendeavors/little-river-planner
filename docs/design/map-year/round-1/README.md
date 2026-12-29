@@ -1,6 +1,6 @@
 # The Map through the year, round 1
 
-**State:** drawn December 29, 2026; waits in the review book (page 242). Nothing is built. Only "keep it" or Approve approves it.
+**State:** approved December 29, 2026, 3:59 pm (review book, page 242), with a note. Build `../round-2/`, which has it.
 
 **The job:** at any date, see what is in the ground, what is empty and what is next.
 
