@@ -137,10 +137,15 @@
       places: here.map((d, i) => [i, weekday(d.date, 'short'), i === today ? 'strong' : null]), rows: [{ cells: left.map(([i, level]) => [i, percent(level), level < row.refill ? 'needs' : 'strong']) }] });
   }
   // ── an extra run, in words ──
-  const whyExtra = item => (item.kind === 'rainMissed' ? `The week was approved with ${weekday(item.reason.slice('missed-rain:'.length))}’s rain counted in. Without it the soil goes under its dry line before Monday.`
-    : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
+  const FELL_BY = { estimate: ' What fell is a radar estimate, not a gauge’s reading.', forecast: ' Nobody has measured what fell: this goes by the last forecast for that day.' };
+  const rainDay = item => weekday(item.reason.slice('missed-rain:'.length));
+  const whyExtra = item => (item.came ? `It was approved when ${rainDay(item)}’s rain seemed not to have come. The newest figure says it did.`
+    : item.kind === 'rainMissed' && !item.short ? `It was approved when ${rainDay(item)}’s rain seemed not to have come.` : item.kind === 'rainMissed' ? `The week was approved with ${rainDay(item)}’s rain counted in. Without it the soil goes under its dry line before Monday.${FELL_BY[item.fellBy] || ''}`
+      : 'On the minutes it has, and today’s forecast, the soil goes under its dry line before Monday.');
   const spanOf = figures => (lo => hi => (lo === hi ? `+${num(lo)} min` : `+${num(lo)} to ${num(hi)} min`))(Math.min(...figures))(Math.max(...figures));
-  const cause = item => (item.kind === 'rainMissed' ? `Rain didn’t come${item.short ? `, ${num(item.short, 2)} in short` : ''}.` : 'The soil goes too dry before Monday.');
+  const cause = item => (item.came ? `${rainDay(item)}’s rain came after all.`
+    : item.kind !== 'rainMissed' ? 'The soil goes too dry before Monday.'
+      : item.short ? `Rain didn’t come${item.fellBy === 'gauge' ? ',' : ': an estimated'} ${num(item.short, 2)} in short.` : `Approved when ${rainDay(item)}’s rain seemed missing.`);
 
   /**
    * The farm's water on Today: how many zones go too dry by Sunday, the driest of them by day, and the extra run that asks for a yes. Null
