@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="css/page-clocks.css">
 <link rel="stylesheet" href="css/page-house.css">
 <link rel="stylesheet" href="css/page-houses.css">
+<link rel="stylesheet" href="css/page-fields.css">
 <link rel="stylesheet" href="css/page-crops.css">
 <link rel="stylesheet" href="css/page-orders.css">
 <link rel="stylesheet" href="css/page-orderstock.css">
@@ -85,12 +86,16 @@
       <button type="button" class="np-tab" data-word-btn="houses" data-hook="word">Houses</button>
       <div class="np-pages" role="group" aria-label="Houses">
         <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
-        <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
+        <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="The week’s water, feed, the clocks and the records, for the whole farm">Water</button>
+        <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks, soil meters and what each house has: what is offline, empty or to be filled">Equipment</button>
       </div>
     </div>
-    <!-- Water stands under Houses and Field; its tab is the one above (js/waterview.js, wordsNow) -->
+    <!-- Water and Equipment stand under Houses and Field; their tabs go to the word they are open under (js/main.js, drawWords) -->
     <div class="np-word" data-word="field">
       <button type="button" class="np-tab" data-word-btn="field" data-hook="word">Field</button>
+      <div class="np-pages" role="group" aria-label="Field">
+        <button type="button" class="np-tab" data-view-btn="fields" data-hook="view-tab" aria-pressed="false" hidden title="The ground outside: which zones need water, on the map, and what the farm walk found">Fields</button>
+      </div>
     </div>
     <div class="np-word" data-word="harvest">
       <button type="button" class="np-tab" data-word-btn="harvest" data-hook="word">Harvest</button>
@@ -247,6 +252,8 @@
 
     <div class="view view-water" id="waterView"><div class="np np-water" id="waterWeek" hidden></div><div class="np np-clocks" id="waterClocks" data-hook="ck-list" hidden></div><div class="as-wrap" id="wfWrap"></div></div>
     <div class="view view-climate" id="climateView"></div>
+    <div class="view view-fields" id="fieldsView"></div>
+    <div class="view view-equipment" id="equipmentView"></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
       <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section></div>
@@ -528,6 +535,8 @@
 <script src="js/housepage.js"></script>
 <script src="js/housesview.js"></script>
 <script src="js/climateview.js"></script>
+<script src="js/fieldsview.js"></script>
+<script src="js/equipmentview.js"></script>
 <script src="js/river.js"></script>
 <script src="js/rivernav.js"></script>
 <script src="js/riverwalk.js"></script>

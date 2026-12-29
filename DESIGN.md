@@ -60,8 +60,8 @@ has to read a color.
 **A window over the page** (`LRFParts.sheet`) is 560 wide, or the phone's width less 16 at each side. Its name stands over one gray line, and the cross at the right is its one way out, with Escape: no Done beside it. Both stay in sight while a long list scrolls. A key in it does something to the plan or the device. The window that asks a question before a change keeps Cancel and its main key.
 
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
-Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate with Water beside it; Field opens on Water. Water is one page
-and one approval for the whole farm, so it stands under both, and the zones of the word pressed come first. A farm with no house has no Houses. The pages of a word that has more than one stand after the last word, always in
+Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate, with Water and Equipment beside it; Field opens on Fields, with the same two beside it. Water and Equipment are one page
+each for the whole farm, so they stand under both words, and on Water the zones of the word pressed come first. A farm with no house has no Houses. The pages of a word that has more than one stand after the last word, always in
 the same place, as plain words with a line under the one on screen. **Nothing in the bar moves aside for anything else:** each word keeps the room its bold letters need, and
 the pages' place is as wide as the widest of them. When you press another word the green slides there, the edge in front first, and slows down without a bounce; the line slides
 between two pages of a word; the page below fades in (`js/barglide.js`). A part of the farm that is switched off takes its page, or its
@@ -342,6 +342,15 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **What needs a yes or a hand stands at the left,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top.
 - **An old reading shows no figure** and its place says since when. A part that is switched off takes its row with it.
 - **On a phone** it is the houses' temperatures, a card a place, and three keys at the foot: what waits, Tonight and Walk.
+
+**Fields** (`js/fieldsview.js`, `css/page-fields.css`) is the first page of Field, for the ground outside.
+
+- **Three columns:** what needs a yes and what is watered by hand; the map of the zones; the zone that is pressed, with its week, why, and the way to its clock. Crop health of the field stands with them. Below 1500 wide the pressed zone stands under the map.
+- **The map has two lenses:** Needs you marks the zones that end the week too dry, with the extra minutes each asks for. This week colors them by more or less water than last week.
+- **Its Approve and Leave it answer for the zones outside only.** They answer in the week's own record, as Water does, and send nothing to a clock.
+- **On a phone** each zone is a tile that unfolds, and the answers stand at the thumb.
+
+**Equipment** (`js/equipmentview.js`, the same style sheet) is what runs the water and the air: a clock that is offline first, then the clocks, tanks and Dosatrons, soil meters by garden, what each house has, and what runs when the power goes out. It reads and links; it switches nothing.
 
 **A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from every house side by side and from Today, under the same line.
 

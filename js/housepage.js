@@ -261,11 +261,12 @@
       const g = garden(id);
       if (!g) return null;
       const { zones } = root.LRFWaterSeason.collectHouseSeason(App.state.engine, { ...root.LRFHousesData.find(r => r.id === id), gardenId: g.id }, { today: H.dateKey(Date.now()) }), read = zones.filter(z => z.evenings.length);
+      const week = read.length < zones.length ? root.LRFWaterWeekView.week().rows : [];   // a zone nobody has read or felt stands as This week estimates it, and says so
       return h('section.np-card.np-hs-water', { 'aria-label': 'Water', dataset: { hook: 'house-water' } }, h('header', h('h3', 'Water'), h('span', 'root zone')), zones.map(z => {
-        const last = z.evenings.at(-1), band = last ? root.LRFCore.rootZoneState(last.level, z.refill) : '';
+        const guess = z.evenings.length ? null : week.find(r => r.zoneId === z.zoneId)?.now, last = z.evenings.at(-1) || (guess ? { level: guess.level } : null), band = last ? root.LRFCore.rootZoneState(last.level, z.refill) : '';
         return h('div.np-hs-zone', h('p', h('b', z.zoneName), h('small', z.zoneSub), h('strong', { 'data-look': band === 'Ideal' ? 'go' : band ? 'hot' : null }, band || 'Not known')),
           last ? bandOf(band, last.level, z.refill) : null,
-          h('small', last ? `${{ meter: 'By its meters', walk: 'Felt on the walk', balance: 'By the daily balance' }[last.source] || 'Read'} ${daySaid(last.date)}` : 'No meter, and not felt on a walk yet'));
+          h('small', guess ? 'An estimate, not a reading' : last ? `${{ meter: 'By its meters', walk: 'Felt on the walk', balance: 'By the daily balance' }[last.source] || 'Read'} ${daySaid(last.date)}` : 'No meter, and not felt on a walk yet'));
       }), h('div.np-hs-keys', named(P.key('Open Water', () => (phone() ? root.LRFSowView.openWater() : App.setView('water'))), 'water'), read.length && phone() && (view.houseOf(id) || {}).now ? named(P.key('Each evening', () => sub('past', 'root')), 'evenings') : null));
     }
     function cropsCard(id) {
@@ -358,7 +359,7 @@
     };
     function laptop(id, x) {
       const wide = innerWidth >= 2400, narrow = innerWidth < 1400, doors = x && doorsCard(id), heat = x && heatCard(x), water = waterCard(id), crop = cropsCard(id), night = x && tonightCard(x), past = x && pastCard(x), rest = more(id);
-      if (!x) return h('div.np-hs-grid', { style: { '--cols': 3 } }, column(water), column(crop), column(rest));
+      if (!x) return h('div.np-hs-grid', { style: { '--cols': narrow ? 3 : 4 } }, narrow ? null : column(h('section.np-card.np-hs-bare', { 'aria-label': 'Air' }, h('header', h('h3', 'Air')), P.houseOf(nameOf(id)), h('b', 'No thermometer yet'), h('p.np-hs-line', 'Its air is not read. Its water and its crops come from the plan and the farm walk.'))), column(water), column(crop), column(rest));
       if (!water) return h('div.np-hs-grid', { style: { '--cols': narrow ? 3 : 4 } }, column(airCard(x)), column(doors, heat), h('div.np-hs-col', { 'data-wide': !narrow }, past, night, rest));   // with Water off the days stand beside the air, and no gap is left
       const pair = (a, b) => h('div.np-hs-grid', { style: { '--cols': 2 } }, a, b);
       if (!wide && !narrow) return h('div.np-hs-grid', { style: { '--cols': 4 } }, column(airCard(x)), column(doors, heat), h('div.np-hs-col', { 'data-wide': true }, pair(water, crop), past, pair(night, rest)));

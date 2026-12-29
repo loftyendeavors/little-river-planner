@@ -289,9 +289,9 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
 .np-crest { border-radius: var(--np-corner-round); }
 .np-crest svg { width: 28px; height: 28px; }
-/* under it, the pages of the place: Climate and Water, Forecast and Orders */
-.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 56px; }
-.np-sides button { height: 48px; font-size: var(--np-type-16); }
+/* under it, the pages of the place: Climate, Water and Equipment, or Forecast and Orders. Three of them just fit a phone 320 wide, so their words stand 4 from the edge */
+.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 56px; }
+.np-sides button { height: 48px; padding: 0 var(--np-space-4); font-size: var(--np-type-16); }
 .np-sides button[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 /* and the page's own tabs, words with a line */
 .np-tabs { display: flex; gap: var(--np-space-24); height: var(--np-key); margin: -4px 0; }   /* 48 high to press, 40 in the page */

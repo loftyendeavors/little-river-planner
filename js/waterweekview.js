@@ -488,10 +488,18 @@
    * with no zone whose soil is worked out. { zones, dry, name, chart(tall), week: how many wait for the week's approval, extra: { count, on,
    * spread, minutes }, approve, leave, shut, open }. extra is the first that waits, with its zones that are not left out; minutes is the driest zone's own.
    */
+  /** The zones of an extra run that wait for an answer: not left out, and with a run left to take. */
+  const freeIn = ask => ask.zones.filter(z => !z.ask.answer && !z.ask.blockedBy && !isOut(ask.item, z));
+  /** Opens This week with a zone's card: beside the list, or up from the foot of a phone. */
+  const seeZone = (v, id) => {
+    at.pressed = id;
+    at.sheet = v.phone;
+    v.ctx.open('This week');
+  };
   function forToday(ctx) {
     const v = look(ctx), read = v.zones.filter(z => z.row.now && sundayOf(z));
     if (!read.length) return null;
-    const free = ask => ask.zones.filter(z => !z.ask.answer && !z.ask.blockedBy && !isOut(ask.item, z)), ask = v.asks.find(x => x.kind === 'extra' && free(x).length), mine = ask ? free(ask) : [];
+    const ask = v.asks.find(x => x.kind === 'extra' && freeIn(x).length), mine = ask ? freeIn(ask) : [];
     const under = z => sundayOf(z).level - z.row.refill, [z] = (mine.length ? mine.map(x => v.byId.get(x.id)) : read).sort((a, b) => under(a) - under(b));
     return { zones: read.length, dry: read.filter(x => sundayOf(x).state === 'Too dry').length, name: nameOf(z), chart: tall => weekChart(v, z, tall), week: v.waits.length, shut: v.shut,
       extra: ask ? { count: mine.length, on: dayWord(v, ask.item.on), minutes: mine.find(x => x.id === z.id).ask.minutes, spread: spanOf(mine.map(x => x.ask.minutes)).replace(/^\+| min$/g, '') } : null,
@@ -499,6 +507,21 @@
         at.pressed = v.phone ? '' : z.id;
         v.ctx.open('This week');
       } };
+  }
+  /**
+   * The ground outside, for its own page (js/fieldsview.js): its zones as the week has them, driest first, the extra run they ask for, and the gardens
+   * with no valve. The week's approval is the whole farm's, whichever page it is pressed on.
+   */
+  function forFields(ctx) {
+    const v = look(ctx), houses = F.houseIds(App.state.engine), outside = id => !houses.includes(id), under = z => (z.row.now && sundayOf(z) ? sundayOf(z).level - z.row.refill : Infinity);
+    const zones = v.zones.filter(z => outside(z.gardenId)).sort((a, b) => under(a) - under(b));
+    const mineOf = ask => freeIn(ask).filter(z => outside(z.gardenId)), ask = v.asks.find(x => x.kind === 'extra' && mineOf(x).length), mine = ask ? mineOf(ask) : [];
+    return { day: v.day, shut: v.shut, waits: v.waits.length, approveWeek: () => approveWeek(v), approved: v.week.approved ? approvedOn(v) : '',
+      extra: ask ? { ids: mine.map(z => z.id), on: dayWord(v, ask.item.on), missed: ask.item.kind === 'rainMissed', why: whyExtra(ask.item), approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined') } : null,
+      zones: zones.map(z => ({ id: z.id, gardenId: z.gardenId, gardens: z.row.gardens, name: nameOf(z), beds: book().zones?.[z.id]?.beds || [], state: z.row.now ? z.row.now.state : '', ends: z.row.now ? sundayOf(z).state : '', way: z.row.change?.way || '', minutes: minutesOf(z.row.thisWeek), clock: z.row.clock || '',
+        ask: z.ask && !z.ask.blockedBy ? { minutes: z.ask.minutes, answer: z.ask.answer, out: isOut(z.item, z) } : null, says: z.row.now ? answerOf(v, z) : null, none: z.row.now ? '' : z.row.why[0]?.text || 'Not worked out yet', why: [z.ask ? whyExtra(z.item) : '', ...z.row.why.map(x => x.text)].filter(Boolean),
+        line: () => soilLine(z), chart: tall => weekChart(v, z, tall), open: () => seeZone(v, z.id) })),
+      byHand: v.week.byHand.filter(g => outside(g.gardenId) && gardenOf(g.gardenId) && App.shows().garden(gardenOf(g.gardenId))).map(g => ({ id: g.gardenId, name: placeOf(g.gardenId) })) };
   }
   /** What stands under Needs you on This week and has no answer yet, for the count in the bar: as many as the page numbers. */
   function needsYou(ctx) {
@@ -573,5 +596,5 @@
     const read = reading(status);
     return { days: read.days, rows: read.week.rows };
   };
-  root.LRFWaterWeekView = { render, week, forToday, needsYou, forClocks, settle, shortName, leave: shutSheet };
+  root.LRFWaterWeekView = { render, week, forToday, forFields, needsYou, forClocks, settle, shortName, leave: shutSheet };
 })(window);

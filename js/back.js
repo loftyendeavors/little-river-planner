@@ -7,7 +7,7 @@
  *   at     what is open within it: a garden on the Map, a house in Climate, a tab of the Nursery, Water or Crops
  *   over   something lies over that: a bed's card on the Map, a job's card or a tower on a phone. It is closed by going back, and not opened again:
  *          its entry becomes one of the page under it, and a press goes past two entries of one place
- *   word   the word of the bar Water was opened under
+ *   word   the word of the bar Water or Equipment was opened under
  * Each new place is one entry in the browser's history, which holds { place, before, n }: `before` is the place of the entry under it, and
  * `n` counts the entries, so that a Back that is refused (something typed waits for Save) can be put right.
  *
@@ -49,7 +49,7 @@
 
   function placeNow() {
     const { view } = App.state, part = inside[view] || {};
-    return { view, at: part.at?.() || '', over: !!part.over?.(), word: view === 'water' ? root.LRFWaterView.wordNow() || '' : '' };
+    return { view, at: part.at?.() || '', over: !!part.over?.(), word: Parts.SHARED.includes(view) ? Parts.wordOf(view) || '' : '' };
   }
   const same = (a, b) => !!a && !!b && a.view === b.view && a.at === b.at && a.over === b.over && a.word === b.word;
 
