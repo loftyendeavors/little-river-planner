@@ -9,7 +9,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Saving, sign-in, settings | branch `design/shell-round-1`, `round-2` | **Kept** (9:51 pm) | #1298, to be split |
 | Scout suggests a value in a field | branch `design/scout-fields-round-1` | **Kept** (9:49 pm) | #1293, to be split |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
-| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2 drawn again on today's Today page in `library/scout-guide-4/`; waits for a yes |
+| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2, the large job on Today, **kept** (Dec 28, 4:24 pm), `library/scout-guide-4/`; the jobs Today doesn't hold yet stay on #1256 |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
 | Scout's tour of the app, live | branch `design/scout-tour-round-1`, `round-2` | Round 2 drawn; 214 lines wait for his word | Record in "Mary", then #1296 |
 | Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
