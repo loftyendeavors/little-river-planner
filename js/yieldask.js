@@ -21,7 +21,8 @@
     // a part left out has no forecast from that day on, so a week it was picked in reads as far over: the yields are read from the beds that are left alone
     const eng = App.state.engine, shows = App.shows(eng), seen = App.seenEngine(), entries = App.harvestEntries();
     const [over, picks] = shows.all ? [model, entries] : [F.kept(seen, { year, use: 'commercial' }), entries.filter(x => shows.planting(eng.planting(x.plantingId)))];
-    const led = { ...Own.read(over, seen, picks, today), year, worth: model.rows.reduce((n, r) => n + r.worth, 0) };
+    const brings = m => m.rows.reduce((n, r) => n + r.worth, 0);   // this season holds what a part gave before it was left out; the same plan again would not
+    const led = { ...Own.read(over, seen, picks, today), year, worth: brings(model), again: brings(over) };
     reads.set(model, { today, led });
     return led.asked.length ? led : null;
   }
@@ -63,7 +64,7 @@
       h('header', h('div', h('h2', `Use your own yields in ${next}?`), h('p', `${plural(n, 'yield')} ${n === 1 ? 'was' : 'were'} ${Math.round(root.LRFPicked.OFF * 100)}% or more off ${n === 1 ? 'its' : 'their'} figure this season. ${rest}`)), phone ? null : keys),
       phone ? null : h('div.np-oy-row.np-oy-heads', { 'aria-hidden': 'true' }, h('span'), h('span.np-oy-scale', h('i', '50% under'), h('i', 'As forecast'), h('i', '50% over')), h('span', 'Yield now, and yours'), h('span', `The same plan in ${next}`), h('span', 'Use it')),
       h('ul', led.asked.map((x, i) => rowOf(led, x, i))),
-      h('footer', h('p', h('b', `The same plan would bring ${money(led.worth + more)} in ${next}`), h('small', `${on.length ? `${money(more)} ${more < 0 ? 'less' : 'more'} than by today’s figures. ` : ''}${led.year} stays as it was forecast.`)),
+      h('footer', h('p', h('b', `The same plan would bring ${money(led.again + more)} in ${next}`), h('small', `${on.length ? `${money(more)} ${more < 0 ? 'less' : 'more'} than by today’s figures. ` : ''}${led.year} stays as it was forecast.`)),
         h('p.np-oy-key', h('i.np-oy-dot'), led.asked.some(x => x.once) ? 'A dot is one week you wrote down, or one planting of a crop cut once' : 'A dot is one week you wrote down')), phone ? keys : null);
   }
   /** Today's one line while the question stands. */
