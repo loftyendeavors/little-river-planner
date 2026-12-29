@@ -43,7 +43,7 @@
 .np-hv-line[data-done="true"] b { color: var(--np-mut); }
 .np-hv-bar { padding-left: var(--np-space-12); text-align: right; }
 .np-hv-bar > i { display: block; width: 112px; height: 8px; margin: 6px 0 6px auto; border-radius: var(--np-corner-round); background: linear-gradient(90deg, var(--np-g4) calc(var(--np-share) - 1.5px), var(--np-sheet) 0 calc(var(--np-share) + 1.5px), var(--np-g2) 0); }
-.np-hv-bar > i[data-short="true"] { background: linear-gradient(90deg, var(--np-g4) calc(var(--np-share) - 1.5px), var(--np-sheet) 0 calc(var(--np-share) + 1.5px), #f6cdb9 0); }
+.np-hv-bar > i[data-short="true"] { background: linear-gradient(90deg, var(--np-g4) calc(var(--np-share) - 1.5px), var(--np-sheet) 0 calc(var(--np-share) + 1.5px), #b9cad8 0); }
 .np-hv-ring { flex: none; justify-self: end; box-sizing: border-box; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--np-edge); border-radius: var(--np-corner-round); }
 .np-hv-ring:has(.np-icon) { border: 0; background: var(--np-g4); color: #fff; }
 .np-hv-ring .np-icon { width: 16px; height: 16px; stroke-width: 2.8; }

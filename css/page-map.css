@@ -417,7 +417,7 @@ body:not(.phone) .np-drawer:has(.np-bed-card, .np-adjust) { width: 428px; }
 .np-light-two dt small { display: block; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
 .np-light-two dd { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; white-space: nowrap; }
 .np-light-says { display: grid; margin-top: var(--np-space-8) !important; padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-12); background: linear-gradient(160deg, #eaf5ea, #dbecdc); }
-.np-light-says.far { background: #fbe9d8; }
+.np-light-says.far { background: #e0e8ef; }
 .np-light-says b { font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-light-says span { color: #3d5a49; font: 400 var(--np-type-13)/18px var(--np-face); }
 .np-light-from { margin-top: var(--np-space-12) !important; color: var(--np-mut); font: 400 var(--np-type-13)/18px var(--np-face); text-wrap: pretty; }
@@ -434,7 +434,7 @@ body:not(.phone) .np-drawer:has(.np-bed-card, .np-adjust) { width: 428px; }
 .np-bed-card .gc-all { height: 40px; min-height: 0; padding: 0; color: var(--np-ink); font: 600 var(--np-type-13)/20px var(--np-face); }
 .np-bed-card .gc-more { margin-top: var(--np-space-16); padding: 0; border: 0; }
 .np-bed-card > .gc-failed { margin-top: var(--np-space-12); }
-.np-bed-card > .gc-scout { position: static; z-index: auto; gap: var(--np-space-12); min-height: 44px; margin: var(--np-space-12) 0 0; padding: var(--np-space-4) var(--np-space-4) var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-12); background: #fbe9d8; box-shadow: none; }
+.np-bed-card > .gc-scout { position: static; z-index: auto; gap: var(--np-space-12); min-height: 44px; margin: var(--np-space-12) 0 0; padding: var(--np-space-4) var(--np-space-4) var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-12); background: #e3efeb; box-shadow: none; }
 .np-bed-card > .gc-scout[hidden] { display: none; }
 .np-bed-card > .gc-scout:is([data-state="has"], [data-state="try"], [data-state="say"], [data-state="ask"]) { background: var(--np-field); }
 .np-bed-card > .gc-scout[data-state="settle"] { padding-block: var(--np-space-12); }

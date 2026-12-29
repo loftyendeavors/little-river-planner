@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* ── Successions on the Map (js/mapsuccession.js, js/sulines.js, js/sukept.js, js/suweeks.js) ── the garden above, the harvest by week under it, one panel beside them.
-   Dark green is what is planned here, light green the rest of the plan, peach more than is wanted, salmon a week with none. */
-.np-map { --np-su-over: #f7dccb; }
+   Dark green is what is planned here, light green the rest of the plan, slate more than is wanted, pale slate a week with none. */
+.np-map { --np-su-over: #b7c8d6; }
 .np-map[data-su] { grid-template-columns: minmax(0, 1fr) clamp(384px, 33%, 560px); grid-template-rows: var(--np-key) minmax(0, 11fr) minmax(0, 9fr); }
 .np-map[data-su] > .np-head { grid-column: 1 / -1; }
 .np-map[data-su] > .np-head > .np-keys:not(.np-su-keys), .np-map[data-su] :is(.np-map-strip, .np-way) { display: none; }
@@ -102,7 +102,7 @@
 .np-su-hold i { flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: var(--np-corner-8); font: 600 var(--np-type-13)/32px var(--np-face); font-style: normal; text-align: center; white-space: nowrap; }
 .np-su-hold i[data-part="grow"] { background: var(--np-g2); }
 .np-su-hold i[data-part="pick"] { background: var(--np-g4); color: #fff; }
-.np-su-hold i[data-part="turn"] { background: #d9c39a; }
+.np-su-hold i[data-part="turn"] { background: #a9bccb; }
 .np-su-body > .np-su-said { padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
 .np-su-body > .np-su-said b { color: var(--np-ink); }
 

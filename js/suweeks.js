@@ -44,8 +44,8 @@
   }
 
   /**
-   * One bar a week. Dark green is in hand, light green the rest of the plan; peach stands for more than twice what is wanted, with its
-   * figure; salmon for a week that still has none. want: the amount wanted a week, 0 for none. marks: [{ n, week, late, on }].
+   * One bar a week. Dark green is in hand, light green the rest of the plan; slate stands for more than twice what is wanted, with its
+   * figure; pale slate for a week that still has none. want: the amount wanted a week, 0 for none. marks: [{ n, week, late, on }].
    */
   function chart(list, x, { want = 0, marks = [], too = null, filled = true, was = null, labels = 1 } = {}) {
     const heavy = w => want > 0 && w.all > want * 2 + TINY, most = Math.max(...list.map(w => Math.max(w.all, was ? was.get(w.i) || 0 : 0)), want * 1.05, TINY), pct = v => `${(v / most * 100).toFixed(2)}%`;
@@ -66,13 +66,13 @@
       if (shows) month = w.from.getMonth();
       return h('small', shows ? (fresh ? day(w.from) : num(w.from.getDate())) : '');
     });
-    const done = list.map((w, k) => (w.filled ? k : -1)).filter(k => k >= 0), run = done.length ? [done[0], done[done.length - 1]] : null, peach = list.map((w, k) => (heavy(w) ? k : -1)).filter(k => k >= 0);
-    const right = peach.length && list.length - 1 - peach[peach.length - 1] >= 3, over = run ? Math.max(want, ...list.slice(run[0], run[1] + 1).filter(w => !heavy(w)).map(w => w.all)) : 0;
+    const done = list.map((w, k) => (w.filled ? k : -1)).filter(k => k >= 0), run = done.length ? [done[0], done[done.length - 1]] : null, much = list.map((w, k) => (heavy(w) ? k : -1)).filter(k => k >= 0);
+    const right = much.length && list.length - 1 - much[much.length - 1] >= 3, over = run ? Math.max(want, ...list.slice(run[0], run[1] + 1).filter(w => !heavy(w)).map(w => w.all)) : 0;
     return h('div.np-su-chart', { role: 'img', 'aria-label': `${amount(list.reduce((n, w) => n + w.own, 0), x)} picked in these weeks${done.length ? `, ${done.length} empty weeks filled` : ''}`, style: { '--weeks': list.length }, dataset: { want: want ? '' : 'no' } },
       want ? h('p.np-su-want', { style: { '--at': (want / most).toFixed(4) } }, h('b', F.amount(want, x.unit, x.group)), h('small', 'wanted')) : null,
       h('div.np-su-plot', list.map(col), want ? h('i.np-su-line', { style: { bottom: pct(want) } }) : null,
         filled && run ? h('b.np-su-filled', { style: { left: `${run[0] / list.length * 100}%`, width: `${(run[1] - run[0] + 1) / list.length * 100}%`, bottom: pct(over) } }, `${num(done.length)} empty week${done.length === 1 ? '' : 's'} filled`) : null,
-        too && right ? h('p.np-su-too', { style: { left: `${(peach[peach.length - 1] + 1) / list.length * 100}%` } }, h('b', 'Too much'), h('small', too)) : null),
+        too && right ? h('p.np-su-too', { style: { left: `${(much[much.length - 1] + 1) / list.length * 100}%` } }, h('b', 'Too much'), h('small', too)) : null),
       h('div.np-su-days', words));
   }
 
