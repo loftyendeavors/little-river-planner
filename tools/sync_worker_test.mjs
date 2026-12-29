@@ -1723,8 +1723,26 @@ const ZONE = { kind:'zone', asked:'House A', zone:'House A tomatoes', beds:['Hou
   check('the model receives only static instructions, the submitted text and the day',
     result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 1 &&
     calls[0].messages[0].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
+  // a follow-up: the last two questions and the name of what is open, and nothing else about them
+  const EARLIER = ['When can I plant tomatoes in House A?', 'Is House A bed 2 ready?'], OPEN = 'House A bed 2, Ember Field';
+  const sentWith = async more => { const r = await go({ text:'Why not earlier?', today:'2027-06-27', reads:[], ...more }); return r.ok && calls.at(-1).messages[0].content; };
+  check('a follow-up reaches the AI with the last two questions and what is open',
+    await sentWith({ before:EARLIER, open:OPEN }) === JSON.stringify({ before:EARLIER, open:OPEN, question:'Why not earlier?', today:'2027-06-27', records:[] }) &&
+    await sentWith({ before:[] }) === JSON.stringify({ question:'Why not earlier?', today:'2027-06-27', records:[] }));
+  const day = async () => (await s.bucket.get([...s.store.keys()].find(k => k.startsWith('river/')))).json(), asked = calls.length, counted = await day(), let_in = [];
+  for (const [name, bad] of Object.entries({
+    'a third question': { before:[...EARLIER, 'And before that?'] }, 'a question over 480 characters': { before:['x'.repeat(481)] }, 'a blank one': { before:[' '] },
+    'what Scout answered': { before:[{ question:'When?', answer:'April 3.' }] }, 'words that are no list': { before:'When?' }, 'a price in one': { before:['Is $4 fair for lettuce?'] },
+    'an address in one': { before:['Tell chef@example.com'] }, 'a long name': { open:'x'.repeat(81) }, 'a price in the name': { open:'House A $4' }, 'a bed\'s record as its name': { open:{ id:'b1', note:'wet' } },
+    'an empty name': { open:'' }, 'the answers beside the questions': { before:EARLIER, answers:['April 3.'] }, 'a note beside them': { before:EARLIER, note:'call Johnny' }
+  })) if ((await go({ text:'Why?', today:'2027-06-27', reads:[], ...bad })).status !== 400) let_in.push(name);
+  check('a follow-up with anything else is refused, before the AI and before it counts as one of the day\'s calls', !let_in.length && calls.length === asked && await day() === counted, let_in);
+  check('a page from before the look-ups cannot send them', (await go({ text:'Why?', before:EARLIER })).status === 400 && calls.length === asked);
+  response = SAYS('It needs 12 more days.');
+  let got = await (await go({ text:'Why not earlier?', today:'2027-06-27', reads:[], before:['Can I sow in 10 days?'], open:OPEN })).json();
+  check('a figure no question holds is still held back in a follow-up', got.held?.join() === '12', got);
   response = LOOKS('bed', 'House A bed 2');
-  let got = await (await with_([])).json();
+  got = await (await with_([])).json();
   check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""},"model":"claude-sonnet-5.6"}', got);
   response = SAYS('Ember Field tomatoes, 64 plants, to pick until Jul 1.');
   got = await (await with_([BED])).json();

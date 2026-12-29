@@ -1,6 +1,6 @@
 # Water and Health on the Map, round 1 (December 29, 2026)
 
-**Waiting** (review book, page 211). Nothing is built.
+**Sent back** (review book, page 211, Dec 29, 2026, 11:15 am): "Love the concept, maybe more delineation visually between wet and dry beds check library of taste for ideas love display beds as fullness meters for moisture or even fertility in general but make another iteration please". Drawn again in `../round-2/`; Health stays as it is here.
 
 **The page's question:** where is it dry, and which beds are in trouble?
 
