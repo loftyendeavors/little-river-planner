@@ -316,9 +316,12 @@ with sync_playwright() as p:
     js("""(() => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.total > 0), week = LRFForecast.periods(m, 'week').find(w => LRFForecast.sum(r.days, w.i0, w.i1) > 0).key;
       LRFApp.commit('Asked for', [{ kind: 'own', key: 'buyerDemand', before: null, after: [{ id: 'd1', buyerId: 'marsh', buyer: 'Marsh Table', product: r.key, cropId: r.cropId, name: r.name, unit: r.unit, week, amount: 9999 }] }]); })()""")
     KEPT = "JSON.stringify([LRFApp.state.plan.customers, LRFApp.state.plan.lrfNext.buyerDemand, LRFApp.state.plan.lrfNext.kitchenAnswers, Object.keys(links)])"
+    asks_number = lambda: open_page("farm") or page.locator("#farmPhone").is_visible()
+    js("LRFApp.setPhone('5085550123')"); asked = asks_number()
     kept, had, needs, warned = js(KEPT), doors(), js("LRFKitchensPage.needsYou().length"), turn()
     check("before Restaurants is left out, the page says that the kitchens' own pages stay open", warned)
     check("left out, Orders and Kitchens have no door, and no kitchen waits among the loose ends", had == ["orders", "kitchens"] and doors() == [] and needs > 0 and js("LRFKitchensPage.needsYou().length") == 0, [had, doors(), needs])
+    check("the farm's phone number is asked for only while Restaurants is on, and is kept while it is out", asked and not asks_number() and js("LRFApp.state.plan.settings.phone") == "5085550123", asked)
     seen = []
     for view in ["sow", "harvest", "pick", "timeline", "succession", "assume", "kitchens"]:
         open_page(view); seen += words(view)

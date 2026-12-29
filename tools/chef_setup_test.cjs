@@ -301,6 +301,13 @@ async function exercise() {
   assert.equal(wuCrop.price, 1.75);
   assert.equal(wuCrop.varieties.find(v => v.id === letVar.id).price, 9);
 
+  // The farm's phone number goes with every kind of page, and a farm that gives none, or something else, sends none.
+  for (const setup of [null, { mode: 'planned', kinds: ['veg'], hidden: [] }]) {
+    const farmOf = phone => C.buildSheet({ ...plan, settings: { ...plan.settings, phone } }, engine, kitchen, model, setup).farm;
+    assert.equal(farmOf('5085550123').phone, '5085550123');
+    for (const none of [undefined, '', '555', 5085550123]) assert.ok(!('phone' in farmOf(none)));
+  }
+
   // #1053: chefsnap clean caps variety weekly amounts to the crop offer, keeps positive variety prices, and preserves old sheets.
   const dirty = structuredClone(vpSheet);
   const dirtyCrop = dirty.crops.find(c => c.id === 'lettuce_head');
