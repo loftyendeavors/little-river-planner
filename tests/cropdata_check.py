@@ -288,6 +288,25 @@ def main():
         back_to(steps)
         check('undoing the bench and days choices restores the whole plan', page.evaluate(STATE)['key'] == before['key'])
 
+        # ── days fresh after picking ──
+        open_crop('Kale')
+        fresh, dates = f'[data-key="fresh|{kale}"]', page.evaluate(STATE)['dates']
+        kept = "id => { const e = LRFApp.state.engine; return [e.crop(id).freshDays ?? null, LRFKeeping.daysOf(e, id)]; }"
+
+        def set_fresh(value):
+            page.fill(fresh, value)
+            page.press(fresh, 'Enter')
+            agree()
+
+        check('the suggested days fresh show without being saved', page.get_attribute(fresh, 'placeholder') == '14' and page.input_value(fresh) == '' and page.evaluate(kept, kale) == [None, 14])
+        set_fresh('5')
+        check('typed days are the crop’s own and move no planting', page.evaluate(kept, kale) == [5, 5] and page.evaluate(STATE)['dates'] == dates)
+        set_fresh('0')
+        check('no days at all is refused and the last ones stay', page.evaluate(kept, kale) == [5, 5])
+        set_fresh('')
+        check('an emptied box goes back to the suggestion', page.evaluate(kept, kale) == [None, 14])
+        back_to(steps)
+
         # ── a price ──
         open_crop('Tomato')
         dates = page.evaluate(STATE)['dates']

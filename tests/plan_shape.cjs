@@ -154,6 +154,7 @@
     'crops[].fieldSeason': 'text',
     'crops[].firstSafeField': 'text',
     'crops[].frostTender': 'bool',
+    'crops[].freshDays': 'number',              // Days a picking stays fit to sell, over the suggestion. Joined independently by field.
     'crops[].germ': 'null|number',
     'crops[].hardenDays': 'number',             // Days before planting. Zero skips the job, absence follows the farm. Joined independently by field.
     'crops[].raisedOutside': 'bool',            // Starting bench, joined independently so the indoor duration is retained.
@@ -722,6 +723,7 @@
     'lrfNext.waterFeed.reports.*.entered': 'text',
     'lrfNext.waterFeed.reports.*.gallons': 'null|number',
     'lrfNext.waterFeed.reports.*.remainder': 'null|number',
+    'lrfNext.waterFeed.reports.*.added': 'number',         // the water put in, where what was left was only worked out from the days
     'lrfNext.waterFeed.reports.*.ratio': 'number',         // the scale a Dosatron's refill was mixed for
     'lrfNext.waterFeed.reports.*.pair': 'bool',             // whether that refill was of two tanks in line
     'lrfNext.waterFeed.reports.*.reminder': 'bool',

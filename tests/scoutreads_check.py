@@ -95,7 +95,7 @@ with sync_playwright() as pw:
     page.wait_for_function("/All read at/.test(document.querySelector('#climateView').innerText)")
     seen = text("#climateView")
     days = weather["days"]
-    page.locator('[data-hook="climate-weather"]').click()
+    page.get_by_role("button", name="Full forecast").click()
     page.wait_for_selector("dialog[open]")
     sheet = text("dialog[open]")
     page.keyboard.press("Escape")

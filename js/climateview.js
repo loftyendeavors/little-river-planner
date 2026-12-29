@@ -854,7 +854,7 @@
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    if (K.S && K.S.houses[id]) openHouse(id);
+    openHouse(id);
   }
   /**
    * The houses, their last seven days and the forecast, read now unless that was done in the last 5 minutes, for a look-up that draws nothing:
@@ -908,5 +908,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, openAt, lend, reading, readNow, houseDay };
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), lend, reading, readNow, houseDay };
 })(window);
