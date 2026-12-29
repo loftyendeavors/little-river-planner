@@ -54,7 +54,8 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **The owner lets each person in,** on Your farm, by a link they text. There is one choice for each: **Jobs**, or **Jobs and the walk**. The link works until the owner takes that person off, which shuts that phone out at once. What the person recorded stays.
 - **Three places: Today, Map, Harvest,** and the farm walk for whoever has it. The Map is to look at.
 - **A helper's phone is never sent** prices, revenue, orders, customers' names, a note that was not shared, or lab results. Leaving them off the page is not enough: the service that keeps the plan holds them back. Houses, Field, Scout, Loose ends and the seed shelf are not there, because they work real equipment, or the plan.
-- **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked. A sowing over two weeks late is the owner's to drop, move or call sown, and is not on a helper's phone.
+- **Only the owner approves** a house's week, moves a job, sets a limit or confirms a lab value. A helper who can't do a job says what is in the way, and it stands at the top of the owner's Today until it is answered. So does a house a helper walked, until the owner has gone through its move. A sowing over two weeks late is the owner's to drop, move or call sown, and is not on a helper's phone.
+- **On the walk a helper answers what stands in the house:** how the plants look, soil, leaks, problems with photos, leaning, last week's jobs. The move, whether last week's worked, fruit set, naming a photo, samples and lab values are the owner's. Of two answers to one question the later stands, but what a find is called is the owner's to change. Leaks, soil and wilting are asked once the owner's planner has been open that day, since the meters are read there.
 - **Anyone can add a job,** and records what they pick.
 - **Every record says who and when.** Only that person or the owner takes it back.
 
@@ -71,6 +72,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 **One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
+
+**Once a season the Forecast asks to use the farm's own yields next year** (#1605, `js/ownyields.js`). From December 1, on the Forecast and in one line on Today, until it is answered or put away with "Not this year". No yield changes without the grower's yes.
+
+- **What is asked.** Each yield that was 15% or more off what was recorded, with at least three weeks written down, by the limits Picked goes by. A week nobody wrote down is left out. Yields typed on one planting, live trays, a crop packed two ways, and plantings forecast by different figures are not asked about, nor is a part of the farm that is switched off. A crop cut once is held bed by bed, from three beds.
+- **A thin record starts switched off:** a yield with fewer than two thirds of its weeks written down says so.
+- **A crop sold by the head is never raised over one a plant.** More than that was more plants, not a better yield.
+- **The yes counts for next year's plan only.** The figures come into use when the plan is turned to that year, so this year's Forecast and Picked keep the ones they were made with. Turned back, they go again, for the latest season answered. A yield changed by hand in between stays as the grower set it. The same holds where one device said yes and another turned the plan.
 
 **The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
 

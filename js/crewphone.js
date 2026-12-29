@@ -12,10 +12,11 @@
  *       phone.leave()                this is nobody's phone again: all it held goes, and what was not sent with it
  *       phone.open()                 what the phone kept is read; then phone.view() answers without a signal
  *       phone.look()                 one round with the service: the copy, what waits is sent, what the others recorded
- *       phone.view()                 { plan, picks, at } as it stands with everyone's records on it, or null while no copy has come
+ *       phone.view()                 { plan, picks, asks, at } as it stands with everyone's records on it, or null while no copy has come
  *       phone.record({ kind, day, job, of, data })   kept here at once and sent with the next look; its id
  *       phone.takeBack(id)           the same for one of the helper's own
  *       phone.picture(name)          { bytes, type } of the farm's 'map' photo or its crops' 'thumbs', or null where it can't be had now
+ *       phone.photos()               { id: uri } of the finds in the records this phone holds
  *       phone.state()                { status, me, waiting, offline, said, stopped, left }
  *                 status: 'none' nobody's; 'in'; 'signin' the link has been replaced; 'off' taken off the crew
  *
@@ -27,10 +28,10 @@
  */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
-  const api = factory(node ? require('./sync.js') : root.LRFSync, node ? require('./crewtake.js') : root.LRFCrewTake, node ? require('./week.js') : root.LRFWeek, node ? require('./forecast.js') : root.LRFForecast);
+  const api = factory(node ? require('./sync.js') : root.LRFSync, node ? require('./crewtake.js') : root.LRFCrewTake, node ? require('./week.js') : root.LRFWeek, node ? require('./forecast.js') : root.LRFForecast, node ? require('./crewwalk.js') : root.LRFCrewWalk);
   if (node) module.exports = api;
   else root.LRFCrewPhone = api;
-})(typeof self !== 'undefined' ? self : this, function (Sync, Take, Week, Forecast) {
+})(typeof self !== 'undefined' ? self : this, function (Sync, Take, Week, Forecast, Walk) {
   'use strict';
   const HASH = '#crew=', ME = 'lrf-crew', OUT = 'lrf-crew-out';
   const BATCH = 60, MOST = 400 * 1024, WAIT = 30000;   // what the service takes at once, with room to spare; how long an answer is waited for
@@ -76,7 +77,7 @@
     };
     let me = stored(ME, null);     // { url, id, key, farm, name, kind, off, signin, left }
     let out = stored(OUT, []);     // the helper's own, in the order made: { id, kind, day, at, job, of, data, tried, seq }
-    let copy = null;               // { etag, n, at, plan, picks }
+    let copy = null;               // { etag, n, at, plan, picks, asks }
     let log = { seq: 0, records: [] };   // what the service's list held after the copy's own number, up to `seq`
     let offline = false;
     let said = '';
@@ -118,7 +119,7 @@
       const more = out.map((x, i) => ({ ...x, seq: from + 1 + i, by: me.id, name: me.name })).slice(front.ids.length);
       if (more.length) front = { on: plan, ids, plan: Take.take(front.plan, more, options(from + ids.length)).plan };
       if (!asked || asked.plan !== front.plan) asked = { plan: front.plan, picks: stillAsked(front.plan) };
-      return { plan: front.plan, picks: asked.picks, at: copy.at };
+      return { plan: front.plan, picks: asked.picks, asks: copy.asks || null, at: copy.at };
     }
     /** What was picked of each crop in a week to be sold. What was picked for the farm's own table is not among it: a restaurant is still owed that. */
     function pickedIn(plan) {
@@ -139,7 +140,7 @@
     }
 
     // ── what is kept ──
-    const keepCopy = () => host.kept.put({ etag: copy.etag, text: JSON.stringify({ of: me.id, n: copy.n, at: copy.at, copy: { plan: copy.plan, picks: copy.picks }, log }) }).catch(() => {});
+    const keepCopy = () => host.kept.put({ etag: copy.etag, text: JSON.stringify({ of: me.id, n: copy.n, at: copy.at, copy: { plan: copy.plan, picks: copy.picks, asks: copy.asks }, log }) }).catch(() => {});
     async function open() {
       if (copy) return;
       if (!me || !me.key) {   // it was shut out, and may have been closed before all it held was gone
@@ -230,7 +231,7 @@
       // what the copy holds already need not be kept beside it. One made from an earlier plan (the grower opened a backup) wants them again
       const n = meta.n || 0;
       log = copy && n >= copy.n ? { seq: Math.max(n, log.seq), records: log.records.filter(r => r.seq > n) } : { seq: n, records: [] };
-      copy = { etag: got.res.headers.get('x-lrf-etag'), n, at: meta.savedAt, plan: held.plan, picks: held.picks };
+      copy = { etag: got.res.headers.get('x-lrf-etag'), n, at: meta.savedAt, plan: held.plan, picks: held.picks, asks: held.asks };
       return true;
     }
     async function fetchLog() {
@@ -411,6 +412,7 @@
       }
       record({ kind: 'undo', day: host.today(), of: id });
     }
+    const photos = () => Object.fromEntries([...log.records, ...out].filter(r => r.kind === 'walk' && isObj(r.data) && r.data.photo).map(r => Walk.photo(r.data)).filter(Boolean).map(x => [x.id, x.uri]));
     const mine = rec => !!me && typeof rec === 'string' && rec.startsWith(`${me.id}-`);
     /** Is it still only on this phone? */
     const here = rec => out.some(x => x.id === rec && !x.seq);
@@ -428,7 +430,7 @@
       const status = !me ? 'none' : me.off ? 'off' : me.signin ? 'signin' : 'in';
       return { status, me: me && { id: me.id, name: me.name, kind: me.kind, farm: me.farm }, waiting: unsent().length, offline, said, stopped, left: (me && me.left) || [] };
     }
-    return { enter, leave, open, look, view, record, takeBack, picture, state, mine, here, heard };
+    return { enter, leave, open, look, view, record, takeBack, picture, photos, state, mine, here, heard };
   }
 
   return { link, read, create };

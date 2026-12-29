@@ -27,6 +27,7 @@
   const EVERY = 60000;   // how often an open page looks for what the others did, in ms
   const SETTLE = 1200;   // how long after a press the page is left to stand, in ms: the row pressed is still folding away
   const WEEK = 7 * 86400000;
+  const HEAVIEST = 120 * 1024;   // letters of a photo in a record of the walk: the service takes 128 KB with the words around it (worker/lrf-plan-sync.js)
 
   const stored = key => {
     try {
@@ -146,6 +147,7 @@
 
   /** Is the helper writing something? A page drawn again under them would lose it. */
   function writing() {
+    if (document.querySelector('dialog.np-walk[open]')) return true;   // a plan that changes under the walk closes it
     const el = document.activeElement;
     return !!el && el.matches('input:not([type="checkbox"], [type="radio"]), textarea, select');
   }
@@ -180,6 +182,8 @@
   /** What is a house's or a clock's to set is not on a helper's phone, so its pages and cards close, as they do on a farm without them. */
   function show(plan) {
     shown = plan;
+    const photos = Object.entries(phone.photos()).filter(([id]) => !root.LRFThumbs.get(id));
+    if (photos.length) root.LRFThumbs.putAll(Object.fromEntries(photos));
     App.showCopy({ ...plan, settings: { ...plan.settings, features: { ...(plan.settings || {}).features, climate: false, water: false } } });
   }
   function enter(sure) {
@@ -221,7 +225,7 @@
       }, { big: true })] });
     } else if (status === 'in' && (!ready || stored(MET) !== me.id)) {
       const wait = said || (offline ? 'There is no signal here. Your jobs open as soon as there is one.' : looked ? 'The farm’s planner has not sent the jobs yet. They come the next time it is open.' : 'Getting your jobs…');
-      const hello = stored(MET) === me.id ? '' : `${cap(owner())} added you. Here you’ll find each day’s jobs, what to pick and the Map.`;
+      const hello = stored(MET) === me.id ? '' : `${cap(owner())} added you. Here you’ll find each day’s jobs, ${me.kind === 'walk' ? 'what to pick, the Map and the walk through the houses' : 'what to pick and the Map'}.`;
       cover({ over, title: me.name ? `Hello, ${me.name}` : 'Hello', lines: ready ? [hello] : [wait], ready, keys: () => (hello ? [P.key('Start', () => {
         try {
           root.localStorage.setItem(MET, me.id);
@@ -288,6 +292,45 @@
       return recs.length > 0;
     };
     App.undo = () => App.crew.takeBack(...picked.splice(0));
+    // The walk writes in the plan's own book, as it does in the grower's planner. Here each save of it goes as the readings that are another after it.
+    App.saveWaterFeed = (next, label) => {
+      const book = (App.state.plan.lrfNext || {}).waterFeed || {};
+      const { walks, done, undone } = root.LRFCrewWalk.changes(book, next);
+      const nameOf = id => (App.state.plan.gardens.find(g => g.id === id) || {}).name || '';
+      const list = [
+        ...walks.map(({ gardenId, day, parts, jobs }) => ({ kind: 'walk', day, data: { name: nameOf(gardenId), gardenId, parts, ...(jobs.length ? { jobs } : {}) } })),
+        ...done.map(t => ({ kind: 'done', job: `task|${t.id}`.slice(0, 200), data: { task: t.id, name: t.text } }))
+      ];
+      const back = undone.map(t => ((book.tasks[t.id] || {}).tick || {}).rec).filter(phone.mine);
+      if (list.length || back.length) own(() => {
+        for (const r of list) phone.record({ day: App.today(), ...r });
+        back.forEach(phone.takeBack);
+      });
+      return !!label;
+    };
+    App.keepThumb = async (id, taken) => {
+      const uri = await lighter(taken);
+      root.LRFThumbs.putAll({ [id]: uri });
+      inside = true;   // the page is drawn again with the find itself, which is saved next: a plan that changes before that closes the walk
+      try {
+        phone.record({ kind: 'walk', day: App.today(), data: { photo: { id, uri } } });
+      } finally {
+        inside = false;
+      }
+      return true;
+    };
+  }
+  /** A photo as large as one record may be: leaves close up can come out heavier than the service takes. */
+  async function lighter(uri) {
+    let made = uri;
+    for (const px of [480, 360, 240]) {
+      if (made.length <= HEAVIEST) break;
+      const img = new Image();
+      img.src = uri;
+      await img.decode();
+      made = await root.LRFThumbs.make(img, px);
+    }
+    return made;
   }
   async function start() {
     if (link && !stored('lrf-crew') && (await spared().catch(() => false))) {
@@ -307,6 +350,7 @@
     for (const [on, name] of [[document, 'visibilitychange'], [root, 'online'], [root, 'pageshow']]) on.addEventListener(name, look);
     setInterval(look, EVERY);
     document.addEventListener('focusout', () => setTimeout(changed));
+    root.addEventListener('lrf:walk-closed', () => setTimeout(changed));
     root.addEventListener('storage', e => phone.heard(e.key));
   }
 
@@ -316,6 +360,14 @@
     store: { readOnly: 'crew', backend: 'memory', failing: '', full: '', pending: false, held: false, count: 0, save: () => {}, saveNow: none, loadBlob: none, saveBlob: none, clearBlob: none, release: () => {}, retry: none, raw: () => null, takeOver: none },
     owner,
     picks: () => (phone.view() || {}).picks || null,
+    /** Is this helper let in to walk the houses, and does the farm have a walk? */
+    walks: () => (phone.state().me || {}).kind === 'walk' && !!(phone.view() || {}).asks,
+    asked: () => (phone.view() || {}).asks || null,
+    /** What the farm's readings make the walk ask in each house. They are of one day: on another only what the houses themselves ask is asked. */
+    walk(day) {
+      const { asks } = phone.view() || {};
+      return asks && asks.day === day ? asks.stops : {};
+    },
     record: (...records) => own(() => records.map(r => phone.record({ day: App.today(), ...r }))),
     takeBack: (...ids) => own(() => ids.forEach(phone.takeBack)),
     mine: phone.mine,

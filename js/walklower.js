@@ -4,6 +4,7 @@
  * two pages from there. */
 (function (root) {
   'use strict';
+  const App = root.LRFApp;
   const Walk = root.LRFWalkView;
   const UI = root.LRFUI;
   const E = root.LRFEngine;
@@ -67,13 +68,14 @@
     const { rows } = lowering(ctx);
     if (!rows.length) return ctx.back();
     const before = new Set(rows.filter(row => row.last === ctx.day).map(row => row.key)), on = new Set(before);
+    const theirs = new Set([...before].filter(key => App.crew && !App.crew.mine(ctx.walk?.lowered?.[key]?.rec)));   // a row somebody else wrote down today is not a helper's to take off
     const beds = [...new Set(rows.map(row => row.bedId))].map(id => [id, rows.filter(row => row.bedId === id)]);
     const strips = [];
     const card = h('div.np-walk-lower', beds.map(([bedId, list], b) => h('section', { style: `--np-rows:${list.length}` },
       h('h2', String(ctx.engine.bedOf(bedId)?.bed || bedId), h('small', [...new Set(list.map(row => CROPS[row.cherry ? 'cherry' : 'tomato'].short))].join(', '))),
       h('div', list.map((row, i) => {
         const pic = h('i'), foot = h('b'), name = rowName(row);
-        const el = h('button', { type: 'button', dataset: { hook: 'walk-lower-row', row: row.key }, onclick: () => {
+        const el = h('button', { type: 'button', disabled: theirs.has(row.key), dataset: { hook: 'walk-lower-row', row: row.key }, onclick: () => {
           on[on.has(row.key) ? 'delete' : 'add'](row.key);
           show();
         } }, pic, h('span', name), foot);
@@ -81,11 +83,12 @@
         return el;
       })))));
     const all = P.key(' ', () => {
-      if (on.size === rows.length) on.clear();
-      else for (const row of rows) on.add(row.key);
+      const all = on.size === rows.length;
+      for (const { key } of rows) if (!theirs.has(key)) on[all ? 'delete' : 'add'](key);
       show();
     }, { big: true });
     all.dataset.hook = 'walk-lower-all';
+    all.disabled = theirs.size === rows.length;
     const page = ctx.page({ fill: true, part: ASK.lowered.part, see: card, ask: WORDS.which, left: all, own: true });
 
     function show() {
