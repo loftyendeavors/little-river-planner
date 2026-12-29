@@ -28,24 +28,30 @@
   const setOf = (eng, { day, bed, set }) => Crates.sets(eng, Crates.byDay(eng, bed).get(day)).find(x => x.id === set) || null;
   /** The crop's row in the Forecast, by the unit it is mostly sold in. */
   const rowOf = (model, cropId) => model.rows.filter(r => r.cropId === cropId && !r.thing && r.total > 0).sort((a, b) => b.total - a.total)[0] || null;
-  function startAt(row, weeks) {
+  function startAt(row, model) {
     if (START[row.unit]) return START[row.unit];
     if (row.group === 'flower' && F.unitWord(2, row.unit, row.group) === 'stems') return START.stem;
-    const half = S.usualWeek(weeks.filter(w => w.have > 0.5).map(w => ({ n: w.have }))) / 2;
+    const half = S.usualWeek(S.weeksOf(model, row)) / 2;
     return half >= 20 ? Math.round(half / 10) * 10 : Math.max(1, Math.round(half));
+  }
+  /** A crop's row and the weeks the page has for it: { row, weeks }, or null where there are none. until: the page's last week, where it has one. */
+  function weeksFor(cropId, until) {
+    const model = root.LRFWeeksToFill.model(), row = rowOf(model, cropId);
+    const weeks = row ? Short.weeksOf(model, row, { today: App.today(), until: until || new Date(App.planYear(), 9, 24), whole: !until }) : [];
+    return weeks.length ? { row, weeks } : null;
   }
   function read() {
     const eng = App.state.engine, today = App.today();
     if (m && m.eng === eng && m.today === today && m.from === ui.from) return m;
     const { from } = ui, set = from && from.bed ? setOf(eng, from) : null, job = from && (!from.bed || set) ? Short.jobOf(eng, { day: from.day, set }) : null;
     m = { eng, today, from, set, job, row: null, weeks: [], found: new Map(), fill: null };
-    const model = root.LRFWeeksToFill.model(), row = job && rowOf(model, job.cropId);
-    if (!row) return m;
-    const year = App.planYear(), weeks = Short.weeksOf(model, row, { today, until: ui.until || new Date(year, 9, 24), whole: !ui.until });
-    if (weeks.length) ui.until = weeks[weeks.length - 1].to;   // what is planted here can be picked later still: the page's last week stays
+    const had = job && weeksFor(job.cropId, ui.until);
+    if (!had) return m;
+    const { row, weeks } = had, year = App.planYear();
+    ui.until = weeks[weeks.length - 1].to;   // what is planted here can be picked later still: the page's last week stays
     return Object.assign(m, { row, weeks, key: `${job.cropId}|${row.unit}`, finder: Short.finder(eng, job, { row, weeks, year, today, engineAfter: App.engineAfter }) });
   }
-  const least = () => ui.least.get(m.key) || startAt(m.row, m.weeks);
+  const least = () => ui.least.get(m.key) || startAt(m.row, root.LRFWeeksToFill.model());
   const low = w => w.have < least();
   const amount = n => F.amount(F.sendShown(n, m.row.unit), m.row.unit, m.row.group), figure = n => root.LRFSuWeeks.figure(n, m.row);
   const unit = () => F.unitWord(2, m.row.unit, m.row.group);
@@ -229,15 +235,16 @@
     $('shortWrap').scrollTop = 0;
   }
   // ── the ways in ──
-  /** Where a planting of a tower or a crate is found again: { day } or { day, bed, set }. Null for any other, and for one nothing is picked from. */
+  /** Where a planting of a tower or a crate is found again: { day } or { day, bed, set }. Null for any other, for one nothing is picked from, and where the year has no weeks left to fill. */
   function whereIs(p) {
     const eng = App.state.engine, r = p && eng.calc(p), crop = r && eng.crop(p.cropId);
     if (!r || crop.micro || !(r.harvestDays > 0) || !E.validDate(r.field)) return null;
     const day = E.d2s(E.validDate(r.planned) ? r.planned : r.field);
-    if (eng.isTower(r.b)) return { day };
+    const left = job => job && weeksFor(job.cropId);   // the crop the page is about is the one the day's towers, or the set, have most of
+    if (eng.isTower(r.b)) return left(Short.jobOf(eng, { day, set: null })) ? { day } : null;
     if (!Crates.groupsOf(eng).some(b => b.id === p.bedId)) return null;
     const set = Crates.sets(eng, Crates.byDay(eng, p.bedId).get(day)).find(x => x.flowers.some(f => f.id === p.id));
-    return set ? { day, bed: p.bedId, set: set.id } : null;
+    return set && left(Short.jobOf(eng, { day, set })) ? { day, bed: p.bedId, set: set.id } : null;
   }
   const key = (where, more) => P.key('Fill Short Weeks', () => open(where), { look: 'white', hook: 'short-weeks', ...more });
   root.LRFShortPage = { init, open, draw, whereIs, key, now: () => m, week, least };

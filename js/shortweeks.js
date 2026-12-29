@@ -95,13 +95,13 @@
   }
 
   // ── the weeks ──
-  /** The weeks of the year from this one on, from the first with something to pick to `until`, or where `whole` to the last with something if that is later: [{ i, from, to, i0, i1, have }]. model, row: the Forecast's. */
+  /** The weeks of the year from this one on, no sooner than its first with something to pick, to `until`, or where `whole` to the last with something if that is later. A week with nothing after the first pick is a short one, also once the last pick is past: [{ i, from, to, i0, i1, have }]. model, row: the Forecast's. */
   function weeksOf(model, row, { today, until, whole = true }) {
-    const now = E.s2d(today), list = F.periods(model, 'week').map((w, i) => ({ i, from: w.start, to: w.end, i0: w.i0, i1: w.i1, have: F.sum(row.days, w.i0, w.i1) })).filter(w => w.to >= now);
+    const now = E.s2d(today), list = F.periods(model, 'week').map((w, i) => ({ i, from: w.start, to: w.end, i0: w.i0, i1: w.i1, have: F.sum(row.days, w.i0, w.i1) }));
     const some = list.filter(w => w.have > 0.5);
     if (!some.length) return [];
     const last = whole ? Math.max(+some[some.length - 1].to, +until) : +until;
-    return list.filter(w => w.from >= some[0].from && +w.from <= last);
+    return list.filter(w => w.to >= now && w.from >= some[0].from && +w.from <= last);
   }
   /** What a planting adds to each of these weeks, as the Forecast would count it: a list as long as weeks. */
   function addsTo(planting, job, row, weeks, year) {

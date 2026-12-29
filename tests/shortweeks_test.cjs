@@ -64,6 +64,13 @@ for (let x; (x = Short.plantOn(packed, job, one.day, { today: TODAY, after: ops 
 is('where fewer towers stand open than it takes there is no planting', [times <= open / job.n, times < 40], [true, true]);
 is('where a week is picked comes to what it has', round([Short.fromWhere(eng, towers.row, week).reduce((n, x) => n + x.n, 0)]), round([week.have]));
 
+// lettuce in the May 3 towers alone, on a day after they are picked: what is left of the season is short, and can still be planted for
+{
+  const past = '2027-08-10', alone = E.create({ ...plan, plantings: plan.plantings.filter(p => p.cropId !== job.cropId || source.includes(p)) }, Lib), { model, row } = rowOf(alone, job.cropId);
+  const left = Short.weeksOf(model, row, { today: past, until: new Date(YEAR, 9, 24) }), finder = Short.finder(alone, job, { row, weeks: left, year: YEAR, today: past, engineAfter: ops => withOps(alone.plan, ops) });
+  is('after the last picking every week left is short, and one of them can be filled', [left.length > 8 && left.every(w => w.have < 0.5), left[0].from <= E.s2d(past) && left[0].to >= E.s2d(past), left.some(w => finder.best(w))], [true, true, true]);
+}
+
 // ── crates ──
 const bed = Crates.groupsOf(eng).find(b => /flower/i.test(b.bed)), stands = Crates.byDay(eng, bed.id), snap = [...stands].flatMap(([day, list]) => Crates.sets(eng, list).map(set => ({ day, set }))).find(x => x.day > TODAY && x.set.flowers[0].cropId === 'snapdragon');
 const crate = Short.jobOf(eng, { day: snap.day, set: snap.set }), group = ask(eng, crate), short = group.weeks.filter(w => w.have < 40).find(w => group.finder.best(w)), more = group.finder.best(short);
