@@ -149,7 +149,8 @@ of Checks on main puts the site up at once only when it holds a merge not yet li
 An open issue labelled `hold-publish` stops every one of these. Started by hand, the workflow takes the newest commit that
 passed. The list is main's last 100 commits against the last 100 runs of Checks. The site carries `deployed-commit.txt`, the
 commit it was put up from, which is how the next run knows what is live. Before it uploads, it writes `js/built.js` and
-`sw.js` with `tools/shared.cjs` ("Two builds side by side"). Pages has been set to "GitHub Actions" since Dec 10, 2026:
+`sw.js` with `tools/shared.cjs` ("Two builds side by side"), and packs the scripts and style sheets into some fifty files
+(`tools/pack.cjs`; the check `packed` opens the same). Pages has been set to "GitHub Actions" since Dec 10, 2026:
 nothing reaches the site without passing its checks.
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:

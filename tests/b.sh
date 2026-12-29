@@ -222,6 +222,12 @@ for n in "$@"; do
 try:
     d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('site', len(d)-len(bad), 'of', len(d), bad)
 except Exception: print('site NO RESULT', t[-300:])" ;;
+    packed) rm -rf $W/packed && mkdir -p $W/packed && for f in $(sed -n 's/^ *SERVE: //p' $REPO/.github/workflows/pages.yml); do if [ -e "$SITE/$f" ]; then cp -R "$SITE/$f" $W/packed/; fi; done
+      node $REPO/tools/pack.cjs $W/packed $SCRATCH > $W/packed.out 2>&1 && SITE=$W/packed || { echo "packed NO RESULT $(tail -2 $W/packed.out | cut -c1-300)"; continue; }
+      python3 -I $REPO/tools/site_check.py $SITE $ZIP $S/packed.png 2>&1 | tail -1 | python3 -I -c "import json,sys; t=sys.stdin.read()
+try:
+    d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('packed', len(d)-len(bad), 'of', len(d), bad)
+except Exception: print('packed NO RESULT', t[-300:])"; SITE=$REPO ;;   # the site as it is put up, in packs: opened, a backup loaded, and offline
     step3a-site) python3 -I $T/step3a_check.py $SITE $S/step3a-site $ZIP 2>&1 | tally step3a-built-site ;;
     step3b-site) python3 -I $T/step3b_check.py $SITE $S/step3b-site $ZIP 2>&1 | tally step3b-built-site ;;
     wide-site) python3 -I $T/wide_check.py $SITE $S/wide-site $ZIP 2>&1 | tally wide-and-light-built-site ;;
