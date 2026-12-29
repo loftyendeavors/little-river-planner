@@ -72,9 +72,9 @@
     if (!r || !on) return { why: 'not-failed' };
     if (!eng.isSoilBed(r.b) || r.g.type !== 'field') return { why: 'not-a-field-bed' };
     if (r.layout) return { why: 'shares-its-bed' };   // it holds some of the bed's rows, and another crop's rows would not be the same ones
-    const today = options.today ? E.s2d(options.today) : on, from = later(on, today), free = slot(eng, p, r, from), ground = eng.footprint(p, r), ft = Math.min(r.physicalLength, r.cap - ground.a0);
+    const today = options.today ? E.s2d(options.today) : on, from = later(on, today), free = slot(eng, p, r, from), ground = eng.footprint(p, r), ft = Math.max(0, Math.min(r.physicalLength, r.cap - ground.a0));
     const said = { bed: r.b, garden: r.g, ft, from, until: free && free.until, next: free && free.next, list: [] };
-    if (!free) return said;
+    if (!free || ft < EPS) return said;   // one written down as starting past the bed's end leaves no ground in it
     const place = ft < r.cap - EPS ? { ft, ...(ground.a0 > EPS ? { startFt: ground.a0 } : {}) } : {};
     const again = Rails.copyOf(eng, p);
     for (const key of ['sowOn', 'harvestEnd', 'note', 'ft', 'startFt']) delete again[key];   // the days and the note were for the one that was lost; its stretch is `place`

@@ -24,6 +24,7 @@ NODE = [
  ("next year's crops are offered", BC, "r.last.getFullYear() !== free.year", "r.last.getFullYear() !== r.field.getFullYear()"),
  ("the crop before it is not waited out", BC, "x.through === Infinity || x.from >= r.field", "true"),
  ("a length past the end of its bed is kept", BC, "r.cap - ground.a0)", "r.cap)"),
+ ("one that starts past its bed's end is given the whole bed", BC, "!free || ft < EPS", "!free"),
  ("a crop from bulbs is not put in again", BC, "kinds.push(own);", "own.material !== 'bulb' && kinds.push(own);"),
  ("the season is not asked", BC, "|| S.seasonTrouble(eng, p, r)) return null;", ") return null;"),
  ("a crop that only bolts is offered", BC, "!(r.harvestDays > r.blackoutDays)", "!(r.harvestDays > 0)"),

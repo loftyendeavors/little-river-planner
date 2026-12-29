@@ -85,6 +85,7 @@ check('a planting in a part of its bed leaves that stretch to the others', part.
 check('one written down as longer than its bed is sown again over the bed', (x => x.again && x.r.physicalLength === 90)(lost(squash.id, '2027-06-09', { edit: { ft: 200 } }).out.list[0]));
 const past = lost(squash.id, '2027-06-09', { edit: { ft: 80, startFt: 30 } }).out;
 check('one written down as running past the end of its bed is sown again to the end', past.ft === 60 && past.list[0].again && past.list.every(x => x.p.ft === 60 && x.p.startFt === 30));
+check('one written down as starting past the end of its bed has nothing to offer', (o => o.ft === 0 && o.list.length === 0)(lost(squash.id, '2027-06-09', { edit: { ft: 40, startFt: 120 } }).out));
 check('a bed that was planted again before the failure was written down has nothing to offer', lost(squash.id, '2027-06-09', { today: '2027-09-10', beside: [after] }).out.list.length === 0);
 
 // ── 4. what is left out ──
