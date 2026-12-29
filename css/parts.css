@@ -306,8 +306,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 [data-fruit="gold"] .np-house-fruit { fill: var(--np-amb); }
 [data-fruit="plum"] .np-house-fruit { fill: var(--np-fruit-5); }
 [data-fruit="mixed"] .np-house-fruit { fill: var(--np-fruit-10); }
-/* the tops of Climate and Orders, whose pages are still drawn from css/app.css */
-.np-orders-top { padding: var(--np-space-8) var(--np-space-24) 0; }
+/* the tops of Climate, whose page is still drawn from css/app.css, and of Orders */
 .phone :is(.np-cl-top, .np-orders-top) { display: grid; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) 0; background: none; }
 .phone .np-orders-top { padding-bottom: var(--np-space-12); }
 .phone .np-cl-top #clRead { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
