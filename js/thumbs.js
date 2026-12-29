@@ -101,24 +101,29 @@
     sunflower: 'v_vincent_s_fresh', dahlia: 'dahlias', snapdragon: 'v_potomac_mix_custom', stock: 'v_stox_rose_pink', cosmos: 'v_double_click_mix', mg_sunflower: 'm_sunflower_shoots', mg_pea: 'm_pea_shoots',
     mg_radish: 'm_radish', mg_broccoli: 'm_broccoli', mg_arugula: 'm_arugula', mg_mustard: 'm_mustard', mg_basil: 'm_basil', mg_cilantro: 'm_cilantro', mg_mix: 'm_brassica_mix', mg_wheatgrass: 'm_wheatgrass',
     lettuce: 'v_higgs_salanova_green_butter', pak_choi: 'bok_choy', shallot: 'v_cuisse_de_poulet_shallot', yarrow: 'v_flowerburst_red_shades', rudbeckia: 'v_prairie_sun', lisianthus: 'v_viviana_pink',
-    marigold: 'v_coco_mix', strawflower: 'v_monstrosum_tall_mix'
+    marigold: 'v_coco_mix', strawflower: 'v_monstrosum_tall_mix',
+    head_lettuce: 'v_higgs_salanova_green_butter', salad_mix: 'salad_mix_baby', microgreen: 'm_spicy_greens', hakurei_turnip: 'v_hakurei', rainbow_carrot: 'v_glow_stix_sunrise_mix', bush_bean: 'v_affirmed',
+    snap_pea: 'v_super_sugar_snap', napa_cabbage: 'mini_napa', celery_root: 'celeriac', cherry_tomato: 'v_attracta', grape_tomato: 'v_amai', asian_eggplant: 'v_turkish_delight', sweet_pepper: 'v_cornito_rosso',
+    seasoning_pepper: 'v_aji_dulce', cornflower: 'bachelor_s_buttons', bachelor_s_button: 'bachelor_s_buttons', lily: 'v_belvedere', gladiolus: 'v_charm', gladioli: 'v_charm'
   };
+  /** A name as one and as many, since the store and the grower may each say either: berry and berries, radish and radishes. */
+  const oneAndMany = n => [n, n.replace(/s$/, ''), n.replace(/es$/, ''), n.replace(/ies$/, 'y'), n + 's', n + 'es', n.replace(/y$/, 'ies')];
   /** A crop's photo id in the store, or ''. A name has to fit whole: "Sweet potato" is no potato. A microgreen never takes the grown plant's photo. */
   function cropStoreId(crop, catalog) {
     const photos = catalog && catalog.photos;
     if (!crop || !photos || typeof photos !== 'object') return '';
     const micro = isMicroCrop(crop), said = slugify(String(crop.name || '').replace(/\([^)]*\)/g, ' ').replace(/^\s*micro\b/i, ' '));
-    const names = [said, said.replace(/s$/, ''), said + 's'].filter(n => n.length > 1);
+    const names = [...new Set(oneAndMany(said))].filter(n => n.length > 1);
     const ids = [CROP_PHOTO[crop.id], ...names.flatMap(n => (micro ? ['m_' + n, `m_${n}_shoots`] : [CROP_PHOTO[n], n]))];
     return ids.find(id => id && Object.hasOwn(photos, id) && (!micro || id.startsWith('m_'))) || '';
   }
   const validDim = d => Array.isArray(d) && d.length === 2 && Number(d[0]) > 0 && Number(d[1]) > 0;
-  /** Resolve the best indexed file URL for an approved photo id: 640 JPEG first, else original. */
-  function storeFileFor(catalog, id, origin) {
+  /** Resolve the best indexed file URL for an approved photo id: 640 JPEG first, else original. large: the 1280 JPEG or the original first. */
+  function storeFileFor(catalog, id, origin, large) {
     if (!catalog || !catalog.photos || !id || !Object.hasOwn(catalog.photos, id)) return null;
     const sizes = catalog.photos[id];
     if (!sizes || typeof sizes !== 'object') return null;
-    const size = validDim(sizes['640']) ? '640' : (validDim(sizes.original) ? 'original' : '');
+    const size = (large ? ['1280', 'original', '640'] : ['640', 'original']).find(k => validDim(sizes[k])) || '';
     if (!size) return null;
     const dim = sizes[size];
     const versions = catalog.versions && Object.hasOwn(catalog.versions, id) ? catalog.versions[id] : null;
@@ -127,6 +132,12 @@
     const base = String(origin || STORE_ORIGIN).replace(/\/+$/, '');
     const url = `${base}/photos/${file}${rev ? '?v=' + encodeURIComponent(rev) : ''}`;
     return { id, size, width: Number(dim[0]), height: Number(dim[1]), rev, url };
+  }
+  /** Who took a store photo, where its license asks for the name: { by, license, terms, page }, or null. */
+  function creditFor(catalog, id) {
+    const c = catalog && catalog.credits && id && Object.hasOwn(catalog.credits, id) ? catalog.credits[id] : null;
+    if (!c || ![c.by, c.license].every(t => typeof t === 'string' && t) || ![c.terms, c.page].every(u => /^https:\/\/\S+$/.test(u))) return null;
+    return { by: c.by, license: c.license, terms: c.terms, page: c.page };
   }
   /** Detect near-white side bands (>97% pixels >235 in R, G and B), matching chef/src/app.tsx bandsOf. */
   function detectBands(rgba, w, h) {
@@ -246,12 +257,50 @@
   const CROP = 'crop:';
   const ofCrop = cropId => (cropId && Object.hasOwn(crops, cropId) ? crops[cropId] : '');
   /** What to show for a variety: its own photo, else its crop's. `get` answers for its own alone. */
-  const pic = id => get(id) || (id ? ofCrop(id.startsWith(CROP) ? id.slice(CROP.length) : cropOf[id]) : '');
+  const pic = id => get(id) || ofCrop(cropIdOf(id));
   const forCrop = cropId => get(best[cropId]) || ofCrop(cropId);
   /** What pictures a crop, to be given to `pic` or `el`: a variety, or the crop's own photo. */
   const varietyOf = cropId => best[cropId] || (ofCrop(cropId) ? CROP + cropId : '');
   /** Is there a picture for this crop, kept here or to be shown from where it came? */
   const cropHas = cropId => has(best[cropId]) || !!ofCrop(cropId);
+  /** The crop a picture's id stands for: the crop itself, or the variety's. */
+  const cropIdOf = id => (String(id || '').startsWith(CROP) ? id.slice(CROP.length) : cropOf[id] || '');
+
+  // A kept photo is 240 px, which is soft where a page draws it large. There the store's own file takes its place once it is in sight.
+  const LARGE = 120, SAME = 12;
+  const sharp = new Map(), inSight = new WeakMap();
+  let sharpener = null, watch = null;
+  /** fn(id) resolves to the sharp picture of what `pic` shows for an id, or '' where there is none; it rejects where it can't tell yet. */
+  function setSharpener(fn) {
+    sharpener = fn;
+    sharp.clear();
+  }
+  function whenSeen(node, run) {
+    if (!root.IntersectionObserver) return void run();
+    watch = watch || new root.IntersectionObserver(list => {
+      for (const { isIntersecting, target } of list) if (isIntersecting) {
+        watch.unobserve(target);
+        inSight.get(target)();
+      }
+    }, { rootMargin: '200px' });
+    inSight.set(node, run);
+    watch.observe(node);
+  }
+  function sharpen(img, id) {
+    if (!sharpener) return;
+    const from = pic(id);
+    let one = sharp.get(id);
+    if (!one || one.from !== from) sharp.set(id, one = { from, uri: '', job: null });   // the grower has changed the photo since
+    if (one.uri) {
+      img.src = one.uri;
+      return;
+    }
+    whenSeen(img, async () => {
+      one.job = one.job || sharpener(id);
+      try { one.uri = await one.job; } catch (_) { one.job = null; }   // asked again when it is next drawn
+      if (one.uri && sharp.get(id) === one) img.src = one.uri;
+    });
+  }
   const letter = (node, label) => { node.classList.add('none'); node.replaceChildren(h('span', String(label || '').trim().charAt(0).toUpperCase())); };
 
   /**
@@ -261,7 +310,11 @@
   function el(o) {
     const id = o.varietyId || (o.cropId ? varietyOf(o.cropId) : ''), far = remoteOf(id), stand = pic(id) || ofCrop(o.cropId), uri = far ? '' : stand;
     const node = h('span.thumb' + (o.cls ? '.' + o.cls.split(' ').join('.') : ''), { style: { '--thumb': (o.size || 32) + 'px', '--thumb-c': o.color || 'var(--line)' } });
-    if (uri && isThumb(uri)) node.append(h('img', { src: uri, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false }));
+    if (uri && isThumb(uri)) {
+      const img = h('img', { src: uri, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false });
+      node.append(img);
+      if (o.size >= LARGE || /\bfill\b/.test(o.cls || '')) sharpen(img, pic(id) ? id : CROP + o.cropId);
+    }
     // from the supplier's own site: no referrer is sent, it loads when it scrolls into view, and offline its crop's photo or the letter stands in
     else if (far) node.append(h('img', { src: far, alt: '', decoding: 'async', loading: 'lazy', referrerPolicy: 'no-referrer', draggable: false, onerror: e => { if (stand && e.target.src !== stand) e.target.src = stand; else letter(node, o.label); } }));
     else letter(node, o.label);
@@ -270,8 +323,8 @@
     for (const img of node.querySelectorAll('img')) img.setAttribute('draggable', 'false');
     return node;
   }
-  /** A picture file or blob -> a small JPEG data: address. Optional { trimBands, square } for catalog shots. */
-  async function make(blob, max = 240, opts) {
+  /** A picture file or blob, drawn no longer than max on a canvas. Optional { trimBands, square } for catalog shots. */
+  async function drawn(blob, max, opts) {
     const bitmap = await createImageBitmap(blob);
     try {
       const bw = bitmap.width;
@@ -291,11 +344,21 @@
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, ht);
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bitmap, box.sx, box.sy, box.sw, box.sh, 0, 0, w, ht);
-      return canvas.toDataURL('image/jpeg', 0.74);
+      return canvas;
     } finally {
       if (bitmap.close) bitmap.close();
     }
+  }
+  /** A picture file or blob -> a small JPEG data: address. */
+  const make = async (blob, max = 240, opts) => (await drawn(blob, max, opts)).toDataURL('image/jpeg', 0.74);
+  /** Are two files the same photograph, whatever their size? Each is cut alike and its light and color compared on a grid of 12 by 12. */
+  async function alike(a, b) {
+    const [x, y] = await Promise.all([a, b].map(async blob => (await drawn(blob, 12, { trimBands: true, square: true })).getContext('2d').getImageData(0, 0, 12, 12).data));
+    let off = 0;
+    for (let i = 0; i < x.length; i++) off += Math.abs(x[i] - y[i]);
+    return off / (x.length * 0.75) < SAME;
   }
   /** Several thumbnails at once, with one notice to the views. */
   function putAll(more) {
@@ -310,6 +373,7 @@
     slugify,
     storeIdFor,
     storeFileFor,
+    creditFor,
     cropStoreId,
     detectBands,
     cropBox,
@@ -332,6 +396,9 @@
     varietyOf,
     el,
     make,
+    alike,
+    cropIdOf,
+    setSharpener,
     setRemote,
     remoteOf,
     on: fn => listeners.push(fn),

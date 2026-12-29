@@ -1624,6 +1624,7 @@
     'settings.ownYields.set[].env': 'text',
     'settings.ownYields.set[].was': 'null|number',
     'settings.ownYields.set[].to': 'number',
+    'settings.phone': 'text',                     // the farm's number, digits only, given to the kitchens' pages; absent, they have none
     'settings.place': 'object whole',             // where the farm is; the heights of its land follow from it (js/land.js)
     'settings.place.lat': 'number',
     'settings.place.lon': 'number',

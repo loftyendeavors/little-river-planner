@@ -69,6 +69,23 @@ STORE_FILES = {
     '/photos/v_caraflex-640.jpg': jpeg_bytes(640, 425, (140, 50, 180)),
     '/photos/v_contessa-640.jpg': jpeg_bytes(640, 425, (20, 120, 200)),
 }
+STORE_FILES.update({
+    '/photos/v_kardinata-1280.jpg': jpeg_bytes(1280, 850, (210, 40, 35), bands=(214, 214)),
+    '/photos/v_dragon_s_tongue-1280.jpg': jpeg_bytes(1280, 850, (235, 120, 20)),
+    '/photos/v_caraflex-1280.jpg': jpeg_bytes(1280, 850, (140, 50, 180)),
+})
+# how wide the picture of a variety is in the photos of Seeds, and its middle, once the sharp one had time to come
+GALLERY = """async id => {
+  const img = document.querySelector(`#sdBody .np-sd-photo[data-variety="${id}"] .thumb img`);
+  if (!img) return null;
+  img.scrollIntoView({ block: 'center' });
+  for (let i = 0; i < 40 && img.naturalWidth <= 240; i++) await new Promise(r => setTimeout(r, 50));
+  await img.decode();
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 1;
+  x.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+  return { wide: img.naturalWidth, mid: [...x.getImageData(0, 0, 1, 1).data].slice(0, 3) };
+}"""
 STORE_REV = ['rev1']
 STORE_HITS = []
 
@@ -97,6 +114,7 @@ class StoreHandler(http.server.BaseHTTPRequestHandler):
                     'v_dragon_s_tongue': {'640': STORE_REV[0]},
                     'v_caraflex': {'640': STORE_REV[0]},
                 },
+                'credits': {'v_contessa': {'by': 'Ann Example', 'license': 'CC BY 2.0', 'terms': 'https://creativecommons.org/licenses/by/2.0/', 'page': 'https://example.invalid/tomato'}},
                 'missing': [],
             }).encode()
             self.send_response(200)
@@ -283,6 +301,15 @@ with sync_playwright() as pw:
               crop_im.size == (240, 240) and crop_mid[2] > 170 and crop_mid[0] < 60 and crop_shown and page.evaluate('(id) => !LRFThumbs.get(id) && !(id in LRFApp.state.keptThumbs)', bare),
               {'size': crop_im.size, 'mid': crop_mid, 'shown': crop_shown})
 
+        credit = page.evaluate("""() => {
+          LRFPhotos.open();
+          const line = document.querySelector("[data-hook='photos-credits']"), out = line && { says: line.textContent, links: [...line.querySelectorAll('a')].map(a => a.href) };
+          document.querySelector('#photosShut').click();
+          return out;
+        }""")
+        check('Photos says whose the crop photos are: the supplier once, and by name where a license asks for it',
+              bool(credit) and 'Ann Example' in credit['says'] and 'CC BY 2.0' in credit['says'] and credit['links'] == ['https://www.johnnyseeds.com/', 'https://example.invalid/tomato', 'https://creativecommons.org/licenses/by/2.0/'], credit)
+
         # Bump store revision and explicitly re-run rebuildThumbs: grower uploads stay untouched.
         STORE_REV[0] = 'rev2'
         page.evaluate("async (ids) => { await LRFApp.rebuildThumbs([ids.dragon, ids.caraflex]); }", ids)
@@ -302,11 +329,27 @@ with sync_playwright() as pw:
         }""", got['kard'])
         seed_photos(page)
         page.wait_for_timeout(400)
-        seeds_gal_ok = page.evaluate("""(uri) => {
-          const imgs = [...document.querySelectorAll('#sdBody .np-sd-photo .thumb img')];
-          return imgs.some(i => i.src === uri);
-        }""", got['kard'])
+        large = page.evaluate(GALLERY, ids['kard'])
+        seeds_gal_ok = bool(large) and large['mid'][0] > 160 and large['mid'][1] < 80
         page.screenshot(path=os.path.join(shots, 'seeds-gallery-1707.png'))
+        page.fill('#sdSearch', "Dragon's Tongue")
+        page.wait_for_timeout(400)
+        mine = page.evaluate(GALLERY, ids['dragon'])
+        page.fill('#sdSearch', 'Caraflex')
+        page.wait_for_timeout(400)
+        unsaid = page.evaluate(GALLERY, ids['caraflex'])
+        # the same photograph kept without a word of where it came from: now it may be exchanged
+        page.evaluate("""async id => {
+          const blob = await (await fetch(LRFThumbs.storeOrigin() + '/photos/v_caraflex-640.jpg')).blob();
+          LRFThumbs.put(id, await LRFThumbs.make(blob));
+          LRFApp.emit('plan');
+        }""", ids['caraflex'])
+        page.wait_for_timeout(400)
+        same = page.evaluate(GALLERY, ids['caraflex'])
+        page.evaluate('([id, uri]) => LRFThumbs.put(id, uri)', [ids['caraflex'], got['caraflex']])
+        check("where a photo is shown large the store's sharp one takes its place, and never that of a photo the grower gave",
+              bool(large and mine and unsaid and same) and large['wide'] > 400 and mine['wide'] <= 240 and unsaid['wide'] <= 240 and same['wide'] > 400,
+              {'store': large, 'own': mine, 'other': unsaid, 'same': same})
         seed_photos(page)
         page.fill('#sdSearch', '')
         page.wait_for_timeout(200)
@@ -342,11 +385,8 @@ with sync_playwright() as pw:
         page.wait_for_timeout(300)
         seed_photos(page)
         page.wait_for_timeout(300)
-        phone_gal_ok = page.evaluate("""(uri) => {
-          const imgs = [...document.querySelectorAll('#sdBody .np-sd-photo .thumb img')];
-          return imgs.some(i => i.src === uri);
-        }""", got['kard'])
-        check('trimmed store thumbnail renders in Seeds gallery at 390 px phone width', phone_gal_ok)
+        phone = page.evaluate(GALLERY, ids['kard'])
+        check('the sharp store photo renders in Seeds gallery at 390 px phone width', bool(phone) and phone['wide'] > 400, phone)
         page.screenshot(path=os.path.join(shots, 'seeds-gallery-390.png'))
         page.set_viewport_size({'width': 1707, 'height': 960})
         page.wait_for_timeout(200)

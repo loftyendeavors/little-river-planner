@@ -1,6 +1,6 @@
 # When a planting fails, round 2
 
-Drawn December 29, 2026. Form A of round 1, one question at a time, was picked and "needs more polish". Waiting for Approve in the review book (page 224).
+Drawn December 29, 2026. Form A of round 1, one question at a time, was picked and "needs more polish". **Kept:** approved in the review book on December 29, 2026, 12:45 pm.
 
 ## What changed from round 1
 - Every choice shows its picking weeks as a hill over the pale hill of the weeks lost, so the gap can be judged without leaving the question.
