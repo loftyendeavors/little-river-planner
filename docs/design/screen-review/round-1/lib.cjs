@@ -7,6 +7,7 @@ exports.run = async (name, opts, fn) => {
   const p = await c.newPage();
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
   if (opts.init) await p.addInitScript(opts.init);
+  if (opts.plan) await c.route(/data\/plan\.json/, r => r.fulfill({ path: path.join(__dirname, opts.plan), contentType: 'application/json' }));
   await p.clock.setFixedTime(`${day}T${at}:00-04:00`);
   await p.goto(`${opts.url || 'http://localhost:8101'}/index.html`);
   await p.waitForFunction('window.LRFApp && LRFApp.state.ready', null, { timeout: 30000 });

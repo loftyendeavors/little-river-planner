@@ -5,7 +5,7 @@
  *   const studio = new LRFMapPaint.Studio();
  *   await studio.open(colors)                     starts the painter's thread. Where there can be none it paints here, between frames
  *   studio.photos(Map of key => Blob)             the pictures it may need; those it has are not sent again
- *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), 'land' (js/mapland.js) or 'terraces' (js/mapterrace.js). One job for a place at a time: a newer wish takes the older one's place in the line.
+ *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), 'land' (js/mapland.js), 'terraces' (js/mapterrace.js) or 'scene' (js/mapscene.js). One job for a place at a time: a newer wish takes the older one's place in the line.
  *                                                 done(picture, box, pieces): a canvas or bitmap, where it lies in the Map's units, and, with
  *                                                 job.run, every changed bed as it was and as it is
  *   studio.hurry(place, job, urgency), studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
@@ -105,7 +105,7 @@
 
   /** A painter's thread, ready for work. One that can't start is ended, and its source is never kept. */
   async function hire(colors, font) {
-    const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})() });\n(${thread})(draw, paint);`;
+    const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})(), ...(${root.LRFMapScene.make})() });\n(${thread})(draw, paint);`;
     const address = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     let worker = null;
     try {
@@ -154,7 +154,7 @@
       const Draw = root.LRFMapDraw;
       Draw.wear(colors);
       Draw.photos(key => this.here[key]);
-      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make(), ...root.LRFMapTerrace.make() });
+      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make(), ...root.LRFMapTerrace.make(), ...root.LRFMapScene.make() });
       const started = this.start(colors).catch(error => {
         this.why = String(error.message || error);
       });
