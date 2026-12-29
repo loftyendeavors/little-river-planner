@@ -308,6 +308,12 @@ async function thrown(fn) {
     JSON.stringify(kept.plan.settings.harvestOrder) === '["b","a"]' && kept.notes.includes('the order you walk at harvest') && JSON.stringify(own.plan.settings.harvestOrder) === '["a","b"]' && !own.notes.length
     && [noList, noneLeft].every(x => !('harvestOrder' in x.plan.settings) && !x.notes.length), { kept: kept.plan.settings, own: own.plan.settings });
 
+  // 11d. And the yields agreed to for next year, while the plan that comes in is of the season they were agreed in
+  const agreed = { year: 2026, set: [{ kind: 'crops', id: 'c', env: 'field', was: 1, to: 2 }] }, answered = settings => PlanIO.carry({ ...nextPlan, settings: { year: 2026, ownYields: agreed } }, { ...nextPlan, settings });
+  const stays2 = answered({ year: 2026 }), own2 = answered({ year: 2026, ownYields: { year: 2026, set: [] } }), later = answered({ year: 2027 });
+  check('PlanIO.carry keeps the yields agreed to for next year in a plan of the same season, and not in one with an answer of its own or of another year',
+    JSON.stringify(stays2.plan.settings.ownYields) === JSON.stringify(agreed) && stays2.notes.length === 1 && own2.plan.settings.ownYields.set.length === 0 && !own2.notes.length && !('ownYields' in later.plan.settings) && !later.notes.length, { stays2: stays2.plan.settings, own2: own2.plan.settings, later: later.plan.settings });
+
   // 12. Empty local sales: [] do not erase backup sales on restore
   const backupSales = [
     { id: 'quickbooks:201:1', cropId: 'lettuce_head', amount: 15 },
