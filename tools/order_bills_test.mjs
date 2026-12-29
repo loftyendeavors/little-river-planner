@@ -24,3 +24,9 @@ test('what waits for the grower stands over the sent ones, the newest delivery f
   const got = read([order('a',sent,{day:'2027-07-20'}),order('b',made(),{day:'2027-07-01'}),order('c',sent,{day:'2027-07-22'}),order('d',{state:'check'},{day:'2027-07-08'})]);
   assert.deepEqual(got.rows.map(r=>r.key),['d','b','c','a']);
 });
+test('an invoice QuickBooks says is paid waits for nothing, sent from here or not, and a part payment shows what is left',()=>{
+  const sent = made({mail:{state:'sent',to:'a',at:1}});
+  const got = read([order('unsent',made()),order('sent',sent),order('part',sent),order('open',made())],{paid:{unsent:{left:0},sent:{left:0},part:{left:400}}});
+  assert.deepEqual(states(got),{unsent:'paid',sent:'paid',part:'sent',open:'send'});
+  assert.deepEqual([got.count,got.rows.find(r=>r.key==='part').left],[1,400]);
+});

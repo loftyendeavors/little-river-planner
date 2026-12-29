@@ -23,7 +23,7 @@
   const FROM = { transplant: 'transplanting', seed: 'seeding in trays', direct: 'direct seeding' };
   const HOW = { tp: 'Transplants', pot: 'Transplants, in pots', ds: 'Direct seeding', plant: 'Bought-in plants', bulb: 'Bulbs', clove: 'Cloves', piece: 'Seed pieces', live: 'Live trays' };
   const COUNTED = ['each', 'head'];
-  const ALL = { all: true, towers: true, crates: true, planting: () => true, bed: () => true };
+  const ALL = { all: true, greenhouses: true, towers: true, crates: true, planting: () => true, bed: () => true, env: () => true };
 
   const given = v => v != null && v !== '' && Number.isFinite(+v);
   const plural = (n, one, many) => `${Number(n).toLocaleString('en-US')} ${n === 1 ? one : many || one + 's'}`;
@@ -181,10 +181,10 @@
     return ['a bed foot', (r.physicalLength || r.len || 0) * (r.totalRows > 0 && r.rows > 0 ? Math.min(1, r.rows / r.totalRows) : 1)];
   }
   /**
-   * Every crop's plantings by place, and what the Forecast makes of them. Worked out once for an engine. `seen`: the engine of the
-   * plan as the screens draw it (js/features.js), for the money; `shows` leaves out what a part switched off hides.
+   * Every crop's plantings by place, and what the Forecast makes of them. Worked out once for an engine. `shows` leaves out the
+   * plantings a part switched off hides (js/features.js); the money keeps what was picked from them before the switch, as the Forecast does.
    */
-  function study(eng, shows = ALL, seen = eng) {
+  function study(eng, shows = ALL) {
     if (studies.has(eng)) return studies.get(eng);
     const crops = new Map(), row = id => { if (!crops.has(id)) crops.set(id, FRESH()); return crops.get(id); };
     const spot = (x, env) => { if (!x.places.has(env)) x.places.set(env, SPOT()); return x.places.get(env); };
@@ -209,7 +209,7 @@
       if (!r.established) at.spans.push(E.dayDiff(r.first, r.field));
       if (picked) { at.firsts.push(r.first); at.lasts.push(r.last); }
     }
-    const model = F.kept ? F.kept(seen) : F.build(seen);
+    const model = F.kept ? F.kept(eng) : F.build(eng);
     let worth = 0;
     for (const line of model.rows) {
       const x = row(line.cropId);
@@ -236,7 +236,7 @@
     return out;
   }
   const NONE = FRESH();
-  const of = (eng, id, shows, seen) => study(eng, shows, seen).crops.get(id) || NONE;
+  const of = (eng, id, shows) => study(eng, shows).crops.get(id) || NONE;
 
   // ───────────────────────── a line to a place ─────────────────────────
   /** Plants to a foot of bed in a place: by the rows and the spacing the crop stands at there. */
@@ -293,14 +293,14 @@
     return line;
   }
   /** The places a crop's figures can be set for on this farm. */
-  const openTo = (eng, hc, shows = ALL) => (hc.micro ? [] : eng.ENVS.filter(env => (env !== 'tower' || shows.towers) && hc.cells[env].used));
+  const openTo = (eng, hc, shows = ALL) => (hc.micro ? [] : eng.ENVS.filter(env => shows.env(env) && hc.cells[env].used));
   /**
    * The places a crop has a line for: where it is planted, and where the grower has set a figure; with neither, one to set it by.
    * `asked`: places the grower has asked a line for, to set a figure there before anything is planted.
    */
   function placesOf(eng, c, hc, x, shows = ALL, asked = []) {
     if (hc.micro) return ['tray'];
-    const open = eng.ENVS.filter(env => env !== 'tower' || shows.towers);
+    const open = eng.ENVS.filter(shows.env);
     const own = env => hc.cells[env].mine != null || !!(hc.until || {})[env] || !!eng.timingFor(c.id, null, env).mine;
     const list = open.filter(env => x.places.has(env));
     if (list.length) return list.concat(open.filter(env => !list.includes(env) && hc.cells[env].used && (asked.includes(env) || (own(env) && !sameEverywhere(eng, c, hc, env, list)))));
@@ -311,7 +311,7 @@
   /** The places a variety's own figures stand for: where it is planted, where it has one, and a place asked for; with none, its crop's. */
   function varietyPlaces(eng, m, v, shows = ALL) {
     const at = m.used.get(v.id), hv = eng.harvestFor(m.id, v.id);
-    const list = eng.ENVS.filter(env => (env !== 'tower' || shows.towers) && ((at && at.envs.has(env)) || eng.timingFor(m.id, v.id, env).mine || hv.cells[env].mine != null));
+    const list = eng.ENVS.filter(env => shows.env(env) && ((at && at.envs.has(env)) || eng.timingFor(m.id, v.id, env).mine || hv.cells[env].mine != null));
     return list.length ? list.concat(m.asked.filter(env => !list.includes(env))) : m.places.map(p => p.env).filter(env => env !== 'tray');
   }
   /** A figure typed for every place at once says nothing of a place the crop is not planted in: no line for it. */
@@ -355,10 +355,10 @@
       ...packs.map(t => line({ id: t.id, t, unit: t.unit, name: isUnit(t) ? '' : t.name, price: t.price, each: t.price != null && inOwnUnit(t) ? t.price / inOwnUnit(t) : null }, t.share, t.counts ? row(t.id, t.unit) : { total: null, worth: null }))];
   }
   /** Everything the page shows of one crop. */
-  function crop(eng, id, shows = ALL, seen = eng, asked = []) {
+  function crop(eng, id, shows = ALL, asked = []) {
     const c = eng.crop(id);
     if (!c) return null;
-    const hc = eng.harvestFor(id), x = of(eng, id, shows, seen), year = study(eng, shows, seen).year, cover = isCover(eng, c);
+    const hc = eng.harvestFor(id), x = of(eng, id, shows), year = study(eng, shows).year, cover = isCover(eng, c);
     const places = placesOf(eng, c, hc, x, shows, asked).map(env => placeOf(eng, c, hc, env, x.places.get(env), year));
     const main = places.slice().sort((a, b) => b.n - a.n)[0];
     const priced = !cover && x.worth > 0, confirmed = priceConfirmed(hc, year);

@@ -55,7 +55,7 @@
   function planningDays(variety) {
     const plan = App.state.plan, others = plan.varieties.filter(v => v.id !== variety.id);
     const eng = E.create({ ...plan, varieties: [...others, variety] }, Lib), out = [];
-    for (const env of eng.ENVS.filter(x => x !== 'tower' || App.shows().towers)) { const t = eng.timingFor(variety.cropId, variety.id, env); if (t.source !== 'none' && t.bed) out.push({ env, days: t.bed, source: t.source, printed: t.printed, basis: t.basis, off: t.off, by: t.startBy }); }
+    for (const env of eng.ENVS.filter(App.shows().env)) { const t = eng.timingFor(variety.cropId, variety.id, env); if (t.source !== 'none' && t.bed) out.push({ env, days: t.bed, source: t.source, printed: t.printed, basis: t.basis, off: t.off, by: t.startBy }); }
     return out;
   }
   function planningLine(variety, crop) {
@@ -458,11 +458,14 @@
   }
   let looseCache = null;
 
-  /** Everything the page reads: each variety with what the plan needs of it and what is on hand. */
+  /**
+   * Everything the page reads: each variety with what the plan needs of it and what is on hand. A part of the farm that is left out sows
+   * nothing, so the need is without it, but for a sowing it shares with a part that is on. What is on the shelf stays as it is.
+   */
   function model() {
-    const eng = App.state.engine, plan = App.state.plan, need = SL.required(eng, { today: App.today() }), stock = App.stockNow();
+    const whole = App.state.engine, eng = root.LRFSowView.sowingEngine(), shows = App.shows(), plan = App.state.plan, need = SL.required(eng, { today: App.today() }), stock = App.stockNow();
     const live = plan.varieties.filter(v => v.active !== false && !v.deleted), used = new Map(), usedCrop = new Map(), byV = new Map(), byCrop = new Map();
-    for (const p of plan.plantings) { usedCrop.set(p.cropId, (usedCrop.get(p.cropId) || 0) + 1); if (p.varietyId) used.set(p.varietyId, (used.get(p.varietyId) || 0) + 1); }
+    for (const p of plan.plantings.filter(shows.planting)) { usedCrop.set(p.cropId, (usedCrop.get(p.cropId) || 0) + 1); if (p.varietyId) used.set(p.varietyId, (used.get(p.varietyId) || 0) + 1); }
     for (const r of need.rows) {
       r.stockKey = r.variety ? 'v:' + r.variety.id : 'c:' + (r.crop && r.crop.id); r.stockUnit = SL.stockUnit(r.unit);
       const s = stock[r.stockKey + '|' + r.stockUnit] || { onHand: 0, onOrder: 0 };
@@ -488,8 +491,8 @@
       const s = stock['v:' + v.id + '|' + stockUnit] || { onHand: 0, onOrder: 0 };
       byV.set(v.id, { key: 'v:' + v.id + '|' + unit, stockKey: 'v:' + v.id, stockUnit, variety: v, crop, unit, plantings: 0, waiting: 0, toSow: 0, total: 0, first: null, onHand: s.onHand, onOrder: s.onOrder, short: 0 });
     }
-    // stock the list cannot count: a lot for a removed variety, or in a unit this variety's row does not use
-    const unlisted = unlistedFor(eng, plan, live, need, stock, App.inventoryNow());
+    // stock the list cannot count: a lot for a removed variety, or in a unit this variety's row does not use. A lot bought for a part now left out is no fault
+    const unlisted = unlistedFor(whole, plan, live, whole === eng ? need : SL.required(whole, { today: App.today() }), stock, App.inventoryNow());
     for (const u of unlisted) if (u.why === 'unit') { const r = byV.get(u.variety.id); (r.odd || (r.odd = [])).push(u); }
     return { eng, plan, live, need, stock, used, usedCrop, byV, byCrop, unlisted, hasStock: Object.keys(stock).length > 0 };
   }
@@ -616,7 +619,7 @@
     // what a packet can be entered in: the unit of each of its rows, once each. A variety with seed on the shelf in another unit keeps that one
     const shown = v && rows.length === 1 && !rows[0].plantings ? [displayUnitOf(v)] : rows.map(x => x.unit), units = shown.filter((u, i) => shown.findIndex(x => SL.stockUnit(x) === SL.stockUnit(u)) === i);
     return {
-      m, v, crop, rows, n, name, stockKey, units: units.map(u => ({ unit: SL.stockUnit(u), shown: u, label: UNIT_PLACEHOLDER[u] || 'Seeds' })), supplier: v ? supplierShort(v) : '',
+      m, v, crop, rows, n, grown: v ? usedBy(v.id) : 0, name, stockKey, units: units.map(u => ({ unit: SL.stockUnit(u), shown: u, label: UNIT_PLACEHOLDER[u] || 'Seeds' })), supplier: v ? supplierShort(v) : '',
       redraw, select, planningDays, daysText, noStart, canChoose, fromOf, fromHelp, openOrder, refile, unitChoice, stockDisplay, toStart: () => toStart(crop.id), setStart: value => setStart(v, value),
       openImporter: () => openImporter(v.url, v.cropId),
       // every order of the variety's rows (seed, plugs) counted as on hand, in one step with one Undo

@@ -105,6 +105,12 @@
     }, 380);
   }
 
+  /** What one of the farm's dates does, in words that name no part of the planner that is switched off. */
+  function does(f) {
+    const sh = App.shows(), moved = [sh.crates && 'Crates', sh.towers && 'towers'].filter(Boolean);
+    if (f.key !== 'frostLast' || sh.all) return f.does;
+    return `A frost-tender crop set out in ground open to frost before it is marked, not stopped.${moved.length ? ` ${moved.join(' and ').replace(/^t/, 'T')} under cover move out on it, unless they have a day of their own.` : ''}`;
+  }
   // ── "Season…": the farm's dates, changed with what the change does shown first (js/farmdates.js) ──
   const FD = root.LRFFarmDates;
   const plural = (n, one, many) => `${UI.num(n)} ${n === 1 ? one : many || one + 's'}`;
@@ -182,13 +188,7 @@
       const input = h('input', { type: 'date', id: 'fd-' + f.key, min: `${year}-01-01`, max: `${year}-12-31`, value: `${year}-${draft[f.key]}`, dataset: { key: f.key },
         onchange: e => { const d = E.s2d(e.target.value); draft[f.key] = E.validDate(d) ? E.d2s(d).slice(5) : ''; draw(); } });
       inputs[f.key] = input; notes[f.key] = h('small.fd-was');
-      const sh = App.shows();
-      const moved = [sh.crates && 'Crates', sh.towers && 'towers'].filter(Boolean);
-      const movedText = moved.length ? ` ${moved.join(' and ').replace(/^t/, 'T')} under cover move out on it, unless they have a day of their own.` : '';
-      const does = f.key === 'frostLast' && !sh.all
-        ? `A frost-tender crop set out in ground open to frost before it is marked, not stopped.${movedText}`
-        : f.does;
-      return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', does));
+      return h('div.fd-row', { dataset: { key: f.key, changed: 'false' } }, h('label', { for: 'fd-' + f.key }, f.label), h('span.fd-set', input, notes[f.key]), h('p.fd-does', does(f)));
     };
     // the farm's name and the plan's year, changed after the plan was started (they are written once, by the start dialog, otherwise)
     const heading = h('h2', `The season’s dates, ${year}`);
@@ -226,7 +226,7 @@
       h('p.dlg-lead', 'Five days of the year the plan is worked out from. Change one and what it does to the plan is shown below. Nothing changes until you press Apply.'),
       Object.entries(FD.GROUPS).map(([group, title]) => h('section.fd-group', { dataset: { group } }, h('h3', title), FD.FIELDS.filter(f => f.group === group).map(row))),
       farmBox,
-      h('p.fd-fine.fd-cover', 'A tunnel that still freezes counts the frost dates with its own days of protection added. A crop with a field day of its own keeps it.'),
+      App.shows().env('tunnel') ? h('p.fd-fine.fd-cover', 'A tunnel that still freezes counts the frost dates with its own days of protection added. A crop with a field day of its own keeps it.') : null,
       sum,
       h('div.dialog-actions', reset, h('span.grow'), h('button.btn', { type: 'button', id: 'fdCancel', onclick: () => close() }, 'Cancel'), apply));
     reset.addEventListener('click', () => { for (const key of FD.KEYS) { draft[key] = start.dates[key]; inputs[key].value = `${year}-${draft[key]}`; } draw(); });
@@ -324,5 +324,5 @@
     }
   }
 
-  root.LRFSeason = { init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
+  root.LRFSeason = { init, does, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
 })(window);

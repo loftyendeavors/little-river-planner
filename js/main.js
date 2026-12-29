@@ -53,6 +53,7 @@
   root.LRFCropView.init();
   root.LRFSeeds.init();
   root.LRFSeedCount.init();
+  root.LRFSeedWall.init();
   root.LRFTraysView.init();
   root.LRFSowView.init();
   root.LRFHarvestView.init();

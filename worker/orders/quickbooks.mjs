@@ -54,14 +54,17 @@ export async function access(env, send, where = target(env)) {
   const refresh = saved?.refresh || env.QBO_REFRESH_TOKEN;
   if (!refresh || !env.QBO_CLIENT_ID || !env.QBO_CLIENT_SECRET) return null;
   const res = await send(refreshURL, form(env,{ grant_type:'refresh_token',refresh_token:refresh }));
-  if (!res.ok) return null;
-  const token = await keep(env,where,await res.json(),{
+  const token = res.ok && await keep(env,where,await res.json(),{
     onlyIf:old ? {etagMatches:old.etag} : new Headers({'if-none-match':'*'})
   });
   if (token) return token;
-  // Another press renewed it a moment earlier: use what it saved.
-  const won = await env.BOOK.get(name), now = won && await won.json();
-  return now?.expires > Date.now()+90000 ? now.access : null;
+  // Another request renewed it a moment earlier, and QuickBooks may refuse the second: use what the first saved, once it has saved it.
+  for (const wait of [0,1000]) {
+    if (wait) await new Promise(done => setTimeout(done,wait));
+    const won = await env.BOOK.get(name), now = won && await won.json();
+    if (now?.expires > Date.now()+90000) return now.access;
+  }
+  return null;
 }
 export async function exchange(env, where, code, uri, send) {
   const res = await send(refreshURL, form(env,{ grant_type:'authorization_code',code,redirect_uri:uri }));
@@ -136,6 +139,23 @@ export async function invoicePdf(env, job, send = fetch) {
   let text = '';
   for (let i=0;i<bytes.length;i+=8192) text += String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text);
+}
+// What is still owed on the farm's own invoices, in cents, for each that is paid in full or in part. Read only, and never kept: a
+// payment is QuickBooks' own record and can be taken back there. A voided invoice reads 0 owed of 0, which is not paid.
+export async function invoicesPaid(env, orders, send = fetch) {
+  const made = orders.filter(o => o.invoice?.state === 'created' && mine(env,o.invoice) && /^[1-9]\d{0,29}$/.test(o.invoice.id)).slice(0,300);
+  const paid = {};
+  for (let i = 0; i < made.length; i += 100) {
+    const some = made.slice(i,i+100);
+    const query = 'select * from Invoice where Id in ('+some.map(o => "'"+o.invoice.id+"'").join(', ')+') maxresults 1000';
+    const found = (await api(env,target(env),'query?query='+encodeURIComponent(query),send)).QueryResponse?.Invoice || [];
+    for (const o of some) {
+      const inv = found.find(x => String(x.Id) === o.invoice.id);
+      const total = Math.round(inv?.TotalAmt*100), left = Math.round(inv?.Balance*100);
+      if (total > 0 && left >= 0 && left < total) paid[o.key] = { left };
+    }
+  }
+  return paid;
 }
 // One place for how QuickBooks receives several email addresses on Send; adjust here after the practice-company test.
 function sendInvoiceMail(where, id, recipients, token, send) {

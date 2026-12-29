@@ -213,6 +213,16 @@
     return ANALYTE_ALIASES[key] || key;
   }
 
+  /** The feed element a reading tells of, by the many ways labs print it: 'K' for "Potassium" or "K2O"; '' for anything else. */
+  const ELEMENTS = [
+    ['N', /nitrogen|nitrate|ammoni|\bno3\b|\bnh4\b|\btotal n\b|^n$/i], ['P', /phosphor|\bpo4\b|\bp2o5\b|^p$/i], ['K', /potass|\bk2o\b|^k$/i],
+    ['Ca', /calcium|^ca$/i], ['Mg', /magnes|^mg$/i], ['S', /sulf|sulph|\bso4\b|^s$/i]
+  ];
+  function elementOf(analyte) {
+    const label = normText(analyte);
+    return ELEMENTS.find(([, names]) => names.test(label))?.[0] || '';
+  }
+
   function unitKey(unit, aKey) {
     const u = normText(unit);
     if (aKey === 'ph' && PH_UNITS.has(u)) {
@@ -1388,6 +1398,7 @@
     addMonths,
     numeric,
     analyteKey,
+    elementOf,
     sampleKey,
     reading,
     parsePastedReadings,

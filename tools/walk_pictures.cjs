@@ -5,6 +5,8 @@ module.exports = [
   // an empty crate from above, and the young plants that stand in it
   'pictures/crate.webp', 'pictures/crate-plants.webp',
   'pictures/meter-wh52.webp',
+  // The two ways Scout sees the seed on a table.
+  'pictures/seed-eye-phone.webp', 'pictures/seed-eye-glasses.webp',
   // A fertilizer bag, full and started: its light, and the part of it that takes its kind's color.
   ...['full', 'open'].flatMap(name => ['pictures/bag-' + name + '.webp', 'pictures/bag-' + name + '-color.webp']),
   ...['tape', 'fitting', 'emitter', 'header'].map(name => 'pictures/r23-leak-' + name + '.webp'),
