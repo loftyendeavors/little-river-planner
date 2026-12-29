@@ -15,6 +15,7 @@
  *   draw.letters(width)          the size of letter on a bed that wide; 0 where none can be read
  *   draw.dress(name)            what the gardens lie on: 'glass' or 'soil', and -light, -dark or -plain for the land under them; draw.groundCss(name) for the page
  *   draw.flat(on)                for paper: no shadows, thin lines, and the largest letters most beds of a garden have room for
+ *   draw.tape(q, bed, dpr)       where a bed's drip lines lie over its rows, for the page to lay over the drawing
  *   draw.width(text, size, weight), draw.fill(tone)     what a page needs to set words and samples beside the drawing
  *
  * Some beds can come forward (bed.lit: open ground, with a line round it and a stronger plus; bed.show: what is looked for, as it is); with
@@ -466,6 +467,19 @@
     function acrossOf(w, inches) {
       const pad = w * 0.13, u = (w - 2 * pad) / inches;
       return { u, X: a => w - pad - u * Math.max(0, Math.min(inches, a)) };
+    }
+    /**
+     * Where a bed's drip lines lie over its rows, as boxes [x, y, w, h] on whole pixels of the screen (D to one of the page's), by the
+     * measure its rows are drawn with; a little shorter than they are. b: { level, number, photo, across: inches of its top, at: a line's inches }.
+     */
+    function tape(q, b, D) {
+      const f = v => Math.round(v * D) / D, w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3], { X } = acrossOf(w, b.across), short = w * 0.1;
+      const [from, to] = runOf(w, h, { y0: 0, len: h, last: true, photo: b.photo, number: w >= NUMBERED && b.number }), long = f(to - from - 2 * short), thick = Math.max(1, Math.round(Math.max(1.5, Math.min(3, w * 0.032)) * D)) / D;
+      if (long <= 10) return [];
+      return b.at.map(a => {
+        const side = w - X(a) - thick / 2;
+        return b.level ? [f(q[0] + from + short), f(q[1] + side), long, thick] : [f(q[0] + side), f(q[1] + h - to + short), thick, long];
+      });
     }
     /** The rows of a part as plain bands, where they lie across the bed; the rows of its bed top that stand empty, paler. */
     function rows(g, b, s, { w, h, y0, number, len, one, last, tag, photos }) {
@@ -1189,7 +1203,7 @@
     }, wear, photos: find => {
       photo = find;
       prints.clear();
-    }, garden, ready, one, snap, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
+    }, garden, ready, one, snap, tape, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
   }
   root.LRFMapDraw = Object.assign(make(root.LRFTowerPic.make(), root.LRFMapCrates), { make });
 })(typeof window !== 'undefined' ? window : globalThis);
