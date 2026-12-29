@@ -71,17 +71,43 @@
     }
     return [...by.values()].sort((a, b) => b.open.length - a.open.length || b.soon.length - a.soon.length);
   }
-  function beds(now, high) {
-    const all = once('beds', [App.state.engine, now], () => openBeds(now)), open = all.reduce((n, g) => n + g.open.length, 0), soon = all.flatMap(g => g.soon).sort((a, b) => a.from - b.from);
-    if (!open && !soon.length) return null;
-    const title = open ? `${plural(open, 'bed is', 'beds are')} open` : `${plural(soon.length, 'bed opens', 'beds open')} by ${day(E.addDays(E.s2d(now), AHEAD))}`, next = soon[0], nextWords = next ? `${App.bedLabel(next.bed)} opens ${day(next.from)}` : '';
-    const drawn = ({ garden, open: free, soon: later }) => {
-      const list = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && App.state.engine.isSoilBed(b));
-      const at = b => (free.some(o => o.bed.id === b.id) ? 'open' : later.some(o => o.bed.id === b.id) ? 'soon' : null);
-      return h('div', h('p', garden.name), h('div', { role: 'img', 'aria-label': `${garden.name}: ${free.length ? `open: ${free.map(o => o.bed.bed).join(', ')}` : 'none open'}${later.length ? `; opening: ${later.map(o => o.bed.bed).join(', ')}` : ''}` }, list.map(b => h('i', { 'data-look': at(b) }, String(b.bed)))));
+  /** The three crops that fit a bed's next opening, best first, as its own panel offers them (LRFAhead.fitsIn). */
+  function fitsBed(eng, openings, bed) {
+    const o = openings.filter(x => x.bed.id === bed.id).sort((a, b) => a.from - b.from)[0], fits = o ? root.LRFAhead.fitsIn(eng, o).slice(0, 3) : [];
+    return fits.length ? `Fits ${fits.map(f => UI.cropName(f.crop.name).toLowerCase()).join(', ')}` : 'Nothing on your crop list fits';
+  }
+  /** Writes what fits into each line, one bed a turn, so the page is drawn and answers a press before the plan has been searched. */
+  function saidFits(now, rows) {
+    const eng = App.state.engine, kept = once('fits', [eng, now], () => new Map()), todo = [];
+    for (const r of rows) {
+      if (kept.has(r.bed.id)) r.words.textContent = kept.get(r.bed.id);
+      else todo.push(r);
+    }
+    const step = () => {
+      const r = todo.shift();
+      if (!r || !r.words.isConnected || App.state.engine !== eng) return;
+      const openings = once('openings', [eng, now], () => root.LRFSuccession.openings(eng, { empty: true }));
+      kept.set(r.bed.id, fitsBed(eng, openings, r.bed));
+      r.words.textContent = kept.get(r.bed.id);
+      root.setTimeout(step, 30);
     };
-    return { id: 'beds', name: 'Beds', needs: false, title, note: nextWords, icon: 'map', open: () => root.LRFOpenings.open(), el: cardOf('np-rest-beds', 'Beds', title, null, all.slice(0, high >= TALL ? 4 : 2).map(drawn),
-      foot(nextWords, next && soon[1] ? `${App.bedLabel(soon[1].bed)} on ${day(soon[1].from)}` : '', P.key('Plan a crop', () => root.LRFOpenings.open()))) };
+    if (todo.length) root.setTimeout(step, 60);
+  }
+  function beds(now, high) {
+    const all = once('beds', [App.state.engine, now], () => openBeds(now)), open = all.flatMap(g => g.open), soon = all.flatMap(g => g.soon).sort((a, b) => a.from - b.from);
+    if (!open.length && !soon.length) return null;
+    const title = open.length ? `${plural(open.length, 'bed is', 'beds are')} open` : `${plural(soon.length, 'bed opens', 'beds open')} by ${day(E.addDays(E.s2d(now), AHEAD))}`, next = soon[0], nextWords = next ? `${App.bedLabel(next.bed)} opens ${day(next.from)}` : '';
+    const listed = [...open, ...soon], most = rowsIn(high), toBed = r => root.LRFOpenings.open({ bedId: r.bed.id, from: E.d2s(r.from) });
+    const draw = () => {
+      const rows = listed.slice(0, most).map(r => ({ ...r, words: h('small', ' ') }));
+      saidFits(now, rows);
+      return cardOf('np-rest-beds', 'Beds', title, null, rows.map(r => h('button', { type: 'button', onclick: () => toBed(r), dataset: { hook: 'farm-bed', bed: r.bed.id } },
+        h('span', h('b', App.bedLabel(r.bed)), h('small', r.from <= E.s2d(now) ? 'open now' : `from ${day(r.from)}`)), r.words)),
+      foot(listed.length > most ? `${num(listed.length - most)} more` : '', '', P.key('Plan a crop', () => root.LRFOpenings.open())));
+    };
+    return { id: 'beds', name: 'Beds', needs: false, title, note: nextWords, icon: 'map', open: () => root.LRFOpenings.open(), get el() {
+      return draw();
+    } };
   }
 
   // ── the farm walk ──
@@ -111,7 +137,7 @@
     const fig = root.LRFBench.figures(), week = fig.weeks.find(w => w.week === root.LRFTrays.monday(now)), kind = fig.shown[0];
     if (!kind) return null;
     const pool = (week && week.pools && week.pools[kind]) || { used: 0, cap: fig.pools[kind].cap }, { used, cap } = pool;
-    if (!(cap > 0)) return null;
+    if (!(cap > 0) || !(used > 0)) return null;   // the benches wait for the first trays
     const free = Math.floor(cap - used + 1e-9), each = Math.max(1, Math.ceil(cap / SQUARES)), across = Math.max(12, Math.ceil(Math.sqrt((cap / each) * (high >= TALL ? 0.8 : 2.6)))), cells = Math.ceil(cap / each), full = Math.round(used / each), rows = Math.ceil(cells / across);
     const title = free >= 0 ? `Room for ${plural(free, 'more tray', 'more trays')}` : `${plural(-free, 'tray', 'trays')} over the room there is`, open = () => root.LRFTraysView.open('benches');
     return { id: 'benches', name: 'Benches', needs: free < 0, title, note: root.LRFNursery.kindName(kind), icon: 'tray', open, el: cardOf('np-rest-bench', 'Benches', title, null,

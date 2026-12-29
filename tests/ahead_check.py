@@ -64,8 +64,8 @@ with sync_playwright() as pw:
     # a cell against the model
     cell = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model(), row = m.rows.find(r => /Lettuce/.test(r.name)), tr = document.querySelector(`#hvTable tr.np-fc-row[data-crop="${row.cropId}"]`);
       const now = [...document.querySelectorAll('#hvTable thead th')].findIndex(th => 'now' in th.dataset), td = tr.children[now], i = m.index(LRFApp.state.date), wk = F.periods(m, 'week', i, i)[0];
-      return { shown: td.textContent, want: F.shown(F.sum(row.days, wk.i0, wk.i1)), total: tr.querySelector('.np-fc-total').textContent, wantTotal: F.amount(row.total, row.unit, row.group), bg: getComputedStyle(td).backgroundColor }; }""")
-    check('a cell shows what the forecast holds for that crop and week', cell['shown'].replace(',', '') == str(int(cell['want'])) and cell['total'] == cell['wantTotal'] and cell['bg'] not in ('rgba(0, 0, 0, 0)', 'transparent'), cell)
+      return { shown: td.textContent, want: F.shown(F.sum(row.days, wk.i0, wk.i1)), total: tr.querySelector('.np-fc-total').textContent, wantTotal: F.amount(row.total, row.unit, row.group), bg: getComputedStyle(td, '::before').backgroundImage }; }""")
+    check('a cell shows what the forecast holds for that crop and week', cell['shown'].replace(',', '') == str(int(cell['want'])) and cell['total'] == cell['wantTotal'] and 'gradient' in cell['bg'], cell)
     page.screenshot(path=os.path.join(shots, 'harvest-weeks.png'))
     # grains
     shown(page, '[data-hv-grain="month"]')
