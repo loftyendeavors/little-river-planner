@@ -28,6 +28,7 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 def fake(y):   # the page's clock: Wednesday May 5 of the plan's year, ten in the morning
     return f"(() => {{ const R = Date, off = new R({y}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
 # The two halves, written out here and not read from the page: nursery is the raising of the plant, field is planting and seed sown in place.
@@ -42,7 +43,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height, ctx=None):
         ctx = ctx or browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
-        ctx.add_init_script(SIDE_PANEL)
+        ctx.add_init_script(LATE_STAY); ctx.add_init_script(SIDE_PANEL)
         page = ctx.new_page(); page.add_init_script(fake(2027))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)

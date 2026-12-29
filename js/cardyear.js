@@ -1,6 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the crop card's first picture (#1123): the year. This planting in its bed, on one line of months,
- * its crop's other sowings above and below it, and every week from the crop's first pick to its last.
+ * its crop's other sowings above and below it, and every week from the crop's first pick to its last. On a bed's card of the Map it is
+ * plain: the bed's own bars over one growing season, and the other sowings only once they are asked for.
  */
 (function (root) {
   'use strict';
@@ -33,15 +34,19 @@
       starts.push(+x.from);
       ends.push(+(x.free || y1));
     };
+    if (t.plain) {
+      starts.push(+new Date(year, 3, 1));
+      ends.push(+new Date(year, 11, 1));
+    }
     if (now) {
       put(now);
-      if (now.sow) starts.push(+now.sow);
+      if (now.sow && !t.plain) starts.push(+now.sow);
     }
     if (open) {
       starts.push(+open.from);
       ends.push(+open.to);
     }
-    for (const s of crew ? crew.list : []) put(s.x);
+    for (const s of crew && (!t.plain || t.C.open === 'steps') ? crew.list : []) put(s.x);
     for (const o of mates) put(o);
     const first = new Date(K.clamp(Math.min(y1, ...starts), y0, y1 - 92 * DAY));
     const last = new Date(K.clamp(Math.max(y0, ...ends), +first + 92 * DAY, y1));
@@ -95,7 +100,7 @@
   /** The feet of the track one planting's own bar, nursery line and hatching take. */
   function ownSpan(t, x) {
     const left = xOf(t, x.sow || x.from), end = Math.max(xOf(t, x.from) + 4, xOf(t, E.addDays(x.out, 1)));
-    return [left, Math.max(end, xOf(t, x.free || t.win.z))];
+    return [t.plain ? xOf(t, x.from) : left, t.plain ? end : Math.max(end, xOf(t, x.free || t.win.z))];
   }
   /** The others of the bed through the year. A name is written only where nothing drawn over its bar covers it. */
   function neighbours(t, x, near) {
@@ -103,11 +108,12 @@
     return near.map((o, i) => {
       const [l, r] = spans[i], width = r - l, name = K.shortName(o.r.c), tone = K.seen(K.toneOf(o.r), 2);
       if (width < 2) return null;
-      const need = l + 16 + K.textWidth(name), over = [...spans.slice(i + 1), ...(own ? [own] : [])];
-      const clear_ = need <= r && !over.some(([a, b]) => b > a && a < need - 4 && b > l + 4);
+      const at = t.plain && own && own[0] <= l && own[1] > l ? own[1] : l;   // on the Map's card the name stands clear of a bar over its start
+      const need = at + 16 + K.textWidth(name) * (t.plain ? 13 / 11 : 1), over = [...spans.slice(i + 1), ...(own ? [own] : [])];
+      const clear_ = need <= r && !over.some(([a, b]) => b > a && a < need - 4 && b > at + 4);
       const picked = K.clamp(xOf(t, o.r.harvestDays > 0 ? o.r.first : o.out) - l, 0, width);
       return h('button.gc-near', { type: 'button', title: `${App.cropLabel(o.p)}, ${span(o.from, o.out)}`,
-        style: { left: l + 'px', width: width + 'px', background: `linear-gradient(90deg, ${K.mix(tone, '#ffffff', 0.8)} ${picked}px, ${K.mix(tone, '#ffffff', 0.62)} 0)` },
+        style: { left: l + 'px', width: width + 'px', paddingLeft: at > l ? at - l + 8 + 'px' : null, background: t.plain ? null : `linear-gradient(90deg, ${K.mix(tone, '#ffffff', 0.8)} ${picked}px, ${K.mix(tone, '#ffffff', 0.62)} 0)` },
         dataset: { hook: 'gc-near', planting: o.p.id }, onclick: () => t.go(o.p.id) }, clear_ ? h('span', name) : null);
     });
   }
@@ -115,14 +121,14 @@
   function ownBar(t, x, near) {
     const tone = K.toneOf(x.r), left = xOf(t, x.from), first = xOf(t, x.r.harvestDays > 0 ? x.r.first : x.out);
     const end = Math.max(left + 4, xOf(t, E.addDays(x.out, 1))), free = xOf(t, x.free || t.win.z), tray = x.sow ? xOf(t, x.sow) : left, parts = [];
-    if (x.sow) parts.push(h('i.gc-tray', { title: `In the nursery from ${day(x.sow)}`, style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
+    if (x.sow && !t.plain) parts.push(h('i.gc-tray', { title: `In the nursery from ${day(x.sow)}`, style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
     const bar = h('div.gc-bar' + (t.closed.plant ? '.set' : ''), { style: { left: left + 'px', width: end - left + 'px' }, dataset: { hook: 'gc-bar' }, title: t.closed.plant || (t.still ? null : 'Pull it to move it') },
-      h('i', { style: { left: 0, width: first - left + 'px', background: K.grown(tone) } }), h('i', { style: { left: first - left + 'px', right: 0, background: tone } }));
+      h('i', { style: { left: 0, width: first - left + 'px', background: t.plain ? null : K.grown(tone) } }, t.plain && first - left > 76 ? 'Growing' : null), h('i', { style: { left: first - left + 'px', right: 0, background: t.plain ? null : tone } }));
     if (!t.still && !t.closed.out && x.r.harvestDays > 0 && !x.r.tw && !K.eng().isPerennial(x.r.c)) {
       bar.append(h('button.gc-end', { type: 'button', 'aria-label': 'Picked for longer or shorter', title: 'Pull for how long it is picked', dataset: { grip: 'end', ...(end - first < 16 ? { slim: '' } : {}) } }));
     }
     parts.push(bar);
-    if (x.free && free - end > 1) parts.push(h('i.gc-rest', { style: { left: end + 'px', width: free - end + 'px', '--tone': tone }, title: `Bed ready ${day(x.free)}` }));
+    if (x.free && free - end > 1 && !t.plain) parts.push(h('i.gc-rest', { style: { left: end + 'px', width: free - end + 'px', '--tone': tone }, title: `Bed ready ${day(x.free)}` }));
     for (const o of near) {
       const a = Math.max(+o.from, +x.from), b = Math.min(+(o.free || t.win.z), +(x.free || t.win.z));
       if (b > a && K.cross(o, x)) parts.push(h('i.gc-clash', { style: { left: xOf(t, a) + 'px', width: xOf(t, b) - xOf(t, a) + 'px' } }));
@@ -192,13 +198,13 @@
     return parts;
   }
   function paint(t, x) {
-    const single = !t.crew, drop = single ? 14 : 0, parts = monthHeads(t, drop);   // one sowing alone: the same plate, its bar midway
+    const single = !t.crew || (t.plain && t.C.open !== 'steps'), drop = single && !t.plain ? 14 : 0, parts = monthHeads(t, drop);   // one sowing alone: the same plate, its bar midway
     let top = HEAD + drop;
     if (single) {
       parts.push(...bedTrack(t, x, top));
       top += LANE;
     }
-    for (const { s, k } of t.shown) {
+    for (const { s, k } of single ? [] : t.shown) {
       if (k === t.crew.i) {
         if (k !== t.shown[0].k) top += 6;
         parts.push(...bedTrack(t, x, top));
@@ -208,12 +214,12 @@
         top += ROW;
       }
     }
-    const picking = t.crew && weeks(t, x, top + 4);
+    const picking = !single && weeks(t, x, top + 4);
     if (picking) {
       parts.push(picking);
       top += 40;
-    } else if (t.crew) top += 4;
-    top = Math.max(top, HEIGHT);
+    } else if (t.crew && !t.plain) top += 4;
+    if (!t.plain) top = Math.max(top, HEIGHT);
     const pin = +App.state.date;
     if (pin > t.win.a && pin < t.win.z) {
       const tall = (t.crew && t.C.open === 'steps' ? top - 40 - HEAD : LANE) + 4;
@@ -279,13 +285,14 @@
   /**
    * The year's plate. `now` is this planting (K.read), or null on open ground, where `open` is the opening.
    * env: { C, go(id), toggle(name), live(x, said, at), held(now, change), keep(p, change, label) }.
+   * look: { plain, wide } for the card of the Map, whose own width the year is drawn to.
    * Returns { box, paint(x), head }.
    */
-  function make(env, bed, now, open) {
+  function make(env, bed, now, open, look = {}) {
     const year = h('div.gc-year', { dataset: { hook: 'gc-season' } });
     const crew = now ? sowings(now.p) : null;
     const mates = K.eng().plantingsIn(bed.id).filter(p => !now || p.id !== now.p.id).map(K.read).filter(Boolean);
-    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, W: K.plateWidth(), still: !now || now.r.tw || K.readOnly(), closed: now ? K.closed(now.p, now.r) : {} };
+    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, plain: !!look.plain, W: look.wide || K.plateWidth(), still: !now || now.r.tw || K.readOnly(), closed: now ? K.closed(now.p, now.r) : {} };
     t.go = env.go;
     t.goSowing = s => env.go((s.all.find(x => x.p.bedId === bed.id) || s.all[0]).p.id);
     t.shown = crew ? crew.list.map((s, k) => ({ s, k })).filter(q => env.C.open === 'steps' || q.k === crew.i) : [];

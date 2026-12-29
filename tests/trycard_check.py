@@ -1,7 +1,7 @@
 """The card, part 1 (redesign build 5), in a real browser: on by default since #170, its tick "Floating card".
 Off (as the page opens with nothing kept): nothing of the card is drawn, the side panel holds a bed and a planting as before.
 The tick is in the Timeline's "?", and the browser keeps it across a reload. On: the side panel leaves; a bed or a planting picked
-opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map the same card is All details, newmap_check.py.) Every change made
+opens one card; the bed's name in a planting's card is the way back; x closes. (On the Map a bed has a card of its own, newmap_check.py.) Every change made
 through the card gives the planting the panel's own control gives it, for a date, a variety, a share of the bed and "Grown for sale",
 and its Undo gives the plan back. A drop is answered on the card, not in a toast. The menu (the card's "..." and a right-click), the
 calendar and the hint on a bar. What the card does not hold stands in the side panel. To place's two lines, in his words of Nov 17.
@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import full_planner, on_timeline
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -653,6 +654,7 @@ def run(pw):
     # recorded from the card on the one calendar, which says what a day would do before it is picked (#130, scope 3) ══
     year = js("return A.planYear();")
     page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.add_init_script(LATE_STAY)
     page.add_init_script(f"(() => {{ const R = Date, off = new R({year}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; try {{ localStorage.setItem('lrf.tryCard', '1'); }} catch (_) {{}} }})();")
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     open_page(); wait(400)

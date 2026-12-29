@@ -92,17 +92,18 @@ def run(pw):
         check("Undo puts the planting back on its day", back["field"] == back["was"], back)
 
     # ══ 2. a move on the map keeps its date, and says where, as before ══
-    mv = js("""A.setView('map'); await sleep(500); hush();
+    mv = js("""A.setView('map'); await sleep(500); await LRFMapPage.whenReady(); hush();
+      const card = n => document.querySelector('[data-hook=card-said] [data-hook=' + n + ']');   // the bed's card is open, so the answer is on it
       for (const p of S.plan.plantings) { const r = eng().calc(p); if (!r || !eng().isSoilBed(r.b)) continue;
         for (const b of S.plan.beds) { if (b.id === p.bedId || b.active === false || !eng().isSoilBed(b)) continue;
           const res = A.preview({ plantingId: p.id }, { bedId: b.id, date: E.s2d(p.date) }); if (res.state !== 'ok') continue;
           A.place({ plantingId: p.id }, b.id, E.s2d(p.date)); await sleep(200);
-          const out = { said: said(), where: A.bedLabel(b), field: fieldOf(p.id), was: +r.field }; press('Undo'); await sleep(200); return out; } }
+          const out = { said: said() || (card('card-said-text') || {}).textContent || '', where: A.bedLabel(b), field: fieldOf(p.id), was: +r.field }; if (!press('Undo')) card('card-undo')?.click(); await sleep(200); return out; } }
       return null;""")
     check("a planting moved to another bed on the Map keeps its day, and the answer says where it went and on what day, with no days counted", bool(mv) and mv["field"] == mv["was"] and ("→ " + mv["where"]) in mv["said"] and "later" not in mv["said"] and "earlier" not in mv["said"], mv)
 
     # ══ 3. a drop turned down because the ground is held names the day it was judged on ══
-    held = js("""A.setView('map'); await sleep(300); const out = {};
+    held = js("""A.setView('map'); await sleep(300); await LRFMapPage.whenReady(); const out = {};
       A.setDate(new Date(A.planYear(), 5, 15)); await sleep(200);
       // a crop from the library on a space held on the map's date that cannot be shared (a tower or a group of containers)
       for (const b of S.plan.beds) { if (b.active === false || eng().isSoilBed(b) || eng().isRack(b) || eng().isPool(b)) continue;

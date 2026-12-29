@@ -223,5 +223,5 @@
     const other = !h.backupCounted && isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
-  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, short };
+  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, hoursWord, short };
 })(typeof window !== 'undefined' ? window : globalThis);

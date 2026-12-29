@@ -155,11 +155,12 @@
   }
   /** The share divides the harvest whatever a page shows, so it is saved on its own where there is no page to send, or nothing for one to show. */
   function saveShare() {
-    const { share } = now(), own = drafts.get(st.id);
+    const { share, mode } = now(), own = drafts.get(st.id);
     if (st.busy) return;
     try {
       keepShare(share);
       delete own.share;
+      if (base().mode !== mode) drafts.set(st.id, { ...own, mode });   // with no page the saved mode follows the share: what is on screen stays
       Object.assign(st, { pop: '', trouble: '' });
       toast(`${buyer().name} has ${num(share)}% of the harvest`);
     } catch (err) {
@@ -174,6 +175,7 @@
     return doing('save', async () => {
       if (share !== was.share) {
         keepShare(share);
+        delete sent.share;   // the plan has it now: held on, it would be written over a newer one if the page's own save fails
         shared = true;
       }
       const link = await Links.manage(buyer(id)), there = link.setup;

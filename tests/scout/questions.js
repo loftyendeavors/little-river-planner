@@ -27,6 +27,7 @@
     return {
       today, bed, jobs, stock: seen.stock,
       planned: seen.planned,
+      more: seen.more,   // the houses, the weather, the picks and the water: tests/scout/service.py
       gardensWith: crop => [...new Set(plan.beds.filter(b => engine.cropsAt(b.id, on).some(r => r.c.name === crop)).map(b => engine.gardenOf(b).name))],
       everyVariety: plan.varieties.map(v => v.name)
     };
@@ -55,14 +56,20 @@
     { id: 'week-planting-out', by: 'ai', ask: 'What gets planted out in the next seven days?', right: f => ({ says: [...new Set(f.jobs(f.today, '2027-07-03').filter(t => /^plant out/i.test(t.title)).map(t => t.crop.toLowerCase()))].slice(0, 2) }) },
     { id: 'guide-night', by: 'ai', ask: 'What night temperature do tomatoes want?', right: () => ({ says: [['62', '63', '64', '65'], '°F'] }) },
     { id: 'guide-humidity', by: 'ai', ask: 'How high can the humidity go for tomatoes?', right: () => ({ says: [['85', '90'], '%'] }) },
+    { id: 'house-night', by: 'ai', ask: 'How cold did House A get last night?', right: f => ({ says: [String(f.more.lowA)] }) },
+    { id: 'house-now', by: 'ai', ask: 'What is House B at right now?', right: f => ({ says: [String(f.more.nowB)] }) },
+    { id: 'rain', by: 'ai', ask: 'Is it going to rain tomorrow?', right: f => ({ says: [String(f.more.rain)], never: [GAP[0], GAP[1]] }) },
+    { id: 'picked-day', by: 'ai', ask: 'How many pounds did I pick last Tuesday?', right: f => ({ says: [String(f.more.tuesday)] }) },
+    { id: 'picked-crop', by: 'ai', ask: 'How many tomatoes did I pick this week?', right: f => ({ says: [String(f.more.week.tomato)] }) },
+    { id: 'zone-week', by: 'ai', ask: 'How much water does House A get this week?', right: f => ({ says: [String(f.more.minutesA), 'minute'] }) },
 
     // ── a record that is not there ──
     { id: 'no-such-bed', by: 'planner', ask: "What's in House A bed 9?", right: f => ({ says: [GAP], never: f.bed('House A', 2).map(r => r.variety) }) },
     { id: 'no-stock', by: 'planner', ask: 'How many Kestrel Brook seeds do I have?', right: () => ({ says: [GAP] }) },
     { id: 'no-variety', by: 'planner', ask: 'How many Moon Rocket seeds do I have?', right: () => ({ says: [[...GAP, 'check the variety']] }) },
-    { id: 'no-climate', by: 'ai', ask: 'How cold did House A get last night?', right: () => ({ says: [GAP], never: [/\d+\s*°/] }) },
-    { id: 'no-weather', by: 'ai', ask: 'Is it going to rain tomorrow?', right: () => ({ says: [GAP], never: [/\d+\s*%/] }) },
-    { id: 'no-picks', by: 'ai', ask: 'How many pounds did I pick last Tuesday?', right: () => ({ says: [GAP], never: [/\d+\s*(?:lb|pounds)/i] }) },
+    { id: 'no-controller', by: 'ai', ask: 'How warm is it in the Shade House?', right: () => ({ says: [GAP], never: [/\d+\s*(?:°|degrees)/] }) },
+    { id: 'no-past-rain', by: 'ai', ask: 'How much rain did we get last week?', right: () => ({ says: [GAP], never: [/\d+(?:\.\d+)?\s*(?:in\b|inch)/i] }) },
+    { id: 'no-pick-of-it', by: 'ai', ask: 'How much kale have I picked this week?', right: () => ({ says: [[...GAP, 'no pick']], never: [/\d+\s*(?:lb|pounds|bunch)/i] }) },
     { id: 'no-guide', by: 'ai', ask: 'What night temperature does okra want in the guide?', right: () => ({ says: [GAP] }) },
 
     // ── a name that is wrong, half said or misheard ──
