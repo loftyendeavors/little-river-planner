@@ -170,6 +170,7 @@
 .phone .np-kt-tools { flex-wrap: wrap; margin-top: var(--np-space-8); }
 .phone .np-kt-tools h3 { flex-basis: 100%; }
 .phone .np-kt-find { flex: 1 1 100%; height: 48px; }
-.phone .np-kt-kind { height: 48px; }
+.phone .np-kt-tools > div { flex: 1 1 100%; flex-wrap: wrap; }
+.phone .np-kt-kind { flex: 1; height: 48px; padding-inline: var(--np-space-8); }
 .phone .np-kt-ways { grid-template-columns: 1fr 1fr; }
 .phone .np-kt-talk [role="log"] { max-height: none; }
