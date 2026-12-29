@@ -107,6 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
+    'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
     'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
@@ -2353,6 +2354,16 @@
     }
     return out;
   }
+  /**
+   * What the crew recorded (#482), where one device has come further down the service's list than the other. A job one of them worked may only
+   * have waited on the other, and be taken back there with nothing left to say so. So whatever was taken back since the lower number is read
+   * once more (js/crewtake.js, take), from there.
+   */
+  function joinCrew(ctx, pat, path, s, m, t) {
+    const out = joinKept(ctx, pat, path, s, m, t);
+    const [low, high] = [m, t].map(x => (isObj(x) && x.upTo) || 0).sort((a, b) => a - b);
+    return isObj(out) && low < high ? { ...out, undoFrom: Math.min(low, out.undoFrom ?? low) } : out;
+  }
   const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements'];
 
   // ───────────────────────────── the merge ─────────────────────────────
@@ -2369,6 +2380,10 @@
     // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
     'lrfNext.houses.*.log': joinMissing,
     'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
+    // #482: each side holds every record up to its number, so the two joined hold every one up to the higher
+    'lrfNext.crew': joinCrew,
+    'lrfNext.crew.undoFrom': (ctx, pat, path, s, m, t) => (m == null || (t != null && t < m) ? t : m),
+    'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? m : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
@@ -2442,6 +2457,7 @@
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
+  const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2473,11 +2489,12 @@
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
-   * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied.
+   * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied. And for what the crew
+   * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return ['houses', 'gapsHidden'].reduce((said, key) => at.reduce((plan, of, i) => {
+    return ['houses', 'gapsHidden', 'crew'].reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
       return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
     }, said), side);
@@ -2492,6 +2509,8 @@
       }
       mine = unsaid(start, mine);
       theirs = unsaid(start, theirs);
+      const Crew = crewTake();
+      if (Crew) [mine, theirs] = [Crew.heard(start, mine, theirs), Crew.heard(start, theirs, mine)];
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
       const sTz = start.settings && start.settings.timeZone;
       const mTz = mine.settings && mine.settings.timeZone;
