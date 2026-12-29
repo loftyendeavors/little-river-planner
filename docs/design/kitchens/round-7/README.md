@@ -1,6 +1,6 @@
 # Kitchens, round 7: a kitchen's own page (Dec 28, 2026)
 
-**It waits for a yes. Nothing here is built.** The board of every kitchen's asks is kept (`../round-6`). This is the page behind a kitchen's name there: what it sees, its share, its link and its notes. With it, Chef links goes.
+**Kept: approved in the review book on Dec 28, 10:19 pm. Not built yet.** The board of every kitchen's asks is kept (`../round-6`). This is the page behind a kitchen's name there: what it sees, its share, its link and its notes. With it, Chef links goes.
 
 | Still | What it shows |
 |---|---|
