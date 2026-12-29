@@ -27,8 +27,9 @@
   const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const real = iso(new RealDate());                    // the real day, whatever the copy's clock says
   const isDay = text => /^20\d\d-\d\d-\d\d$/.test(text) && iso(new RealDate(text + 'T12:00')) === text;
-  const address = day => {
+  const address = (day, tour) => {
     const to = new URL(root.location.href);
+    if (tour) to.searchParams.set('tour', tour);         // Scout shows the grower around in it (js/tour.js); kept as the copy is left
     to.searchParams.delete(KEY);
     if (day !== null) to.searchParams.set(KEY, day);
     return to.href;
@@ -40,14 +41,14 @@
     return !on && !!A?.state.ready && !A.state.unreadable && !A.isSample() && A.storage() === 'device';
   }
   /** Open the copy, in this window. A change still waiting to be saved is saved first, and if it can't be, the page stays where it is. */
-  async function open({ day = '' } = {}) {
+  async function open({ day = '', tour = '' } = {}) {
     if (!canOpen()) return false;
     const A = root.LRFApp;
     if (A.pending() && !(await A.kept())) {
       root.LRFUI.toast('Your last change isn’t saved yet, so practice was not opened.');
       return false;
     }
-    root.location.assign(address(isDay(day) || day === JULY ? day : ''));
+    root.location.assign(address(isDay(day) || day === JULY ? day : '', tour));
     return true;
   }
   const leave = () => root.location.replace(address(null));

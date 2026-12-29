@@ -100,6 +100,8 @@
     say(doors.photos.note, missing ? `${num(missing)} missing` : 'Farm and varieties', gaps.varieties || gaps.map);
     const fresh = root.LRFChanges.fresh(), newer = 'newer' in doors.news.el.dataset;
     say(doors.news.note, newer ? 'A newer version is ready' : fresh ? `${many(fresh, 'new thing')}` : `Preview ${root.LRFChanges.running()}`, newer || fresh);
+    say(doors.tour.note, root.LRFTour.standing());
+    doors.tour.el.hidden = !root.LRFTour.canOpen();
     const day = root.LRFPutAway.practiceDay();
     say(doors.practice.note, day ? `${UI.day(E.s2d(day))}, with Scout` : 'Today, with Scout');
     doors.practice.el.hidden = !root.LRFPutAway.canOpen();
@@ -174,6 +176,7 @@
         root.LRFChanges.open();
         drawPlan();   // what was new a moment ago has now been seen
       }, 'buildChip', { hook: 'changes-open' }),
+      tour: door('Show me around', 'here', () => root.LRFTour.open(), 'tourBtn', { hook: 'tour-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
