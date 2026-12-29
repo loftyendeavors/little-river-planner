@@ -218,13 +218,16 @@ export function availability(book, harvest, except) {
   }
   return slots;
 }
+const useId = u => [u.at,u.row,u.unit,u.week,u.amount].join('|');
 export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
     key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, ...(o.time && {time:o.time}), week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
     invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
-  return { revision:book.revision, stock, orders, lineReview:true, reopen:true, change:true, delivery:book.delivery || null };
+  // The latest other uses, the newest first, each with what names it when the grower takes it back.
+  const uses = book.uses.slice(-60).reverse().map(u => ({ id:useId(u), row:u.row, unit:u.unit, week:u.week, amount:u.amount, reason:u.reason, at:u.at }));
+  return { revision:book.revision, stock, uses, orders, lineReview:true, reopen:true, change:true, delivery:book.delivery || null };
 }
 // The service owns the uncommitted snapshot. Any failure discards it in full.
 export function reserveWeek(book, input, harvest, today, now, sheets) {
@@ -343,6 +346,13 @@ export function decide(book, input, harvest, today, now, sheet) {
     check(s && input.amount > 0 && quantity(input.amount,s.unit) <= s.free &&
       ['Farm stand','Donation','Spoilage','Farm use'].includes(input.reason), 'Check what is free to use.');
     book.uses.push({ row:s.row, unit:s.unit, week:s.week, amount:input.amount, reason:input.reason, at:now });
+    return;
+  }
+  // A write-off or other use pressed by mistake: the entry goes, and what it took is free again.
+  if (action === 'other-undo') {
+    const i = book.uses.findLastIndex(u => useId(u) === input.use);
+    check(i >= 0, 'This is already taken back.', 409);
+    book.uses.splice(i,1);
     return;
   }
   const o = book.orders.find(x => x.key === key);

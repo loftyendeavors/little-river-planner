@@ -3824,6 +3824,8 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 .fd-ppm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
 .fd-ppm-title { font-size: var(--type-18); font-weight: 700; color: var(--w-ink); }
 .fd-ppm-sub { font-size: var(--type-13); color: var(--w-soft); }
+.fd-ppm-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-8); }
+.fd-autopilot { margin-left: auto; display: flex; align-items: center; gap: var(--space-8); font-size: var(--type-13); color: var(--w-soft); }
 .fd-basis-pill { justify-self: start; display: inline-flex; align-items: center; padding: var(--space-4) var(--space-12); border-radius: var(--corner-pill); background: var(--w-row-pale); color: var(--w-ink); font-size: var(--type-13); font-weight: 600; }
 .fd-basis-pill--agree { background: #e3edf8; color: var(--w-run-deep); }
 .fd-ppm-wrap { width: 100%; overflow: visible; }
@@ -3837,7 +3839,6 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 .fd-el-chip[aria-pressed="true"] { border-color: var(--w-ink); background: var(--w-row-pale); }
 .fd-el-chip:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 2px; }
 .fd-el-sym { font-weight: 700; color: var(--w-ink); }
-.fd-el-ppm { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--w-ink); }
 .fd-el-state { color: var(--w-mute); font-weight: 500; }
 .fd-el-state--warn { color: var(--w-dry); font-weight: 700; }
 

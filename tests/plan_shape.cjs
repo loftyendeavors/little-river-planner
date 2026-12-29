@@ -376,6 +376,8 @@
     'lrfNext.waterFeed.dosatrons.*.recipe.a.*': 'number',
     'lrfNext.waterFeed.dosatrons.*.recipe.b': 'map',
     'lrfNext.waterFeed.dosatrons.*.recipe.b.*': 'number',
+    'lrfNext.waterFeed.dosatrons.*.formulaAt': 'text',     // when its formula was last chosen; a yes and a fill keep the one they were given under
+    'lrfNext.waterFeed.dosatrons.*.autopilot': 'bool',     // false where the same recipe goes in at every fill; not kept while it is on
     'lrfNext.waterFeed.waters': 'map',
     'lrfNext.waterFeed.waters.*': 'object whole',
     'lrfNext.waterFeed.waters.*.alkalinity': 'null|number',
@@ -501,6 +503,10 @@
     'lrfNext.waterFeed.weeks.*.changes.*.answer.fate': 'text',
     'lrfNext.waterFeed.weeks.*.changes.*.answer.to': 'null|number|text',
     'lrfNext.waterFeed.weeks.*.changes.*.answer.at': 'text',
+    'lrfNext.waterFeed.weeks.*.changes.*.answer.recipe': 'any',   // a suggested feed recipe: each changed tank's pounds a gallon at 1:200
+    'lrfNext.waterFeed.weeks.*.changes.*.answer.basis': 'text',
+    'lrfNext.waterFeed.weeks.*.changes.*.answer.seen': 'list',
+    'lrfNext.waterFeed.weeks.*.changes.*.answer.formulaAt': 'text',
     'lrfNext.waterFeed.weeks.*.houses': 'map rule',
     'lrfNext.waterFeed.weeks.*.houses.*': 'object rule',
     'lrfNext.waterFeed.weeks.*.houses.*.value': 'number',
@@ -735,6 +741,11 @@
     'lrfNext.waterFeed.reports.*.ratio': 'number',         // the scale a Dosatron's refill was mixed for
     'lrfNext.waterFeed.reports.*.pair': 'bool',             // whether that refill was of two tanks in line
     'lrfNext.waterFeed.reports.*.reminder': 'bool',
+    'lrfNext.waterFeed.reports.*.mix': 'map',              // a refill that brought a new recipe in: its pounds a gallon at 1:200, and those before it
+    'lrfNext.waterFeed.reports.*.mix.*': 'number',
+    'lrfNext.waterFeed.reports.*.formulaAt': 'text',
+    'lrfNext.waterFeed.reports.*.wasMix': 'map',
+    'lrfNext.waterFeed.reports.*.wasMix.*': 'number',
     'lrfNext.waterFeed.reports.*.items': 'map',
     'lrfNext.waterFeed.reports.*.items.*': 'object',
     'lrfNext.waterFeed.reports.*.items.*.name': 'text',
