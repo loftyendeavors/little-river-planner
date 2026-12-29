@@ -107,10 +107,10 @@ def run(pw):
     check("the variety that covers the whole shortfall stands before the one that covers part, and says it covers it", offer["offer"] == pick["full"] and offer["names"]["full"] in offer["text"] and "covers it" in offer["text"], offer)
     page.screenshot(path=str(shots / "offer.png"))
     # clicking opens the swap sheet with that variety chosen; nothing is written
-    before = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length };")
+    before = js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), key: A.contentKey(), undo: S.undo.length };")
     press(page, '[data-hook="shelf-offer"] button', 600)
     opened = js(page, """const d = hook('swap-sheet'), on = hooks('swap-pick').filter(p => p.querySelector('input').checked).map(p => p.dataset.variety);
-      return { open: !!(d && d.open), on, apply: !!hook('swap-apply') && !hook('swap-apply').disabled, rows: hooks('swap-row').length, key: A.contentKey(), plan: JSON.stringify(S.plan), undo: S.undo.length, head: d ? d.querySelector('header .row-name').textContent : '' };""")
+      return { open: !!(d && d.open), on, apply: !!hook('swap-apply') && !hook('swap-apply').disabled, rows: hooks('swap-row').length, key: A.contentKey(), plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), undo: S.undo.length, head: d ? d.querySelector('header .row-name').textContent : '' };""")
     check("Use it opens the swap sheet with that variety chosen", opened["open"] and opened["on"] == [pick["full"]] and opened["head"] == pick["name"], opened)
     check("the sheet shows what the swap would do, and nothing in the plan has changed while it is open", opened["rows"] > 0 and opened["key"] == before["key"] and opened["plan"] == before["plan"] and opened["undo"] == before["undo"], opened["key"])
     page.screenshot(path=str(shots / "sheet.png"))

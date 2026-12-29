@@ -391,7 +391,9 @@ with sync_playwright() as pw:
         check('the plan this copy of the page ships, with a garden’s id twice: not opened, the sample shows, it is said, and nothing of it is saved', ship['sample'] and ship['seen'] and ship['seen']['holds'] == 1 and 'came with could not be opened' in ship['toast'] and 'each id once' in ship['toast'] and not ship['stored'], ship)
         page.unroute('**/data/plan.json')
         # the newer plan the page ships, taken up over a plan stored here: held, it is not saved over it
-        page.goto('about:blank'); page.goto(url); ready(); page.wait_for_timeout(400)
+        page.goto('about:blank'); page.goto(url); ready()
+        # the week's forecast is written once the page is quiet, and what is stored is compared letter for letter below
+        page.wait_for_function("() => !LRFForecastLog.owed((LRFApp.state.plan.lrfNext || {}).waterFeed, new Date()) && !LRFApp.pending()")
         page.route('**/data/plan.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(bad_ship)))
         # set going, not awaited: taken up, the page saves it and reloads, and what is read after is then a page that has forgotten the check
         held_before = ev(f"async () => ({{ stored: await {plan_store.READ_TEXT_JS}(), n: LRFApp.state.plan.plantings.length }})")

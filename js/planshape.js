@@ -1166,6 +1166,17 @@
           }
         }
       }
+      // what the Forecast said, a week at a time (js/forecastlog.js, #1701)
+      if (isObj(book) && given(book.forecasts) && !isObj(book.forecasts)) note(`${where}.forecasts`, 'the kept forecasts are not kept by week');
+      for (const [week, rec] of entriesOf(book, 'forecasts')) {
+        const here = `${where}.forecasts.${week}`;
+        if (!isDay(week) || week.length !== 10 || new Date(`${week}T12:00:00Z`).getUTCDay() !== 1) note(here, `a kept forecast of a week that is not told by its Monday (${week})`);
+        timed(here, rec, null);
+        if (!isObj(rec.rows)) note(`${here}.rows`, 'a kept forecast with no amounts');
+        else for (const [key, weeks] of Object.entries(rec.rows)) {
+          if (!isObj(weeks) || Object.entries(weeks).some(([k, n]) => !/^[0-7]$/.test(k) || typeof n !== 'number' || !(n > 0))) note(`${here}.rows.${key}`, 'a kept forecast with an amount that does not read as one');
+        }
+      }
       // #1551: what was looked at, sprayed and released (js/pestlog.js)
       const pests = isObj(book) ? book.pests : null, readsAsDay = x => typeof x === 'string' && x.length === 10 && isDay(x);
       for (const [id, row] of entriesOf(pests, 'log')) {

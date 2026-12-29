@@ -55,6 +55,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A crop sold by the head is never raised over one a plant.** More than that was more plants, not a better yield.
 - **The yes counts for next year's plan only.** The figures come into use when the plan is turned to that year, so this year's Forecast and Picked keep the ones they were made with. Turned back, they go again, for the latest season answered. A yield changed by hand in between stays as the grower set it. The same holds where one device said yes and another turned the plan.
 
+**What the Forecast says is kept once a week** (#1701, `js/forecastlog.js`), so that a season's end can tell how good it was and how early. No page shows it yet; one is drawn and approved first.
+
+- **When.** The first time the plan is open in a week, Monday to Sunday, and always before that week's first change. With a cloud, once the planner has looked there since the week began, or can't. A week it wasn't opened in has none, and none is filled in later.
+- **What.** For each row of the commercial forecast, what there is to pick that week and in each of the seven after it.
+- **It stays as it was written.** No change to the plan, Undo or later planner touches it. Of two devices that both wrote a week the earlier record stands, whole. An earlier version or a backup opened over the plan of the same farm keeps the weeks said since.
+- **It is no change of the grower's:** no step to undo. It is not sent to the cloud or written to the plan folder by itself, where another device would ask which plan to keep: it goes there with the next change. The sample, a practice copy, a helper's phone and a window that only shows the plan write none.
+
 **How many beds of each crop next year** is settled on one page after the season (approved December 29, 2026, not built: #1762). It starts from what was picked, what sold and what kitchens asked for.
 
 - **It asks about two kinds of crop only:** those with more grown than sold, and those kitchens wanted more of. The rest are one line.

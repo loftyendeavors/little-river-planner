@@ -83,7 +83,7 @@ with sync_playwright() as pw:
         SVC["year"] = page.evaluate("LRFApp.planYear()")
         page.clock.install(time="%d-07-15T18:30:00Z" % SVC["year"]); SVC["now"] = int(page.evaluate("Date.now()") / 1000)
         garden = page.evaluate(SEED)
-        book = lambda: page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)")
+        book = lambda: page.evaluate("JSON.stringify(LRFForecastLog.without(LRFApp.state.plan.lrfNext.waterFeed))")
         groups = lambda: page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'run').map(g => g.reports.map(r => r.id))")
         def tick(ms=5000):
             page.wait_for_timeout(250); page.clock.run_for(ms); page.wait_for_timeout(350)

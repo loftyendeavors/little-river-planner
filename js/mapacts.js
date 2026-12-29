@@ -35,7 +35,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Care = root.LRFMapCare, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Care = root.LRFMapCare, Year = root.LRFMapYear, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -70,7 +70,7 @@
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
-        if (Care.is(view.ask)) strip();   // an open garden shows its crops, and the farm's answer waits
+        if (Care.is(view.ask) || Year.is(view.ask)) strip();   // an open garden shows its crops, and the farm's answer waits
       },
       stands: () => {
         if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) pickFace();
@@ -82,7 +82,7 @@
         plantSays(null);
         if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
-        if (Care.is(view.ask)) strip();
+        if (Care.is(view.ask) || Year.is(view.ask)) strip();
       },
       press: (id, e) => {
         if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY) || settings.waits()) return;   // the second press of two in a hurry belongs to the garden
@@ -157,6 +157,7 @@
     /** What is being done stands at the foot, in the season's place: a title, one line, and its keys. On a phone only what is in hand does: the beds that come forward are listed under the farm. */
     function strip() {
       const f = view.front, key = (words, act) => Parts.key(words, act, { look: 'white' });
+      yearly();
       if (tool && strip.of === tool) {   // what the grower types into it stays
         tool.fresh();
         return;
@@ -185,11 +186,25 @@
       if (on === strip.on) return;
       strip.on = on;
       own.doing.inert = !on;
-      own.foot.inert = on && !phone();
       strip.comes.go({ k: on ? 1 : 0 }, { d: LEN.small });
-      strip.goes.go({ k: on ? 1 : 0 }, { d: LEN.small });
+      season();
     }
     strip.on = false;
+    /** The season's strip makes room for what is being done, and for the year. */
+    function season() {
+      const away = strip.on || (Year.shows() && !phone());
+      own.foot.inert = away && !phone();
+      if (away === season.away) return;
+      season.away = away;
+      strip.goes.go({ k: away ? 1 : 0 }, { d: LEN.small });
+    }
+    season.away = false;
+    /** The Year has the whole farm while nothing else is asked of it: not under a tool, nor while some beds come forward or a garden stands open. */
+    function yearly() {
+      const on = !tool && !view.front && !phone() && !garden.now && Year.is(view.ask);
+      if (on !== Year.shows() || on) Year.stands(on);
+      season();
+    }
     const week = Week.create({ close: back, by: days => page.day(view.day + days), only: kind => {
       only = kind;
       view.setFront(front());
@@ -374,6 +389,7 @@
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
       if (tool) return tool.take ? tool.take(from, now) : null;
+      if (Year.shows()) return null;   // the hand moves the farm
       if (garden.now || mode === 'find' || mode === 'crops') return null;
       const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
       return b ? mover.take(b.id, now, say().plantingAt(b.id, view.day, [at[0] - b.q[0], at[1] - b.q[1]], [b.q[2], b.q[3]])) : null;
@@ -421,6 +437,10 @@
       if (tool) {
         if (tool.near) pressWith(at, all);
         else tool.press(at);
+        return;
+      }
+      if (Year.shows() && !listing()) {
+        Year.press(at);
         return;
       }
       const open = plusAt(at);
@@ -632,6 +652,7 @@
       else if (face) shut();
       else if (mode === 'garden' && settings.esc()) return true;
       else if (listing()) back();
+      else if (Year.esc()) return true;
       else if (garden.now) closeGarden();
       else if (mode) back();
       else if (view.near()) view.fly(view.home());
@@ -737,6 +758,8 @@
         cameFrom = null;   // no garden opens again while the page is set out anew
         if (mode) back();
         shut();
+        Year.stands(false);
+        Year.phone(null);
         garden.clear();
         garden = opens();
         keysSay();
@@ -772,7 +795,7 @@
       },
       asked() {
         if (mode) back();
-        if (garden.now && Care.is(view.ask)) closeGarden();   // what is asked now is answered on the whole farm
+        if (garden.now && (Care.is(view.ask) || Year.is(view.ask))) closeGarden();   // what is asked now is answered on the whole farm
         garden.redraw(true);
         strip();
       },
@@ -790,6 +813,10 @@
       enter(bed) {
         if (tool) {
           if (tool.near) tool.press(bed);
+          return;
+        }
+        if (Year.shows()) {
+          Year.choose(bed);
           return;
         }
         const g = gardenOf(bed), box = view.place(bed);

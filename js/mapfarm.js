@@ -16,7 +16,7 @@
  */
 (function (root) {
   'use strict';
-  const UI = root.LRFUI, Parts = root.LRFParts, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, Care = root.LRFMapCare, E = root.LRFEngine, App = root.LRFApp, { h } = UI, { still } = root.LRFSpring;
+  const UI = root.LRFUI, Parts = root.LRFParts, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, Care = root.LRFMapCare, Year = root.LRFMapYear, E = root.LRFEngine, App = root.LRFApp, { h } = UI, { still } = root.LRFSpring;
   const COLUMNS = 3, SMALL = 24;                  // tiles to a row; the most beds a tile shows one by one
   const MONTH = 28;                               // days: ground that stays empty this long has time for a crop before the next one
   const BED = 18, HUNDRED = 26, TOWER = 34, BETWEEN = 4, SIDE = 16, PAD = 8;   // pixels: the least a finger can tell apart in a garden's strip, or that holds a number over 99, the room between beds, at the screen's edges, and round a tile and in it
@@ -244,6 +244,13 @@
     /** The beds that are lit: those of the list under the farm, or those that what is in hand asks for. */
     farmed() {
       const { say, lay, view } = this, { day, ask, front } = view, tool = this.tell.tool(), week = front ? null : say.inFront('week', day), open = front ? null : say.inFront('open', day);
+      if (Year.is(ask) && !front && !tool) {
+        this.keys.three.hidden = true;
+        fill(this.words, []);
+        Year.phone(this);
+        return;
+      }
+      Year.phone(null);
       const kind = front ? '' : this.kind || (week.rows.length ? 'week' : 'open'), lit = front ? new Set([...front.lit, ...front.show]) : kind === 'week' ? week.show : open.lit, figures = !front && (ask === 'money' || ask === 'use'), care = !front && Care.is(ask);
       // with a crop in hand the gardens that can't take it only stand in the way of the list, until they are asked for
       const has = g => g.beds.some(b => lit.has(b.id)), few = tool && !this.all && lay.gardens.some(has);
@@ -277,6 +284,11 @@
         const b = list.find(x => x.lit) || list[0];
         return h('i', { style: { background: Draw.fill(toneOf(b)) }, dataset: b.lit || figures ? {} : { dim: '' } });
       }), end ? h('em', { dataset: figures ? { figure: '' } : {} }, end) : null), care ? Care.badge(g, ask) : null);
+    }
+    /** The longest of a garden's names that one line of this many pixels holds. */
+    fits(g, room) {
+      const says = this.lay.says(g);
+      return says.find(t => Draw.width(t, 13, 600) * 0.98 <= room) || says.at(-1);
     }
     /** The garden's name as long as two lines of its tile hold it. */
     called(g, room) {

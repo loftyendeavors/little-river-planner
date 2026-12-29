@@ -32,13 +32,17 @@ Kept as drawn December 29, 2026 (`docs/design/phone-messages/round-2/`). The ser
 
 ## The next job on an iPhone
 
-Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-widget/round-2/`); not built yet.
+Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-widget/round-2/`); not built yet (#1744, then #1745).
 
 - **A widget on the grower's own iPhone, Home Screen and Lock Screen,** made in the Claude app. It is not for the crew or a kitchen.
 - **One answer:** the next job, how much and where, with a bar for the day. Larger sizes add the jobs after it, then the week. A late job comes first, in orange, the only orange.
 - **It is never an alarm,** because it can't ring, and it has no Done key.
 - **Figures that are old say their time.**
-- **It reads nothing of the plan** until the owner has said yes to the record written down in that round.
+- **It reads one small record and never the plan:** for today and the next six days, each job's name, amount, place, and whether it is done, to do or late, and when the record was made. Everything else is left out, as it is from a helper's phone.
+- **It also says when, and whether under a roof,** where the planner knows: the hour a pick has to be ready, whether a job is inside, the crop a variety belongs to, and for each day the hour its first delivery starts, which stands in for when the van leaves. It never says whose delivery, or how many there are. A greenhouse season job, or a change of watering from a walk, goes only as "Greenhouse job", because its words say how a house or a clock is set. A job the grower typed keeps its own words, and its note stays out.
+- **The large size is the day in order:** each job stands where the rain, the light and the van leave room for it.
+- **Only the grower can read it,** through their own Claude account, with a key that opens this record and nothing else. It can't write.
+- **It is off until the grower turns it on,** on Your farm. Turned off, the record is deleted and the key ends.
 
 ## Accounts and a guided start
 

@@ -95,7 +95,7 @@ def run(pw):
       return { plugs: plugs.id, v: v.id, lot: v.buyLot, from: v.buyFrom, buy: r.buy, two: two.id, tv: two.varietyId, sown: sown.id, sowDay: iso(eng.calc(sown).plannedSow), field: iso(r.field), first: iso(r.first) };""")
     check("the plan has a planting bought in whose variety names its lot and grower, and a variety bought in for one planting and sown for another, for the check to work on", pick, pick)
     if not pick: finish()
-    start = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length };")
+    start = js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), key: A.contentKey(), undo: S.undo.length };")
 
     # ── Tasks: no sowing, its planting out there ──
     t = js(page, "return { sows: sowsIt(arg.plugs), plants: plantsIt(arg.plugs), other: sowsIt(arg.sown) };", pick)
@@ -133,7 +133,7 @@ def run(pw):
     check("the answer says it, with Undo, and that no planting's dates change", "sown from seed" in a["toast"] and "dates change" in a["toast"], a["toast"])
     js(page, "A.undo(); return null;")
     settle(page)
-    back = js(page, "return { plan: JSON.stringify(S.plan), key: A.contentKey(), undo: S.undo.length };")
+    back = js(page, "return { plan: JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), key: A.contentKey(), undo: S.undo.length };")
     check("Undo gives the plan back exactly", back["plan"] == start["plan"] and back["key"] == start["key"] and back["undo"] == start["undo"], {"key": [start["key"], back["key"]]})
 
     # ── a sown planting switched to Bought in ──
@@ -147,7 +147,7 @@ def run(pw):
     check("the answer says how many plants to buy and the sowing that goes", re.search(r"bought in, \d+ (plants|plugs) to buy, no sowing on", b["toast"]) is not None, b["toast"])
     js(page, "A.undo(); return null;")
     settle(page)
-    check("Undo gives the plan back exactly, again", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+    check("Undo gives the plan back exactly, again", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     # ── Bought in, then Seed, on one planting, before the panel is drawn again: each reads the planting as it stands ──
     days(page, pick["sown"])
@@ -157,7 +157,7 @@ def run(pw):
     check("Bought in then Seed at once on one planting: the second reads the first, and the planting is sown again, in two steps", q["said"] == "seed" and q["undo"] == start["undo"] + 2, q)
     js(page, "A.undo(); A.undo(); return null;")
     settle(page)
-    check("two Undos give the plan back exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+    check("two Undos give the plan back exactly", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     # ── the list: a variety counted two ways has a second line, in plants ──
     js(page, "LRFSeeds.select(null); return null;")
@@ -199,7 +199,7 @@ def run(pw):
     check("the lot typed in the panel is the variety's, in one step, and its plants are covered in lots of it", c["lot"] == 72 and c["undo"] == start["undo"] + 1 and c["cover"] and c["cover"]["total"] % 72 == 0, c)
     js(page, "A.undo(); return null;")
     settle(page)
-    check("Undo takes the lot back", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+    check("Undo takes the lot back", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     # ── the grower, then the lot, typed one after the other before the panel is drawn again: both are kept, and the
     # other way round too; the order sheet then lists the plants under that grower in whole lots ──
@@ -216,7 +216,7 @@ def run(pw):
               g["from"] == "A plug grower" and g["lot"] == 72 and g["undo"] == start["undo"] + 2 and g["group"] == "A plug grower" and g["buy"] % 72 == 0 and g["buy"] >= g["amount"] > 0, g)
         js(page, "A.undo(); A.undo(); return null;")
         settle(page)
-        check("two Undos take both back", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+        check("two Undos take both back", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     # ── the order sheet: plants beside seed, under the grower, in whole lots; ordered, then arrived ──
     js(page, "LRFSeeds.select(null); return null;")
@@ -287,7 +287,7 @@ def run(pw):
         check("two Undos give it back kept as planned", (days(page, berry['id']) or js(page, STATE, berry))["from"] == "kept")
         js(page, "A.undo(); return null;")
         settle(page)
-        check("one Undo more gives the plan back exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+        check("one Undo more gives the plan back exactly", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     # ── #662: planting card and inspector panel show non-seed units (seed pieces, cloves, bulbs) ──
     mat_setup = js(page, """
@@ -337,7 +337,7 @@ def run(pw):
             check(f"inspector panel shows {want_qty} without Seeds", want_qty in ui_p["text"] and "Seeds" not in ui_p["text"] and "Planting" in ui_p["heads"] and "Sowing" not in ui_p["heads"], ui_p)
         js(page, "A.select(null); A.undo(); if (arg === '0') LRFCard.turn(false); else if (arg === '1') LRFCard.turn(true); else { localStorage.removeItem('lrf.tryCard'); LRFCard.turn(true); } return null;", mat_setup["prevCard"])
         settle(page)
-        check("Undo after #662 UI checks restores the plan exactly", js(page, "return JSON.stringify(S.plan);") == start["plan"])
+        check("Undo after #662 UI checks restores the plan exactly", js(page, "return JSON.stringify(S.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v);") == start["plan"])
 
     check("no error on the page", not errors, errors[:3])
     finish()
