@@ -946,11 +946,11 @@
         done.add(n.g);
         text = text || n.g.name;
         while (text.length > 2 && aside + size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}|${way}|${aside}|${up}`;
+        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', hot = !!count && !this.front && root.LRFMapCare.is(this.ask) && root.LRFMapCare.hot(n.g, this.ask), key = `${text}|${count}|${bold}|${way}|${aside}|${up}|${hot}`;
         if (n.key === key) continue;
         any = true;
         Object.assign(n, { key, text, aside, up, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
-        n.el.replaceChildren(h('b', text), ...(count ? [h('span', count)] : []));
+        n.el.replaceChildren(h('b', text), ...(count ? [h('span', hot ? { 'data-hot': '' } : null, count)] : []));
         n.el.toggleAttribute('data-gave-way', way);
       }
       if (any) this.put(!this.mode);
