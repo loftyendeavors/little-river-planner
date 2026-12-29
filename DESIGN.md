@@ -316,6 +316,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
+- **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
 - **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is

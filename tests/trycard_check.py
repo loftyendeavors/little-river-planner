@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import full_planner, on_timeline
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -653,6 +654,7 @@ def run(pw):
     # recorded from the card on the one calendar, which says what a day would do before it is picked (#130, scope 3) ══
     year = js("return A.planYear();")
     page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.add_init_script(LATE_STAY)
     page.add_init_script(f"(() => {{ const R = Date, off = new R({year}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; try {{ localStorage.setItem('lrf.tryCard', '1'); }} catch (_) {{}} }})();")
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     open_page(); wait(400)
