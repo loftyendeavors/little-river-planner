@@ -52,6 +52,7 @@
     const runs = [];
     for (const i of r.picked) runs.length && runs.at(-1)[1] === i - 1 ? runs.at(-1)[1] = i : runs.push([i, i]);
     if (runs.length === 1 && r.picked.length < r.asked.length) return runs[0][0] === r.asked[0] ? `until ${r.end(runs[0][1])}` : runs[0][1] === r.asked.at(-1) ? `from ${r.d(runs[0][0])}` : `${r.d(runs[0][0])} to ${r.end(runs[0][1])}`;
+    if (runs.length > 2) { const out = r.asked.filter(i => !r.picked.includes(i)).map(r.d); return `all but the ${out.length === 1 ? 'week' : 'weeks'} of ${out.length === 1 ? out[0] : out.slice(0, -1).join(', ') + ' and ' + out.at(-1)}`; }
     return runs.map(([x, y]) => `${r.d(x)} to ${r.end(y)}`).join(' and ');
   }
   /** The words to the chef, from the answers given and not sent yet. */
@@ -59,7 +60,7 @@
     const low = s => s.toLowerCase(), list = k.asks.filter(a => a.answer && !a.sent), out = [];
     for (const a of list.filter(a => a.answer === 'yes')) {
       const r = read(a), whole = r.picked.length === r.asked.length && a.from != null;
-      out.push(`${a.name}: yes, ${a.n ? `${a.set || a.n} ${a.unit} a week` : 'as many as you like'}, ${whole ? span(a) : spans(r)}.`);
+      out.push(`${a.name}: yes, ${a.n ? `${a.set || a.n} ${a.unit} a week` : 'as many as you like'}, ${whole ? span(a) : spans(r).startsWith('all but') ? `${span(a)}, ${spans(r)}` : spans(r)}.`);
     }
     const and = names => names.length < 2 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
     const hold = list.filter(a => a.answer === 'hold').map(a => low(a.name)), no = list.filter(a => a.answer === 'no').map(a => low(a.name));
