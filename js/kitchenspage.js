@@ -108,7 +108,9 @@
       load(true);
     } catch (err) {
       ui.sending = '';
-      if (ui.tell) ui.tell.trouble = err?.code === 'setup' ? err.message : 'It could not be sent. Your answers are saved: try again in a moment.';
+      const why = err?.code === 'setup' ? err.message : 'It could not be sent. Your answers are saved: try again in a moment.';
+      if (ui.tell?.id === k.id) ui.tell.trouble = why;
+      else toast(`Not sent to ${k.name}. ${why}`);   // its window was left meanwhile
     }
     draw();
   }
