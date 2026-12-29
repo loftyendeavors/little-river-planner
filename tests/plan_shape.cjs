@@ -1061,6 +1061,18 @@
     'lrfNext.mapImage.mime': 'text',
     'lrfNext.mapImage.sha256': 'text',
     'lrfNext.passedOver': 'text quiet',
+    'lrfNext.kitchenAnswers': 'map',   // #1308: what a kitchen was told, by the year, the kitchen and the ask (js/kitchenasks.js). Emptied, never taken away (js/merge.js, unsaid)
+    'lrfNext.kitchenAnswers.*': 'object whole rule',
+    'lrfNext.kitchenAnswers.*.answer': 'text',      // 'yes', 'hold' or 'no'
+    'lrfNext.kitchenAnswers.*.name': 'text',
+    'lrfNext.kitchenAnswers.*.unit': 'text',
+    'lrfNext.kitchenAnswers.*.product': 'text',     // the Forecast's row, '' for a crop the farm doesn't grow
+    'lrfNext.kitchenAnswers.*.asked': 'text',       // the ask it answers: once that reads otherwise, it is asked again
+    'lrfNext.kitchenAnswers.*.at': 'text',
+    'lrfNext.kitchenAnswers.*.told': 'text',        // the day it was sent; none, not sent yet
+    'lrfNext.kitchenAnswers.*.weeks': 'map',        // a yes: the amount of each week by its Monday, 0 for any amount
+    'lrfNext.kitchenAnswers.*.weeks.*': 'number',
+    'lrfNext.kitchenAnswers.*.was': 'any',          // the answer sent before this one, put back if this one is taken back unsent
     'lrfNext.harvestEntries': 'records',
     'lrfNext.harvestEntries[]': 'object whole',
     'lrfNext.harvestEntries[].id': 'text',
