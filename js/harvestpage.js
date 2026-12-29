@@ -359,7 +359,7 @@
       if (el.dataset.side === 'pick' && m.left.some(ready)) el.textContent = `Pick ${m.left.filter(ready).length}`;
       if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
     }
-    return { els: [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.length ? `${num(m.left.length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
+    return { els: [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.some(ready) ? `${num(m.left.filter(ready).length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
       !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked && !App.crew ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
       m.picked.length ? h('button.np-hv-tally', { type: 'button', dataset: { hook: 'pick-tally' }, onclick: () => back('picked') }, h('i.np-hv-ring', P.icon('check')), h('span', h('b', `${plural(m.picked.length, 'crop')} picked`), short.length ? h('small', { dataset: { hot: '' } }, short.map(x => `${x.name} ${shortOf(x)}`).join(', ')) : null), P.icon('right')) : null] };
   }
