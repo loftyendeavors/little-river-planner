@@ -65,6 +65,8 @@ def run(page):
     x = track["x"] + track["width"] * 0.4
     page.mouse.move(x, y, steps=6); page.mouse.up(); at = float(grip.first.get_attribute("aria-valuenow")); box = grip.bounding_box()
     check("the handle pulled says how far the rows are picked, and stays under the finger", abs(at - feet * 0.4) <= feet * 0.06 and abs(box["x"] + box["width"] / 2 - x) < 8 and abs(box["y"] + box["height"] / 2 - y) < 8, [at, feet, box, x, y])
+    less, whole = js("[Number(document.querySelector('[data-hook=pick-amount]').placeholder), LRFHarvestPage.line().plantings.find(x => x.bed.id === document.querySelector('.np-hv-field[data-open]').dataset.bed).all]")
+    check("and the amount follows the rows as they are marked", abs(less - whole * (n - 1) / n * at / feet) <= 1, [less, whole, n, at, feet])
     grip.first.press("End"); grip.first.press("ArrowLeft"); to = float(grip.first.get_attribute("aria-valuenow"))
     check("the arrow keys move the handle, a step at a time", feet - 1.01 <= to < feet, [to, feet])
     shot("rows"); hook("pick-amount").fill("17"); hook("pick-save").click()
@@ -100,6 +102,14 @@ def run(page):
     if PHONE: hook("pick-tally").click()
     pick_line(key); hook("pick-back").click(); check("Take back removes all that one press wrote", len(entries()) == count, entries()[count:]); js("LRFApp.undo()")
     js("LRFApp.undo()"); check("one Undo takes all of it back", len(entries()) == count)
+
+    # towers have no rows to color, and are picked all the same
+    NO_ROWS = "(() => { const x = LRFHarvestPage.line(); return !x.done && x.need > 0 && x.plantings.length > 0 && x.plantings.every(p => !LRFApp.state.engine.isSoilBed(p.bed)); })()"
+    for tower in first:
+        fresh(); pick_line(tower)
+        if js(NO_ROWS): break
+    said = page.locator("#pickWrap h4").first.inner_text()
+    check("a crop that is ready in towers is not said to have nothing to pick", js(NO_ROWS) and "Nothing" not in said, [tower, said]); shot("tower")
 
     # the order the gardens are walked in
     fresh()

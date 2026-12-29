@@ -184,8 +184,9 @@
   }
   /** What to do in the beds, said over them. */
   function title(line, all) {
-    const now = all.filter(b => b.p), whole = now.length > 0 && now.every(b => told(b.p).share > 0.999);
-    if (line.done || !now.length) return line.done ? (line.now.length ? 'Picked today' : 'Picked this week') : 'Nothing to pick here now';
+    const now = all.filter(b => b.p), whole = now.every(b => told(b.p).share > 0.999);
+    if (line.done) return line.now.length ? 'Picked today' : 'Picked this week';
+    if (!now.length) return all.some(b => b.n > 0) ? 'Pick from these' : 'Nothing to pick here now';   // towers, crates and pots have no rows to color
     const cut = line.plantings.every(x => x.cut), heads = line.unit === 'head';
     if (whole) return `${!cut ? 'Pick over' : heads ? 'Cut' : 'Pick'} ${now.length > 1 ? 'every bed' : 'the whole bed'}`;
     return heads && cut ? 'Cut the heads in color' : 'Pick the part in color';

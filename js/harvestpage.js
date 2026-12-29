@@ -317,6 +317,7 @@
   /** Rows were marked: the words and the amount follow them, and the garden stays as it is under the finger. */
   function moved() {
     ui.typed = '';
+    ui.part.n = 0;
     $('pickWrap').querySelector('.np-hv-band').replaceWith(band());
     if (phone()) keysAgain();
   }
