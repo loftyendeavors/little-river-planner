@@ -10,4 +10,4 @@ Claude's own choices in building it:
 - **Going back to an earlier version doesn't take the weeks since with it.** They say what was forecast then, whichever plan is open now. A plan of another farm brings only its own.
 - **A row counts as the Forecast shows it,** by crop, unit and product. What is grown for the farm's own table is left out.
 
-See "What the Forecast says is kept once a week" in `docs/PRODUCT.md`.
+See "What the Forecast says is kept once a week" in `docs/product/field.md`.
