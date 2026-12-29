@@ -41,12 +41,17 @@
     const m = Fill.model(), season = F.season(m, m.rows.filter(r => r.group !== 'micro'));
     return !!season && now < E.d2s(m.date(season.i0));
   }
-  /** The weeks of a crop that are drawn, a week over at both ends: { weeks: [{ start, i0, i1, n, more, none }], from, to }. more: what the bed on offer adds. */
-  function weeksOf(m, gap, gaps, offer) {
-    const all = F.periods(m, 'week').map(c => ({ ...c, n: F.sum(gap.row.days, c.i0, c.i1) - F.sum(gap.row.carried, c.i0, c.i1) })), gives = new Map(offer ? Fill.gives({ ...gap, offer }).map(c => [c.i0, c.n]) : []);
+  /** What of a crop there is to pick from day a to day b, what was carried in from the year before left out. */
+  const picked = (row, c) => F.sum(row.days, c.i0, c.i1) - F.sum(row.carried, c.i0, c.i1);
+  /** The stretch of a crop that is drawn, in whole months so that each has its room: { weeks: [{ start, i0, i1, n, more, none }], months, from, to }.
+   *  It covers every month with something to pick, the months the gap lies in, and what the bed on offer adds, which is each week's more. */
+  function reachOf(m, gap, gaps, offer) {
+    const all = F.periods(m, 'week').map(c => ({ ...c, n: picked(gap.row, c) })), gives = new Map(offer ? Fill.gives({ ...gap, offer }).map(c => [c.i0, c.n]) : []);
     for (const c of all) Object.assign(c, { more: gives.get(c.i0) || 0, none: !(c.n > 0.05) && gaps.some(g => c.start >= g.from && c.start <= g.to) });
-    const on = all.map((c, i) => (c.n > 0.05 || c.more > 0.05 ? i : -1)).filter(i => i >= 0), weeks = all.slice(Math.max(0, on[0] - 1), on.at(-1) + 2);
-    return { weeks, from: weeks[0].i0, to: weeks.at(-1).i1 + 1 };
+    const year = F.periods(m, 'month'), first = m.index(gap.from), last = m.index(gap.to), within = (c, x) => x >= c.i0 && x < c.i1 + 1;
+    const on = year.map((c, i) => (picked(gap.row, c) > 0.05 || all.some(w => w.more > 0.05 && within(c, mid(w))) || (c.i0 <= last && c.i1 >= first) ? i : -1)).filter(i => i >= 0);
+    const months = year.slice(on[0], on.at(-1) + 1), from = months[0].i0, to = months.at(-1).i1 + 1;
+    return { weeks: all.filter(c => mid(c) >= from && mid(c) <= to), months, from, to };
   }
   /** The hills of a crop, one garden on another, so the whole is the week's picking: the sheets back to front. */
   function hillsOf(m, row, weeks) {
@@ -62,20 +67,64 @@
     return [...by.values()].map(mine => mine.map((n, k) => (sum[k] += n))).reverse().map(total => ({ points: weeks.map((c, k) => [mid(c), Math.max(0, total[k])]) }));
   }
   const mid = c => (c.i0 + c.i1 + 1) / 2;
+  /**
+   * Figures that add up to their total as the Forecast shows it: the total is rounded down (never up to something that is not there), and its
+   * whole steps are shared out to the parts, those nearest to another step first. { total, parts }.
+   */
+  function adding(parts, unit) {
+    const sum = parts.reduce((n, x) => n + x, 0), total = F.sendShown(sum, unit), step = total < 10 && F.sendShown(0.5, unit) ? 0.1 : 1;   // a weighed thing keeps its tenth below ten
+    const steps = parts.map(x => x / step), whole = steps.map(x => Math.floor(x + 1e-6));
+    let left = Math.round(total / step) - whole.reduce((n, x) => n + x, 0);
+    for (const i of steps.map((_, i) => i).sort((a, b) => (steps[b] - whole[b]) - (steps[a] - whole[a]) || a - b)) {
+      if (left-- <= 0) break;
+      whole[i]++;
+    }
+    return { total, parts: whole.map(x => Math.round(x * step * 10) / 10) };
+  }
+  const said = n => num(n, n < 10 ? 1 : 0);
+  const SOWINGS = 6;   // more sowings than this and their names no longer fit over their weeks
+  /** The ground of a sowing, in the grower's measure: crates, tower plants, trays, or feet of bed. */
+  function groundOf(list) {
+    const eng = App.seenEngine(), by = new Map();
+    for (const { p, r } of list) {
+      const b = eng.bedOf(p.bedId);
+      const [n, word] = r.ct ? [r.len, /crate/i.test(eng.ctOf(b).name) ? 'crate' : 'container'] : r.tw ? [r.plants, 'plant'] : r.rack ? [r.len, 'tray'] : [r.physicalLength, 'ft'];
+      by.set(word, (by.get(word) || 0) + n);
+    }
+    return [...by].map(([word, n]) => (word === 'ft' ? `${num(n)} ft` : plural(n, word))).join(' and ');
+  }
+  /** Each sowing of a crop at the week it gives most: { x, name: its ground, figure: the day it is sown }, so peaks of one height are told apart. */
+  function sowingsOf(row, weeks) {
+    const by = new Map();
+    for (const x of row.plantings) {
+      const date = x.r.sow || x.r.field;
+      if (x.r.established || !date) continue;
+      const key = E.d2s(date), mine = by.get(key) || { date, sown: !!x.r.sow, list: [], per: weeks.map(() => 0) };
+      mine.list.push(x);
+      weeks.forEach((c, k) => {
+        for (let i = Math.max(c.i0, x.lo); i <= Math.min(c.i1, x.lo + x.avail.length - 1); i++) mine.per[k] += (x.avail[i - x.lo] || 0) - (x.carry[i - x.lo] || 0);
+      });
+      by.set(key, mine);
+    }
+    const out = [...by.values()].filter(s => Math.max(...s.per) > 0.05);
+    return out.length > SOWINGS ? [] : out.map(s => ({ x: mid(weeks[s.per.indexOf(Math.max(...s.per))]), before: s.date, name: `${groundOf(s.list)},`, figure: `${s.sown ? 'sown' : 'planted'} ${day(s.date)}` }));
+  }
   function runoutChart(gap, gaps, offer, small, high) {
-    const m = Fill.model(), { row } = gap, { weeks, from, to } = weeksOf(m, gap, gaps, offer), unit = F.unitWord(2, row.unit, row.group), said = n => num(n, n > 0 && n < 1 ? 1 : 0), first = m.index(gap.from), last = m.index(gap.to), out = (first + last + 1) / 2;
-    const hills = hillsOf(m, row, weeks), top = Math.max(...weeks.map(c => c.n + c.more)), sheets = [...(offer ? [{ outline: true, points: weeks.map(c => [mid(c), c.n + c.more]) }] : []), ...hills], back = offer ? 1 : 0, months = F.periods(m, 'month', from, to - 1);
-    const best = list => list.reduce((a, c) => (c.n > (a ? a.n : 0) ? c : a), null), peaks = small ? [best(weeks.filter(c => c.i0 < first)), best(weeks.filter(c => c.i0 > last))].filter(Boolean) : [];
-    const at = c => (Math.max(from, c.i0) + Math.min(to, c.i1 + 1)) / 2;   // the middle of what is drawn of a month
-    const bed = offer ? App.bedLabel(offer.bed).replace(' · ', ' ') : '', inMonth = c => F.sum(row.days, c.i0, c.i1) - F.sum(row.carried, c.i0, c.i1), lookOf = (c, n) => (n > 0.05 ? 'strong' : c.i1 >= first && c.i0 <= last ? 'needs' : 'quiet');
-    const adds = offer ? weeks.reduce((n, c) => n + c.more, 0) : 0, named = months.filter(c => Math.min(to, c.i1) - Math.max(from, c.i0) > 9);   // a few days of a month have no room for its name
-    const chart = P.land({ label: `${UI.cropName(row.name)} a week: none ${reach(gap.from, gap.to)}`, from, to, tall: small ? 124 : tallIn(high, 228, 88), shade: shades(months), sheets, light: [{ x: out, kind: 'none' }], scale: [...(small ? [] : [[0, '0']]), ...lines(top, v => `${num(v)}${row.unit === 'lb' ? ' lb' : ''}`)],
-      pins: [{ x: out, sheet: back, name: small ? 'None' : 'None for', figure: plural(gap.weeks, 'week'), look: 'needs' }, ...peaks.map(c => ({ x: mid(c), sheet: back, figure: `${said(c.n)} ${unit}` }))],
-      over: small ? null : named.map(c => [Math.max(from, c.i0), named.length > 8 ? UI.MONTHS[c.start.getMonth()] : monthName(c.start)]), places: small ? named.map(c => [at(c), UI.MONTHS[c.start.getMonth()]]) : weeks.map(c => [mid(c), c.start.getDate()]),
-      rows: small ? [{ name: unit, cells: named.map(c => [at(c), said(inMonth(c)), lookOf(c, inMonth(c))]) }]
-        : [{ name: [UI.cropName(row.name), unit].filter(Boolean).join(', '), cells: weeks.map(c => (c.n > 0.05 ? [mid(c), said(c.n), 'strong'] : c.none ? [mid(c), '0', 'needs'] : null)).filter(Boolean), total: `${num(row.total - row.carriedTotal)} ${unit}` },
-          ...(offer ? [{ sheet: 0, name: bed, bars: barOf(m, offer, from, weeks.find(c => c.more > 0.05)?.i0 - 3), cells: weeks.filter(c => c.more > 0.05).map(c => [mid(c), said(c.more)]), total: `+${num(adds)} ${unit}` }] : [])] });
-    return small && offer ? [chart, h('p.np-adds', h('i'), `${bed} adds `, h('b', `${said(adds)} ${unit}`))] : chart;
+    const m = Fill.model(), { row } = gap, { weeks, months, from, to } = reachOf(m, gap, gaps, offer), unit = F.unitWord(2, row.unit, row.group), first = m.index(gap.from), last = m.index(gap.to), out = (first + last + 1) / 2;
+    const hills = hillsOf(m, row, weeks), top = Math.max(...weeks.map(c => c.n + c.more)), sheets = [...(offer ? [{ outline: true, points: weeks.map(c => [mid(c), c.n + c.more]) }] : []), ...hills], back = offer ? 1 : 0;
+    // one column has room for a name on each side of the gap; two have room for each sowing's
+    const sowings = sowingsOf(row, weeks), shown = small ? [sowings.filter(s => s.x < first).at(-1), sowings.find(s => s.x > last)].filter(Boolean) : sowings;
+    const monthly = adding(months.map(c => Math.max(0, picked(row, c))), row.unit), inGap = c => c.i1 >= first && c.i0 <= last, short = c => UI.MONTHS[c.start.getMonth()];
+    const cells = months.map((c, i) => (monthly.parts[i] > 0 ? [mid(c), said(monthly.parts[i]), 'strong'] : inGap(c) ? [mid(c), '0', 'needs'] : small ? [mid(c), '0', 'quiet'] : null)).filter(Boolean);
+    const bed = offer ? App.bedLabel(offer.bed).replace(' · ', ' ') : '', more = months.map(c => weeks.filter(w => w.more > 0.05 && mid(w) >= c.i0 && mid(w) < c.i1 + 1)), adds = adding(more.map(list => list.reduce((n, w) => n + w.more, 0)), row.unit);
+    const added = more.map((list, i) => (adds.parts[i] > 0 ? [list.reduce((n, w) => n + mid(w), 0) / list.length, said(adds.parts[i])] : null)).filter(Boolean);
+    const chart = P.land({ label: `${UI.cropName(row.name)} a week: none ${reach(gap.from, gap.to)}`, from, to, tall: small ? 124 : tallIn(high, 208, 88), shade: shades(months), sheets, light: [{ x: out, kind: 'none' }], scale: [...(small ? [] : [[0, '0']]), ...lines(top, v => `${num(v)}${row.unit === 'lb' ? ' lb' : ''}`)],
+      pins: [{ x: out, sheet: back, name: small ? 'None' : 'None for', figure: plural(gap.weeks, 'week'), look: 'needs' }, ...shown.map(s => ({ x: s.x, sheet: back, name: s.name, figure: s.figure }))],
+      places: months.map(c => [mid(c), small || months.length > 5 ? short(c) : monthName(c.start)]),   // every month keeps its figure, so long names give way
+      rows: small ? [{ name: unit, cells }]
+        : [{ name: [UI.cropName(row.name), unit].filter(Boolean).join(', '), cells, total: `${said(monthly.total)} ${unit}` },
+          ...(offer ? [{ sheet: 0, name: bed, bars: barOf(m, offer, from, weeks.find(c => c.more > 0.05)?.i0 - 3), cells: added, total: `+${said(adds.total)} ${unit}` }] : [])] });
+    return small && offer ? [chart, h('p.np-adds', h('i'), `${bed} adds `, h('b', `${said(adds.total)} ${unit}`))] : chart;
   }
   /** From the day it is sown to just before the first week it is picked, as far as that lies on the chart. */
   function barOf(m, offer, from, to) {
