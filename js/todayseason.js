@@ -210,6 +210,12 @@
   function zones(high) {
     const w = root.LRFWaterView.forToday();
     if (!w) return null;
+    if (w.blind) {
+      const card = () => h('section.np-card.np-rest-card.np-zones', { 'aria-label': 'Water', dataset: { hook: 'today-zones', blind: '' } }, h('header', h('h3', w.blind), h('span', 'Water')), h('div', w.why ? h('p.np-mut', w.why) : null), foot('The approved minutes stand', plural(w.zones, 'zone'), P.key('Open Water', w.open)));
+      return { id: 'zones', name: 'Water', needs: false, title: w.blind, note: 'Water', icon: 'drop', open: w.open, get el() {
+        return card();
+      }, small: card };
+    }
     const { extra } = w, title = w.dry ? `${plural(w.dry, 'zone')} too dry by Sunday` : 'No zone goes too dry by Sunday', needs = !!extra || (w.dry > 0 && w.week > 0);
     const run = extra ? `${num(extra.minutes)} min more ${extra.on === 'today' ? 'today' : `on ${extra.on}`}` : w.week ? 'This week isn’t approved yet' : '', open = () => w.open();
     const draw = few => h('section.np-card.np-rest-card.np-zones', { 'aria-label': 'Water', dataset: { hook: 'today-zones' } }, h('header', h('h3', title), h('span', 'Water')), h('div', h('p.np-mut', w.zones > 1 ? `${w.name}, the driest` : w.name), w.chart(few ? 104 : tallIn(high, 208, 96))),

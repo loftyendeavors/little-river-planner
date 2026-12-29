@@ -608,7 +608,11 @@
   function refresh() {
     const m = Desk().page(), hosts = m.day ? [...document.querySelectorAll('#swWrap .np-farm-col')] : [];
     document.querySelector('#swWrap .np-lead')?.replaceWith(leadEl(m));
-    if (!hosts.length || Arrange.on()) return;
+    if (Arrange.on()) return;
+    asks();
+    // Rest of the farm is drawn once. A water card that waited there for the forecast is drawn again when it comes.
+    if (m.farm && !phone() && document.querySelector('#swWrap .np-zones[data-blind]') && !root.LRFWaterView.forToday()?.blind) root.LRFSowView.render();
+    if (!hosts.length) return;
     if (phone()) {
       hosts[0].replaceChildren(...dayCards(m).map(c => (c.small ? c.small() : c.el)));
       return;
