@@ -525,6 +525,320 @@
     return out;
   }
 
+  /* ---------- The feed at the dripper, and a new recipe at the fill ----------
+     For one Dosatron: every element in ppm against what its crops want at their age, which way the readings say it is heading,
+     and, once a tank is due, the recipe suggested for it. A Dosatron is a hand job: nothing here is sent or saved.
+     - What a crop wants (js/cropguide.js, feed.aim) are recipes for bags, where the feed is the whole diet. A bed in the ground has
+       none: the soil feeds it too. Only a tomato in the ground on the two nitrates has a recipe worked out, from its soil test and water.
+     - A reading counts for 35 days, until a fill it helped to change. One not yet seen when that recipe was said yes to still counts:
+       a lab takes a week, and a second test that agrees earns the other half of the step.
+     - Drain EC tells of all the salts together, so it backs or argues with another reading and never points at an element alone. */
+  const FEED_NAMES = { N: 'nitrogen', P: 'phosphorus', K: 'potassium', Ca: 'calcium', Mg: 'magnesium', S: 'sulfur' };
+  const FEED_SLOT = { N: 'a', P: 'b', K: 'b', Ca: 'a', Mg: 'b', S: 'b' };
+  /* The salt that moves an element, in the order they are worked out: potassium nitrate and calcium nitrate also bring nitrogen, so
+     nitrogen is last. No salt here brings phosphorus alone. */
+  const FEED_SALTS = [['K', 'potassium-nitrate'], ['Mg', 'epsom-salt'], ['S', 'epsom-salt'], ['Ca', 'calcium-nitrate'], ['N', 'calcium-nitrate']];
+  const FEED_RULE = {
+    readDays: 35, changed: 0.1,   // how long a reading counts, and how far a test without a range must move to say anything: START
+    dueDays: 3, grain: 1 / 16,    // a tank is due, and pounds a gallon are weighed to: the grower's rules
+    lbNWeek: 0.25, fromDay: 28, seasonN: 300,   // UVM Extension, tunnel tomatoes: lb N on 1,000 sq ft a week from 4 weeks on; lb N an acre a season
+    short: 0.8, over: 1.2,        // of that, where the pounds say falling or rising: START
+    mostN: 190,                   // the most nitrogen in ppm any published recipe in the crop guide gives, whatever the water
+    soilDays: 365, soilGrain: 0.005
+  };
+  const SOIL_K = ['low', 'medium', 'optimum', 'over'], SOIL_K_LB = [400, 800, 1200];   // UVM, Modified Morgan potassium, lb an acre
+  const listOf = L => (L.length < 2 ? L.join('') : `${L.slice(0, -1).join(', ')} and ${L[L.length - 1]}`);
+  const upper = text => text.charAt(0).toUpperCase() + text.slice(1);
+  /* Whether these hold more than half the ground of all of them. */
+  const mostGround = (all, some) => some.reduce((sum, o) => sum + o.weight, 0) * 2 > all.reduce((sum, o) => sum + o.weight, 0);
+
+  /* What the crops on a Dosatron want of each element now: the lowest to the highest of theirs, null where one of them has no figure. A
+     crop with no published recipe holds nothing up while the others hold most of the ground. */
+  function feedAim(occ) {
+    const wants = o => {
+      const feed = o.method !== 'soil' && G.crops[o.crop]?.feed, days = feed?.aimDays?.value || [];
+      return days.length ? feed.aim.value[Math.max(0, days.filter(from => o.ageDays >= from).length - 1)] : null;
+    };
+    const known = occ.map(o => ({ ...o, want: wants(o) })).filter(o => o.want);
+    if (!known.length || !mostGround(occ, known)) return {};
+    return Object.fromEntries(Object.keys(FEED_NAMES).map(el => {
+      const spans = known.map(o => o.want[el]);
+      return [el, spans.every(Array.isArray) ? [Math.min(...spans.map(s => s[0])), Math.max(...spans.map(s => s[1]))] : null];
+    }));
+  }
+
+  const LAB_WORDS = { soil: 'Soil test', 'soil-extract': 'Soil extract', tissue: 'Leaf test', sap: 'Sap test' };
+  const dirWord = dir => (dir < 0 ? 'low' : dir > 0 ? 'high' : 'in range');
+  const shared = (list, ids) => !list.length || list.some(id => ids.has(id));
+  const inWindow = (date, day) => date <= day && date > addDays(day, -FEED_RULE.readDays);
+  /* The readings no fill has acted on yet, newest first. In one line of them, one that was acted on takes those before it along. */
+  const unspent = (out, spent) => {
+    const used = out.filter(spent);
+    return out.filter(r => !used.some(u => u === r || (u.el === r.el && u.line === r.line && u.date > r.date))).reverse();
+  };
+  /* The lab tests of the beds it feeds. A test says low, high or in range by its own range or word; without either, by how far it has
+     moved from the last one it can be set beside. In one line of tests the newest decides, and older ones that say the same back it. */
+  function labReadings({ book, date, gardens, bedIds, spent }) {
+    const LT = node ? require('./labtests.js') : root.LRFLabTests;
+    const mine = LT.all(book).filter(t => LAB_WORDS[t.kind] && gardens.has(t.gardenId) && shared(t.bedIds || [], bedIds) && t.date <= date).sort((x, y) => x.date.localeCompare(y.date));
+    const place = t => `${t.gardenId}|${[...(t.bedIds || [])].sort().join()}`, before = [], out = [];
+    for (const t of mine) {
+      const said = {};
+      for (const r of Array.isArray(t.readings) ? t.readings : []) {
+        const el = LT.elementOf(r.analyte), value = LT.numeric(r.value), word = LT.readingWord(r);
+        if (!el || LT.analyteKey(r.analyte) === 'ammonium') continue;
+        const row = { ...r, kind: t.kind, place: place(t), date: t.date, value };
+        const last = before.filter(x => x.place === row.place && x.value > 0 && value !== null && LT.comparable(x, row)).at(-1);
+        before.push(row);
+        const moved = last ? value / last.value - 1 : 0;
+        const dir = word ? { low: -1, high: 1 }[word] || 0 : last ? (Math.abs(moved) > FEED_RULE.changed ? Math.sign(moved) : 0) : null;
+        if (dir === null || !inWindow(t.date, date)) continue;
+        const figure = value === null ? '' : `, ${value.toLocaleString('en-US')}${r.unit === '%' ? '' : ' '}${r.unit || ''}`.trimEnd();
+        const text = word ? `${LAB_WORDS[t.kind]}: ${FEED_NAMES[el]} ${dirWord(dir)}${figure}` : `${LAB_WORDS[t.kind]}: ${FEED_NAMES[el]} ${dir ? `${dir < 0 ? 'down' : 'up'} ${Math.round(Math.abs(moved) * 100)}%` : 'much the same'}${figure}`;
+        (said[el] ||= []).push({ el, dir, kind: t.kind, date: t.date, id: `lab:${t.id}:${el}`, line: `${t.kind}|${row.place}`, text });
+      }
+      // one test is one reading of an element, however many figures the lab prints for it
+      for (const rows of Object.values(said)) for (const dir of rows.some(r => r.dir) ? [-1, 1] : [0]) out.push(...rows.filter(r => r.dir === dir).slice(0, 1));
+    }
+    const live = unspent(out, spent);
+    return live.filter(r => {
+      const newest = live.filter(x => x.el === r.el && x.line === r.line);
+      return newest.some(x => x.date === newest[0].date && x.dir === r.dir);
+    });
+  }
+  /* What the farm walk found: a plant that looks short of an element, or tops too thick with nitrogen. One look is one reading however
+     many walks see it, because an old leaf does not heal; one answered as gone or better says nothing more. */
+  function walkReadings({ book, date, gardens, bedIds, spent }) {
+    const walks = Object.entries(book.walks || {}).filter(([, w]) => w && gardens.has(w.gardenId) && w.date <= date).sort(([, x], [, y]) => x.date.localeCompare(y.date)), out = [];
+    for (const [key, walk] of walks) for (const [find, row] of Object.entries(walk.problems || {})) {
+      const guide = G.problems[row?.code], el = row?.code === 'bullish' ? 'N' : guide?.element;
+      if (!FEED_NAMES[el] || !inWindow(walk.date, date) || !shared([...(row.beds || []), row.bedId].filter(Boolean), bedIds)) continue;
+      const answers = walks.flatMap(([, w]) => Object.values(w.answers || {})).filter(a => a?.walk === key && (a.find === find || (row.id && a.find === row.id)));
+      if (['gone', 'better'].includes(answers.at(-1)?.answer)) continue;
+      out.push({ el, dir: row.code === 'bullish' ? 1 : -1, kind: 'walk', line: 'walk', date: walk.date, id: `walk:${key}:${find}`, text: `Farm walk: ${guide.label.charAt(0).toLowerCase()}${guide.label.slice(1)}` });
+    }
+    const live = unspent(out, spent);
+    return live.filter((r, i) => live.findIndex(x => x.el === r.el && x.dir === r.dir) === i);
+  }
+  /* Tomatoes in the ground once they are 28 days in, where they hold most of what a Dosatron feeds: UVM's weekly nitrogen is theirs. */
+  const soilTomatoes = occ => mostGround(occ, occ.filter(o => o.crop === 'tomato' && o.method === 'soil' && o.ageDays >= FEED_RULE.fromDay));
+  /* The nitrogen that went out with the water in the last 7 days, where every watering of them is known. */
+  function poundsReading({ eng, book, d, date, beds, occ, farmDay }) {
+    if (!soilTomatoes(occ)) return [];
+    const from = addDays(date, -7), changed = D.tanksOf(d).flatMap(t => D.changedFills(book, d, t.slot)).some(f => farmDay(f.at) > from);
+    const runs = changed ? [] : W.groups(book, 'run').filter(g => g.chosen.feed && D.feedOf(g.chosen.feed.tankId) === d.id && farmDay(g.chosen.at) > from && farmDay(g.chosen.at) <= date);
+    const pounds = runs.map(g => W.feedDelivery(g)).map(x => (!x || x.held ? null : x.plain ? 0 : x.totals ? x.totals.n : null)), ground = groundFed(eng, beds);
+    if (!runs.length || pounds.some(lb => !finite(lb)) || !(ground > 0)) return [];
+    const share = pounds.reduce((sum, lb) => sum + lb, 0) / ground * 1000 / FEED_RULE.lbNWeek;
+    return [{ el: 'N', dir: share < FEED_RULE.short ? -1 : share > FEED_RULE.over ? 1 : 0, kind: 'pounds', date, id: 'pounds', text: `Fed in 7 days: ${Math.round(share * 100)}% of the nitrogen a tomato in the ground needs` }];
+  }
+  const groundFed = (eng, beds) => {
+    const areas = new Map([...new Set(beds.map(b => b.gardenId))].map(id => [id, W.bedBasis(eng, eng.plan.gardens.find(g => g.id === id)).areaOf]));
+    return beds.reduce((sum, b) => sum + areas.get(b.gardenId)(b.id), 0);
+  };
+  /* The newest drain EC of each crop that is judged by it, against what its roots are to stand in. A pour-through or a lab's EC of the same
+     bag is another figure and is not read as one. It is known by which side it is on, so another check that says the same is nothing new. */
+  function drainReadings({ eng, book, d, date, gardens, bedIds, occ, farmDay }) {
+    const targets = targetsOf(eng, occ), out = [];
+    const checks = W.fertilityChecks(book).filter(c => c.method === 'drain' && (c.bedId ? bedIds.has(c.bedId) : gardens.has(c.gardenId)))
+      .map(c => ({ crop: occ.find(o => o.plantingId === c.plantingId || o.cropId === c.cropId)?.crop, date: c.date, ec: c.ec }));
+    for (const w of Object.values(book.walks || {})) {
+      if (w && gardens.has(w.gardenId)) checks.push(...Object.entries(w.drain || {}).map(([crop, row]) => ({ crop, date: w.date, ec: row?.ec })));
+    }
+    const changed = D.tanksOf(d).flatMap(t => D.changedFills(book, d, t.slot)).map(f => farmDay(f.at));
+    for (const crop of new Set(occ.map(o => o.crop).filter(Boolean))) {
+      const here = occ.filter(o => o.crop === crop && targets[o.plantingId]?.judgedBy === 'drain'), band = bandOf(here, targets, 'root');
+      const last = band && checks.filter(c => c.crop === crop && finite(c.ec) && inWindow(c.date, date) && !changed.some(on => on >= c.date)).sort((x, y) => x.date.localeCompare(y.date)).at(-1);
+      if (last) {
+        const dir = last.ec < band[0] ? -1 : last.ec > band[1] ? 1 : 0;
+        out.push({ dir, kind: 'drain', date: last.date, id: `drain:${crop}:${dir}`, text: `Drain EC ${last.ec}, ${dir ? `${dir < 0 ? 'under' : 'over'} the ${band[0]} to ${band[1]} wanted` : 'as wanted'}` });
+      }
+    }
+    return out;
+  }
+  /* The heading the readings of one element give together. basis: them, the newest first. readings: how many say so. */
+  function headingOf(rows, drain) {
+    const pointed = rows.some(r => r.dir), all = rows.concat(pointed ? drain : []), up = all.filter(r => r.dir > 0), down = all.filter(r => r.dir < 0);
+    const heading = !rows.length ? 'no test' : up.length && down.length ? 'disagree' : up.length ? 'rising' : down.length ? 'falling' : 'steady';
+    return { heading, readings: { 'no test': 0, disagree: up.length + down.length, rising: up.length, falling: down.length, steady: rows.length }[heading],
+      basis: all.slice().sort((x, y) => y.date.localeCompare(x.date)) };
+  }
+
+  const saltName = (book, id) => (book.products?.[id] || D.PRODUCTS[id])?.name || id;
+  /**
+   * The usual step for each element that is heading somewhere: half the way from its ppm to the middle of what the crop wants, and half
+   * of that on one reading, by one salt weighed to 1/16 lb a gallon. fresh(e): whether a reading of it is newer than the last no.
+   * open: the tanks that may be asked about now; another waits for its own fill.
+   * Gives { rates, steps } and says on an element why it has none.
+   */
+  function feedStep(book, d, elements, fresh, open) {
+    const rates = {}, steps = [], start = D.elements(book, d), by = Object.fromEntries(elements.map(e => [e.el, e]));
+    for (const [el, salt] of FEED_SALTS) {
+      const e = by[el], way = { falling: 1, rising: -1 }[e?.heading], slot = FEED_SLOT[el];
+      if (!way || !e.aim || !finite(start[el]) || !fresh(e) || !open.includes(slot)) continue;
+      const gap = (e.aim[0] + e.aim[1]) / 2 - start[el], none = text => e.basis.push({ kind: 'note', date: '', text });
+      if (gap * way <= 0) {
+        none(`The feed is already ${way > 0 ? 'over' : 'under'} the middle of what the crop wants, so it stays.`);
+        continue;
+      }
+      const now = D.withRecipe(d, rates), rate = D.rateOf(now, slot), was = D.elements(book, now), more = D.elements(book, D.withRecipe(now, { [slot]: { ...rate, [salt]: (rate[salt] || 0) + 1 } }));
+      const need = start[el] + gap * (e.readings > 1 ? 0.5 : 0.25) - was[el], scale = d.ratio / D.USUAL_RATIO;
+      const lb = Math.round(need / (more[el] - was[el]) * scale / FEED_RULE.grain) * FEED_RULE.grain;
+      if (lb * way <= 0) {
+        none(steps.length ? 'What is added for another element covers it.' : 'The step comes to less than 1/16 lb a gallon.');
+        continue;
+      }
+      const name = saltName(book, salt), next = Math.max(0, (rate[salt] || 0) + lb / scale), full = next * scale * d.tanks[slot].gallons;
+      // by what the salt itself holds: a blend beside it that does not say its sulfur leaves the feed's own total unknown
+      const holds = D.elementShares(book, salt), against = elements.find(x => x !== e && holds[x.el] > 0 && x.heading === (way > 0 ? 'rising' : 'falling'));
+      const thick = slot === 'b' && D.tooThick(book, D.withRecipe(now, { b: { ...rate, [salt]: next } })), held = way > 0 && book.products?.[salt] ? W.stock(book, salt).balance : null;
+      if (way < 0 && !(rate[salt] > 0)) none(`It comes from a blend, which can’t be weighed with less ${FEED_NAMES[el]}.`);
+      else if (against) none(`${name} also moves ${FEED_NAMES[against.el]}, which is heading the other way.`);
+      else if (thick) none(`No more ${name} will dissolve in this tank.`);
+      else if (way > 0 && !book.products?.[salt]) none(`${name} would bring it up. It is not among your fertilizers.`);
+      else if (held !== null && held < full) none(`${name} would bring it up. There is not enough on the shelf for a full tank.`);
+      else {
+        rates[slot] = Object.fromEntries(Object.entries({ ...rate, [salt]: next }).filter(([, x]) => x > 0));
+        steps.push(e);
+      }
+    }
+    return { rates, steps };
+  }
+  /* What a step rests on, and the test that would make it whole or take it back. */
+  function stepWords(steps) {
+    const say = (list, how) => (list.length ? `${upper(listOf(list.map(e => `${FEED_NAMES[e.el]} is ${e.heading === 'falling' ? 'low' : 'high'}`)))} on ${how}` : '');
+    const one = steps.filter(e => e.readings < 2), kind = one[0]?.basis.find(b => b.kind !== 'note')?.kind;
+    const test = { sap: 'Another sap test', tissue: 'Another leaf test', soil: 'Another soil test', 'soil-extract': 'Another soil test' }[kind] || 'A leaf test';
+    return [say(steps.filter(e => e.readings > 1), 'readings that agree.'), one.length ? `${say(one, 'one reading, so half the usual step.')} ${test} that agrees makes it the full step, and one that does not takes it back.` : ''].filter(Boolean).join(' ');
+  }
+
+  /* The water the beds it feeds get, inches a day over their ground: the week's approved minutes, else what ran in the last 7 days. null
+     where a valve's flow, its ground or a watering is not known. */
+  function waterFed({ eng, book, date, bedIds, farmDay }) {
+    const A = node ? require('./advicelog.js') : root.LRFAdviceLog, zones = W.values(book.zones).filter(z => (z.beds || []).some(id => bedIds.has(id)));
+    if (!zones.length) return null;
+    const kept = A.approvalOf(book, date)?.zones || {}, planned = zones.every(z => kept[z.id]), from = addDays(date, -7);
+    let gallons = 0, ground = 0;
+    for (const z of zones) {
+      const flow = W.zoneRateOn(book, eng, z, asDate(date)), beds = (flow.beds.length ? flow.beds : z.beds).map(id => eng.bedOf(id)).filter(Boolean);
+      ground += groundFed(eng, beds);
+      if (planned) {
+        gallons += flow.gpm > 0 ? kept[z.id].minutesADay * (7 - (kept[z.id].skipDays?.length || 0)) / 7 * flow.gpm : NaN;
+        continue;
+      }
+      const runs = W.groups(book, 'run').filter(g => g.chosen.zoneId === z.id && farmDay(g.chosen.at) > from && farmDay(g.chosen.at) <= date);
+      gallons += runs.length ? runs.reduce((sum, g) => sum + (W.water(g).gallons ?? NaN), 0) / 7 : NaN;
+    }
+    return gallons > 0 && ground > 0 ? W.inchesOver(gallons, ground) : null;
+  }
+  /* The soil's potassium class and its nitrate, from the newest lab test of the last 12 months. seen: the tests of those two days, by name. Another method than Modified Morgan is read
+     by the lab's own word, never by its figure. */
+  function soilFor({ book, date, gardens, bedIds }) {
+    const LT = node ? require('./labtests.js') : root.LRFLabTests;
+    const tests = LT.all(book).filter(t => LT.isSoil(t) && gardens.has(t.gardenId) && shared(t.bedIds || [], bedIds) && t.date <= date && t.date > addDays(date, -FEED_RULE.soilDays)).sort((x, y) => y.date.localeCompare(x.date));
+    const classOf = r => {
+      const value = LT.numeric(r.value), unit = String(r.unit || '').toLowerCase().replace(/\s/g, ''), acre = /^(lb|lbs|pounds)(\/|per)a(c|cre)?$/.test(unit) ? value : unit === 'ppm' && value !== null ? value * 2 : null;
+      if (/morgan/i.test(r.method || '') && acre !== null) return SOIL_K_LB.filter(cut => acre >= cut).length;
+      return { low: 0, 'in-range': 2, high: 3 }[LT.readingWord(r)] ?? null;
+    };
+    const readOn = el => t => (t.readings || []).filter(r => LT.elementOf(r.analyte) === el);
+    const givesK = t => readOn('K')(t).some(r => classOf(r) !== null), givesNitrate = t => t.kind === 'soil' && finite(LT.soilFigures(t).nitrate), kTest = tests.find(givesK), nTest = tests.find(givesNitrate);
+    const sameDay = (newest, has, what) => (newest ? tests.filter(t => t.date === newest.date && has(t)).map(t => `lab:${t.id}:${what}`) : []);
+    // of several beds tested on one day the one in the middle stands, and of two the lower
+    const classes = kTest ? tests.filter(t => t.date === kTest.date).flatMap(readOn('K')).map(classOf).filter(c => c !== null).sort((x, y) => x - y) : [];
+    return { k: classes.length ? SOIL_K[classes[(classes.length - 1) >> 1]] : null, date: kTest?.date || null, seen: [...(kTest ? sameDay(kTest, givesK, 'K') : ['soil:none']), ...sameDay(nTest, givesNitrate, 'nitrate')], nitrate: nTest ? LT.soilFigures(nTest).nitrate : 0,
+      low: new Set(['P', 'Mg', 'S'].filter(el => readOn(el)(tests.find(t => readOn(el)(t).length) || {}).some(r => LT.readingWord(r) === 'low'))) };
+  }
+  /* The recipe for a tomato in the ground on calcium nitrate and potassium nitrate. The soil's potassium sets how much goes with each
+     pound of nitrogen, and the season's nitrogen, less the soil's own nitrate, over the water of the week sets the ppm. */
+  function soilRecipe(at, ppmNow) {
+    const { d } = at, soil = soilFor(at), inches = waterFed(at), season = Math.max(0, FEED_RULE.seasonN - soil.nitrate * 2) / FEED_RULE.seasonN;
+    const wanted = inches ? D.ppmFor({ lbNPer1000SqFtWeek: FEED_RULE.lbNWeek * season, litresPerSqMDay: inches * MM_PER_IN }) : ppmNow.N, ppmN = Math.min(FEED_RULE.mostN, wanted);
+    const base = D.baseRecipe({ ppmN, soilK: soil.k, ratio: d.ratio }), scale = d.ratio / D.USUAL_RATIO, rates = {};
+    for (const slot of ['a', 'b']) rates[slot] = Object.fromEntries(Object.entries(base[slot]).map(([id, lb]) => [id, Math.round(lb / FEED_RULE.soilGrain) * FEED_RULE.soilGrain / scale]).filter(([, lb]) => lb > 0));
+    const words = [soil.k ? `Soil potassium is ${soil.k === 'over' ? 'more than enough' : soil.k} on the test of ${asDate(soil.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.` : 'No soil test yet, so potassium is taken as medium.',
+      inches ? `At ${round(inches, 2)} inches of water a day nitrogen comes to ${Math.round(ppmN)} ppm${wanted > ppmN ? ', the most a recipe gives' : ''}.` : 'The water is not known, so nitrogen stays as it is.'];
+    return { rates, soil, words: words.join(' ') };
+  }
+
+  /* When its tanks run out: { day, due, open }. day: when the first does, or null while nothing says. due: is one of them to be filled
+     within the days a fill is planned ahead? open: the tanks a new recipe can be asked about, which leaves out one that was filled today
+     or is known to have days to go: what was weighed into it is in it, and its next fill is asked about when that is due. */
+  function fillsAhead(book, d, date, farmDay) {
+    const tanks = D.tanksOf(d).map(t => ({ slot: t.slot, ...D.level(book, t) })).map(l => ({ slot: l.slot, today: l.state === 'full' && farmDay(l.at) === date,
+      days: l.state === 'empty' ? 0 : l.state === 'full' && l.days !== null ? Math.max(0, daysBetween(date, addDays(farmDay(l.at), l.days))) : null }));
+    const known = tanks.map(t => t.days).filter(n => n !== null), soon = t => t.days !== null && t.days <= FEED_RULE.dueDays && !t.today;
+    return { day: known.length ? addDays(date, Math.min(...known)) : null, due: tanks.some(soon), open: tanks.filter(t => soon(t) || (t.days === null && !t.today)).map(t => t.slot) };
+  }
+  /* Recipes of two tanks, as what is weighed at the scale: do they differ by the least that is weighed, in any product? */
+  const differs = (d, was, now, least) => Object.keys(now).some(slot => [...new Set([...Object.keys(was[slot] || {}), ...Object.keys(now[slot])])]
+    .some(id => Math.abs((now[slot][id] || 0) - (was[slot]?.[id] || 0)) * d.ratio / D.USUAL_RATIO >= least - 1e-9));
+
+  /**
+   * One Dosatron's feed on a day. ctx: { engine, book }. Gives
+   *   ratio, fillDay (null while no tank's days are known), elements: [{ el, ppm, why, aim, heading, basis: [{ kind, date, text }], readings }]
+   *     why: what is missing where ppm is null. basis also holds, with no date, why nothing is suggested for the element
+   *   suggestion: null, or { atFill, basis: 'one' | 'agree' | 'soil', answer: 'waiting' | 'accepted', at (when it was said yes to),
+   *     recipe: [{ tank, product, lbPerGal, lbFullTank, from, to }] (the change in each product, pounds a gallon of stock, and what it goes from and
+   *     to), change: [{ el, ppm }], backsIt, next: { a?, b? } (each changed tank's whole recipe, pounds a gallon at 1:200),
+   *     seen (the readings of what it changes, by name) }
+   */
+  function feedGuide(ctx, dosatronId, day) {
+    const eng = ctx.engine, book = ctx.book || waterFeedOf(eng), d = D.one(book, dosatronId), date = iso(day);
+    if (!d) return null;
+    const Q = node ? require('./equipment.js') : root.LRFEquipment, A = node ? require('./advicelog.js') : root.LRFAdviceLog, tz = Q.farmTimeZone(eng.plan), farmDay = t => Q.farmDayOf(t, tz);
+    const beds = D.bedsFed(book, eng.plan, d.id), bedIds = new Set(beds.map(b => b.id)), occ = occupants(eng, [...bedIds], date), pair = D.isPair(d), answers = A.feedAnswers(book, d.id);
+    const at = { eng, book, d, date, farmDay, beds, bedIds, gardens: new Set(beds.map(b => b.gardenId)), occ };
+    const changes = Object.fromEntries(D.tanksOf(d).map(t => [t.slot, D.changedFills(book, d, t.slot).map(fill => ({ day: farmDay(fill.at),
+      yes: fill.mix ? answers.filter(a => a.fate === 'approved' && a.recipe?.[t.slot] && Date.parse(a.at) <= Date.parse(fill.at)).at(-1) : null }))]));
+    // a recipe that was said yes to used the readings it was given for, in whichever tank; any other change makes the older ones out of date
+    at.spent = r => Object.entries(changes).some(([slot, fills]) => fills.some(c => (c.yes ? (c.yes.seen || []).includes(r.id) : slot === (pair ? FEED_SLOT[r.el] : 'a') && r.date <= c.day)));
+    const rows = [...labReadings(at), ...walkReadings(at), ...poundsReading(at)], drain = drainReadings(at);
+    const ppm = D.elements(book, d), set = D.tanksOf(d).every(t => D.mixOf(book, d, t.slot)), aim = feedAim(occ);
+    const why = el => (!set ? 'strength not set' : `${listOf(ppm.unknown.map(id => saltName(book, id)))} does not say its ${FEED_NAMES[el]}`);
+    const elements = Object.keys(FEED_NAMES).map(el => ({ el, ppm: finite(ppm[el]) ? round(ppm[el], 1) : null, why: finite(ppm[el]) ? '' : why(el), aim: aim[el] || null, ...headingOf(rows.filter(r => r.el === el), drain) }))
+      .filter(e => e.el !== 'S' || e.ppm !== null || e.readings);
+    const ahead = fillsAhead(book, d, date, farmDay), out = { ratio: d.ratio, fillDay: ahead.day, elements, suggestion: null }, last = answers.at(-1);
+    const suggest = (rates, more) => {
+      const now = D.withRecipe(d, rates), after = D.elements(book, now), scale = d.ratio / D.USUAL_RATIO;
+      const recipe = Object.keys(rates).sort().flatMap(slot => [...new Set([...Object.keys(D.rateOf(d, slot)), ...Object.keys(rates[slot])])].map(id => {
+        const from = (D.rateOf(d, slot)[id] || 0) * scale, to = (rates[slot][id] || 0) * scale;
+        return { tank: slot === 'a' ? 1 : 2, product: saltName(book, id), lbPerGal: round(to - from, 4), lbFullTank: round((to - from) * d.tanks[slot].gallons, 2), from: round(from, 4), to: round(to, 4) };
+      })).filter(x => x.lbPerGal);
+      const change = elements.filter(e => e.ppm !== null).map(e => ({ el: e.el, ppm: round(after[e.el] - ppm[e.el], 1) })).filter(x => Math.abs(x.ppm) >= 0.5).sort((x, y) => Math.abs(y.ppm) - Math.abs(x.ppm));
+      const seen = rows.filter(r => r.kind !== 'pounds' && change.some(x => x.el === r.el)).concat(drain).map(r => r.id);
+      return recipe.length ? { atFill: out.fillDay, recipe, change, next: rates, seen, ...more } : null;
+    };
+    const plain = () => {
+      for (const e of elements) e.basis = e.basis.map(({ kind, date: on, text }) => ({ kind, date: on, text }));
+      return out;
+    };
+    if (!pair || !set) return plain();
+    const waiting = Object.fromEntries(['a', 'b'].map(slot => [slot, D.saidYes(book, d, slot)]).filter(([, rate]) => rate));
+    if (Object.keys(waiting).length) {
+      out.suggestion = suggest(waiting, { basis: last.basis, answer: 'accepted', at: last.at, backsIt: '' });
+      return plain();
+    }
+    // a recipe changed on Set-up is not in the tank yet, so no reading tells of it
+    if (d.autopilot === false || !ahead.due || ['a', 'b'].some(slot => D.oldMix(book, d, slot))) return plain();
+    const no = last?.fate === 'declined' ? last : null, isNew = id => !no || !(no.seen || []).includes(id);
+    if (d.formula === 'nitrates') {
+      for (const e of elements) if (['P', 'Mg', 'S'].includes(e.el)) e.basis.push({ kind: 'note', date: '', text: 'This mix brings none. It comes from the soil.' });
+      if (!soilTomatoes(occ)) return plain();
+      const { rates, soil, words } = soilRecipe(at, ppm), now = { a: D.rateOf(d, 'a'), b: D.rateOf(d, 'b') }, short = [...soil.low].map(el => FEED_NAMES[el]);
+      elements.find(e => e.el === 'N').basis.push({ kind: 'note', date: '', text: 'What the soil’s organic matter gives is not taken off.' });
+      if (D.tooThick(book, D.withRecipe(d, rates))) {
+        elements.find(e => e.el === 'K').basis.push({ kind: 'note', date: '', text: 'What the soil test asks for will not dissolve in this tank at this ratio.' });
+      } else if (soil.seen.some(isNew) && differs(d, now, Object.fromEntries(ahead.open.map(slot => [slot, rates[slot]])), FEED_RULE.grain)) {
+        out.suggestion = suggest(rates, { basis: 'soil', answer: 'waiting', at: null, seen: soil.seen, backsIt: `${words}${short.length ? ` The soil test is low in ${listOf(short)}, which this mix does not bring.` : ''}` });
+      }
+      return plain();
+    }
+    const { rates, steps } = feedStep(book, d, elements, e => e.basis.some(r => r.dir && r.kind !== 'pounds' && isNew(r.id)), ahead.open);
+    if (steps.length) out.suggestion = suggest(rates, { basis: steps.some(e => e.readings < 2) ? 'one' : 'agree', answer: 'waiting', at: null, backsIt: stepWords(steps) });
+    return plain();
+  }
+
   /* ---------- Evidence: three cadences, three levels of trust ----------
      Sensors are the least accurate; the weekly walk is the grower's eye; a lab test (SME of the root zone, tissue), about
      monthly and at once when a problem is documented, is the most. A lab test corrects the probes: calibration { factor, from,
@@ -5783,7 +6097,7 @@
   }
 
   const api = { clothMarks, DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
-    climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
+    climateFor, climateEnvelope, waterFor, feedFor, feedGuide, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, NO_MOVE, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
     MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, meterReading, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,

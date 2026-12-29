@@ -56,6 +56,9 @@ function formatValue(key, entry) {
     if (key === 'schedule') {
       return v.map(step => `${step.from} → ${step.recipe}`).join('; ');
     }
+    if (key === 'aim') {
+      return v.map(stage => Object.entries(stage).map(([el, range]) => `${el} ${range ? range.join(' to ') : 'no figure'}`).join(', ') + ` ${u}`).join('; then ');
+    }
     if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
       return fmtNum(v, u);
     }

@@ -173,11 +173,13 @@ BOOK = "LRFApp.state.plan.lrfNext.waterFeed"
 #   d1 House B pair (5-11-26, 20 gal + 20 gal, filled 8 days ago, usual 10 days -> 2 days to the next fill)
 #   d2 Front fields (17-5-17, 50 ppm, 20 gal, filled 2 days ago, usual 21 days -> 19 days to the next fill)
 #   d3 Glass gardens (17-5-17, strength not set, 20 gal)
-# Plus one sap test on House B for Potassium so press-for-why reads real recorded readings.
+# House B stands in bags, 40 days in. Its one sap test has no range to be read by, so it points nowhere and nothing is suggested yet.
 SEED = """([house, field, extra]) => {
   const D = LRFDosatrons, W = LRFWaterFeed, LT = LRFLabTests, plan = LRFApp.state.plan;
   let n = 0;
+  for (const bed of plan.beds) if (bed.gardenId === house) bed.media = 'bag';
   let b = W.put(plan.lrfNext?.waterFeed || {}, 'products', W.product('cm', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 }));
+  b = W.put(b, 'products', W.product('potassium-nitrate', D.PRODUCTS['potassium-nitrate']));
   b = D.save(b, 'd1', { name: 'House B', formula: 'tomato', tanks: { a: { gallons: 5 }, b: { gallons: 5 } } });
   b = D.save(b, 'd2', { name: 'Front fields', productId: 'cm', ppm: 50, tanks: { a: { gallons: 20 } } });
   b = D.save(b, 'd3', { name: 'Glass gardens', productId: 'cm', ppm: null, tanks: { a: { gallons: 20 } } });
@@ -191,52 +193,19 @@ SEED = """([house, field, extra]) => {
     }
     b = D.refill(b, id, mark(last));
   }
-  const sapDate = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
-  b = LT.save(b, 'sap-k-1', {
-    kind: 'sap', date: sapDate, gardenId: house, lab: 'NovaCrop', reportId: 'S-1',
-    readings: [{ analyte: 'Potassium', value: 2800, unit: 'ppm', method: 'Sap' }]
-  }, plan);
+  const sampled = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+  window.sapTest = (book, range) => LT.save(book, 'sap-k-1', { kind: 'sap', date: sampled, gardenId: house, lab: 'NovaCrop', reportId: 'S-1',
+    readings: [{ analyte: 'Potassium', value: 2800, unit: 'ppm', method: 'Sap', range }] }, plan);
+  b = sapTest(b, null);
   LRFApp.saveWaterFeed(b, 'Seed');
 }"""
 
-STUB_FEED_GUIDE = """() => {
-  window.__origFeedGuide = LRFCore.feedGuide;
-  LRFCore.feedGuide = (ctx, dosatronId, day) => {
-    if (dosatronId !== 'd1') return null;
-    return {
-      ratio: 200,
-      fillDay: day,
-      elements: [
-        { el: 'N', ppm: 149, aim: [140, 230], heading: 'rising', basis: [{ kind: 'sap', date: day, text: 'One sap test' }] },
-        { el: 'P', ppm: 47, aim: [40, 60], heading: 'steady', basis: [{ kind: 'sap', date: day, text: 'One sap test' }] },
-        { el: 'K', ppm: 210, aim: [180, 300], heading: 'falling', basis: [{ kind: 'sap', date: day, text: 'One sap test, potassium falling' }] },
-        { el: 'Ca', ppm: 122, aim: [130, 190], heading: 'disagree', basis: [{ kind: 'walk', date: day, text: 'Walk and drain EC point opposite ways' }] },
-        { el: 'Mg', ppm: 58, aim: [40, 60], heading: 'no test', basis: [] }
-      ],
-      suggestion: {
-        atFill: day,
-        basis: 'one',
-        recipe: [{ tank: 2, product: 'Potassium nitrate', lbPerGal: 0.0625, lbFullTank: 1.25 }],
-        change: [{ el: 'K', ppm: 14 }, { el: 'N', ppm: 5 }],
-        backsIt: 'Potassium points down on one sap test, and nothing else has measured it since. So half the usual step.'
-      }
-    };
-  };
-  LRFWaterView.render();
-}"""
+# The lab's range comes in: potassium is low on one reading, so potassium nitrate is suggested for the next fill. Without it nothing is.
+SAP_RANGE = f"range => LRFApp.saveWaterFeed(sapTest({BOOK}, range), 'Sap test')"
 
-CLEAR_FEED_GUIDE = """() => {
-  if (window.__origFeedGuide) {
-    LRFCore.feedGuide = window.__origFeedGuide;
-  } else {
-    delete LRFCore.feedGuide;
-  }
-  delete window.__origFeedGuide;
-  LRFWaterView.render();
-}"""
-
-# noon at the farm: in the first hour of a day a watering just ended began the day before, and is offered no feed of today's tank
-NOON = datetime.now(ZoneInfo('America/New_York')).replace(hour=12, minute=0, second=0, microsecond=0)
+# noon at the farm: in the first hour of a day a watering just ended began the day before, and is offered no feed of today's tank.
+# A day of the made-up farm's year on which House B's cucumbers and peppers stand 40 days in
+NOON = datetime(2027, 5, 13, 12, tzinfo=ZoneInfo('America/New_York'))
 
 try:
     if SHOT_DIR:
@@ -396,11 +365,11 @@ try:
         row('d1').click()
 
         # ── a recipe Scout suggests ──
-        page.evaluate(STUB_FEED_GUIDE)
+        page.evaluate(SAP_RANGE, [3000, 4000])
         ask = feed('tk-scout').inner_text()
-        check('A suggested product is asked beside the fill, in pounds for all the tank then holds, and is not yet weighed', '0.31 lb' in ask and 'Tank 2' in ask and 'Potassium nitrate' not in weighs('b'), ask)
+        check('A suggested product is asked beside the fill, in pounds for all the tank then holds, and is not yet weighed', '0.63 lb' in ask and 'Tank 2' in ask and 'Potassium nitrate' not in weighs('b'), ask)
         on(tank('b'), 'tk-gallons').fill('2')
-        check('Its pounds follow the gallons', '0.19 lb' in feed('tk-scout').inner_text(), feed('tk-scout').inner_text())
+        check('Its pounds follow the gallons', '0.38 lb' in feed('tk-scout').inner_text(), feed('tk-scout').inner_text())
         on(tank('b'), 'tk-gallons').fill('4')
         audit('With a question standing, nothing on the page overlaps, is cut off or runs past its edge', 1440)
         on(tank('a'), 'tk-filled').click()
@@ -412,27 +381,37 @@ try:
         feed('tk-scout-yes').click()
         added = weighs('b')
         on(tank('a'), 'tk-undo').click()
-        check('Said yes to, it is weighed with the rest of its tank, and stays when the other tank is taken back', added.get('Potassium nitrate') == 0.31 and weighs('b') == added, [added, weighs('b')])
+        check('Said yes to, it is weighed with the rest of its tank, and stays when the other tank is taken back', added.get('Potassium nitrate') == 0.63 and weighs('b') == added, [added, weighs('b')])
         feed('tk-scout-undo').click()
         check('After another change what was said yes to can still be left out', 'Potassium nitrate' not in weighs('b'), weighs('b'))
         page.evaluate("LRFApp.undo()")
         on(tank('b'), 'tk-filled').click()
         check('The fill it was for ends it', feed('tk-scout').count() == 0)
         on(tank('b'), 'tk-undo').click()
-        check('Taking that fill back brings it back', weighs('b').get('Potassium nitrate') == 0.31, weighs('b'))
+        check('Taking that fill back brings it back', weighs('b').get('Potassium nitrate') == 0.63, weighs('b'))
 
         # ── the recipes page behind it ──
         feed('tk-recipes').click()
         chart = lambda: hook('wc-ppm-chart').get_attribute('aria-label') or ''
-        check('Recipes and stock shows the feed after the fill with what was said yes to, and the record of it', 'K 210 to 224 ppm' in chart() and 'N 149 to 154 ppm' in chart() and 'Accepted' in hook('feed-record').inner_text() and feed('tk-lead-card').count() == 0, [chart(), hook('feed-record').inner_text()[:300]])
+        check('Recipes and stock shows the feed after the fill with what was said yes to, and the record of it', 'K 189 to 218 ppm' in chart() and 'N 117 to 127 ppm' in chart() and 'Accepted' in hook('feed-record').inner_text() and feed('tk-lead-card').count() == 0, [chart(), hook('feed-record').inner_text()])
         audit('Recipes and stock: nothing overlaps, is cut off or runs past its edge', 1440, '#wfWrap')
         hook('feed-el-why', '[data-element="K"]').click()
         why = hook('feed-why-panel').inner_text()
         check('Pressing an element opens the readings behind it, the lab tests among them', 'Potassium' in why and '2,800 ppm' in why, why)
+        hook('feed-autopilot').click()
+        off = chart()
+        page.evaluate("LRFApp.undo()")
+        check('With changes switched off for this Dosatron the recipe stays as it is, and on again the new one is back', 'K 189 ppm' in off and 'K 189 to 218 ppm' in chart(), [off, chart()])
+        hook('feed-edit-setup').click()
+        hook('dv-formula').first.select_option('fruiting')
+        hook('dv-page-recipes').click()
+        chosen = chart()
+        page.evaluate("LRFApp.undo()")
+        check('Another formula chosen on Set-up stands over what was said yes to', 'K ' in chosen and ' to ' not in chosen and 'K 189 to 218 ppm' in chart(), [chosen, chart()])
         hook('feed-pounds-toggle').click()
         check('The pounds of each element this week open by crop', hook('feed-pounds-panel').is_visible())
         page.evaluate("for (let i = 0; i < 3; i++) LRFApp.undo()")
-        page.evaluate(CLEAR_FEED_GUIDE)
+        page.evaluate(SAP_RANGE, None)
         check('With nothing suggested, it shows the recipe as set up', '117 ppm' in hook('feed-ppm-card').inner_text() and 'Set by you' in hook('feed-record').inner_text(), hook('feed-ppm-card').inner_text()[:300])
         hook('feed-which').select_option('d3')
         check('One with no strength set shows no chart and leads to its set-up', hook('wc-ppm-chart').count() == 0 and hook('feed-unset').is_visible() and hook('feed-edit-setup').is_visible())
@@ -560,7 +539,7 @@ try:
         # ── 5. On a phone: the tank in hand fills the screen ──
         page = opened(390, 844, True, has_touch=True, is_mobile=True)
         page.locator('[data-hook=wf-phone-tanks]').tap()
-        page.evaluate(STUB_FEED_GUIDE)
+        page.evaluate(SAP_RANGE, [3000, 4000])
         feed('tk-lead').tap()
         check('On a phone the list’s own key opens the tank to fill, and there is no set-up', feed('tk-tank').get_attribute('data-slot') == 'a' and page.locator('[data-hook=dv-page-setup]').count() == 0)
         audit('On a phone nothing overlaps, is cut off or runs past its edge, and every key is 44 high', 390)
@@ -599,7 +578,7 @@ try:
         check('The recipe record on a phone has what was said yes to', 'Accepted' in hook('feed-record').inner_text(), hook('feed-record').inner_text()[:300])
         audit('The recipe record fits a phone', 390, '#wfWrap')
         page.evaluate("LRFApp.undo(); LRFApp.undo()")
-        page.evaluate(CLEAR_FEED_GUIDE)
+        page.evaluate(SAP_RANGE, None)
         page.click('#phoneBar [data-place="today"]')
         check('Today has the tank that is nearly due',
               page.evaluate("LRFApp.state.view") == 'sow' and page.locator('[data-hook=wf-tasks] [data-hook=dv-tank]').count() == 1)
