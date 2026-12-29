@@ -1,0 +1,136 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* A planting failed: which kitchens were counting on it, the words to them, and the ones still to be told.
+ *
+ *   counting(before, after, id, { today })   before, after: the engine of the plan without that failure, and with it.
+ *     { who, from, noneFrom, to }
+ *       who       [{ id, name, lines: [{ row, amounts }] }]: every kitchen with a saved order, or told yes, in a week from this one on in
+ *                 which the crop left is less than what was promised and the failure made the gap larger
+ *       from      the first day from today on that has less of the crop to sell; null where none has
+ *       noneFrom  the day from which there is none of it at all, null where some is left the whole time
+ *       to        the last day of that, where there is some again later in the year; otherwise null
+ *   letter({ crop, on, today, from, noneFrom, to, next })   the words to a kitchen, for the grower to change
+ *   keep(p, who, words), tick(p, id, day), waiting(plan)    the kitchens on the failure itself: written, told or not told after all, and read
+ *
+ * A yes that was never sent is not counted on by anyone. Of an order and a yes for one week the larger counts, as on the Kitchens page.
+ * The farm's own stand counts in what was promised, and has nobody to tell.
+ * No DOM and no storage in this file; it changes nothing. It runs in the browser and in Node.
+ */
+(function (root, factory) {
+  const node = typeof module === 'object' && module.exports;
+  const api = node ? factory(require('./engine.js'), require('./forecast.js')) : factory(root.LRFEngine, root.LRFForecast);
+  if (node) module.exports = api;
+  else root.LRFTellKitchens = api;
+})(typeof self !== 'undefined' ? self : this, function (E, F) {
+  'use strict';
+  const EPS = 1e-6, SELL = { use: 'commercial' };
+  const norm = s => String(s || '').trim().toLowerCase();
+  // a flower with no unit of its own is asked for by the stem
+  const counts = (row, unit) => !unit || unit === row.unit || (unit === 'stem' && row.group === 'flower' && row.unit === 'each');
+
+  /** What each kitchen was promised of a row, week by week: Map of kitchen → { id, name, weeks: Map of Monday → amount }, 0 for any amount. */
+  function promises(plan, row) {
+    const next = plan.lrfNext || {}, kitchens = (plan.customers || []).filter(x => x && x.id && x.name), all = new Map();
+    const of = (id, name) => {
+      const known = kitchens.find(k => k.id === id) || kitchens.find(k => name && norm(k.name) === norm(name)), key = known ? known.id : 'name/' + norm(name);
+      if (!known && !norm(name)) return null;
+      if (!all.has(key)) all.set(key, { id: key, name: known ? known.name : String(name).trim(), stand: !!known && (known.retail || known.kind === 'retail'), ordered: new Map(), said: new Map() });
+      return all.get(key);
+    };
+    for (const x of Array.isArray(next.buyerDemand) ? next.buyerDemand : []) {
+      if (!x || x.product !== row.key || !(+x.amount > 0)) continue;
+      const k = of(x.buyerId, x.buyer);
+      if (k) k.ordered.set(x.week, (k.ordered.get(x.week) || 0) + +x.amount);
+    }
+    // the last answer a kitchen was sent about the crop in a season is the one it goes by; of two sent on one day, both
+    const last = new Map();
+    for (const [key, x] of Object.entries(next.kitchenAnswers || {})) {
+      const said = x && (x.told ? x : x.was), [season, id] = key.split('/');
+      if (!said || !said.told || said.product !== row.key) continue;
+      const had = last.get(season + '/' + id);
+      if (!had || said.told > had.day) last.set(season + '/' + id, { id, day: said.told, list: [said] });
+      else if (said.told === had.day) had.list.push(said);
+    }
+    for (const { id, list } of last.values()) {
+      for (const said of list) {
+        if (said.answer !== 'yes' || !counts(row, said.unit)) continue;
+        const k = kitchens.some(x => x.id === id) ? of(id) : null;
+        if (k) for (const [week, n] of Object.entries(said.weeks || {})) k.said.set(week, Math.max(k.said.get(week) || 0, +n || 0));
+      }
+    }
+    for (const k of all.values()) k.weeks = new Map([...new Set([...k.ordered.keys(), ...k.said.keys()])].map(week => [week, Math.max(k.ordered.get(week) || 0, k.said.get(week) || 0)]));
+    return all;
+  }
+
+  function counting(before, after, id, { today } = {}) {
+    const p = before.planting(id), r = p && before.calc(p), none = { who: [], from: null, noneFrom: null, to: null };
+    if (!r || F.useOf(before, p).personal) return none;
+    const year = r.first.getFullYear(), was = F.kept(before, { year, ...SELL }), now = F.kept(after, { year, ...SELL }), start = E.s2d(today);
+    const rows = was.rows.filter(row => row.cropId === p.cropId), left = row => now.rows.find(x => x.key === row.key);
+    const who = new Map();
+    for (const row of rows) {
+      const each = [...promises(before.plan, row).values()], weeks = new Set(each.flatMap(k => [...k.weeks.keys()]));
+      for (const week of weeks) {
+        const monday = E.s2d(week);
+        if (!E.validDate(monday) || E.addDays(monday, 6) < start) continue;
+        const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
+        if (!(has < had - EPS)) continue;
+        const promised = each.reduce((n, k) => n + (k.weeks.get(week) || 0), 0), gap = n => Math.max(0, promised - n);
+        const short = gap(has) > EPS && gap(has) > gap(had) + EPS, gone = !(F.sendShown(has, row.unit) > 0);
+        for (const k of each) {
+          if (k.stand || !k.weeks.has(week) || !(short && k.weeks.get(week) > 0 || gone)) continue;
+          if (!who.has(k.id)) who.set(k.id, { id: k.id, name: k.name, lines: [] });
+          const lines = who.get(k.id).lines, line = lines.find(x => x.row.key === row.key) || lines[lines.push({ row, amounts: [] }) - 1];
+          line.amounts.push(k.weeks.get(week));
+        }
+      }
+    }
+    // the crop as a whole, day by day over the year: what is said to a kitchen is of the crop, whatever it is sold by
+    const dayOf = i => E.addDays(new Date(was.year, 0, 1), i), on = i => rows.reduce((n, row) => n + (left(row) ? left(row).days[i] : 0), 0);
+    const lost = [];
+    for (let i = Math.max(0, was.index(start)); i < was.days; i++) if (rows.some(row => row.days[i] > (left(row) ? left(row).days[i] : 0) + EPS)) lost.push(i);
+    const said = { who: [...who.values()].sort((a, b) => a.name.localeCompare(b.name)), from: null, noneFrom: null, to: null };
+    if (!lost.length) return said;
+    const end = lost[lost.length - 1];
+    let bare = end + 1;
+    while (bare > lost[0] && !(on(bare - 1) > EPS)) bare--;
+    let again = end + 1;
+    while (again < was.days && !(on(again) > EPS)) again++;
+    said.from = E.d2s(dayOf(lost[0]));
+    if (bare <= end) said.noneFrom = E.d2s(dayOf(bare));
+    if (again < was.days) said.to = E.d2s(dayOf(again - 1));
+    return said;
+  }
+
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const dayWords = key => `${MONTHS[+key.slice(5, 7) - 1]} ${+key.slice(8, 10)}`;
+  /**
+   * crop: its name as it stands in a sentence. next: what goes in the bed, { again, crop, on, ready, sown }, `on` the day it is sown or
+   * planted and `ready` its first pick; null where the bed is left open.
+   */
+  function letter({ crop, on, today, from, noneFrom, to, next }) {
+    const fresh = E.dayDiff(E.s2d(today), E.s2d(on)) < 7, since = key => (key <= today ? 'today' : dayWords(key)), until = to ? ` to ${dayWords(to)}` : '';
+    const lost = !from ? '' : noneFrom === from ? `, so there won’t be any from ${since(from)}${until}`
+      : noneFrom ? `, so there will be less from ${since(from)}, and none from ${since(noneFrom)}${until}` : `, so there will be less from ${since(from)}${until}`;
+    const does = next && `We’re ${next.sown ? 'sowing' : 'planting'} ${next.again ? 'more' : next.crop} ${next.on <= today ? 'today' : `on ${dayWords(next.on)}`}`;
+    // "pick again" is said only where there is a stretch with none that this crop ends
+    const then = !next ? '' : next.again && noneFrom === from && !to ? ` ${does} and should pick again from ${dayWords(next.ready)}.`
+      : ` ${does}${next.again ? '' : ' instead'}, ready about ${dayWords(next.ready)}.`;
+    return `Our ${crop} failed${fresh ? ' this week' : ''}${lost}.${then} Sorry for the trouble.`;
+  }
+
+  const listOf = p => (p && p.failed && Array.isArray(p.failed.tell) ? p.failed.tell : []).filter(x => x && x.id && x.name);
+  /** The planting with the kitchens to tell on its failure: `told` on those told already, and the words as the grower left them. */
+  function keep(p, who, words) {
+    if (!p.failed || !who.length) return p;
+    return { ...p, failed: { ...p.failed, tell: who.map(k => ({ id: k.id, name: k.name, ...(k.told ? { told: k.told } : {}) })), words: String(words || '') } };
+  }
+  /** One kitchen told on a day, or with no day not told after all. */
+  function tick(p, id, day) {
+    if (!listOf(p).some(k => k.id === id)) return p;
+    return { ...p, failed: { ...p.failed, tell: listOf(p).map(({ told, ...k }) => (k.id === id ? { ...k, ...(day ? { told: day } : {}) } : { ...k, ...(told ? { told } : {}) })) } };
+  }
+  /** Every kitchen on a failure in the plan: [{ p, id, name, told }], `told` empty for one still to be told. */
+  const waiting = plan => plan.plantings.flatMap(p => listOf(p).map(k => ({ p, id: k.id, name: k.name, told: k.told || '' })));
+
+  return { counting, letter, keep, tick, waiting };
+});

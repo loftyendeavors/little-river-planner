@@ -470,6 +470,7 @@ def run(pw):
         check("nothing has changed yet", snap(page)["plan"] == before["plan"])
         w0 = js(page, "return worth(S.engine);")
         press(page, '[data-hook="panel-fail-save"]')
+        if page.locator('[data-hook="fail-page"]').count(): page.keyboard.press("Escape"); settle(page)   # what goes in the bed now is asked next, and has a check of its own
         did = js(page, "const p = S.engine.planting(arg), r = S.engine.calc(p); return { failed: p.failed, held: E.d2s(S.engine.occupancyThrough(p, r)), harvest: r.harvestDays, worth: worth(S.engine), panel: drawn(hook('panel-failed')), back: drawn(hook('panel-failed-back')), undo: S.undo.length };", subj["id"])
         today = js(page, "return now;")
         check("marked failed today: the day is kept on the planting", did["failed"] and did["failed"]["on"] == today, did)

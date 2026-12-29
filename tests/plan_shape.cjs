@@ -1379,6 +1379,13 @@
     'plantings[].failed': 'object whole recording',
     'plantings[].failed.at': 'text',
     'plantings[].failed.on': 'text',
+    // the kitchens that were counting on it, `told` on those told already, and the words to them (js/tellkitchens.js)
+    'plantings[].failed.tell': 'list',
+    'plantings[].failed.tell[]': 'object',
+    'plantings[].failed.tell[].id': 'text',
+    'plantings[].failed.tell[].name': 'text',
+    'plantings[].failed.tell[].told': 'text',
+    'plantings[].failed.words': 'text',
     'plantings[].ft': 'number place',
     'plantings[].gives': 'text',
     'plantings[].growingDefaults': 'object whole recording',

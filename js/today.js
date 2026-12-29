@@ -302,11 +302,12 @@
     const sign = h('span.np-tile.np-sign'), late = t.late ? `${plural(t.late, 'day')} late` : '', by = t.done ? root.LRFCrewToday.did(t) : null, added = root.LRFCrewToday.addedBy(t);
     const words = by ? [byWords(by)] : [late && phone() ? late : '', t.place, added], look = late && phone() && !by ? 'hot' : null, shut = App.crew && (t.done ? !by?.own : t.due > App.today());   // another day's job is to look at, and what somebody else did is theirs to take back
     if (t.picture) sign.append(h('img', { src: root.LRF_BUNDLED?.pictures?.[t.picture] || t.picture, alt: '' }));
+    else if (t.icon) sign.append(P.icon(t.icon));
     else if (added) sign.append(P.icon('pen'));
     else if (t.kind === 'house') sign.append(P.icon('houses'));
     else sign.innerHTML = root.LRFClimateSeason.iconOf(t.id, t.kind);
     return h('div.np-do', { dataset: { line: t.id, kind: 'house', state: t.done ? 'done' : 'open', due: t.due, hook: 'tasks-house' } },
-      shut && !t.done ? h('span.np-crew-noring') : h('button.np-ring', { type: 'button', role: 'checkbox', disabled: !!shut, 'aria-checked': String(!!t.done), 'aria-label': t.text, 'aria-haspopup': t.opens ? 'dialog' : null, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
+      shut && !t.done ? h('span.np-crew-noring') : h('button.np-ring', { type: 'button', role: 'checkbox', disabled: !!shut, 'aria-checked': String(!!t.done), 'aria-label': t.text, 'aria-haspopup': t.opens && !t.tells ? 'dialog' : null, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
       h(t.opens ? 'button.np-do-open' : 'span.np-do-open', t.opens ? { type: 'button', dataset: { act: 'house', hook: 'tasks-house-open' } } : {}, sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': look }, words.filter(Boolean).join(', '))), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
   }
 

@@ -1,0 +1,223 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* A planting was marked failed: what goes in its bed now, and who needs to know. One question at a time, over whatever page it was marked on.
+ * js/bedchoices.js works out the choices and js/tellkitchens.js the kitchens; App.finishFailed saves both with the failure, as one step.
+ * The failure itself is in the plan before this opens, so leaving halfway keeps it and changes nothing else.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, E = root.LRFEngine, F = root.LRFForecast, W = root.LRFWeek, Tell = root.LRFTellKitchens, Asks = root.LRFKitchenAsks;
+  const { h, s, num } = UI;
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+  const FIRST = 4;   // the choices in sight before the rest are asked for
+  const dayWords = d => `${MONTHS[d.getMonth()]} ${d.getDate()}`, plural = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
+  const title = text => text.replace(/(^|[\s-])[a-z]/g, c => c.toUpperCase());
+  const cropWords = crop => UI.cropName(crop.name).split(' · ')[0], inWords = crop => W.nameInSentence(crop.name).split(' · ')[0];
+  const onDay = d => (E.d2s(d) <= App.today() ? 'today' : `on ${dayWords(d)}`), dayName = d => (E.d2s(d) <= App.today() ? 'Today' : dayWords(d));
+  const starts = x => x.sow || x.field;
+  let box = null, st = null;
+
+  /**
+   * After a planting was marked failed. done: what App.markFailed gave. leave: what is said when the grower goes without finishing.
+   * False where there is nothing to ask: a bed this does not serve, or nothing that can still finish there and nobody to tell.
+   */
+  function open(id, done, leave) {
+    const eng = App.state.engine, p = eng.planting(id), today = App.today(), out = root.LRFBedChoices.choices(eng, id, { today });
+    if (out.why) return false;
+    // as the screens add up: a part of the farm that is left out sells nothing
+    const now = App.seenEngine(), without = { ...now.plan, plantings: now.plan.plantings.map(q => (q.id === id ? W.fail(q, null) : q)) }, was = E.create(without, root.LRFLibrary);
+    const lost = App.feature('restaurants') ? Tell.counting(was, now, id, { today }) : { who: [] };
+    if (!out.list.length && !lost.who.length) return false;
+    const r = was.calc(was.planting(id));
+    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, words: null,
+      who: lost.who.map(k => ({ ...k })), steps: [...(out.list.length ? ['bed'] : []), ...(lost.who.length ? ['kitchens'] : [])], at: 0 });
+    return true;
+  }
+  /** The kitchens still to be told of a failure, with the words as they were left. */
+  function tell(id) {
+    const eng = App.state.engine, p = eng.planting(id);
+    if (!p) return;
+    show({ id, p, crop: eng.crop(p.cropId), out: { bed: eng.bedOf(p.bedId) }, later: true, pick: -1, words: p.failed.words || '', who: Tell.waiting({ plantings: [p] }).map(k => ({ id: k.id, name: k.name, told: k.told, lines: [] })), steps: ['kitchens'], at: 0 });
+  }
+
+  const choice = () => st.out.list && st.out.list[st.pick] || null;
+  function wordsNow() {
+    if (st.words != null) return st.words;
+    const x = choice();
+    return Tell.letter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), from: st.lost.from, noneFrom: st.lost.noneFrom, to: st.lost.to,
+      next: x && { again: x.again, crop: inWords(x.crop), on: E.d2s(starts(x)), ready: E.d2s(x.first), sown: ['trays', 'bed'].includes(x.start) } });
+  }
+
+  // ── its window ──
+  function show(state) {
+    st = state;
+    box = h('dialog.np.np-fp', { dataset: { hook: 'fail-page' }, oncancel: e => {
+      e.preventDefault();
+      back();
+    } });
+    box.addEventListener('close', () => {
+      box.remove();
+      box = null;
+      st = null;
+    }, { once: true });
+    document.body.append(box);
+    draw();
+    box.showModal();
+    box.querySelector('h2').focus();
+  }
+  /** One question back; from the first, out of it, with what is already saved said where it was marked. */
+  function back() {
+    if (st.over || st.at === 0) return leave();
+    st.at--;
+    return turn();
+  }
+  function leave() {
+    const say = !st.over && st.leave;
+    box.close();
+    if (say) say();
+  }
+  function next() {
+    if (st.later) return box.close();
+    if (st.at < st.steps.length - 1) {
+      st.at++;
+      return turn();
+    }
+    const x = choice();
+    if (!App.finishFailed(st.id, { plant: x ? x.p : null, who: st.who, words: st.who.length ? wordsNow() : '' })) return null;
+    st.over = App.state.undo[App.state.undo.length - 1];
+    return turn();
+  }
+  function turn() {
+    draw();
+    box.scrollTop = 0;
+    box.querySelector('h2').focus();
+  }
+  function draw() {
+    const page = st.over ? 'done' : st.steps[st.at];
+    box.dataset.page = page;
+    box.setAttribute('aria-label', `${nameOf()} failed`);
+    box.replaceChildren(...(page === 'done' ? donePage() : [head(), h('div.np-fp-body', page === 'bed' ? bedPage() : kitchensPage()), h('footer', page === 'bed' ? mainKey() : [st.at > 0 && !P.onPhone() ? P.key('Back', back, { look: 'white', big: true }) : null, finishKey()])]));
+  }
+  const nameOf = () => {
+    const v = App.state.engine.variety(st.p.varietyId);
+    return v && v.name || title(cropWords(st.crop));
+  };
+  const placeOf = () => [App.bedLabel(st.out.bed).replace(' · ', ' '), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
+  function head() {
+    const phone = P.onPhone(), n = st.steps.length;
+    return h('header', phone || st.at > 0 ? P.key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', `${nameOf()} Failed`, h('small', placeOf())),
+      n > 1 ? h('span.np-fp-dots', { role: 'img', 'aria-label': `Question ${st.at + 1} of ${n}` }, st.steps.map((_, i) => h('i', { 'data-on': i <= st.at }))) : null,
+      phone ? null : P.key('', leave, { icon: 'close', look: 'white', label: 'Close' }));
+  }
+  const question = (text, under) => [h('h2', { tabindex: '-1' }, text), under ? h('p.np-fp-say', under) : null];
+
+  // ── what goes in the bed ──
+  /** The days across the hills: from the month of the earliest pick, the lost crop's or a choice's, to the end of the month of the last. */
+  function span() {
+    const firsts = [st.was.first, ...st.out.list.map(x => x.first)], lasts = [st.was.last, ...st.out.list.map(x => x.last)];
+    const a = new Date(Math.min(...firsts)), z = new Date(Math.max(...lasts)), from = new Date(a.getFullYear(), a.getMonth(), 1), to = new Date(z.getFullYear(), z.getMonth() + 1, 1), months = [];
+    for (let d = from; d < to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
+    return { from, days: E.dayDiff(to, from), months };
+  }
+  /** A stretch of picking as a hill: which weeks, not how much in each. */
+  function hill(on, a, b, look) {
+    const at = d => E.dayDiff(d, on.from) / on.days * 390, l = at(a), r = at(E.addDays(b, 1)), e = Math.min(14, (r - l) / 2.2), n = v => v.toFixed(1);
+    return s('path', { 'data-look': look, d: `M${n(l)} 36C${n(l + e * 0.6)} 36 ${n(l + e * 0.4)} 6 ${n(l + e)} 6H${n(r - e)}C${n(r - e * 0.4)} 6 ${n(r - e * 0.6)} 36 ${n(r)} 36Z` });
+  }
+  /** What stands in a choice's way that the grower can still put right: seed the stock hasn't got. */
+  function seedWords(x) {
+    if (!['trays', 'bed'].includes(x.start)) return '';
+    const S = root.LRFSuccession, seed = S.seedStockFor(App.state.engine, x.p, x.r, App.stockNow(), x.r.field.getFullYear()).state;
+    return seed === 'short' ? 'Not enough seed in stock' : seed === 'ordered' ? 'Seed is on order' : '';
+  }
+  function option(i, on) {
+    const x = st.out.list[i], open = i < 0, begin = open || E.d2s(starts(x)) <= App.today() ? '' : `${x.sow || x.start === 'bed' ? 'Sow' : 'Plant'} ${dayWords(starts(x))}, picks`, seed = open ? '' : seedWords(x);
+    return h('label.np-fp-opt', { dataset: { hook: 'fail-choice', crop: open ? '' : x.crop.id } }, h('input', { type: 'radio', name: 'npFpPick', value: String(i), checked: st.pick === i, onchange: () => choose(i) }),
+      h('b', open ? 'Leave It Open' : title(cropWords(x.crop)) + (x.again ? ' Again' : '')), open ? null : h('span.np-fp-n', F.amount(x.units, x.unit, F.groupOf(x.crop, x.unit, null))),
+      h('small', open ? 'Decide later' : `${begin || 'Picks'} ${dayWords(x.first)} to ${dayWords(x.last)}`), seed ? h('small.np-fp-seed', seed) : null,
+      open ? null : s('svg', { viewBox: '0 0 390 36', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, hill(on, st.was.first, st.was.last, 'lost'), hill(on, x.first, x.last, 'new')));
+  }
+  function choose(i) {
+    st.pick = i;
+    st.words = null;   // the words say what goes in the bed
+    box.querySelector('footer').replaceChildren(mainKey());
+  }
+  function bedPage() {
+    const { list } = st.out, on = span(), shown = st.all ? list.length : FIRST, now = list.slice(0, shown).every(x => E.d2s(starts(x)) <= App.today()), sown = list.slice(0, shown).every(x => ['trays', 'bed'].includes(x.start)), units = st.done && st.done.units;
+    const lost = units > 0 ? `${F.amount(units, st.done.unit, 'produce')} of ${inWords(st.crop)} is lost. ` : '';
+    return [question('What goes in the bed?', `${lost}${now ? `${sown ? 'Sow' : 'Start'} one of these today and it still has time.` : 'These still have time.'}`),
+      h('div.np-fp-months', { 'aria-hidden': 'true' }, on.months.map(d => h('span', { style: { flexGrow: String(E.dayDiff(new Date(d.getFullYear(), d.getMonth() + 1, 1), d)) } }, MONTHS[d.getMonth()].slice(0, 3)))),
+      h('div.np-fp-opts', { role: 'radiogroup', 'aria-label': 'What goes in the bed' }, list.slice(0, shown).map((x, i) => option(i, on)), st.all ? option(-1) : null),
+      st.all ? null : P.key(`${num(list.length - FIRST)} More, or Leave It Open`, () => {
+        st.all = true;
+        draw();
+        box.querySelectorAll('.np-fp-opt input')[FIRST].focus();
+      }, { look: 'quiet', hook: 'fail-more' })];
+  }
+  function mainKey() {
+    const x = choice();
+    return P.key(x ? `Plant ${title(cropWords(x.crop))}` : 'Leave It Open', next, { look: 'go', big: true, hook: 'fail-plant' });
+  }
+
+  // ── who needs to know ──
+  function kitchensPage() {
+    const n = st.who.length, crop = inWords(st.crop), words = h('textarea', { rows: 5, 'aria-label': 'Words to the kitchens', dataset: { hook: 'fail-words' }, oninput: e => { st.words = e.target.value; } });
+    words.value = wordsNow();
+    const under = st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
+    return [question('Who needs to know?', `${under} Change the words if you like.`), h('div.np-fp-words', words), h('ul.np-fp-who', st.who.map(kitchen))];
+  }
+  function kitchen(k) {
+    const phone = P.onPhone(), face = k.told ? (phone ? 'Opened' : 'Copied') : phone ? 'Text' : 'Copy', amount = k.lines.map(x => Asks.amountWords(x.amounts, x.row.unit, x.row.group) || 'Any amount').join(' and ');
+    const look = { 'data-look': k.told ? 'quiet' : null, 'aria-label': `${face}: ${k.name}`, dataset: { hook: 'fail-tell' } }, sign = k.told ? P.icon('tick') : null;
+    // a phone's messages open with the words in place, and the grower picks who they go to: the plan holds no kitchen's number. A computer copies them.
+    const key = phone ? h('a.np-key', { ...look, href: 'sms:', onclick: e => {
+      e.currentTarget.href = `sms:?&body=${encodeURIComponent(wordsNow())}`;
+      setTimeout(() => told(k));   // the link is followed first
+    } }, sign, face) : h('button.np-key', { ...look, type: 'button', onclick: () => copy(k) }, sign, face);
+    return h('li', { dataset: { kitchen: k.id } }, h('p', h('b', k.name), amount ? h('small', amount) : null), key);
+  }
+  async function copy(k) {
+    const here = st;
+    try {
+      await root.navigator.clipboard.writeText(wordsNow());
+    } catch (_) {
+      UI.toast('This computer did not let the words be copied. Select them and copy them by hand.');
+      return;
+    }
+    UI.toast(`Copied, for ${k.name}.`);
+    if (st === here) told(k);
+  }
+  function told(k) {
+    if (!st) return;
+    if (st.later && !k.told) App.toldKitchen(st.id, k.id, App.today());
+    k.told = App.today();
+    [...box.querySelectorAll('[data-kitchen]')].find(li => li.dataset.kitchen === k.id).replaceWith(kitchen(k));
+    box.querySelector(`[data-kitchen="${CSS.escape(k.id)}"] .np-key`).focus();
+    box.querySelector('footer > :last-child').replaceWith(finishKey());
+  }
+  const finishKey = () => P.key(st.later ? 'Done' : st.who.every(k => k.told) ? 'Finish' : 'Finish, Tell Later', next, { look: 'go', big: true, hook: 'fail-finish' });
+
+  // ── what changed ──
+  /** The lie of the land behind the last page's title, from the sky down to the page's own ground. */
+  const HILLS = ['M0 190C70 160 130 165 195 188S320 206 390 170V300H0Z', 'M0 222C70 196 130 198 195 220S320 236 390 206V300H0Z', 'M0 252C70 230 130 232 195 252S320 266 390 240V300H0Z', 'M0 280C70 262 130 262 195 280S320 292 390 270V300H0Z'];
+  function donePage() {
+    const x = choice(), left = st.who.filter(k => !k.told), crop = x && inWords(x.crop), rows = [];
+    if (!x) rows.push(['Now', 'The bed is open']);
+    else if (x.start === 'trays') rows.push([dayName(x.sow), 'Sow in trays'], [dayName(x.field), 'Plant out']);
+    else rows.push([dayName(x.field), `${x.start === 'bed' ? 'Sow' : 'Plant'} ${crop}`]);
+    if (x) rows.push([dayWords(x.first), 'First pick']);
+    if (st.done.tasks) rows.push(['Removed', `${plural(st.done.tasks, 'job')} for the lost crop`]);
+    if (left.length) rows.push(['Today', `Tell ${left.length === 1 ? left[0].name : plural(left.length, 'kitchen')}`]);
+    return [h('div.np-fp-hero', s('svg', { viewBox: '0 0 390 300', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, HILLS.map(d => s('path', { d }))),
+      h('h2', { tabindex: '-1' }, x ? `${title(cropWords(x.crop))} ${/s$/i.test(cropWords(x.crop)) && !/ss$/i.test(cropWords(x.crop)) ? 'Are' : 'Is'} Next` : 'The Bed Is Open'), h('p', placeOf())),
+      h('ul.np-fp-steps', { dataset: { hook: 'fail-steps' } }, rows.map(([when, what]) => h('li', h('time', when), h('b', what)))),
+      h('footer', P.key('Undo', undo, { look: 'white', big: true, hook: 'fail-undo' }), P.key('Done', leave, { look: 'go', big: true, hook: 'fail-done' }))];
+  }
+  function undo() {
+    const step = st.over;
+    box.close();
+    App.undo({ forStep: step });
+  }
+
+  root.LRFFailPage = { open, tell };
+})(window);

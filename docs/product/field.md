@@ -91,9 +91,12 @@ Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built y
 
 ## When a planting fails
 
-Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out (`js/bedchoices.js`); the page and the save are not built yet (#1721).
+Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out in `js/bedchoices.js`, who to tell in `js/tellkitchens.js`; the page is `js/failpage.js` (#1721).
 
 - **Two questions, one at a time:** what goes in the bed, then who needs to know. Then what was done, with one Undo for all of it.
 - **Every choice can still finish** in that bed when it is sown on the day of the failure or later. The same crop comes first, then the others by first pick, never by money. Leaving the bed open is always a choice.
 - **Left out of the choices:** a crop with nothing to pick before the frost, one the bed's next planting comes too soon for, one out of season, and one that would be picked only in its own summer gap. A crop with fewer days to pick than usual stays, with the smaller amount.
-- **The planner writes to a kitchen and the grower sends.** A kitchen that is skipped becomes a job for today.
+- **The planner writes to a kitchen and the grower sends.** On a phone Text opens its messages with the words in place, and the grower picks who they go to; on a computer the words are copied. A kitchen that is skipped becomes a job for today.
+- **A kitchen was counting on it** when it has a saved order, or was sent a yes, for a week in which the failure leaves less than was promised. With none, only the bed is asked about.
+- **The failure is saved when its day is chosen.** Leaving halfway keeps it and nothing else. Seed that is short is said beside a choice and never bars it.
+- **Fields only.** A planting in a greenhouse or a tunnel, or one that has only some of its bed's rows, is marked failed and nothing more is asked.

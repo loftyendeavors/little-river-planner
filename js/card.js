@@ -520,7 +520,9 @@
       says: value => [h('p', h('b', WD(E.s2d(value)))), h('p', { dataset: { hook: 'card-fail-says' } }, root.LRFPanels.failSays(p, value))].concat(root.LRFPanels.failBuyerRisk(p, value, { onReview: dismissCalendar }) || []),
       pick: value => {
         const x = App.markFailed(p.id, value);
-        if (x) UI.toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(x.date))} · its bed is free from then${x.units > 0 ? ` · ${root.LRFForecast.amount(x.units, x.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+        const said = () => UI.toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(x.date))} · its bed is free from then${x.units > 0 ? ` · ${root.LRFForecast.amount(x.units, x.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+        // left halfway, it is said on this card still, as it was pressed here
+        if (x) root.LRFFailPage.open(p.id, x, () => { mark(); said(); }) || said();
         else draw();
       } });
   }

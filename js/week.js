@@ -118,10 +118,14 @@
   const COUNTABLE_TAIL = /^(.*?\b)?(tomato|potato|radish|strawberry|raspberry|blackberry|cucumber|pepper|eggplant|turnip|onion|scallion|leek|bean|pea|zinnia|sunflower|dahlia|snapdragon|tulip)$/i;
   const IRREGULAR_PLURAL = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', strawberry: 'strawberries', raspberry: 'raspberries', blackberry: 'blackberries' };
 
+  /** A crop's name as it stands inside a sentence: "summer squash", and "Swiss chard" with its capital. */
+  function nameInSentence(name) {
+    const base = cropName(name);
+    return PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+  }
   /** Loose ends prompt for a crop still in a heated house or tunnel past its pull-out day. */
   function leftInPrompt(name, place, dueDate) {
-    const base = cropName(name);
-    const worded = PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    const worded = nameInSentence(name);
     const due = shortDay(dueDate);
     if (PLURAL_CROP.test(worded)) {
       return `Are the ${worded} still in ${place}? They were due out ${due}.`;
@@ -981,5 +985,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, nameInSentence, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
 });
