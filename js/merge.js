@@ -772,9 +772,10 @@
       if (to.counted) lots[i] = markAbout(lots[i], to.counted.about === true);
     }
     // A packet poured on one device while the other counted a lot that went into it takes that count in, so it is an estimate where a lot
-    // it still holds seed of is one. Where the packet was counted itself, as it was poured or after, its own count says.
+    // in it is one. Where the packet was counted itself, as it was poured or after, its own count says. A lot whose seed has all gone out of
+    // it makes it none, but doesn't make one that was an estimate sure: a join can take one lot's seed out by way of another.
     const byId = new Map(lots.filter(isObj).map(l => [l.id, l])), ownCount = new Set(listOf({ log }, 'log').filter(e => e.kind === 'count' && batchIn(e) == null && !String(e.id).startsWith('seed_adjustment_joined_')).map(e => e.lotId));
-    const estimate = (lot, met) => (!partsOf(lot).length || ownCount.has(lot.id) ? lot.about === true : partsOf(lot).some(({ id, quantity }) => num(quantity) > 1e-6 && byId.has(id) && !met.includes(id) && estimate(byId.get(id), [...met, id])));
+    const estimate = (lot, met) => (!partsOf(lot).length || ownCount.has(lot.id) ? lot.about === true : partsOf(lot).some(({ id, quantity }) => (num(quantity) > 1e-6 || lot.about === true) && byId.has(id) && !met.includes(id) && estimate(byId.get(id), [...met, id])));
     for (let i = 0; i < lots.length; i++) if (isObj(lots[i]) && partsOf(lots[i]).length) lots[i] = markAbout(lots[i], estimate(lots[i], [lots[i].id]));
     return { ...plan, plantings, seedInventory: { ...inv, lots, ...(Array.isArray(log) ? { adjustments: log } : {}) } };
   }
