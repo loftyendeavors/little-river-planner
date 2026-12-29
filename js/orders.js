@@ -248,12 +248,12 @@
   function enabled(app) {
     return root.self === root.top && visible(app) && app.sync()?.ordersEnabled?.() === true;
   }
-  // The tab another page asked for, until the book is on the page to show it.
-  let wanted = '';
+  // The tab another page asked for, until the orders are on the page to show it.
+  let nextTab = '';
   /** tab: 'stock' for Inventory, 'bills' for Invoices; Orders itself without it. */
   function open(app,tab) {
     if (!enabled(app)) return;
-    wanted = tab || '';
+    nextTab = tab || '';
     if (document.body.classList.contains('phone')) root.LRFSowView.openPage('orders');
     else app.setView('orders');
   }
@@ -331,7 +331,8 @@
       if (!allowed || app.state.view!=='orders') return;
       head();
       if (!source) {
-        const current = source = {app,F,base:app.linkService().base,drawHead:head};
+        const current = source = {app,F,base:app.linkService().base,drawHead:head,start:nextTab};
+        nextTab = '';
         const host = document.createElement('div');
         panel.append(top,host);
         mount(host,async input=>{
@@ -342,14 +343,15 @@
           }
           return response;
         },current);
+        head();   // on the tab it opened on
       }
     }
     app.on('view',()=>{
       const returning = source && app.state.view==='orders';
       sync();
-      if (wanted && source?.show && app.state.view==='orders') {
-        source.show(wanted);
-        wanted = '';
+      if (nextTab && source?.show && app.state.view==='orders') {
+        source.show(nextTab);
+        nextTab = '';
       }
       if (returning && source) source.resume?.();
     });
@@ -477,7 +479,7 @@
     host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
     // tab: 'orders', 'stock', 'bills', or 'share' while a short harvest is shared out, which no key of the row above leads to
-    let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '';
+    let tab = source?.start || 'orders', query = '', finding = false, earlier = false, shareWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
     const check = {open:'',line:'',typed:{},error:null,people:null};

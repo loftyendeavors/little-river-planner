@@ -32,7 +32,7 @@
 .np-kt-photo > .thumb { width: 100% !important; height: 100% !important; border-radius: 0 !important; }
 .np-kt-photo img { width: 100%; height: 100%; object-fit: cover; }
 .np-kt-photo > svg { width: 28px; height: 28px; }
-.np-kt-what { min-width: 0; padding: 10px 92px 0 0; }
+.np-kt-what { min-width: 0; padding: 10px 85px 0 0; }
 .np-kt-what > :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-kt-what b { letter-spacing: -0.01em; }
 .np-kt-what small { color: var(--np-mut); font-size: var(--np-type-13); line-height: 16px; }
@@ -48,7 +48,7 @@
 .np-kt-key { display: flex; align-items: center; gap: 6px; color: var(--np-mut-land); }
 .np-kitchens .np-kt-key u { flex: none; width: 12px; max-width: none; height: 12px; border-radius: 4px; }
 .np-kt-key u:nth-of-type(2) { margin-left: var(--np-space-12); }
-:is(.np-kt-yes, .np-kt-done) { position: absolute; top: 6px; right: 6px; display: grid; place-content: center; box-sizing: border-box; width: 84px; height: 40px; padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-g4); font: 600 var(--np-type-15)/18px var(--np-face); text-align: center; }
+:is(.np-kt-yes, .np-kt-done) { position: absolute; top: 6px; right: 6px; display: grid; place-content: center; box-sizing: border-box; width: 80px; height: 40px; padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-g4); font: 600 var(--np-type-15)/18px var(--np-face); text-align: center; }
 :is(.np-kt-yes, .np-kt-done) small { color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); white-space: nowrap; }
 .np-kt-yes::before { content: ""; position: absolute; inset: -4px; }
 .np-kt-done { background: none; color: var(--np-mut); pointer-events: none; }
@@ -88,7 +88,7 @@
 .phone .np-kt-kitchen { display: block; padding: var(--np-space-4); }
 .phone .np-kt-kitchen > header { flex-flow: row wrap; align-items: center; gap: 0 var(--np-space-12); padding: var(--np-space-8); }
 .phone .np-kt-name { width: 100%; min-height: 40px; margin-top: -8px; }
-.phone :is(.np-kt-note, .np-kt-use) { order: 3; width: 100%; min-height: 40px; margin: 0; }
+.phone :is(.np-kt-note, .np-kt-use) { order: 3; width: 100%; min-height: 32px; margin: 0; }
 .phone .np-kt-kitchen > header > .np-key { align-self: center; margin: 0 0 0 auto; padding: 0 var(--np-space-12); }
 .phone .np-kt-asks { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-4); }
 .phone .np-kt-face { grid-template-columns: 72px minmax(0, 1fr); }

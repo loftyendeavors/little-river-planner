@@ -34,6 +34,7 @@
     const model = modelNow(), list = K.read({ inbox: book.inbox, crops: Links.catalog(plan, eng, model, 'library'), plan, eng, model, today });
     const part = a => (a.weeks.length ? K.canOf(a).length / a.weeks.length : a.row ? 0 : -1);
     for (const k of list) k.asks.sort((a, b) => part(b) - part(a));
+    list.sort((a, b) => !a.asks.length - !b.asks.length);   // those that ask for something, in the plan's own order
     kept = { eng, inbox: book.inbox, today, list };
     return list;
   }
@@ -148,7 +149,7 @@
 
   // ── a card ──
   const amountOf = a => (a.weeks.length || a.amount ? K.amountWords(a.weeks.length ? a.weeks.map(w => w.asked) : [a.amount], a.unit, a.group) : '') || 'Any amount';
-  const saysOf = a => (!a.row ? (a.crop ? 'Not in your plan' : 'You don’t grow it') : a.more ? (a.amount ? `${amountOf(a)}, or more` : 'More, no amount given') : amountOf(a));
+  const saysOf = a => (!a.row ? (a.crop ? 'Not in your plan' : 'You don’t grow it') : a.more ? (a.amount ? `${amountOf(a)}, or more` : 'More, no amount given') : !a.weeks.length ? 'None left to give' : amountOf(a));
   function photo(a, size) {
     const c = a.crop && App.state.engine.crop(a.crop), v = c && App.state.engine.varietiesOf(a.crop)[0];
     return h('span.np-kt-photo', c ? root.LRFThumbs.el({ varietyId: v && v.id, cropId: a.crop, color: App.state.engine.cropColor(c), label: c.name, size }) : P.icon('field'));
@@ -171,7 +172,7 @@
       h('button.np-kt-yes', { type: 'button', dataset: { at: `${say}/${a.key}`, hook: 'kt-answer' }, 'aria-label': `${words} ${lower(a.name)}${small ? `, ${small}` : ''}`, onclick: () => answer(a, say) }, h('b', words), small ? h('small', small) : null);
     return h('article.np-kt-ask', { 'data-on': on, 'data-done': told ? told.answer : null, dataset: { hook: 'kt-ask', crop: a.crop, ask: a.key } },
       h('button.np-kt-face', { type: 'button', 'aria-expanded': String(on), 'aria-haspopup': 'dialog', 'aria-label': `${a.name}, ${saysOf(a)}`, dataset: { at: `face/${a.key}`, hook: 'kt-face' }, onclick: () => (on ? back() : openCard(a)) },
-        photo(a, 96), h('span.np-kt-what', h('b', a.name), h('small', saysOf(a))), a.weeks.length ? squares(a, months) : null),
+        photo(a, 96), h('span.np-kt-what', h('b', a.name), h('small', { title: saysOf(a) }, saysOf(a))), a.weeks.length ? squares(a, months) : null),
       told ? h('span.np-kt-done', { dataset: { is: told.answer, hook: 'kt-done' } }, h('b', DONE[told.answer]), told.answer === 'yes' ? h('small', plural(Object.keys(told.weeks || {}).length, 'week')) : null)
         : a.row && can.length ? act('yes', 'Approve', plural(can.length, 'week')) : act('no', 'Decline'),
       on ? openedCard(a) : null);
@@ -300,7 +301,7 @@
     const plus = P.key(small ? '' : 'New kitchen', () => setup('', false, true), { icon: 'plus', look: 'white', label: small ? 'New kitchen' : null, hook: 'kt-new' });
     const legend = list.some(k => k.asks.some(a => a.weeks.length)) ? h('p.np-kt-key', h('u', { dataset: { is: 'have' } }), 'You have it', h('u', { dataset: { is: 'short' } }), 'Short') : null;
     // wide enough for its squares, and for its name beside its key
-    host.style.setProperty('--np-kt-wide', `${Math.max(264, 80 + months.reduce((n, m) => n + m.weeks.length * 11 + 4, 0))}px`);
+    host.style.setProperty('--np-kt-wide', `${Math.max(264, 76 + months.reduce((n, m) => n + m.weeks.length * 11 + 2, 0))}px`);
     add(clear(host), small ? [P.phoneHead('Kitchens', { back: () => root.LRFSowView.openPage(P.pagesOf('kitchens').some(([id]) => id === 'orders') ? 'orders' : 'harvest'), keys: plus }), legend]
       : P.head('Kitchens', { tabs: TABS('kitchens'), view: '', open: go, name: 'Harvest', keys: [legend, plus] }), status(),
     book.inbox && !list.length ? h('div.np-kt-status', h('p', 'No kitchens yet. Add one to make its page.')) : null, h('div.np-kt-board', list.map(k => kitchen(k, months))));
