@@ -549,11 +549,16 @@
     }
     /**
      * Plan ahead with something in mind: { mode: 'succession', sourceId?, cropId?, varietyId?, thing?, bedId?, gardenId?, from?, by? } opens
-     * the Successions page on a new run filled in from it; { bedId, openingId } shows that opening in the details panel, as a click on it does.
+     * the Successions page on a new run filled in from it, or Fill Short Weeks for a planting of the towers or the crates; { bedId, openingId } shows that opening in the details panel, as a click on it does.
      */
     function openAhead(focus) {
       focus = focus || {};
-      if (focus.mode === 'succession') { if (root.LRFSuccessions) root.LRFSuccessions.open(focus); return; }
+      if (focus.mode === 'succession') {
+        const where = focus.sourceId && root.LRFShortPage ? root.LRFShortPage.whereIs(state.engine.planting(focus.sourceId)) : null;
+        if (where) root.LRFShortPage.open(where);
+        else if (root.LRFSuccessions) root.LRFSuccessions.open(focus);
+        return;
+      }
       if (focus.openingId && focus.bedId) select({ type: 'opening', id: focus.openingId, bedId: focus.bedId });
       else if (focus.bedId) select({ type: 'bed', id: focus.bedId });
     }

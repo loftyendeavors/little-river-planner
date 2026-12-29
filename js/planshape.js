@@ -1152,6 +1152,35 @@
           }
         }
       }
+      // #1551: what was looked at, sprayed and released (js/pestlog.js)
+      const pests = isObj(book) ? book.pests : null, readsAsDay = x => typeof x === 'string' && x.length === 10 && isDay(x);
+      for (const [id, row] of entriesOf(pests, 'log')) {
+        const here = `${where}.pests.log.${id}`;
+        timed(here, row, null);
+        if (!['look', 'spray', 'release'].includes(row.kind)) note(`${here}.kind`, `an entry that is not a look, a spray or a release (${row.kind})`);
+        for (const key of ['day', 'again', 'ordered', 'gone']) {
+          if ((key === 'day' || given(row[key])) && !readsAsDay(row[key])) note(`${here}.${key}`, `a day that does not read as one (${row[key]})`);
+        }
+        if (!Array.isArray(row.places) || !row.places.length) note(`${here}.places`, 'an entry that names no place');
+        else if (!row.gone) {
+          for (const place of row.places) {
+            if (!isObj(place) || !gardens.has(place.gardenId)) note(`${here}.places`, `an entry names a garden that is not there (${isObj(place) ? place.gardenId : place})`);
+            for (const bedId of isObj(place) && Array.isArray(place.bedIds) ? place.bedIds : []) if (!beds.has(bedId)) note(`${here}.places`, `an entry names a bed that is not there (${bedId})`);
+          }
+        }
+        if (row.kind === 'spray') {
+          for (const key of ['start', 'end']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(row[key])) note(`${here}.${key}`, `a spray's time that does not read as one (${row[key]})`);
+        }
+        outside(`${here}.rei`, row.rei, 0, 720, 'hours to stay out');
+        outside(`${here}.phi`, row.phi, 0, 365, 'days to picking');
+        outside(`${here}.weeks`, row.weeks, 1, 26, 'weeks to the next release');
+      }
+      for (const [id, row] of entriesOf(pests, 'products')) {
+        const here = `${where}.pests.products.${id}`;
+        timed(here, row, null);
+        outside(`${here}.rei`, row.rei, 0, 720, 'hours to stay out');
+        outside(`${here}.phi`, row.phi, 0, 365, 'days to picking');
+      }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent', 'approval']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);
         const move = isObj(week.intent) ? week.intent.move : null;

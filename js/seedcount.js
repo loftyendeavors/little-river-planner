@@ -374,7 +374,7 @@
   }
 
   // ── the pages ──
-  const head = (title, note, leave, label) => h('header.np-top', { dataset: { part: 'head' } }, Parts.key('', leave, { icon: 'close', look: 'white', label }), h('h1', title, note ? h('small', note) : null),
+  const head = (title, note, leave, label, more = null) => h('header.np-top', { dataset: { part: 'head' } }, Parts.key('', leave, { icon: 'close', look: 'white', label }), h('h1', title, note ? h('small', note) : null), more,
     wide.matches ? null : Parts.key('', () => { if (App.undo({ forStep: ui.steps[ui.steps.length - 1] })) ui.steps.pop(); }, { icon: 'undo', look: 'white', label: 'Undo', shut: !ui.steps.length || ui.steps[ui.steps.length - 1] !== top() }));
   const toList = () => {
     ui.page = ui.page === 'find' && list.rows.length && list.counted === list.rows.length ? 'end' : 'list';
@@ -404,11 +404,16 @@
     });
     return h('label.np-find', Parts.icon('find'), el);
   };
+  /** The same count by eye: the seed wall, a bin at a time (js/seedwall.js). */
+  const byPhoto = () => Parts.key('By photo', () => {
+    close();
+    root.LRFSeedWall.open();
+  }, { look: 'white', hook: 'count-by-photo' });
   const counted = () => `${num(list.counted)} of ${num(list.rows.length)} counted`;
   function listPage() {
-    if (wide.matches) return [h('div.np-count-head', h('h1', 'Count seed'), h('div.np-count-so', { dataset: { part: 'so' } }, h('p', counted()), progress()), finder(), Parts.key('Add a packet', () => startAdding(), { look: 'ink' }), Parts.key('Close', close, { look: 'white' })),
+    if (wide.matches) return [h('div.np-count-head', h('h1', 'Count seed'), h('div.np-count-so', { dataset: { part: 'so' } }, h('p', counted()), progress()), finder(), byPhoto(), Parts.key('Add a packet', () => startAdding(), { look: 'ink' }), Parts.key('Close', close, { look: 'white' })),
       h('div.np-count-bar', filters(), h('p', 'Type ', h('b', '1/2'), ', ', h('b', '130'), ' or ', h('b', '18 g'), '. ', h('b', 'Enter'), ' goes to the next packet. A year you can’t tell is ', h('b', '?'), '.')), h('div.np-count-list')];
-    return [head('Count seed', counted(), close, 'Close'), h('div', { dataset: { part: 'so' } }, progress()), filters(), h('div.np-count-list'),
+    return [head('Count seed', counted(), close, 'Close', byPhoto()), h('div', { dataset: { part: 'so' } }, progress()), filters(), h('div.np-count-list'),
       h('div.np-count-foot', h('button.np-find', { type: 'button', dataset: { hook: 'count-find' }, onclick: () => {
         ui.page = 'find';
         draw();
@@ -711,5 +716,5 @@
       else toList();
     });
   }
-  root.LRFSeedCount = { init, open, close, SIZES, packet, choices };
+  root.LRFSeedCount = { init, open, close, behind, SIZES, packet, choices };
 })(window);
