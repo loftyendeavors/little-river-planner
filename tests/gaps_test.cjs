@@ -68,11 +68,12 @@ test('a page gives a season only where it says one, and a page for a hardy crop 
   assert.equal(G.pageSays('Start indoors 6-8 weeks before last frost. Harden off 1 week before transplanting.').weeks, null, 'a week of hardening off is not the time in the tray');
   assert.equal(G.pageSays('Cultivate soil 2-4 weeks before planting to work in cover crops.').weeks, null, 'nor is what is done to the bed');
   for (const other of ['Harden off seedlings, starting 1-2 weeks before transplanting.', 'Prepare a fine seedbed 2-3 weeks before planting.', 'Work the seedbed 2-3 weeks before planting.', '2-3 weeks before transplanting, start hardening off.', 'Reduce water, starting 2 weeks before transplanting.', 'Start reducing water 2-3 weeks before transplanting.',
-    '2 weeks before transplanting, sow a cover crop in the paths.', 'Sow a week early. Start feeding 3 weeks before planting out.']) assert.equal(G.pageSays(other).weeks, null, other);
+    '2 weeks before transplanting, sow a cover crop in the paths.', 'Sow a week early. Start feeding 3 weeks before planting out.',
+    'Cold stratify seeds for 4-6 weeks before planting.', 'Place seeds in the refrigerator for 3 weeks before planting.', 'Work aged manure into the bed 2-3 weeks before planting seeds.', 'Sow in flats, then pot up 3-4 weeks before transplanting.']) assert.equal(G.pageSays(other).weeks, null, other);
   assert.equal(G.pageSays('Spacing: 6 in. Weeks: 6 weeks before transplanting.').weeks, null, 'a span that no word calls sowing is not enough by itself');
   assert.deepEqual(G.pageSays('Sow 5-6 weeks before transplanting, and harden off 1 week before planting out.').weeks, [5, 6]);
   assert.equal(G.pageSays('Seeds are sown 1 week before planting out.').weeks, null, 'nothing is ready to plant out in a week');
-  for (const said of ['Start transplants 4-5 weeks before planting date.', 'Starting seeds indoors 4-5 weeks before planting out is best.', 'Sow into 72-cell flats or preferred seedling container, 4-5 weeks before planting out.', 'Start indoors 4-5 weeks before transplanting, then harden off.']) assert.deepEqual(G.pageSays(said).weeks, [4, 5], said);
+  for (const said of ['Sow seed in a cold frame, about 4-5 weeks before transplanting out.', 'Start transplants 4-5 weeks before planting date.', 'Starting seeds indoors 4-5 weeks before planting out is best.', 'Sow into 72-cell flats or preferred seedling container, 4-5 weeks before planting out.', 'Start indoors 4-5 weeks before transplanting, then harden off.']) assert.deepEqual(G.pageSays(said).weeks, [4, 5], said);
   assert.deepEqual(G.pageSays('About 5–6 weeks before transplanting, sow 1/4" deep.').weeks, [5, 6]);
 });
 

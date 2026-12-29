@@ -37,7 +37,7 @@ FAULTS = [
     ("the days a new crop starts with pass for typed ones", "=== FRESH_WEEKS && own(eng, c).startDays == null", "=== -1"),
     ("a dahlia gets days without a word on seed or tuber", "!(TUBERS.test(c.name) && own(eng, c).plantingMaterial == null)", "true"),
     ("weeks of hardening off pass for weeks in the tray", "if (OTHER.test(said)) return false;", ""),
-    ("a start of anything passes for sowing", "(?:s|ed|ing)?\\s+(?:transplants|plants|indoors|inside)\\b/i", "/i"),
+    ("a start of anything passes for sowing", "(?:s|ed|ing)?\\s+(?:seeds?|transplants|plants|indoors|inside)\\b/i", "/i"),
     ("a week before planting out passes for the time in the tray", "x.least >= LEAST_WEEKS", "x.least > 0"),
     ("weeks that no word calls sowing are enough", "spans.some(x => x.sown)", "spans.length"),
 ]

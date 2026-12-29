@@ -48,10 +48,10 @@
   }
 
   // ───────────────────────── a seller's page ─────────────────────────
-  // "4 to 6 weeks before planting out" counts only where its sentence speaks of sowing: a page also gives weeks for hardening off, for feeding
-  // and for the bed. "Start" alone says nothing: it is as often hardening off that starts.
-  const SOWN = /\bsow\w*|\bseed(?:s|ed|ing)?\b|\bstart(?:s|ed|ing)?\s+(?:transplants|plants|indoors|inside)\b/i;
-  const OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/i, ENDS = /[.!;](?=\s)/;
+  // "4 to 6 weeks before planting out" counts only where its sentence speaks of sowing: a page also gives weeks for hardening off, for chilling
+  // the seed, for feeding and for the bed. "Start" alone says nothing: it is as often hardening off that starts. Nor does "seeds": they are chilled too.
+  const SOWN = /\bsow\w*|\bstart(?:s|ed|ing)?\s+(?:seeds?|transplants|plants|indoors|inside)\b/i;
+  const OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop|pot(?:ted)? up|water|stratif|chill|refrigerat|fridge|freez|cold(?! frame)|moist|soak|scarif)/i, ENDS = /[.!;](?=\s)/;
   const WEEKS = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*weeks?\s+(?:before|prior\s+to)\s+(?:planting|transplanting|setting|moving)\b/gi;
   const AFTER_FROST = /after (?:(?:all|the|any) )*(?:danger of (?:a )?frost|(?:last|final|spring) (?:spring )?frost)/i;
   const EARLY = /as (?:early|soon) as (?:the )?(?:soil|ground) can be worked/i;
