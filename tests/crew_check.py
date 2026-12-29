@@ -2,8 +2,8 @@
 
 usage: python3 -I crew_check.py <app-dir> <repo-dir> [shots-dir]
 
-The grower's laptop holds the made-up farm on a Friday in June, with every job due before it on record. Maya and Sam are let in by the
-service's own routes, and each opens their link on a phone of their own.
+The grower's laptop holds the made-up farm on a Friday in June, with every job due before it on record. Maya is let in on the farm's page and
+Sam by the service's own route, and each opens their link on a phone of their own.
 
 The rules under test:
   - the link lets a person in, does not stay in the address, and never takes the place of a grower's own plan;
@@ -11,7 +11,8 @@ The rules under test:
   - only a job that is due, and whose bed is free, can be recorded;
   - what one of them records is on the others' phones and in the grower's plan with their name, and only they can take it back;
   - with no signal a record is kept, also over a reload, is said to be kept, and goes in with the signal;
-  - a person taken off, or given a new link, is shut out, and nothing of the farm stays on that phone.
+  - a person taken off, or given a new link, is shut out, and nothing of the farm stays on that phone;
+  - what somebody can't do stands over the grower's list until the job is answered.
 """
 import base64, datetime, functools, http.server, json, os, re, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from playwright.sync_api import sync_playwright
@@ -146,21 +147,34 @@ with sync_playwright() as pw:
                     [[name, base64.b64encode(open(os.path.join(farm_data, name), 'rb').read()).decode()] for name in ['farm-map.jpg', 'thumbs.json']])
     laptop.evaluate("([url, key]) => LRFApp.sync().connect(url, key, 'Laptop')", [SYNC, KEY])
     token = call('/login', 'POST', {'key': KEY})['token']
-    crew = {name: call('/crew', 'POST', {'name': name, 'kind': 'jobs'}, token) for name in ['Maya', 'Sam']}
+    laptop.evaluate("LRFSowView.openPage('farm')")
+    laptop.click('[data-hook="crew-new"]')
+    laptop.fill('[data-hook="crew-name"]', ' Maya ')
+    check('nobody is let in before the grower has a name for them', laptop.is_disabled('[data-hook="crew-let-in"]'))
+    laptop.fill('[data-hook="crew-owner-name"]', 'Alex')
+    laptop.click('[data-hook="crew-let-in"]')
+    laptop.wait_for_selector('[data-hook="crew-link"]')
+    mayas = laptop.input_value('[data-hook="crew-link"]')
+    laptop.click('[data-hook="crew-sheet"] [aria-label="Close"]')
+    listed = "() => [...document.querySelectorAll('[data-hook=\"farm-crew\"] .np-crew-row')].map(x => [...x.querySelectorAll('b, small')].map(y => y.textContent).join('|'))"
+    check('she stands on the farm’s page, her link not opened', until(laptop, f"() => ({listed})().includes('Maya|Jobs|Link not opened yet')"), laptop.evaluate(listed))
+    check('her key is kept nowhere on it', mayas.split('#crew=')[1] not in laptop.evaluate(HELD) + laptop.content() + json.dumps(laptop.evaluate('LRFApp.state.plan')))
+    shot(laptop, 'farm')
+    crew = {'Maya': call('/crew', token=token)['people'][0], 'Sam': call('/crew', 'POST', {'name': 'Sam', 'kind': 'jobs'}, token)}
     check('the laptop sends the crew their copy', takes('() => LRFApp.syncInfo().crew') and any(call('/crew', token=token)['copies'].values()), call('/crew', token=token))
 
     def link(who):
         return laptop.evaluate("([page, to]) => LRFCrewPhone.link(page, to)", [PAGE, {'url': SYNC, 'id': who['id'], 'key': who['key'], 'farm': 'Example Farm'}])
     def phone(name, width):
         page = device(name, width)
-        page.goto(link(crew[name]))
+        page.goto(mayas if name == 'Maya' else link(crew[name]))
         page.wait_for_selector('.np-crew-hello .np-key:not([disabled])')
         return page
 
     # ── the link ──
     maya = phone('Maya', 390)
     hello = maya.inner_text('.np-crew-hello')
-    check('the first page greets her by name, over the farm’s', 'Hello, Maya' in hello and 'Example Farm' in hello, hello)
+    check('the first page greets her by name, over the farm’s', 'Hello, Maya' in hello and 'Example Farm' in hello and 'Alex added you' in hello, hello)
     check('the key does not stay in the address', '#' not in maya.url, maya.url)
     shot(maya, 'hello')
     maya.click('.np-crew-hello .np-key')
@@ -338,9 +352,26 @@ with sync_playwright() as pw:
     maya.fill('.np-crew-card input', 'Only 3 deep trays left')
     shot(maya, 'cant')
     maya.click('[data-hook="crew-tell"]')
-    check('what she said stands on the job', until(maya, f"{ROW}('Sow Meadow Tide').textContent.includes('You told the grower: only 3 deep trays left')"), under(maya, 'Sow Meadow Tide'))
-    check('Sam reads who said it', sees(sam, f"() => {ROW}('Sow Meadow Tide').textContent.includes('Maya told the grower: only 3 deep trays left')"), under(sam, 'Sow Meadow Tide'))
+    check('what she said stands on the job', until(maya, f"{ROW}('Sow Meadow Tide').textContent.includes('You told Alex: only 3 deep trays left')"), under(maya, 'Sow Meadow Tide'))
+    check('Sam reads who said it', sees(sam, f"() => {ROW}('Sow Meadow Tide').textContent.includes('Maya told Alex: only 3 deep trays left')"), under(sam, 'Sow Meadow Tide'))
     check('it waits for the grower', takes("() => LRFApp.crewOpen().some(x => x.kind === 'cant' && x.who === 'Maya' && x.more === 'Only 3 deep trays left')"))
+    laptop.evaluate("LRFSowView.openPage('sow')")
+    news = "() => [...document.querySelectorAll('[data-hook=\"crew-news-line\"] p')].map(x => x.innerText.replace(/\\s+/g, ' '))"
+    lines = laptop.evaluate(news)
+    check('and stands over the grower’s list, with who, why and when', len(lines) == 1 and bool(re.match(r'Maya can’t sow Meadow Tide Only 3 deep trays left, 9:\d\d$', lines[0])), lines)
+    laptop.click('[data-hook="crew-see"]')
+    shot(laptop, 'grower-today')
+    check('it opens the job, which says it too', 'Maya can’t do it' in laptop.inner_text('[data-hook="tasks-card"]') and 'Meadow Tide' in laptop.inner_text('[data-hook="tasks-card"] header'))
+    laptop.click('[data-hook="tasks-card-done"]')
+    check('done, it no longer waits', until(laptop, f"() => !({news})().length") and not laptop.evaluate('LRFApp.crewOpen().length'), laptop.evaluate(news))
+    laptop.evaluate('LRFApp.undo()')
+    check('and taken back, it waits again', until(laptop, f"() => ({news})().length === 1"), laptop.evaluate(news))
+    # a sowing over two weeks late has left the list for its own window: as if this one had waited so long
+    laptop.evaluate('(LRFTodayMissed.wait = -1, LRFSowView.render())')
+    laptop.click('[data-hook="crew-see"]')
+    check('a job that has left the list is opened where it stands now', 'Meadow Tide' in laptop.evaluate("document.querySelector('dialog[open].np-missed-window')?.innerText || ''"))
+    laptop.keyboard.press('Escape')
+    laptop.evaluate('(LRFTodayMissed.wait = 14, LRFSowView.render())')
     # a job in a garden the farm leaves out would be on nobody's list, so that garden is not offered
     laptop.evaluate("LRFApp.setFeature('greenhouses', false)")
     fewer = sees(maya, "() => !LRFApp.feature('greenhouses')")
@@ -418,7 +449,13 @@ with sync_playwright() as pw:
     crew['Maya'] = fresh
     maya.goto(link(fresh))
     check('the new one opens it again', until(maya, f"window.LRFApp && LRFApp.state.ready && !!{ROW}('Sow Meadow Tide')"))
-    call('/crew/' + crew['Sam']['id'], 'DELETE', token=token)
+    laptop.evaluate("LRFSowView.openPage('farm')")
+    laptop.clock.fast_forward(20000)
+    laptop.evaluate("LRFCrewFarm.draw()")
+    laptop.wait_for_selector('[data-hook="crew-person"]:has-text("Sam")')
+    laptop.click('[data-hook="crew-person"]:has-text("Sam")')
+    laptop.click('[data-hook="crew-take-off"]')
+    check('Sam is taken off on the farm’s page', until(laptop, f"() => !({listed})().some(x => x.startsWith('Sam'))"), laptop.evaluate(listed))
     looks(sam)
     check('a person taken off is told', until(sam, "document.querySelector('.np-crew-hello h1')?.textContent === 'This link has ended'"))
     check('and nothing of the farm is left there', farm not in sam.evaluate(HELD))

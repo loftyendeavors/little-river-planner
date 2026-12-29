@@ -1000,7 +1000,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-oy-strip { position: relative; height: 36px; }
 .np-oy-strip i { position: absolute; }
 .np-oy-bar { border-radius: var(--np-corner-8); top: 12px; height: 12px; background: var(--np-g2); }
-.np-oy-strip[data-way="under"] .np-oy-bar { background: #f3b79f; }
+.np-oy-strip[data-way="under"] .np-oy-bar { background: #9fb5c9; }
 .np-oy-row[data-on="false"] .np-oy-bar { opacity: 0.45; }
 .np-oy-mid { left: 50%; top: 0; bottom: 0; width: 1px; background: var(--np-ink); opacity: 0.5; }
 .np-oy-dot { width: 7px; height: 7px; border-radius: var(--np-corner-round); background: var(--np-ink); opacity: 0.55; }

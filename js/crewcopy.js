@@ -57,7 +57,7 @@
       groups: { '*': true },
       supplies: all('carrierSize legacyCarrierSize pockets reuseTrays'),
       harvestEntries: [{ ...all('id plantingId cropId date name unit thing space use marketable culls left who rec at'), part: [all('row from to')] }],
-      crew: { upTo: true, open: { '*': { ...all('kind what job name who at day why more task'), items: [all('id kind due')] } } }
+      crew: { owner: true, upTo: true, open: { '*': { ...all('kind what job name who at day why more task'), items: [all('id kind due')] } } }
     },
     map: { ...all('ftPerPx imgH imgW towerGap towerShape'), imageFile: all('mime name sha256') },
     nursery: { ...all('harden packing'), benchAreas: [all('id l name w')], cool: [all('after cropId from to')],
