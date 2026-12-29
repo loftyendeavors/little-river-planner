@@ -97,6 +97,9 @@
     if (done) toast(`${save.lots.map(l => face(l).name).join(' and ')} sown on ${dayOf(save.day)}, not ${dayOf(save.from)}: ${plural(save.saves, 'sheet')} saved`, { label: 'Undo', run: App.undo });
   }
 
+  /** The same towers planted once more, for the weeks that run short. */
+  const more = () => (!ui.lots && root.LRFShortWeeks.jobOf(m.eng, { day: ui.day }) ? root.LRFShortPage.key({ day: ui.day }) : null);
+
   // ── the days ──
   /** Another day comes on screen. A change that waited belongs to the day it was made on, so the grower hears that it went. */
   function turnTo(day) {
@@ -209,7 +212,7 @@
 
   // ── the page on a computer ──
   function wide() {
-    const head = h('header.np-head', h('h1', title()), h('div.np-tw-turns', turn('left', 'The planting before', -1), turn('right', 'The next planting', 1)), m.lots.length ? chips() : null, h('div.np-keys', keys()));
+    const head = h('header.np-head', h('h1', title()), h('div.np-tw-turns', turn('left', 'The planting before', -1), turn('right', 'The next planting', 1)), m.lots.length ? chips() : null, h('div.np-keys', keys() || more()));
     const card = h('section.np-card.np-tw-stand', { 'aria-label': 'The towers' });
     return { els: [head, shortWords(), card, m.towers.length ? sheets() : null], fill: () => (m.towers.length ? stand(card) : add(card, nothing())) };
   }
@@ -269,7 +272,7 @@
     ui.screen = 'list';
     const left = m.towers.filter(t => !allIn(t)), foot = ui.lots ? keys() : left.length && inTime() ? [P.key(left.length < m.towers.length ? `Go on, ${plural(left.length, 'tower')} left` : 'Start planting', () => goTo('tower', left[0].id), { look: 'go' })] : null;
     return { els: [P.phoneHead(title(), { note: tight() ? plural(m.towers.length, 'tower') : m.plants ? plural(m.plants, 'plant') : '', back: () => root.LRFSowView.openPage('map'), keys: [turn('left', 'The planting before', -1), turn('right', 'The next planting', 1)] }), m.lots.length ? chips() : null, shortWords(),
-      m.towers.length ? h('div.np-tw-list', m.towers.map(line), sheets()) : h('section.np-card', nothing()), foot ? h('div.np-tw-foot', foot) : null] };
+      m.towers.length ? h('div.np-tw-list', m.towers.map(line), sheets(), more()) : h('section.np-card', nothing()), foot ? h('div.np-tw-foot', foot) : null] };
   }
   /** One tower, as large as the phone: a press on a section says it is planted down to there. */
   function towerPage(t) {
