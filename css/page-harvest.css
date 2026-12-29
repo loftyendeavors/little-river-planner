@@ -47,6 +47,9 @@
 .np-hv-ring { flex: none; justify-self: end; box-sizing: border-box; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--np-edge); border-radius: var(--np-corner-round); }
 .np-hv-ring:has(.np-icon) { border: 0; background: var(--np-g4); color: #fff; }
 .np-hv-ring .np-icon { width: 16px; height: 16px; stroke-width: 2.8; }
+.np-hv-last { position: relative; }
+.np-hv-last > .np-key { position: absolute; top: 4px; right: 40px; height: 40px; border-radius: var(--np-corner-8); }
+.np-hv-last > .np-hv-line { grid-template-columns: 40px 212px minmax(0, 1fr) 84px 40px; }
 .np-hv-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .np-hv-notes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--np-space-8); margin: var(--np-space-4) var(--np-space-16) 0 var(--np-space-16); color: var(--np-mut); }
 .np-hv-notes > p { flex: 1 0 100%; padding: var(--np-space-4) var(--np-space-16); }
@@ -63,7 +66,7 @@
 .np .np-hv-amount input { width: calc(var(--np-chars) * 0.96ch); min-width: 0; height: 72px; min-height: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-64)/72px var(--np-face); letter-spacing: -0.045em; opacity: 1; appearance: textfield; }
 .np .np-hv-amount input::placeholder { color: var(--np-edge); opacity: 1; }
 .np-hv-amount > small { font: 400 var(--np-type-20)/24px var(--np-face); }
-.np-hv-band > p:not(.np-hv-why) { flex: 1 1 0; min-width: 180px; margin: 0 var(--np-space-16) 0 20px; }
+.np-hv-band > p:not(.np-hv-why) { flex: 1 1 0; min-width: 140px; margin: 0 var(--np-space-16) 0 20px; }
 .np-hv-band > p :is(b, small) { display: block; }
 .np-hv-band > p b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-wrap: balance; }
 .np-hv-band > p small { font: 400 var(--np-type-16)/24px var(--np-face); }
@@ -76,68 +79,45 @@
 .np-hv-band > .np-hv-why { order: 5; flex: 1 0 100%; padding: var(--np-space-8) 0 0 var(--np-space-4); }
 .np-hv-keys { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); gap: var(--np-space-12); }
 .np-hv-keys:empty { display: none; }
+.np-hv-saved { display: flex; align-items: center; justify-content: center; gap: var(--np-space-8); height: 56px; margin: 0; border-radius: var(--np-corner-12); background: var(--np-g4); color: #fff; font: 600 var(--np-type-16)/20px var(--np-face); }   /* the key that was pressed, across both: nothing is left to press */
+.np-hv-saved .np-icon { width: 20px; height: 20px; stroke-width: 3; }
 .np-hv-beds { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 
-/* the ground of the Map's opened garden: white, its beds on it as the Map draws them, a day and a name under those to pick */
-.np-hv-ground { position: relative; overflow: hidden; border-radius: var(--np-corner-12); background: #fff; }
-.np-hv-ground > canvas { position: absolute; inset: 0; }
-.np-hv-bed { position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; cursor: pointer; }
-.np-hv-bed > b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
-.np-hv-bed .np-icon { width: 16px; height: 16px; stroke-width: 2.8; }
-.np-hv-foot { position: absolute; margin: 0; text-align: center; }
-.np-hv-foot b { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
-.np-hv-foot b[data-hot] { color: var(--np-hot-ink); }
-.np-hv-foot small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 16px; }
-.np-hv-foot[data-tight="true"] :is(b, small) { font-size: var(--np-type-13); line-height: 16px; }
-
-/* ── a bed opened to its rows ── */
-.np-hv-open { position: absolute; display: flex; flex-direction: column; align-items: center; gap: var(--np-space-8); box-sizing: border-box; padding: var(--np-space-8) var(--np-space-16) var(--np-space-12); border-radius: var(--np-corner-18); outline: 2px solid var(--np-g4); }
-.np-hv-open > b { font: 600 var(--np-type-16)/20px var(--np-face); }
-.np-hv-rows { flex: 1; position: relative; display: grid; grid-template: minmax(0, 1fr) / repeat(var(--np-rows), var(--np-pill, 40px)); gap: var(--np-space-8); min-height: 0; }
-.np-hv-row { position: relative; display: block; box-sizing: border-box; min-width: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--np-corner-round); background: #d3e8d5; box-shadow: 0 1.5px 4px rgba(18, 56, 36, 0.32); cursor: pointer; touch-action: none; }
-.np-hv-row > i { position: absolute; inset: 0 0 auto; height: var(--np-picked, 0%); background: var(--np-g4); }
-.np-hv-row > b { position: absolute; top: 8px; left: 50%; display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; margin-left: -12px; border: 2px solid #5f8a70; border-radius: var(--np-corner-round); }
+/* ── the beds ── each from its start at the left, its plants where they stand: in color what is picked now. Its words stand over it, on a phone also under it */
+.np-hv-fields { --np-hv-pick: #c3e0bf; display: flex; flex-direction: column; gap: var(--np-space-16); padding: var(--np-space-8) var(--np-space-16) var(--np-space-16); }
+.np-hv-fields > h4 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-hv-field { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: baseline; gap: var(--np-space-4) var(--np-space-8); box-sizing: border-box; width: 100%; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+button.np-hv-field { cursor: pointer; }
+.np-hv-field > b { overflow: hidden; font: 600 var(--np-type-20)/28px var(--np-face); letter-spacing: -0.015em; text-overflow: ellipsis; white-space: nowrap; }
+.np-hv-field > b > small { margin-left: var(--np-space-8); letter-spacing: 0; }
+.np-hv-field > em { justify-self: end; grid-column: 3; font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
+.np-hv-field > strong { grid-column: 4; min-width: 76px; font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; text-align: right; }
+.np-hv-until { white-space: nowrap; }
+.np-hv-fields[data-few] { --np-hv-row: 52px; --np-hv-most: 208px; }   /* with one bed or two there is room to see the plants */
+.np-hv-soil { grid-column: 1 / -1; position: relative; height: clamp(40px, calc(var(--np-rows) * var(--np-hv-row, 36px)), var(--np-hv-most, 132px)); overflow: hidden; border-radius: var(--np-corner-12); }
+.np-hv-soil > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-hv-field[data-open] > .np-hv-soil { height: calc(var(--np-rows) * 48px); overflow: visible; }
+.np-hv-field[data-open] canvas { border-radius: var(--np-corner-12); }
+.np-hv-rows { position: relative; display: grid; grid-template: repeat(var(--np-rows), minmax(0, 1fr)) / minmax(0, 1fr); height: 100%; }
+.np-hv-row { position: relative; grid-column: 1; padding: 0; border: 0; border-radius: var(--np-corner-12); background: none; cursor: pointer; touch-action: none; }
+.np-hv-row > b { position: absolute; top: 50%; left: 12px; display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; margin-top: -12px; border: 2px solid var(--np-g3); border-radius: var(--np-corner-round); background: var(--np-white); }
 .np-hv-row > b .np-icon { width: 16px; height: 16px; stroke-width: 3; visibility: hidden; }
-.np-hv-row[data-on] > b { border: 0; background: #fff; color: var(--np-g4); }
+.np-hv-row[data-on] > b { border: 0; color: var(--np-g4); }
 .np-hv-row[data-on] > b .np-icon { visibility: visible; }
-.np-hv-grip { --np-half: 28px; position: absolute; inset: auto -4px; top: calc(var(--np-at) * (100% - 2 * var(--np-half))); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-4); height: 56px; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 2.5px 12px rgba(20, 40, 28, 0.42); color: var(--np-ink); cursor: grab; touch-action: none; user-select: none; }
+.np-hv-grip { --np-half: 33px; position: absolute; inset: -4px auto; left: calc(var(--np-at) * (100% - 2 * var(--np-half))); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--np-space-4); width: 66px; border-radius: var(--np-corner-round); background: var(--np-white); box-shadow: 0 2.5px 12px rgba(20, 40, 28, 0.42); color: var(--np-ink); cursor: grab; touch-action: none; user-select: none; }
 .np-hv-grip:active { cursor: grabbing; }
-.np-hv-grip > span { display: flex; align-items: baseline; gap: var(--np-space-4); white-space: nowrap; }
-.np-hv-grip b { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; }
-.np-hv-grip small { color: var(--np-ink); }
-.np-hv-grip > u { width: 22px; height: 3px; border-block: 2px solid #8fa398; }
-.np-hv-grip:is([data-wide="1"], [data-wide="2"]) > span { flex-direction: column; align-items: center; gap: 0; }
-.np-hv-grip:is([data-wide="1"], [data-wide="2"]) b { font-size: var(--np-type-20); line-height: 20px; }
-.np-hv-grip:is([data-wide="1"], [data-wide="2"]) small { font-size: var(--np-type-13); line-height: 16px; }
-.np-hv-grip:is([data-wide="1"], [data-wide="2"]) > u { display: none; }
-.np-hv-both { display: flex; gap: var(--np-space-8); }
-.np-hv-both > button { padding: 0; border: 0; border-radius: var(--np-corner-8); background: none; cursor: pointer; }
-.np-hv-both > button[aria-pressed="true"] { outline: 2px solid var(--np-ink); outline-offset: 1px; }
-.np-hv-pic .thumb { display: block; border-radius: var(--np-corner-8); overflow: hidden; }
-/* the same rows from left to right, wide enough for a thumb */
-.np-hv-rows[data-lie="true"] { grid-template: repeat(var(--np-rows), 48px) / minmax(0, 1fr); width: 100%; }
-.np-hv-rows[data-lie="true"] > .np-hv-row > i { inset: 0 auto 0 0; width: var(--np-picked, 0%); height: auto; }
-.np-hv-rows[data-lie="true"] > .np-hv-row > b { top: 12px; left: 12px; margin: 0; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip { --np-half: 33px; inset: -4px auto; top: -4px; left: calc(var(--np-at) * (100% - 2 * var(--np-half))); width: 66px; height: auto; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip > span { flex-direction: column; align-items: center; gap: 0; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip b { font-size: var(--np-type-20); line-height: 20px; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip small { font-size: var(--np-type-13); line-height: 16px; }
-.np-hv-rows[data-lie="true"] > .np-hv-grip > u { width: 3px; height: 14px; border-block: 0; border-inline: 2px solid #8fa398; }
+.np-hv-grip > span { display: grid; justify-items: center; white-space: nowrap; }
+.np-hv-grip b { font: 600 var(--np-type-20)/20px var(--np-face); letter-spacing: -0.03em; }
+.np-hv-grip small { color: var(--np-ink); font-size: var(--np-type-13); line-height: 16px; }
+.np-hv-grip > u { width: 3px; height: 14px; border-inline: 2px solid #8fa398; }
 
-/* ── beds under each other: on a phone, and those that lie level ── */
-.np-hv-strips { display: grid; gap: var(--np-space-8); padding: var(--np-space-12); border-radius: var(--np-corner-12); background: #fff; }
-.np-hv-strip { box-sizing: border-box; width: 100%; padding: 0; border: 0; border-radius: var(--np-corner-12); box-shadow: 0 1px 3px rgba(27, 58, 42, 0.16), 0 4px 10px rgba(27, 58, 42, 0.07); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
-button.np-hv-strip { cursor: pointer; }
-.np-hv-strip:not([data-open]), .np-hv-strip > div:first-child { display: grid; grid-template-columns: minmax(28px, auto) 40px minmax(0, 1fr) auto; align-items: center; gap: var(--np-space-12); min-height: 52px; padding: 0 var(--np-space-16) 0 var(--np-space-12); }
-.np-hv-strip i { font-weight: 600; text-align: center; }
-.np-hv-strip > .np-hv-rows i { font-weight: 400; }
-.np-hv-strip .np-hv-pic .thumb { --thumb: 40px !important; }
-.np-hv-strip b { overflow: hidden; font: 600 var(--np-type-16)/20px var(--np-face); text-overflow: ellipsis; }
-.np-hv-strip > .np-hv-rows b { overflow: visible; }
-.np-hv-strip small { color: var(--np-map-on, #1c3a2a); white-space: nowrap; }
-.np-hv-strip small[data-hot] { color: #8f2a05; }
-.np-hv-strip[data-open] { padding-bottom: var(--np-space-12); outline: 2px solid var(--np-g4); }
-.np-hv-strip[data-open] > .np-hv-rows { box-sizing: border-box; margin: 0 var(--np-space-12); width: calc(100% - 24px); }
+/* what has no rows: a tower, a crate, a pot */
+.np-hv-strip { display: grid; grid-template-columns: minmax(28px, auto) 40px minmax(0, 1fr) auto; align-items: center; gap: var(--np-space-12); box-sizing: border-box; width: 100%; min-height: 56px; padding: var(--np-space-8) var(--np-space-16) var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: var(--np-g1); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-hv-strip > i { font-weight: 600; text-align: center; }
+.np-hv-strip > b { overflow: hidden; font: 600 var(--np-type-16)/20px var(--np-face); text-overflow: ellipsis; }
+.np-hv-strip > span:last-child { display: grid; justify-items: end; white-space: nowrap; }
+.np-hv-strip strong { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-hv-pic .thumb { display: block; border-radius: var(--np-corner-8); overflow: hidden; }
 
 /* ── its windows: a harvest in full, the order that is walked, the phone's other ways ── */
 .np-hv-form { display: grid; gap: var(--np-space-12); }
@@ -182,11 +162,12 @@ button.np-hv-strip { cursor: pointer; }
 .np-hv-row1 b { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-hv-row1 > span:last-child { color: var(--np-mut); font-size: var(--np-type-13); white-space: nowrap; }
 .np-hv-row1 > span:last-child b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; color: var(--np-ink); }
-.np-hv-tally { display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
-.np-hv-tally > span { flex: 1; min-width: 0; }
-.np-hv-tally :is(b, small) { display: block; }
+.np-hv-tally { display: flex; align-items: center; min-height: 64px; padding-right: var(--np-space-8); border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-hv-tally > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-hv-tally span { flex: 1; min-width: 0; }
+.np-hv-tally :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; }
 .np-hv-tally b { font-weight: 600; }
-.np-hv-tally > .np-icon { color: var(--np-mut); }
+.np-hv-tally button > .np-icon { color: var(--np-mut); }
 .phone .np-hv-band { min-height: 72px; margin: 0; padding: var(--np-space-8) var(--np-space-16) var(--np-space-8) var(--np-space-8); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .phone .np-hv-amount { height: 56px; padding: 0 var(--np-space-12); }
 body.phone .np-hv-amount input { height: 56px; font-size: var(--np-type-48) !important; line-height: 56px; }   /* over the size every box on a phone is given (css/app.css) */
@@ -200,14 +181,21 @@ body.phone :is(.np-hv-form :is(input, select), .np-hv-day) { font-size: var(--np
 .phone .np-hv-keys { grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
 .phone .np-hv-keys > .np-key { min-width: 0; padding: 0 var(--np-space-8); }
 .phone .np-hv-beds { scrollbar-width: none; border-radius: var(--np-corner-18); }
-.phone .np-hv-strips { border-radius: var(--np-corner-18); }
+.phone .np-hv-fields { --np-hv-row: 27px; gap: var(--np-space-12); box-sizing: border-box; min-height: 100%; background: var(--np-sheet); padding: var(--np-space-12) var(--np-space-16); }
+.phone .np-hv-fields[data-few] { --np-hv-row: 44px; gap: var(--np-space-16); }
+.phone .np-hv-field { grid-template-columns: minmax(0, 1fr) auto; gap: var(--np-space-4) var(--np-space-8); }
+.phone .np-hv-field > b { font-size: var(--np-type-16); }
+.phone .np-hv-field > strong { grid-area: 1 / 2; min-width: 0; font-size: var(--np-type-20); line-height: 24px; }
+.phone .np-hv-soil { grid-row: 2; }
+.phone .np-hv-field > em { grid-area: 3 / 1; justify-self: start; font-size: var(--np-type-13); }
+.phone .np-hv-field > .np-hv-until { grid-area: 3 / 2; font-size: var(--np-type-13); }
 .phone .np-hv-notes { margin: 0; justify-content: flex-start; }
 
 body.phone:has(.np-hv-window[open]) .toast { display: none; }   /* it would lie over the window's rows */
 
 @media (max-width: 359px) {   /* the words are worth more than a photo */
   .phone :is(.np-hv-strip .np-hv-pic, .np-hv-band > .np-hv-photo) { display: none; }
-  .phone :is(.np-hv-strip:not([data-open]), .np-hv-strip > div:first-child) { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; }
+  .phone .np-hv-strip { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; }
 }
 
 /* a very wide window: the walk stands in two columns, so more of it is seen at once and the garden is no wider than its beds need */
