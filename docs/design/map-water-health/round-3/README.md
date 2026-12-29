@@ -1,6 +1,6 @@
 # Water, Fertility and Health on the Map, round 3 (December 29, 2026)
 
-**Approved** (review book, page 221, Dec 29, 2026, 12:44 pm, "The mix, as drawn"): "This still needs to read more clearly as a measure of water in each bed will jsut take some visual tweaking". That tweak is `../round-5/`, after `../round-4/` was sent back.
+**Approved** (review book, page 221, Dec 29, 2026, 12:44 pm, "The mix, as drawn"): "This still needs to read more clearly as a measure of water in each bed will jsut take some visual tweaking". That tweak is `../round-6/`, after `../round-4/` and `../round-5/` were sent back.
 
 **The ask** (review book, Dec 29, 2026, 11:43 am): "I think the last version did  aslighlty better job of at a glance offering the info in a clearly visually identified way still love the concept take another brainstorm about it and polish". The last version is round 1.
 
