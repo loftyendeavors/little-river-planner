@@ -1,6 +1,6 @@
 # Two old packets poured into one, round 1 (December 28, 2026)
 
-**Kept** (review book, approved Dec 28, 2026, 11:36 am). Not built. Part of #1384.
+**Kept** (review book, approved Dec 28, 2026, 11:36 am). Built the same day. Part of #1384.
 
 **The ask** (owner, Dec 28, 2026, 11:29 am, with a photo of two Kardinata packets and the seed tipped out of them): "a scenario where I would combine two old lots into one packet".
 
@@ -16,4 +16,4 @@
 
 **Pictures:** `phone.webp`, `computer.webp`, made by the planner itself on the made-up farm with `seedcard.patch` and `pour.css` put on `js/seedcard.js`. The patch is a drawing: it saves nothing properly and has no checks. The two lots are real; the farm, the 75 to sow and how the 84 seeds split are made up.
 
-**Weak:** germination is not kept on a lot today, so the build adds it. Not tried on a real phone.
+**Weak:** not tried on a real phone.

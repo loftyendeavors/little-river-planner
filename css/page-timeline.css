@@ -170,6 +170,30 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-wait .np-tl-lane { background: color-mix(in srgb, var(--np-hot-soft) 40%, transparent); }
 .np-tl-wait .np-tl-label { cursor: default; }
 
+/* crates: each crop's own color a little fuller than on the beds, as a page of flowers has to tell its rows apart; a band of it beside the crop's
+   name, and over the crops of a space the hill of how many of its crates stand planted */
+.np-timeline :is(.np-tl-crop, .np-tl-crop .np-tl-bar, .np-tl-ct .np-tl-bar) {
+  --np-pick: oklch(calc(0.75 + var(--l) * 0.075) clamp(0.085, calc(var(--c) * 0.8), 0.135) var(--h));
+  --np-ripe: oklch(calc(0.68 + var(--l) * 0.08) clamp(0.1, calc(var(--c) * 0.92), 0.15) var(--h));
+  --np-grow: oklch(0.96 clamp(0.02, calc(var(--c) * 0.2), 0.034) var(--h));
+  --np-near: oklch(0.89 clamp(0.045, calc(var(--c) * 0.42), 0.07) var(--h));
+}
+.np-tl-crop .np-tl-name .thumb { position: relative; z-index: 3; box-shadow: 0 0 0 2px var(--np-sheet); }
+.np-tl-name .thumb.np-tl-also { z-index: 2; margin-left: calc(var(--hb) * -0.38 + 4px); }
+.np-tl-name .np-tl-also + .thumb.np-tl-also { z-index: 1; }
+.np-tl-inner .np-tl-crop > .np-tl-label.words { padding-bottom: var(--np-space-8); }
+.np-tl-crop > .np-tl-label::before { content: ""; position: absolute; top: var(--np-space-8); bottom: var(--np-space-8); left: var(--np-space-4); width: 4px; border-radius: var(--np-corner-round); background: linear-gradient(var(--np-pick), var(--np-ripe)); }
+.np-tl-crop > .np-tl-label small { white-space: pre-line; }
+.np-tl-inner[style*="--ll: 140px"] :is(.np-tl-crop, .np-tl-ct) > .np-tl-label.words b { font-size: var(--np-type-15); line-height: 20px; }
+.np-tl-ct:has(.np-tl-hill) { padding-top: 0; }
+.np-tl-hill { position: absolute; inset: 0; }
+.np-tl-hill svg { display: block; width: 100%; height: 100%; }
+.np-tl-hill stop { stop-color: var(--np-g3); stop-opacity: 0.7; }
+.np-tl-hill stop + stop { stop-opacity: 0.15; }
+.np-tl-hill path + path { fill: none; stroke: var(--np-g4); stroke-width: 2px; }
+.np-tl-hill i { position: absolute; left: calc(var(--a) * var(--ppd) * 1px); width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--np-g4); border-radius: var(--np-corner-round); background: var(--np-sheet); }
+.np-tl-hill span { position: absolute; bottom: var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
+
 /* open ground */
 .np-tl-open { position: absolute; top: var(--pad); left: calc(var(--a) * var(--ppd) * 1px + 2px); width: max(8px, calc(var(--n) * var(--ppd) * 1px - 4px)); height: var(--hb); border-radius: var(--np-corner-round); background: rgb(255 255 255 / 0.8); box-shadow: inset 0 0 0 1px var(--np-g2); color: var(--np-g4); font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; cursor: pointer; }
 .np-tl-open:hover { background: color-mix(in srgb, var(--np-g1) 40%, var(--np-sheet)); }
@@ -308,6 +332,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
   .np-tl-group small { display: none; }
   .np-tl-label, .np-tl-inner[data-alone="true"] .np-tl-label:not(.words) { padding-right: var(--np-space-12); }
   .np-tl-name { max-width: none; }
+  .np-tl-inner :is(.np-tl-crop, .np-tl-ct) > .np-tl-label.words small { display: block; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
   .np-tl-name b, .np-tl-name.pic b { position: absolute; bottom: calc(100% + 2px); left: 0; margin: 0; padding: 0 var(--np-space-4); font: 600 var(--np-type-15)/20px var(--np-face); }
   .np-tl-open .np-tl-ow > span { position: absolute; bottom: 100%; left: 0; padding: 0 var(--np-space-4); }
 }

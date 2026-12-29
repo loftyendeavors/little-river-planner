@@ -265,6 +265,11 @@ check('#1174 two phones finishing the same walk keep one of each job, a tick and
 });
 
 // 5. Write-once walk jobs: same words stand with bed; reversed words replace unedited or bed-only rows, keep reworded rows beside new ones, survive offline tick vs Finish in both orders/forms, handle renamed finds across walks, and key move: by crop
+check('#1448 by a meter that read above the others dry soil asks for a reseat, and damp soil for nothing; by a low one it stays the other way round', () => {
+  const day = '2027-06-28', jobs = (others, feel) => J.jobsOf(K.soil(BARE, A1, day, { bedId: bedA3, spot: 'middle', feel, meter: { pctFull: 64, dryLine: 35, others }, at: `${day}T09:00:00.000Z` }), A1, day, { beds: farm.beds }).map(j => j.text);
+  const said = [31, 97].map(others => ['dry', 'moist', 'wet'].map(feel => jobs(others, feel)[0] || null));
+  return [JSON.stringify(said) === JSON.stringify([['Reseat the soil meter', null, null], ['Check the drip line', 'Reseat the soil meter', 'Reseat the soil meter']]), said];
+});
 check('#1174 write-once walk jobs never rewrite existing rows, replace unedited or bed-only outdated instructions, keep reworded jobs and offline ticks beside new instructions, handle renamed finds, and key move: by crop', () => {
   const jun28 = '2027-06-28';
   const jul03 = '2027-07-03';
