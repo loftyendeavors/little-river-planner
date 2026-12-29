@@ -252,6 +252,7 @@
     if (waiting.pests === false) {
       const m = root.LRFPestsPage.read();
       if (m.out.length || m.waits.length) said.push('What was sprayed still holds: until when to keep out and from when to pick go on being said until they end.');
+      if (m.out.some(x => x.until === null) || m.waits.some(x => x.unknown)) said.push('One whose label was never entered holds until it is: enter it on Pests first.');
     }
     return said.join(' ');
   }
