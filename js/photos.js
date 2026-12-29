@@ -7,7 +7,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, { h, num } = UI;
   const P = root.LRFParts, Thumbs = root.LRFThumbs, $ = id => document.getElementById(id);
-  let card = null, body = null, all = false;
+  let card = null, body = null, lead = null, line = null, all = false;
 
   /** The varieties the plan has plantings of, by name: the ones with no picture, and the ones with one. */
   function sorted() {
@@ -40,24 +40,24 @@
     return h('div.np-end.np-end-short', { dataset: { hook: 'photos-variety', id: v.id } }, Thumbs.el({ varietyId: v.id, cls: 'np-end-pic', color: eng.cropColor(crop), label: v.name, size: 40 }),
       h('span.np-end-words', h('b', v.name), h('small', !Thumbs.get(v.id) && Thumbs.remoteOf(v.id) ? `${crop.name}, shown from the supplier’s site while you are online` : crop.name)), key);
   }
-  const lot = (hook, icon, name, says, key) => h('div.np-end', { dataset: { hook } }, h('span.np-end-pic.np-end-none', P.icon(icon)), h('span.np-end-words', h('b', name), h('small', says)), P.key(key, many));
+  const lot = (dataset, icon, name, says, key) => h('div.np-end', { dataset }, h('span.np-end-pic.np-end-none', P.icon(icon)), h('span.np-end-words', h('b', name), h('small', says)), P.key(key, many));
 
   function draw() {
     if (!card) return;
     const { none, some } = sorted(), gaps = App.photoGaps(), at = card.scrollTop;
-    card.querySelector('[data-hook="photos-lead"]').textContent = none.length ? `${num(none.length)} ${none.length === 1 ? 'variety has' : 'varieties have'} none` : some.length ? 'every variety has one' : 'nothing planted yet';
-    const others = h('button.np-end-line', { type: 'button', 'aria-expanded': String(all), dataset: { hook: 'photos-others' }, onclick: () => {
+    lead.textContent = none.length ? `${num(none.length)} ${none.length === 1 ? 'variety has' : 'varieties have'} none` : some.length ? 'every variety has one' : 'nothing planted yet';
+    line = h('button.np-end-line', { type: 'button', 'aria-expanded': String(all), dataset: { hook: 'photos-others' }, onclick: () => {
       all = !all;
       draw();
-      body.querySelector('[data-hook="photos-others"]').focus({ preventScroll: true });
+      line.focus({ preventScroll: true });
     } }, h('span', 'Your other photos'), h('span', num(some.length)), P.icon(all ? 'up' : 'down'));
     body.replaceChildren(...[
       gaps.working ? h('p.np-end-said', { role: 'status' }, `Fetching pictures from the suppliers: ${num(gaps.left)} to go`) : null,
-      gaps.map ? lot('photos-farm', 'map', 'The farm from above', 'The Map is drawn over it. It did not come with this copy', 'Add') : null,
+      gaps.map ? lot({ hook: 'photos-farm' }, 'map', 'The farm from above', 'The Map is drawn over it. It did not come with this copy', 'Add') : null,
       ...none.map(v => row(v, 'Add')),
-      some.length ? others : null,
+      some.length ? line : null,
       ...(all ? some.map(v => row(v, 'Change')) : []),
-      lot('photos-many', 'file', 'Many at once, or the farm from above', 'Pictures, a copy of your farm (.zip) or its thumbnails file. Your plan stays as it is', 'Choose files')
+      lot({ hook: 'photos-many' }, 'file', 'Many at once, or the farm from above', 'Pictures, a copy of your farm (.zip) or its thumbnails file. Your plan stays as it is', 'Choose files')
     ].filter(Boolean));
     card.scrollTop = at;
   }
@@ -66,7 +66,8 @@
     const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     all = false;
     body = h('div.np-ends');
-    card = P.sheet('Photos', { id: 'photosCard', shut: 'photosShut', close: root.LRFBarCard.back, note: h('small', { dataset: { hook: 'photos-lead' } }) }, body);
+    lead = h('small', { dataset: { hook: 'photos-lead' } });
+    card = P.sheet('Photos', { id: 'photosCard', shut: 'photosShut', close: root.LRFBarCard.back, note: lead }, body);
     draw();
     root.LRFBarCard.open(card, { from, leave: () => {
       card = null;
