@@ -45,8 +45,8 @@ HELPERS = """(() => {
   window.V = {
     /** everything the engine works out for every planting that is a number or a day, as one string */
     digest() { const e = eng(); return hash(plan().plantings.map(p => { const r = e.calc(p); return p.id + '@' + p.bedId + '=' + (r ? Object.keys(r).sort().map(k => { const v = r[k]; return typeof v === 'number' ? k + Math.round(v * 1000) : v instanceof Date ? k + +v : ''; }).join(',') + ',y' + Math.round(e.yieldOf(p, r) * 1000) : 'none'); }).join('|')); },
-    /** what a view says, word for word, as a short mark */
-    words(sel) { const el = document.querySelector(sel); return el ? hash(el.innerText.replace(/\\s+/g, ' ').trim()) : null; },
+    /** what a view says, word for word, as a short mark. The letter that stands where a photo has yet to come is no word: a slow line brings the photo between two looks */
+    words(sel) { const el = document.querySelector(sel); if (!el) return null; const letters = [...el.querySelectorAll('.thumb')]; letters.forEach(x => { x.style.visibility = 'hidden'; }); const said = el.innerText; letters.forEach(x => { x.style.visibility = ''; }); return hash(said.replace(/\\s+/g, ' ').trim()); },
     soil() { return plan().beds.filter(b => b.active !== false && eng().isSoilBed(b) && M.shapeOf(b.id)); },
     /** an empty soil bed on the photo, at least `least` ft long, not among `skip` */
     empty(least, skip = []) { const b = V.soil().find(x => !skip.includes(x.id) && eng().plantingsIn(x.id).length === 0 && +x.l >= least); return b ? { id: b.id, w: +b.w, l: +b.l, gardenId: b.gardenId } : null; },
