@@ -31,7 +31,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Successions | branch `design/successions-refresh`, `round-10` and `round-11` | Round 10 liked as a picture, **not kept**: controls confusing (10:31 pm) | Round 11: two ways in, crop and kind, or the gaps on the map; #1305 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
-| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/`, `dots/round-2/` | Round 1 answered: no dots as figures. Round 2 drawn in solid shapes (December 29, 2026, book pages 225 to 228) | His word |
+| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-3/` | The sun, the hill and the soil tank **kept** (December 29, 2026, book pages 226 to 228); Harvest round 3 drawn, page 229 | Build the three kept; his word on Harvest |
 
 ## Doing the work
 | Part | Newest drawing | State | Next |
