@@ -923,6 +923,7 @@
         if (hw.gen !== gen) return;
         Object.assign(hw, { status, runs: Array.isArray(runs) ? runs : [], error: '' });
         root.LRFWaterWeekView.settle(status, hw.runs);
+        root.LRFPanels.drawLoose();   // a leak or a zone off is counted in the bar
       } catch (ex) {
         if (hw.gen !== gen) return;
         if (ex.status === 404) hw.off = true;   // a sync service from before the controllers: it is not asked again in this visit
@@ -1441,6 +1442,17 @@
       render();
     } };
   }
+  const BEHIND_FEED = ['recipes', 'setup'];
+  /** Which of the Water pages is on screen, and the way to one: 'garden' is what one garden got, 'recipes' and 'setup' stand behind Feed. */
+  const pageNow = () => (GV.isOpen() ? 'garden' : lens === 'Feed' && BEHIND_FEED.includes(V.showing()) ? V.showing() : lens);
+  function turnTo(page) {
+    if (page === 'garden') return;   // opened from its own garden, with what it was asked for
+    const behind = BEHIND_FEED.includes(page);
+    if (GV.isOpen()) GV.shut();
+    V.open(behind ? page : 'feed');
+    lens = behind ? 'Feed' : page;
+    render();
+  }
   /** Behind Feed: a Dosatron's recipe with the fertilizer on the shelf, or its set-up. */
   function dosatronsPage() {
     const head = Parts.onPhone() ? h('div.np.np-water-top', Parts.phoneHead('Recipes and stock')) : pageTitle();
@@ -1462,12 +1474,18 @@
   }
   /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
   function forToday() {
-    return !on() ? null : root.LRFWaterWeekView.forToday({ ...weekContext(), open: page => {
-      lens = page;
-      if (document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
-      render();
-    } });
+    return on() ? root.LRFWaterWeekView.forToday(fromOutside()) : null;
   }
+  /** What waits for the grower on Water, for the count in the bar. */
+  const needsYou = () => (on() ? [...root.LRFWaterWeekView.needsYou(fromOutside()), ...emptyTanks()] : []);
+  /** The Dosatrons with an empty tank, each with the way to its fill. */
+  const emptyTanks = () => D.all(book()).filter(d => D.tanksOf(d).some(t => D.level(book(), t).state === 'empty'))
+    .map(d => ({ id: d.id, name: `Fill ${d.name}`, detail: D.outOfStep(book(), d) ? 'Fill both tanks: the two are out of step' : 'Empty', open: () => openDosatrons('feed', d.id) }));
+  const fromOutside = () => ({ ...weekContext(), open: page => {
+    lens = page;
+    if (document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
+    render();
+  } });
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
@@ -1638,5 +1656,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,needsYou,emptyTanks,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);

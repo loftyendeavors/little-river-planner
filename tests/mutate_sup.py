@@ -25,16 +25,15 @@ def alone(cmd, timeout, env=None, cwd=None):
         except OSError: pass
     return out, err
 PAGE = [
- ("quarts in the heading", "js/bench.js", "'Mix each, cu ft'), h('th', 'Mix, cu ft')", "'Mix each, qt'), h('th', 'Mix, cu ft')"),
- ("no cases shown", "js/bench.js", "r.pack ? h('small.bn-pack', `${plural(r.pack.n, 'case')} of ${r.pack.size}`) : null", "null"),
- ("the round figure shown as his", "js/bench.js", "cell(r, 'mix', r.mixOwn ? String(r.mixEach) : '',", "cell(r, 'mix', r.mixEach != null ? String(r.mixEach) : '',"),
- ("no pocket picker", "js/bench.js", "if (r.pockets) {", "if (r.pockets && false) {"),
- ("crates not said", "js/bench.js", "m.crates.n ? h('small', `Crates take", "false ? h('small', `Crates take"),
- ("a label too long for its place", "css/app.css", ".bn-supplies td.bn-how { white-space: normal;", ".bn-supplies td.bn-how { white-space: nowrap; min-width: 1400px;"),
- ("the bag-size correction link shown with no stock", "js/bench.js", "const hasStock = m.haveCuFt > 0 && m.have > 0;", "const hasStock = true;"),
- ("potting mix need displayed with 0 decimals", "js/bench.js", "const mixNeed = n => (n > 0 && n < 10 ? cuft(n) : num(n, 0));", "const mixNeed = n => num(n, 0);"),
- ("potting mix on-hand field rejects fractions", "js/bench.js", "unit ? 'any' : 1", "1"),
- ("the bag-size correction link stays after another edit", "js/bench.js", "if (bagNotice && bagNotice.plan && bagNotice.plan !== App.state.plan) {", "if (false) {"),
+ ("no cases shown", "js/supplypage.js", "const casesOf = r => (r.pack ?", "const casesOf = r => (false ?"),
+ ("the round figure shown as his", "js/supplypage.js", "shown: r.mixOwn ? String(r.mixEach) : ''", "shown: r.mixEach != null ? String(r.mixEach) : ''"),
+ ("no way to the pots a carrying tray holds", "js/supplypage.js", "const opens = r => (r.pockets ?", "const opens = r => (r.pockets && false ?"),
+ ("crates not said", "js/supplypage.js", "crates ? `. ${crates} of it is for crates` : ''", "''"),
+ ("a label too long for its place", "css/page-nursery.css", ".np-sup-table { ", ".np-sup-table table { min-width: 1900px; } .np-sup-table { "),
+ ("the bag-size correction link shown with no stock", "js/supplypage.js", "stock = m.haveCuFt > 0 && m.have > 0;", "stock = true;"),
+ ("potting mix need displayed with 0 decimals", "js/supplypage.js", "const need = m.need > 0 && m.need < 10 ? cuft(m.need) : num(m.need, 0)", "const need = num(m.need, 0)"),
+ ("potting mix on-hand field rejects fractions", "js/supplypage.js", "shown: m.have ? String(m.have) : '', step: 'any'", "shown: m.have ? String(m.have) : '', step: 1"),
+ ("the bag-size correction link stays after another edit", "js/supplypage.js", "if (bagNotice && (bagNotice.plan !== App.state.plan || Math.abs(m.bag - bagNotice.to) > 1e-9)) bagNotice = null;", ""),
  ("#781: Supplies and Nursery ignore delayed potting date", "js/engine.js", "return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "return planned;"),
 ]
 IMP = [

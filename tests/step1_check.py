@@ -158,10 +158,11 @@ with sync_playwright() as pw:
         page.wait_for_timeout(300)
         bars_by_zoom[zoom] = page.evaluate("""(() => { const eng = LRFApp.state.engine, out = { bars: 0, both: 0, crop: 0, bare: 0, pics: 0, bad: [] };
           const plain = n => String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim() || String(n || ''), named = n => [LRFUI.cropName(n), plain(LRFUI.cropName(n))];
+          const inRow = (el, crop) => (el.closest('.np-tl-row').querySelector('.np-tl-fold') || { textContent: '' }).textContent.includes(plain(crop));   // a row of crates names the flower, and its bars say the crates and the variety
           for (const el of document.querySelectorAll('.np-tl-row:not(.np-tl-pool) .np-tl-bar[data-planting]')) {
             const p = eng.planting(el.dataset.planting), r = eng.calc(p), name = el.querySelector('.np-tl-name'), text = name.textContent, crop = r.c.name, variety = r.c.vname || '';
             out.bars++; if (name.querySelector('.thumb img')) out.pics++;
-            const ok = text === '' || named(crop).some(n => text === n || (variety && text.startsWith(n + ', ') && variety.startsWith(text.slice(n.length + 2))));
+            const ok = text === '' || named(crop).some(n => text === n || (variety && text.startsWith(n + ', ') && variety.startsWith(text.slice(n.length + 2)))) || (r.ct && inRow(el, crop) && /^[\\d,]+ crates?( |$)/.test(text) && variety.startsWith(text.replace(/^[\\d,]+ crates? ?/, '')));
             if (!text) out.bare++; else if (variety && text.endsWith(variety)) out.both++; else out.crop++;
             const fits = name.scrollWidth <= name.clientWidth + 1 && name.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
             if (!ok || !fits || !el.title.toLowerCase().includes(crop.toLowerCase())) out.bad.push({ text, crop, variety, ok, fits, w: Math.round(el.getBoundingClientRect().width) });

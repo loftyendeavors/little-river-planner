@@ -255,11 +255,48 @@
     const tab = document.querySelector('[data-view-btn="orders"]');
     const panel = document.getElementById('ordersView');
     let source;
-    // On a phone the planner's own head stands over the orders, which are drawn again without it.
+    // The planner's own head stands over the orders, which are drawn again without it.
     const top = document.createElement('div');
     top.className = 'np np-orders-top';
-    const head = () => top.replaceChildren(...(root.LRFParts.onPhone() ? [root.LRFParts.phoneHead('Orders'),root.LRFParts.phoneSides('orders')].filter(Boolean) : []));
+    let kitchensOpen = false;
+    function kitchens() {
+      const P = root.LRFParts, h = root.LRFUI.h;
+      const door = (words,small,press) => h('button',{type:'button',onclick:()=>{ kitchensOpen = false; head(); press(); }},h('b',words),h('small',small));
+      const doors = [root.LRFChefInbox && door('Chef inbox','What kitchens have asked for',()=>root.LRFHarvestView.openInbox()),
+        root.LRFChefSetup && door('Chef links','What each kitchen sees',()=>root.LRFChefSetup.open())].filter(Boolean);
+      if (!doors.length) return null;
+      const key = P.key('Kitchens',()=>{ kitchensOpen = !kitchensOpen; head(); },{look:'white',hook:'orders-kitchens'});
+      key.setAttribute('aria-haspopup','true');
+      key.setAttribute('aria-expanded',String(kitchensOpen));
+      return h('div.np-or-menu',key,kitchensOpen ? h('div.np-pop',{role:'group','aria-label':'Kitchens'},doors) : null);
+    }
+    function head() {
+      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock';
+      const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
+      if (P.onPhone()) {
+        const o = on.order;
+        return top.replaceChildren(...(o ? [P.phoneHead(o.name,{note:o.word,back:()=>source.back()})] :
+          stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
+          [P.phoneHead('Orders',{keys:source?.show ? P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}) : null}),P.phoneSides('orders')]).filter(Boolean));
+      }
+      const tabs = P.pagesOf('orders');
+      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock','Inventory']);
+      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:stock ? 'stock' : 'orders',
+        open:view=>['stock','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
+        keys:[stock ? record() : null,kitchens()]}));
+    }
     app.on('phone',head);
+    document.addEventListener('pointerdown',e=>{
+      if (!kitchensOpen || e.target.closest?.('.np-or-menu')) return;
+      kitchensOpen = false;
+      head();
+    });
+    top.addEventListener('keydown',e=>{
+      if (e.key!=='Escape' || !kitchensOpen) return;
+      kitchensOpen = false;
+      head();
+      top.querySelector('.np-or-menu > button')?.focus();
+    });
     let checking = false;
     let lastRead = 0;
     function counters(told) {
@@ -303,7 +340,7 @@
       if (!allowed || app.state.view!=='orders') return;
       head();
       if (!source) {
-        const current = source = {app,F,base:app.linkService().base};
+        const current = source = {app,F,base:app.linkService().base,drawHead:head};
         const host = document.createElement('div');
         panel.append(top,host);
         mount(host,async input=>{
@@ -373,6 +410,8 @@
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
     pin:'<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     right:'<path d="M9 6l6 6-6 6"/>',
+    down:'<path d="M6 9l6 6 6-6"/>',
+    to:'<path d="M3 12h17M15 7l5 5-5 5"/>',
     truck:'<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
     refresh:'<path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4"/>'
   };
@@ -440,7 +479,7 @@
   }
 
   function mount(host,call,source) {
-    host.classList.add('fo');
+    host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
     // tab: 'orders', 'stock', or 'share' while a short harvest is shared out, which no key of the row above leads to
     let tab = 'orders', query = '', finding = false, earlier = false, shareWeek = '', stockWeek = '';
@@ -448,11 +487,7 @@
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
     const check = {open:'',line:'',typed:{},error:null,people:null};
     const $ = s => host.querySelector(s);
-    // To the top of the orders: past the billing check, where it stands over them.
-    const top = () => {
-      const page = host.closest('.view-orders'), over = $('.bc');
-      if (page) page.scrollTo(0,over?.offsetHeight ? page.scrollTop+over.getBoundingClientRect().bottom-page.getBoundingClientRect().top-parseFloat(root.getComputedStyle(page).paddingTop) : 0);
-    };
+    const top = () => host.closest('.view-orders')?.scrollTo(0,0);
     const active = () => data?.orders.find(o => o.key === selected);
 
     // Private drafts, resumed on this device. The service always verifies the
@@ -523,22 +558,31 @@
       for (let i=base.lastIndexOf('_'); i>0; i=base.lastIndexOf('_',i-1)) if (eng.crop(base.slice(0,i))) return base.slice(0,i);
       return base;
     }
-    // One line for a crop everywhere on this page: photo, name with what matters now under it, amount, money, one control.
-    const row = (l,{under='',amount='',money='',act='',cls=''}) => `<div class="fo-ln ${cls}">${pic(l,40)}<div class="fo-nm"><b>${esc(l.name)}</b><small>${l.variety?esc(l.variety)+' · ':''}${cash(l.cents)}/${esc(l.unit)}</small>${under}</div>
-      <div class="fo-q">${amount}</div><div class="fo-am">${money}</div>${act}</div>`;
-    const box = (l,attrs,label,value,max) => `<input ${attrs} type="number" inputmode="${isWeight(l.unit)?'decimal':'numeric'}" min="0" max="${max/1000}" step="${isWeight(l.unit)?'0.001':'1'}" aria-label="${label} ${esc(l.name)}, ${esc(l.unit)}" value="${esc(value)}">`;
+    // A key of the page. look: 'go' for the one that moves the order on, 'white', 'quiet', or none for a tinted one on a card.
+    const nkey = (k,text,look='',extra='') => button(k,text,`class="np-key" ${look?`data-look="${look}"`:''} ${extra}`);
+    const each = l => `${cash(l.cents)} ${isWeight(l.unit) || !/^[aeiou]/.test(l.unit) ? 'a' : 'an'} ${esc(l.unit)}`;
+    // One line for a crop in every order: photo, name with its price or what matters now under it, amount, money, one control.
+    const row = (l,{under='',price=true,amount='',money='',act='',off=false}) => `<div class="np-or-ln" ${off?'data-off':''}>${pic(l,48)}<div class="np-or-nm"><b>${esc(l.name)}</b><small>${l.variety?`<span>${esc(l.variety)}</span>`:''}${price?`<span>${each(l)}</span>`:''}${under}</small></div>
+      <div class="np-or-q">${amount}</div><div class="np-or-am">${money}</div>${act}</div>`;
+    const plain = (l,n,more='') => `<b>${n/1000}</b><small>${unitName(l.unit,n)}</small>${more}`;
+    const box = (l,attrs,label,value,max,on=true) => `<label class="np-or-box" ${on?'data-on':''} style="--np-chars:${Math.max(1,String(value).length)}"><input ${attrs} type="number" inputmode="${isWeight(l.unit)?'decimal':'numeric'}" min="0" ${max===null?'':`max="${max/1000}"`} step="${isWeight(l.unit)?'0.001':'1'}" aria-label="${label} ${esc(l.name)}, ${esc(l.unit)}" value="${esc(value)}"><small>${unitName(l.unit,2000)}</small></label>`;
     // What is in hand for a line and what is left to pick, said once.
     const supply = (l,have,n,late) => have>=n ? '<span class="good">on hand</span>' :
       `<span ${late?'class="late"':''}>${have?units(l,have)+' on hand, ':''}pick ${units(l,n-have)}</span>`;
-    const status = o => o.state==='pending' ? ['To review','late'] : o.state==='reserved' ? ['Approved','amber'] :
-      o.state==='declined' ? ['Declined','off'] : o.dispatchedAt ? ['Out for delivery','good'] : ['Ready','good'];
-    function head(o) {
-      const [word,tone] = status(o);
-      return `<header>${button('list',icon('back'),'class="fo-back" aria-label="All orders"')}<div><h3>${esc(o.name)}</h3>
-          <p><span class="fo-dot ${tone}">${word}</span> <span>${date(o.day)}</span> <span>#${esc(o.key.slice(0,4).toUpperCase())}</span></p></div>
-        ${data.reopen && ['reserved','declined'].includes(o.state) && !(confirmed && undoKey===o.key)?button('reopen','Undo',`aria-label="Undo: put ${esc(o.name)} back in review"`):''}</header>
-        ${o.note?`<p class="fo-note">“${esc(o.note)}”</p>`:''}`;
-    }
+    const status = o => o.state==='pending' ? 'To review' : o.state==='reserved' ? changing===o.key ? 'Changing' : 'Approved, not packed' :
+      o.state==='declined' ? 'Declined' : o.dispatchedAt ? 'Out for delivery' : 'Packed, not sent';
+    const long = day => part(day,{weekday:'long',month:'long',day:'numeric'});
+    const clock = (t,half) => { const [h,m] = t.split(':').map(Number); return (h%12 || 12)+(m?':'+String(m).padStart(2,'0'):'')+(half?h<12?' am':' pm':''); };
+    const hours = t => t ? clock(t.from,(t.from<'12:00')!==(t.to<'12:00'))+' to '+clock(t.to,true) : '';
+    const when = (day,time) => long(day)+(time?', '+hours(time):'');
+    const head = (o,side) => `<header>${nkey('list',icon('back'),'quiet','data-bare="true" aria-label="All orders"')}<div><h2>${esc(o.name)}</h2>
+        <p>${status(o)} · #${esc(o.key.slice(0,4).toUpperCase())}</p></div>${side || `<span class="np-or-when">${when(o.day,o.time)}</span>`}</header>
+        ${o.note?`<p class="np-or-note">“${esc(o.note)}”</p>`:''}`;
+    const sum = (words,figure,was='') => `<div class="np-or-sum"><b>${words}</b><span>${was}<b>${figure}</b></span></div>`;
+    // The card beside an order: what moves it on.
+    const side = (title,body) => `<aside class="np-or-card np-or-side" aria-label="${title}"><h3>${title}</h3>${body}</aside>`;
+    const undoShown = o => confirmed && undoKey===o.key;
+    const takeBack = o => data.reopen && ['reserved','declined'].includes(o.state) && !undoShown(o) ? nkey('reopen','Back to review','quiet',`aria-label="Put ${esc(o.name)} back in review"`) : '';
 
     // ---- Orders ----
     const finished = o => o.day<localDay() && (o.state==='declined' || !!o.dispatchedAt);
@@ -548,82 +592,254 @@
       return data.orders.filter(o=>(!q || (o.name+' '+o.lines.map(l=>l.name).join(' ')).toLowerCase().includes(q)))
         .sort((a,b)=>a.day.localeCompare(b.day) || rank[a.state]-rank[b.state] || a.name.localeCompare(b.name));
     }
+    // A crop of an approved order that was picked, and not enough of it, a day before it goes out or later.
+    function shortOf(o) {
+      if (o.state!=='reserved' || !o.planned || Date.parse(o.day)-Date.parse(localDay())>86400000) return '';
+      for (const l of o.lines) {
+        const s = holdOf(l) && data.stock.find(x=>x.week===o.week && x.row===l.row && x.unit===l.unit), d = s?.byDay?.[o.day];
+        if (s?.picked && d?.stock<d?.demand) return `${esc(l.name)} ${units(l,Math.min(holdOf(l),d.demand-d.stock))} short`;
+      }
+      return '';
+    }
     function tag(o) {
-      if (o.state==='pending') return ['Review','late'];
-      if (o.state==='reserved') return ['Pack','amber'];
-      if (o.state==='declined') return ['Declined','off'];
+      const short = shortOf(o);
+      if (changing===o.key) return ['Changing',''];
+      if (short) return [short,'late'];
+      if (o.state==='pending') return ['To review',''];
+      if (o.state==='reserved') return ['To pack',''];
+      if (o.state==='declined') return ['Declined',''];
       if (o.invoice?.state==='check') return ['Check invoice','late'];
-      return [o.dispatchedAt?'Sent':'Ready','good'];
+      return [o.dispatchedAt?'Sent':'Packed',''];
     }
     const part = (day,o) => new Date(day+'T12:00:00').toLocaleDateString('en-US',o);
-    // A photo with its amount says a crop; the unit is written only where it is a weight.
-    const crop = l => `<span class="fo-crop" title="${esc(l.name)}">${pic(l,24)}${(l.final ?? (holdOf(l) || l.requested))/1000}${isWeight(l.unit)?' '+esc(l.unit):''}</span>`;
+    const crop = l => `<span title="${esc(l.name)}, ${units(l,l.final ?? (holdOf(l) || l.requested))}">${pic(l,28)}</span>`;
     function orderList() {
       const all = listed();
       const past = query || earlier ? [] : all.filter(finished);
       const rows = all.filter(o=>!past.includes(o));
       const days = [...new Set(rows.map(o=>o.day))];
-      return `<section class="fo-card fo-list">
-        ${finding?`<input type="search" class="fo-find" data-find placeholder="Kitchen or crop" aria-label="Search orders" value="${esc(query)}">`:''}
+      return `<div class="np-or-list">
+        ${finding?`<input type="search" class="np-or-find" data-find placeholder="Kitchen or crop" aria-label="Search orders" value="${esc(query)}">`:''}
         ${days.map((d,k)=>{
           const own = rows.filter(o=>o.day===d);
-          return `<div class="fo-day"><b>${date(d)}</b><small>${own.length} ${own.length===1?'order':'orders'} · ${cash(own.reduce((n,o)=>n+total(o),0))}</small>${k?'':button('find',icon('search'),`aria-label="Search orders" aria-expanded="${finding}"`)}</div>
+          return `<section class="np-or-card np-or-day"><header><b>${long(d)}</b><small>${own.length} ${own.length===1?'order':'orders'}</small>${k?'':nkey('find',icon('search'),'quiet',`data-bare="true" aria-label="Search orders" aria-expanded="${finding}"`)}</header>
           ${own.map(o=>{
             const [word,tone] = tag(o);
-            return `<button type="button" class="fo-order" data-go="choose" data-key="${esc(o.key)}" aria-pressed="${o.key===selected}">
-              <b>${esc(o.name)}</b><b>${cash(total(o))}</b>
-              <span class="fo-crops">${o.lines.map(crop).join('')}</span><span class="fo-dot ${tone}">${word}</span></button>`;
-          }).join('')}`;
-        }).join('') || `<p class="fo-none">No orders match. ${button('find','Clear search')}</p>`}
-        ${past.length?button('earlier','Show '+past.length+' earlier','class="fo-more"'):''}</section>`;
+            return `<button type="button" class="np-or-order" data-go="choose" data-key="${esc(o.key)}" aria-pressed="${o.key===selected}">
+              <b>${esc(o.name)}</b><b>${cash(changing===o.key ? changeOf(o).sum ?? total(o) : total(o))}</b>
+              <small ${tone?`class="${tone}"`:''}>${word}</small><span class="np-or-pics">${o.lines.map(crop).join('')}</span></button>`;
+          }).join('')}</section>`;
+        }).join('') || `<p class="np-or-card np-or-none">No orders match. ${nkey('find','Clear search')}</p>`}
+        ${past.length?nkey('earlier','Show '+past.length+' earlier','white'):''}</div>`;
     }
     // Every line starts as the kitchen asked. The grower changes an amount, or takes a crop off; the rest is approved as it stands.
     function review(o) {
       const rows = decisionsFor(o), wants = rows.map(offered);
       const have = onHand(data,o,wants);
       const bad = rows.some(r=>r.bad), none = rows.every(denied);
-      const sum = o.lines.reduce((n,l,i)=>n+line(l,wants[i]),0);
+      const money = o.lines.reduce((n,l,i)=>n+line(l,wants[i]),0);
       const unpicked = [...new Set(o.lines.filter((l,i)=>wants[i]>have[i]).map(l=>l.name))].join(', '), short = !!unpicked;
       const share = !reviewingSplit && shortGroups(o.week).some(g=>g.parts.some(p=>p.key===o.key) && (g.parts.length>1 || g.parts.some(p=>drafts.has(draftKey(p)))));
-      return `<section class="fo-card fo-det" data-panel>${head(o)}
-        ${reviewingSplit?'<p class="fo-note">These amounts are this kitchen’s share of a short harvest.</p>':''}
-        <div class="fo-grid fo-rv">${o.lines.map((l,i)=>{
+      return `<section class="np-or-card np-or-det" data-panel>${head(o)}
+        ${reviewingSplit?'<p class="np-or-note">These amounts are this kitchen’s share of a short harvest.</p>':''}
+        <div class="np-or-lines" data-rows="review">${o.lines.map((l,i)=>{
           const r = rows[i], off = denied(r), n = wants[i];
-          return row(l,{cls:off?'no':'',
-            under:off?`<select data-why="${i}" aria-label="What the chef will see for ${esc(l.name)}">${denials.map(d=>`<option ${d===r.choice?'selected':''}>${d}</option>`).join('')}</select>`:`<small data-live="av${i}">${r.bad?'':supply(l,have[i],n)}</small>`,
-            amount:off?`<s>${l.requested/1000}</s><small></small>`:`${box(l,`data-offer="${i}"`,'Approve',r.value,l.requested)}<small data-live="of${i}">${r.bad?`<span class="late">up to ${l.requested/1000}</span>`:n!==l.requested?'of '+l.requested/1000:''}</small>`,
-            money:`<span data-live="am${i}">${off?'—':r.bad?'—':cash(line(l,n))}</span>`,
-            act:button('no',icon(off?'refresh':'off'),`class="fo-act" data-i="${i}" aria-pressed="${off}" aria-label="${off?'Put back':'Deny'} ${esc(l.name)}" title="${off?'Put back':'Deny'}"`)});
-        }).join('')}</div>
-        <footer data-live="foot">${share?`<p>There is not enough picked for every kitchen. ${button('sharing','Share the short harvest')}</p>`:''}
+          return row(l,{off,price:!off,
+            under:off?`<select data-why="${i}" aria-label="What the chef will see for ${esc(l.name)}">${denials.map(d=>`<option ${d===r.choice?'selected':''}>${d}</option>`).join('')}</select>`:`<span data-live="av${i}">${r.bad?'':supply(l,have[i],n)}</span>`,
+            amount:off?`<s>${units(l,l.requested)}</s>`:`<small data-live="of${i}">${r.bad?`<span class="late">up to ${l.requested/1000}</span>`:n!==l.requested?'of '+l.requested/1000:''}</small>${box(l,`data-offer="${i}"`,'Approve',r.value,l.requested)}`,
+            money:`<span data-live="am${i}">${off || r.bad?'—':cash(line(l,n))}</span>`,
+            act:button('no',icon(off?'refresh':'off'),`class="np-or-act" data-i="${i}" aria-pressed="${off}" aria-label="${off?'Put back':'Deny'} ${esc(l.name)}" title="${off?'Put back':'Deny'}"`)});
+        }).join('')}</div>${sum('Total',`<span data-live="sum" id="orTotal">${cash(money)}</span>`)}</section>
+        ${side('Answer '+esc(o.name),`<div data-live="foot">${share?`<p>There is not enough picked for every kitchen.</p>${nkey('sharing','Share the short harvest')}`:''}
           ${reviewingSplit && short?`<p class="late">A shared order is held from what is picked. Harvest ${esc(unpicked)} first, or deny it.</p>`:''}
-          <div class="fo-foot">${button('deny-all',none?'Put all back':'Deny all','class="big quiet"')}
-          ${button(none?'refuse':'reserve',none?'Decline order':'<span>Approve · <span id="fo-total">'+cash(sum)+'</span></span>',`class="big main grow" ${bad || (reviewingSplit && short)?'disabled':''}`)}</div></footer></section>`;
+          ${nkey(none?'refuse':'reserve',none?'Decline the order':'Approve, '+cash(money),'go',bad || (reviewingSplit && short)?'disabled':'')}
+          ${nkey('deny-all',none?'Put all back':'Deny all')}</div>`)}`;
     }
     // Typing an amount changes the figures round it, never the box itself.
-    function updateReview(o) {
+    function freshen(html) {
       const next = root.document.createElement('template');
-      next.innerHTML = review(o);
+      next.innerHTML = html;
       for (const node of next.content.querySelectorAll('[data-live]')) $(`[data-live="${node.dataset.live}"]`)?.replaceWith(node);
+      return next.content;
     }
+    const updateReview = o => freshen(review(o));
+    const fitBox = t => t.closest('.np-or-box')?.style.setProperty('--np-chars',String(Math.max(1,t.value.length)));
     function packing(o) {
       const edits = editsFor(o), live = o.lines.filter(holdOf).length;
-      return `<section class="fo-card fo-det" data-panel>${head(o)}
-        <div class="fo-grid fo-pk">${o.lines.map((l,i)=>holdOf(l) ? row(l,{
-            under:`<small data-hand="${i}"></small>`,
-            amount:box(l,`data-pack="${i}"`,'Packed',edits[i].value,holdOf(l))+`<small data-of="${i}"></small>`,
-            money:`<span id="fo-value-${i}"></span>`,
-            act:button('tick','',`class="fo-act fo-tick" data-checked="${i}" data-i="${i}"`)}) :
-          row(l,{cls:'no',under:`<small>Denied${l.reservationReason?' · '+esc(l.reservationReason):''}</small>`,amount:`<s>${l.requested/1000}</s><small></small>`,money:'—',act:'<span></span>'})).join('')}</div>
-        <footer><p class="late" id="fo-hint" role="status"></p>
-          ${data.mode==='off' && live?`<p class="fo-note">Finish packing opens when QuickBooks is connected. ${data.quickbooks?button('qb','Connect'):''}</p>`:''}
-          <div class="fo-foot">${data.reopen?'':button('decline','Decline','class="big quiet red"')}${button('all','Tick all','class="big"')}
-          ${button('pack','<span><span id="fo-count"></span> · <span id="fo-total"></span></span>','class="big main grow fo-fill"')}</div></footer></section>`;
+      const day = data.change ? nkey('change-day',when(o.day,o.time)+icon('down'),'edge','aria-label="Change the day or time"') : '';
+      return `<section class="np-or-card np-or-det" data-panel>${head(o,day)}
+        <div class="np-or-lines" data-rows="pack">${o.lines.map((l,i)=>holdOf(l) ? row(l,{
+            under:`<span data-hand="${i}"></span>`,
+            amount:`<small data-of="${i}"></small>`+box(l,`data-pack="${i}"`,'Packed',edits[i].value,holdOf(l)),
+            money:`<span id="orValue${i}"></span>`,
+            act:button('tick','',`class="np-or-act np-or-tick" data-checked="${i}" data-i="${i}"`)}) :
+          row(l,{off:true,price:false,under:l.reservationReason==='Taken off'?'Taken off':'Denied'+(l.reservationReason?', '+esc(l.reservationReason.toLowerCase()):''),amount:`<s>${units(l,l.requested)}</s>`,money:'—',act:'<span></span>'})).join('')}</div>
+        ${sum('Total','<span id="orTotal"></span>')}
+        ${data.change || takeBack(o)?`<footer>${data.change?nkey('change','Change the order'):'<span></span>'}${takeBack(o)}</footer>`:''}</section>
+        ${side('Pack '+esc(o.name),`<div><p class="late" id="orHint" role="status"></p>
+          ${data.mode==='off' && live?`<p>Finish packing opens when QuickBooks is connected.</p>${data.quickbooks?nkey('qb','Connect QuickBooks'):''}`:''}
+          ${nkey('pack','<span id="orCount"></span>','go')}${nkey('all','Tick all')}
+          ${data.reopen?'':nkey('decline','Decline','quiet')}</div>`)}`;
+    }
+    // ---- an approved order, changed before it is packed ----
+    // The grower's draft for one order at a time. It belongs to the order as it stood: a change made elsewhere starts it afresh.
+    let changing = '', popped = '', undoChange = null, undoCancel = null;
+    const changes = new Map();
+    const same = (a,b) => (a?.from || '')+(a?.to || '')===(b?.from || '')+(b?.to || '');
+    function draftOf(o) {
+      const stamp = JSON.stringify([o.day,o.time || null,o.lines.map(l=>[l.row,l.variant,holdOf(l)])]);
+      if (changes.get(o.key)?.stamp!==stamp) {
+        changes.set(o.key,{stamp,values:o.lines.map(l=>String(holdOf(l)/1000)),add:[],day:o.day,time:o.time || null,words:null,wording:false,telling:false,offers:null});
+      }
+      return changes.get(o.key);
+    }
+    // The kitchen is told what is saved: words typed for another amount, day or crop are written again.
+    const rewrite = d => Object.assign(d,{words:null,wording:false});
+    /** What the draft comes to: every line with what it was and what it will be (null where the amount can't be), the new total, and whether anything changed. */
+    function changeOf(o) {
+      const d = draftOf(o);
+      const read = (l,value) => {
+        const q = Number(value)*1000, n = Math.round(q);
+        return value!=='' && Number.isSafeInteger(n) && n>=0 && Math.abs(q-n)<1e-6 && (isWeight(l.unit) || n%1000===0) && (!n || line(l,n)>0) ? n : null;
+      };
+      const lines = [...o.lines.map((l,i)=>({l,was:holdOf(l),value:d.values[i]})),...d.add.map(l=>({l,was:0,value:l.value,added:true}))].map(x=>({...x,n:read(x.l,x.value)}));
+      const bad = lines.some(x=>x.n===null), moved = d.day!==o.day || !same(d.time,o.time);
+      return {d,lines,bad,moved,changed:moved || lines.some(x=>x.n!==x.was),empty:!bad && !lines.some(x=>x.n),sum:bad?null:lines.reduce((n,x)=>n+line(x.l,x.n),0)};
+    }
+    // What a smaller amount gives back, and what a larger one asks for. A picked crop is free to sell; one not picked leaves the harvest sheet.
+    function freed(o,x,have) {
+      if (x.n===null) return `<span class="late">${isWeight(x.l.unit)?'Enter an amount':'Enter a whole number'}</span>`;
+      if (x.n===x.was) return '';
+      if (x.n>x.was) return have>=x.n ? '<span class="good">on hand</span>' : `<span class="amber">${units(x.l,x.n-Math.min(x.n,Math.max(have,x.was)))} more to pick</span>`;
+      const less = x.was-x.n, unpicked = Math.min(less,Math.max(0,x.was-have)), picked = less-unpicked;
+      return `<span class="good">${[picked && units(x.l,picked)+' free to sell',unpicked && units(x.l,unpicked)+' off the harvest sheet'].filter(Boolean).join(', ')}</span>`;
+    }
+    /** The words for the kitchen, from what changed. */
+    function wordsFor(o,c) {
+      const {d} = c, list = a => a.length<2 ? a.join('') : a.slice(0,-1).join(', ')+' and '+a.at(-1);
+      const twice = x => c.lines.filter(y=>y.l.name===x.l.name).length>1 && x.l.variety ? x.l.variety+' ' : '';
+      const say = x => { const name = twice(x)+x.l.name.toLowerCase(); return x.n ? `${x.n/1000} ${x.l.unit===''?'':(x.n!==1000 && PLURAL[x.l.unit]) || x.l.unit} of ${name}` : `no ${name}`; };
+      const other = c.lines.filter(x=>x.n!==x.was), rest = c.lines.some(x=>x.n && x.n===x.was);
+      const weekday = part(d.day,{weekday:'long'});
+      return ['Got it.',c.moved?`Your order now comes ${when(d.day,d.time)}.`:'',
+        other.length?`${c.moved?'It':weekday} is now ${list(other.map(say))}.`:'',rest?`${other.length?'The rest':'Everything else'} stays as it was.`:'',
+        c.sum!==total(o)?`New total ${cash(c.sum)}.`:''].filter(Boolean).join(' ');
+    }
+    function dayPop(o,d) {
+      const from = Date.parse(localDay()), days = Array.from({length:14},(_,i)=>new Date(from+i*86400000).toISOString().slice(0,10));
+      const times = [...(data.delivery?.times || [])];
+      if (o.time && !times.some(t=>same(t,o.time))) times.unshift(o.time);
+      const round = data.delivery?.days;
+      return `<div class="np-or-pop np-or-days" role="group" aria-label="Day and time">${days.map(x=>button('to-day',`<small>${part(x,{weekday:'short'})}</small><b>${part(x,{day:'numeric'})}</b>`,
+        `data-day="${x}" aria-pressed="${x===d.day}" aria-label="${long(x)}" ${round && !round.includes(new Date(x).getUTCDay() || 7)?'data-off':''}`)).join('')}
+        ${times.length?`<div>${times.map((t,i)=>button('to-time',hours(t),`data-i="${i}" aria-pressed="${same(t,d.time)}"`)).join('')}</div>`:''}</div>`;
+    }
+    // Every crop this kitchen is offered that week and does not have yet, a variety on its own line.
+    const addable = (o,d) => (d.offers || []).flatMap(c=>[{...c,variant:'',variety:''},...c.varieties.map(v=>({...c,...v,name:c.name,variant:v.id,variety:v.name}))])
+      .filter(c=>![...o.lines,...d.add].some(l=>l.row===c.row && l.unit===c.unit && l.variant===c.variant));
+    function cropPop(o,d) {
+      const all = addable(o,d);
+      return `<div class="np-or-pop np-or-crops" role="group" aria-label="Add a crop">${all.map((c,i)=>button('add-line',`${pic(c,40)}<span><b>${esc(c.name)}</b><small>${c.variety?esc(c.variety)+', ':''}${each(c)}</small></span>`,`data-i="${i}"`)).join('') ||
+        '<p>This kitchen is offered nothing more that week.</p>'}</div>`;
+    }
+    function amend(o) {
+      const c = changeOf(o), {d} = c, week = mondayOf(d.day), here = week===o.week;
+      const wants = c.lines.map(x=>x.was), have = onHand(data,{...o,lines:c.lines.map(x=>x.l.approved===undefined && x.added ? {...x.l,approved:0,requested:0} : x.l)},wants);
+      const arrow = (was,more='') => `<s>${was}</s>${icon('to')}${more}`;
+      const words = d.words ?? (c.changed && !c.bad && !c.empty ? wordsFor(o,c) : '');
+      const save = c.changed && !c.bad && !c.empty, leave = c.changed ? 'Leave it as it was' : 'Back to packing';
+      const tell = confirm==='cancel' ? side('Cancel this order?',`<div><p>${esc(o.name)} gets nothing on ${long(o.day)}, and what is picked is free to sell.</p>
+          ${nkey('cancel-yes','Cancel the order','go')}${nkey('back','Keep it')}</div>`) :
+        side('Tell '+esc(o.name),`<div data-live="tell">${c.empty?'<p>Nothing is left on this order. Cancel the whole order to take everything off.</p>':
+          !c.changed?'<p>Change an amount, the day, or add a crop.</p>':d.wording?`<textarea data-words rows="5" aria-label="The message">${esc(words)}</textarea>`:
+          words?`<p class="np-or-words">${esc(words)}</p>${button('words','Change the words','class="np-or-link"')}`:''}
+          ${nkey('save-text','Save and text them','go',save?'':'disabled')}${nkey('save-told','Save, I told them','',save?'':'disabled')}
+          ${nkey('untell','Back to the change','quiet')}${nkey('unchange-draft',leave,'quiet')}</div>`);
+      return `<section class="np-or-card np-or-det" data-panel>${head(o,`<div class="np-or-menu">${nkey('pop-day',when(d.day,d.time)+icon('down'),'edge',`aria-haspopup="true" aria-expanded="${popped==='day'}" ${c.moved?'data-on':''}`)}${popped==='day'?dayPop(o,d):''}</div>`)}
+        <div class="np-or-lines" data-rows="change">${c.lines.map((x,i)=>{
+          const on = x.n!==x.was, under = here || x.n===null ? freed(o,x,have[i]) : '';
+          return row(x.l,{off:x.n===0,price:false,under:`<span data-live="un${i}">${under || each(x.l)}</span>`,
+            amount:`<span data-live="was${i}">${on && !x.added?arrow(x.was/1000):''}</span>${box(x.l,`data-amend="${i}"`,'New amount of',x.value,null,on)}`,
+            money:`<span data-live="am${i}">${x.n===null?'—':cash(line(x.l,x.n))}</span>`});
+        }).join('')}</div>
+        ${sum('Total',`<span data-live="sum" id="orTotal">${c.sum===null?'—':cash(c.sum)}</span>`,`<span data-live="wasSum">${c.sum!==null && c.sum!==total(o)?arrow(cash(total(o))):''}</span>`)}
+        <footer><div class="np-or-menu">${nkey('pop-crop',icon('plus')+'Add a crop','',`aria-haspopup="true" aria-expanded="${popped==='crop'}"`)}${popped==='crop'?cropPop(o,d):''}</div>
+          ${nkey('cancel','Cancel the whole order','quiet')}</footer>
+        <div class="np-or-next" data-live="next">${nkey('tell','Next: tell them','go',save?'':'disabled')}${nkey('unchange-draft',leave,'quiet')}</div></section>${tell}`;
+    }
+    function updateChange(o) {
+      const next = freshen(amend(o));
+      for (const node of next.querySelectorAll('[data-amend]')) {
+        const at = $(`[data-amend="${node.dataset.amend}"]`);
+        at.setAttribute('aria-invalid',String(changeOf(o).lines[+node.dataset.amend].n===null));
+        at.closest('.np-or-box').toggleAttribute('data-on',node.closest('.np-or-box').hasAttribute('data-on'));
+        at.closest('.np-or-ln').toggleAttribute('data-off',node.closest('.np-or-ln').hasAttribute('data-off'));
+      }
+      const mine = $('.np-or-order[aria-pressed="true"] > b:nth-of-type(2)'), sum = changeOf(o).sum;
+      if (mine && sum!==null) mine.textContent = cash(sum);
+    }
+    function startChange(o,pop='') {
+      changing = o.key;
+      popped = pop;
+      confirm = confirmed = '';
+      paint();
+    }
+    function stopChange() {
+      changes.delete(changing);
+      changing = popped = confirm = '';
+    }
+    /** Saves the draft. text: the grower's own messages open on the words, for them to send. */
+    async function saveChange(o,text) {
+      const c = changeOf(o), {d} = c, words = d.words ?? wordsFor(o,c), was = structuredClone(o);
+      const amounts = c.lines.filter(x=>!x.added).map(x=>x.n), added = c.lines.filter(x=>x.added && x.n);
+      const send = {key:o.key,buyer:o.buyer,year:o.season}, item = (l,amount) => ({row:l.row,variant:l.variant,unit:l.unit,amount,cents:l.cents});
+      const link = text ? `<a class="np-key" data-look="white" data-sms href="sms:?&body=${encodeURIComponent(words)}">Open the text</a>` : '';
+      let saved = false;
+      await run({action:'change',...send,amounts,day:d.day,time:d.time,add:added.map(x=>item(x.l,x.n))},()=>{
+        // Undo is the same change the other way: a crop added now goes to nothing, and one that left the order is added again.
+        const stays = was.lines.filter((l,i)=>amounts[i] || !l.added), gone = was.lines.filter((l,i)=>!amounts[i] && l.added);
+        undoChange = {action:'change',...send,amounts:[...stays.map(holdOf),...added.map(()=>0)],day:was.day,time:was.time || null,add:gone.map(l=>item(l,holdOf(l)))};
+        saved = true;
+        stopChange();
+        return `${esc(o.name)}’s order is changed`;
+      },nkey('undo-change','Undo','white')+link);
+      if (saved && text) $('[data-sms]')?.click();
+    }
+    /**
+     * The steps that put a canceled order back as it was approved: taken back into review, approved again, and changed to what it
+     * held. Approval can only give what was asked, so whatever the grower had raised, added, moved or taken off comes with the change.
+     */
+    function restoring(was) {
+      const at = {key:was.key,buyer:was.buyer,year:was.season}, asked = was.lines.filter(l=>!l.added), added = was.lines.filter(l=>l.added && holdOf(l));
+      const denial = l => !holdOf(l) && denials.includes(l.reservationReason) ? l.reservationReason : null;
+      const every = asked.every(denial), given = l => denial(l) && !every ? 0 : Math.min(l.requested,holdOf(l) || l.requested);
+      return [{action:'reopen',...at},{action:'reserve',...at,decisions:asked.map(l=>given(l) ? 'approve' : denial(l)),amounts:asked.map(given)},
+        {action:'change',...at,amounts:asked.map(holdOf),day:was.day,time:was.time || null,
+          add:added.map(l=>({row:l.row,variant:l.variant,unit:l.unit,amount:holdOf(l),cents:l.cents}))}];
+    }
+    async function openCrops(o) {
+      const d = draftOf(o), week = mondayOf(d.day);
+      if (d.offersFor===week) { popped = 'crop'; return paint(); }
+      busy = true;
+      host.inert = true;
+      error = '';
+      try {
+        data = await call({action:'offers',key:o.key,buyer:o.buyer,year:o.season,day:d.day});
+        Object.assign(d,{offers:data.offers,offersFor:week});
+        popped = 'crop';
+      } catch (e) {
+        error = e.message || 'Refresh to see what this kitchen is offered.';
+      } finally {
+        busy = false;
+        host.inert = false;
+        paint();
+        $('.np-or-crops button')?.focus({preventScroll:true});
+      }
     }
     // Typing changes these figures in place, so a press on Finish packing is never lost to a redraw.
     function updatePack() {
       const o = active();
-      if (tab!=='orders' || o?.state!=='reserved' || !$('[data-pack]')) return;
+      if (tab!=='orders' || o?.state!=='reserved' || changing===o.key || !$('[data-pack]')) return;
       const edits = editsFor(o), draft = crateDraft(o,edits), amounts = draft.amounts;
       const have = onHand(data,o,amounts);
       let done = 0, live = 0, can = 0, short = false, hint = '';
@@ -640,7 +856,7 @@
         const hand = $(`[data-hand="${i}"]`);
         hand.innerHTML = n===null ? '' : supply(l,have[i],n,true);
         $(`[data-of="${i}"]`).textContent = n===null || n!==l.requested ? 'of '+(n===null || n!==holdOf(l) ? holdOf(l) : l.requested)/1000 : '';
-        $(`#fo-value-${i}`).textContent = n===null ? '—' : cash(line(l,n));
+        $(`#orValue${i}`).textContent = n===null ? '—' : cash(line(l,n));
         tick.dataset.go = bad ? 'harvest' : 'tick';
         tick.dataset.need = bad ? String(n-have[i]) : '';
         tick.dataset.row = l.row;
@@ -654,11 +870,11 @@
         tick.disabled = n===null;
       });
       const open = done===live && !short && draft.amount && data.mode!=='off';
-      $('#fo-count').textContent = open ? 'Finish packing' : done+' of '+live+' packed';
+      $('#orCount').textContent = open ? 'Finish packing, '+cash(draft.amount) : done+' of '+live+' packed';
       $('[data-go="pack"]').style.setProperty('--done',(live?done/live*100:0)+'%');
       $('[data-go="all"]').disabled = !can;
-      $('#fo-hint').innerHTML = hint;
-      $('#fo-total').textContent = draft.amount===null ? '—' : cash(draft.amount);
+      $('#orHint').innerHTML = hint;
+      $('#orTotal').textContent = draft.amount===null ? '—' : cash(draft.amount);
       $('[data-go="pack"]').disabled = !open;
     }
     const billing = buyer => data.billing?.[buyer] || {business:'',emails:[],address:[],place:null,checked:''};
@@ -670,37 +886,35 @@
       const word = !j ? '' : !made ? j.state==='check' ? esc(j.reason || 'Check this invoice in QuickBooks.') : 'Being made in QuickBooks' :
         m?.state==='sent' ? '<span class="good">Emailed</span>' : m ? `<span class="late">${esc(m.reason)}</span>` : practice ? 'Practice company: nothing is sent' : 'Not sent yet';
       const asks = confirm==='bill' && b.checked;
-      return `<div class="fo-inv"><div><b>Invoice${j?.number?' '+esc(j.number):''}</b><small>${word}</small></div>
-        ${j?.state==='check' && !j.id && data.mode!=='off'?button('retry','Retry same invoice'):''}
-        ${j?.id && data.quickbooks?button('pdf','<span><span class="fo-wide">View </span>PDF</span>','aria-label="View the invoice PDF"'):''}
-        ${made && data.quickbooks && !practice && m?.state!=='sent' && !asks?b.checked?button('bill','Send'+(m?' again':'')):button('bc-show','Check email and address'):''}
-        ${m?.state==='sent'?`<div class="ig-to">${line1('mail',m.to.split(', ').map(esc).join('<br>'))}</div>`:''}
-        ${asks?`<div class="fo-ask"><div class="ig-to"><b>Send this invoice to</b>${line1('mail',to.map(esc).join('<br>'))}
-          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}
-          <span>${button('bc-show','Change','class="txt"')}</span></div>${button('back','Not yet','class="big"')}${button('bill-yes','Send','class="big main grow"')}</div>`:''}</div>`;
+      return `<p>${j?.number?'Invoice '+esc(j.number)+'<br>':'Invoice<br>'}${word}</p>
+        ${asks?`<div class="fo"><div class="ig-to"><b>Send this invoice to</b>${line1('mail',to.map(esc).join('<br>'))}
+          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}</div></div>${nkey('bill-yes','Send','go')}${nkey('bc-show','Change where it goes')}${nkey('back','Not yet','quiet')}`:''}
+        ${m?.state==='sent'?`<div class="fo"><div class="ig-to">${line1('mail',m.to.split(', ').map(esc).join('<br>'))}</div></div>`:''}
+        ${j?.state==='check' && !j.id && data.mode!=='off'?nkey('retry','Retry same invoice'):''}
+        ${j?.id && data.quickbooks?nkey('pdf','View PDF','','aria-label="View the invoice PDF"'):''}
+        ${made && data.quickbooks && !practice && m?.state!=='sent' && !asks?b.checked?nkey('bill','Send the invoice'+(m?' again':'')):nkey('bc-show','Check email and address'):''}`;
     }
     function ready(o) {
       const off = o.state==='declined';
       const next = !off && data.orders.filter(x=>x.state==='reserved').sort((a,b)=>Number(b.day===o.day)-Number(a.day===o.day) || a.day.localeCompare(b.day))[0];
       const heldUp = !off && uncovered(data,source).some(s=>s.orders.includes(o));
-      const j = o.invoice;
-      const leave = o.dispatchedAt ? '<span class="fo-dot good">Left the farm</span>' :
-        heldUp ? button('stock','Check uncovered stock','class="big grow"') :
-        confirm==='dispatch' ? `<p>Has it left the farm? The chef will see “On the way”.</p>${button('back','Not yet','class="big"')}${button('dispatch-yes','Yes, on the way','class="big main grow"')}` :
-        button('dispatch',icon('truck')+'Start delivery','class="big main grow"');
-      return `<section class="fo-card fo-det" data-panel>${head(o)}
-        <div class="fo-grid">${o.lines.map(l=>{
+      const leave = o.dispatchedAt ? '' :
+        heldUp ? nkey('stock','Check uncovered stock') :
+        confirm==='dispatch' ? `<p>Has it left the farm? The chef will see “On the way”.</p>${nkey('dispatch-yes','Yes, on the way','go')}${nkey('back','Not yet')}` :
+        confirm==='bill' ? '' : nkey('dispatch',icon('truck')+'Start delivery','go');
+      return `<section class="np-or-card np-or-det" data-panel>${head(o)}
+        <div class="np-or-lines">${o.lines.map(l=>{
           const n = off ? 0 : l.final, why = off ? l.declineReason || 'Declined' : n ? '' : l.reservationReason || 'Not sent';
-          return row(l,{cls:n?'':'no',under:why?`<small>${esc(why)}</small>`:'',amount:n?`<b>${n/1000}</b><small class="late">${n<l.requested?'of '+l.requested/1000:''}</small>`:`<s>${l.requested/1000}</s><small></small>`,money:cash(line(l,n)),act:'<span></span>'});
-        }).join('')}</div>
-        <div class="fo-final"><b>${off?'No charge':'Final total'}</b><b id="fo-total">${cash(total(o))}</b></div>
-        ${off?'':`${invoiceRow(o)}
-        <footer><div class="fo-foot">${leave}${next && !confirm?button('choose',`<span>Next<span class="fo-wide">: ${esc(next.name)}</span></span>`,`class="big" data-key="${esc(next.key)}" aria-label="Pack ${esc(next.name)} next"`):''}</div></footer>`}</section>`;
+          return row(l,{off:!n,price:!why,under:esc(why),amount:n?plain(l,n,n<l.requested?`<small class="late">of ${l.requested/1000}</small>`:''):`<s>${units(l,l.requested)}</s>`,money:cash(line(l,n))});
+        }).join('')}</div>${sum(off?'No charge':'Final total',`<span id="orTotal">${cash(total(o))}</span>`)}</section>
+        ${off?takeBack(o) && side('Declined',`<div><p>${esc(o.name)} was told this order can’t be filled.</p>${takeBack(o)}</div>`):
+          side(o.dispatchedAt?'Out for delivery':'Send '+esc(o.name),`<div>${confirm==='dispatch'?'':invoiceRow(o)}${leave}
+            ${next && !confirm?nkey('choose','Next: '+esc(next.name),'',`data-key="${esc(next.key)}" aria-label="Pack ${esc(next.name)} next"`):''}</div>`)}`;
     }
     function ordersTab() {
       const o = active();
-      if (!data.orders.length) return '<section class="fo-card fo-none"><h3>No orders yet</h3><p>A kitchen’s order arrives here when its chef sends one.</p></section>';
-      return `<div class="fo-two" ${opened?'data-opened':''}>${orderList()}${!o?'':o.state==='pending'?review(o):o.state==='reserved'?packing(o):ready(o)}</div>`;
+      if (!data.orders.length) return '<section class="np-or-card np-or-none"><p>No orders yet. A kitchen’s order arrives here when its chef sends one.</p></section>';
+      return `<div class="np-or-three" ${opened?'data-opened':''} ${o && changing===o.key?`data-changing ${changeOf(o).d.telling || confirm==='cancel'?'data-telling':''}`:''}>${orderList()}${!o?'':o.state==='pending'?review(o):o.state!=='reserved'?ready(o):changing===o.key?amend(o):packing(o)}</div>`;
     }
 
     // ---- a short harvest, shared out ----
@@ -1050,16 +1264,17 @@
     }
     // ---- the page ----
     // One answer, in the page and over no control. It stands until the next press that does something.
-    let undoKey = '';
-    function say(text,undo='') {
+    let undoKey = '', sayMore = '';
+    function say(text,undo='',more='') {
       confirmed = text;
       undoKey = undo;
+      sayMore = more;
     }
     function answer() {
       if (!confirmed) return '';
       const next = undoKey && listed().find(o=>o.state==='pending' && o.key!==undoKey);
-      return `<div class="fo-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`data-key="${esc(undoKey)}"`):''}
-        ${next?button('choose',`<span>Next<span class="fo-wide">: ${esc(next.name)}</span></span>`,`data-key="${esc(next.key)}" aria-label="Review ${esc(next.name)} next"`):''}</div>`;
+      return `<div class="np-or-say" role="status"><span>${confirmed}</span>${undoKey && data.reopen?button('reopen','Undo',`class="np-key" data-look="white" data-key="${esc(undoKey)}"`):''}
+        ${sayMore}${next?button('choose','Next: '+esc(next.name),`class="np-key" data-look="white" data-key="${esc(next.key)}" aria-label="Review ${esc(next.name)} next"`):''}</div>`;
     }
     // The farm's photos can arrive after the orders do.
     function drawPhotos() {
@@ -1071,25 +1286,23 @@
     }
     function paint() {
       const held = root.document?.activeElement, focus = held && host.contains?.(held) ? held : null;
-      const at = focus && (focus.id ? '#'+focus.id : ['go','i','key','row','unit','pack','why','set','find','id','bill','line','yes','bcust','item'].filter(k=>focus.dataset?.[k]!==undefined)
+      const at = focus && (focus.id ? '#'+focus.id : ['go','i','key','row','unit','pack','amend','day','why','set','find','id','bill','line','yes','bcust','item'].filter(k=>focus.dataset?.[k]!==undefined)
         .map(k=>`[data-${k}="${root.CSS.escape(focus.dataset[k])}"]`).join(''));
-      const errorBar = error ? `<p class="fo-warn" role="status">${esc(error)}</p>` : '';
+      const errorBar = error ? `<p class="np-or-warn" role="status">${esc(error)}</p>` : '';
       if (!data) {
-        host.innerHTML = errorBar+button('refresh','Refresh orders');
+        host.innerHTML = errorBar+nkey('refresh','Refresh orders','white');
         return;
       }
-      const pending = data.orders.filter(o=>o.state==='pending').length;
-      const tabs = [['orders','cal','Orders'],['stock','box','Inventory']];
       const mail = data.mail ? (data.mail.ready?'Farm email on':'Farm email waiting for sender')+(data.mail.pending?' · '+data.mail.pending+' queued':'')+(data.mail.review?' · '+data.mail.review+' need review':'') : '';
-      host.innerHTML = `<h2 class="fo-sr">Restaurant orders</h2>
-        <div class="fo-top"><nav class="fo-tabs" aria-label="Orders">${tabs.map(([k,i,t])=>button(k,icon(i)+t+(k==='orders' && pending?`<em>${pending}</em>`:''),`aria-pressed="${tab===k || tab==='share' && k==='orders'}"`)).join('')}</nav>
-          ${button('harvest',icon('plus')+'Harvest','class="main" aria-label="Record harvest"')}</div>
-        <p class="fo-result" role="status" data-changes hidden>Orders changed. ${button('refresh','Refresh')}</p>
-        ${tab==='orders'?billingCheck():''}${modal?'':errorBar}${answer()}${deficits()}
-        ${tab==='orders'?ordersTab():tab==='share'?shareTab():stockTab()}
-        <div class="fo-end"><small>${mail}</small>${data.quickbooks?button('qb','QuickBooks','class="quiet"'):''}${button('refresh',icon('refresh')+'Refresh','class="quiet"')}</div>
-        ${!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
-          `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`}`;
+      if (changing && !(active()?.state==='reserved' && changing===selected)) stopChange();
+      const old = html => html ? `<div class="fo">${html}</div>` : '';
+      host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
+        ${modal?'':errorBar}${answer()}${old(deficits())}
+        ${tab==='orders'?ordersTab()+old(billingCheck()):old(tab==='share'?nkey('orders',icon('back')+'All orders','quiet')+shareTab():stockTab())}
+        <footer class="np-or-end"><small>${mail}</small>${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
+          `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
+      source?.drawHead?.();
       drawPhotos();
       updatePack();
       if (tab==='share') checkSplits();
@@ -1104,7 +1317,7 @@
         if (back.type==='search') back.setSelectionRange(back.value.length,back.value.length);
       }
     }
-    async function run(input,done) {
+    async function run(input,done,more='',then=[]) {
       if (busy) return;
       clearTimeout(timer);
       busy = true;
@@ -1113,13 +1326,20 @@
       try {
         const next = await call({...input,revision:data?.revision});
         data = next;
+        for (const step of then) {
+          try {
+            data = await call({...step,revision:data.revision});
+          } catch (e) {
+            throw new Error('The order is not all the way back. Check it here. '+(e.message || ''),{cause:e});
+          }
+        }
         modal = null;
         dropReviews();
         settleTicks();
         const unfit = reconcileSplits(input.action==='reserve');
         // Approving one share changes the group behind the others. That is this press, not news; a share that no longer fits is.
         if (input.action.startsWith('reserve')) error = unfit;
-        if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '');
+        if (done) say(done(),['reserve','decline'].includes(input.action) ? input.key : '',more);
         // One kitchen's share approved: back to the sharing while another kitchen still waits for its own.
         if (input.action==='reserve' && reviewingSplit && sharing(active().week)) {
           shareWeek = active().week;
@@ -1171,6 +1391,7 @@
       tab = 'orders';
       opened = true;
       confirmed = '';
+      popped = '';
       if (!listed().some(o=>o.key===key)) { query = ''; finding = false; }
       if (finished(active())) earlier = true;
       paint();
@@ -1227,6 +1448,18 @@
         return;
       }
       if (t.matches('[data-split]')) return checkSplits();
+      fitBox(t);
+      if (t.matches('[data-words]')) {
+        draftOf(active()).words = t.value;
+        return;
+      }
+      if (t.matches('[data-amend]')) {
+        const o = active(), d = draftOf(o), i = +t.dataset.amend;
+        if (i<o.lines.length) d.values[i] = t.value;
+        else d.add[i-o.lines.length].value = t.value;
+        rewrite(d);
+        return updateChange(o);
+      }
       if (t.matches('[data-offer]')) {
         const o = active(), i = +t.dataset.offer, r = decisionsFor(o)[i];
         r.bad = !sound(o.lines[i],t.value);
@@ -1258,8 +1491,58 @@
     };
     host.onclick = e => {
       const b = e.target.closest('[data-go]');
+      if (popped && !e.target.closest('.np-or-menu')) { popped = ''; if (!b) return paint(); }
       if (!b || b.disabled || busy) return;
       const k = b.dataset.go, i = +b.dataset.i, o = active();
+      if (k==='change') return startChange(o);
+      if (k==='change-day') return startChange(o,'day');
+      if (k==='pop-day') { popped = popped==='day' ? '' : 'day'; return paint(); }
+      if (k==='pop-crop') {
+        if (popped!=='crop') return openCrops(o);
+        popped = '';
+        return paint();
+      }
+      if (k==='to-day' || k==='to-time') {
+        const d = draftOf(o), times = [...(data.delivery?.times || [])];
+        if (o.time && !times.some(t=>same(t,o.time))) times.unshift(o.time);
+        if (k==='to-day') d.day = b.dataset.day;
+        else d.time = times[i];
+        rewrite(d);
+        if (k==='to-time' || !times.length) popped = '';
+        return paint();
+      }
+      if (k==='add-line') {
+        const d = draftOf(o), c = addable(o,d)[i];
+        d.add.push({row:c.row,unit:c.unit,variant:c.variant,variety:c.variety,name:c.name,cents:c.cents,requested:0,value:String(c.min/1000)});
+        rewrite(d);
+        popped = '';
+        paint();
+        return $(`[data-amend="${o.lines.length+d.add.length-1}"]`)?.focus();
+      }
+      if (k==='words') {
+        const d = draftOf(o);
+        Object.assign(d,{wording:true,words:d.words ?? wordsFor(o,changeOf(o))});
+        paint();
+        return $('[data-words]')?.focus();
+      }
+      if (k==='tell' || k==='untell') { draftOf(o).telling = k==='tell'; paint(); return top(); }
+      if (k==='unchange-draft') {
+        stopChange();
+        return paint();
+      }
+      if (k==='save-text' || k==='save-told') return saveChange(o,k==='save-text');
+      if (k==='undo-change') return run(undoChange,()=>esc(data.orders.find(x=>x.key===undoChange.key).name)+'’s order is back as it was');
+      if (k==='cancel') { confirm = 'cancel'; popped = ''; paint(); return top(); }
+      if (k==='cancel-yes') {
+        undoCancel = structuredClone(o);
+        stopChange();
+        return run({action:'decline',key:o.key,buyer:o.buyer,year:o.season},()=>esc(o.name)+'’s order is canceled',nkey('undo-cancel','Undo','white'));
+      }
+      if (k==='undo-cancel') {
+        const was = undoCancel, [first,...then] = restoring(was);
+        selected = was.key;
+        return run(first,()=>esc(was.name)+'’s order is back as it was','',then);
+      }
       if (k==='refresh') return run({action:'list'});
       if (k==='choose') {
         reviewingSplit = false;
@@ -1282,6 +1565,11 @@
         return $('[data-find]')?.focus();
       }
       if (k==='list') {
+        if (o && changing===o.key && (draftOf(o).telling || confirm==='cancel')) {
+          draftOf(o).telling = false;
+          confirm = '';
+          return paint();
+        }
         opened = false;
         confirm = confirmed = '';
         paint();
@@ -1362,7 +1650,7 @@
         confirm = k==='back' ? '' : k;
         paint();
         // The list of emails and the address can be tall: bring the press that sends clear of the bar below.
-        if (k==='bill') $('.fo-ask')?.scrollIntoView?.({block:'center'});
+        if (k==='bill') $('.np-or-side')?.scrollIntoView?.({block:'center'});
         return;
       }
 
@@ -1428,19 +1716,30 @@
       }
       if (k==='close') { modal = null; return paint(); }
     };
+    host.onkeydown = e => {
+      if (e.key!=='Escape' || !popped) return;
+      const was = popped;
+      popped = '';
+      paint();
+      $(`[data-go="pop-${was}"]`)?.focus();
+    };
     if (source) {
+      // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
+      const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
+      Object.assign(source,{where:()=>({tab:tab==='stock'?'stock':'orders',order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} : null}),
+        show:act,back:()=>act('list'),record:()=>act('harvest')});
       source.notice = work => {
         const note = $('[data-changes]');
         if (note && data?.summary) note.hidden = !Object.keys(work).some(k=>work[k]!==data.summary[k]);
       };
       source.resume = () => {
         if (modal?.kind==='books' && modal.away) return books('qb');
-        if (busy || confirm || groupWeek || modal) return;
+        if (busy || confirm || changing || groupWeek || modal) return;
         return run({action:'list'});
       };
       // The book is read once the plan is in the cloud: the first time, and again after a harvest was recorded here.
       source.synced = () => {
-        const waits = data ? stale && !modal && !confirm && !groupWeek && source.app.sync()?.chefBase?.()!==source.reviewed : true;
+        const waits = data ? stale && !modal && !confirm && !changing && !groupWeek && source.app.sync()?.chefBase?.()!==source.reviewed : true;
         if (!waits || busy || !source.app.sync()?.chefBase?.()) return;
         stale = false;
         run({action:'list'});

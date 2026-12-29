@@ -27,6 +27,15 @@
 .np-day-col > .np-guest .mc-todo-head-left { display: contents; }
 .np-day-col > .np-guest .mc-todo-when { margin-left: auto; }
 .np-day-col > .np-guest .mc-todo-side { order: -1; }
+/* a new farm's next step */
+.np-today[data-phone] .np-none { height: auto; min-height: 320px; padding: var(--np-space-24); }
+/* the greenhouses' headline over the day, only while it calls for the grower */
+.np-lead:empty { display: none; }
+.np-lead > section { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8); padding: var(--np-space-12) var(--np-space-12) var(--np-space-12) var(--np-space-16); background: var(--np-hot-soft); }
+.np-lead p { flex: 1 1 260px; min-width: 0; }
+.np-lead b { display: block; color: var(--np-hot-ink); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-lead small { display: block; font: 400 var(--np-type-13)/18px var(--np-face); }
+[data-phone] .np-lead .np-key[data-look="quiet"] { order: 1; }   /* under the words, the key that acts stands first */
 /* Scout's offer */
 .np-offer { display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); }
 .np-offer > svg { flex: none; width: 36px; height: 36px; margin-right: var(--np-space-4); }
@@ -309,7 +318,7 @@
   .np-sums .np-stack { display: none; }
 }
 .phone .view-sow:has(.np-veil) { container-type: normal; }
-.phone:has(.np-veil) > .np-foot { z-index: -1; }   /* the card lies over the whole screen, not over the page that scrolls */
+.phone[data-view="sow"]:has(.np-veil) > .np-foot { z-index: -1; }   /* on Today the card lies over the whole screen, not over the page that scrolls; on the Map it stays drawn behind, and the bar answers */
 /* ── on a phone ── the jobs are the page: what sets one apart stands under its name, and the ring is at the thumb */
 .np-today[data-phone] { display: flex; flex-direction: column; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); }
 .np-today[data-phone][data-week] { padding-bottom: 0; }

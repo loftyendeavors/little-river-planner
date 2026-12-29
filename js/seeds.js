@@ -629,6 +629,7 @@
       change,
       moveLot: (lot, to) => (lot.life === 'ordered' && to === 'usable' ? arrived(App.editStock(`${name}: order arrived`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name)) : change(lot, { status: to }, 'availability', to === 'usable' ? 'on hand' : to === 'ordered' ? 'on order' : 'set aside')),
       dropLot: lot => { if (App.editStock(`${name}: delete a lot`, (lib, ctx) => SL.deleteLot(lib, lot.id, ctx), name)) toast(`${name}: a lot deleted`, { label: 'Undo', run: App.undo }); else redraw(); },
+      pourLots: (lots, quantity) => { if (App.editStock(`${name}: ${lots.length} packets poured into one`, (lib, ctx) => SL.pourLots(lib, lots.map(l => l.id), quantity, ctx), name)) toast(`${name}: ${lots.length} packets poured into one`, { label: 'Undo', run: App.undo }); else redraw(); },
       savePacket: (unit, a) => savePacket({ v, name, stockKey }, unit, a),
       swapCan: !!W && !!v && n > 0 && W.choices(eng, v.id).length > 0,
       swapOpen: () => W.open(v.id, redraw),

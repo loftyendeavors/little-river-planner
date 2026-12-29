@@ -1,0 +1,6 @@
+/* what the winter light says of a house tomato, beside its planned first picking */
+.gc-light { grid-column: 3 / -1; }
+.gc-time > .gc-five .gc-light b { font-size: var(--type-15); line-height: 20px; }
+.gc-why { display: grid; gap: var(--space-8); width: min(320px, calc(100vw - 16px)); min-width: 0; box-sizing: border-box; padding: var(--space-16); font-size: var(--type-13); line-height: 1.45; }
+.gc-why p { margin: 0; } .gc-why p:first-child { font-size: var(--type-15); font-weight: 700; } .gc-why .than { color: var(--muted); }
+.np-led-light { margin: 0; font-size: var(--type-15); color: var(--ink-2); } .np-led-light b { font-weight: 600; color: var(--ink); }

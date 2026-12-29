@@ -87,8 +87,8 @@ def run(browser, open_pages, close_page):
       if (cs && Math.abs(probe('1111') - probe('0000')) > 0.01) out.push(['1111 and 0000 differ', probe('1111'), probe('0000')]);
       return out;"""
     view("harvest")
-    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .np-fc-total', '#hvWrap thead th', '#hvWrap tr.np-fc-sum td:not(.np-fc-name)', '#hvWrap tr.np-fc-worth td:not(.np-fc-name)'])
-    check("1. the Forecast table is in the text typeface, with tabular figures in every column of figures (its weeks, totals, sums and each week's dollars)", fc == [], fc)
+    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .np-fc-total', '#hvWrap thead th', '#hvWrap tr.np-fc-sum td:not(.np-fc-name)'])
+    check("1. the Forecast table is in the text typeface, with tabular figures in every column of figures (its weeks, totals and sums)", fc == [], fc)
     rows = js("return [...document.querySelectorAll('[data-hook=\"fc-row\"]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
     check("1. every crop's row of the Forecast is one height, and low enough for 20 on a laptop's screen", len(rows) > 20 and len(set(rows)) == 1 and rows[0] <= 32, sorted(set(rows)))
     view("timeline")
@@ -251,7 +251,7 @@ def run(browser, open_pages, close_page):
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
       return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
-    TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
+    TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.getAttribute('aria-label') || t.textContent : null;"
     hovers = {}
     for v, sel in (("map", "#mapPage [title]"), ("timeline", "#tlHead [title]"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)

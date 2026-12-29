@@ -863,6 +863,11 @@ t('#1178 rule 7: a squeeze is asked for only at a meter two bands from the other
   assert.deepStrictEqual(asked, { bedId: full[1], spot: 'middle', crop: 'tomato', pctFull: 31, others: 82 });
   assert.ok(dryLine > 31 && dryLine < 80);
   assert.strictEqual(soil([80, 78, 84]), null, 'all in line');
+  // One far above the others is asked about too. Dry in the hand there, it is set aside, and nothing more is asked.
+  const high = [dryLine - 4, dryLine - 4, dryLine + 30], book = meters(high), asks = asksOn(book, JUL5).soil;
+  assert.deepStrictEqual([asks.pctFull, asks.others, asks.spot], [high[2], high[0], K.SPOTS[2]]);
+  const { bedId, spot, pctFull, others } = asks, felt = K.soil(book, HA, JUL5, { bedId, spot, feel: 'dry', meter: { pctFull, dryLine, others }, at: at(JUL5) });
+  assert.deepStrictEqual([asksOn(felt, JUL5).soil, Object.values(felt.probePlacements).map(p => !!p.steppedOut)], [null, [false, false, true]], 'the week goes by the two low ones');
   assert.strictEqual(soil([dryLine + 2, 31, dryLine + 3]), null, 'one band off');
   assert.strictEqual(soil([80, 31]), null, 'one other');
   assert.strictEqual(soil([80, 31, 84], { 1: { day: JUL1 } }), null, 'silent since July 1');

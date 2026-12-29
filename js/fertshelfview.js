@@ -265,8 +265,8 @@
   function door() {
     if (!root.LRFWaterView.on()) return null;
     const day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), { first } = S.shelf(eng(), App.state.plan.lrfNext?.waterFeed || {}, day, App.planYear());
-    return h('section.wf-block', h('h3', 'Fertilizer'), first ? h('p', `${first.product.name} runs out first, ${first.now ? 'now' : `about ${dayWords(first.out)}`}.`) : null,
-      h('div.wf-line', h('button.btn', { type: 'button', dataset: { hook: 'fs-door' }, onclick: () => root.LRFWaterView.openShelf() }, 'Fertilizer on the shelf')));
+    return h('button.np-card.np-sup-door', { type: 'button', dataset: { hook: 'fs-door' }, onclick: () => root.LRFWaterView.openShelf() },
+      h('span', h('b', 'Fertilizer'), h('small', first ? `${first.product.name} runs out first, ${first.now ? 'now' : `about ${dayWords(first.out)}`}` : 'Kept with Water and feed')), root.LRFParts.icon('right'));
   }
   root.LRFFertShelfView = { fresh, page, back, door };
 })(window);
