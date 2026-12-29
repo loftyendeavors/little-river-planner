@@ -50,7 +50,7 @@
   const MOST = 12;   // the new things a card names; with more, they stand in "Everything before" with their mark
   /** The page a build's line is about: the first of the planner's pages it names. */
   const PAGES = { Map: ['map', 'map'], Today: ['sow', 'today'], Tasks: ['sow', 'today'], Timeline: ['timeline', 'season'], Successions: ['succession', 'season'], Nursery: ['trays', 'tray'], Houses: ['climate', 'glasshouse'], Water: ['water', 'field'],
-    Harvest: ['pick', 'harvest'], Deliveries: ['orders', 'harvest'], Orders: ['orders', 'harvest'], Forecast: ['harvest', 'season'], Crops: ['assume', 'day'], Seed: ['seeds', 'packet'] };
+    Harvest: ['pick', 'harvest'], Deliveries: ['orders', 'harvest'], Orders: ['orders', 'harvest'], Kitchens: ['kitchens', 'harvest'], Forecast: ['harvest', 'season'], Crops: ['assume', 'day'], Seed: ['seeds', 'packet'] };
   const NAMED = new RegExp(`\\b(${Object.keys(PAGES).join('|')})\\b`);
   function pageOf(did) {
     const [, name] = did.match(NAMED) || [], [view, icon] = PAGES[name] || [], tab = view && document.querySelector(`[data-view-btn="${view}"]`);

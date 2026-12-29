@@ -1,6 +1,6 @@
 # A first pick counted by winter light, round 2 (December 28, 2026)
 
-**Waits for the owner's answer in the review book.** Nothing is built. #351. The estimate, its sources and its limits are in `../README.md` and have not changed.
+**Kept** (review book, December 28, 2026, 5:23 pm) and built in `js/winterlight.js`. #351. The estimate, its sources and its limits are in `../README.md` and have not changed.
 
 **The ask** (review book, 3:37 pm, on round 1): "Yes to this but still needs more visual polish".
 

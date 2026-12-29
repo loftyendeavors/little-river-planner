@@ -28,6 +28,7 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 def fake(y):   # the page's clock: Wednesday May 5 of the plan's year, ten in the morning
     return f"(() => {{ const R = Date, off = new R({y}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
 # The two halves, written out here and not read from the page: nursery is the raising of the plant, field is planting and seed sown in place.
@@ -42,7 +43,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height, ctx=None):
         ctx = ctx or browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
-        ctx.add_init_script(SIDE_PANEL)
+        ctx.add_init_script(LATE_STAY); ctx.add_init_script(SIDE_PANEL)
         page = ctx.new_page(); page.add_init_script(fake(2027))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
@@ -69,7 +70,7 @@ with sync_playwright() as pw:
     bar = js("""const words = [...document.querySelectorAll('.np-word')];
       return { order: words.map(w => [w.querySelector('[data-word-btn]').textContent, ...[...w.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn)]), titles: [...document.querySelectorAll('[data-hook="view-tab"]')].every(b => (b.title || '').length > 10) };""")
     check("the bar reads Map, Today, Plan, Nursery, Houses, Field, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
-          bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses", "climate", "water", "equipment", "pests"], ["Field", "fields"], ["Harvest", "harvest", "pick", "orders"], ["Crops", "assume", "seeds"]], bar)
+          bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses", "climate", "water", "equipment", "pests"], ["Field", "fields"], ["Harvest", "harvest", "pick", "orders", "kitchens"], ["Crops", "assume", "seeds"]], bar)
     check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
     crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)

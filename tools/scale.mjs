@@ -46,6 +46,7 @@ const MARKS = [
   '.np-sup-cases i', '.np-sup-pile i', '.np-sup-kinds span::before',   // a case, a bag of mix, and the square of each kind under the pile
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.np-fm-beds > i',                      // a bed of a garden's tile on a phone's Map, a few pixels wide
+  '.np-kitchens u', '.np-kitchens .np-kt-key u',   // a week of an ask, nine pixels wide, and the same square in the key that explains it
   '.np-su-phone .np-su-bar', '.np-su-phone .np-su-kept .np-su-squares > i', '.np-su-phone .np-su-short .np-su-squares > i',   // a week on a phone, a few pixels wide
   '.lkm.found',                           // the still, square drop on the Water map
 ];

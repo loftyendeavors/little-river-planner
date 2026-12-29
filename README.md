@@ -39,6 +39,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Forecast.** What the plan gives and earns, by week and by crop, which weeks have none, and what could still fill them.
 - **Restaurants.** Each kitchen gets a private link to its own share of the harvest. It never sees another customer or the farm's total.
+- **Kitchens.** What each kitchen asks for this season, week by week against the forecast, is approved, held or declined, and told in one note.
 - **Orders.** Requests are reviewed, picked, packed and turned into one QuickBooks Online invoice each.
 
 ### Run the houses and the water

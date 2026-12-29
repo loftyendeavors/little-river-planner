@@ -60,6 +60,7 @@
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
   root.LRFPestsPage.init();
+  root.LRFKitchensPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
   root.LRFShortPage.init();
