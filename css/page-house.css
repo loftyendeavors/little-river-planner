@@ -105,7 +105,7 @@
 .np-hs-zone > p small { flex: 1; min-width: 0; }
 .np-hs-zone strong { font-weight: 600; }
 .np-hs-zone strong[data-look="go"] { color: var(--np-g4); }
-.np-hs-band { position: relative; display: block; height: 8px; margin: var(--np-space-12) 0 var(--np-space-8); border-radius: var(--np-corner-round); background: linear-gradient(90deg, color-mix(in srgb, var(--np-hot) 40%, var(--np-sheet)) calc(var(--low) - 2px), var(--np-sheet) 0 calc(var(--low) + 2px), var(--np-g2) 0 calc(var(--high) - 2px), var(--np-sheet) 0 calc(var(--high) + 2px), var(--np-blu) 0); }
+.np-hs-band { position: relative; display: block; height: 8px; margin: var(--np-space-12) 0 var(--np-space-8); border-radius: var(--np-corner-round); background: linear-gradient(90deg, #3c908a calc(var(--low) - 2px), var(--np-sheet) 0 calc(var(--low) + 2px), var(--np-g2) 0 calc(var(--high) - 2px), var(--np-sheet) 0 calc(var(--high) + 2px), var(--np-blu) 0); }
 .np-hs-band > i { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border: 2px solid var(--np-sheet); border-radius: var(--np-corner-round); background: var(--np-ink); }
 .np-hs-finds > p { padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
 .np-hs-finds :is(b, small) { display: block; }

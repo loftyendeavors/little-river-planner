@@ -116,6 +116,17 @@ with sync_playwright() as p:
         page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_selector("#mapPage[data-ready]"); page.wait_for_function("!document.body.classList.contains('phone')"); wide = page.evaluate(TURNED)
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_function("document.body.classList.contains('phone')"); page.wait_for_selector("#mapPage[data-ready]"); lines.first.wait_for(); narrow = page.evaluate(TURNED)
         check(at + "a window made wide has the computer's Map, and made narrow again the phone's; nothing is written", wide == [False, True] and narrow == [True, False] and page.evaluate("JSON.stringify(LRFApp.state.plan.gardens)") == kept, [wide, narrow])
+        # made narrow while the computer's gardens still wait for their pictures, and wide again: they come, and nothing is left waiting
+        page.evaluate("window.asked = 0; LRFMapPage.studio().idle = () => { window.asked++; return false; }")
+        page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_function("window.asked > 3")   # the gardens stand unseen, and ask whether their pictures are here
+        held = page.evaluate("document.querySelectorAll('#mapPage [data-waits]').length")
+        # the pictures are here while the plan is still read for the phone: the reading is held until whoever waited for them (every 40 ms, js/mappage.js) has asked again
+        page.evaluate("""() => { const of = LRFMapSay.of; window.reads = false;
+          LRFMapSay.of = (...a) => { const say = of(...a), work = say.work; say.work = n => window.reads && work.call(say, n); return say; };
+          LRFApp.on('phone', () => { delete LRFMapPage.studio().idle; setTimeout(() => { window.reads = true; }, 200); }); }""")
+        page.set_viewport_size({"width": width, "height": height}); page.wait_for_function("document.body.classList.contains('phone')"); page.wait_for_selector("#mapPage[data-ready]")
+        page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_selector("#mapPage[data-ready]"); page.wait_for_function("!document.body.classList.contains('phone')")
+        check(at + "a window made narrow while the Map opens raises no error, and its gardens stand when it is wide again", held == 2 and page.evaluate("document.querySelectorAll('#mapPage [data-waits]').length") == 0 and not errors, [held, errors[:2]])
         check(at + "no error", not errors, errors[:3])
         page.context.close()
     browser.close()

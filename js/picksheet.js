@@ -46,7 +46,7 @@
     const small = [kinds(x), ...said.map(([name, list]) => (columns ? notes(list) && `${notes(list)} for ${name}` : `${name} ${[num(sum(list), 3), notes(list)].filter(Boolean).join(' ')}`))].filter(Boolean);
     const amount = x.done && !(x.need > 0) ? 'Picked' : x.ask ? figure(x.need, x) : ['about ', figure(x.need, x, false)];
     return h('p.np-pr-pick', { 'data-first': first, dataset: { hook: 'pick-row', line: x.key } },
-      h('span', first ? h('b', x.name) : null, small.map(words => h('small', words))), h('span', Page().where(x)),
+      h('span', first ? h('b', x.name) : null, small.map(words => h('small', words))), h('span', Page().where(x), x.waits ? h('small', h('b', x.waits.paper)) : null),
       h('span.np-pr-much', amount, x.have > 0 && x.need > 0 ? h('small', `${num(x.have, 3)} picked`) : null), h('span.np-pr-came', x.done && x.have > 0 ? num(x.have, 3) : null),
       columns ? kitchens.map(name => h('span.np-pr-for', first && theirs(x, name).length ? [h('b', num(sum(theirs(x, name)), 3)), box()] : null)) : box(x.done));
   }

@@ -3,12 +3,12 @@
    --ll is the column of names, --hb a bar, --pitch from one bar to the next in a bed, --pad over a bed's first bar. */
 .np-timeline { height: 100%; min-height: 0; padding: var(--np-space-12) var(--np-space-24) 0; }
 body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: var(--np-space-12); }
-/* the colors of the crops: each its own hue (js/timeline.js, hueOf), all as light and as full as this says, about two thirds of the plan's own */
+/* the colors of the crops: each its own hue (js/timeline.js, hueOf), all as light and as full as this says. A picked stretch is no darker than a name in ink reads on at 4.5 to 1 */
 .np-timeline :is(.np-tl-bar, .np-tl-weeks, .np-tl-cardkey) {
-  --np-pick: oklch(calc(0.775 + var(--l) * 0.045) clamp(0.055, calc(var(--c) * 0.58), 0.078) var(--h));   /* the days it is picked, */
-  --np-ripe: oklch(calc(0.7 + var(--l) * 0.045) clamp(0.06, calc(var(--c) * 0.66), 0.092) var(--h));   /* deeper to the last of them */
+  --np-pick: oklch(calc(0.725 + var(--l) * 0.03) clamp(0.052, calc(var(--c) * 0.62), 0.07) var(--h));   /* the days it is picked, */
+  --np-ripe: oklch(calc(0.635 + var(--l) * 0.035) clamp(0.058, calc(var(--c) * 0.75), 0.086) var(--h));   /* deeper to the last of them */
   --np-grow: oklch(0.955 calc(clamp(0.045, calc(var(--c) * 0.48), 0.058) * 0.36) var(--h));   /* while it grows, */
-  --np-near: oklch(0.885 calc(clamp(0.045, calc(var(--c) * 0.48), 0.058) * 0.85) var(--h));   /* stronger as its picking comes near */
+  --np-near: oklch(0.87 calc(clamp(0.045, calc(var(--c) * 0.48), 0.058) * 0.72) var(--h));   /* stronger as its picking comes near */
 }
 
 /* the head */
@@ -216,7 +216,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-room-say[hidden] { display: none; }
 .np-tl-room-say b { color: var(--np-ink); font-weight: 600; }
 .np-tl-ghost { position: absolute; z-index: 5; border-radius: var(--np-corner-round); background: color-mix(in srgb, var(--np-g2) 35%, transparent); box-shadow: inset 0 0 0 2px var(--np-g4); pointer-events: none; }
-.np-tl-ghost[data-state="blocked"] { background: color-mix(in srgb, var(--np-hot) 18%, transparent); box-shadow: inset 0 0 0 2px var(--np-hot); }
+.np-tl-ghost[data-state="blocked"] { background: color-mix(in srgb, var(--np-ink) 12%, transparent); box-shadow: inset 0 0 0 2px var(--np-hot); }
 .np-tl-ghost[hidden] { display: none; }
 .np-tl-scroll.panning, .np-tl-scroll.panning :is(.np-tl-open, .np-tl-label) { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .np-tl-room-hint { position: fixed; z-index: 70; display: grid; gap: var(--np-space-8); width: 320px; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); box-shadow: 0 0 0 1px var(--np-line), 0 16px 40px rgba(19, 36, 28, 0.18); pointer-events: none; }
