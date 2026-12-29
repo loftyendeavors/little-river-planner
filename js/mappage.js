@@ -1,9 +1,9 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and five
- * questions change what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
+/* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and the
+ * question at the top changes what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
  *
  * This file is the page: its head, its keys, the strip at its foot, the question's menu and the words over a bed under the pointer. What the
- * beds say is js/mapsay.js, where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
+ * beds say is js/mapsay.js (the farm through the year is js/mapyear.js), where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
  * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
  * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
  *

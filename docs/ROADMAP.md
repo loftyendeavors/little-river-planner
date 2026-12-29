@@ -172,7 +172,6 @@ Part of "Done when" on every issue above.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Scout's tour in the app (#1296), in place of the set-up film (#345). Its drawing is kept (Dec 29, 2026, `docs/design/scout-tour/round-3/`); built when a building place is free.
-- The Map through the year, "The Year" (#1750). The drawing is kept (Dec 29, 2026, `docs/design/map-year/round-2/`); built when a building place is free.
 - Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
 
 ## Rules of this page
