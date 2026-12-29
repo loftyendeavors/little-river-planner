@@ -21,6 +21,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=sys.argv[1]))
 threading.Thread(target=server.serve_forever, daemon=True).start()
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 SEEN = """() => {
   const planned = (() => { const e = LRFApp.state.engine, b = e.plan.beds.find(b => e.gardenOf(b)?.name === 'House A' && String(b.bed) === '2'),
     r = e.cropsAt(b.id, LRFEngine.s2d('2027-06-27'))[0], y = e.yieldOf(r.planting, r); return (e.soldOf(r.planting, r, y) || [y])[0].units; })();
@@ -31,13 +32,14 @@ SEEN = """() => {
   }
   const tasks = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state))
     .map(t => ({ due: t.due, half: t.half, sow: !!t.sow, title: t.title, crop: t.line.crop?.name || '', variety: t.line.variety?.name || '' }));
-  window.facts = LRFScoutQuestions.facts(LRFApp.state.engine, LRFEngine, { tasks, stock, planned });
+  window.facts = LRFScoutQuestions.facts(LRFApp.state.engine, LRFEngine, { tasks, stock, planned, more: window.scoutFacts });
   return LRFScoutQuestions.list.map(q => ({ id: q.id, by: q.by, ask: LRFScoutQuestions.asked(q, facts) }));
 }"""
 passed, failed, waiting = 0, [], []
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1440, "height": 840}, timezone_id="America/New_York")
+    page.add_init_script(LATE_STAY)
     page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))
     page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
     page.wait_for_function("window.LRFApp?.state.ready")

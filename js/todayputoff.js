@@ -17,6 +17,7 @@
   /** Drawn again, with the keyboard kept where it was: on the same key, else on the card's first one, else on the list. */
   function redraw() {
     const el = document.activeElement, mine = !!el && !!el.closest('.np-off, .np-work > footer'), name = b => [b.dataset.hook, b.dataset.day, b.getAttribute('aria-label') || b.textContent].join('|'), was = mine ? name(el) : '';
+    if (root.LRFTodayMissed.on()) return root.LRFTodayMissed.refresh();
     root.LRFSowView.render();
     if (!mine) return;
     const keys = [...document.querySelectorAll('.np-off button, .np-work > footer button')].filter(b => !b.disabled);
@@ -163,8 +164,16 @@
     const bars = (list, look) => list.flatMap((x, i) => [{ from: x.from, to: x.first ? plus(x.first, -1) : x.to || to, look: look || 'grow', el: look ? null : h('i', String(i + 1)) }, x.first ? { from: x.first, to: x.to || to, look: look ? 'was-pick' : 'pick' } : null].filter(Boolean));
     return strip(from, to, [{ name: 'Was', bars: bars(was, 'was') }, { name: 'Now', bars: bars(now) }]);
   }
+  /** Under a sowing in the window of those never done: the three keys, or the day being picked or asked about in their place. */
+  function inWindow(t, m) {
+    const mine = view && view.keys[0] === t.key;
+    if (mine && view.mode === 'ask' && !Desk().offCheck(view.keys, view.date).ok) view = null;
+    const job = { ...t, title: t.line.name };
+    return !mine || !view ? keysEl(t, m) : view.mode === 'days' ? daysEl(job, m) : askEl(job, m);
+  }
   /** The card that stands in place of a job's own, or null: a day being picked, or a change being asked. */
   function card(m, nameOf) {
+    if (root.LRFTodayMissed.on()) return null;   // the window over the page draws it (inWindow)
     if (refused && (refused.whole ? !!m.open || m.day !== m.now : refused.keys[0] !== m.open)) refused = null;
     if (!view) return null;
     const jobs = view.keys.map(k => m.jobs.find(t => t.key === k)), { whole } = view, open = jobs.every(t => t && (t.state === 'open' || t.state === 'part'));
@@ -180,5 +189,5 @@
     view = null;
     refused = null;
   }
-  root.LRFTodayPutOff = { drop, no: noEl, keys: keysEl, bed: bedEl, wait: waitFact, card, press, on: () => !!view };
+  root.LRFTodayPutOff = { drop, no: noEl, keys: keysEl, bed: bedEl, wait: waitFact, card, inWindow, press, on: () => !!view };
 })(window);

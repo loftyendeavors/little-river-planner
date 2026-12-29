@@ -884,6 +884,7 @@
   // Hydrawise itself. A station is started only from a sheet that says which station and for how long.
   const H = root.LRFHydrawise;
   const hw = { status: null, runs: [], error: '', at: 0, busy: false, sending: false, timer: null, off: false, serviceKey: '', year: 0, gen: 0 };
+  root.LRFWaterReads = { week: () => root.LRFZoneReads.week(hw.status) };   // for a look-up
   const hwService = root.LRFService.service, hwServiceKey = root.LRFService.signIn;
   function hwResetIfChanged() {
     const key = hwServiceKey();

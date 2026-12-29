@@ -249,14 +249,18 @@
       h('div.gc-mends', x.mends.map(m => h('button.gc-mend', { type: 'button', hidden: K.readOnly(), dataset: { hook: 'card-settle-mend' }, onclick: () => H.mend(at, m) }, h('b', m.label), m.detail ? h('small', m.detail) : null))));
   }
 
-  /** The foot of one planting's card. env: { C, H, live(y, places), keep(p, change, label), keepPlaces(T, at, label) }. */
+  /**
+   * The foot of one planting's card. env: { C, H, live(y, places), keep(p, change, label), keepPlaces(T, at, label), plain }. plain: a line of
+   * the card that is there only while there is something in it; the sentence is asked for from the card's menu (C.tell).
+   */
   function make(env, x) {
     const { C, H } = env, box = h('div.gc-scout', { dataset: { hook: 'gc-scout' } });
     const face = h('button.gc-crest', { type: 'button', 'aria-label': 'Tell Scout what to change', title: 'Tell Scout what to change', disabled: K.readOnly() });
     face.innerHTML = K.CREST;
     const say = (...kids) => {
       clear(box);
-      UI.add(box, [face, ...kids]);
+      box.hidden = false;
+      UI.add(box, [env.plain ? null : face, ...kids]);
     };
     const state = name => {
       if (name) box.dataset.state = name;
@@ -353,11 +357,17 @@
       const n = waiting ? null : held || notice(x, H);
       C.warned = !!(n && n.date);   // a date warning said here is not said again under every figure and step
       if (waiting) return say(waiting);
+      if (!n && env.plain) {
+        clear(box);
+        box.hidden = true;
+        return null;
+      }
       if (!n) return say(K.readOnly() ? null : h('button.gc-tell', { type: 'button', dataset: { hook: 'gc-tell' }, onclick: ask }, 'Tell Scout what to change'));
       state(n.bad ? 'bad' : 'has');
       return say(...noticeParts(n));
     }
     rest();
+    C.tell = ask;
     return box;
   }
 
