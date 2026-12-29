@@ -11,6 +11,9 @@ except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
 # A check's browser can stick at its start with nothing printed, and used to hold the whole part until GitHub's 30 minutes were up.
 # A check that is still running after LIMIT seconds is stopped and tried once more; the slowest takes about 400.
 python3() {
+  # LRF_COVER: which of the planner's files a check uses is written down as it runs (tests/cover.py); the drills kill their
+  # own browser and always run, so they are not listened to
+  if [ -n "${LRF_COVER:-}" ]; then case "$2" in */drill_check.py) ;; *_check.py|*/browser_core.py|*/tour19.py) _f=$1; shift; set -- "$_f" "$T/cover.py" "$@" ;; esac; fi
   case "$2" in
     *.py) timeout -k 10 "${LIMIT:-600}" env ${WIDTHS:+WIDTHS="$WIDTHS"} python3 "$@"; _r=$?
       [ $_r -eq 124 ] || [ $_r -eq 137 ] || return $_r
@@ -35,7 +38,10 @@ for n in "$@"; do
   if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ]; }; then
     echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi
+  # LRF_CHECKS: the checks a pull request's change can affect (tests/pick.mjs). The others wait for the full run on main, said the same way.
+  if [ -n "${LRF_CHECKS:-}" ]; then case " $LRF_CHECKS " in *" $n "*) ;; *) echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue ;; esac; fi
   case $n in
+    opening) python3 -I $T/opening_check.py $APP 2>&1 | tally opening ;;   # the planner opened and nothing more: what tells no check from another (tests/touches.mjs)
     newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # the Map (#1389): the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet; #1390: every garden opened and closed, every bed pressed, the keyboard alone, a door, paper; #1391: planted from the list, moved and traded by hand, the farm arranged, each taken back
     new-farm) python3 -I $T/new_farm_check.py $APP $PLAN 2>&1 | tally new-farm ;;   # #1414: a field of 120 beds, on a laptop and a phone: every ten opened, planted from, carried between rows, arranged; nothing written by showing it
     gardenset) python3 -I $T/gardenset_check.py $APP $PLAN 2>&1 | tally gardenset ;;   # #1415: a garden's settings from its name on the Map: nothing written before Save, one step and one Undo, a change elsewhere, Esc, a phone

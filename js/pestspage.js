@@ -157,7 +157,7 @@
       const { ended } = Log.hours(x.row), when = x.row.day === m.today ? (ended > new Date(m.now).setHours(12, 0, 0, 0) ? 'sprayed this afternoon' : 'sprayed this morning') : `sprayed ${dayWord(x.row.day)}`;
       const done = x.until === null ? 0 : Math.max(0, Math.min(1, (m.now - ended) / (x.until - ended)));
       return h('section.np-pest-out', { dataset: { hook: 'pest-out', id: x.id } }, h('span', `${whereWords(x.row)}, ${when}`), h('b', x.until === null ? 'Keep Out Until Its Label Is Read' : `Keep Out Until ${until(x.until)}`),
-        x.until === null ? P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' }) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
+        x.until === null ? (App.crew ? null : P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' })) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
     });
   }
   const save = (next, label) => {

@@ -1,0 +1,54 @@
+<header class="np-bar">
+  <div class="np-farm">
+    <button type="button" class="np-farm-key" id="dataBtn" disabled=""><span class="np-farm-name">Example Farm</span> <small class="np-farm-year" id="seasonYear">2027</small></button>
+  </div>
+  <nav class="np-words" aria-label="Pages">
+    <div class="np-word" data-word="map">
+      <button type="button" class="np-tab np-map-key" data-word-btn="map" data-sign="map" data-here="" aria-current="page"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="map"><path d="M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20"></path></svg><span data-text="Map">Map</span></button>
+    </div>
+    <div class="np-word" data-word="today">
+      <button type="button" class="np-tab" data-word-btn="today"><span data-text="Today">Today</span></button>
+    </div>
+    <div class="np-word" data-word="plan" data-many="">
+      <button type="button" class="np-tab" data-word-btn="plan"><span data-text="Plan">Plan</span></button>
+    </div>
+    <div class="np-word" data-word="nursery">
+      <button type="button" class="np-tab" data-word-btn="nursery"><span data-text="Nursery">Nursery</span></button>
+    </div>
+    <div class="np-word" data-word="houses" data-many="">
+      <button type="button" class="np-tab" data-word-btn="houses"><span data-text="Houses">Houses</span></button>
+    </div>
+    <div class="np-word" data-word="field" data-many="">
+      <button type="button" class="np-tab" data-word-btn="field"><span data-text="Field">Field</span></button>
+    </div>
+    <div class="np-word" data-word="harvest" data-many="">
+      <button type="button" class="np-tab" data-word-btn="harvest"><span data-text="Harvest">Harvest</span></button>
+    </div>
+    <div class="np-word" data-word="crops" data-many="">
+      <button type="button" class="np-tab" data-word-btn="crops"><span data-text="Crops">Crops</span></button>
+    </div>
+  </nav>
+  <div class="np-acts">
+    <button type="button" class="np-tab np-slim" id="findBtn" data-sign="find" aria-label="Find"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="find"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20"></path></svg><span>Find</span></button>
+    <button type="button" class="np-tab" id="settleBadge">Loose ends<b>30</b></button>
+    <div class="np-scout" id="priver">
+      <button type="button" id="pmark" aria-label="Ask Scout" class="scout-hot">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" width="28" height="28">
+  <path fill="#10231c" d="M19 87Q42 60 25 41L62 24Q69 31 72 39Q80 40 87 48Q80 47 74 51C81 63 72 68 68 58Q65 69 81 87Q51 108 19 87Z"></path>
+  <path fill="#fff" stroke="#10231c" stroke-width="4.8" stroke-linejoin="round" d="M32 57Q25 53 30 44Q20 48 16 55C7 50 11 35 23 30Q16 31 11 36C9 20 29 10 47 17Q44 13 37 12C46 0 68 3 71 17Q83 12 88 26L82 25Q91 37 79 41Q78 36 73 33Q74 38 70 41L61 36Q58 45 46 47Q35 48 32 57Z"></path>
+  <circle cx="64.5" cy="45.5" r="3.2" fill="#fff"></circle>
+</svg><span>Scout</span>
+      </button>
+      <button type="button" id="pvoice" aria-label="Speak to Scout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"></path></svg></button>
+    </div>
+  </div>
+</header>
+<!--FOOT-->
+<nav class="np-foot" aria-label="Places">
+  <button type="button" data-place="today" data-sign="today"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="today"><path d="M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"></path></svg>Today</button>
+  <button type="button" data-place="map" data-sign="map" aria-current="page"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="map"><path d="M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20"></path></svg>Map</button>
+  <button type="button" data-place="houses" data-sign="houses"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="houses"><path d="M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17"></path></svg>Houses</button>
+  <button type="button" data-place="field" data-sign="field"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="field"><path d="M3.5 20h17M12 20v-8.5M12 11.5C12 7.8 9.5 5.5 5 5.5c0 4 2.6 6 7 6ZM12 14c0-3 2.2-5 6.8-5 0 3.4-2.6 5-6.8 5Z"></path></svg>Field</button>
+  <button type="button" data-place="harvest" data-sign="harvest"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="harvest"><path d="M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0"></path></svg>Harvest</button>
+  <button type="button" data-place="more" data-sign="more" data-pending="30"><svg class="np-icon" viewBox="0 0 24 24" aria-hidden="true" data-icon="more"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg>More</button>
+</nav>

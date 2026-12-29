@@ -89,7 +89,7 @@ check('checks.yml scope job uses git diff --no-renames --name-only', scopeScript
 check(
   'checks.yml part job skips notes and runs only node for no_browser',
   partBlock.includes("needs.scope.outputs.scope != 'notes'") &&
-    partBlock.includes("needs.scope.outputs.scope == 'no_browser' && '[\"node\"]' || needs.plan.outputs.parts"),
+    partBlock.includes("needs.scope.outputs.scope == 'no_browser' && '[\"node\"]' || needs.scope.outputs.parts"),
 );
 check('checks.yml lint job skips only notes', lintBlock.includes("needs.scope.outputs.scope != 'notes'"));
 
@@ -284,6 +284,8 @@ for (const file of [
   'AGENTS.md',
   'CLAUDE.md',
   'tests/REVIEW.md',
+  'tests/pick.mjs',
+  'tests/functions.mjs',
   '.agents/rules/testing.md',
   '.agents/plugins/lrf-dev/scripts/pre-tool-guard.mjs',
   '.claude/agents/t3-reader.md',
