@@ -13,6 +13,8 @@ FAULTS = [
  ("a record leaves the phone with the answer, not with the list", "out = out.map(x => (answers.has(x.id) && answers.get(x.id).seq ? { ...x, seq: answers.get(x.id).seq } : x)).filter(x => {", "out = out.filter(x => !(answers.has(x.id) && answers.get(x.id).seq)).filter(x => {", "sent once and no longer kept"),
  ("one whose answer was lost is taken back without a word", "if (x && !x.tried) {", "if (x) {", "the farm hears of that too"),
  ("who was first is not told", "if (no.no === 'held') host.told(", "if (false) host.told(", "the first to be heard has it"),
+ ("taking back what was refused is refused in its turn, and said", ".filter(g => !refused.has(g.x.of))", "", "told once, as theirs"),
+ ("the pictures stay where the last of a clearing was cut short", "        host.forgotten();\n        await host.kept", "        await host.kept", "clears the farm’s pictures too"),
  ("records go up in any order", "for (const x of out) {", "for (const x of [...out].reverse()) {", "in the order they were made"),
  ("more go up at once than the service takes", "BATCH = 60", "BATCH = 500", "no more at a time than the service takes"),
  ("an earlier copy does not bring back what came after", "log = copy && n >= copy.n ?", "log = copy ?", "made from an earlier plan"),

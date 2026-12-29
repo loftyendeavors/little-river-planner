@@ -143,6 +143,7 @@
     async function open() {
       if (copy) return;
       if (!me || !me.key) {   // it was shut out, and may have been closed before all it held was gone
+        host.forgotten();
         await host.kept.clear().catch(() => {});
         return;
       }
@@ -273,8 +274,11 @@
           if (no) gone.push({ x, no: answers.get(x.id) });
           return !no;
         });
+        // taking back what was refused is nothing: the farm never had it, and the helper has been told why
+        const refused = new Set(gone.map(g => g.x.id));
+        out = out.filter(x => !refused.has(x.of));
         keepOut();
-        for (const { x, no } of gone) {
+        for (const { x, no } of gone.filter(g => !refused.has(g.x.of))) {
           const name = isObj(x.data) ? x.data.name || x.data.text || '' : '';
           if (no.no === 'held') host.told({ kind: 'held', name, by: no.by, at: no.at });
           else host.told({ kind: 'no', name });

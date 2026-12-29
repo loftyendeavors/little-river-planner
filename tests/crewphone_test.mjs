@@ -150,6 +150,18 @@ const enters = (phone, person, sure) => phone.enter(Phone.read(new URL(linkFor(p
   await later.look();
   check('of two who did one job the first to be heard has it, and the other is told who', whoDid(later.view().plan, TWO).who === 'Sam' && same(later.told.map(x => [x.kind, x.by, x.name]), [['held', 'Sam', `Sow ${TWO.id}`]]) && later.state().waiting === 0, [later.told, whoDid(later.view().plan, TWO)]);
 
+  // one of them takes theirs back, after a try that came to nothing and before hearing that it was not first
+  w.full = true;
+  const second = later.did(THREE);
+  await later.look();
+  w.full = false;
+  other.did(THREE);
+  await other.look();
+  later.told.length = 0;
+  later.takeBack(second);
+  await later.look();
+  check('taking back what somebody else did first is told once, as theirs, and leaves the job done', same(later.told.map(x => [x.kind, x.by]), [['held', 'Sam']]) && whoDid(later.view().plan, THREE).who === 'Sam' && later.state().waiting === 0, [later.told, whoDid(later.view().plan, THREE), later.state()]);
+
   // the farm goes back to an earlier plan
   w.goBack();
   await w.sends(false);
@@ -330,6 +342,9 @@ const enters = (phone, person, sure) => phone.enter(Phone.read(new URL(linkFor(p
   a.did(ONE);
   a.leave();
   check('a grower who takes the phone back leaves nothing of the farm on it, and nothing to send', a.state().status === 'none' && a.view() === null && !b.db && b.words() === '', [a.state(), b.words().slice(0, 200)]);
+  const again = browser(), pictures = page(w, again);
+  await pictures.open();
+  check('opened with nobody let in, it clears the farm’s pictures too', again.forgot === 1, again.forgot);
   w.down = false;
   enters(a, sam);
   await a.look();
