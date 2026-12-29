@@ -1,6 +1,6 @@
 # Kitchens, round 6: the weeks on the card (Dec 28, 2026)
 
-**It waits for a yes. Nothing here is built.** Round 5's layout stays: "going in the right direciton one more improve iteration".
+**Kept: approved in the review book on Dec 28, 9:44 pm. Not built yet.** Round 5's layout stays: "going in the right direciton one more improve iteration".
 
 | Still | What it shows |
 |---|---|
