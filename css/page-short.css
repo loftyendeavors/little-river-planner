@@ -1,0 +1,72 @@
+/* ── Fill Short Weeks (js/shortpage.js; #1305) ── a crop week by week, the months side by side, each week filled as high as there is to pick; beside them the
+   planting that fills the week pressed. On a phone the planting comes first and the months stand under it. */
+.np-short { --np-sw-planned: #b4dcc0; --np-sw-short: #f9cfae; --np-sw-adds: #6dba8c; display: flex; flex-direction: column; gap: var(--np-space-12); height: 100%; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+.np-sw-title { margin-right: auto; min-width: 0; }
+.np-sw-title p { margin: 0; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-sw-key { display: flex; gap: var(--np-space-16); margin: 0; font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-sw-key span { display: inline-flex; align-items: center; gap: var(--np-space-8); white-space: nowrap; }
+.np-sw-key i { width: 16px; height: 16px; border-radius: var(--np-corner-8); background: var(--np-sw-planned); }
+.np-sw-key i[data-tone="short"] { background: var(--np-sw-short); }
+.np-sw-key i[data-tone="adds"] { background: var(--np-sw-adds); }
+.np-sw-count { margin-left: var(--np-space-8); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; white-space: nowrap; }
+.np-sw-count[data-short="true"] { color: var(--np-hot-ink); }
+.np-sw-least { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); padding-left: var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-white); }
+.np-sw-least > b { font: 600 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
+.np-sw-two { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: var(--np-space-12); min-height: 0; }
+
+/* ── the weeks ── */
+.np-sw-months { display: grid; grid-template-columns: repeat(var(--np-sw-n), minmax(0, 1fr)); gap: var(--np-space-8); min-height: 0; }
+.np-sw-months > div { display: grid; grid-template-rows: 24px minmax(0, 1fr); gap: var(--np-space-8); min-height: 0; }
+.np-sw-months h2 { margin: 0; padding-left: var(--np-space-4); font: 600 var(--np-type-16)/24px var(--np-face); }
+.np-sw-col { display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: var(--np-space-8); min-height: 0; }
+.np-sw-week { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0; padding: var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-18); background: var(--np-white); color: var(--np-ink); text-align: left; cursor: pointer; }
+.np-sw-week svg { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; }
+.np-sw-week path { fill: var(--np-sw-planned); }
+.np-sw-week path[data-tone="short"] { fill: var(--np-sw-short); }
+.np-sw-week path[data-tone="adds"] { fill: var(--np-sw-adds); }
+.np-sw-week small { font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
+.np-sw-week b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-sw-week[data-short="true"] b { color: #8f2f07; }
+.np-sw-week[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--np-g4); }
+
+/* ── the planting ── */
+.np-sw-card { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: 0; box-sizing: border-box; padding: var(--np-space-16) var(--np-space-24) var(--np-space-24); border-radius: var(--np-corner-18); color: #fff; background: linear-gradient(168deg, #2c8655, #12472c 82%); }
+.np-sw-card :is(small, p, dt) { margin: 0; color: #d8f0e1; font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-sw-card h2 { margin: 0; font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.02em; }
+.np-sw-card dl { margin: 0; }
+.np-sw-body { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--np-space-12); min-height: 0; overflow: auto; scrollbar-width: none; }
+.np-sw-scene { display: flex; align-items: center; justify-content: space-evenly; gap: var(--np-space-24); }
+.np-sw-photo { flex: none; display: grid; overflow: hidden; border-radius: var(--np-corner-18); }
+.np-sw-photo .thumb { width: 100%; height: 100%; border-radius: inherit; }
+.np-sw-then { display: grid; gap: var(--np-space-12); }
+.np-sw-then dd { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); white-space: nowrap; }
+.np-sw-then dd b { font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.03em; }
+.np-sw-then dd span { margin-left: var(--np-space-4); }
+.np-sw-facts { display: grid; gap: var(--np-space-8); }
+.np-sw-facts > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--np-space-12); }
+.np-sw-facts dd { margin: 0; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-sw-facts dd span { display: block; font-weight: 400; }
+.np-sw-facts dd span b { font-weight: 600; }
+.np-sw-card > p + .np-sw-body { justify-content: flex-start; }
+.np-sw-card > p + .np-sw-body .np-sw-facts > div { grid-template-columns: minmax(0, 1fr) auto; }
+.np-sw-keys { flex: none; display: grid; gap: var(--np-space-8); }
+.np-sw-keys > .np-key { background: rgb(255 255 255 / 0.16); color: #fff; }
+.np-sw-keys > .np-key:first-child { background: #fff; color: var(--np-g4); }
+.np-short .np-sw-keys > .np-key:first-child:not(:disabled):hover { background: #e9f6ee; }
+.np-short .np-sw-keys > .np-key + .np-key:not(:disabled):hover { background: rgb(255 255 255 / 0.24); }
+@media (min-width: 761px) and (max-height: 780px) {
+  .np-sw-card { gap: var(--np-space-8); padding: var(--np-space-12) var(--np-space-16) var(--np-space-16); }
+  .np-sw-facts { gap: var(--np-space-4); }
+  .np-sw-week { padding: var(--np-space-4) var(--np-space-12); }
+}
+
+/* ── a phone ── */
+.phone .np-short { padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: auto; scrollbar-width: none; }
+.phone .np-short > * { flex: none; }
+.phone .np-sw-card { padding: var(--np-space-16); }
+.phone .np-sw-body { overflow: visible; }
+.phone .np-sw-scene { justify-content: flex-start; }
+.phone .np-sw-months { grid-template-columns: none; gap: var(--np-space-12); }
+.phone .np-sw-months > div { gap: var(--np-space-4); }
+.phone .np-sw-col { grid-template: 72px / repeat(5, minmax(0, 1fr)); }
+.phone .np-sw-week { padding: var(--np-space-4) var(--np-space-8); border-radius: var(--np-corner-12); }

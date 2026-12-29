@@ -44,6 +44,8 @@ node $T/towerjob_test.cjs $APP $PLAN | named "tower job, backup"   # #1322: a da
 node $T/towerjob_test.cjs $APP $SHIP | named "tower job, compact"
 node $T/cratejob_test.cjs $APP $PLAN | named "crate job, backup"   # #1322: which plantings stand in the same crates, what a change of them does to the plan, and where each plant is drawn
 node $T/cratejob_test.cjs $APP $SHIP | named "crate job, compact"
+node $T/shortweeks_test.cjs $APP $PLAN | named "short weeks, backup"   # #1305: a day's towers or a set of crates planted once more for the weeks that run short
+node $T/shortweeks_test.cjs $APP $SHIP | named "short weeks, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
