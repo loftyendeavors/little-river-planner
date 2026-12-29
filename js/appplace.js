@@ -203,48 +203,18 @@
     }
     /** Preserve planting identity, bed geometry and recorded work throughout a bulk edit. */
     const harvestEntries = () => state.plan.lrfNext?.harvestEntries || [];
-    function harvestProducts(p) {
-      const eng = state.engine, r = p && eng.calc(p), y = r && eng.yieldOf(p,r);
-      return y ? (eng.soldOf(p,r,y) || [y]).map(item => ({
-        thing: item.thing || '', name: item.thing ? item.name : eng.crop(p.cropId).name, unit: item.unit
-      })) : [];
-    }
-    function movesHarvestedPlanting(ops) {
-      const ids = new Set(harvestEntries().map(x => x.plantingId));
-      return ids.size > 0 && ops.some(op => !op.kind && op.before && ids.has(op.before.id) &&
-        (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId));
-    }
+    // what a harvest is judged by, for the grower's own press and for a helper's alike (js/recording.js)
+    const Recording = root.LRFRecording, say = { crop: p => cropLabel(p), bed: b => bedLabel(b), day };
+    const harvestProducts = p => Recording.products(state.engine, p);
+    const movesHarvestedPlanting = ops => Recording.movesPicked(harvestEntries(), ops).length > 0;
     /** Why a planting cannot have been picked on a day, in words; '' when it can. The form says it and the write holds to it. */
-    function pickRefusal(plantingId, date) {
-      const p = state.engine.planting(plantingId);
-      if (!p) return '';
-      const { from, to } = root.LRFWeek.pickDays(state.engine, p), early = !!from && date < from;
-      if (!early && !(to && date > to)) return '';
-      const at = E.s2d(early ? from : to), said = `${cropLabel(p)} in ${bedLabel(state.engine.bedOf(p.bedId))}`, on = `${day(at)}, ${at.getFullYear()}`;
-      return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
-        : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
-    }
+    const pickRefusal = (plantingId, date) => Recording.pickRefusal(state.engine, state.engine.planting(plantingId), date, say);
     /** The rows of a planting a harvest can be recorded from, and how many feet each runs: { rows, feet }, or null where it stands in no rows (a tower, a bench, containers). */
-    function harvestRows(plantingId) {
-      const eng = state.engine, p = eng.planting(plantingId), r = p && eng.calc(p);
-      return r && eng.isSoilBed(r.b) && Number.isInteger(r.rows) && r.rows > 0 && r.physicalLength > 0 ? { rows: r.rows, feet: r.physicalLength } : null;
-    }
-    /**
-     * The record a harvest makes, or false with the reason told. `input.part`, where given: the rows picked and how far, [{ row, from, to }]
-     * (js/planshape.js pickPart). It says where; the amounts alone are counted.
-     */
+    const harvestRows = plantingId => Recording.rows(state.engine, state.engine.planting(plantingId));
+    /** The record a harvest makes, or false with the reason told. */
     function harvestRecord(input) {
-      const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
-      const when = E.s2d(input.date);
-      if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > todayText()) return refuse('Choose a planting, its selling unit and a harvest date on or before today.');
-      const values = [input.marketable, input.culls];
-      if (!input.id || values.some(v => !Number.isFinite(v) || v < 0 || (root.LRFForecast.counted(product.unit) && !Number.isSafeInteger(v))) || !values.some(v => v > 0)) return refuse('Enter a positive harvest quantity. Use whole numbers for items sold by count.');
-      const why = pickRefusal(p.id, input.date);
-      if (why) return refuse(why);
-      const said = input.part != null, part = said ? root.LRFPlanShape.pickPart(input.part) : null, ground = said ? harvestRows(p.id) : null;
-      if (said && (!part || !ground || part.length !== input.part.length || part.some(x => x.row > ground.rows || x.to > ground.feet + 1e-6))) return refuse('Choose rows of this planting, and feet along them.');
-      return {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
-        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use, ...(part ? {part} : {})};
+      const got = Recording.pick(state.engine, input, { today: todayText(), say });
+      return got.record || refuse(got.no);
     }
     const keepHarvests = (label, after) => commit(label, [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after}], {page:true});
     /** One picking that filled an amount from several beds: a record for each planting, all of them or none, and one Undo. */

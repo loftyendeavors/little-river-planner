@@ -25,6 +25,7 @@ node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/published_test.cjs $REPO | named "published files"   # the live site holds every file the page asks for, and no working folder
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
@@ -41,6 +42,8 @@ node $T/towers_test.cjs $APP $PLAN | named "towers and crates, backup"   # #1322
 node $T/towers_test.cjs $APP $SHIP | named "towers and crates, compact"
 node $T/towerjob_test.cjs $APP $PLAN | named "tower job, backup"   # #1322: a day's varieties laid over the towers, what that changes in the plan, and its rockwool sheets
 node $T/towerjob_test.cjs $APP $SHIP | named "tower job, compact"
+node $T/cratejob_test.cjs $APP $PLAN | named "crate job, backup"   # #1322: which plantings stand in the same crates, what a change of them does to the plan, and where each plant is drawn
+node $T/cratejob_test.cjs $APP $SHIP | named "crate job, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
@@ -155,6 +158,7 @@ node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#4
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
+node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out

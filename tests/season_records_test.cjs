@@ -47,7 +47,7 @@ for (const full of [false, true]) {
 global.window = global;
 global.addEventListener = () => {};
 const Lib = require('../js/library.js'), E = require('../js/engine.js'), IO = require('../js/planio.js');
-for (const [name, file] of [['LRFSeedLib','seedlib'], ['LRFWeek','week'], ['LRFForecast','forecast'], ['LRFTrays','trays']]) global[name] = require(`../js/${file}.js`) || global[name];
+for (const [name, file] of [['LRFSeedLib','seedlib'], ['LRFWeek','week'], ['LRFForecast','forecast'], ['LRFTrays','trays'], ['LRFRecording','recording']]) global[name] = require(`../js/${file}.js`) || global[name];
 require('../js/appplace.js');
 const raw = require('./farm/data/backup-plan.json'), farm = raw.format ? IO.unpack(raw) : IO.split(raw).core, id = 'p0001';
 /** The write itself over a plan: what it saves and what it refuses. */
