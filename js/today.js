@@ -452,15 +452,18 @@
       return h('button', { type: 'button', dataset: { act: 'upweek', week: a, hook: 'tasks-upcoming-week' } }, h('span', h('b', away === 1 ? 'Next week' : `In ${num(away)} weeks`), h('small', datesOf(a))),
         h('span', h('b', mine.length ? jobs(mine.length) : 'No jobs'), first ? h('small', first) : null, seedless ? h('small.np-hot', { dataset: { hook: 'tasks-upcoming-seed' } }, seedless) : null), stack(mine, 3), P.icon('right'));
     });
+    // four weeks with no job say nothing, so no card stands for them
+    if (!all.some(t => t.due >= plus(from, 7) && t.due <= plus(from, 34))) return null;
     return h('section.np-card.np-soon', { 'aria-label': 'Coming up', dataset: { hook: 'tasks-upcoming', from } }, h('header', h('h3', 'Coming up')), h('div', rows));
   }
-  /** What stands on the benches, this week and the ones after it, against the room there is. */
-  function benchCard(m, few) {
+  /** What stands on the benches, this week and the ones after it, against the room there is. None while they stay empty, unless it is being arranged. */
+  function benchCard(m, few, always) {
     const fig = root.LRFBench.figures(), poolOf = (kind, a) => {
       const wk = fig.weeks.find(w => w.week === a), x = wk && wk.pools ? wk.pools[kind] : null;
       return { used: x ? x.used : 0, cap: x ? x.cap : fig.pools[kind].cap, over: !!x && x.cap > 0 && x.over > 0.05 };
     };
     const kinds = fig.shown, weeks = [0, 1, 2, 3, 4, 5].slice(0, few ? Math.max(1, Math.floor(2 / Math.max(1, kinds.length))) : Math.max(2, Math.floor(6 / Math.max(1, kinds.length)))).map(i => plus(m.week, 7 * i));
+    if (!always && !kinds.some(kind => weeks.some(a => poolOf(kind, a).used > 0))) return null;
     return h('section.np-card.np-bench-card', { 'aria-label': 'On the benches', id: 'bnLine' }, h('header', h('h3', 'On the benches')),
       kinds.length ? kinds.map(kind => h('div', h('p', root.LRFNursery.kindName(kind)), weeks.map(a => {
         const x = poolOf(kind, a), name = a === T.monday(m.now) ? 'This week' : datesOf(a), n = `${num(x.used, 0)}${x.cap ? ` of ${num(x.cap)}` : ''}`;
@@ -553,7 +556,7 @@
   }
   /** The whole farm beside the work on a large screen: a job's card or the houses in a column, then every other card in two rows, the arranged ones first. */
   function farmEl(m, over) {
-    const first = dayCards(m).map(c => c.id), at = c => (first.includes(c.id) ? first.indexOf(c.id) : first.length), all = (m.live ? everyCard(m, Farm.heightIn(2)) : [{ id: 'benches', el: benchCard(m) }]).filter(c => c.id !== 'soon').sort((a, b) => at(a) - at(b));
+    const first = dayCards(m).map(c => c.id), at = c => (first.includes(c.id) ? first.indexOf(c.id) : first.length), all = (m.live ? everyCard(m, Farm.heightIn(2)) : [benchCard(m)].filter(Boolean).map(el => ({ id: 'benches', el }))).filter(c => c.id !== 'soon').sort((a, b) => at(a) - at(b));
     const lead = over ? { el: over } : all.find(c => c.id === 'houses'), rest = all.filter(c => c !== lead);
     return h('div.np-farm-col.np-farm-large', { 'data-lead': !!lead }, lead ? h('div.np-day-col', lead.el) : null, h('div.np-rest', Farm.rowsOf(rest, Math.ceil((rest.length + rest.filter(c => c.wide).length) / 2)).map(Farm.rowEl)));
   }
@@ -567,7 +570,7 @@
     const make = { houses: () => Cards.houses(), night: few => Cards.night(few && !phone()), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
     const has = m.live ? { houses: make.houses(), night: make.night(), picking: make.picking(), water: make.water() } : {}, farm = new Map(m.live ? Farm.list(m.now).map(c => [c.id, c]) : []), early = !!farm.get('runout')?.needs && root.LRFTodaySeason.before(m.now) && !(has.houses && root.LRFClimateView.forToday().needs.length);
     led = early;
-    const stands = id => id === 'soon' || id === 'benches' || !!has[id] || (id === 'zones' && !chosen ? !!farm.get(id)?.needs : farm.has(id));
+    const stands = id => (id === 'soon' ? !!soonCard(m) : id === 'benches' ? !!benchCard(m) : !!has[id]) || (id === 'zones' && !chosen ? !!farm.get(id)?.needs : farm.has(id));
     const usual = has.houses ? ['houses', 'night', 'picking', 'zones', 'water', 'soon', 'benches'] : ['soon', 'picking', 'zones', 'water', 'benches'];
     let ids = (chosen || (early && !tablet() ? ['runout', 'night', 'revenue', 'zones', 'soon'] : usual)).filter(stands);
     if (unplanted(m) && !chosen) ids = ids.filter(id => id !== 'soon' && id !== 'benches');   // four weeks of no jobs and an empty bench say nothing on a new farm
@@ -593,7 +596,7 @@
   }
   /** The cards to arrange: the benches among them also while they are empty, because the day may have them to fill a column. */
   function toArrange(m) {
-    const all = everyCard(m), el = all.some(c => c.id === 'benches') ? null : benchCard(m);
+    const all = everyCard(m), el = all.some(c => c.id === 'benches') ? null : benchCard(m, false, true);
     return el ? [...all, { id: 'benches', el, name: NAMES.benches, icon: ICONS.benches, title: 'On the benches' }] : all;
   }
   /** What stands on Rest of the farm: every card that is not on the day. */
