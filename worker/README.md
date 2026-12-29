@@ -6,6 +6,7 @@
 | `lrf-variety-fetch.js` | Fetches supplier pages for the seed library's reader (secret `LRF_KEY`). |
 | `lrf-order-import.js` | Reads order mail from the farm's Gmail and leaves each order under `incoming/` in the plan's bucket. |
 | `lrf-ecowitt-collector.js` | Polls configured Ecowitt gateways on a timer (soil meters, and the air and leaf sensors in a crop's canopy), fills history gaps, and serves the normalized readings, read only. |
+| `messages/` | Messages on the grower's phone (private; reached through the sync service's binding `MESSAGES`). Its own [README](messages/README.md) says how it is put up. |
 
 Two more run on the farm's Cloudflare account with no source here: `little-river-assistant-test` (Scout's phone pilot) and `lrf-scout-house-a` (the House A watcher). Do not redeploy or delete one until its source has been saved and read.
 
