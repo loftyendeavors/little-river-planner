@@ -66,12 +66,14 @@ try:
         page.evaluate("""async ([gid, day]) => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 8;
-          await LRFApp.keepThumb('walk-photo-1', canvas.toDataURL('image/jpeg'));
-          const book = LRFWalkLog.problem(LRFApp.state.plan.lrfNext.waterFeed, gid, day, { code: 'edema', photo: 'walk-photo-1', at: day + 'T13:00:00.000Z' });
+          for (const id of ['walk-photo-1', 'look-photo-1']) await LRFApp.keepThumb(id, canvas.toDataURL('image/jpeg'));
+          const walked = LRFWalkLog.problem(LRFApp.state.plan.lrfNext.waterFeed, gid, day, { code: 'edema', photo: 'walk-photo-1', at: day + 'T13:00:00.000Z' });
+          const book = LRFPestLog.save(walked, { id: 'look-1', kind: 'look', day, places: [{ gardenId: gid }], code: 'aphids', photos: ['look-photo-1'], at: day + 'T13:00:00.000Z' });
           LRFApp.saveWaterFeed(book, 'A walk kept for a check');
         }""", [setup['gid'], setup['day']])
         walk = lambda: page.evaluate("""() => ({ named: [...LRFWalkLog.photoIds(LRFApp.state.plan.lrfNext?.waterFeed)].join(), picture: !!LRFThumbs.get('walk-photo-1') })""")
-        had = walk()
+        look = lambda: page.evaluate("""() => ({ named: [...LRFPestLog.photoIds(LRFApp.state.plan.lrfNext?.waterFeed)].join(), picture: !!LRFThumbs.get('look-photo-1') })""")
+        had, looked = walk(), look()
 
         # a backup and a restore: the download is caught, the record cleared, the file opened again
         restored = page.evaluate("""async () => {
@@ -83,6 +85,7 @@ try:
           const book = { ...(LRFApp.state.plan.lrfNext?.waterFeed || {}) };
           delete book.weeks;
           delete book.walks;
+          delete book.pests;
           LRFApp.saveWaterFeed(book, 'Advice cleared for a check');
           const cleared = !LRFApp.state.plan.lrfNext?.waterFeed?.weeks;
           const ask = LRFUI.confirm;
@@ -94,6 +97,7 @@ try:
         check('the record survives a backup and a restore', isinstance(restored, dict) and restored['ok'] and restored['cleared'] and kept() == whole, [restored, kept()])
 
         check('a farm walk and its photo survive a backup and a restore', had == {'named': 'walk-photo-1', 'picture': True} and walk() == had, [had, walk()])
+        check('a look for pests and its photo survive a backup and a restore', looked == {'named': 'look-photo-1', 'picture': True} and look() == looked, [looked, look()])
 
         # the same plan opened with a file of pictures that lacks the walk's photo (the folder, the cloud): it stays where it was never
         # sent, and goes where both held it when last in step, since another device has deleted it
@@ -102,7 +106,7 @@ try:
           window.claude = { use: async () => ({ save: async ({ data }) => { text = await data.text(); } }) };
           await LRFApp.exportBackup();
           delete window.claude;
-          const [id, uri] = Object.entries(LRFThumbs.all()).find(([key]) => key !== 'walk-photo-1');
+          const [id, uri] = Object.entries(LRFThumbs.all()).find(([key]) => !['walk-photo-1', 'look-photo-1'].includes(key));
           const ask = LRFUI.confirm;
           LRFUI.confirm = async () => true;
           const open = sentThumbs => LRFApp.importBackup(new File([text], 'pictures-check.json', { type: 'application/json' }), { asked: true, exact: true, quiet: true, thumbs: JSON.stringify({ [id]: uri }), sentThumbs });
