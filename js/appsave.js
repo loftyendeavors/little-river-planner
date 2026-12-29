@@ -1108,6 +1108,12 @@
     function showStatus(info) {
       const el = document.getElementById('saveState');
       if (!el) return;
+      const { crew } = root.LRFApp;
+      if (crew) {
+        const { text, state: look, title } = crew.line();
+        sayStatus(el, text, look, title, '', false);
+        return;
+      }
       if (shared.store && info.state === 'saved') {
         const real = storeStatus();
         if (real.state !== 'saved' && real.state !== 'sample') info = real;
@@ -1239,6 +1245,7 @@
       syncInfo,
       roomNote,
       refreshStatus,
+      takePhotos,
       showStatus,
       cloudMayHoldPlan,
       retrySave,

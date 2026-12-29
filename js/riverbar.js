@@ -2538,7 +2538,7 @@
     document.addEventListener(
       'keydown',
       e => {
-        if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        if (e.altKey && e.key.toLowerCase() === 'k' && !A.crew && !document.querySelector('dialog[open]')) {
           e.preventDefault();
           if (bar.hidden) open(true);
           else close(true);

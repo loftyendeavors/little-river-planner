@@ -24,15 +24,23 @@
   const nameOfGarden = id => App.state.engine.plan.gardens.find(g => g.id === id)?.name || '';
   let m = null, pressed = 0;   // pressed: when a key last changed the harvest log
 
+  /**
+   * On a helper's own phone (js/crewapp.js) there are no orders to read, only how much of each crop goes out on a day: said as days of
+   * deliveries are, with nobody's name in them. A day gone by is no longer one to pick for.
+   */
+  const crewDays = () => (App.crew.picks() || []).map(d => ({ day: d.day, sent: d.day < App.today() ? 1 : 0, orders: [{ state: 'final' }], pending: 0 }));
+  const crewWants = day => new Map((App.crew.picks() || []).filter(d => d.day === day).flatMap(d => d.crops).map(x => [x.key, { ...x, kitchens: [] }]));
+
   // ── what there is to pick ──
   /** The orders as last read: { view, days }, the days of delivery. */
   function deliveries() {
+    if (App.crew) return { view: null, days: crewDays() };
     const view = Orders.lastBook(App);
     return { view, days: view ? Orders.deliveryDays(view) : [] };
   }
   /** What there is to pick for a day, ordered or not, with the day's orders. */
   function sheetOf(day, { view, days } = deliveries()) {
-    const eng = App.seenEngine(), of = days.find(d => d.day === day), wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
+    const eng = App.seenEngine(), of = days.find(d => d.day === day), wants = d => (App.crew ? crewWants(d) : Orders.wanted(view, d, { app: App, F })), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
     return { ...H.read({ eng, day, today: App.today(), entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: App.shows(eng).planting, asked, before: asked ? H.before(days, day, wants) : undefined }), of, asked: !!asked };
   }
   function read() {
@@ -69,7 +77,7 @@
 
   // ── the orders ──
   async function readOrders() {
-    if (book.reading || !Orders.enabled(App)) return;
+    if (App.crew || book.reading || !Orders.enabled(App)) return;
     book.reading = true;
     try {
       await Orders.readBook(App, F);
@@ -169,7 +177,7 @@
     const x = m.at, last = H.together(x);
     if (!last.length || !App.takeBackHarvest(...last.map(e => e.id))) return;
     pressed = Date.now();
-    toast(`Taken back: ${amount(x, last.reduce((n, e) => n + e.marketable, 0))} of ${lower(x.name)}`, { label: 'Undo', run: App.undo });
+    toast(`Taken back: ${amount(x, last.reduce((n, e) => n + e.marketable, 0))} of ${lower(x.name)}`, App.crew ? null : { label: 'Undo', run: App.undo });
   }
   /** Once a crop is done the next in the walk is in hand; on a phone the list comes back, which has it at its head. */
   function after(was) {
@@ -256,15 +264,15 @@
   /** The two keys of the crop in hand: one that records, and one other way to go on. */
   function keys() {
     const x = m.at, big = phone(), n = chosen(x), out = [];
-    if (!m.can || x.garden === null) out.push(x.garden === null && m.can ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need, week: m.week[0] }), { look: 'white', big, hook: 'pick-form' }) : null);
+    if (!m.can || x.garden === null) out.push(x.garden === null && m.can && !App.crew ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need, week: m.week[0] }), { look: 'white', big, hook: 'pick-form' }) : null);
     else if (x.done) {
-      if (x.left) out.push(P.key('Pick more', goOn, { look: 'white', big, hook: 'pick-more' }));
-      if (x.now.length) out.push(P.key('Take back', once(takeBack), { look: 'white', big, hook: 'pick-back' }));
+      if (x.left && !App.crew) out.push(P.key('Pick more', goOn, { look: 'white', big, hook: 'pick-more' }));
+      if (x.now.length && (!App.crew || H.together(x).every(e => App.crew.mine(e.rec)))) out.push(P.key('Take back', once(takeBack), { look: 'white', big, hook: 'pick-back' }));
     } else {
       out.push(ui.part ? P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', once(() => {
         letGo();
         draw();
-      }), { look: 'white', big, hook: 'pick-all' }) : x.have > 0 && x.latest ? P.key(`Leave at ${amount(x, x.have)}`, once(leave), { look: 'white', big, hook: 'pick-leave' })
+      }), { look: 'white', big, hook: 'pick-all' }) : x.have > 0 && x.latest && !App.crew ? P.key(`Leave at ${amount(x, x.have)}`, once(leave), { look: 'white', big, hook: 'pick-leave' })
         : P.key('Only part', once(() => openBed(startOf(x))), { look: 'white', big, hook: 'pick-part' }));
       out.push(P.key(n === null ? 'Picked' : `Picked ${amount(x, n)}`, record, { look: 'go', big, shut: !!refusal(x), hook: 'pick-save' }));
     }
@@ -324,7 +332,7 @@
     if (book.reading && !m.view) return h('p.np-hv-none', { role: 'status' }, 'Reading the restaurants’ orders…');
     const model = F.kept(App.seenEngine(), { year: App.planYear() }), at = model.index(E.s2d(m.day)), days = model.rows.filter(r => r.group !== 'micro').flatMap(r => r.plantings.map(x => x.p0)).filter(d => d > at), first = days.length ? E.d2s(model.date(Math.min(...days))) : '';
     return h('div.np-hv-none', h('p', first ? `Nothing to pick on ${root.LRFUI.day(E.s2d(m.day))}. The first after it is on ${root.LRFUI.day(E.s2d(first))}.` : `Nothing to pick on ${root.LRFUI.day(E.s2d(m.day))}, or after it this year.`),
-      first ? P.key(`See ${root.LRFUI.day(E.s2d(first))}`, () => setDay(first), { look: 'go' }) : P.key('Open the Map', () => root.LRFSowView.openPage('map'), { look: 'go' }), anotherKey());
+      first ? P.key(`See ${root.LRFUI.day(E.s2d(first))}`, () => setDay(first), { look: 'go' }) : P.key('Open the Map', () => root.LRFSowView.openPage('map'), { look: 'go' }), App.crew ? null : anotherKey());   // that window writes in the plan itself, which a helper's phone can't
   }
   const allPicked = () => m.asked && m.mode === 'ordered' && !m.left.length;
   function wide() {
@@ -343,8 +351,8 @@
       if (el.dataset.side === 'pick' && m.left.length) el.textContent = `Pick ${m.left.length}`;
       if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
     }
-    return { els: [P.phoneHead('Harvest', { note: dayName(m.day), keys: m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
-      !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
+    return { els: [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.length ? `${num(m.left.length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
+      !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked && !App.crew ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
       m.picked.length ? h('button.np-hv-tally', { type: 'button', dataset: { hook: 'pick-tally' }, onclick: () => back('picked') }, h('i.np-hv-ring', P.icon('check')), h('span', h('b', `${plural(m.picked.length, 'crop')} picked`), short.length ? h('small', { dataset: { hot: '' } }, short.map(x => `${x.name} ${shortOf(x)}`).join(', ')) : null), P.icon('right')) : null] };
   }
   const back = screen => {
@@ -352,7 +360,14 @@
     ui.screen = screen;
     draw();
   };
-  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.left[0]) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.left[0] ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), x.done && shortOf(x) ? h('small', { dataset: { hot: '' } }, shortOf(x)) : whereRow(x)),
+  /** Who of the crew picked it, and when; '' for the grower's own. */
+  function byWhom(x) {
+    const { who, at, rec } = x.latest || {};
+    if (!who) return '';
+    const mine = !!App.crew && App.crew.mine(rec);
+    return `${mine ? 'You' : who}${mine && App.crew.waits(rec) ? ', kept on this phone' : at ? `, ${root.LRFCrewToday.clock(at)}` : ''}`;
+  }
+  const row = x => h('button.np-hv-row1', { type: 'button', dataset: { line: x.key, hook: 'pick-line', at: String(x === m.left[0]) }, onclick: () => choose(x.key) }, pin(x.stop.n, x === m.left[0] ? 'at' : x.done ? 'done' : ''), photoOf(x, true), h('span', h('b', x.name), x.done && shortOf(x) ? h('small', { dataset: { hot: '' } }, shortOf(x)) : x.done && byWhom(x) ? h('small', byWhom(x)) : whereRow(x)),
     h('span', h('b', num(x.done ? x.have : x.need, 3)), ' ', unitOf(x, x.done ? x.have : x.need)));
 
   /** On a phone the sheet's day, its list, printing and the other ways to record stand in one window. */
@@ -444,6 +459,7 @@
   /** Which of a word's pages it opens. Harvest: the sheet while something is left to pick, else Orders while a crate is to be packed or sent today, else the Forecast. */
   function opensOn(pages) {
     if (!pages.includes('pick') || !App.state.ready) return pages[0];
+    if (App.crew) return 'pick';
     return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
   }
   root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null) };

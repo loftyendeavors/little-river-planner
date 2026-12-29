@@ -56,7 +56,7 @@
       ...all('crates trays trayStart'),
       groups: { '*': true },
       supplies: all('carrierSize legacyCarrierSize pockets reuseTrays'),
-      harvestEntries: [{ ...all('id plantingId cropId date name unit thing space use marketable culls left who rec'), part: [all('row from to')] }],
+      harvestEntries: [{ ...all('id plantingId cropId date name unit thing space use marketable culls left who rec at'), part: [all('row from to')] }],
       crew: { upTo: true, open: { '*': { ...all('kind what job name who at day why more task'), items: [all('id kind due')] } } }
     },
     map: { ...all('ftPerPx imgH imgW towerGap towerShape'), imageFile: all('mime name sha256') },
@@ -80,7 +80,7 @@
       workflow: { ...all('failureDate outcome'), history: [{ ...all('action at corrected date kind planned previousActual rec who'), follow: all('days from sowOn to'), before: { ...all('date sow sowOn'), jobs: { '*': all('date held late push') } }, traySlot: all('cells cols cropOut from group keep medium more rows shared to') }] }
     }],
     settings: { ...all(`bedTopIn benchTrays buffer farm firstCoolField firstWarmField frostFirst frostLast germ harvestOrder houseKeeps lastOutdoorField microV2
-      timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates map spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },
+      timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates greenhouses map nursery spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },
     varieties: [{ ...all(`id active catalogDtm catalogDtmMax catalogDtmText catalogHarvestStage catalogMaturityBasis catalogSourceChoice cropId deleted depth dtm dtm2 dtmBasis dtmFrom dtmMax dtmMin germ gh harvestMode hw inRow latin maturitySource name rowSp rowsPerBed seedsPerFt seedsPerG seedsPerLb seedsPerOz
       seedsPerPacket short spc stub summerOK timingMode towerSitePreferenceEnabled towerUsedSites _basisFromText _catalogTextBasis _determinate _pageTextBasis`), timingEnvironmentReviewed: { '*': true },
       environmentDefaults: { v: true, field: IN_A_PLACE, greenhouse: IN_A_PLACE } }]

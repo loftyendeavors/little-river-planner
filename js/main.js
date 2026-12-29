@@ -252,6 +252,7 @@
   // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
   // Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the farm's page, which says where the plan is kept.
   $('saveState').addEventListener('click', () => {
+    if (App.crew) return App.crew.press();
     const f = App.folder();
     if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync();
     else if ($('saveState').dataset.state === 'error') App.retrySave();
