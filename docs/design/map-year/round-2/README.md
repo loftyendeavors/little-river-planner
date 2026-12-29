@@ -1,6 +1,6 @@
 # The Map through the year, round 2
 
-**The drawing to build.** Round 1 was approved in the review book (page 242, December 29, 2026, 3:59 pm) with the note: "This looks very cool, polish it once more". This is round 1 with that polish. It is shown on page 252, and nothing more is waited for.
+**The drawing to build.** Round 1 was approved in the review book (page 242, December 29, 2026, 3:59 pm) with the note: "This looks very cool, polish it once more". This is round 1 with that polish. It was approved too (page 252, 4:32 pm): "Looks great I also like the light view". The gardens drawn in lines on pale ground, before anything grows in them, are kept as drawn.
 
 Open `map-year.html` for the moving version (one file, no network). Stills: `computer-1-march` to `computer-6-bed`, and `phone-all`. How it reads, what a key and a bed do when pressed, and the keyboard are in `../round-1/README.md`.
 
