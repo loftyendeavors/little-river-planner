@@ -1,6 +1,6 @@
 # Kitchens, round 4: three directions (Dec 28, 2026)
 
-**A choice between three, one computer screen each. Nothing here is built.** Round 3 was sent back with "Needs rethinking", so its layout is dropped: the list at the side, the rows of pillars, the lead card and the message column.
+**The cards were picked, with "all of this information should be condensed so I can asses more at one time with clarity". Round 5 does that. Nothing here is built.** Round 3 was sent back with "Needs rethinking", so its layout is dropped: the list at the side, the rows of pillars, the lead card and the message column.
 
 It starts again from what was asked of these pages: "most visual, intuitive, simple as possible" (Dec 22), "simple, intuitive, very attractive and shows strong data with actionable insights" (Dec 24), no charts, availability by weeks (Dec 28). The job is one question a crop: they ask for this, do I have it, and what do I say.
 
