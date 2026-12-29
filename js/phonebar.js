@@ -11,7 +11,7 @@
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
   const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (view !== 'water' || root.LRFWaterView.wordsNow().includes(place)));
-  const isAt = place => (place === 'map' && App.state.view === 'towers') || pagesOf(place).includes(App.state.view) && (App.state.view !== 'water' || root.LRFWaterView.wordNow() === place);
+  const isAt = place => (place === 'map' && ['towers', 'crates'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (App.state.view !== 'water' || root.LRFWaterView.wordNow() === place);
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 

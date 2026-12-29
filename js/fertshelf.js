@@ -57,17 +57,8 @@
   }
 
   // ── the fills still to come ──
-  /** How many days a fill of a tank lasts: as Feed says it, from filled to empty, or from one fill to the next where nobody marks it empty. */
-  function spacing(book, tank) {
-    const usual = D.usualDays(D.level(book, tank).lasted);
-    if (usual !== null) return usual;
-    const fills = W.groups(book, 'refill').filter(g => g.chosen.tankId === tank.id && W.hasTime(g.chosen.at)).map(g => g.chosen).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-4);
-    const each = fills.slice(1).map((fill, i) => {
-      const fresh = finite(fill.gallons) && fill.remainder > 0 ? fill.gallons - fill.remainder : fill.gallons;
-      return fresh > 0 ? (Date.parse(fill.at) - Date.parse(fills[i].at)) / DAY * fill.gallons / fresh : null;   // topped up half way is half a tank used
-    }).filter(finite);
-    return D.usualDays(each);
-  }
+  /** How many days a full tank lasts, as Feed says it. */
+  const spacing = (book, tank) => D.usualDays(D.level(book, tank).lasted);
   /** The days something stands on a set of beds, from one day through another, in order and without overlaps: [[from, through], …]. */
   function standing(eng, beds, from, through) {
     const ids = new Set(beds.map(b => b.id)), spans = [];
@@ -110,7 +101,7 @@
          beds = D.bedsFed(book, eng.plan, id), days = spacing(book, tank), level = D.level(book, tank);
       const row = { id: tank.id, dosatron: id, name: dosatron.name, tank: tank.name, items, days, fills: [], missing: !beds.length ? 'beds' : '' };
       const spans = beds.length ? standing(eng, beds, day, end) : [];
-      const due = level.state === 'full' && days !== null ? plus(farmDay(level.at), days) : day;
+      const due = level.state === 'full' && level.days !== null ? plus(farmDay(level.at), level.days) : day;
       if (level.state === 'empty' || (days !== null && beds.length)) {
         let next = onward(spans, due > day ? due : day, 0);
         while (next) {

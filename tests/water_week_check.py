@@ -221,16 +221,24 @@ try:
                     break
                 tick(2000)
 
+        def reached(action):
+            """The press has reached the clocks: time that goes on before it does would count to the run."""
+            for _ in range(200):
+                if orders and orders[-1]['action'] == action:
+                    break
+                page.wait_for_timeout(50)
+            page.wait_for_timeout(50)
+
         def stop():
             read()
             south().locator('[data-hook="ck-stop"]').click()
-            page.wait_for_timeout(300)
+            reached('stop')
             read()
 
         def begin():
             south().locator('[data-hook="ck-water"]').click()
             hook(page, 'ck-start').click()
-            page.wait_for_timeout(300)
+            reached('run')
             if PHONE:   # a zone pressed has a page of its own there
                 page.locator('#waterClocks').get_by_role('button', name='Back').click()
         south = lambda: page.locator('[data-hook="ck-row"][data-station="1"]')

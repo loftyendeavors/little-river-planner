@@ -2163,11 +2163,19 @@
     }
     return out;
   }
-  /** The forecast an approval was sized on, with the newest word on each day over it: a day nobody read since stays as it was counted. */
-  function withNewest(planned, days) {
+  /**
+   * The forecast an approval was sized on, with the newest word on each day over it: a day nobody read since stays as it was counted.
+   * What really falls today is not known until it has ended, so today keeps the rain it was counted with, or what it is now forecast where that is more.
+   */
+  function withNewest(planned, forecast) {
     const byDate = new Map((planned || []).map(d => [d.date, d]));
-    for (const d of days || []) {
+    const today = forecast?.rainToday;
+    const counted = byDate.get(today?.date)?.rainIn || 0;
+    for (const d of forecast?.days || []) {
       byDate.set(d.date, { ...byDate.get(d.date), ...d });
+    }
+    if (planned && today) {
+      byDate.set(today.date, { ...byDate.get(today.date), date: today.date, rainIn: Math.max(counted, today.in) });
     }
     return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -2175,7 +2183,7 @@
   function sizingOf(ctx, line, { walk, kept, planned }) {
     const { eng, book, date, opts, areaFor, runs, timeZone, farmDay } = ctx;
     const forecast = opts.forecast || {};
-    const days = withNewest(planned, forecast.days);
+    const days = withNewest(planned, forecast);
     const seen = asOf(book, date, farmDay);
     return { eng, book: seen, date, opts, walk, checkin: squeezesOf(seen, line.gardenId, date), consensus: atMonday(line.consensus, date), lastWeek: line.lastWeek, runs, areaFor, timeZone, farmDay, leaks: ctx.leaks,
       forecast: { ...forecast, days }, forecastDays: days, ...(kept && finite(kept.startLevel) ? { startLevel: kept.startLevel } : {}) };
@@ -2389,7 +2397,9 @@
     const monday = mondayOf(date);
     const zones = Object.fromEntries(worked.filter(x => !x.hold).map(x => x.row)
       .map(r => [r.zoneId, { ...r.thisWeek, startLevel: r.startLevel, ...(r.atMax ? { wanted: r.atMax.wanted } : {}) }]));
-    const days = withNewest(approval?.days, opts.forecast?.days).filter(d => d.date >= monday && d.date <= addDays(monday, 6));
+    // a zone approved later in the week leaves the days that have ended as they were counted: they say what rain the other zones are short of
+    const counted = day => day < date && standing?.days?.find(d => d.date === day);
+    const days = withNewest(approval?.days, opts.forecast).filter(d => d.date >= monday && d.date <= addDays(monday, 6)).map(d => counted(d.date) || d);
     const houses = Object.fromEntries(Object.entries(farm.weeks).filter(([, week]) => week.mode !== 'guard').map(([id, week]) => [id, {
       read: week.read ? { walk: K.keyOf(id, week.date), plants: week.read.plants.length, score: week.read.score, balance: week.read.balance, paceScore: week.read.paceScore, pace: week.read.pace } : null,
       plan: { mode: week.mode, move: week.move, state: week.state }
@@ -2432,11 +2442,23 @@
     return { reason, on: ask.day, zone: { zoneId: line.zoneId, name: line.name, gardenId: line.gardenId, minutes: ask.minutes, runs: ask.runs, atMax: ask.capped ? { wanted: ask.wanted } : null,
       left: { level: account.sim.level, state: account.sim.state }, ends: ask.endsSunday, days: withRun.sim.daily.map(d => evening(d, account.refill)), answer: null, ...(ask.blockedBy ? { blockedBy: ask.blockedBy } : {}) } };
   }
-  /** Rain that was counted when the week was approved and did not fall, in inches. */
-  function rainShort(reason, planned, days) {
-    const rained = (list, day) => (list || []).find(d => d.date === day)?.rainIn || 0;
+  /**
+   * Rain that was counted when the week was approved and did not fall: { short, fellBy, came }. short is in inches. fellBy is what says so:
+   * 'gauge', 'estimate' (the radar's), 'forecast' (nobody measured the day, and the last forecast that had it had dropped the rain), or null
+   * where nothing newer than the approval does. came: a figure put right since says it did fall, on a run that was approved without it.
+   * stands: the approval that counted the rain is the one planned is from. Taken back since, how much was counted is not known, and nothing is said.
+   */
+  function rainShort(reason, planned, forecast, stands) {
     const day = reason.startsWith('missed-rain:') ? reason.slice('missed-rain:'.length) : null;
-    return day ? round(rained(planned, day) - rained(days, day), 2) : null;
+    const on = list => (list || []).find(d => d.date === day);
+    const got = on(forecast?.days);
+    if (!day || !stands || !finite(got?.rainIn)) {
+      return { short: null, fellBy: null, came: false };
+    }
+    const counted = on(planned)?.rainIn || 0;
+    const short = counted - got.rainIn;
+    const isShort = short > MISSED_RAIN_MIN_IN;
+    return { short: isShort ? round(short, 2) : null, fellBy: got.rainFrom || 'forecast', came: !isShort && counted > MISSED_RAIN_MIN_IN && Boolean(got.rainFrom) };
   }
   const CLEAR_FINISH = ['move', 'sample', 'soil', 'roots', 'set', 'drain'];   // jobs of a walk that end when they are done; the crops' weekly work and finds the next walk asks after are not among them
   /** Last week's asks nobody ticked, and those of the week before it, which have moved to To do. */
@@ -2451,8 +2473,8 @@
     return { carried: within(addDays(monday, -7), monday), toTodo: within(addDays(monday, -14), addDays(monday, -7)) };
   }
   /**
-   * What waits for a yes between Mondays, one item for one cause, each zone its own press: { cause, reason, kind, on, short, push,
-   * zones }. kind is rainMissed or crossing (a zone going under its refill point); a zone's days are its week with the run in it.
+   * What waits for a yes between Mondays, one item for one cause, each zone its own press: { cause, reason, kind, on, short,
+   * fellBy, came, push, zones }. kind is rainMissed or crossing (a zone going under its refill point); a zone's days are its week with the run in it.
    * A yes stays on its row until its day has passed; one left alone does not come back in the week for the same reason. Beside
    * them last week's asks not done yet (carried), and the older ones that have moved to To do (toTodo).
    */
@@ -2460,13 +2482,19 @@
     const { farm, ctx, lines, walks, approval, extraOf } = farmLines(eng, date, opts);
     const answers = A.oneOffsOf(ctx.book, date);
     const items = new Map();
+    // an approval newer than a yes counted the rain that yes was for only where it was added to the one before it, for one more zone
+    const stands = yes => Boolean(approval) && (!yes || !(Date.parse(approval.at) > Date.parse(yes.at)) || Boolean(approval.was?.approval));
     const put = ({ reason, on, zone }) => {
       const cause = reason + ':' + on;
       if (!items.has(cause)) {
-        const rain = reason.startsWith('missed-rain:');
-        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, short: rainShort(reason, approval?.days, withNewest(approval?.days, opts.forecast?.days)), push: true, zones: [] });
+        items.set(cause, { cause, reason, kind: reason.startsWith('missed-rain:') ? 'rainMissed' : 'crossing', on, push: true, zones: [] });
       }
-      items.get(cause).zones.push(zone);
+      const item = items.get(cause);
+      // a zone still waiting asks by the approval that stands, so it speaks for those approved beside it
+      if (!item.zones.length || !zone.answer) {
+        Object.assign(item, rainShort(reason, approval?.days, opts.forecast, stands(zone.answer)));
+      }
+      item.zones.push(zone);
     };
     for (const line of lines) {
       const extra = extraOf(line.zoneId);
@@ -2633,8 +2661,16 @@
       }
     }
     const rows = weatherHoursOf(weather);
+    const byDay = new Map();
+    // the hourly table begins at the hour it was read: the rain forecast for the hours before it is kept by the service, as { date, in, hours }
+    const passed = (Array.isArray(weather.passed) ? weather.passed : []).filter(d => isRow(d) && L.validDate(d.date) && finite(d.in) && d.in >= 0 && finite(d.hours));
+    /** The rain forecast for all of a day's hours, and how many of them it is known for. */
+    const rainOn = date => {
+      const gone = passed.find(d => d.date === date) || { in: 0, hours: 0 };
+      const rains = (byDay.get(date) || []).map(r => r.rainIn).filter(v => finite(v) && v >= 0);
+      return { date, in: round(rains.reduce((sum, x) => sum + x, gone.in), 3), hours: gone.hours + rains.length };
+    };
     if (rows.length) {
-      const byDay = new Map();
       const seenMs = new Set();
       for (const r of rows) {
         if (r.ms % HOUR_MS !== 0 || seenMs.has(r.ms)) {
@@ -2711,6 +2747,21 @@
       }
       dayMap.set(prev.date, { ...prev });
     }
+    // a day nobody has measured has the rain its own hours were last forecast, where all of them are known
+    for (const d of weekDays) {
+      const own = rainOn(d);
+      if (d < day && own.hours >= 23 && !dayMap.get(d)?.rainFrom) {
+        dayMap.set(d, { ...dayMap.get(d), date: d, rainIn: own.in });
+      }
+    }
+    // the rain that fell takes the place of the rain forecast, for the days that have ended
+    for (const got of Array.isArray(weather.fell) ? weather.fell : []) {
+      if (!isRow(got) || !L.validDate(got.date) || got.date < weekStart || got.date >= day || !finite(got.in) || got.in < 0) {
+        continue;
+      }
+      dayMap.set(got.date, { ...dayMap.get(got.date), date: got.date, rainIn: round(got.in, 3), rainFrom: got.from === 'gauge' ? 'gauge' : 'estimate' });
+    }
+    const rainToday = rainOn(day);
     const days = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
     const coming = days.filter(d => d.date >= day);
     if (!coming.length) {
@@ -2736,6 +2787,7 @@
       ...(light ? { light } : {}),
       ...(highF !== null ? { highF } : {}),
       ...(dewRisk !== undefined ? { dewRisk } : {}),
+      ...(rainToday.hours ? { rainToday } : {}),
       days
     };
   }

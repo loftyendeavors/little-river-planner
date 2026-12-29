@@ -41,6 +41,7 @@
   const filledToday = t => t.state === 'full' && E.d2s(new Date(t.at)) === App.today();
   const isFull = m => m.tankStates.every(filledToday);
   const half = m => m.tankStates.some(filledToday) && !isFull(m);
+  const brimming = t => t.share > 0.995;
   /** The gallons that fill it. A tank whose level nobody knows is taken as empty, and so is one that must be tipped out first. */
   const room = t => (F.holdsOldMix(t) || t.pct == null ? size(t) : Math.max(Math.min(1, size(t)), tenth(size(t) * (1 - t.pct / 100))));
   const keyOf = (m, t) => `${m.d.id}|${t.slot}`;
@@ -56,7 +57,7 @@
   /** What its last fill put in: the water, and the pounds off the shelf. */
   function lastFill(t) {
     const fill = W.lastMix(book(), t.tank.id)?.chosen;
-    return fill ? { water: tenth(fill.gallons - (fill.remainder || 0)), items: Object.values(fill.items || {}).map(x => ({ name: x.name, lb: x.lb })) } : null;
+    return fill ? { water: tenth(D.wentIn(fill)), items: Object.values(fill.items || {}).map(x => ({ name: x.name, lb: x.lb })) } : null;
   }
 
   // ── which one leads, and the order of the rest ──
@@ -89,7 +90,7 @@
   function title(m) {
     const left = todo(m), n = dueIn(m), name = m.d.name;
     if (!m.hasStrength) return name;
-    if (!left.length) return m.pair ? `Both ${name} tanks are full` : `${name} is full`;
+    if (!left.length) return `${m.pair ? `Both ${name} tanks are` : `${name} is`} ${m.tankStates.every(brimming) ? 'full' : 'filled'}`;
     return n == null || n > SOON ? name : `Fill ${!m.pair ? name : left.length > 1 ? `both ${name} tanks` : `${name} tank ${left[0].index}`} ${by(n)}`;
   }
   /** When it runs out, in the words of a row: null where its days are not known, with why. */
@@ -115,7 +116,7 @@
     const lacks = missing(m), n = dueIn(m), grows = crops(m, 3) || m.feeds.text, w = when(m);
     const due = lacks ? h('b', { 'data-tone': 'hot' }, lacks) : !todo(m).length || (n != null && n <= SOON) ? null : w.days ? `Runs out in about ${w.days}, on ${w.on}.` : !m.hasStrength ? null
       : w.why === 'Not filled yet' ? 'Not marked filled yet. Mark it when you fill it, and its days are counted from there.'
-      : `${w.why}. How long a fill lasts is learned once its tank is marked empty.`;
+      : `${w.why}. How long a tank lasts is known after its next fill, or once it is marked empty.`;
     return [due, due ? ' ' : null, grows];
   }
 
@@ -130,12 +131,13 @@
     document.getElementById('waterView').scrollTop = 0;
   }
   function filled(v, m, t) {
-    const water = gallons(m, t), left = Math.round((size(t) - water) * 100) / 100, was = { ...at, gallons: { ...at.gallons } };
+    const water = gallons(m, t), was = { ...at, gallons: { ...at.gallons } };
     const rest = todo(m).filter(x => x !== t);
     delete at.gallons[keyOf(m, t)];
     const id = m === v.next ? v.lead.d.id : rest.length ? m.d.id : '';
     go({ id, slot: rest[0]?.slot || '', done: rest.length ? '' : m.d.id });
-    if (!F.fill(m, [t.slot], { [t.slot]: left })) at = was;
+    const how = F.holdsOldMix(t) ? { left: { [t.slot]: 0 } } : { water: { [t.slot]: { added: water, byDays: t.pct == null ? null : size(t) - room(t) } } };
+    if (!F.fill(m, [t.slot], how)) at = was;
     v.ctx.redraw();
   }
   function undo(v, m, t) {
@@ -148,11 +150,11 @@
   const line = (words, press, more) => P.key(words, press, { look: 'line', ...more });
 
   // ── one tank ──
-  /** full: just filled, whatever its days say. bare: too small to carry words. */
-  function drawn(m, t, tall, { full, bare } = {}) {
-    const tank = full ? { ...t, state: 'full', pct: 100 } : t, words = full ? 'full' : t.pct == null ? '–' : `${t.pct}%`;
-    return F.unit({ width: tall * 74 / 206, pct: tank.pct, words: bare ? '' : words, size: 20 * 206 / tall, liquidColor: F.liquid(m, tank),
-      ariaLabel: `${m.d.name}${m.pair ? `, tank ${t.index}` : ''}: ${t.pct == null && !full ? 'level not known' : words}` });
+  /** bare: too small to carry words. */
+  function drawn(m, t, tall, bare) {
+    const words = t.pct == null ? '–' : t.pct < 100 ? `${t.pct}%` : 'full';
+    return F.unit({ width: tall * 74 / 206, pct: t.pct, words: bare ? '' : words, size: 20 * 206 / tall, liquidColor: F.liquid(m, t),
+      ariaLabel: `${m.d.name}${m.pair ? `, tank ${t.index}` : ''}: ${t.pct == null ? 'level not known' : words}` });
   }
   /** A tank by itself, small. A pair's two stand side by side, so each is narrower. */
   function pail(m, t, wide, pct = t.pct) {
@@ -220,7 +222,7 @@
       old: old || turn ? h('p.np-w-old', { dataset: { hook: 'tk-old' } }, [old ? 'It holds another mix. Use it up or tip it out first.' : '', turn].filter(Boolean).join(' ')) : null,
       key: look => P.key(words, () => filled(v, m, t), { look, big: true, shut: v.shut, hook: 'tk-filled' }) };
   }
-  /** The one way a tank's usual days are learned. A mark just made can be taken back where it was made. */
+  /** What shows best how long a tank lasts. A mark just made can be taken back where it was made. */
   function dryKey(v, m, t) {
     if (t.state === 'unknown') return null;
     if (t.state === 'empty') return F.undoes(`Empty · ${m.d.name}${m.pair ? `, tank ${t.index}` : ''}`) ? P.key('Undo', () => App.undo(), { look: 'quiet', hook: 'tk-undo-empty' }) : null;
@@ -238,7 +240,7 @@
     const done = filledToday(t), mix = done ? null : mixing(v, m, t), last = done ? lastFill(t) : null;
     return h('div.np-w-pan', { dataset: { hook: 'tk-tank', slot: t.slot }, 'data-one': !m.pair },
       h('header', m.pair ? h('h3', `Tank ${t.index}`) : null, done ? null : dryKey(v, m, t)),
-      h('div.np-w-mix', drawn(m, t, v.done ? 320 : 366, { full: done }), done
+      h('div.np-w-mix', drawn(m, t, v.done ? 320 : 366), done
         ? h('div', h('p.np-w-said', 'Water added'), h('p.np-w-added', `${num(last.water, 1)} `, h('small', 'gal')), h('div.np-w-lbs', last.items.map(x => h('p', h('b', x.name), h('strong', pounds(x.lb), h('small', 'lb'))))))
         : h('div', mix.says, mix.box, mix.old, mix.rows)),
       done ? h('footer.np-w-is-full', tick(), h('b', `Filled at ${clock(t.at)}`), undoKey(v, m, t)) : h('footer', mix.key(main ? 'go' : 'line')));
@@ -257,7 +259,7 @@
       }, { shut: v.shut, hook: 'tk-scout-undo' }));
     }
     const slots = [...new Set(sug.recipe.map(x => F.suggestedSlot(x, m.pair)))], words = h('span');
-    const full = Object.fromEntries(m.tankStates.map(t => [t.slot, filledToday(t) ? size(t) : holds(t, gallons(m, t))]));
+    const full = Object.fromEntries(m.tankStates.map(t => [t.slot, filledToday(t) ? size(t) * t.share : holds(t, gallons(m, t))]));
     const say = () => {
       words.textContent = `Add ${list(sug.recipe.map(x => `${inLine(x.product)}, ${pounds(x.lbPerGal * full[F.suggestedSlot(x, m.pair)])} lb`))}?`;
     };
@@ -285,7 +287,7 @@
           v.ctx.redraw();
         }, { hook: 'tk-not-yet', label: `Not yet: ${m.d.name}` }),
         line('Yes', () => {
-          F.fill(m, m.tankStates.filter(t => t.daysToFill === 0).map(t => t.slot), Object.fromEntries(m.tankStates.map(t => [t.slot, 0])));
+          F.fill(m, m.tankStates.filter(t => t.daysToFill === 0).map(t => t.slot), { water: Object.fromEntries(m.tankStates.map(t => [t.slot, { added: size(t), byDays: 0 }])) });
           v.ctx.redraw();
         }, { shut: v.shut, hook: 'tk-yes', label: `Yes, ${m.d.name} is filled` })));
     }
@@ -305,7 +307,7 @@
     if (go.length < 2) return null;
     const bring = {};
     for (const m of go) for (const t of m.tankStates) {
-      const then = t.usual ? Math.max(0, (t.usual - t.elapsed - first) / t.usual) : 0;
+      const then = t.usual ? Math.max(0, t.share - (t.elapsed + first) / t.usual) : 0;
       if (then < 1) for (const x of Object.values(D.weigh(book(), m.d, t.slot, size(t) * then))) bring[x.name] = (bring[x.name] || 0) + x.lb;
     }
     const day = dayIn(first), loads = Object.entries(bring).sort((x, y) => y[1] - x[1]).map(([name, lb]) => `${num(Math.ceil(lb - 1e-9))} lb of ${inLine(name)}`);
@@ -318,8 +320,8 @@
   }
   /** The day it is due again once it is full, by its usual days; '' while those are not known. */
   function nextFill(m) {
-    const usual = m.tankStates.map(t => t.usual);
-    return usual.every(Boolean) ? short(E.addDays(new Date(latest(m).at), Math.min(...usual))) : '';
+    const days = m.tankStates.map(t => t.days);
+    return days.every(Boolean) ? short(E.addDays(new Date(latest(m).at), Math.min(...days))) : '';
   }
   const offShelf = m => `${pounds(sum(m.tankStates.filter(filledToday).flatMap(t => lastFill(t).items.map(x => x.lb))))} lb`;
 
@@ -341,7 +343,7 @@
     const card = (x, main) => h('section.np-card.np-w-fill', { 'aria-label': title(x), dataset: { hook: 'tk-lead-card', dosatron: x.d.id } }, h('header', h('h2', title(x)), h('p', about(x))),
       x.hasStrength ? h('div.np-w-pans', x.tankStates.map(t => pan(v, x, t, t === main))) : unset(v, x));
     return [head,
-      v.done ? h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', v.done.tankStates.map(t => drawn(v.done, t, 92, { full: true, bare: true }))),
+      v.done ? h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', v.done.tankStates.map(t => drawn(v.done, t, 92, true))),
         h('p', h('b', title(v.done)), h('small', [nextFill(v.done) ? `Next fill about ${nextFill(v.done)}.` : '', `${offShelf(v.done)} taken off the shelf.`].filter(Boolean).join(' '))), undoKey(v, v.done, latest(v.done), { big: true })) : null,
       h('div.np-w-feed', { 'data-alone': !v.rest.length && !scout, 'data-two': !!v.next },
         card(m, todo(m)[0]), v.next ? card(v.next) : null,
@@ -374,7 +376,7 @@
   function phoneDone(v, m) {
     const rest = v.models.filter(x => x !== m);
     return [P.phoneHead(m.d.name, { note: doing(m), back: back(v), keys: allKey(v, m) }),
-      h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', m.tankStates.map(t => drawn(m, t, 200, { full: true }))), h('div', h('p', h('b', m.pair ? 'Both are full' : 'It is full'), nextFill(m) ? h('small', `Next about ${nextFill(m)}`) : null), undoKey(v, m, latest(m), { big: true }))),
+      h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', m.tankStates.map(t => drawn(m, t, 200))), h('div', h('p', h('b', `${m.pair ? 'Both are' : 'It is'} ${m.tankStates.every(brimming) ? 'full' : 'filled'}`), nextFill(m) ? h('small', `Next about ${nextFill(m)}`) : null), undoKey(v, m, latest(m), { big: true }))),
       h('section.np-card.np-w-off-shelf', h('p', 'Taken off the shelf'), h('b', offShelf(m))),
       rest.length ? [h('h3.np-w-said', others(rest)), h('section.np-card.np-w-outs', rows(v, rest))] : recipesKey(v, 'white')];
   }
@@ -389,7 +391,7 @@
     }) : null;
     const lines = done ? last.items.length : weights(m, t, room(t)).length;
     return [head, tabs, lacks ? h('p.np-w-lacks', { 'data-tone': 'hot' }, lacks) : null,
-      h('section.np-card.np-w-hand-tank', { 'aria-label': m.pair ? `Tank ${t.index}` : m.d.name, 'data-snug': !!scout || lines > 2, dataset: { hook: 'tk-tank', slot: t.slot } }, drawn(m, t, scout || lines > 2 ? 228 : lines > 1 ? 260 : 300, { full: done }), mix?.after || null,
+      h('section.np-card.np-w-hand-tank', { 'aria-label': m.pair ? `Tank ${t.index}` : m.d.name, 'data-snug': !!scout || lines > 2, dataset: { hook: 'tk-tank', slot: t.slot } }, drawn(m, t, scout || lines > 2 ? 228 : lines > 1 ? 260 : 300), mix?.after || null,
         h('div', mix?.old, done ? h('div.np-w-lbs', last.items.map(x => h('p', h('b', x.name), h('strong', pounds(x.lb), h('small', 'lb'))))) : mix.rows)),
       scout,
       done ? h('section.np-card.np-w-is-full', tick(), h('b', `Filled at ${clock(t.at)}`), undoKey(v, m, t)) : h('section.np-card.np-w-hand-gal', mix.box, mix.says, h('div.np-w-gal-keys', mix.full, mix.use)),
