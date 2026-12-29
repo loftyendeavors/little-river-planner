@@ -17,7 +17,7 @@
   const { clamp, clr, el, hourText, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S;
 
   // ── the pictures of what a switch works: 80 by 60, flat, in the colours of the houses above ──
-  const WALL = '#eef2ea', EDGE = '#5d7064', SHADE = '#cfd8ce', WARM = '#e3a23c', AIR = '#8fb9cf', DEEP = '#3f5248';
+  const WALL = '#eef2ea', EDGE = '#5d7064', SHADE = '#cfd8ce', WARM = '#3c908a', AIR = '#8fb9cf', DEEP = '#3f5248';
   const line = (s, d, o) => sv('path', { d, fill: 'none', stroke: EDGE, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o }, s);
   const box = (s, x, y, width, height, fill, o) => sv('rect', { x, y, width, height, rx: 4, fill, stroke: EDGE, 'stroke-width': 2, ...o }, s);
   const blades = (s, x, y, r, n, fill, turn) => {

@@ -135,8 +135,8 @@
 .np-pest-table td:nth-child(2) { width: 60px; }
 .np-pest-table td b { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-pest-table td:last-child { padding: 0; text-align: right; font-weight: 600; }
-.np-pest-table .np-pest-pic { width: 40px; height: 40px; }
-.np-pest-table .np-pest-pic svg { width: 28px; height: 28px; }
+:is(.np-pest-table, .np-do) .np-pest-pic { width: 40px; height: 40px; }
+:is(.np-pest-table, .np-do) .np-pest-pic svg { width: 28px; height: 28px; }
 .np-pest-table [data-tone="hot"] { color: var(--np-hot-ink); }
 .np-pest-table [data-tone="soft"] { font-weight: 400 !important; color: var(--np-mut); }
 .np-pest-win .np-pest-foot { margin: var(--np-space-16) 0 0; padding: var(--np-space-16) 0 0; border-radius: 0; box-shadow: 0 -1px var(--np-line); }
@@ -214,3 +214,10 @@
 .np-pest-read { display: flex; align-items: center; gap: var(--np-space-8); height: 48px; padding: 0; border: 0; background: none; color: inherit; font: 600 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-pest-read i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--np-corner-8); box-shadow: inset 0 0 0 2px var(--np-g4); color: transparent; }
 .np-pest-read[aria-pressed="true"] i { background: var(--np-g4); color: #fff; }
+
+/* on a bed's card: a spray that still holds the bed */
+.np-pest-say { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--np-space-12); padding: var(--np-space-12); border-radius: var(--np-corner-12); background: #dfeaec; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-pest-say .np-pest-pic { width: 40px; height: 40px; background: none; }
+.np-pest-say p { margin: 0; }
+.np-pest-say b { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-bed-card > .np-pest-say { margin-top: var(--np-space-12); }

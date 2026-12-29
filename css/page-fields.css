@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Fields and Equipment (js/fieldsview.js, js/equipmentview.js): what the two have that no other page does. Letters, colors, corners and keys are the shared
    parts' (css/parts.css). */
-.np-fl { --np-soil-dry: #f8dccb; --np-soil-ideal: #c4decb; --np-soil-wet: #d3e3f1; height: 100%; padding: var(--np-space-12); overflow: hidden auto; }
+.np-fl { --np-soil-dry: #d9e0e3; --np-soil-ideal: #c4decb; --np-soil-wet: #b9d5ec; height: 100%; padding: var(--np-space-12); overflow: hidden auto; }
 .np-fl:focus { outline: 0; }
 .np-fl :is(h2, h3, p, ul) { margin: 0; }
 .np-fl small { font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); }
@@ -68,7 +68,7 @@ button.np-fl-line { cursor: pointer; }
 .np-fl-bed { fill: #f6f9f6; stroke: #66756d; stroke-width: 0.6; vector-effect: non-scaling-stroke; cursor: pointer; }
 .np-fl-bed[data-look="other"] { fill-opacity: 0.45; }
 .np-fl-bed[data-look="hand"] { fill: url("#npFlHand"); }
-.np-fl-bed[data-look="need"] { fill: #ee913c; }
+.np-fl-bed[data-look="need"] { fill: var(--np-hot); }
 .np-fl-bed[data-look="more"] { fill: var(--np-blu-ink); }
 .np-fl-bed[data-look="less"] { fill: #b4d0e8; }
 .np-fl-bed[data-on] { stroke: var(--np-ink); stroke-width: 3; }
