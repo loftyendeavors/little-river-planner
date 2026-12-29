@@ -164,7 +164,7 @@
 .phone .np-kt-days { max-height: none; }
 .phone .np-kt-shade { position: fixed; inset: 0 0 var(--np-foot); z-index: 50; background: rgb(10 30 20 / 0.36); }
 .phone .np-kt-in { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-8); }
-.phone .np-kt-main { display: grid; }
+.phone .np-kt-main { display: grid; gap: var(--np-space-8); }
 .phone .np-kt-crops { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-4); }
 .phone .np-kt-crop .np-kt-pop { width: auto; }
 .phone .np-kt-tools { flex-wrap: wrap; margin-top: var(--np-space-8); }
