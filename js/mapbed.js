@@ -10,7 +10,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, K = root.LRFCardKit, BL = root.LRFBedLines, Parts = root.LRFParts, { h, clear, num } = UI;
+  const App = root.LRFApp, UI = root.LRFUI, K = root.LRFCardKit, BL = root.LRFBedLines, Parts = root.LRFParts, Light = root.LRFWinterLight, { h, clear, num } = UI;
   const TAG = 32;   // how high a name on the picture is
 
   const inches = v => `${num(v, 1)} in.`;
@@ -29,7 +29,7 @@
   function partOf(o, x, R) {
     const e = K.eng(), f = e.footprint(o.p, o.r) || { a0: 0, a1: 1, x0: 0, x1: 1 }, cap = e.capOf(x.r.b) || 1, whole = f.a1 - f.a0 > cap - 0.1;
     const own = o === x ? R : BL.rowsAcross(e, x.r.b, o.p, o.r), rows = o === x || f.x1 - f.x0 > 0.99 ? own.at.slice(own.from, own.from + own.count) : R.at.filter((_, i) => (i + 0.5) / R.n >= f.x0 && (i + 0.5) / R.n <= f.x1);
-    return { at: rows.length ? rows : own.at.slice(own.from, own.from + own.count), from: whole ? 0 : Math.max(0, f.a0 / cap), to: whole ? 1 : Math.min(1, f.a1 / cap), inRow: o.r.inRow, pale: o !== x };
+    return { at: rows.length ? rows : own.at.slice(own.from, own.from + own.count), from: whole ? 0 : Math.max(0, f.a0 / cap), to: whole ? 1 : Math.min(1, f.a1 / cap), inRow: o.r.inRow, rowSp: o.r.rowSp, pale: o !== x };
   }
   /** Names that would lie on each other are set one under the other. */
   function spread(tags, room) {
@@ -86,11 +86,19 @@
       kit.mark(h('b', head), moved), h('span', amount ? h('em', amount) : null, bedTotal ? h('small', bedTotal) : null)), sowings];
   }
 
+  /** The likely days pressed: the card turns to where they come from, with a way back. */
+  function likely(x, light, where, C, kit) {
+    const back = Parts.key('', () => kit.toggle('light'), { icon: 'left', label: 'Back to the bed' });
+    return [h('header.gc-head', back, h('div.gc-title', h('h2', 'Likely First Pick'), h('p', `${K.niceName(x.r)}, ${where}`)), C.H.cross()), ...Light.why(light, x, wide())];
+  }
+
   function face(x, C, kit) {
     const e = K.eng(), { p, r } = x, acts = root.LRFMapPage.acts(), now = acts.card(), card = now && now.planting === p.id ? now : null, all = together(x, card), several = all.length > 1, H = C.H;
     // the year is made before kit.liveOn says what a pull shows, so it asks for that at each pull
-    const env = { ...kit.env, go: kit.go, live: (...now) => kit.env.live(...now) }, look = { plain: true, wide: wide() }, year = root.LRFCardYear.make(env, r.b, x, null, look);
-    const pic = h('div', { dataset: { hook: 'gc-bed' } }), facts = h('div.np-bed-facts'), when = h('div.np-bed-days'), band = h('div.np-bed-money'), bubble = h('span.gc-bubble', { hidden: true, role: 'status' });
+    const env = { ...kit.env, go: kit.go, live: (...now) => kit.env.live(...now) }, light = Light.of(x);
+    if (light && C.open === 'light') return likely(x, light, App.bedLabel(r.b).replace(' · ', ' bed '), C, kit);
+    const look = { plain: true, wide: wide(), nursery: !!light }, year = root.LRFCardYear.make(env, r.b, x, null, look);
+    const pic = h('div', { dataset: { hook: 'gc-bed' } }), facts = h('div.np-bed-facts'), when = h('div.np-bed-days'), likelyDays = h('div'), band = h('div.np-bed-money'), bubble = h('span.gc-bubble', { hidden: true, role: 'status' });
     const total = now && now.total, bedTotal = total && total.startsWith('$') ? `Bed total ${total}` : '';
     let drawn = null;
     /** y: what is shown, the planting itself or what a pull or a sentence would make of it; places: its drip lines where a sentence has moved them. */
@@ -98,7 +106,8 @@
       const T = linesOf(x, y, card && card.date, places);
       if (y !== drawn || places) clear(pic).append(picture(y, [y, ...all.slice(1)], T, kit));
       drawn = places ? null : y;
-      for (const [box, kids] of [[facts, lies(x, y, T, card, kit)], [when, kit.whenCells(x, y, true)], [band, money(x, y, C, bedTotal, year.head, kit)]]) {
+      const ripe = light && Light.of(y);
+      for (const [box, kids] of [[likelyDays, ripe && Light.row(ripe, y, year, () => kit.toggle('light'))], [facts, lies(x, y, T, card, kit)], [when, kit.whenCells(x, y, true)], [band, money(x, y, C, bedTotal, year.head, kit)]]) {
         clear(box);
         UI.add(box, kids);
       }
@@ -111,7 +120,7 @@
     const between = K.cell('Between rows', K.inch(r.rowSp), { type: { value: r.rowSp, set: v => kit.typedLie(x, 'rowSp', v, r.rowSp, 'Change row spacing') }, key: 'rowSp' });
     if (pick) pick.className = 'np-key';
     return [h('header.gc-head', several ? null : root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: K.niceName(r), size: 48 }), h('div.gc-title', name, h('p', { dataset: { hook: 'gc-where' } }, where)), H.dots(() => kit.menu(x)), H.cross()),
-      kit.failedPart(p), bubble, pic, facts, year.box, when, band, kit.extra(x), kit.jobs(x, [between]), settle,
+      kit.failedPart(p), bubble, pic, facts, year.box, light ? likelyDays : null, when, band, kit.extra(x), kit.jobs(x, [between]), settle,
       may || pick ? h('div.np-card-keys', pick, may ? Parts.key('Move to another bed', () => acts.move(p.id), { look: 'go' }) : null) : null];
   }
   /** Whether the card of a planting is this one: it stands in the ground, and the Map is on screen. */
