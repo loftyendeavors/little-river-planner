@@ -18,7 +18,10 @@
     if (!App.state.ready || !Own.due(App.state.plan, year, today)) return null;
     const model = root.LRFHarvestView.model('commercial'), was = reads.get(model);
     if (was && was.today === today) return was.led.asked.length ? was.led : null;
-    const led = { ...Own.read(model, App.state.engine, App.harvestEntries(), today), year, worth: model.rows.reduce((n, r) => n + r.worth, 0) };
+    // a part left out has no forecast from that day on, so a week it was picked in reads as far over: the yields are read from the beds that are left alone
+    const eng = App.state.engine, shows = App.shows(eng), seen = App.seenEngine(), entries = App.harvestEntries();
+    const [over, picks] = shows.all ? [model, entries] : [F.kept(seen, { year, use: 'commercial' }), entries.filter(x => shows.planting(eng.planting(x.plantingId)))];
+    const led = { ...Own.read(over, seen, picks, today), year, worth: model.rows.reduce((n, r) => n + r.worth, 0) };
     reads.set(model, { today, led });
     return led.asked.length ? led : null;
   }

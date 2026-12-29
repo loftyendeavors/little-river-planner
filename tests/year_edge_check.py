@@ -9,7 +9,8 @@ a crop of the library planted in the fall before, and a sowing late in the plan'
   its popup lists the December planting alone; the season's worth counts it once; on Picked there is no such line; "?" says
   what is carried in and what is to sell after Dec 31.
   Own yields: on December 1 of the plan's year, with a season recorded 30% under, Today's line opens the question; a yes changes no
-  yield until the plan is turned to the next year, and Undo or turning back puts every one as it was.
+  yield until the plan is turned to the next year, and Undo or turning back puts every one as it was. A part of the farm left out
+  in mid-season is not asked about.
 The cases are added to the plan the page holds, never to the farm. Every subject is found on the plan the page was given by the
 engine's own figures: nothing here names a crop, a variety, a bed or a number of any plan. The farm's year is read from its own
 description (tests/farm/data/plan-info.json) to set the clock.
@@ -210,6 +211,16 @@ def run(pw):
 
     # ── December 1 of the plan's year: use your own yields next year? (js/ownyields.js, js/yieldask.js) ──
     browser, page = open_page(pw, (YEAR, 12, 1))
+    # a part of the farm left out from the middle of a week, picked until then just as forecast: the days after the switch are no shortfall of its yield, nor of any other
+    left = js(page, """const m = LRFHarvestView.model('commercial'), weeks = F.periods(m, 'week'), inHouse = x => LRFFeatures.partOf(eng, eng.bedOf(x.p.bedId)) === 'greenhouses';
+      const asks = (rec, day) => { const was = S.plan.settings; A.setOwn('harvestEntries', rec, 'Picked as forecast'); A.commit('Left out', [{ kind: 'settings', before: was, after: LRFFeatures.set(was, 'greenhouses', false, day) }], { unchecked: true });
+        const led = LRFYieldAsk.asking(), all = LRFOwnYields.read(LRFHarvestView.model('commercial'), S.engine, A.harvestEntries(), A.today()).asked.map(x => x.key); A.undo(); A.undo(); return { asked: led ? led.asked.map(x => x.key) : [], whole: all }; };
+      for (const row of m.rows) { const xs = row.thing || row.group !== 'produce' ? [] : row.plantings.filter(x => x.pattern !== 'once' && inHouse(x) && LRFPicked.cellOf(eng, x));
+        for (const x of xs) { const on = weeks.filter(c => E.d2s(c.end) < A.today() && F.share(x, c.i0, c.i1, true) > 1); if (on.length < 5) continue;
+          const rec = on.slice(1, 4).map((c, i) => ({ id: 'left' + i, plantingId: x.p.id, cropId: row.cropId, date: E.d2s(c.start), unit: row.unit, marketable: F.share(x, c.i0, c.i1, true), culls: 0 }));
+          const got = asks(rec, E.d2s(E.addDays(on[3].start, 2))); if (got.whole.length) return { ...got, crop: row.cropId }; } }
+      return null;""")
+    check("a part left out in the middle of a week asks nothing of the yields it gave until then", bool(left) and not left["asked"], left)
     made = js(page, """const m = LRFHarvestView.model('commercial'), out = [];
       const mine = m.rows.find(r => !r.thing && r.group === 'produce' && r.plantings.length && r.plantings.every(x => x.pattern !== 'once' && LRFPicked.cellOf(eng, x) && !LRFPicked.packedTwoWays(eng, x)) && r.pickedTotal > 100 && r.unit === 'lb');
       if (!mine) return null;
