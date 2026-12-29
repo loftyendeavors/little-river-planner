@@ -77,6 +77,15 @@ TOUR = r"""
     must(A.setPlace(null)); if (!is(null) || A.setPlace(null)) return false;
     return A.setPlace(at);
   });
+  await step('the farm\'s phone number set, taken back and set again; one that is none refused; taken away', () => {
+    const is = p => S.plan.settings.phone === p, n = S.undo.length;
+    must(A.setPhone('+1 (508) 555-0123'));
+    if (S.undo.length !== n + 1 || !is('5085550123') || A.setPhone('508 555 0123') || A.setPhone('555-0123') || !is('5085550123')) return false;
+    A.undo(); if (!is(undefined)) return false;
+    A.redo(); if (!is('5085550123')) return false;
+    must(A.setPhone(' ')); if ('phone' in S.plan.settings || A.setPhone('')) return false;
+    return A.setPhone('5085550123');
+  });
   await step('a bed edited', () => A.updateBeds([S.plan.beds[2].id], { note: 'a note' }, 'A note'));
   await step('a bed marked as grow bags', () => { const b = S.plan.beds.find(x => eng().isSoilBed(x)); return b ? A.updateBeds([b.id], { media: 'bag' }, 'Grow bags') : 'no subject'; });
   await step('the farm\'s dates changed', () => { const d = A.farmDates().dates; return A.setFarmDates({ ...d, frostLast: d.frostLast === '05-12' ? '05-13' : '05-12' }); });

@@ -35,14 +35,22 @@
     last = { view, plan, today, picks: list.filter(d => d.crops.length) };
     return last.picks;
   }
+  let read = null;
+  /** What the walk asks in each house today, or null where the farm has no walk. Worked again when the plan or the hour is another: the meters it goes by are read all day. */
+  function asks() {
+    if (!App.feature('water')) return null;
+    const plan = App.state.plan, day = App.today(), hour = Math.floor(Date.now() / 3600000);
+    if (!read || read.plan !== plan || read.day !== day || read.hour !== hour) read = { plan, day, hour, asks: { day, stops: root.LRFWalkView.asks(day) } };
+    return read.asks;
+  }
   /** What js/sync.js sends the crew, with the order book as it was last read. */
   function copies() {
     const Orders = orders(), book = Orders && Orders.lastBook(App);
-    const list = book ? picks(Orders) : null, plan = App.state.plan;
+    const list = book ? picks(Orders) : null, plan = App.state.plan, asked = asks();
     return {
       m: Copy.VERSION,
-      key: hashed(JSON.stringify(list)),
-      texts: () => Object.fromEntries(Copy.KINDS.map(kind => [kind, JSON.stringify(Copy.make(plan, kind, list))]))
+      key: hashed(JSON.stringify([list, asked])),
+      texts: () => Object.fromEntries(Copy.KINDS.map(kind => [kind, JSON.stringify(Copy.make(plan, kind, list, asked))]))
     };
   }
 

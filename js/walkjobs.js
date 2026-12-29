@@ -483,6 +483,26 @@
     return next;
   }
 
+  /** The problem a job came from. One that is no better gives its job on a later walk than the one it was found on. */
+  const problemOn = (walk, id) => Object.entries(mapOf(walk && walk.problems)).find(([key, row]) => isObj(row) && (row.id === id || key === id))?.[1];
+  const kindOf = task => (task.from ? task.from.key.split(':')[0] : '');
+  function findOf(book, task) {
+    const [walk, id] = [task.from?.walk, task.from?.key.slice(kindOf(task).length + 1)];
+    return problemOn(mapOf(book.walks)[walk], id) || K.walks(book, task.gardenId).map(w => problemOn(w, id)).findLast(Boolean) || null;
+  }
+  /** A problem answered gone on a day's walk takes its open job with it, unless the grower has put the job in other words. */
+  function withoutGone(book, gardenId, day) {
+    const answers = Object.values(mapOf(mapOf(mapOf(book.walks)[K.keyOf(gardenId, day)]).answers));
+    const gone = answers.filter(row => row?.answer === 'gone').map(row => problemOn(mapOf(book.walks)[row.walk], row.find)).filter(Boolean);
+    return K.tasks(book).reduce((next, t) => {
+      const over = t.gardenId === gardenId && !t.done && ['find', 'sample', 'name'].includes(kindOf(t)) && gone.includes(findOf(book, t));
+      return over && !K.walkJobReworded(next.tasks[t.id]) ? K.removeTask(next, t.id) : next;
+    }, book);
+  }
+
+  /** The record as the end of a walk leaves it: keepJobs says which earlier job stands and which gives way, then what was answered gone. */
+  const keepWeek = (book, gardenId, day, rows, at) => withoutGone(keepJobs(book, gardenId, day, rows, at), gardenId, day);
+
   /** What "What got done?" lists: open non-outdated walk jobs before `day` (oldest first, folding copies with the same key and generated words), then grower's own open To dos for the house. Leaves out leaks with their own open card. */
   function dueJobs(book, gardenId, day) {
     K.keyOf(gardenId, day);
@@ -617,7 +637,7 @@
     return { rows, waiting: rows.filter(x => x.waiting) };
   }
 
-  const api = { ACT, LOWER_FROM_DAYS, lowering, jobId, jobsOf, keepJobs, dueJobs, jobReplies };
+  const api = { ACT, LOWER_FROM_DAYS, lowering, jobId, jobsOf, keepJobs, withoutGone, keepWeek, kindOf, findOf, dueJobs, jobReplies };
   if (node) {
     module.exports = api;
   }

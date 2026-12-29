@@ -225,6 +225,11 @@ tryCase('a place for the farm that is none: noted, left out, and the plan opens'
   const bad = ['Vermont', { lat: 44 }, { lat: 91, lon: 0 }, { lat: '44', lon: -72 }, { lat: 44, lon: -181 }], got = bad.map(place => Shape.gate(edited(FARM, q => { q.settings.place = place; }), 'import', opt));
   return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.place') && bad.every(b => Shape.place(b) === null), got];
 });
+tryCase('the farm’s phone number: read as its digits, left out of a plan a page ships, and one that is none noted while the plan opens', () => {
+  const put = value => edited(FARM, q => { q.settings.phone = value; }), good = put('5085550123'), bad = ['555-0123', 5085550123, { a: 1 }, '50855501234'].map(value => Shape.gate(put(value), 'import', opt));
+  return [!Shape.check(good, opt).length && ['(508) 555-0123', '+1 508 555 0123', '5085550123'].every(x => Shape.phone(x) === '5085550123') && !Shape.phone('+44 20 7946 0958') && !Shape.phone('508-555-01234')
+    && !('phone' in IO.unpack(IO.pack(good)).settings) && bad.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.phone'), bad.map(g => g.problems)];
+});
 if (Before) tryCase('the build before keeps where the farm is: in a backup, in the browser’s storage, and in a join of its own edits', () => {
   const old = f => require(path.join(OLD, f)), place = { lat: 44.12345, lon: -72.5, name: 'Up north' }, put = edited(FARM, q => { q.settings.place = place; }), worked = edited(put, q => { q.gardens[0].notes = 'by the older build'; });
   const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));

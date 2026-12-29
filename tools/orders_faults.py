@@ -88,6 +88,8 @@ faults = [
     ("js/chefsnap.js", "item.weekly = Array.from({ length: weeks },", "if (false) item.weekly = Array.from({ length: weeks },"),
     ("js/chefsnap.js", "if (Number.isFinite(vp) && vp > 0) item.price = vp;", ""),
     ("lrf-plan-sync.js", "        item.weekly = v.weekly;\n", ""),
+    ("lrf-plan-sync.js", ", ...(s.farm.phone && { phone: s.farm.phone })", ""),
+    ("lrf-plan-sync.js", " && /^\\d{10}$/.test(s.farm.phone)", ""),
     ("lrf-plan-sync.js", "      if (v.price !== undefined) item.price = price(v.price);\n", ""),
     ("book.mjs", "const hasWeekly = v.weekly != null;", "const hasWeekly = false;"),
     ("book.mjs", "const vMin = hasWeekly && vCap > 0 ? Math.min(min, vCap) : min;", "const vMin = min;"),
@@ -153,7 +155,7 @@ with TemporaryDirectory() as temp:
     for directory in ["tools", "js", "worker"]:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
-                "sales.js", "cheflinks.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js", "towers.js", "net.js", "features.js", "merge.js",
+                "sales.js", "cheflinks.js", "planshape.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js", "towers.js", "net.js", "features.js", "merge.js",
                 "orders", "lrf-plan-sync.js", "book.mjs", "billing.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
     farm_data = scratch / "tests" / "farm" / "data"
     farm_data.mkdir(parents=True)

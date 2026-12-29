@@ -31,6 +31,7 @@
       refuse,
       emptyExtras,
       takeCrew,
+      crewSince,
       loadExtras,
       Thumbs,
       refreshRemote,
@@ -1064,7 +1065,7 @@
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message),
         crew: {
           upTo: () => root.LRFCrewTake.upTo(state.plan),
-          since: () => root.LRFCrewTake.since(state.plan),
+          since: crewSince,
           take: takeCrew,
           copies: () => root.LRFCrew.copies(),
           ready: () => root.LRFCrew.ready()
