@@ -105,7 +105,11 @@
       Object.assign(el.dataset, { hook: 'loose-pullout', loose: r.key });
       out.push(el);
     }
-    out.push(wait.filter(r => !r.ask).map(lineEl));
+    for (const r of wait.filter(x => x.question)) {
+      const q = r.question;
+      out.push(rowEl(r, { ...q, open: r.open, answer: true }, answerKey(q.go, q.run, { loose: r.key })));
+    }
+    out.push(wait.filter(r => !r.ask && !r.question).map(lineEl));
     return out.flat();
   }
   const noteOf = rows => {

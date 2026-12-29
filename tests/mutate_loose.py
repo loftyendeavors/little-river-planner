@@ -26,7 +26,7 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-PN, SE, SP, LE, CSS, SR, AP, BC = "js/panels.js", "js/seeds.js", "js/seedpage.js", "js/looseends.js", "css/app.css", "js/series.js", "js/appplace.js", "js/barcard.js"
+PN, SE, SP, LE, CSS, SR, AP, BC, CV = "js/panels.js", "js/seeds.js", "js/seedpage.js", "js/looseends.js", "css/app.css", "js/series.js", "js/appplace.js", "js/barcard.js", "js/cropview.js"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
  ("the count is in ink, not in its own colour", CSS, "/* a newer plan came with this copy of the page */", ".np-bar #settleBadge > b { background: var(--ink); }"),
@@ -68,6 +68,11 @@ PAGE = [
  ("what was answered does not say so", LE, "if (last) out.push(givenEl(last));", ""),
  ("the card goes when its last question is answered", PN, " || Ends.answered()) Ends.draw", ") Ends.draw"),
  ("the phone's key does not name the bed", SR, "`Plant it in ${short}`", "'Plant it there'"),
+ ("the day picking ends is asked by nobody", CV, "'Crop figures that want a look', look), question }", "'Crop figures that want a look', look) }"),
+ ("a day of another year is taken", CV, "E.validDate(date) && date.getFullYear() === year", "E.validDate(date)"),
+ ("the day picking ends is set for one crop alone", CV, "await setFarmEnd(md);", "await setEnd(L[0], L[0].places.find(p => p.env === 'heated'), md);"),
+ ("the window names only the crops that are asked about", CV, "endMoves(input.value.slice(5))", "new Set(endAsked(crops().list).map(m => m.id))"),
+ ("the window sets another day than the one typed", CV, "const md = input.value.slice(5);", "const md = E.d2s(D.thanksgiving(year)).slice(5);"),
  ("the words of the row open nothing", LE, "dataset: { show: r.key }, onclick: () => go(x.open)", "dataset: { show: r.key }, onclick() {}"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)

@@ -24,6 +24,30 @@
   /** The clocks that are offline: [{ name, since, waiting }], since in ms (null where it was never heard), waiting how many changes it has not taken. */
   const offline = status => ((status && status.controllers) || []).filter(c => isOffline(status, c))
     .map(c => ({ name: c.name, since: Number(c.offlineSince || c.at) * 1000 || null, waiting: waitingFor(status, c).length }));
+  /** Is a station of a part of the farm that is left out: planner zones name it, and none of them shows? shown(zone): does it? */
+  function leftOut(zones, controllerName, station, shown) {
+    const named = zonesOf(zones, controllerName, station);
+    return named.length > 0 && !named.some(shown);
+  }
+  /**
+   * What the clocks' pages list of a status while a part of the farm is left out: each clock without that part's stations and the changes
+   * waiting for them, and no clock that has nothing else. A station no zone names stays. leftOut: how many stations of the clock are not
+   * listed; a command to the whole clock still reaches them. The status itself is what commands and settling go by.
+   */
+  function seen(status, zones, shown) {
+    if (!status || !Array.isArray(status.controllers) || zones.every(shown)) return status;
+    const controllers = status.controllers.flatMap(c => {
+      const read = c.zones || [], out = relay => leftOut(zones, c.name, relay, shown), kept = read.filter(s => !out(s.relay)), named = zones.filter(z => same(z.controller, c.name));
+      if (read.length ? !kept.length : named.length && !named.some(shown)) return [];
+      const relayOf = w => read.find(s => String(s.id) === String(w.zone))?.relay ?? Number(w.relay);
+      return [{ ...c, zones: kept, leftOut: read.length - kept.length, waiting: waitingFor(status, c).filter(w => !out(relayOf(w))) }];
+    });
+    return { ...status, controllers };
+  }
+  /** The runs that are not of a station left out. */
+  const seenRuns = (runs, zones, shown) => (runs || []).filter(r => !r || !leftOut(zones, r.cn, r.relay, shown));
+  /** What to say beside a key for the whole clock, which reaches the stations left out of its list too. '' where it lists them all. */
+  const alsoReaches = n => (n > 0 ? `This clock also runs ${n} ${n === 1 ? 'zone' : 'zones'} of a part you left out. Stop, Suspend and Resume for the whole clock reach ${n === 1 ? 'it' : 'them'} too.` : '');
   /** Every station of every controller with the planner zone it is, if any: [{ controller, station, zone }]. */
   function stations(status, zones) {
     return ((status && status.controllers) || []).flatMap(c => (c.zones || []).map(s => ({ controller: c, station: s, zone: zoneOf(zones, c.name, s.relay), clash: (all => (all.length > 1 ? all : null))(zonesOf(zones, c.name, s.relay)) })));
@@ -110,5 +134,5 @@
     }
     return body;
   }
-  return { isOffline, waitingFor, offline, zoneOf, zonesOf, stations, stationOf, report, pending, add, state, command, minutes };
+  return { isOffline, waitingFor, offline, zoneOf, zonesOf, leftOut, seen, seenRuns, alsoReaches, stations, stationOf, report, pending, add, state, command, minutes };
 });

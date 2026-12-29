@@ -56,12 +56,13 @@
     return names.filter((name, i) => names.findIndex(x => same(x, name)) === i);
   }
   /**
-   * The other zones that name this draft's station: { here, gone }. gone: those of a garden that is no longer on the farm or is switched off.
-   * No page opens them, so the station is let go of by them when it is set for another. gardens: the ones the farm shows.
+   * The other zones that name this draft's station: { here, away, gone }. gardens: the ones the farm shows. away: those of a garden in a part
+   * that is left out: its valve is still there, so it keeps its station. gone: those of a garden that is no longer on the farm or is switched off.
+   * No page opens them, so the station is let go of by them when it is set for another.
    */
   function holders(eng, book, draft, gardens = eng.plan.gardens.filter(g => g.active !== false)) {
-    const all = draft.clock && draft.station ? H.zonesOf(zonesOf(book), draft.clock, Number(draft.station)).filter(z => z.id !== draft.id) : [], shown = z => gardens.some(g => g.id === z.gardenId);
-    return { here: all.filter(shown), gone: all.filter(z => !shown(z)) };
+    const all = draft.clock && draft.station ? H.zonesOf(zonesOf(book), draft.clock, Number(draft.station)).filter(z => z.id !== draft.id) : [], shown = z => gardens.some(g => g.id === z.gardenId), stands = z => eng.plan.gardens.some(g => g.id === z.gardenId && g.active !== false);
+    return { here: all.filter(shown), away: all.filter(z => !shown(z) && stands(z)), gone: all.filter(z => !shown(z) && !stands(z)) };
   }
   /** The first station of a clock no zone names: among those the clock has where it was read, else the next number. */
   function freeStation(book, status, clock) {
@@ -155,8 +156,9 @@
     if (draft.id && JSON.stringify(book.zones?.[draft.id]) !== draft.was) throw Error('This zone was changed on another device. Go back and open it again.');
     unmoved(book, draft);
     const old = book.zones?.[draft.id] || {}, beds = bedsOf(eng, draft.gardenId).filter(b => draft.beds.has(b.id)).map(b => b.id);
-    const clock = Q.station(draft.clock, draft.clock ? draft.station : ''), { here: [held], gone } = holders(eng, book, draft, gardens);
+    const clock = Q.station(draft.clock, draft.clock ? draft.station : ''), { here: [held], away, gone } = holders(eng, book, draft, gardens);
     if (held) throw Error(`Station ${draft.station} already waters ${held.name}${held.gardenId === draft.gardenId ? '' : `, in ${eng.plan.gardens.find(g => g.id === held.gardenId)?.name || 'another garden'}`}. Choose a free one.`);
+    if (away.length) throw Error(`Station ${draft.station} already waters a zone of a part you left out. Choose a free one.`);
     if (!beds.length && bedsOf(eng, draft.gardenId).length) throw Error('Press the beds this valve waters first.');
     let next = book;
     for (const { zone, beds: moved } of comingOver(eng, book, draft)) {
