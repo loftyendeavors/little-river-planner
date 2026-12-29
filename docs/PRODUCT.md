@@ -402,6 +402,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 **The Nursery's Benches** (Dec 28, 2026). The benches come first, each with its trays. A tray pressed shows its crop, its sowing day, and when it moves out and where to. The season stands below as hills by kind, in the style of Today and Forecast, and sliding the day along it fills and empties the benches (`docs/design/nursery-benches/round-1/`).
 
+**One count of carrying trays for pots** (Dec 28, 2026). Benches and Supplies count them at the same pots a tray: the crop's own size, else the farm's, else 10, and Supplies says "until you say" while nobody has. A farm that counted its trays while Supplies read them as holding 15 keeps that reading, with the benches' count beside it, until it chooses.
+
 **A photo stands for a variety, never a drawing** (Dec 28, 2026). A variety without a photo of its own shows a good photo of its crop, from the planner's one photo store; its own photo takes the place as soon as there is one. A crop the store has no photo of keeps its letter until one is added.
 
 **A bed shows its row spacing with dots or small icons, not drawn plants** (Dec 28, 2026). Not built yet: which of them waits for an answer in the review book.

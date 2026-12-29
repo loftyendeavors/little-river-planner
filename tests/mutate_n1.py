@@ -10,10 +10,19 @@ mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in
 EN, SW, PI, SD, AP = "js/engine.js", "js/sowing.js", "js/planio.js", "js/seeds.js", "js/app.js"
 OLD = app.parent / "old" / "js"
 NODE = [
- ("older clients can relabel stock already counted by size", "js/nursery.js", "(own && own.legacyCarrierSize || legacyPockets)", "legacyPockets"),
+ ("older clients can relabel stock already counted by size", "js/nursery.js", "(own && own.legacyCarrierSize || plain)", "plain"),
+ ("Supplies assumes another size than the benches (#788)", "js/nursery.js", "const ASSUMED_POCKETS = 10;", "const ASSUMED_POCKETS = 15;"),
+ ("trays counted in an earlier build turn into trays of 10 (#788)", "js/nursery.js", "? size || 15 :", "? size :"),
+ ("a count put right under its size no longer says how the farm counts (#788)", "js/nursery.js", "size && have['carrier-' + size] != null ? size : null;", "null;"),
+ ("the first count typed under a size moves the whole farm to that size (#788)", "js/nursery.js", "if (/^carrier-/.test(id) && !heldPockets(next)) delete next.legacyCarrierSize;", ""),
+ ("a size is kept beside no count, and claims a count that arrives later (#788)", "js/nursery.js", ": heldPockets(own);\n    return size", ": heldPockets(own) || ASSUMED_POCKETS;\n    return size"),
+ ("the benches' count is not said beside an older one (#788)", "js/nursery.js", "const other = per === held && benchLots.length ? benchLots[0].per : 0;", "const other = 0;"),
+ ("trays counted with no size chosen take the size chosen later (#788)", "js/nursery.js", "&& !heldPockets(next)) next.legacyCarrierSize = ASSUMED_POCKETS;", "&& false) next.legacyCarrierSize = ASSUMED_POCKETS;"),
+ ("a size typed in an earlier build is not read (#788)", "js/nursery.js", "if (own && POCKETS.includes(+own.pockets)) return +own.pockets;", ""),
+ ("a crop's own older size is left out of Supplies (#788)", "js/nursery.js", "sizes = [...new Set([...POCKETS, ...potLots.map(lot => lot.per), ...onShelf])]", "sizes = [...POCKETS]"),
  ("replacement backup carries half of a nursery interval", PI, "const interval = list === 'crops' && ('startDays' in edits", "const interval = false && ('startDays' in edits"),
  ("whole nursery days are converted back through weeks", EN, "&& c.startDays / 7 === +c.gh ? c.startDays", "&& false ? c.startDays"),
- ("carrier inventory is shared between sizes", "js/nursery.js", "const id = sizedCarriers ? 'carrier-' + per : 'carrier';", "const id = 'carrier';"),
+ ("carrier inventory is shared between sizes", "js/nursery.js", "const id = sizedCarriers ? 'carrier-' + per : 'carrier', at", "const id = 'carrier', at"),
  ("a crop's spare is not read in the sowing", SW, "buffer = ownSpare != null && ownSpare <= 100 ? ownSpare : nonnegative(settings.buffer) ?? 10", "buffer = nonnegative(settings.buffer) ?? 10"),
  ("a crop's spare is read where none is typed", SW, "const ownSpare = nonnegative(crop.spare),", "const ownSpare = nonnegative(crop.spare) ?? 12,"),
  ("one station is read where a cell holds one seed", SW, "const station = crop.station === true && seedsPerCell > 1;", "const station = crop.station === true;"),
