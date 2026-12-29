@@ -197,7 +197,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.') && !pat.includes('scoutGaps.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -2513,6 +2513,20 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return t;
   }
+  /**
+   * What the grower answered to Scout's figures, a key to an answer (js/gaps.js). Taking the last answer away takes the map with it, so a
+   * side without one holds no answers: the other side's own stay, and the map goes when none is left.
+   */
+  function joinAnswers(ctx, pat, path, s, m, t) {
+    if (![s, m, t].every(x => x == null || isObj(x))) return joinKept(ctx, pat, path, s, m, t);
+    const out = joinObject(ctx, pat, path, s || {}, m || {}, t || {});
+    return Object.keys(out).length ? out : undefined;
+  }
+  /** One answer, never half of each. Kept on one device and refused on the other: the figure is on the crop, so where it came from stays with it. */
+  function joinGap(ctx, pat, path, s, m, t) {
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return isObj(m) && m.took != null && isObj(t) && t.took == null ? m : t;
+  }
   const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests'];
 
   // ───────────────────────────── the merge ─────────────────────────────
@@ -2522,6 +2536,8 @@
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
+    'settings.scoutGaps': joinAnswers,
+    'settings.scoutGaps.*': joinGap,
     'lrfNext.kitchenAnswers.*': joinAnswer,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,
