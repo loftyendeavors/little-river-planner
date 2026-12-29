@@ -142,13 +142,15 @@ run takes about 22 to 28 minutes on GitHub (the figures of the runs of 9 Dec 202
 run side by side, so the longest part sets the time. The driver of the browser and the drawing library are installed at versions
 said outright in the workflow; the browser is the runner's own.
 
-`.github/workflows/pages.yml` puts the site up each time a "Checks" run of a push to `main` ends: the newest commit of main
-whose run passed, and never one older than what is live. A newer commit whose run failed, was cancelled, is still going or
-waiting, or has no run listed yet is passed over (#576), so finished work reaches the live planner even while newer merges wait
-to be tested (and that newer run's end starts the job again). The walk reads main's last 50 commits against the last 100 runs of
-Checks. The site carries `deployed-commit.txt`, the commit it was put up from, which is how the next run knows what is live.
-Before it uploads, it writes `js/built.js` and `sw.js` with `tools/shared.cjs` ("Two builds side by side"). Pages has been set
-to "GitHub Actions" since Dec 10, 2026: nothing reaches the site without passing its checks.
+`.github/workflows/pages.yml` puts the site up once a day, at about 11:15 pm Eastern (12:15 am in summer): the newest commit
+of main that was made before the evening walk began (9:13 pm) and whose run of Checks passed, and never one older than what is
+live. A commit whose run failed, was cancelled, is still going or waiting, or has no run listed is passed over (#576). A run
+of Checks on main puts the site up at once only when it holds a merge not yet live whose message has a line `[publish now]`.
+An open issue labelled `hold-publish` stops every one of these. Started by hand, the workflow takes the newest commit that
+passed. The list is main's last 100 commits against the last 100 runs of Checks. The site carries `deployed-commit.txt`, the
+commit it was put up from, which is how the next run knows what is live. Before it uploads, it writes `js/built.js` and
+`sw.js` with `tools/shared.cjs` ("Two builds side by side"). Pages has been set to "GitHub Actions" since Dec 10, 2026:
+nothing reaches the site without passing its checks.
 
 `.github/workflows/faults.yml` runs the deliberate faults, in some eighty pieces side by side. It is not run on every push:
 it is started by hand from the Actions page ("Faults", "Run workflow", and the branch to run it on). It is for the build that
@@ -264,7 +266,7 @@ Nothing a build writes is shared with every other build, so two pull requests co
   pull request's title as its line. So **a pull request's title is written for the grower**: one line on what is different on
   the page, nothing of any grower's plan.
 - **Taking main in** is plain git: `git fetch origin && git merge origin/main`, settle any conflict in the code, push. `main`
-  is the only place the two are run together in full, after the merge; the site is published only once that run passes.
+  is the only place the two are run together in full, after the merge; only a commit whose run passed is published.
 
 What each build still settles by hand when two builds meet in it: its code, and the lists every build adds a word to (the sets
 in `faults.sh`, a part's checks in `run.sh`), which are one name a line so that two additions are two lines.
@@ -345,8 +347,8 @@ work gets one focused check of that failure. `faults.yml` is started by hand and
    deliberate faults where the build owes them ("Deliberate faults").
 5. **Nothing private.** No plan, photo, garden or variety name, address, email or service address goes into this
    repository. Search the lines the build adds before asking for a merge.
-6. **Merge** as one commit (squash). The full checks run on `main`; once they pass, `pages.yml` publishes the site. Confirm it
-   was put up ("Pages", after "Checks" on main).
+6. **Merge** as one commit (squash). The full checks run on `main`, and `pages.yml` publishes what passed after the evening walk
+   (AGENTS.md §3). For an urgent fix marked `[publish now]`, confirm it was put up ("Pages", after "Checks" on main).
 
 ## Writing a check
 
