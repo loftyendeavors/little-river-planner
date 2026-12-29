@@ -2,20 +2,23 @@
 /* Kitchens (#1308, docs/design/kitchens/round-6): what every kitchen asks for this season, a kitchen a row and an ask a card, and the answers.
  *
  * js/kitchenasks.js reads the asks and says what an answer is; this file draws them. An answer is saved in the plan as it is pressed.
- * The kitchen is told only by Send: one note on its own link, read and changed first.
+ * The kitchen is told only by Send: one note on its own link, read and changed first. Its name leads to its own page (js/kitchenpage.js).
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, K = root.LRFKitchenAsks, Links = root.LRFChefLinks;
+  const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, K = root.LRFKitchenAsks, Links = root.LRFChefLinks, One = root.LRFKitchenPage;
   const { $, h, add, clear, num, toast } = root.LRFUI;
   const { SHORT } = root.LRFAsked;
   const OPEN = 30000, AWAY = 300000;   // milliseconds between two readings of the links: with the page on screen, and behind another
   const LONGEST = 1500;   // letters in one note, as the chef service takes it
   const DONE = { yes: 'Approved', hold: 'On hold', no: 'Declined' };
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const book = { inbox: null, pages: [], signature: '', at: 0, tried: 0, busy: false, trouble: '' };
+  const book = { inbox: null, pages: [], signature: '', at: 0, tried: 0, busy: false, trouble: '', turn: 0 };   // turn: goes up as a page is written, so that a reading begun before it is thrown away
   // card: the ask that is open, with the amount and the weeks chosen in it so far. tell: the kitchen whose answers are read before they go.
-  const ui = { card: null, tell: null, use: '', sending: '' };
+  // fresh: the name of a kitchen being added.
+  const ui = { card: null, tell: null, use: '', fresh: null, sending: '' };
+  const NONE = { card: null, tell: null, use: '', fresh: null };
+  const opened = () => !!(ui.card || ui.tell || ui.use || ui.fresh || One.popped());
   const phone = () => P.onPhone(), here = () => App.state.view === 'kitchens' && App.state.ready;
   const shown = () => root.LRFHarvestView.chefShown();
   const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
@@ -72,7 +75,8 @@
     const hex = [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(n => n.toString(16).padStart(2, '0')).join('');
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
   }
-  const farmNotes = id => ((book.inbox?.conversations || []).find(c => c.restaurant.id === id && String(c.year) === String(modelNow().year))?.notes || []).filter(n => n.side === 'farm');
+  const notesOf = id => (book.inbox?.conversations || []).find(c => c.restaurant.id === id && String(c.year) === String(modelNow().year))?.notes || [];
+  const farmNotes = id => notesOf(id).filter(n => n.side === 'farm');
   /** Marked as told, those of these answers that still stand as they were sent. */
   function markSent(k, asks) {
     const now = K.answersOf(App.state.plan), same = asks.filter(a => JSON.stringify(now[a.key]) === JSON.stringify(a.answer));
@@ -125,10 +129,11 @@
     if (!now && Date.now() - book.tried < (here() ? OPEN : AWAY) - 1000) return;
     book.busy = true;
     book.tried = Date.now();
-    const { signature, trouble } = book;
+    const { signature, trouble, turn } = book;
     try {
       const inbox = await Links.inbox(), pages = await Links.pages(), mark = inbox.signature + JSON.stringify(pages);
-      if (mark !== signature) Object.assign(book, { inbox, pages, signature: mark });
+      if (turn !== book.turn) book.tried = 0;
+      else if (mark !== signature) Object.assign(book, { inbox, pages, signature: mark });
       Object.assign(book, { at: Date.now(), trouble: '' });
     } catch (err) {
       book.trouble = err?.code === 'setup' ? err.message : 'What kitchens ask for could not be read.';
@@ -142,11 +147,33 @@
     if (book.signature !== signature || book.trouble !== trouble || !signature) draw();
   }
 
-  // ── the ways to today's Chef links ──
-  function setup(...args) {
-    shut();
-    root.LRFChefSetup.open(...args);
-    document.querySelector('dialog.chef-setup')?.addEventListener('close', () => load(true), { once: true });
+  // ── a new kitchen ──
+  function openedFresh() {
+    const add = () => {
+      const name = ui.fresh.name.trim(), taken = (App.state.plan.customers || []).some(c => String(c.name || '').trim().toLowerCase() === name.toLowerCase());
+      // a name that starts so is the farm's own stand, which gets no page (js/cheflinks.js)
+      ui.fresh.trouble = !name ? 'Give the kitchen a name.' : /^(retail|farm stand|farmstand)\b/i.test(name) ? 'That name is kept for the farm’s own stand.' : taken ? 'You already have a buyer by that name.' : '';
+      const after = { id: App.uid(), name, kind: 'wholesale', share: 0, prices: {} };
+      if (!ui.fresh.trouble && !App.commit(`Add ${name}`, [{ kind: 'customer', before: null, after }], { page: true })) ui.fresh.trouble = 'It could not be saved. Check the open plan.';
+      if (ui.fresh.trouble) draw();
+      else visit(after.id);
+    };
+    return h('form.np-kt-open.np-kt-pop', { role: 'dialog', 'aria-label': 'New kitchen', dataset: { hook: 'kt-fresh' }, onsubmit: e => {
+      e.preventDefault();
+      add();
+    } }, h('header', h('h3', 'New kitchen'), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
+    h('input', { type: 'text', maxLength: 60, placeholder: 'Restaurant or chef', value: ui.fresh.name, 'aria-label': 'Restaurant or chef', dataset: { at: 'fresh' }, oninput: e => { ui.fresh.name = e.target.value; } }),
+    ui.fresh.trouble ? h('p.np-kt-say', { role: 'alert' }, ui.fresh.trouble) : null, h('footer', P.key('Next: what they see', add, { look: 'go', hook: 'kt-next' })));
+  }
+  function openFresh() {
+    Object.assign(ui, NONE, { fresh: { name: '', trouble: '' } });
+    draw();
+    $('ktWrap').querySelector('[data-at="fresh"]').focus({ preventScroll: true });
+  }
+  /** A kitchen's own page, on its notes where that is what was pressed. */
+  function visit(id, writing) {
+    Object.assign(ui, NONE);
+    One.open(id, writing);
   }
 
   // ── a card ──
@@ -185,7 +212,7 @@
     const was = a.answer?.answer === 'yes' ? a.answer.weeks : null, amounts = was ? [...new Set(Object.values(was))] : [];
     // an answer given is opened as it stands
     const amount = amounts.length === 1 && a.weeks.some(w => was[w.key] != null && w.asked !== amounts[0]) ? amounts[0] : 0;
-    Object.assign(ui, { tell: null, use: '', card: { key: a.key, amount, weeks: was ? new Set(Object.keys(was)) : null, typed: null } });
+    Object.assign(ui, NONE, { card: { key: a.key, amount, weeks: was ? new Set(Object.keys(was)) : null, typed: null } });
     draw();
     $('ktWrap').querySelector('.np-kt-open')?.focus({ preventScroll: true });
   }
@@ -231,7 +258,7 @@
 
   // ── the words that go ──
   function openTell(k) {
-    Object.assign(ui, { card: null, use: '', tell: { id: k.id, text: null, trouble: '' } });
+    Object.assign(ui, NONE, { tell: { id: k.id, text: null, trouble: '' } });
     draw();
     $('ktWrap').querySelector('.np-kt-open')?.focus({ preventScroll: true });
   }
@@ -270,15 +297,15 @@
     const left = waiting(k), ready = K.untold(k.asks).length, can = left.some(a => a.row && K.canOf(a).length), page = pageOf(k.id);
     const state = k.stale ? h('small', 'Their page is being brought up to date') : left.length ? h('em', `${num(left.length)} to answer`) : h('small', !page ? 'No page yet' : page.paused ? 'Their page is paused' : k.asks.length ? 'All answered' : 'Nothing asked for yet');
     return h('section.np-kt-kitchen', { dataset: { hook: 'kt-kitchen', kitchen: k.id } },
-      h('header', h('button.np-kt-name', { type: 'button', dataset: { at: `name/${k.id}` }, title: 'Their page, its link and your notes', onclick: () => setup(k.id) }, h('h2', k.name), P.icon('right')), state,
-        k.note ? h('button.np-kt-note', { type: 'button', dataset: { at: `note/${k.id}` }, title: 'Open your notes with them', onclick: () => setup(k.id, true) }, `“${k.note}”`) : null,
+      h('header', h('button.np-kt-name', { type: 'button', dataset: { at: `name/${k.id}` }, title: 'Their page, its link and your notes', onclick: () => visit(k.id) }, h('h2', k.name), P.icon('right')), state,
+        k.note ? h('button.np-kt-note', { type: 'button', dataset: { at: `note/${k.id}` }, title: 'Open your notes with them', onclick: () => visit(k.id, true) }, `“${k.note}”`) : null,
         usesOf(k) ? h('button.np-kt-use', { type: 'button', dataset: { at: `use/${k.id}`, hook: 'kt-use' }, 'aria-expanded': String(ui.use === k.id), onclick: () => {
-          Object.assign(ui, { card: null, tell: null, use: ui.use === k.id ? '' : k.id });
+          Object.assign(ui, NONE, { use: ui.use === k.id ? '' : k.id });
           draw();
         } }, 'What they would use') : null,
         ready ? P.key(`Send ${plural(ready, 'answer')}`, () => openTell(k), { look: 'go', hook: 'kt-ready' }) : can ? P.key('Approve what you have', () => approveAll(k), { look: 'white', hook: 'kt-all' }) : null,
         ui.tell?.id === k.id && ready ? openedTell(k) : ui.use === k.id ? openedUse(k) : null),
-      h('div.np-kt-asks', k.asks.length ? k.asks.map(a => card(a, k, months)) : !page && !k.stale ? P.key('Make their page', () => setup(k.id), { hook: 'kt-make' }) : null));
+      h('div.np-kt-asks', k.asks.length ? k.asks.map(a => card(a, k, months)) : !page && !k.stale ? P.key('Make their page', () => visit(k.id), { hook: 'kt-make' }) : null));
   }
 
   // ── the page ──
@@ -294,27 +321,46 @@
     const words = !book.trouble ? 'Reading what kitchens ask for…' : book.inbox ? `${book.trouble} This is from ${new Date(book.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.` : book.trouble;
     return h('div.np-kt-status', { role: 'status', dataset: { hook: 'kt-status' } }, h('p', words), book.trouble && !App.windowState() ? P.key('Try again', () => load(true), { look: 'white' }) : null);
   }
-  function draw() {
-    if (!here()) return;
-    const host = $('ktWrap'), view = host.parentElement, top = view.scrollTop, held = host.contains(document.activeElement) ? document.activeElement : null, at = held?.dataset.at, small = phone();
-    const caret = held?.tagName === 'TEXTAREA' ? [held.selectionStart, held.selectionEnd] : null, inside = held?.closest('.np-kt-open'), list = kitchens(), months = monthsOf(list);
+  function board() {
+    const small = phone(), list = kitchens(), months = monthsOf(list);
     if (ui.card && !find(ui.card.key)) ui.card = null;
     if (ui.tell && !list.some(k => k.id === ui.tell.id && K.untold(k.asks).length)) ui.tell = null;
-    const plus = P.key(small ? '' : 'New kitchen', () => setup('', false, true), { icon: 'plus', look: 'white', label: small ? 'New kitchen' : null, hook: 'kt-new' });
+    const plus = P.key(small ? '' : 'New kitchen', () => (ui.fresh ? back() : openFresh()), { icon: 'plus', look: 'white', label: small ? 'New kitchen' : null, shut: !book.inbox, hook: 'kt-new' });
+    plus.dataset.at = 'new';
     const legend = list.some(k => k.asks.some(a => a.weeks.length)) ? h('p.np-kt-key', h('u', { dataset: { is: 'have' } }), 'You have it', h('u', { dataset: { is: 'short' } }), 'Short') : null;
     // wide enough for its squares, and for its name beside its key
-    host.style.setProperty('--np-kt-wide', `${Math.max(264, 76 + months.reduce((n, m) => n + m.weeks.length * 11 + 2, 0))}px`);
-    add(clear(host), small ? [P.phoneHead('Kitchens', { back: () => root.LRFSowView.openPage(P.pagesOf('kitchens').some(([id]) => id === 'orders') ? 'orders' : 'harvest'), keys: plus }), legend]
-      : P.head('Kitchens', { tabs: TABS('kitchens'), view: '', open: go, name: 'Harvest', keys: [legend, plus] }), status(),
-    book.inbox && !list.length ? h('div.np-kt-status', h('p', 'No kitchens yet. Add one to make its page.')) : null, h('div.np-kt-board', list.map(k => kitchen(k, months))));
-    if (small && host.querySelector('.np-kt-open')) host.append(h('div.np-kt-shade', { onclick: back }));
+    $('ktWrap').style.setProperty('--np-kt-wide', `${Math.max(264, 76 + months.reduce((n, m) => n + m.weeks.length * 11 + 2, 0))}px`);
+    const fresh = ui.fresh ? openedFresh() : null;
+    return [small ? [P.phoneHead('Kitchens', { back: () => root.LRFSowView.openPage(P.pagesOf('kitchens').some(([id]) => id === 'orders') ? 'orders' : 'harvest'), keys: plus }), legend, fresh]
+      : P.head('Kitchens', { tabs: TABS('kitchens'), view: '', open: go, name: 'Harvest', keys: [legend, plus, fresh] }), status(),
+    book.inbox && !list.length ? h('div.np-kt-status', h('p', 'No kitchens yet. Add one to make its page.')) : null, h('div.np-kt-board', list.map(k => kitchen(k, months)))];
+  }
+  let boardAt = 0, drawn = '';   // how far down the board was when a kitchen was opened from it, and the kitchen on screen
+  /** anew: another page is drawn, which starts at its own top, and the board where it was left. */
+  function draw(anew) {
+    if (!here()) return;
+    // taken out of the plan by an undo, or its link is not read here
+    if (One.id() && (!buyerOf(One.id()) || (!One.busy() && !kitchens().some(k => k.id === One.id())))) {
+      One.close();
+      return;
+    }
+    const host = $('ktWrap'), view = host.parentElement, held = host.contains(document.activeElement) ? document.activeElement : null, at = held?.dataset.at;
+    if (drawn !== One.id() && !drawn) boardAt = view.scrollTop;
+    const top = drawn === One.id() ? view.scrollTop : One.id() ? 0 : boardAt, talk = host.querySelector('[role="log"]'), log = talk && talk.scrollHeight - talk.scrollTop - talk.clientHeight > 4 ? talk.scrollTop : -1;
+    const caret = held?.matches('textarea, [type="search"], [type="text"]') ? [held.selectionStart, held.selectionEnd] : null, inside = held?.closest('.np-kt-open');
+    drawn = One.id();
+    add(clear(host), One.id() ? One.body() : board());
+    if (phone() && host.querySelector('.np-kt-open')) host.append(h('div.np-kt-shade', { onclick: back }));
     view.scrollTop = top;
+    const said = host.querySelector('[role="log"]');
+    if (said) said.scrollTop = anew === true || log < 0 ? said.scrollHeight : log;
     place();
-    const to = at ? host.querySelector(`[data-at="${root.CSS.escape(at)}"]`) : inside ? host.querySelector('.np-kt-open') : null;
+    const to = at ? atKey(at) : inside ? host.querySelector('.np-kt-open') : null;
     if (!to) return;
     to.focus({ preventScroll: true });
     if (caret) to.setSelectionRange(...caret);
   }
+  const atKey = at => $('ktWrap').querySelector(`[data-at="${root.CSS.escape(at)}"]`);
   /** The open window stays on the page: to the left where its card stands at the right, and over the card where there is no room under it. */
   function place() {
     const box = $('ktWrap').querySelector('.np-kt-open');
@@ -324,15 +370,19 @@
     box.toggleAttribute('data-up', r.bottom > edge.bottom - 12 && by.top - edge.top > r.height + 12);
   }
   function shut() {
-    Object.assign(ui, { card: null, tell: null, use: '' });
+    Object.assign(ui, NONE);
     draw();
   }
   /** Closed by hand: the keyboard goes back to what opened it. */
   function back() {
     if (ui.sending) return;
-    const at = ui.card ? `face/${ui.card.key}` : ui.tell ? `name/${ui.tell.id}` : `use/${ui.use}`;
+    if (One.id()) {
+      One.back();
+      return;
+    }
+    const at = ui.card ? `face/${ui.card.key}` : ui.tell ? `name/${ui.tell.id}` : ui.fresh ? 'new' : `use/${ui.use}`;
     shut();
-    $('ktWrap').querySelector(`[data-at="${root.CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+    atKey(at)?.focus({ preventScroll: true });
   }
 
   // ── where else an ask shows ──
@@ -350,10 +400,19 @@
   }
   function open(id) {
     root.LRFSowView.openPage('kitchens');
+    if (One.id()) One.close();
     if (id) $('ktWrap').querySelector(`[data-kitchen="${root.CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** What is known of a kitchen's page as soon as it is written: the links are read again a moment later. null: it is off. */
+  function setPage(id, setup) {
+    const year = String(modelNow().year);
+    book.turn++;
+    book.pages = [...book.pages.filter(x => x.account !== id || x.year !== year), ...(setup ? [{ account: id, year, paused: false, setup }] : [])];
+  }
+
   function init() {
+    One.join({ draw, load, buyerOf, pageOf, notesOf, setPage, model: modelNow, at: atKey, box: () => $('ktWrap').querySelector('.np-kt-open'), focus: () => $('ktWrap').querySelector('.np-kt-open')?.focus({ preventScroll: true }) });
     const tab = document.querySelector('[data-view-btn="kitchens"]');
     const allow = () => {
       tab.hidden = !shown();
@@ -363,27 +422,29 @@
     };
     for (const what of ['sync', 'window', 'plan']) App.on(what, allow);
     App.on('view', () => {
-      Object.assign(ui, { card: null, tell: null, use: '' });
+      Object.assign(ui, NONE);
+      if (!here() && One.id() && !One.busy()) One.close();
       draw();
       if (here()) load();
     });
-    for (const what of ['plan', 'phone']) App.on(what, draw);
+    for (const what of ['plan', 'phone']) App.on(what, () => draw());
     for (const what of ['sync', 'window']) App.on(what, () => load());
     const tick = () => document.hidden || load();
     root.addEventListener('focus', tick);
     root.setInterval(tick, OPEN);
     root.addEventListener('resize', () => here() && place());
     document.addEventListener('pointerdown', e => {
-      if (!here() || ui.sending || !(ui.card || ui.tell || ui.use) || !$('ktWrap').contains(e.target) || e.target.closest('.np-kt-open, .np-kt-shade, .np-kt-face, [data-at]')) return;
-      shut();
+      if (!here() || ui.sending || One.busy() || !opened() || !$('ktWrap').contains(e.target) || e.target.closest('.np-kt-open, .np-kt-shade, .np-kt-face, [data-at]')) return;
+      if (One.id()) One.shut();
+      else shut();
     });
     $('ktWrap').addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !(ui.card || ui.tell || ui.use)) return;
+      if (e.key !== 'Escape' || !opened()) return;
       e.preventDefault();
       e.stopPropagation();
       back();
     });
     allow();
   }
-  root.LRFKitchensPage = { init, draw, open, load, needsYou, askedFor };
+  root.LRFKitchensPage = { init, draw, open, visit, load, needsYou, askedFor };
 })(window);

@@ -54,7 +54,7 @@
           size ? field('Space', h('span', size)) : field('Length (ft)', h('input', { type: 'number', id: 'wtFt', min: 1, max: 2000, step: 0.5, value: w.ft > 0 ? w.ft : '', placeholder: 'Whole bed', onchange: e => set({ ft: +e.target.value > 0 ? +e.target.value : null }, 'Change length') }))),
         field('Variety', variety)),
       r ? h('section.insp-section', h('h3', 'Its days'),
-        h('ol.schedule', { id: 'wtSched' }, r.sow ? h('li', h('span', 'Sow in nursery'), h('b', day(r.sow))) : null, h('li', h('span', r.c.method === 'TP' ? 'Transplant' : 'Direct sow'), h('b', day(r.field))),
+        h('ol.schedule', { id: 'wtSched' }, r.sow ? h('li', h('span', App.nurseryWord('Sow in nursery')), h('b', day(r.sow))) : null, h('li', h('span', r.c.method === 'TP' ? 'Transplant' : 'Direct sow'), h('b', day(r.field))),
           h('li', h('span', 'First harvest'), h('b', day(r.first))), h('li', h('span', 'Last harvest'), h('b', r.harvestDays ? day(r.last) : 'None before the season ends'))),
         h('p.help', `Worked out as if in ${spaceName(a.bed, eng)}. The bed it goes to decides.`)) : null,
       h('section.insp-section', { id: 'wtHomes' }, h('h3', homes.length ? `Free for it on ${day(date)} · ${num(homes.length)}` : `Free for it on ${day(date)}`),

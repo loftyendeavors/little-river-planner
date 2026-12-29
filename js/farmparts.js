@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, E = root.LRFEngine, F = root.LRFFeatures, FC = root.LRFForecast, UI = root.LRFUI, { h, num } = UI, { key } = Parts;
-  const SIGNS = { greenhouses: 'houses', climate: 'sliders', water: 'drop', towers: 'tower', crates: 'crate' };
+  const SIGNS = { greenhouses: 'houses', climate: 'sliders', water: 'drop', nursery: 'tray', towers: 'tower', crates: 'crate' };
   const EARNS = ['greenhouses', 'towers', 'crates'];   // the parts a crop can stand in
   const FEW = 5;                                       // crops listed before the rest are one line
   const many = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -32,6 +32,10 @@
     if (part === 'greenhouses') {
       const n = new Set(plan.beds.filter(b => b.active !== false && F.partOf(engine, b) === part).map(b => b.gardenId)).size;
       return n ? many(n, 'house') : '';
+    }
+    if (part === 'nursery') {
+      const n = engine.benchList().filter(b => b.active).length;
+      return n ? (n === 1 ? '1 bench' : `${num(n)} benches`) : '';
     }
     const n = plan.plantings.filter(p => p.bedId && F.partOf(engine, engine.bedOf(p.bedId)) === part).length;
     return n ? many(n, 'planting') : '';
@@ -89,7 +93,7 @@
     const id = `does-${f.key}`, note = h('small', { id: `${id}-note` }), worth = h('b.np-does-worth', { id: `${id}-worth` }), side = Parts.toggle(f.name, () => turn(f));
     side.dataset.hook = 'feature-switch';
     side.setAttribute('aria-describedby', `${id}-note ${id}-worth`);
-    return { note, worth, side, el: h('div.np-does-part', { title: f.line, dataset: { hook: 'feature-row', feature: f.key } }, Parts.icon(SIGNS[f.key]), h('b', f.name), note, worth, side) };
+    return { note, worth, side, el: h('div.np-does-part', { title: App.nurseryWord(f.line), dataset: { hook: 'feature-row', feature: f.key } }, Parts.icon(SIGNS[f.key]), h('b', f.name), note, worth, side) };
   }
   function turn(f) {
     const to = !stands(f);

@@ -1,0 +1,87 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Disease risk on a house's own page (js/houserisk.js). Letters, colors, corners and keys are the shared parts' (css/parts.css), rows of keys css/page-house.css's. */
+.np-rk { container-type: inline-size; }
+.np-rk :is(ol, dl, dd) { margin: 0; padding: 0; }
+.np-rk > header p { color: var(--np-mut); }
+.np-rk-body { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); gap: var(--np-space-24); margin-top: var(--np-space-12); }
+.np-hs[data-phone] .np-rk-body { grid-template-columns: minmax(0, 1fr); }
+.np-rk-list { display: grid; align-content: start; gap: var(--np-space-4); min-width: 0; }
+
+/* a disease: its name over what to do, and its level at the right */
+.np-rk-row { display: flex; align-items: center; gap: var(--np-space-8); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-rk-row[aria-pressed="true"] { background: var(--np-field); }
+.np-rk-row > span:first-child { flex: 1; min-width: 0; }
+.np-rk-row :is(b, small) { display: block; }
+.np-rk-now { display: grid; flex: none; justify-items: end; gap: var(--np-space-4); }
+.np-rk-row s { color: var(--np-mut); font-size: var(--np-type-13); }
+.np-rk-level { flex: none; padding: var(--np-space-4) var(--np-space-12); border-radius: var(--np-corner-round); font: 600 var(--np-type-13)/16px var(--np-face); }
+.np-rk-level[data-look="bad"] { background: var(--np-hot-ink); color: #fff; }
+.np-rk-level:is([data-look="warn"], [data-look="near"]) { background: var(--np-amb-soft); color: var(--np-amb-ink); }
+.np-rk-level[data-look="ok"] { background: var(--np-g1); color: var(--np-g4); }
+.np-rk-level[data-look="look"] { background: var(--np-ink); color: #fff; }
+.np-rk-level[data-look="none"] { box-shadow: inset 0 0 0 1px var(--np-edge); }
+
+/* the pressed one */
+.np-rk-one { display: grid; align-content: start; gap: var(--np-space-12); min-width: 0; }
+.np-hs[data-phone] .np-rk-one { padding: var(--np-space-4) 0 var(--np-space-16); }
+.np-rk-one h4 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-wrap: balance; }
+.np-hs-chart[data-look="risk"] { height: 216px; }
+.np-rk svg text { fill: var(--np-mut); }
+.np-hs-chart[data-look="risk"] text { paint-order: stroke; stroke: rgb(255 255 255 / 0.7); stroke-width: 4px; stroke-linejoin: round; }
+.np-hs-chart[data-look="risk"] text[data-look="on"] { stroke: none; }
+.np-rk svg text[data-bold] { fill: var(--np-ink); font-weight: 600; }
+.np-rk svg text[data-look="on"] { fill: #fff; }
+.np-rk rect { fill: var(--np-edge); }
+.np-rk rect[data-look="bad"] { fill: var(--np-hot); }
+.np-rk rect:is([data-look="warn"], [data-bar="near"]) { fill: var(--np-amb); }
+.np-rk rect:is([data-look="wet"], [data-bar="wet"]) { fill: var(--np-blu); }
+.np-rk rect[data-look="part"] { fill: var(--np-sheet); stroke: var(--np-edge); stroke-width: 2; }
+.np-rk rect:is([data-look="was"], [data-band="early"]) { fill: var(--np-line); }
+.np-rk rect[data-bar="ok"] { fill: var(--np-g3); }
+.np-rk rect[data-bar="maybe"] { fill: var(--np-amb-soft); }
+.np-rk rect[data-band="bad"] { fill: var(--np-hot-soft); }
+.np-rk rect[data-band="warn"] { fill: var(--np-amb-soft); }
+.np-rk rect[data-band="ok"] { fill: var(--np-g1); }
+.np-hs-chart[data-look="risk"] path { fill: none; stroke: var(--np-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.np-hs-chart[data-look="risk"] path[data-line="was"] { stroke: var(--np-edge); }
+.np-hs-chart[data-look="risk"] path[data-line="go"] { stroke: var(--np-g4); }
+.np-hs-chart[data-look="risk"] path[data-line="rule"] { stroke: var(--np-amb); stroke-width: 2; }
+.np-hs-chart[data-look="risk"] path[data-line="grid"] { stroke: var(--np-line); stroke-width: 1; }
+.np-hs-chart[data-look="risk"] path[data-line="track"] { stroke: var(--np-line); stroke-width: 12; }
+.np-hs-chart[data-look="risk"] path[data-line="round"] { stroke: var(--np-edge); stroke-width: 12; }
+.np-hs-chart[data-look="risk"] circle { fill: var(--np-ink); }
+.np-hs-chart[data-look="risk"] circle[data-look="today"] { fill: var(--np-mut); }
+.np-hs-chart[data-look="risk"] circle[data-look="wet"] { fill: var(--np-blu); stroke: var(--np-ink); stroke-width: 2; }
+.np-hs-chart[data-look="risk"] circle[data-look="open"] { fill: var(--np-sheet); stroke: var(--np-ink); stroke-width: 2; }
+.np-hs-chart[data-look="risk"] circle:not([data-look]):not([r="6"]) { fill: var(--np-line); }
+.np-rk-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); gap: var(--np-space-12); }
+.np-rk-pair img { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--np-corner-12); object-fit: cover; }
+.np-rk-pair :is(b, small) { display: block; }
+.np-rk-pair figcaption { margin-top: var(--np-space-8); }
+
+/* what to do */
+.np-rk-do { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--np-space-16); padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-rk-do > img { width: 80px; height: 80px; border-radius: var(--np-corner-8); object-fit: cover; }
+.np-rk-do > p { grid-column: 2; }
+.np-rk-do p > :is(small, b, span) { display: block; }
+.np-rk-do p > b { font-size: var(--np-type-16); }
+.np-rk-do p > span { color: var(--np-mut); text-wrap: pretty; }
+.np-rk-do > .np-hs-keys { grid-column: 1 / -1; }
+.np-rk-do .np-key:not([data-look], [aria-pressed="true"]) { background: var(--np-sheet); }
+.np-rk-effect b { color: var(--np-g4); font: 600 var(--np-type-20)/24px var(--np-face); }
+
+/* why, and where to look */
+.np-rk-why { display: grid; gap: var(--np-space-12); }
+.np-rk-where { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 200px); gap: var(--np-space-12); align-items: start; }
+.np-rk-plant :is(img, svg) { display: block; width: 100%; height: auto; border-radius: var(--np-corner-12); }
+.np-rk-plant > svg > circle { fill: none; stroke: var(--np-hot); stroke-width: 7; }
+.np-rk-plant g circle { fill: var(--np-hot); }
+.np-rk-plant g text { fill: #fff !important; font: 600 var(--np-type-30)/1 var(--np-face); }
+.np-rk-why ol { padding-left: var(--np-space-24); list-style: decimal; }
+.np-rk-why dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--np-space-12); padding: var(--np-space-8) 0; border-top: 1px solid var(--np-line); }
+.np-rk-why dt { color: var(--np-mut); }
+@container (min-width: 1900px) {
+  .np-rk-body { grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); }
+  .np-rk-one { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--np-space-12) var(--np-space-32); }
+  .np-rk-why { grid-column: 2; grid-row: 1 / span 4; }
+}
