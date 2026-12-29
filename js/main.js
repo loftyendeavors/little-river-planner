@@ -59,6 +59,7 @@
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
   root.LRFHarvestPage.init();
+  root.LRFPestsPage.init();
   root.LRFTowersPage.init();
   root.LRFCratesPage.init();
   root.LRFShortPage.init();
@@ -100,7 +101,10 @@
   function drawWords() {
     const view = App.state.view, now = placeOf(view), was = shown;
     // Water and Equipment go on under the word the grower is in, and their tabs stand beside its other pages
-    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) now.word.querySelector('.np-pages').append(...shared);
+    if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) {
+      const pages = now.word.querySelector('.np-pages');
+      pages.append(...shared, ...pages.querySelectorAll('[data-last]'));   // a tab marked last stays after the shared ones
+    }
     if (now && ['climate', 'fields'].includes(view)) App.state.waterWord = now.word.dataset.word;
     for (const word of words) {
       // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
