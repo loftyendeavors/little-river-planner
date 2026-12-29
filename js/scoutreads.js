@@ -329,7 +329,7 @@ window.LRFScoutReads = (() => {
   async function zone(name, day) {
     if (!page('water')) return { gap: 'Water is off on this farm.' };
     await LRFClimateReads.readNow();   // the week rests on the forecast and the houses' days; with neither, its zones say so themselves
-    const V = LRFZoneNames, W = LRFWaterReads.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
+    const V = LRFZoneReads, W = LRFWaterReads.week(), eng = A.state.engine, sh = A.shows(eng), on = E.d2s(day), sunday = E.d2s(E.addDays(E.s2d(W.monday), 6));
     if (on < W.monday || on > sunday) return { gap: 'Only this week’s water is worked out.' };
     const gardens = r => r.gardens.map(id => eng.plan.gardens.find(g => g.id === id)).filter(g => g && sh.garden(g));
     const rows = W.rows.filter(r => gardens(r).length), title = r => V.nameOf({ name: r.name, gardenId: r.gardenId }), names = rows.map(title), q = norm(name);

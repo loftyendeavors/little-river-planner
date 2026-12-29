@@ -112,7 +112,7 @@ with sync_playwright() as p:
         page.evaluate("label => LRFApp.commit(label, [{ kind: 'own', key: 'gapsHidden', before: {}, after: { 'beet|lb|2027-08-02': '2027-08-29' } }], { unchecked: true })", before); press("today"); press("more")
         page.click("[data-hook=more-undo]"); undone = page.evaluate("(LRFApp.state.redo.at(-1) || {}).label"); page.click("[data-hook=more-redo]")
         check(at + "the last change is undone, and made again, from More", undone == before == page.evaluate("LRFApp.state.undo.at(-1).label"), [before, undone])
-        more(page, "more-scout"); card = page.locator("#pcard").is_visible(); page.click("#pclose")
+        press("more"); page.click("#morePage .np-top .np-crest"); card = page.locator("#pcard").is_visible(); page.click("#pclose")
         check(at + "Scout opens from More", card)
 
         # the whole planner and back; and a farm without houses, water and orders
