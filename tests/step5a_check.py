@@ -26,6 +26,7 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}))
     sys.stdout.flush(); os._exit(1 if failed else 0)
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 def fake(y, m=5, day=5):   # the page's clock: Wednesday May 5 of the plan's year unless a check says another day, ten in the morning
     return f"(() => {{ const R = Date, off = new R({y}, {m - 1}, {day}, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
 PRE = "const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, W = LRFWeek, SL = LRFSeedLib, T = LRFTrays, $ = id => document.getElementById(id), now = T.monday(A.today());"
@@ -34,7 +35,7 @@ with sync_playwright() as pw:
     def open_page(width, height, year=2027):
         ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
         ctx.add_init_script(SIDE_PANEL)
-        page = ctx.new_page(); page.add_init_script(fake(year))
+        page = ctx.new_page(); page.add_init_script(LATE_STAY); page.add_init_script(fake(year))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
@@ -49,7 +50,7 @@ with sync_playwright() as pw:
         ctx, page = open_page(390, 844)
         ctx.pages[0].close(); errs = len(errors)
         def at(month, day):
-            p = ctx.new_page(); p.add_init_script(fake(2027, month, day))
+            p = ctx.new_page(); p.add_init_script(LATE_STAY); p.add_init_script(fake(2027, month, day))
             p.on("pageerror", lambda e: errors.append(str(e)))
             p.goto(url); p.wait_for_function("window.LRFApp && LRFApp.state.ready"); p.wait_for_timeout(1200)
             return p
@@ -141,7 +142,7 @@ with sync_playwright() as pw:
         week's sheet says both and the trays in all. April 7: two lettuces sown Mar 17 in the same trays."""
         ctx, page = open_page(1280, 844)
         ctx.pages[0].close()
-        page = ctx.new_page(); page.add_init_script(fake(2027, 4, 7))
+        page = ctx.new_page(); page.add_init_script(LATE_STAY); page.add_init_script(fake(2027, 4, 7))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(1200)
         js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
@@ -177,7 +178,7 @@ with sync_playwright() as pw:
         ctx, page = open_page(390, 844)
         ctx.pages[0].close()
         def at(month, day):
-            p = ctx.new_page(); p.add_init_script(fake(2027, month, day))
+            p = ctx.new_page(); p.add_init_script(LATE_STAY); p.add_init_script(fake(2027, month, day))
             p.on("pageerror", lambda e: errors.append(str(e)))
             p.goto(url); p.wait_for_function("window.LRFApp && LRFApp.state.ready"); p.wait_for_timeout(1200)
             return p
@@ -683,7 +684,7 @@ with sync_playwright() as pw:
     def open_card_page(year=2027):
         c = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
         p = c.new_page()
-        p.add_init_script(fake(year))
+        p.add_init_script(LATE_STAY); p.add_init_script(fake(year))
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
         p.goto(url)

@@ -451,7 +451,7 @@
   }
 
   function openTasks() {
-    return root.LRFSowView.tasks()
+    return root.LRFSowView.standing()
       .filter(t => ['open', 'part'].includes(t.state) && t.items().length)
       .sort((a, b) => a.due.localeCompare(b.due));
   }
@@ -504,7 +504,7 @@
     const data = root.LRFScoutNeeds.read({
       engine: eng,
       today,
-      tasks: root.LRFSowView ? root.LRFSowView.tasks() : [],
+      tasks: root.LRFSowView ? root.LRFSowView.standing() : [],
       settleCount: root.LRFPanels ? root.LRFPanels.settleCount(eng) : 0,
       inventory: inv,
       seedStock: args => F.river.call('seed_stock', args),

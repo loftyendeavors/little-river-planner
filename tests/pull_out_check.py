@@ -43,6 +43,7 @@ def finish():
     sys.stdout.flush()
     os._exit(1 if failed else 0)
 
+LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 def fake_clock(y, m, d):
     return (
         f"(() => {{ const R = Date, off = new R({y}, {m - 1}, {d}, 10).getTime() - R.now();"
@@ -63,7 +64,7 @@ with sync_playwright() as pw:
     def open_page(width, height, ymd):
         ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
         page = ctx.new_page()
-        page.add_init_script(fake_clock(*ymd))
+        page.add_init_script(LATE_STAY); page.add_init_script(fake_clock(*ymd))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
         page.goto(url)
