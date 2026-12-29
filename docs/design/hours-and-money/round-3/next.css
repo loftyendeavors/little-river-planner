@@ -1,0 +1,47 @@
+.two{display:grid;grid-template-columns:440px 1fr;gap:12px;margin:0 24px 24px;align-items:stretch}
+.two>.card{padding:24px;min-height:676px;display:flex;flex-direction:column}
+.ans{font:600 30px/36px var(--np-face);letter-spacing:-.03em;text-wrap:balance}
+.grp{font:600 15px/20px var(--np-face);margin:16px 0 4px;color:var(--np-mut)}
+.crop{display:flex;align-items:center;gap:12px;width:calc(100% + 24px);margin:0 -12px;min-height:52px;padding:0 12px;border-radius:12px;text-align:left}
+.crop img{width:40px;height:40px;border-radius:8px;object-fit:cover}.crop b{font-size:16px;flex:1}.crop span{display:flex;gap:6px;align-items:center}
+.crop[aria-current=true]{background:var(--np-g1)}.crop .miss{font-weight:600}
+.crop svg{width:16px;height:16px;color:var(--np-g4);stroke-width:2.6}
+@media(hover:hover){.crop:not([aria-current=true]):hover{background:var(--np-field)}}
+.foot2{margin-top:auto;padding-top:20px;display:grid;gap:12px}.foot2 p{color:var(--np-mut)}
+.foot2 .np-key,.keys2 .np-key{min-height:48px}
+.top{display:grid;grid-template-columns:128px 1fr;gap:20px;align-items:center}.top img{width:128px;height:96px;object-fit:cover;border-radius:12px}
+.top .nm{font:600 20px/24px var(--np-face);letter-spacing:-.02em;margin-bottom:4px}.top .mut{margin-top:4px}
+/* the planner's land chart, with the crop's beds as bars under the weeks they are picked */
+.hills{margin-top:16px;font-size:15px}
+.bedrow{padding-top:8px}.bedrow>[role=rowheader]{align-self:start;height:32px}.np-land-row>.lanes{position:relative}
+.bed{height:32px;padding:0 4px;min-width:32px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--np-g4);color:#fff;font:600 13px/16px var(--np-face);transition:background var(--speed-move) var(--ease),color var(--speed-move) var(--ease),transform var(--speed-press)}
+.bed.left{background:var(--np-hill-1);color:var(--np-ink)}
+.bed.ask{background:var(--np-white);color:var(--np-g4);box-shadow:inset 0 0 0 1.6px var(--np-g3)}
+.bed.out,.bed.off{background:none;color:var(--np-mut);font-weight:400;box-shadow:inset 0 0 0 1px var(--np-line)}
+.lanes:not(.short) .am,.lanes.short .nm2{position:absolute;visibility:hidden}
+.bed:active{transform:scale(.97)}
+@media(hover:hover){.bed:not(.left):not(.ask):not(.out):not(.off):hover{background:var(--np-hill-3)}.bed.left:hover{background:var(--np-foot-1)}}
+.keys2{display:flex;gap:12px;margin-top:auto;padding-top:20px;align-items:center}.keys2 .np-key{min-width:168px}
+.done{display:flex;gap:8px;align-items:center;font:600 20px/24px var(--np-face);letter-spacing:-.02em;margin-right:12px}.done svg{width:24px;height:24px;color:var(--np-g4);stroke-width:2.6}
+.back2,.ph,.np-key.phone{display:none}
+@media(max-width:1300px){.two{grid-template-columns:360px 1fr}}
+@media(max-width:760px){
+ .bar,.wide{display:none}.ph{display:inline}.np-key.phone{display:inline-flex}.head{margin:16px 16px 12px;min-height:0}.head nav{display:none}
+ .two{display:block;margin:0 12px 16px}.two>.card{padding:16px;min-height:0}
+ body[data-view=list] .two>:last-child,body[data-view=crop] .two>:first-child,body[data-view=crop] .head{display:none}
+ body[data-view=crop] .two{margin-top:12px}body[data-view=crop] .two>.card{min-height:calc(100dvh - 24px)}
+ .ans{font-size:30px;line-height:36px}.crop{min-height:56px}.crop[aria-current=true]{background:none}
+ .back2{display:flex;align-items:center;gap:4px;min-height:48px;margin:-8px 0 4px -4px;color:var(--np-g4);font-weight:600;align-self:start}
+ .top{grid-template-columns:1fr;gap:16px}.top img{width:100%;height:96px}.top .nm{margin-bottom:4px}
+ .hills{margin-top:16px}.bedlist{margin-top:12px;border-top:1px solid var(--np-line);padding-top:4px}
+ .bedlist .line{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:left}.line b{flex:1;font-weight:600}.line span{color:var(--np-mut)}.line i{width:32px;height:20px;border-radius:8px;background:var(--np-g4)}
+ .line.left i{background:var(--np-hill-1)}.line.ask i{background:var(--np-white);box-shadow:inset 0 0 0 1.6px var(--np-g3)}.line.out i,.line.off i{background:none;box-shadow:inset 0 0 0 1px var(--np-line)}.line.out b,.line.off b{color:var(--np-mut);font-weight:400}
+ .bedlist .every{min-height:48px;color:var(--np-g4);font-weight:600}
+
+ .says{display:none}
+ .keys2{position:sticky;bottom:0;background:var(--np-sheet);padding:12px 0 calc(4px + env(safe-area-inset-bottom));flex-wrap:wrap}.keys2 .np-key{min-height:56px;min-width:0;flex:1}.done{flex:1 0 100%}
+ .foot2 .np-key{min-height:56px}
+}
+/* a crop with no photo at hand shows its letter */
+.letter,.crop .letter{display:grid;place-items:center;justify-content:center;flex:none;background:#2f7d57;color:#fff;font:600 20px/24px var(--np-face)}.crop .letter{width:40px;height:40px;border-radius:8px;flex:none}.top .letter{width:128px;height:96px;border-radius:12px;font-size:48px}
+@media(max-width:760px){.top .letter{width:100%;height:96px}}
