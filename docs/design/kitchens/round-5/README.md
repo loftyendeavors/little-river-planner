@@ -1,6 +1,6 @@
 # Kitchens, round 5: every kitchen on one screen (Dec 28, 2026)
 
-**It waits for a yes. Nothing here is built.** Of round 4's three directions the cards were picked, to be condensed "so I can asses more at one time with clarity".
+**Sent back with "going in the right direciton one more improve iteration"; round 6 does that. Nothing here is built.** Of round 4's three directions the cards were picked, to be condensed "so I can asses more at one time with clarity".
 
 | Still | What it shows |
 |---|---|
