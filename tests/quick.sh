@@ -201,6 +201,7 @@ cd $REPO && node tools/sync_worker_test.mjs 2>&1 | named "sync service"
 cd $REPO && node tools/hydrawise_worker_test.mjs 2>/dev/null | named "controller service"
 cd $REPO && node tools/houses_worker_test.mjs 2>/dev/null | named "greenhouse service"
 cd $REPO && node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"
+cd $REPO && node tools/messages_worker_test.mjs 2>&1 | named "phone messages"   # a phone's address kept, a test to that phone only, an ended address forgotten; nothing leaves the computer
 cd $REPO && node tools/errors_test.mjs 2>&1 | named "the planner’s own faults"   # what the page tells when its code fails, and what the service keeps
 cd $REPO && node tools/order_import_test.mjs 2>&1 | named "order import"
 cd $REPO && node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client"

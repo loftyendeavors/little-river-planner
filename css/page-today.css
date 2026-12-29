@@ -244,6 +244,23 @@
 .np-house-row span > i { position: relative; display: block; height: 8px; margin: var(--np-space-4) var(--np-space-8) var(--np-space-4) 0; border-radius: var(--np-corner-round); background: var(--np-line); }
 .np-house-row i > i { position: absolute; top: 0; bottom: 0; border-radius: var(--np-corner-round); background: var(--np-g2); }
 .np-house-row i > i + i { top: -3px; bottom: auto; width: 14px; height: 14px; margin-left: -7px; border: 2px solid #fff; background: var(--np-ink); }
+/* on a computer, the last 24 hours between the name and the temperature: pale a day ago, dark now */
+.np-house-row[data-hill] { grid-template-columns: 116px minmax(0, 1fr) 44px; min-height: 72px; }
+.np-house-row[data-hill] > b { font-size: var(--np-type-20); text-align: right; }
+.np-house-row[data-hill] > span > b { display: block; font-size: var(--np-type-15); }
+.np-house-rows > svg { position: absolute; }
+.np-day-hill { position: relative; height: 58px; }
+.np-day-hill svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.np-day-hill path { fill: url(#np-day-fill); }
+.np-day-hill path[data-look="edge"] { fill: none; stroke: url(#np-day-edge); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.np-day-hill small { position: absolute; transform: translateX(-50%); color: var(--np-ink); }
+.np-day-hill small[data-look="high"] { color: var(--np-mut); }
+.np-house-rows #np-day-fill stop { stop-color: #c4dfc9; }
+.np-house-rows #np-day-fill stop + stop { stop-color: #6fab83; }
+.np-house-rows #np-day-edge stop { stop-color: #94c5a0; }
+.np-house-rows #np-day-edge stop + stop { stop-color: #17573a; }
+@media (min-height: 900px) { .np-day-hill { height: 68px; } .np-house-row[data-hill] { min-height: 84px; } }
+@media (max-height: 800px) { .np-day-hill { height: 48px; } .np-day-hill small { line-height: 14px; } .np-house-row[data-hill] { min-height: 56px; } }   /* the dial above keeps its room */
 /* the week's picking: a crop a line, as far as it is */
 .np-night { display: flex; flex-direction: column; gap: var(--np-space-12); }
 .np-night > .np-land { flex: 1; align-content: center; }

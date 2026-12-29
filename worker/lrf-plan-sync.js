@@ -62,6 +62,9 @@
  *   GET    /houses/settings?house=…   what a house's controller is set to now, and which of it may be changed from the planner
  *   POST   /houses/propose   { house, changes, reason, shut?, open? }: the greenhouse service writes the change out in words; nothing is sent
  *   POST   /houses/approve   { id, confirm }: send exactly that; or lock a house ("hold"), or allow changes again ("clear")
+ *   GET    /messages         whether messages can go to the grower's phone, the key a phone needs to say yes, and which phones get them
+ *   PUT    /messages/phone   { address, name }  ->  { id }: this phone takes messages; DELETE /messages/phone/<id> takes it back
+ *   POST   /messages/test    { id }: one test, to that phone only
  *
  * A helper's key opens the /crew/my routes and nothing else: not the plan, its copies and photos of papers, the orders, Scout, the
  * greenhouses or the clocks. It is never the passphrase and is not made from it, only its digest is kept, and it ends when the owner
@@ -78,6 +81,9 @@
  * Without the binding /houses/status answers { configured: false } and nothing else changes.
  * The last three need a second one, HOUSES_SEND, at its entrypoint PlannerChanges. Whether a change may be sent, and every limit on
  * it, is decided there, not here; until it is switched on there /houses/status says changes: false and the planner shows no button.
+ *
+ * The /messages routes need a service binding named MESSAGES to the private Worker that writes to phones (worker/messages/). It holds
+ * the phones' addresses and the signing key; this one passes the request on and keeps neither. Without it GET answers { configured: false }.
  *
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
@@ -1179,6 +1185,19 @@ async function houseChange(request, env, origin, path, url, seen) {
   if (answer.data && typeof answer.data === 'object' && (answer.ok === true || (call === 'approve' && answer.data.part === true))) return json(200, answer.data, origin);
   const refused = answer.status === 400 || answer.status === 409;
   return json(refused ? answer.status : 502, { error: refused ? String(answer.error).slice(0, 600) : 'The greenhouse service could not do that.' }, origin);
+}
+/** Messages on the grower's phone: a signed-in request goes on to the private service that sends them, without the sign-in it came with. */
+async function messages(request, env, origin, path) {
+  const { method } = request;
+  if (!env.MESSAGES) return method === 'GET' ? json(200, { configured: false }, origin) : json(503, { error: 'Messages are not joined to this service yet.' }, origin);
+  const sends = method === 'PUT' || method === 'POST', bytes = sends ? await body(request, 4096) : undefined;
+  if (sends && !bytes) return json(400, { error: 'The request could not be read.' }, origin);
+  try {
+    const answer = await env.MESSAGES.fetch('https://messages' + path, { method, body: bytes, signal: AbortSignal.timeout(20000) });
+    return json(answer.status, await answer.json(), origin);
+  } catch (_) {
+    return json(502, { error: 'The message service did not answer.' }, origin);
+  }
 }
 const HOUSE_IDS = ['a', 'b', 'glass'], realDay = d => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 async function houses(env, origin, path, url) {
@@ -2315,6 +2334,8 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   }
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now, seen);
+  // the messages are the owner's own phones': a friend's farm at /f/<slug> never reaches them
+  if (path === '/messages' || path.startsWith('/messages/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : messages(request, env, origin, path);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
   if (path === '/place' && method === 'POST') return findPlace(request, origin);
   if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
@@ -2371,7 +2392,7 @@ export default {
     const farms = parseFarms(env);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nMessages to phones bound as MESSAGES: ${env && env.MESSAGES ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.
       if (url.pathname==='/quickbooks/callback' && request.method==='GET' && !origin && env.ORDERS) {
         const [code,state,realmId] = ['code','state','realmId'].map(k => url.searchParams.get(k) || '');

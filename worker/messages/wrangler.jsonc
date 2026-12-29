@@ -1,0 +1,13 @@
+{
+  "name": "lrf-messages",
+  "main": "service.mjs",
+  "compatibility_date": "2026-11-12",
+  // reached only through the sync service's binding, which checks the grower's sign-in
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  // off, as for orders: a record of its calls would hold the phones' addresses
+  "observability": { "enabled": false },
+  // a bucket of its own, so that nothing here can reach the plan
+  "r2_buckets": [{ "binding": "PHONES", "bucket_name": "lrf-messages" }]
+}

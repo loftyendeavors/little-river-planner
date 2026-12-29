@@ -18,6 +18,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **The way into the phone checks for now** (Dec 20, 2026, relayed by ChatGPT on #876, in his words: "Keep the house list and recovery controls for now"): Today → Walk keeps its house list, Back, Undo and the bed inspections still open until the full walk is drawn.
 
+**A keep out is said on the walk** (#1729). While a spray's hours run, the house or field says until when where the walk lists it, stands after the houses that can be gone into, and says it again before its first question, with another house offered first. It reminds and stops nothing. A helper's phone reads it from the newest copy it has, also while a walk is open. On the grower's own device a spray written on another device comes in once the walk is closed, as every change does.
+
 **Grape tomatoes are grouped with cherry tomatoes for steering** (owner, Dec 22, 2026, 2:17 pm: "it its own crop, but can be grouped with cherries generally for purposes of crop steering, intelligence, etc."). The walk, the engine's advice and Scout's explanations read and move them with the cherries, never with full size. Grape stays its own crop everywhere else: Map, Seeds, Forecast and orders.
 
 ## The crew's own phones
