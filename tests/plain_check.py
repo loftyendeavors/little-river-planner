@@ -53,7 +53,7 @@ with sync_playwright() as pw:
 
     # ── Tasks: the name, and how far ahead it lists ──
     nav = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim());")
-    check('the pages are Map, Tasks, Timeline, Successions, Nursery, Forecast, Harvest sheet, Every crop and Seed, under the Map and the six words (Water and Climate on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate')] == ['Map', 'Tasks', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Harvest sheet', 'Every crop', 'Seed'], nav)
+    check('the pages are Map, Tasks, Timeline, Successions, Nursery, Forecast, Harvest sheet, Every crop and Seed, under the Map and the six words (Water, Climate, Equipment and Fields on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate', 'Equipment', 'Fields')] == ['Map', 'Tasks', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Harvest sheet', 'Every crop', 'Seed'], nav)
     go(page, 'sow'); wait(800)
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""
@@ -65,12 +65,12 @@ with sync_playwright() as pw:
     t1 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), want: [span(week, 1), span('2027-05-10', 1)], tabs: " + TABS + ", words: ((document.getElementById('swWrap').textContent + ' ' + [...document.querySelectorAll('.view-sow .tk-list [title], .view-sow .tk-list [aria-label]')].map(x => (x.title || '') + ' ' + (x.getAttribute('aria-label') || '')).join(' ')).match(/undefined|NaN|null/g) || []).length };")
     check('a week lists the week’s sowings and other work', t1['rows'] == t1['want'][0] and t1['want'][0] > 0 and t1['want'][1] > 0 and t1['title'] == 'May 3 to 9, 2027' and OPEN(t1) == ['Whole week'] and t1['words'] == 0, t1)
     click('[data-hook="tasks-step"][data-by="1"]')
-    t2 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), where: V.where(), sheet: (() => { const s = V.sheet(); return { h1: s.querySelector('h1').textContent, rows: s.querySelectorAll('tbody tr').length }; })() };")
-    check('the next week is one press away, whole: it lists that week’s work, says the days it covers, and its sheet is that week’s', t2['rows'] == t1['want'][1] and t2['title'] == 'May 10 to 16, 2027' and t2['where']['week'] == '2027-05-10' and t2['where']['day'] is None and t2['sheet']['h1'].startswith('Week of May 10'), t2)
-    page.evaluate("(() => { window.print = () => { window.__printed = { h1: document.querySelector('#printSheet h1').textContent, rows: document.querySelectorAll('#printSheet tbody tr').length }; }; })()")
+    t2 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), where: V.where() };")
+    check('the next week is one press away, whole: it lists that week’s work and says the days it covers', t2['rows'] == t1['want'][1] and t2['title'] == 'May 10 to 16, 2027' and t2['where']['week'] == '2027-05-10' and t2['where']['day'] is None, t2)
     click('#wkPrint'); wait(300)
-    pr = page.evaluate('window.__printed || null')
-    check('the print button prints what is listed: that week', pr is not None and pr['h1'].startswith('Week of May 10') and pr['rows'] == t2['sheet']['rows'], [pr, t2['sheet']])
+    pr = js("return { h1: txt('printCard').includes('May 10 to 16'), days: [...document.querySelectorAll('#printCard [data-hook=week-row]')].map(r => r.dataset.day) };")
+    page.keyboard.press('Escape'); wait(200)
+    check('the print key opens on what is listed: that week, a row a day', pr['h1'] and pr['days'] == [f'2027-05-{n}' for n in range(10, 17)] and js("return !document.getElementById('printCard')"), pr)
     click('[data-hook="tasks-step"][data-by="-1"]')
     check('back a week it is that week again, whole', js(COUNT + " return rows();") == t1['want'][0] and js("return txt('tkDate');") == 'May 3 to 9, 2027' and js("return V.where().day") is None)
 

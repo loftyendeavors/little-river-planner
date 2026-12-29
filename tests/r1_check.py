@@ -69,7 +69,7 @@ with sync_playwright() as pw:
     bar = js("""const words = [...document.querySelectorAll('.np-word')];
       return { order: words.map(w => [w.querySelector('[data-word-btn]').textContent, ...[...w.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn)]), titles: [...document.querySelectorAll('[data-hook="view-tab"]')].every(b => (b.title || '').length > 10) };""")
     check("the bar reads Map, Today, Plan, Nursery, Houses, Field, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
-          bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses", "climate", "water"], ["Field"], ["Harvest", "harvest", "pick", "orders"], ["Crops", "assume", "seeds"]], bar)
+          bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses", "climate", "water", "equipment"], ["Field", "fields"], ["Harvest", "harvest", "pick", "orders"], ["Crops", "assume", "seeds"]], bar)
     check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
     crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)
@@ -184,7 +184,7 @@ with sync_playwright() as pw:
 
     # ── Tasks: nursery and field apart ──
     tk = js("""const today = A.today(), end = E.d2s(E.addDays(E.s2d(now), 6)), open = t => t.state === 'open' || t.state === 'part';
-      return { print: txt('wkPrint'), lists: [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, kinds: [...new Set([...l.querySelectorAll('.tk-row:not(.done)')].map(r => r.dataset.kind))],
+      return { lists: [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, kinds: [...new Set([...l.querySelectorAll('.tk-row:not(.done)')].map(r => r.dataset.kind))],
         rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => r.dataset.line), want: V.tasks().filter(t => t.half === l.dataset.half && open(t) && t.due <= end).length })),
         line: [...document.querySelectorAll('.np-bench-card')].length };""")
     hv = {h["id"]: h for h in tk["lists"]}
@@ -210,15 +210,6 @@ with sync_playwright() as pw:
     home = js("return V.where().day;")
     check("a press on a day shows that day, “Whole week” its week, the arrow the week after with nothing late in it, and Today comes home",
           dayv == {"day": tomorrow, "pressed": [tomorrow]} and weekv["day"] is None and weekv["week"] == js("return now") and nxt == {"day": None, "week": js("return E.d2s(E.addDays(E.s2d(now), 7))"), "late": 0} and home == js("return A.today()"), [dayv, weekv, nxt, home])
-    # the sheet
-    js("V.showWeek(now)"); wait(300)
-    sheet = js("const s = V.sheet(), t = s.querySelectorAll('table')[0]; return { h1: s.querySelector('h1').textContent, scope: s.dataset.scope, rows: t.querySelectorAll('tbody tr:not(.wkp-head):not(.wkp-half)').length, want: sowOf().filter(l => !l.skipped).length + jobsOf().filter(l => !l.skipped).length, halves: [...t.querySelectorAll('tr.wkp-half')].map(r => r.textContent), heads: [...t.querySelectorAll('tr.wkp-head')].map(r => r.textContent) };")
-    check("the sheet to print is the week's: both lists, Nursery and then Field, its rows the week's tasks, set out by task", tk["print"] == "Print" and sheet["h1"].startswith("Week of May 3") and sheet["scope"] == "all" and sheet["rows"] == sheet["want"] and sheet["halves"] == ["Nursery", "Field"] and "Plant out" in sheet["heads"] and "Harden off" in sheet["heads"], sheet)
-    page.evaluate("(() => { window.__printed = null; window.print = () => { const s = document.querySelector('#printSheet .wkp'); window.__printed = { h1: s.querySelector('h1').textContent, rows: s.querySelectorAll('table')[0].querySelectorAll('tbody tr:not(.wkp-head):not(.wkp-half)').length }; }; })()")
-    click("#wkPrint", 300)
-    pr = page.evaluate("window.__printed")
-    check("and the button prints exactly that", pr is not None and pr["h1"].startswith("Week of May 3") and pr["rows"] == sheet["want"], pr)
-    wait(1700)
     # the arrow keys
     js("V.show(A.today()); document.activeElement && document.activeElement.blur();"); wait(300)
     page.keyboard.press("ArrowRight"); wait(300); k1 = js("return V.where().day")

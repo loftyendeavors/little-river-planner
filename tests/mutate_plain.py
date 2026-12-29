@@ -27,8 +27,7 @@ def alone(cmd, timeout, env=None, cwd=None):
 SV, SE, SY = "js/sowview.js", "js/seeds.js", "js/sync.js"
 PAGE = [
  ("the week's dates run a day too far", SV, "const span = (a, names) => { const x = d(a), y = d(plus(a, 6));", "const span = (a, names) => { const x = d(a), y = d(plus(a, 7));"),
- ("the sheet prints this week whatever week is listed", SV, "else if (act === 'print') printWeek(figures(), ui.week);", "else if (act === 'print') printWeek(figures(), T.monday(App.today()));"),
- ("the sheet's own week is always this one", SV, "sheet: () => sheet(figures(), ui.week || T.monday(App.today())),", "sheet: () => sheet(figures(), T.monday(App.today())),"),
+ ("the sheet prints this week whatever week is listed", SV, "else if (act === 'print') root.LRFPrint.open('week', { week: ui.week });", "else if (act === 'print') root.LRFPrint.open('week', { week: T.monday(App.today()) });"),
  ("the page opens on the week, not on today", SV, "arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null;", "arrive = null; ui.week = week; ui.day = null;"),
  ("a press on a day shows the whole week still", SV, "    else if (act === 'go' || act === 'day') viewDay(el.dataset.day);", "    else if (act === 'go' || act === 'day') show(null, T.monday(el.dataset.day));"),
  ("Gradually is the total held on demand", "js/things.js", "const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };", "const PATTERN = { spread: 'Gradually', once: 'Clear', weekly: 'On demand' };"),

@@ -162,6 +162,7 @@
 .phone .np-or-det > header > :is([data-go="list"], div:not(.np-or-menu)) { display: none; }
 .phone .np-or-det > header :is(.np-or-when, .np-or-menu, .np-or-menu > .np-key, .np-key[data-look="edge"]) { display: flex; justify-content: space-between; width: 100%; padding-top: 0; }
 .phone .np-or-side { padding: var(--np-space-12); }
+.phone .np-or-det > footer, .phone .np-or-sum { flex-wrap: wrap; }
 .phone .np-or-lines { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: var(--np-space-8); }
 .phone .np-or-lines:has(.np-or-act) { grid-template-columns: 48px minmax(0, 1fr) auto 44px; }
 .phone .np-or-lines:has(.np-or-act) + .np-or-sum { padding-right: 52px; }

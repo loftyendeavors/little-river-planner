@@ -1,0 +1,122 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/**
+ * The week's work on paper (#1310), to hang where the crew meets: a row a day with a large date, the nursery at the left and the field at the
+ * right. The trays to fill are drawn small, so that a heavy day shows. How a tray or a bed is laid out is on the day's own sheets
+ * (js/nurserysheet.js, js/fieldsheet.js); here a crop is said once a day. What is recorded or skipped is left off.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, T = root.LRFTrays, Paper = root.LRFPaper;
+  const { h, s, num } = UI, { box } = Paper, Tasks = () => root.LRFSowView, Field = () => root.LRFFieldSheet;
+  const TONES = ['#dedede', '#8c8c8c', '#4a4a4a', '#bababa'];   // the varieties of one tray, by turns; white is empty
+  const plural = (n, one) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+  const isOpen = t => t.state === 'open' || t.state === 'part';
+  const lateIn = week => (week === T.monday(App.today()) ? Tasks().tasks().filter(t => isOpen(t) && t.due < week) : []);
+
+  /** The things of a list under what they share, in the order they come. */
+  function group(list, keyOf) {
+    const out = new Map();
+    for (const x of list) out.set(keyOf(x), [...(out.get(keyOf(x)) || []), x]);
+    return [...out.values()];
+  }
+  const crop = t => Field().cropWords(t.line.crop);
+  const crops = list => group(list, crop).map(of => crop(of[0]));
+
+  // ── the nursery ──
+  const line = (did, words) => h('p.np-pr-do', { dataset: { hook: 'week-line' } }, box(), h('span', h('b', did), ` ${words}`));
+  /** The trays or sheets of several jobs, each once however many varieties stand in it; pots where no sowing filled a tray. */
+  function carried(list) {
+    const ids = { tray: new Set(), sheet: new Set() };
+    let pots = 0;
+    for (const { line: l, key } of list) {
+      const load = Tasks().desk.carried({ line: l }), trays = Math.ceil(l.trays - 1e-9);
+      if (load) for (const id of load.ids) ids[load.word].add(id);
+      else if (trays > 0) for (let i = 0; i < trays; i++) ids.tray.add(`${key}|${i}`);
+      else pots += l.pots || 0;
+    }
+    return [ids.tray.size && plural(ids.tray.size, 'tray'), ids.sheet.size && plural(ids.sheet.size, 'sheet'), pots && plural(pots, 'pot')].filter(Boolean).join(', ');
+  }
+  function inTrays(list) {
+    return group(list, crop).map(of => {
+      const kinds = new Set(of.map(t => t.line.variety || t.line.name)).size;
+      return kinds > 1 ? `${crop(of[0])} (${num(kinds)})` : crop(of[0]);
+    }).join(', ');
+  }
+  function nursery(list) {
+    const of = (...ids) => list.filter(t => ids.includes(t.id)), sown = of('plugs', 'rockwool'), live = of('live'), harden = of('harden');
+    return [sown.length ? line('Sow', inTrays(sown)) : null,
+      live.length ? line('Live trays', live.map(t => `${t.line.name.toLowerCase()} ${num(Math.ceil(t.line.trays - 1e-9))}`).join(', ')) : null,
+      ...group(of('potup'), crop).map(x => line('Pot up', `${crop(x[0])}, ${plural(x.reduce((n, t) => n + t.line.pots, 0), 'pot')}`)),
+      harden.length ? line('Harden off', `${crops(harden).join(', ')}: ${carried(harden)}`) : null].filter(Boolean);
+  }
+  /** A tray to fill, 10 by 20 inches as it is, its cells under it. */
+  function tray(t) {
+    const W = 19, H = 38, rim = 2.6, each = (H - rim * 2) / t.rows;
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }, s('rect', { x: 0.5, y: 0.5, width: W - 1, height: H - 1, rx: 3.4, fill: '#fff', stroke: '#000', 'stroke-width': 0.8 }),
+      t.parts.map((p, i) => s('rect', { x: rim, y: rim + (p.from - 1) * each, width: W - rim * 2, height: (p.to - p.from + 1) * each, rx: 1.3, fill: TONES[i % TONES.length], stroke: '#000', 'stroke-width': 0.5 })));
+    return h('span', svg, num(t.cells));
+  }
+
+  // ── the field ──
+  const inBeds = jobs => {
+    const { garden } = jobs[0], names = [...new Set(jobs.map(j => String(j.bed.bed)))].sort(natural);
+    const run = names.length > 2 && names.every((n, i) => /^\d+$/.test(n) && (!i || +n === +names[i - 1] + 1));
+    return `${garden.name}${/\d$/.test(garden.name) ? ':' : ''} ${run ? `${names[0]} to ${names[names.length - 1]}` : names.join(', ')}`;
+  };
+  /** How much of a crop goes in: feet of bed for what is sown there, else plants, or what it is stocked as. */
+  function amount(jobs) {
+    const [j] = jobs, sum = of => jobs.reduce((n, x) => n + (of(x) || 0), 0);
+    if (j.did !== 'Sow') return `${num(Math.ceil(sum(x => x.n) - 1e-9))}${j.unit === 'plants' ? '' : ` ${j.unit}`}`;
+    return j.r.ct ? plural(sum(x => x.r.len), 'container') : `${num(sum(x => x.r.physicalLength))} ft`;
+  }
+  /** What goes in is said crop by crop with its beds; towers, and crates carried out, garden by garden, as many crops stand in each. */
+  function field(jobs) {
+    const name = j => Field().cropWords(j.r.c), names = of => group(of, name).map(x => name(x[0])).join(', '), byGarden = of => group(of, j => j.garden.id);
+    const did = (what, tower) => jobs.filter(j => j.did === what && !!j.r.tw === !!tower);
+    const each = what => group(did(what), j => [name(j), j.garden.id, j.unit].join('|'));
+    return [...each('Plant').map(of => line('Plant', `${name(of[0])}, ${amount(of)} in ${inBeds(of)}`)), ...each('Sow').map(of => line('Sow', `${name(of[0])}, ${amount(of)} in ${inBeds(of)}`)),
+      ...byGarden(did('Move out')).map(of => line('Move out', `${names(of)}: ${inBeds(of)}`)), ...each('Pull out').map(of => line('Pull out', `${name(of[0])}, ${inBeds(of)}`)),
+      ...byGarden(did('Pull out', true)).map(of => line('Pull out', `${inBeds(of)}: ${names(of)}`)),
+      ...byGarden(did('Plant', true)).map(of => line('Plant', `${inBeds(of)}: ${group(of, name).map(x => `${name(x[0])} ${num(new Set(x.map(j => j.bed.id)).size)}`).join(', ')}`))];
+  }
+
+  // ── the page ──
+  const row = (when, words, left, right) => h('div.np-pr-day', { dataset: { hook: 'week-row', day: when || 'late' } }, h('p', h('b', { 'data-word': !when }, when ? String(E.s2d(when).getDate()) : 'Late'), h('span', words)), h('div', left), h('div', right));
+  function dayRow(iso, tasks, jobs) {
+    const trays = root.LRFTrayMapView.dayTrays(iso).filter(t => t.parts.some(p => p.state === 'open' || p.state === 'part'));
+    return row(iso, UI.DAYS[E.s2d(iso).getDay()], [trays.length ? h('div.np-pr-fill', trays.map(tray)) : null, nursery(tasks.filter(t => t.due === iso && t.half === 'nursery'))], field(jobs.get(iso) || []));
+  }
+  /** What an earlier week left, a line a job: its beds and trays are on Tasks, where it is recorded or put off. */
+  function lateRow(late) {
+    const VERBS = [['Sow', 'plugs', 'rockwool'], ['Live trays', 'live'], ['Pot up', 'potup'], ['Harden off', 'harden'], ['Sow', 'direct'], ['Plant', 'plant'], ['Move out', 'move'], ['Pull out', 'out']];
+    const said = half => VERBS.map(([did, ...ids]) => [did, late.filter(t => t.half === half && ids.includes(t.id))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', ')));
+    return row(null, 'to do', said('nursery'), said('field'));
+  }
+  const title = week => {
+    const from = E.s2d(week), to = E.s2d(T.add(week, 6)), long = x => x.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    return `${long(from)} to ${from.getMonth() === to.getMonth() ? to.getDate() : long(to)}`;
+  };
+  function draw(host, form, list) {
+    const paper = new Paper.Paper(host, { hook: 'week-sheet', form, name: 'Week', title }), jobs = Field().work(), open = Tasks().tasks().filter(isOpen);
+    const head = () => h('div.np-pr-day.np-pr-halves', h('p'), h('p', 'Nursery'), h('p', 'Field'));
+    for (const week of new Set(list.map(T.monday))) {
+      const late = lateIn(week);
+      paper.page(week);
+      paper.body.append(head());
+      paper.lines([...[0, 1, 2, 3, 4, 5, 6].map(i => dayRow(T.add(week, i), open, jobs)), ...(late.length ? [lateRow(late)] : [])], { under: () => [head()] });
+      const notes = h('div.np-sheet-sign', h('span', 'Notes'), h('i'));
+      paper.body.append(notes);
+      if (!paper.fits()) notes.remove();   // a line to write on is not worth a page of its own
+    }
+    return paper.end();
+  }
+  /** The days with work, and today where only an earlier week's is left. */
+  function days() {
+    const found = new Set(Tasks().tasks().filter(t => isOpen(t) && t.half === 'nursery').map(t => t.due));
+    for (const [iso, jobs] of Field().work()) if (jobs.some(j => j.did !== 'Clear')) found.add(iso);
+    if (lateIn(T.monday(App.today())).length) found.add(App.today());
+    return [...found].sort();
+  }
+  root.LRFWeekSheet = { id: 'week', page: 'sow', name: 'Week', whole: true, forms: [['week', 'Week']], days, draw, none: { week: 'No work' } };
+})(window);
