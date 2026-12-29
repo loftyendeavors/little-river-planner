@@ -54,6 +54,8 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
+| Messages from the planner on a phone | `phone-messages/round-1/` | Rough round: three forms, one to be picked (book page 219) | Finish the picked form |
+| When a planting fails | `rescue-plan/round-1/` | Rough round: three forms, one to be picked (book page 220) | Finish the picked form |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 
