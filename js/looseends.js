@@ -80,45 +80,21 @@
     box.scrollTop = at;
     if (held && !box.contains(document.activeElement)) ((held.loose && box.querySelector(`[data-loose="${CSS.escape(held.loose)}"]:is(button)`)) || box.querySelector('header button')).focus({ preventScroll: true });
   }
-  const outside = e => {
-    if (!box) return;
-    const r = box.getBoundingClientRect(), on = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!on && !(from && from.contains(e.target))) close();
-  };
-  const onKey = e => {
-    if (e.key !== 'Escape' || !box || e.defaultPrevented) return;
-    e.preventDefault();
-    e.stopPropagation();
-    back();
-  };
-  /** Closed by hand: the keyboard is again on what opened the card. */
-  function back() {
-    const was = from;
-    close();
-    if (was) was.focus();
-  }
-  function close() {
-    if (!box) return;
-    box.close();
-    box.remove();
+  function leave() {
     box = null;
     if (from) from.setAttribute('aria-expanded', 'false');
     from = null;
-    document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', onKey, true);
   }
+  const close = () => {
+    if (box) root.LRFBarCard.shut();
+  };
   function open(rows, by) {
-    close();
+    const card = P.sheet('Loose ends', { id: 'looseList', note: h('small'), close: root.LRFBarCard.back, hook: 'loose-list' }, h('div.np-ends'));
+    root.LRFBarCard.open(card, { from: by, leave });
+    box = card;
     from = by;
-    box = P.sheet('Loose ends', { id: 'looseList', note: h('small'), close: back, hook: 'loose-list' }, h('div.np-ends'));
-    box.classList.add('np-bar-card');
-    document.body.append(box);
     draw(rows);
-    if (phone()) box.showModal();
-    else box.show();   // the page behind stays in sight and in use
     by.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', onKey, true);
   }
   root.LRFLooseEnds = { open, close, draw, isOpen: () => !!box, from: () => from };
 })(window);

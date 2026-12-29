@@ -30,6 +30,11 @@ test('a crop of this week with nothing free stands under All promised, with what
   const got = read({stock:[stock('dill',0,{held:3000,picked:3000}),stock('mint',0,{needed:2000}),stock('old',0,{week:'2027-07-05',picked:9000}),stock('none',0)]});
   assert.deepEqual(got.done.map(g=>g.slot.row),['dill','mint']);
 });
+test('a crop of last week written off whole stays for a week, so the write-off can be taken back',()=>{
+  const old = {...stock('kale',0,{other:9000,picked:9000}),week:'2027-07-05'}, use = {id:'u',row:'kale',unit:'lb',week:'2027-07-05',amount:9000,reason:'Spoilage'};
+  const at = when => read({stock:[old],uses:[{...use,on:when}]}).done.map(g=>g.slot.row);
+  assert.deepEqual([at('2027-07-15'),at('2027-07-08'),at('2027-07-07')],[['kale'],['kale'],[]]);
+});
 test('kitchens stand by who bought it last, and each knows its next delivery',()=>{
   const kitchens = ['Ana','Bo','Cy'].map(name=>({id:name,name})), orders = [order('Bo','cuke',20000,{day:'2027-07-13',state:'final',dispatchedAt:'x'}),order('Cy','cuke',5000,{day:'2027-07-06',week:'2027-07-05',state:'final',dispatchedAt:'x'}),
     order('Cy','tom',1000),order('Ana','cuke',9000,{state:'declined'})];
