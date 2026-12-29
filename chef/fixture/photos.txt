@@ -223,7 +223,7 @@ v_new_nabai https://www.reimerseeds.com/images/thumbs/0006149_new-nabai-chinese-
 v_conquistador https://www.ruppseeds.com/Files/Images/Products/Vegetables/Squash/Conquistador-US-Agriseeds.jpg https://www.ruppseeds.com/vegetables/products/squash/summer-squash/summer-green/conquistador 900 600 image/jpeg 277166 3188967827c61885d1b484be316112aa0269ca08cb701d14f20907c4acb148b9
 v_aji_dulce_long_pepper https://cdn11.bigcommerce.com/s-5mvrqhbm/images/stencil/1280x1280/products/6628/254013/aji-dulce-long2-x__12253.1796013105.jpg https://www.tradewindsfruit.com/capsicum-chinense-aji-dulce-long-pepper-seeds 1000 875 image/webp 106044 76173aec3a50896e11232901cf4bec79ea2ebf3e3f1991dffb6cb779dd1564f0
 v_sweet_bonnet_pepper_seeds https://cdn11.bigcommerce.com/s-5mvrqhbm/images/stencil/1280x1280/products/6176/254576/sweet-bonnet-pepper-x__56667.1796838215.jpg https://www.tradewindsfruit.com/capsicum-chinense-sweet-bonnet-pepper-seeds 442 366 image/webp 31300 84441895024aa1543a21c7c06537dcf7869e940894ddfdca3d96fafb2b30dc1c
-# Edible flowers, Dec 23, 2026. Oxalis is by Maja Dumat, CC BY 2.0: its credit stands at the foot of the page that shows it.
+# Edible flowers, Dec 23, 2026. A photo whose license asks for a name has it in photo-credits.json, and every page that shows the photo says it.
 nasturtium         dw76332730/images/products/flowers/01420_01_jewel.jpg                            flowers/nasturtium/jewel-mix-nasturtium-seed-1420.html
 agastache          dwbb600c4f/images/products/herbs/03123_01_anisehyssop.jpg                        herbs/anise-hyssop/anise-hyssop-herb-seed-3123.html
 # One photo a crop, for crops that showed a letter in the planner (Dec 28, 2026). Checked by eye: no marks, packets or banners.
@@ -238,8 +238,84 @@ m_cress            dw680c125b/images/products/vegetables/0382mg_02_cress.jpg    
 m_amaranth         dw3652aa2f/images/products/vegetables/02247mg_04_garnet_red.jpg                 vegetables/microgreens/microgreen-vegetables/amaranth-garnet-red-organic-microgreen-seed-2247MG.html
 m_chervil          dw28fc029e/images/products/vegetables/02441m_03_vertissimomicro.jpg             vegetables/microgreens/microgreen-herbs/chervil-microgreen-seed-2441M.html
 oxalis https://live.staticflickr.com/3780/9293783025_29e02fbd12_b.jpg https://flickr.com/photos/47439717@N05/9293783025 1023 674 image/jpeg 95870 ea13a0b3bac2aeee2d126d1920ecfc9c031550fe702ceab018ed4a327b20ebe0
-# Crops Johnny's does not sell, from Wikimedia Commons (Dec 28, 2026). All three are given to the public domain, so no credit is owed.
-# tulip: Beni Krausz, CC0. anemone: Dganit Porat, public domain. crocosmia: Dinkum, CC0.
-tulip https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/White_tulip_bouquet.jpg/1280px-White_tulip_bouquet.jpg https://commons.wikimedia.org/wiki/File:White_tulip_bouquet.jpg 1280 853 image/jpeg 80995 54f75ddc5e8506497d9dd02c7b15773d76540158ea826c35c81befc7a182c315
-anemone https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/PikiWiki_Israel_18425_Field_of_poppies.jpg/1280px-PikiWiki_Israel_18425_Field_of_poppies.jpg https://commons.wikimedia.org/wiki/File:PikiWiki_Israel_18425_Field_of_poppies.jpg 1280 960 image/jpeg 243908 7810ba22e7b809c1f5f561fe86bbe346f635e4fe57a4d20e8b9f813192b321a3
-crocosmia https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Fleurs_oranges.jpg/1280px-Fleurs_oranges.jpg https://commons.wikimedia.org/wiki/File:Fleurs_oranges.jpg 1280 960 image/jpeg 281611 b402e18b8506fd2a0ba63235b92a7c4c98a46f9e9096fa33acf88a8554d31789
+# Photos here are Johnny's wherever Johnny's sells the crop. It has none of anemone, callas, crocosmia, freesia, ginger, peonies or sunchokes: they show a letter.
+tulips             dwdd416b5e/images/products/flowers/4844_02_blushblend.jpg                         flowers/tulips/blush-blend-tulip-bulb-4844.html
+# One photo a crop, for crops a grower may add to the plan that had none (Dec 29, 2026). Checked by eye on previews of 640 px.
+# A crop the store pictures already by one of its varieties is not here: the planner's js/thumbs.js names that photo for it.
+hot_peppers        dw8740890e/images/products/vegetables/03410_01_arriba.jpg                      vegetables/peppers/hot-peppers/arriba-f1-jalapeno-pepper-seed-3410.html
+chives             dwfeae9f40/images/products/herbs/04963_01_nelly_vendor_chives.jpg              herbs/chives/standard-chives/nelly-chive-seed-4963.html
+mint               dwd5457fc1/images/products/herbs/00831_01_commonmint.jpg                       herbs/mint/common-mint-herb-seed-831.html
+collards           dw5b6f42e1/images/products/vegetables/04032_01_topbunch_2.jpg                  vegetables/collards/top-bunch-2.0-f1-collard-seed-4032.html
+mizuna             dw41555b05/images/products/vegetables/02883_01_mizuna.jpg                      vegetables/greens/asian-greens/
+tatsoi             dw35277a72/images/products/vegetables/02897_02_tatsoi.jpg                      vegetables/greens/asian-greens/tatsoi-organic-asian-green-seed-2897.html
+claytonia          dw404ad508/images/products/vegetables/00388_01_claytonia.jpg                   vegetables/greens/specialty-greens/claytonia-specialty-green-seed-388.html
+cress              dwa5531b27/images/products/vegetables/00381_01_uplandcress.jpg                 vegetables/greens/cress/upland-cress-green-seed-381.html
+sorrel             dw78adc26c/images/products/vegetables/0383_02_sorrel.jpg                       vegetables/greens/sorrel/sorrel-green-seed-383.html
+radicchio          dw13d7e705/images/products/vegetables/02555_01_leonardo.jpg                    vegetables/chicory/radicchio/leonardo-f1-radicchio-seed-2555.html
+dandelion_greens   dw5cef6097/images/products/vegetables/02634_01_clio.jpg                        vegetables/chicory/italian-dandelion/clio-f1-italian-dandelion-seed-2634.html
+amaranth_greens    dw5d32bbe1/images/products/vegetables/00516_01_red_leaf_amaranth.jpg           vegetables/greens/specialty-greens/red-leaf-vegetable-amaranth-specialty-green-seed-516.html
+parsnips           dwf104fd51/images/products/vegetables/04571_01_warrior_parsnip.jpg             vegetables/parsnips/warrior-f1-parsnip-seed-4571.html
+rutabagas          dw7b6f3381/images/products/vegetables/0197_01_helenor.jpg                      vegetables/rutabagas/helenor-rutabaga-seed-197.html
+daikon             dw1527bf7a/images/products/vegetables/02473_01_alpine.jpg                      vegetables/radishes/daikon-korean-radishes/alpine-f1-radish-seed-2473.html
+burdock            dwd3e2417b/images/products/vegetables/02256_01_chiko.jpg                       vegetables/burdock/chiko-burdock-seed-2256.html
+asparagus          dw390498a9/images/products/vegetables/03455_01_millennium.jpg                  vegetables/asparagus/millennium-f1-asparagus-seed-3455.html
+snow_peas          dw24cda1c5/images/products/vegetables/00525_01_oregongiantstudiohorz.jpg       vegetables/peas/snow-peas/oregon-giant-pea-seed-525.html
+shelling_peas      dw7588d5a0/images/products/vegetables/02669_01_premium.jpg                     vegetables/peas/shelling-peas/premium-pea-seed-2669.html
+mini_broccoli      dwc22ccc04/images/products/vegetables/05018_01_bella_verde_sprouting_broccoli.jpg vegetables/broccoli/mini-broccoli/bella-verde-f1-broccoli-seed-5018.html
+broccoli_raab      dwcbb19169/images/products/vegetables/00137_01_springraab.jpg                  vegetables/broccoli/mini-broccoli/spring-raab-broccoli-seed-137.html
+romanesco          dweae8203f/images/products/vegetables/02956_01_veronica.jpg                    vegetables/cauliflower/romanesco-cauliflower/veronica-f1-cauliflower-seed-2956.html
+melons             dw0a5236da/images/products/fruit/00457_01_athena.jpg                           fruits/melons/cantaloupe-muskmelon/athena-f1-melon-seed-457.html
+okra               dw70529feb/images/products/vegetables/05132_01_jambalaya_2_okra.jpg            vegetables/okra/jambalaya-2.0-f1-okra-seed-5132.html
+marjoram           dwe9eaeefa/images/products/herbs/00928_01_sweet_marjarim.jpg                   herbs/marjoram/sweet-marjoram-herb-seed-928.html
+chervil            dwde240892/images/products/herbs/02441_01_vertchevil.jpg                       herbs/herbs-for-salad-mix/vertissimo-chervil-seed-2441.html
+lemon_balm         dwc7fd9379/images/products/herbs/00766_01_lemonbalm.jpg                        herbs/lemon-balm/lemon-balm-herb-seed-766.html
+chamomile          dwd7578563/images/products/herbs/00914_01_commonchamo.jpg                      herbs/chamomile/common-chamomile-herb-seed-914.html
+shiso              dw6cce7a2c/images/products/herbs/00948_01_greenshiso.jpg                       herbs/shiso/green-shiso-herb-seed-948.html
+savory             dwe700762f/images/products/herbs/0935_01_summersavory.jpg                      herbs/savory/summer-savory-herb-seed-935.html
+thyme              dwa3a475ce/images/products/herbs/00940_01_germanthyme.jpg                      herbs/thyme/german-winter-thyme-seed-940.html
+oregano            dwbd6cc56d/images/products/herbs/00930_01_greekoregano.jpg                     herbs/oregano/greek-oregano-herb-seed-930.html
+sage               dwc7dbeb48/images/products/herbs/0934_01_common_sage.jpg                       herbs/sage/common-sage-herb-seed-934.html
+rosemary           dw607bb919/images/products/herbs/00932_01_rosemary.jpg                         herbs/rosemary/rosemary-herb-seed-932.html
+garlic_chives      dwdf4c2184/images/products/herbs/03299_01_chinese_leeks.jpg                    herbs/chives/chinese-leeks-garlic-chives/chinese-leeks-garlic-chives-herb-seed-3299.html
+ground_cherries    dw45a92c0c/images/products/vegetables/00773_01_goldiehusk.jpg                  vegetables/husk-cherry/goldie-organic-husk-cherry-seed-773.html
+gourds             dw19defa7b/images/products/vegetables/02633_01_autwings.jpg                    vegetables/gourds/autumn-wings-blend-gourd-seed-2633.html
+dry_beans          dwec52a7a3/images/products/vegetables/03757_01_flambo.jpg                      vegetables/beans/fresh-shell-beans/flambo-bean-seed-3757.html
+watermelons        dw8a3975d5/images/products/vegetables/02133_01_crimson_sweet.jpg               fruits/watermelons/diploid-watermelons/crimson-sweet-watermelon-seed-2133.html
+edamame            dw951811a0/images/products/vegetables/03569_01_karikachi.jpg                   vegetables/beans/soybeans/karikachi-soybean-seed-3569.html
+fava_beans         dw52017102/images/products/vegetables/03171_01_vroma.jpg                       vegetables/beans/fava-beans/vroma-bean-seed-3171.html
+lima_beans         dwd274f062/images/products/vegetables/00049_01_fordhook242.jpg                 vegetables/beans/lima-beans/fordhook-242-bean-seed-49.html
+artichokes         dwc5953bde/images/products/vegetables/02120_01_imperialstar.jpg                vegetables/artichokes/imperial-star-artichoke-seed-2120.html
+cardoon            dw8f4dc523/images/products/vegetables/01749_01_portospine.jpg                  vegetables/cardoon/porto-spineless-cardoon-seed-1749.html
+mustard_greens     dw8a71b03e/images/products/vegetables/00378_01_redgiant.jpg                    vegetables/greens/mustard-greens/red-giant-mustard-green-seed-378.html
+paste_tomatoes     dwfb1f3f1f/images/products/vegetables/02584g_01_granadero.jpg                  vegetables/tomatoes/paste-tomatoes/
+pumpkins           dwb612c0b4/images/products/vegetables/0603g_01_howden.jpg                      vegetables/pumpkins/jack-o-lanterns/howden-organic-pumpkin-seed-603G.html
+scabiosa           dw20fde389/images/products/flowers/01999_01_pincushionformulamix.jpg           flowers/scabiosa-pincushion-flower/pincushion-formula-mix-scabiosa-seed-1999.html
+larkspur           dwb628e00b/images/products/flowers/05159_01_pink_queen_larkspur.jpg            flowers/larkspur/
+gomphrena          dw51d244b5/images/products/flowers/04425_01_audraymix.jpg                      flowers/gomphrena-globe-amaranth/
+calendula          dwea85d1c6/images/products/flowers/03547_01_orange_button.jpg                  flowers/calendula/orange-button-calendula-seed-3547.html
+nigella            dw1977a417/images/products/flowers/01532_01_loveinamist.jpg                    flowers/nigella/love-in-a-mist-nigella-seed-1532.html
+eucalyptus         dw3068e282/images/products/vegetables/01509_01_silverdollar_eucalyptus.jpg     flowers/eucalyptus/silver-dollar-eucalyptus-seed-1509.html
+endive             dwc9549d64/images/products/vegetables/03448_01_curlesi.jpg                     vegetables/chicory/endive/curlesi-endive-seed-3448.html
+escarole           dw8d987072/images/products/vegetables/04216g_01_eliance.jpg                    vegetables/chicory/escarole/eliance-organic-escarole-seed-4216G.html
+lavender           dwc3cf34c6/images/products/herbs/072_03_ellagance_purple.jpg                   herbs/lavender/ellagance-purple-lavender-seed-72.html
+popcorn            dw673085d3/images/products/vegetables/00093_01_robust.jpg                      vegetables/corn/dry-corn/robust-997-f1-corn-seed-93.html
+chicory            dwe8b1b762/images/products/vegetables/04899_01_bingo_belgian_endive.jpg        vegetables/chicory/belgian-endive-witloof/bingo-endive-seed-4899.html
+sweet_peas         dwf8767406/images/products/flowers/01319_01_royalmix.jpg                       flowers/sweet-peas/royal-mix-sweet-pea-seed-1319.html
+ranunculus         dwdaf56f27/images/products/flowers/04865_01_butterfly_graces.jpg               flowers/ranunculus/butterfly-graces-ranunculus-corm-4865.html
+delphinium         dwd1906936/images/products/flowers/01136_01_belladonnamix.jpg                  flowers/delphinium/belladonna-mix-delphinium-seed-1136.html
+phlox              dwf544f3a1/images/products/flowers/01928_01_cherrycaramel.jpg                  flowers/phlox/cherry-caramel-phlox-seed-1928.html
+foxglove           dwc47c6144/images/products/flowers/01751p_01_camelotmix.jpg                    flowers/digitalis-foxglove/camelot-mix-pelleted-f1-digitalis-seed-1751P.html
+ammi               dwf67087b2/images/products/flowers/01034_01_whitedill.jpg                      flowers/ammi-false-queen-annes-lace/white-dill-ammi-seed-1034.html
+asters             dwe4ea12b3/images/products/flowers/01833_01_towercustommix.jpg                 flowers/aster/tower-custom-mix-china-aster-seed-1833.html
+dianthus           dw6a35387e/images/products/flowers/03708_01_chabaudpicoteedoublemix.jpg        flowers/dianthus-sweet-william/chabaud-picotee-double-mix-dianthus-seed-3708.html
+poppies            dwe0490283/images/products/flowers/04704_01_champagnebubblesmix.jpg            flowers/poppy/champagne-bubbles-mix-f1-iceland-poppy-seed-4704.html
+blueberries        dwee254e0c/images/products/fruit/5404_01_bluecrop_vendor_blueberry.jpg         fruits/blueberry/bluecrop-blueberry-plants-5404.html
+sweet_potatoes     dw0f329a1e/images/products/vegetables/04044g_01_cuvington.jpg                  vegetables/sweet-potatoes/covington-organic-sweet-potato-slips-4044G.html
+rhubarb            dw33b91d8e/images/products/fruit/0068g_01_victoria.jpg                         fruits/rhubarb/rhubarb-crowns/victoria-rhubarb-crowns-68.html
+salsify            dw44e3e720/images/products/vegetables/00520_01_mammothsandwichisld.jpg         vegetables/salsify/mammoth-sandwich-island-salsify-seed-520.html
+# Tarragon is Mexican tarragon, which Johnny's sells in place of the French.
+mache              dw83e9dfec/images/products/vegetables/00419_01_vit.jpg                            vegetables/greens/specialty-greens/vit-green-seed-419.html
+purslane           dw58b1f194/images/products/vegetables/02257m_02_grunermicro.jpg                   vegetables/microgreens/microgreen-vegetables/purslane-red-gruner-microgreen-seed-2257M.html
+lemongrass         dwc25fbf92/images/products/herbs/04074_01_e_indianlemon_cleanedseed.jpg           herbs/lemon-grass/lemon-grass-east-indian-cleaned-seed-lemon-grass-seed-4074.html
+horseradish        dw817c6e11/images/products/vegetables/00399_01_horseradish.jpg                    vegetables/horseradish/horseradish-roots-399.html
+tarragon           dw968660eb/images/products/herbs/02273_01_mexmintmarig.jpg                        herbs/mexican-mint-marigold/mexican-mint-marigold-herb-seed-2273.html
