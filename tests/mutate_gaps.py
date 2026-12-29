@@ -12,7 +12,7 @@ FAULTS = [
     ("sweet potato follows potato", "if (apart) return apart[1].toLowerCase();", ""),
     ("a relative is named that the farm doesn't grow", "grown(b.c.id) - grown(a.c.id)", "grown(a.c.id) - grown(b.c.id)"),
     ("a hardy crop's page gives a warm season", " && !HARDY.test(page)", ""),
-    ("the first of two spans is taken", "spans.every(s => s[0] === spans[0][0] && s[1] === spans[0][1])", "true"),
+    ("the first of two spans is taken", "spans.every(x => x.least === spans[0].least && x.most === spans[0].most)", "true"),
     ("the page of a variety nobody planted is read", "(planted.length ? planted : all)", "all"),
     ("two pages that share no week give a figure", "return lo > hi ? null :", "return"),
     ("a relative and a page that disagree pass as sure", "sure: !differ", "sure: true"),
@@ -36,8 +36,10 @@ FAULTS = [
     ("more drip lines than a bed can have are offered", "(field !== 'drip' || x.value <= most)", "true"),
     ("the days a new crop starts with pass for typed ones", "=== FRESH_WEEKS && own(eng, c).startDays == null", "=== -1"),
     ("a dahlia gets days without a word on seed or tuber", "!(TUBERS.test(c.name) && own(eng, c).plantingMaterial == null)", "true"),
-    ("weeks of hardening off pass for weeks in the tray", "if (lastAt(said, OTHER) >= 0) return false;", ""),
-    ("weeks that no word calls sowing are enough", "told.includes(true) && spans.length", "spans.length"),
+    ("weeks of hardening off pass for weeks in the tray", "if (OTHER.test(said)) return false;", ""),
+    ("a start of anything passes for sowing", "(?:s|ed|ing)?\\s+(?:transplants|plants|indoors|inside)\\b/i", "/i"),
+    ("a week before planting out passes for the time in the tray", "x.least >= LEAST_WEEKS", "x.least > 0"),
+    ("weeks that no word calls sowing are enough", "spans.some(x => x.sown)", "spans.length"),
 ]
 JOIN = [
     ("the last answer taken away on one device takes the other's with it", "    'settings.scoutGaps': joinAnswers,\n", ""),

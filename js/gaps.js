@@ -26,6 +26,7 @@
   const FIELDS = ['nursery', 'season', 'drip'];
   const NAME = { nursery: 'nursery days', season: 'seasons', drip: 'drip lines' };
   const MOST_DAYS = 120;   // no seedling of a market crop stands longer in a tray
+  const LEAST_WEEKS = 2;   // and none is ready to plant out sooner
 
   // ───────────────────────── relatives ─────────────────────────
   // A word that names no crop, and crops that share a word with one they do not grow like
@@ -47,31 +48,32 @@
   }
 
   // ───────────────────────── a seller's page ─────────────────────────
-  // "4 to 6 weeks before planting out" counts only where the words it belongs to speak of sowing: a page also gives weeks for hardening off and for the bed
-  const SOWN = /\b(?:sow|start|seed(?!ling|bed))\w*/gi, OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/gi, ENDS = /[.!;](?=\s)/g;
+  // "4 to 6 weeks before planting out" counts only where its sentence speaks of sowing: a page also gives weeks for hardening off, for feeding
+  // and for the bed. "Start" alone says nothing: it is as often hardening off that starts.
+  const SOWN = /\bsow\w*|\bseed(?:s|ed|ing)?\b|\bstart(?:s|ed|ing)?\s+(?:transplants|plants|indoors|inside)\b/i;
+  const OTHER = /\b(?:harden|cultivat|till|fertili[sz]|compost|amend|prepar|solari[sz]|cover crop)/i, ENDS = /[.!;](?=\s)/;
   const WEEKS = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*weeks?\s+(?:before|prior\s+to)\s+(?:planting|transplanting|setting|moving)\b/gi;
   const AFTER_FROST = /after (?:(?:all|the|any) )*(?:danger of (?:a )?frost|(?:last|final|spring) (?:spring )?frost)/i;
   const EARLY = /as (?:early|soon) as (?:the )?(?:soil|ground) can be worked/i;
   // A page for a hardy crop may still say "after danger of frost" of its direct sowing: one that speaks of cold or cool weather too says no season
   const HARDY = /cold[- ](?:hardy|toleran)|frost[- ]toleran|cool[- ](?:weather|season|warm)|hardy annual|hardiness zones: biennial|in early spring/i;
-  const lastAt = (text, word) => [...text.matchAll(word)].reduce((_, m) => m.index, -1);
-  /** Is the span at `m` the time from sowing? The words before it in its sentence say, where all of them speak of sowing; where none stands there, the first one after it. Null: no word says. */
+  /**
+   * Is the span at `m` the time from sowing? The words before it in its sentence say, from `from` on, and where they speak of neither, those
+   * after it. Any word on other work rules it out. Null: no word says.
+   */
   function ofSowing(page, m, from) {
-    const before = page.slice(from, m.index), said = before.slice(lastAt(before, ENDS) + 1);
-    if (lastAt(said, OTHER) >= 0) return false;
-    if (lastAt(said, SOWN) >= 0) return true;
-    const after = page.slice(m.index + m[0].length).split(ENDS)[0];
-    const first = word => {
-      const hit = [...after.matchAll(word)][0];
-      return hit ? hit.index : Infinity;
-    };
-    return first(SOWN) === first(OTHER) ? null : first(SOWN) < first(OTHER);
+    for (const said of [page.slice(from, m.index).split(ENDS).at(-1), page.slice(m.index + m[0].length).split(ENDS)[0]]) {
+      if (OTHER.test(said)) return false;
+      if (SOWN.test(said)) return true;
+    }
+    return null;
   }
   /** What one page says outright: weeks: [least, most] from sowing to planting out, season: 'warm' or 'cool'. Null where it doesn't, or says two things. */
   function pageSays(text) {
     const page = String(text || '').replace(/\s+/g, ' ');
-    const found = [...page.matchAll(WEEKS)], told = found.map((m, i) => ofSowing(page, m, i ? found[i - 1].index + found[i - 1][0].length : 0)), spans = found.filter((m, i) => told[i] !== false).map(m => [+m[1], +(m[2] || m[1])]).filter(([a, b]) => a > 0 && b >= a && b * 7 <= MOST_DAYS);
-    const one = told.includes(true) && spans.length && spans.every(s => s[0] === spans[0][0] && s[1] === spans[0][1]) ? spans[0] : null;
+    const found = [...page.matchAll(WEEKS)], endOf = m => (m ? m.index + m[0].length : 0);
+    const spans = found.map((m, i) => ({ least: +m[1], most: +(m[2] || m[1]), sown: ofSowing(page, m, endOf(found[i - 1])) })).filter(x => x.sown !== false && x.least >= LEAST_WEEKS && x.most >= x.least && x.most * 7 <= MOST_DAYS);
+    const one = spans.some(x => x.sown) && spans.every(x => x.least === spans[0].least && x.most === spans[0].most) ? [spans[0].least, spans[0].most] : null;
     const late = AFTER_FROST.test(page), early = EARLY.test(page);
     return { weeks: one, season: late && !early && !HARDY.test(page) ? 'warm' : early && !late ? 'cool' : null };
   }
