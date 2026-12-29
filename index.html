@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="css/page-today.css">
 <link rel="stylesheet" href="css/page-timeline.css">
 <link rel="stylesheet" href="css/page-water.css">
+<link rel="stylesheet" href="css/page-waterweek.css">
 <link rel="stylesheet" href="css/page-clocks.css">
 <link rel="stylesheet" href="css/page-house.css">
 <link rel="stylesheet" href="css/page-houses.css">
@@ -88,7 +89,7 @@
       <div class="np-pages" role="group" aria-label="Houses">
         <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
         <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="The week’s water, feed, the clocks and the records, for the whole farm">Water</button>
-        <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks, soil meters and what each house has: what is offline, empty or to be filled">Equipment</button>
+        <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks and other equipment: what is offline, empty or to be filled">Equipment</button>
       </div>
     </div>
     <!-- Water and Equipment stand under Houses and Field; their tabs go to the word they are open under (js/main.js, drawWords) -->
@@ -322,7 +323,7 @@
   <button type="button" data-place="more" data-sign="more" data-hook="place">More</button>
 </nav>
 
-<div class="toast" id="toast" role="status" aria-live="polite" data-hook="toast"></div>
+<div class="toast np-toast" id="toast" role="status" aria-live="polite" data-hook="toast"></div>
 <div class="file-drop" aria-hidden="true"><p>Drop the copy to load it</p></div>
 
 <script src="js/putaway.js"></script>
@@ -520,6 +521,7 @@
 <script src="js/soilmeterview.js"></script>
 <script src="js/fertshelfview.js"></script>
 <script src="js/testsview.js"></script>
+<script src="js/waterweekpage.js"></script>
 <script src="js/waterview.js"></script>
 <script src="js/housesdata.js"></script>
 <script src="js/houses.js"></script>
@@ -569,6 +571,7 @@
 <script src="js/farmfind.js"></script>
 <script src="js/farmphoto.js"></script>
 <script src="js/farmplace.js"></script>
+<script src="js/farmparts.js"></script>
 <script src="js/farmpage.js"></script>
 <script src="js/phonebar.js"></script>
 <script src="js/mapback.js"></script>

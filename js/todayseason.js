@@ -187,7 +187,7 @@
   const TONES = { produce: 'veg', micro: 'micro', flower: 'flower' };
   const money = n => `$${num(n)}`, short = v => `$${root.LRFHarvestView.tight(money(v), v)}`;
   function revenue(high) {
-    const m = Fill.model(), season = m.rows.reduce((n, r) => n + r.worth, 0), s = F.season(m);
+    const m = root.LRFHarvestView.model('commercial'), season = m.rows.reduce((n, r) => n + r.worth, 0), s = F.season(m);
     if (!s || season < 1) return null;
     const { all, unsure } = root.LRFHarvestView.pricesOf(m), count = rows => new Set(rows.map(r => r.cropId)).size, prices = count(all), open = count(unsure), title = `${money(season)} projected`;
     return { id: 'revenue', name: 'Revenue', needs: false, title, note: open ? `${plural(open, 'price')} to confirm` : 'Every price is confirmed', icon: 'harvest', open: () => (open ? root.LRFCropView.ask() : App.setView('harvest')), get el() {

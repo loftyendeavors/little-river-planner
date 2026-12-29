@@ -60,7 +60,7 @@ PAGE = [
  ("the spreadsheet keeps a crop rounded down to zero", FC, "if (amount <= 0) continue;", "if (amount < 0) continue;"),
  ("the spreadsheet keeps a variety of noughts", FC, ".filter(v => v.amount > 0) : [];", ".filter(v => v.amount >= 0) : [];"),
  ("the spreadsheet shows zero where no variety breakdown is offered", FC, "(crop[i] && !crop[i].breakdown ? '' : 0)", "0"),
- ("a dollar figure's popup lists plantings that earn nothing", HV, ".filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p))", ".filter(x => x.here > 1e-9 && shows.planting(x.p))"),
+ ("a dollar figure's popup lists plantings that earn nothing", HV, ".filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9))", ".filter(x => x.here > 1e-9)"),
  ("the list to send says nothing for each", FC, "return `${fmt(v)} ${w || 'each'}`;", "return `${fmt(v)}${w ? ' ' + w : ''}`;"),
  ("the kept forecast is worked out afresh at every call", FC, "    if (!mine.has(key)) mine.set(key, build(eng, options));\n    return mine.get(key);", "    mine.set(key, build(eng, options));\n    return build(eng, options);"),
  ("the kept forecast is kept for the first engine and never again", FC, "    let mine = KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); }", "    let mine = KEPT.get(KEPT) || KEPT.get(eng);\n    if (!mine) { mine = new Map(); KEPT.set(eng, mine); KEPT.set(KEPT, mine); }"),
@@ -92,7 +92,7 @@ PAGE = [
  ("an unused blank new row blocks saving buyer demand", HV, "if (!buyer) continue;", "if (!buyer) return false;"),
  ("live total drops an unresolved blank saved request", HV, "if (isBlankSaved(f)) return v + f.saved.amount;", "if (isBlankSaved(f)) return v;"),
  # #743: Weekly buyer demand shares cross-year full-week supply across both year views
- ("Weekly buyer demand slices New Year supply to one calendar year", HV, "const { available, picking } = F.spanSupply(commercial, App.seenEngine(), row.key, week.start, week.end, { use: 'commercial' });", "const { available, picking } = F.spanSupply(commercial, null, row.key, week.start, week.end, { use: 'commercial' });"),
+ ("Weekly buyer demand slices New Year supply to one calendar year", HV, "const { available, picking } = F.spanSupply(commercial, App.state.engine, row.key, week.start, week.end, { use: 'commercial' });", "const { available, picking } = F.spanSupply(commercial, null, row.key, week.start, week.end, { use: 'commercial' });"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

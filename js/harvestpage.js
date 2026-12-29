@@ -20,7 +20,7 @@
   const longDay = day => E.s2d(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const lower = s => s[0].toLowerCase() + s.slice(1);
   const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
-  const unitOf = (x, n) => F.unitWord(n, x.unit, x.group), amount = (x, n) => `${num(n, 3)} ${unitOf(x, n)}`;
+  const unitOf = (x, n) => F.unitWord(n, x.unit, x.group) || 'each', amount = (x, n) => `${num(n, 3)} ${unitOf(x, n)}`;
   const nameOfGarden = id => App.state.engine.plan.gardens.find(g => g.id === id)?.name || '';
   let m = null, pressed = 0;   // pressed: when a key last changed the harvest log
 
@@ -147,6 +147,7 @@
     const x = m.at, n = chosen(x);
     if (n === null) {
       focusAmount();
+      toast(ui.part && !Bed.told(ui.part).list.length ? 'Mark a row first.' : ui.typed.trim() ? `Type a ${F.counted(x.unit) ? 'whole number' : 'number'} above 0.` : 'How much? Type what you picked.');
       return;
     }
     const each = ui.part ? [{ plantingId: ui.part.x.p.id, marketable: n, part: Bed.told(ui.part).list }] : H.fill(x, n);

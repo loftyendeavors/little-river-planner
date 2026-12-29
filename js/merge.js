@@ -586,11 +586,13 @@
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
       if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt, counted: theirsOnly.get(lot.id) ? lt : own ? lm : null });
     }
     for (const [id, twice] of pouredTwice(start, mine, theirs, plan)) { const to = out.get(id); if (to) Object.assign(to, { q: round6(to.q - twice.found), twice }); }
     return out;
   }
+  /** The lot, marked as an estimate or not. One that is so already is handed back as it is. */
+  const markAbout = (lot, is) => { if (is === (lot.about === true)) return lot; const { about, ...rest } = lot; return is ? { ...rest, about: true } : rest; };
   /** A sowing neither side's planting spoke for in this merge (its planting was changed on one side only, or is gone): what only one side changed is that side's. */
   const byLog = (s, m, t) => (near(m, s) ? t : near(t, s) ? m : t);
   /** Set each lot's count. A lot that would go below zero is left at zero, and the seed it could not cover is kept on its sowing as seed used without a counted lot. */
@@ -767,7 +769,15 @@
         q = 0;
       }
       if (!near(num(lot.quantity), q)) lots[i] = { ...lot, quantity: q };
+      // whether it is an estimate goes with the count that stands
+      if (to.counted) lots[i] = markAbout(lots[i], to.counted.about === true);
     }
+    // A packet poured on one device while the other counted a lot that went into it takes that count in, so it is an estimate where a lot
+    // in it is one. Where the packet was counted itself, as it was poured or after, its own count says. A lot whose seed has all gone out of
+    // it makes it none, but doesn't make one that was an estimate sure: a join can take one lot's seed out by way of another.
+    const byId = new Map(lots.filter(isObj).map(l => [l.id, l])), ownCount = new Set(listOf({ log }, 'log').filter(e => e.kind === 'count' && batchIn(e) == null && !String(e.id).startsWith('seed_adjustment_joined_')).map(e => e.lotId));
+    const estimate = (lot, met) => (!partsOf(lot).length || ownCount.has(lot.id) ? lot.about === true : partsOf(lot).some(({ id, quantity }) => (num(quantity) > 1e-6 || lot.about === true) && byId.has(id) && !met.includes(id) && estimate(byId.get(id), [...met, id])));
+    for (let i = 0; i < lots.length; i++) if (isObj(lots[i]) && partsOf(lots[i]).length) lots[i] = markAbout(lots[i], estimate(lots[i], [lots[i].id]));
     return { ...plan, plantings, seedInventory: { ...inv, lots, ...(Array.isArray(log) ? { adjustments: log } : {}) } };
   }
 

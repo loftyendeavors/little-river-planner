@@ -52,7 +52,7 @@ function bench(e) {
   return out.sort();
 }
 const orders = (e, sl) => sl.required(e, { year }).rows.map(r => [r.key, r.unit, +(+r.total).toFixed(6), +(+r.toSow).toFixed(6)].join('|')).sort();
-const supplies = (e, n) => { const s = n.supplies(e, year, (e.plan.lrfNext || {}).supplies || null); return [...s.rows.map(r => [r.id, r.need, r.buy, r.mixCuFt == null ? '' : (+r.mixCuFt).toFixed(6)].join('|')), `mix|${(+s.mix.need).toFixed(6)}|${s.mix.bags}`].sort(); };
+const supplies = (e, n) => { const s = n.supplies(e, year, (e.plan.lrfNext || {}).supplies || null); return [...s.rows.filter(r => !r.pockets).map(r => [r.id, r.need, r.buy, r.mixCuFt == null ? '' : (+r.mixCuFt).toFixed(6)].join('|')), `mix|${(+s.mix.need).toFixed(6)}|${s.mix.bags}`].sort(); };
 const differ = (a, b) => { const out = []; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) out.push([a[i], b[i]]); return out; };
 
 // ── 1. nothing typed: every figure is the build before's ──
@@ -66,7 +66,7 @@ check(`nothing typed: the bench room of every planting, day by day, is the build
 const o1 = orders(now, SL), o0 = orders(was, SL0);
 check(`nothing typed: Seeds' order rows are the build before's (${o1.length} rows)`, o1.length > 50 && !differ(o0, o1).length, differ(o0, o1).slice(0, 3));
 const s1 = supplies(now, N), s0 = supplies(was, N0);
-check(`nothing typed: Nursery's supplies and mix are the build before's (${s1.length} rows)`, s1.length > 4 && !differ(s0, s1).length, differ(s0, s1).slice(0, 3));
+check(`nothing typed: Nursery's supplies and mix, carrying trays aside, are the build before's (${s1.length} rows)`, s1.length > 4 && !differ(s0, s1).length, differ(s0, s1).slice(0, 3));
 
 // ── 1b. the same on plans with figures typed in their old homes, and with the farm's own figures absent or zero ──
 // The made-up farm has nothing typed on its crops' nursery figures, so a build that stopped reading one would pass part 1. These
@@ -78,7 +78,10 @@ function full(e, sl, n, adjustOld = false) {
   const rows = [];
   for (const p of e.plan.plantings) { const r = adjustOld ? normOld(e, p, e.calc(p)) : e.calc(p); rows.push(p.id + '|' + (!r ? 'none' : JSON.stringify([D2(r.plannedSow), D2(r.sow), D2(e.potUpDate(r)), D2(e.hardenStart(r)), D2(r.field), r.cells, r.trays, r.seeds, r.seedG, r.buy, r.bulbs, r.plants, r.sowing ? [r.sowing.cells, r.sowing.seeds, r.sowing.trays, r.sowing.potUpCells, r.sowing.expectedPlants, r.sowing.buffer, r.sowing.germination] : null]))); }
   const req = sl.required(e, { year }), date = (k, v) => (v instanceof Date ? D2(v) : v);
+  // carrying trays are left out: how they are counted changed, and part 6 holds them to the benches' count
   const supText = (k, v) => {
+    if (k === 'pockets') return undefined;
+    if (k === 'rows' && Array.isArray(v)) return v.filter(r => !r.pockets).map(({ assumed: _a, benches: _b, ...r }) => r);
     if (v instanceof Date) return D2(v);
     if (k === 'how' && Array.isArray(v) && v.length === 1 && v[0] && (v[0].text === 'one under each rockwool sheet, at the most at once' || v[0].text === 'in use, one under each rockwool sheet, at the most at once')) {
       return [{ n: v[0].n, text: 'in use at once, at the most', on: v[0].on }, { n: 1, text: 'under each rockwool sheet', aside: true }];
@@ -237,6 +240,55 @@ const only = (e2, mine, fields) => {
   const optJoined = req('merge.js').merge(base, optMine, optRemote), optSup = optJoined.ok && optJoined.plan.lrfNext.supplies;
   check('the supplies options set on two devices are joined key by key: reuse from one, the bag from the other, the shelf from both', !!optSup && optSup.reuseTrays === true && optSup.bagCuFt === 3.8 && optSup.bagName === 'A blend' && optSup.have && optSup.have.carrier === 12, optSup);
 
+}
+// ── 6. pots a carrying tray holds: one figure on the benches and in Supplies (#788) ──
+{
+  const { potted, most } = (() => {   // the most trays of pots the benches hold on one day, a size at a time, read from the benches' own day
+    const lots = (e, own) => N.carrierLots(e, e.benchItems(), c => e.carrierSize(c, own) || e.potsPerCarrier(c));
+    return { potted: lots, most: (e, own, per) => N.mostAtOnce(lots(e, own).filter(l => l.per === per), l => Math.ceil(l.n / per - 1e-9)).most };
+  })();
+  const farm = own => { const p = clone(plan); p.lrfNext = { ...p.lrfNext, supplies: own }; if (!own) delete p.lrfNext.supplies; const e = E.create(p, Lib), s = N.supplies(e, year, own || null); return { e, own, rows: s.rows.filter(r => r.pockets), row: per => s.rows.find(r => r.pockets === per) || {} }; };
+  const same = f => f.rows.every(r => r.need === most(f.e, f.own, r.pockets)) && f.rows.some(r => r.need > 0);
+  const said = f => f.rows.map(r => [r.id, r.pockets, r.need, r.have, r.buy, r.assumed, r.benches]);
+  const none = farm(null);
+  check('nobody has said how many pots: Supplies counts trays of 10 as the benches do, and says it is assumed', potted(none.e).length > 0 && none.rows.length === 1 && none.rows[0].pockets === 10 && none.rows[0].assumed && !none.rows[0].benches && same(none), said(none));
+  for (const per of [10, 15]) {
+    const chosen = farm(N.setSupply(null, 'pockets', null, per)), cleared = farm(N.setSupply(chosen.own, 'pockets', null, ''));
+    check(`${per} chosen for the farm: both count trays of ${per}, and nothing is said to be assumed`, chosen.rows.length === 1 && chosen.rows[0].pockets === per && !chosen.rows[0].assumed && !chosen.rows[0].benches && same(chosen), said(chosen));
+    check(`and once it is taken back both count trays of 10 again (from ${per})`, cleared.rows[0].pockets === 10 && same(cleared), said(cleared));
+  }
+  // a farm that counted its trays while Supplies read them as holding 15: its count and what it needs stay, and the benches' count is said beside them
+  const older = farm({ have: { carrier: 5 } }), at10 = none.rows[0].need;
+  check('five trays counted in an earlier build stay five trays of 15, with the count of the benches beside them until one is chosen', older.rows.length === 1 && older.rows[0].pockets === 15 && older.rows[0].have === 5 && older.rows[0].benches && older.rows[0].benches.per === 10 && older.rows[0].benches.n === at10 && older.rows[0].need < at10, [said(older), at10]);
+  const picked = farm(N.setSupply(older.own, 'pockets', null, 10));
+  check('10 chosen there: both count trays of 10, and the five of 15 cover none of them', picked.row(10).need === at10 && picked.row(10).have === 0 && picked.row(15).have === 5 && picked.row(15).need === 0 && picked.rows.every(r => !r.benches), said(picked));
+  const fifteen = farm(N.setSupply(older.own, 'pockets', null, 15));
+  check('15 chosen there: the benches count trays of 15 too, and the five are on hand', fifteen.rows.length === 1 && fifteen.row(15).have === 5 && fifteen.row(15).need === most(fifteen.e, fifteen.own, 15) && fifteen.e.potsPerCarrier({}) === 15, said(fifteen));
+  const typed15 = farm({ pockets: 15 }), typed10 = farm({ pockets: 10 });
+  check('15 typed in an earlier build stands with the count of the benches beside it; 10 is what the benches count', typed15.row(15).benches && typed15.row(15).benches.n === at10 && !typed10.row(10).benches && same(typed10), [said(typed15), said(typed10)]);
+  // the same farm after one crop was given 10 of its own: its count then stands under its size, whichever build it was typed in
+  const crop10 = own => { const p = clone(plan), id = 'crop-with-its-own-10'; p.crops = [...p.crops, { id, name: 'Its own 10', carrierSize: 10 }]; p.lrfNext = { ...p.lrfNext, supplies: own }; return N.supplies(E.create(p, Lib), year, own).rows; };
+  const fixed = N.setSupply(N.identifyCarriers(older.own), 'have', 'carrier-15', 7);
+  for (const [how, own] of [['saved so by an earlier build', { legacyCarrierSize: 15, have: { 'carrier-15': 7 } }], ['put right from five to seven here', fixed]]) {
+    const row = crop10(own).find(r => r.pockets === 15) || {};
+    check(`seven trays of 15 ${how} are still what the starts are counted by, with the count of the benches beside them`, row.have === 7 && row.need === older.rows[0].need && !!row.benches && row.benches.n === at10, [own, row]);
+  }
+  // an earlier build kept a size as soon as a crop was given one, also where no tray was counted
+  const first = crop10(N.setSupply({ legacyCarrierSize: 15 }, 'have', 'carrier-15', 7)), of = per => first.find(r => r.pockets === per) || {};
+  check('the first trays counted on a farm that chose no size do not change the size its starts are counted by', of(10).need === at10 && of(10).assumed && of(15).have === 7 && of(15).need === 0, first.filter(r => r.pockets));
+  // 15 chosen here where nothing was counted, joined with five trays counted on a device still on the earlier build
+  const joined = farm({ ...N.setSupply(null, 'pockets', null, 15), have: { carrier: 5 } });
+  check('five trays counted on a device on the earlier build are trays of 15 when they arrive', joined.row(15).have === 5 && !joined.row(10).have, [joined.own, said(joined)]);
+  const lone = farm({ have: { 'carrier-10': 3 } });
+  check('trays counted under a size keep their row when no crop has a size any more', lone.row(10).have === 3, said(lone));
+  // trays counted now, with no size chosen, are the 10s the page counts by: a later choice of 15 does not turn them into 15s
+  const counted = N.setSupply(null, 'have', 'carrier', 4), now10 = farm(counted), later = farm(N.setSupply(counted, 'pockets', null, 15));
+  check('four trays counted with no size chosen are trays of 10, and stay so when 15 is chosen', now10.rows.length === 1 && now10.row(10).have === 4 && !now10.row(10).benches && later.row(10).have === 4 && later.row(15).have === 0, [counted, said(now10), said(later)]);
+  // a crop with a figure of its own from an older plan, that no tray in the choice has
+  const p = clone(plan), id = potted(none.e)[0].cropId;
+  p.crops = [...p.crops.filter(c => c.id !== id), { ...(p.crops.find(c => c.id === id) || { id }), perCarrier: 12 }];
+  const e12 = E.create(p, Lib), s12 = N.supplies(e12, year, null).rows.filter(r => r.pockets);
+  check('a crop kept at 12 pots a tray in an older plan is counted at 12 in Supplies, as on the benches', e12.potsPerCarrier(e12.crop(id)) === 12 && s12.some(r => r.pockets === 12 && r.need > 0) && new Set(s12.map(r => r.id)).size === s12.length && s12.every(r => r.need === most(e12, null, r.pockets)), s12.map(r => [r.id, r.need]));
 }
 
 // ── 3. the build before reads such a plan, and it comes back the same from a file ──

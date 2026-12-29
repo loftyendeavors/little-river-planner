@@ -70,7 +70,7 @@
   const sourceOf = eng => D.sourceId ? eng.planting(D.sourceId) : null;
   const backToBack = (n, kind) => `${plural(n, spaceName(kind))}, back to back`;
   const canStartHere = (eng, bed) => !!bed && !eng.isPool(bed) && (!eng.isRack(bed) || eng.plantingsIn(bed.id).some(p => plans(eng, eng.crop(p.cropId), p)));
-  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts && (t.from !== 'place' || t.place !== 'tower' || App.shows(eng).towers));
+  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts && (t.from !== 'place' || App.shows(eng).env(t.place)));
   const groupOf = (crop, unit) => F.groupOf(crop, unit, (App.state.plan.lrfNext || {}).groups);
   const word = (n, crop, unit) => F.unitWord(n, unit, groupOf(crop, unit)) || unit || 'each';
   /** The unit an amount of a run is in: the thing it is of, where it is of another thing the crop sells, else the crop's (or the variety's) own. */
@@ -643,7 +643,7 @@
   }
 
   // ── one row a bed, its strip drawn as the Timeline draws a bed ──
-  const pictureOf = p => p.varietyId && T.has(p.varietyId) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
+  const pictureOf = p => p.varietyId && (T.has(p.varietyId) || T.pic(p.varietyId)) ? { varietyId: p.varietyId } : T.cropHas(p.cropId) ? { cropId: p.cropId } : null;
   /**
    * One bar in a strip (ph-grow, ph-pick, ph-turn, ph-nursery), placed by share of the strip rather
    * than by the Timeline's pixels a day. It is not a planting of the Timeline: nothing drags it or picks it up.
@@ -1200,7 +1200,9 @@
     const run = UI_STATE.pick !== 'draft' ? kept.find(r => r.id === UI_STATE.pick) : null;
     add(clear(host),
       h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn, root.LRFMapPage && roomOnMap() ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-on-map' }, title: 'The successions in the plan, on their beds and week by week', onclick: () => seeOnMap() }, 'On the Map') : null,
-        h('p.frame-figs', { dataset: { hook: 'succ-figs' } }, h('span', h('b', num(kept.length)), kept.length === 1 ? ' succession in the plan' : ' successions in the plan'), h('span', h('b', num(inRuns)), inRuns === 1 ? ' planting in them' : ' plantings in them'))),
+        h('p.frame-figs', { dataset: { hook: 'succ-figs' } }, kept.length
+          ? [h('span', h('b', num(kept.length)), kept.length === 1 ? ' succession in the plan' : ' successions in the plan'), h('span', h('b', num(inRuns)), inRuns === 1 ? ' planting in them' : ' plantings in them')]
+          : h('span', 'No succession kept yet. Plantings made one at a time are not counted here.'))),
       answerLine(),
       h('div.su-body', runsList(eng), main));
     if (run) keptView(main, eng, run);
