@@ -297,7 +297,7 @@ def run(pw):
         if (!b || !eng.isSoilBed(b) || !r || r.failed || r.last >= yearEnd) continue;
         const env = eng.envOf(b);
         if (env !== 'field') continue;
-        const m = LRFCropData.crop(eng, p.cropId, A.shows(eng), A.seenEngine());
+        const m = LRFCropData.crop(eng, p.cropId, A.shows(eng));
         const pl = m && m.places.find(x => x.env === 'field');
         if (!pl || pl.varies || pl.season || pl.bed < 20) continue;
         const n0 = parseFloat(bar.style.getPropertyValue('--n'));

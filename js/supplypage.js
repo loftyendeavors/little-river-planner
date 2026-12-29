@@ -54,6 +54,9 @@
       const words = x.text.replace(' over the season', '').replace(', and thrown out', ', thrown out').replace('in use at once, at the most', 'at once').replace('go out as live trays', 'go out to kitchens');
       return `${num(x.n)} ${words}${x.on ? `, on ${day(x.on)}` : ''}`;
     });
+    // the pots a tray holds is said while nobody has said it; where the benches still count by another size, so is their count
+    if (r.benches) said.push(`Counted at ${r.pockets} pots a tray; Benches counts ${num(r.benches.n)}, at ${r.benches.per}. Say which yours hold`);
+    else if (r.assumed) said.push(`Counted at ${r.pockets} pots a tray until you say`);
     return said.join('. ');
   }
   /** What a supply's name opens, where its count hangs on a figure kept on another page. */

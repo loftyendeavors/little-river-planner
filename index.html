@@ -40,6 +40,7 @@
 <link rel="stylesheet" href="css/page-nursery.css">
 <link rel="stylesheet" href="css/page-seed.css">
 <link rel="stylesheet" href="css/page-seedphone.css">
+<link rel="stylesheet" href="css/page-seedwall.css">
 <link rel="stylesheet" href="css/page-harvest.css">
 <link rel="stylesheet" href="css/page-towers.css">
 <link rel="stylesheet" href="css/page-crates.css">
@@ -88,7 +89,7 @@
       <div class="np-pages" role="group" aria-label="Houses">
         <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
         <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="The week’s water, feed, the clocks and the records, for the whole farm">Water</button>
-        <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks, soil meters and what each house has: what is offline, empty or to be filled">Equipment</button>
+        <button type="button" class="np-tab" data-view-btn="equipment" data-hook="view-tab" aria-pressed="false" hidden title="Clocks, tanks and other equipment: what is offline, empty or to be filled">Equipment</button>
       </div>
     </div>
     <!-- Water and Equipment stand under Houses and Field; their tabs go to the word they are open under (js/main.js, drawWords) -->
@@ -310,6 +311,7 @@
 <!-- a phone: the page More, the line where trouble with saving stands, and the bar at the foot (js/phonebar.js) -->
 <section class="np np-more" id="morePage" aria-label="More" data-hook="more-page" hidden></section>
 <section class="np np-count" id="countPage" tabindex="-1" aria-label="Count seed" data-hook="count-page" hidden></section>
+<section class="np np-count np-sw" id="wallPage" tabindex="-1" aria-label="Seed wall" data-hook="wall-page" hidden></section>
 <div class="np-line" id="saveLine"></div>
 <nav class="np-foot" id="phoneBar" aria-label="Places" data-hook="phone-bar">
   <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
@@ -418,6 +420,9 @@
 <script src="js/seedphone.js"></script>
 <script src="js/seedpage.js"></script>
 <script src="js/seedcount.js"></script>
+<script src="js/seedeye.js"></script>
+<script src="js/seedshots.js"></script>
+<script src="js/seedwall.js"></script>
 <script src="js/swap.js"></script>
 <script src="js/bench.js"></script>
 <script src="js/benchpage.js"></script>
@@ -445,6 +450,7 @@
 <script src="js/chefsetup.js"></script>
 <script src="js/chefinbox.js"></script>
 <script src="js/asked.js"></script>
+<script src="js/kitchenasks.js"></script>
 <script src="js/picked.js"></script>
 <script src="js/keeping.js"></script>
 <script src="js/orderstock.js"></script>
@@ -566,6 +572,7 @@
 <script src="js/farmfind.js"></script>
 <script src="js/farmphoto.js"></script>
 <script src="js/farmplace.js"></script>
+<script src="js/farmparts.js"></script>
 <script src="js/farmpage.js"></script>
 <script src="js/phonebar.js"></script>
 <script src="js/mapback.js"></script>

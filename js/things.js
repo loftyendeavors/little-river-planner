@@ -27,7 +27,7 @@
   const plural = D.plural;
   const one = unit => unit === 'each' ? 'single one' : unit;
   const many = unit => unit === 'each' ? '' : F.unitWord(2, unit) || unit;
-  const shown = (eng, t) => t.from !== 'place' || t.place !== 'tower' || App.shows(eng).towers;
+  const shown = (eng, t) => t.from !== 'place' || App.shows(eng).env(t.place);
   /** The other products of a crop that the page draws. */
   const list = (eng, c) => (c.micro || eng.isCoverCrop(c) ? [] : eng.thingsOf(c.id).filter(t => shown(eng, t)));
 

@@ -66,7 +66,7 @@
   function week(m) {
     const eng = App.seenEngine(), from = E.s2d(root.LRFTrays.monday(m.now)), to = E.addDays(from, 6), year = E.s2d(m.now).getFullYear(), model = F.kept(eng, { year }), sh = App.shows(App.state.engine), a = E.d2s(from), z = E.d2s(to), got = new Map();
     for (const x of App.harvestEntries()) {
-      const p = x.plantingId && eng.planting(x.plantingId), key = [x.cropId, x.unit, x.thing || ''].join('|');
+      const p = x.plantingId && App.state.engine.planting(x.plantingId), key = [x.cropId, x.unit, x.thing || ''].join('|');
       if (x.date >= a && x.date <= z && (!p || sh.planting(p))) got.set(key, (got.get(key) || 0) + x.marketable);
     }
     return model.rows.filter(r => r.group !== 'micro').map(r => ({ cropId: r.cropId, name: UI.cropName(r.name), unit: r.unit, group: r.group, each: r.total > 0 ? r.worth / r.total : 0, want: F.spanSupply(model, eng, r.key, from, to).picking, got: got.get([r.cropId, r.unit, r.thing || ''].join('|')) || 0 }))

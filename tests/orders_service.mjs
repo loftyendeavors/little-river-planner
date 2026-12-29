@@ -8,7 +8,7 @@ import { callback } from '../worker/orders/connection.mjs';
 
 let env = { BOOK: fakeBucket().bucket, QBO_MAP: { realm: '100', mode: 'sandbox', customers: {}, items: {} },
   QBO_CLIENT_ID: 'test', QBO_CLIENT_SECRET: 'test', QBO_REFRESH_TOKEN: 'test' };
-let sheets = {}, invoice = 1081, nextCust = 50, quiet = false;
+let sheets = {}, invoice = 1081, nextCust = 50, quiet = false, owed = 100;
 const initialCustomers = () => [
   { Id: '40', SyncToken: '0', Active: true, DisplayName: 'Guest Kitchen', PrimaryEmailAddr: { Address: 'office@guest.example' },
     BillAddr: { Line1: '10 Pier Road', City: 'Wellfleet', CountrySubDivisionCode: 'MA', PostalCode: '02667' } },
@@ -63,12 +63,15 @@ const intuit = async (url, options = {}) => {
       { Id: '3', Name: 'Vegetables', Type: 'Service' }, { Id: '4', Name: 'Flowers', Type: 'Service' }, { Id: '6', Name: 'Microgreens', Type: 'Service' }
     ] } });
   }
+  if (/from Invoice where Id in/.test(q)) {
+    return Response.json({ QueryResponse: { Invoice: [...q.matchAll(/'(\d+)'/g)].map(([, Id]) => ({ Id, TotalAmt: 100, Balance: owed })) } });
+  }
   if (/from Invoice/.test(q) || !options.body) return Response.json({ QueryResponse: {} });
   const b = JSON.parse(options.body);
   return Response.json({ Invoice: { Id: String(++invoice), DocNumber: String(invoice), CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
 };
 for await (const text of readline.createInterface({ input: process.stdin })) {
-  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick, answers } = JSON.parse(text);
+  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick, answers, left } = JSON.parse(text);
   let reply;
   try {
     if (setup) {
@@ -76,6 +79,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       reply = { ok: true };
     } else if (answers !== undefined) {
       quiet = !answers;
+      reply = { ok: true };
+    } else if (left !== undefined) {
+      owed = left;
       reply = { ok: true };
     } else if (books) {
       customers = initialCustomers();

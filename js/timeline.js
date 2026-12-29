@@ -513,7 +513,7 @@
     }
   }
   /** The filters offered: Towers and Crates only while their parts are on in Features. */
-  const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
+  const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'cover' || v.greenhouses) && (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
   /** The filter in hand: one kept for a part switched off reads All, and is kept for when it is on again. */
   const filterNow = () => filtersOn().some(f => f[0] === prefs.filter) ? prefs.filter : 'all';
   // ── rows ──

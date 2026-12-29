@@ -338,7 +338,7 @@ try:
         feature(page, 'water', True)
         check('Switched on again, the page, its button and its lists are back, with every record as it was',
               page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'tasks': 1, 'supplies': 1})
-        # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and Features offers only Towers and Crates and containers
+        # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and its page offers only Greenhouses, Towers, and Crates and containers
         friend = browser.new_page(viewport={'width': 1480, 'height': 900}, timezone_id='UTC')
         friend.add_init_script("localStorage.setItem('lrf-next:sync', JSON.stringify({ url: 'http://127.0.0.1:9/f/meadow', token: 'a made-up token', label: 'A device' }))")
         friend.route('http://127.0.0.1:9/**', lambda r: r.abort())
@@ -347,7 +347,7 @@ try:
         friend.wait_for_timeout(500)
         farm_page(friend)
         seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, offered: [...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature) })")
-        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['towers', 'crates']}, seen)
+        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['greenhouses', 'towers', 'crates']}, seen)
         friend.close()
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.

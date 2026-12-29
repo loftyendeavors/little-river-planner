@@ -104,20 +104,16 @@
   /** The scale a row's stock was mixed for, where it is not the mix of the set-up now. */
   const oldOf = r => r.slots.map(slot => D.oldMix(book(), r.d, slot)).find(Boolean) || null;
   const USE_UP = 'Use it up or tip it out first.';
-  /** What may be left in a tank at a refill: old stock may not, or the new would be off. */
-  const leftChoices = old => (old ? [[0, 'None']] : LEFT);
+  /** What may be left in the tanks named at a refill: old stock may not, nor more than a new recipe can be made up over, or the new would be off. */
+  const leftChoices = (r, slots = r.slots) => (oldOf(r) ? [[0, 'None']] : LEFT.filter(([v]) => r.tanks.every(t => !slots.includes(t.slot) || D.leastWater(book(), r.d, t.slot, v * t.gallons) !== null)));
 
-  /** Marks are reports: undoing one voids it, so a late upload from another device cannot bring it back. */
   function mark(next, label, key) {
     const was = book();
     let after;
     try { after = next(was); } catch (error) { UI.toast(error.message); return false; }
-    const fresh = Object.values(after.reports || {}).filter(r => !was.reports?.[r.id]);
-    const undo = { ...after, voids: { ...after.voids, ...Object.fromEntries(fresh.map(r => [r.id, true])) } };
-    for (const r of fresh) if (!W.groups(was, r.kind).some(g => g.id === r.job)) undo.cancelled = { ...undo.cancelled, [r.job]: true };
     ui.ask = null;
     ui.last = { key, label };
-    return App.saveWaterFeed(after, label, undo);
+    return App.saveWaterFeed(after, label, D.undoMarks(was, after));
   }
   const marks = () => { const at = now(); return { at, entered: at, plan: App.state.plan }; };
   function emptied(r, slots) {
@@ -148,7 +144,7 @@
       acted ? btn('Undo', () => { ui.last = null; App.undo(); }, 'dv-undo') : null
     ];
     const choices = asking === 'which' ? [['Calcium', ['a']], ['The rest', ['b']], ['Both', ['a', 'b']]].map(([text, slots]) => btn(text, () => emptied(r, slots), 'dv-which'))
-      : asking === 'left' ? leftChoices(oldOf(r)).map(([v, text]) => btn(text, () => refilled(r, Object.fromEntries(r.slots.map(slot => [slot, v]))), 'dv-left', { says: v ? `${text} of a tank was left` : 'Nothing was left' })) : null;
+      : asking === 'left' ? leftChoices(r).map(([v, text]) => btn(text, () => refilled(r, Object.fromEntries(r.slots.map(slot => [slot, v]))), 'dv-left', { says: v ? `${text} of a tank was left` : 'Nothing was left' })) : null;
     const note = missing(r);
     return h('li.dv-tank', { dataset: { hook: 'dv-tank', dosatron: r.key } },
       h('div.dv-tank-line',
@@ -170,7 +166,7 @@
         return a.flOz == null ? h('p.dv-note', noDose(a, r.d)) : h('p.dv-dose', h('span', '35% sulfuric acid'), h('strong', `${num(Math.round(a.flOz * part))} fl oz`));
       }
       const items = D.weigh(b, r.d, slot, left[slot] * t.gallons);
-      return items ? Object.values(items).map(x => h('p.dv-dose', h('span', x.name), h('strong', weight(x.lb)))) : h('p.dv-note', 'Choose what goes in it on Set-up.');
+      return items ? Object.values(items).filter(x => x.lb > 0).map(x => h('p.dv-dose', h('span', x.name), h('strong', weight(x.lb)))) : h('p.dv-note', 'Choose what goes in it on Set-up.');
     }
     function draw() {
       const days = r.levels.find(l => l.lasted.length)?.lasted.map(x => Math.round(x)), old = r.empty.length === r.slots.length ? null : oldOf(r), was = oldOf(r), ready = ph || r.slots.every(slot => D.mixOf(book(), r.d, slot));
@@ -182,7 +178,7 @@
         ...r.tanks.map((t, i) => {
           const slot = r.slots[i];
           return h('section', h('div.dv-sheet-tank', h('strong', r.slots.length > 1 ? (slot === 'a' ? 'Calcium nitrate' : 'The rest') : 'Tank'), h('small', `Water to the ${num(t.gallons)} gallon line`)), dose(slot, t),
-            h('p.dv-label', 'Left in the tank'), switchOf('Left in the tank', leftChoices(oldOf(r)).map(([v, text]) => [text, left[slot] === v, () => { left[slot] = v; draw(); }, v ? `${text} of the tank` : 'Nothing left'])));
+            h('p.dv-label', 'Left in the tank'), switchOf('Left in the tank', leftChoices(r, [slot]).map(([v, text]) => [text, left[slot] === v, () => { left[slot] = v; draw(); }, v ? `${text} of the tank` : 'Nothing left'])));
         }),
         h('p.dv-note', days?.length ? `A full tank lasted ${days.join(', ')} days.` : 'How long a tank lasts is known after its second fill.', ph && r.d.ph.way === 'down' ? ' Water in first, then the acid. Goggles and gloves.' : ''),
         h('button.btn.primary.dv-main', { type: 'button', disabled: readOnly() || !ready, dataset: { hook: 'dv-sheet-refilled' }, onclick: () => { if (refilled(r, left)) box.close(); } }, r.slots.length > 1 ? 'Refilled both' : 'Refilled')].filter(Boolean));
@@ -305,6 +301,7 @@
       dataset: { hook: 'dv-garden', garden: p.id } }, p.name))) : null;
   }
 
+  const OWN = 'own';   // in the list of formulas: a recipe that came in with a fill and is no formula's
   function card(all, d) {
     const b = book(), pair = D.isPair(d), put = (x, label = 'Dosatron set-up') => keep(() => D.save(book(), d.id, { ...D.one(book(), d.id), ...x }), label), products = W.values(b.products).filter(p => p.n > 0 && !D.PRODUCTS[p.id]);
     const box = (label, value, type, act, { hook, empty }) => h('label.dv-field', h('span', UI.units(label)), h('input.field', { type, value: value ?? '', min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, placeholder: empty || null, disabled: readOnly(),
@@ -317,11 +314,11 @@
     const tank = slot => {
       const items = D.weigh(b, d, slot);
       return h('section.dv-part', h('div.dv-part-head', h('strong', !pair ? 'Tank' : slot === 'a' ? 'Calcium nitrate' : 'The rest'), sizes(d.tanks[slot].gallons, g => put({ tanks: { ...d.tanks, [slot]: { gallons: g } } }))),
-        pair && slot === 'b' ? pick('What goes in the second tank', d.formula, [['', 'Choose a formula'], ...Object.entries(D.FORMULAS).map(([key, f]) => [key, f.says])], v => put({ formula: v }), { hook: 'dv-formula' }) : null,
+        pair && slot === 'b' ? pick('What goes in the second tank', d.recipe ? OWN : d.formula, [...(d.recipe ? [[OWN, 'Its own recipe']] : []), ['', 'Choose a formula'], ...Object.entries(D.FORMULAS).map(([key, f]) => [key, f.says])], v => v !== OWN && put({ formula: v, recipe: null, formulaAt: now() }), { hook: 'dv-formula' }) : null,
         !pair ? [pick('What goes in the tank', d.productId, [['', products.length ? 'Choose a fertilizer' : 'No fertilizer saved yet'], ...products.map(p => [p.id, p.name])], v => put({ productId: v }), { hook: 'dv-product' }),
           products.length ? null : h('button.btn', { type: 'button', onclick: () => root.LRFWaterView.openShelf({ face: 'product' }) }, 'Add a fertilizer…'),
           box('Nitrogen, ppm', d.ppm, 'number', v => put({ ppm: v }), { hook: 'dv-ppm' })] : null,
-        items ? Object.values(items).map(x => h('p.dv-dose.small', h('span', pair && slot === 'a' ? 'Full tank' : x.name), h('strong', weight(x.lb)))) : null,
+        items ? Object.values(items).map(x => h('p.dv-dose.small', h('span', pair && slot === 'a' && !d.recipe ? 'Full tank' : x.name), h('strong', weight(x.lb)))) : null,
         slot === 'b' && D.tooThick(b, d) ? h('p.dv-warn', 'More than will dissolve. Use a stronger setting, like 1:200.') : null);
     };
     return h('section.dv-card.dv-setup', { dataset: { hook: 'dv-card' } },
@@ -330,7 +327,7 @@
       box('Also fed by hand', d.also, 'text', v => put({ also: v }), { hook: 'dv-also', empty: 'Plugs, nursery plants' }),
       h('h4', pair ? 'Both scales' : 'Scale'), scale(d.ratio, r => put({ ratio: r })),
       was ? h('p.dv-note', was === d.ratio ? 'What is in there now is still the old mix.' : `Turn ${pair ? 'both scales' : 'the scale'} at the next refill, not before. What is in there now was mixed for 1:${num(was)}.`) : null,
-      h('h4', 'Tanks'), switchOf('How many tanks', [['One', !pair, () => pair && put({ tanks: { a: d.tanks.a } })], ['Two in line', pair, () => !pair && put({ tanks: { a: d.tanks.a, b: { ...d.tanks.a } } })]]),
+      h('h4', 'Tanks'), switchOf('How many tanks', [['One', !pair, () => pair && put({ tanks: { a: d.tanks.a }, recipe: null, formulaAt: now() })], ['Two in line', pair, () => !pair && put({ tanks: { a: d.tanks.a, b: { ...d.tanks.a } } })]]),
       tank('a'), pair ? tank('b') : null,
       h('p.dv-note', `Pounds are for a full tank.${pair && n != null ? ` Together about ${num(Math.round(n))} ppm nitrogen, at published rates.` : ''}${pair && d.tanks.a.gallons !== d.tanks.b.gallons ? ' Different sizes run out on different days.' : ''}`),
       box('Feed on the meter, mS/cm', d.ec, 'number', v => put({ ec: v }), { hook: 'dv-ec', empty: 'Not measured' }),

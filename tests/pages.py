@@ -213,11 +213,10 @@ def water(page, name):
 
 
 def feature(page, key, on):
-    """Switch a part of the planner on or off where the grower does: the farm's page, the part's switch, and the question before off."""
+    """Switch a part of the planner on or off where the grower does: the farm's page, the part's switch, and the one key that saves it."""
     farm_page(page)
     page.click(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-switch]')
-    if not on:
-        page.click('dialog[open] .btn.primary')
+    page.click('[data-hook=parts-save]')
 
 
 class Watering:

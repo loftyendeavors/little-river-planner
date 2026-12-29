@@ -28,8 +28,8 @@
    * page for the whole farm, and the word Water was opened from says whose zones come first.
    */
   function wordsNow() {
-    const eng = App.state.engine, houses = eng ? root.LRFCore.houseIds(eng) : [];
-    const outside = !houses.length || allGardens().some(g => g.active !== false && !houses.includes(g.id));
+    const eng = App.state.engine, ids = eng ? root.LRFCore.houseIds(eng) : [], shown = eng ? gardens() : [], houses = shown.filter(g => ids.includes(g.id));
+    const outside = !houses.length || houses.length < shown.length;
     return [houses.length ? 'houses' : '', outside ? 'field' : ''].filter(Boolean);
   }
   /** The word it is open under: the one last pressed, or Field where neither was. */

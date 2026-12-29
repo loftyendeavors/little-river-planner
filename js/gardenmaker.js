@@ -31,6 +31,8 @@
 
   // ── the garden in hand ──
   const perFoot = () => 1 / M.feetPerPx();
+  /** The kinds a new garden can be: with Greenhouses switched off, one made as a tunnel would be gone from the Map as it is kept. */
+  const kindsNow = () => KINDS.filter(([type]) => type === 'field' || App.shows().greenhouses);
   const kindName = type => KINDS.find(k => k[0] === type)[1];
   const taken = () => new Set(T.plan().gardens.map(g => String(g.name).trim().toLowerCase()));
   function freshName(type) {
@@ -140,8 +142,9 @@
   function hearWords(text) {
     const got = Block.read(text);
     G.said = text;
-    if (got.why) {
-      G.why = got.why;
+    const why = got.why || (kindsNow().some(k => k[0] === (got.spec.type || 'field')) ? '' : 'Greenhouses are left out of this farm. Its page brings them back.');
+    if (why) {
+      G.why = why;
       redraw();
       return;
     }
@@ -316,12 +319,14 @@
   }
   function draw(panel) {
     if (!G) return;
-    const alone = !Edit.now().lines.length, bad = !!liesOn(G), kinds = Parts.segment('What it is', KINDS, G.type, setType), pots = App.shows().crates && (T.plan().containers || []).length > 0;
+    const alone = !Edit.now().lines.length, bad = !!liesOn(G), offered = kindsNow(), kinds = offered.length > 1 ? Parts.segment('What it is', offered, G.type, setType) : null, pots = App.shows().crates && (T.plan().containers || []).length > 0;
     if (G.pots && !pots) G.pots = null;
-    kinds.id = 'gmKind';
-    [...kinds.children].forEach((b, i) => {
-      b.dataset.value = KINDS[i][0];
-    });
+    if (kinds) {
+      kinds.id = 'gmKind';
+      [...kinds.children].forEach((b, i) => {
+        b.dataset.value = offered[i][0];
+      });
+    }
     const name = h('label.np-lay-word', h('input', { type: 'text', id: 'gmName', value: G.name, maxlength: 60, autocomplete: 'off', spellcheck: false, 'aria-label': 'Name', onchange: e => set({ name: e.target.value.trim(), named: !!e.target.value.trim() }, 'Its name') }));
     Panel.refill(panel, [h('div.np-lay-body', { dataset: { hook: 'maker' } }, h('header.np-lay-title', h('p', h('b', G.first ? 'Your first garden' : 'A new garden'))), G.pots ? null : sayLine(Block.EXAMPLE), kinds,
       h('div.np-lay-rows', Panel.row('Name', name), G.pots ? potRows() : rows(false), Panel.row('Direction', h('div.np-lay-two', Panel.key('Turn a quarter', () => turnBy(90), { id: 'gmQuarter' }), Panel.key('Turn a little', () => turnBy(LITTLE), { id: 'gmLittle' })))),

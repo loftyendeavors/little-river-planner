@@ -27,9 +27,9 @@
   const rowsIn = high => Math.max(3, Math.min(8, Math.floor((high - 150) / 57)));
 
   // ── seed ──
-  /** Varieties with less seed on hand and on order than is still to sow, by the order sheet's own sum, the soonest sowing first. */
+  /** Varieties with less seed on hand and on order than is still to sow, by the order sheet's own sum, the soonest sowing first. None for a part left out. */
   function shortSeed(now) {
-    const eng = App.state.engine, stock = App.stockNow(), today = E.s2d(now);
+    const eng = root.LRFSowView.sowingEngine(), stock = App.stockNow(), today = E.s2d(now);
     if (!(App.state.plan.seedInventory || App.state.inventoryRead === 'ready') || !stock) return [];
     return SL.required(eng, { today: now, inventory: App.inventoryNow() }).rows.filter(r => r.variety && r.first && (r.unit === 'seeds' || r.unit === 'g')).map(r => {
       const has = stock[r.key] || {}, hand = has.onHand || 0, coming = has.onOrder || 0, lacks = r.toSow - hand - coming;
@@ -121,7 +121,7 @@
     }).sort((a, b) => b.worse - a.worse || b.date.localeCompare(a.date));
   }
   function finds(now, high) {
-    const gardens = App.state.plan.gardens.filter(g => root.LRFWalkLog.walks(App.state.plan.lrfNext?.waterFeed, g.id).length);
+    const gardens = App.state.plan.gardens.filter(g => App.shows().garden(g) && root.LRFWalkLog.walks(App.state.plan.lrfNext?.waterFeed, g.id).length);
     const rows = gardens.flatMap(g => findsOf(g.id, now).map(f => ({ ...f, gardenId: g.id, place: f.place || g.name }))).sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length) return null;
     const most = rowsIn(high);

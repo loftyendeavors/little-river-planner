@@ -80,7 +80,7 @@
       v ? { act: 'photo', label: T.get(v.id) ? 'Change photo' : 'Add a photo', run: kit.pickPhoto, hook: 'seeds-photo' } : null,
       kit.swapCan ? { act: 'swap', label: 'Put another in its place', run: kit.swapOpen, hook: 'swap-open' } : null,
       v ? { act: 'edit', label: 'Edit its details', run: () => turn({ details: true, editing: true }), hook: 'seed-card-edit-menu' } : null,
-      v && !kit.n ? { act: 'remove', label: 'Remove from the library', run: kit.remove, hook: 'seeds-remove' } : null].filter(Boolean);
+      v && !kit.grown ? { act: 'remove', label: 'Remove from the library', run: kit.remove, hook: 'seeds-remove' } : null].filter(Boolean);
     const dots = key('', () => turn({ menu: !state.menu }), { icon: 'more', look: 'quiet', label: `More of ${kit.name}` }, { hook: 'seed-card-more', key: 'card-more' });
     dots.setAttribute('aria-expanded', String(state.menu));
     return h('header.np-sd-head', P.tile({ ...(v ? { varietyId: v.id } : { cropId: crop && crop.id, cls: 'faint' }), color: crop && App.state.engine.cropColor(crop), label: v ? v.name : cropName }, true),

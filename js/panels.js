@@ -1464,7 +1464,8 @@
     }
     if (link && Ends.from() === link) Ends.close();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: Climate or Water, ground booked twice, plantings too long or with no bed, uncounted seed. What can wait is under it.`;
+    const parts = [['climate', 'Climate'], ['water', 'Water']].filter(([key]) => App.feature(key)).map(([, name]) => name).join(' or ');
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ${parts ? `${parts}, ` : ''}ground booked twice, plantings too long or with no bed, uncounted seed. What can wait is under it.`;
     Ends.draw(looseRows);
     atRest();
   }

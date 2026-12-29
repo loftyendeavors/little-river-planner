@@ -70,7 +70,7 @@
   const sourceOf = eng => D.sourceId ? eng.planting(D.sourceId) : null;
   const backToBack = (n, kind) => `${plural(n, spaceName(kind))}, back to back`;
   const canStartHere = (eng, bed) => !!bed && !eng.isPool(bed) && (!eng.isRack(bed) || eng.plantingsIn(bed.id).some(p => plans(eng, eng.crop(p.cropId), p)));
-  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts && (t.from !== 'place' || t.place !== 'tower' || App.shows(eng).towers));
+  const thingsFor = (eng, cropId) => (eng.thingsOf ? eng.thingsOf(cropId) : []).filter(t => t.counts && (t.from !== 'place' || App.shows(eng).env(t.place)));
   const groupOf = (crop, unit) => F.groupOf(crop, unit, (App.state.plan.lrfNext || {}).groups);
   const word = (n, crop, unit) => F.unitWord(n, unit, groupOf(crop, unit)) || unit || 'each';
   /** The unit an amount of a run is in: the thing it is of, where it is of another thing the crop sells, else the crop's (or the variety's) own. */

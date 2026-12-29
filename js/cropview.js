@@ -38,11 +38,11 @@
   // answer. focus: the figure the keyboard goes to at the next drawing. asked: places a crop has been given a line for, to set a figure before it is planted there
   const ui = { cur: null, shut: false, table: false, figure: 'price', sources: false, sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), parts: new Set(['bed']), finding: false, menu: false, acting: 0, dirty: true, frame: 0, drawn: null, held: false, asked: new Map(), listScroll: 0, sheetScroll: 0 };
   let thumbsRev = 0, viewShown = false;
-  const drawn = { ok: false, eng: null, seen: null, friends: false, thumbs: -1, size: '', date: '', key: '' };
+  const drawn = { ok: false, eng: null, friends: false, thumbs: -1, size: '', date: '', key: '' };
   const stateKey = () => JSON.stringify([ui.cur, ui.table, ui.figure, ui.sources, ui.sort, ui.dir, ui.show, ui.kind, ui.pinned, ui.query, ui.from, ui.every, [...ui.open], [...ui.parts], ui.finding, ui.menu, ui.said ? ui.said.text : '', wait.rev, [...ui.asked.entries()]]);
   const sizeNow = () => SIZES.map(q => +q.matches).join('');
   const friendsNow = () => !!(App.friendsFarm && App.friendsFarm());
-  const needsRender = () => ui.dirty || !drawn.ok || drawn.eng !== App.state.engine || drawn.seen !== App.seenEngine() || drawn.friends !== friendsNow() || drawn.thumbs !== thumbsRev || drawn.size !== sizeNow() || drawn.date !== App.today() || drawn.key !== stateKey();
+  const needsRender = () => ui.dirty || !drawn.ok || drawn.eng !== App.state.engine || drawn.friends !== friendsNow() || drawn.thumbs !== thumbsRev || drawn.size !== sizeNow() || drawn.date !== App.today() || drawn.key !== stateKey();
 
   // ───────────────────────── the crops ─────────────────────────
   const cache = new WeakMap();
@@ -50,10 +50,10 @@
   function crops() {
     const eng = App.state.engine, plan = App.state.plan;
     if (cache.has(eng)) return cache.get(eng);
-    const shows = App.shows(eng), seen = App.seenEngine(), study = D.study(eng, shows, seen), listed = plan.settings.cropTypeList || {};
+    const shows = App.shows(eng), study = D.study(eng, shows), listed = plan.settings.cropTypeList || {};
     const used = new Map([...study.crops].filter(([, x]) => x.n).map(([id, x]) => [id, x.n]));
     const all = eng.crops().filter(c => root.LRFPanels.isMine(c, used, c.micro ? [] : eng.varietiesOf(c.id), listed));
-    const of = id => { const m = D.crop(eng, id, shows, seen, ui.asked.get(id)); if (m) m.issues = D.issuesOf(eng, m); return m; };
+    const of = id => { const m = D.crop(eng, id, shows, ui.asked.get(id)); if (m) m.issues = D.issuesOf(eng, m); return m; };
     const list = all.map(c => of(c.id)), by = new Map(list.map(m => [m.id, m]));
     const get = id => { if (!by.has(id)) by.set(id, of(id)); return by.get(id); };
     const open = list.filter(m => m.toConfirm).sort((a, b) => b.worth - a.worth);
@@ -753,7 +753,7 @@
   }
   /** The months the season bars run over, April to December or from the first month there is anything to sell; each crop's weeks in them; and what is ready this week. */
   function seasonOf() {
-    const eng = App.seenEngine(), today = App.today(), had = seasons.get(eng);
+    const eng = App.state.engine, today = App.today(), had = seasons.get(eng);
     if (had && had.today === today) return had;
     const model = F.kept(eng), season = F.season(model), first = Math.min(3, season ? model.date(season.i0).getMonth() : 3);
     const lo = model.index(new Date(model.year, first, 1)), over = monthsOver(new Date(model.year, first, 1), new Date(model.year + 1, 0, 1)), weeks = new Map(), ready = new Map();
@@ -766,10 +766,10 @@
       }
       weeks.set(row.cropId, W);
     }
-    // this week, from its Monday: only while the plan on screen has this week in it
+    // this week, from its Monday: only while the plan on screen has this week in it, and only from the parts that are on, since what another gave earlier in the week is not there to pick
     const monday = model.index(F.monday(E.s2d(today))), i0 = Math.max(0, monday), i1 = Math.min(model.days - 1, monday + 6);
     let worth = 0;
-    if (i1 >= i0) for (const row of model.rows) {
+    if (i1 >= i0) for (const row of F.kept(App.seenEngine()).rows) {
       let n = 0, v = 0;
       for (let i = i0; i <= i1; i++) { n += row.days[i]; v += row.value[i]; }
       if (!(n > 1e-9)) continue;
@@ -809,8 +809,9 @@
     const said = n => (n == null || n === 0 ? '–' : price(n));
     return m.cover ? NA() : [h('div', h('b', traysPriced(m) ? trayPrice(m).replace(' to ', '–') : said(m.hc.price.value)), h('small', unitOf(m))), ...listed(m).map(line => h('div', h('b', said(line.price)), h('small', line.unit)))];
   }
+  const notPlanted = m => (m.n || m.cover ? null : h('small', leftOut(m) ? 'In a part now left out' : 'Not planted'));
   /** The variety searched for, else what wants a look, else where the crop stands. */
-  const under = m => { const found = foundVariety(m); return found ? h('small.np-cr-found', D.varietyName(found, m.c)) : wants(m) || (m.n || m.worth || m.cover ? null : h('small', 'Not planted')); };
+  const under = m => { const found = foundVariety(m); return found ? h('small.np-cr-found', D.varietyName(found, m.c)) : wants(m) || notPlanted(m); };
   const cell = (cls, ...kids) => h(`div.np-cr-n${cls}`, { role: 'cell' }, kids);
   /** The list with nothing beside it, and on the widest screens always: a column to a figure. */
   function openRow(m, most) {
@@ -938,7 +939,7 @@
   const wasOf = m => [...wait.items.values()].filter(x => x.id !== 'confirm' && x.key.split('|')[1] === m.id && x.place.figure === ui.figure && x.was).map(x => x.was).join(', ');
   function figureRow(m, C, most) {
     const several = m.places.filter(x => x.n).length > 1 && ['yield', 'days'].includes(ui.figure), money_ = ui.figure === 'price';
-    const had = wasOf(m), note = PHONE.matches && had ? h('small', `was ${had}`) : foundVariety(m) ? under(m) : several ? h('small', `${SHORT[m.main.env]}, ${num(m.main.n)} of ${plural(m.n, 'planting')}`) : m.n || m.cover ? null : h('small', 'Not planted');
+    const had = wasOf(m), note = PHONE.matches && had ? h('small', `was ${had}`) : foundVariety(m) ? under(m) : several ? h('small', `${SHORT[m.main.env]}, ${num(m.main.n)} of ${plural(m.n, 'planting')}`) : notPlanted(m);
     return h('div.np-cr-r', { role: 'row', dataset: { crop: m.id } },
       h('div.np-cr-who', { role: 'cell' }, photo(m, PHONE.matches ? 40 : 28, foundVariety(m)), h('div', h('button.np-cr-name', { type: 'button', title: 'Open this crop', dataset: { hook: 'cd-open', key: `name|${m.id}` }, onclick: () => open(m.id) }, shownName(m)), note)),
       C.map(([text, , , of]) => h('div.np-cr-n', { role: 'cell' }, stacked(C) && C.length > 1 ? h('small.np-cr-over', text) : null, [of(m, had)].flat().map(x => (x && ui.sources && !x.matches('.np-cr-was') ? annotated(x) : x)))),
@@ -1027,7 +1028,7 @@
     const all = crops(), S = seasonOf(), phone = PHONE.matches, own = onPhone();
     if (phone && sheetShown()) {
       const m = ui.cur === 'farm' ? null : all.get(ui.cur);
-      return UI.add(host, P.phoneHead(m ? shownName(m) : 'Every crop’s defaults', { note: m ? m.n ? m.places.filter(p => p.n).map(p => SHORT[p.env]).join(', ') : `Not in the ${m.year} plan` : 'Until a crop has its own', back: close, keys: sourceButton() }));
+      return UI.add(host, P.phoneHead(m ? shownName(m) : 'Every crop’s defaults', { note: m ? m.n ? m.places.filter(p => p.n).map(p => SHORT[p.env]).join(', ') : leftOut(m) ? 'In a part now left out' : `Not in the ${m.year} plan` : 'Until a crop has its own', back: close, keys: sourceButton() }));
     }
     const finding = ui.finding || !!ui.query;
     if (phone) {
@@ -1123,7 +1124,7 @@
    * the month's weeks that give any, and how many they are where some give none. A tile pointed at or pressed says each of its weeks.
    */
   function weekly(m, Y) {
-    const model = F.kept(App.seenEngine()), mine = model.rows.filter(r => r.cropId === m.id && r.total > 0), main = mine.find(r => !r.thing && r.unit === unitOf(m)) || mine.sort((a, b) => b.total - a.total)[0];
+    const model = F.kept(App.state.engine), mine = model.rows.filter(r => r.cropId === m.id && r.total > 0), main = mine.find(r => !r.thing && r.unit === unitOf(m)) || mine.sort((a, b) => b.total - a.total)[0];
     if (!main) return null;
     const phone = PHONE.matches, today = E.s2d(App.today()), now = model.index(F.monday(today)), figure = n => F.amount(n, main.unit, main.group).split(' ')[0];
     const M = Y.months.map((x, k) => ({ ...x, weeks: [], year: new Date(Y.from.getFullYear(), Y.from.getMonth() + k, 1).getFullYear() }));
@@ -1290,7 +1291,7 @@
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
         R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, 5.5, size])].sort((a, b) => a - b).map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
-          line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
+          line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s ${eng.carrierSize(null) || N.heldPockets((plan.lrfNext || {}).supplies) || N.ASSUMED_POCKETS}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
       }
       if (soil.nursery) {
         const outside = c.raisedOutside === true, benchKey = `bench|${m.id}`;
@@ -1447,7 +1448,7 @@
     if (D.raised(m.c) && !m.places.every(p => p.env === 'tower')) {
       const soilNursery = m.places.find(p => p.env !== 'tower').nursery;
       const nDays = nd.one != null ? nd.one : soilNursery;
-      R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered`)) : rec('Nursery', 'days', nd.one, soilNursery, { whole: true, max: 366, unit: daysWord(nDays) }));
+      R.push(nd.split ? line('Nursery', fixed(`${nd.field == null ? 'crop’s' : nd.field} field${App.shows(eng).greenhouses ? `, ${nd.greenhouse == null ? 'crop’s' : nd.greenhouse} covered` : ''}`)) : rec('Nursery', 'days', nd.one, soilNursery, { whole: true, max: 366, unit: daysWord(nDays) }));
     }
     if (D.raised(m.c)) R.push(rec('Seeds per cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
     if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
@@ -1506,9 +1507,9 @@
       ['Germination', 'Seeds that come up', box({ key: 'farm|germ', value: farm.germ, reset: 'Use 85%', mine: s.germ > 0 ? s.germ : null, min: 1, max: 100, label: 'Germination, percent', save: n => settings({ germ: n }, `Every crop: germination ${fromTo(farm.germ, n == null ? 85 : fig(n))}%`) }), '%', who('germ', v => `${fig(v)}%`)],
       ['Spare plants', 'Sown beyond what is planted', box({ key: 'farm|spare', value: farm.spare, reset: 'Use 10%', mine: farm.spareSet ? farm.spare : null, max: 100, label: 'Spare plants, percent', save: n => settings({ buffer: n }, `Every crop: spare plants ${fromTo(farm.spare, n == null ? 10 : fig(n))}%`) }), '%', who('spare', v => `${fig(v)}%`)],
       ['Hardening off', 'Days before planting out unless a crop has its own setting', box({ key: 'farm|harden', value: eng.hardenDays(), reset: 'Use 7 days', mine: plan.nursery && plan.nursery.harden != null ? plan.nursery.harden : null, whole: true, max: 21, label: 'Hardening off, days', save: n => { const before = plan.nursery || null, after = N.setOptions(before, { harden: n == null ? 7 : n }); return recordStep(null, `Farm default for hardening off changed from ${eng.hardenDays()} to ${plural(n ?? 7, 'day')}`, [{ kind: 'nursery', before, after }]); } }), 'days', who('harden', v => v === 'outside' ? 'Outdoor' : v ? plural(v, 'day') : 'Skip')],
-      ['Pots per carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots per carrier', options: [...(eng.carrierSize(null) ? [] : [['', 'not set']]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
+      ['Pots per carrier', 'Potted-up plants to a carrying tray', pick({ key: 'farm|carrier', value: eng.carrierSize(null) || '', mine: !!eng.carrierSize(null), label: 'Pots per carrier', options: [...(eng.carrierSize(null) ? [] : [['', `${N.heldPockets((plan.lrfNext || {}).supplies) || N.ASSUMED_POCKETS}, not set`]]), ...N.POCKETS.map(n => [n, n])], save: v => recordStep(null, `Every crop: ${v} pots a carrier`, D.carrierOps(plan, +v)) }), '', who('carrier', v => v)],
       ['Turnover', 'A bed between one crop and the next', box({ key: 'farm|turnover', value: farm.turnover, reset: 'Use 7 days', mine: s.turnover != null ? farm.turnover : null, whole: true, max: 400, label: 'Turnover, days', save: n => { const to = n == null ? 7 : n, ops = D.settingsOps(plan, { turnover: n }); return ops ? App.revise(`Every crop: turnover ${fromTo(farm.turnover, to)} days`, ops, { still: true, more: `beds are free ${plural(Math.abs(to - farm.turnover), 'day')} ${to > farm.turnover ? 'later' : 'sooner'}` }) : false; } }), 'days', who('turnover', v => `${v} days`)],
-      ['Last picking, heated greenhouse', 'For crops picked all season: tomatoes, peppers', farmEndBox(), '', who('end', md => day(E.monthDayDate(all.year, md)))],
+      ...(App.shows(eng).env('heated') ? [['Last picking, heated greenhouse', 'For crops picked all season: tomatoes, peppers', farmEndBox(), '', who('end', md => day(E.monthDayDate(all.year, md)))]] : []),
       ['Weekly overplanting', 'Added to new weekly-amount successions only', box({ key: 'farm|over', value: App.weeklyOverplanting() || 0, mine: App.weeklyOverplanting(), max: 1000, label: 'Weekly overplanting, percent', save: n => App.setWeeklyOverplanting(n) }), '%', null],
       ['Personal use', 'Part of some crops is kept and not sold', pick({ key: 'farm|house', value: s.houseKeeps === false ? 'no' : 'yes', mine: s.houseKeeps === false, label: 'Personal use', options: [['yes', 'By crop'], ['no', 'None']], save: v => App.setHouseFarm(v === 'yes') }), '', null]
     ];
@@ -1525,7 +1526,7 @@
       const spaces = plan.beds.filter(b => b.gardenId === g.id && b.active !== false && shows.bed(b));
       if (!spaces.length || g.active === false) continue;
       const towers = spaces.every(b => eng.isTower(b)), env = eng.envOf(spaces[0]);
-      R.push(line([g.name, h('small', plural(spaces.length, 'space'))], towers || !env ? fixed(towers ? 'Towers' : 'Live trays') : pick({ key: `garden|${g.id}`, value: g.type, label: `${g.name}, kind of place`, options: [['field', 'Field'], ['tunnel', 'Unheated tunnel'], ['greenhouse', 'Heated greenhouse']], save: v => App.setGardenType(g.id, v) })));
+      R.push(line([g.name, h('small', plural(spaces.length, 'space'))], towers || !env ? fixed(towers ? 'Towers' : 'Live trays') : pick({ key: `garden|${g.id}`, value: g.type, label: `${g.name}, kind of place`, options: [['field', 'Field'], ['tunnel', 'Unheated tunnel'], ['greenhouse', 'Heated greenhouse']].filter(([type]) => type === 'field' || type === g.type || shows.greenhouses), save: v => App.setGardenType(g.id, v) })));
     }
     return R.length ? h('section.np-cr-g.np-cr-grows', h('h3', 'Where things grow'), h('div.np-cr-vl', R), h('p', 'A planting takes its crop’s figures for the kind of place its garden is.')) : null;
   }
@@ -1691,13 +1692,15 @@
     el.append(UI.s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, UI.s('path', { d: 'M4 20l1-4L16.5 4.5l3 3L8 19ZM14 7l3 3' })));
     return el;
   }
+  /** Grown only in a part of the farm that is now left out: what was picked of it still counts, and no planting of it is on a page. */
+  const leftOut = m => !m.n && m.units.some(u => u.total > 0);
   /** What it brings, what it gives and how often it is planted: each opens the page that says how. */
   function sums(m) {
-    if (!m.n) return h('p.np-cr-sums', h('span', `Not in the ${m.year} plan`));
+    if (!m.n && !leftOut(m)) return h('p.np-cr-sums', h('span', `Not in the ${m.year} plan`));
     const main = m.units.filter(u => u.total > 0).sort((a, b) => b.worth - a.worth || b.total - a.total)[0];
     const to = (view, tip, big, small) => h('button', { type: 'button', title: tip, onclick: () => goView(view) }, h('b', big), h('small', small));
     return h('div.np-cr-sums', m.cover ? null : to('harvest', 'Open the Forecast', money(m.worth), 'projected'), main ? to('harvest', 'Open the Forecast', F.amount(main.total, main.unit, main.group), 'this season') : null,
-      to('timeline', `${day(m.from)} to ${day(m.to)}: open the Timeline`, num(m.n), m.n === 1 ? 'planting' : 'plantings'));
+      m.n ? to('timeline', `${day(m.from)} to ${day(m.to)}: open the Timeline`, num(m.n), m.n === 1 ? 'planting' : 'plantings') : h('div', { dataset: { hook: 'cd-left-out' } }, h('b', 'Left out'), h('small', 'the part it grew in')));
   }
   /** Another page of the planner: on a phone its own page there, and one a phone has no page for opens in the full planner, as Find does. */
   const goView = view => leave(() => {
@@ -1779,7 +1782,7 @@
       inner.addEventListener('scroll', () => { ui.sheetScroll = inner.scrollTop; }, { passive: true });
     }
     ui.focus = null;
-    Object.assign(drawn, { ok: true, cur: ui.cur, table: ui.table, figure: ui.figure, eng: App.state.engine, seen: App.seenEngine(), friends, thumbs: thumbsRev, size: sizeNow(), date: App.today(), key: stateKey() });
+    Object.assign(drawn, { ok: true, cur: ui.cur, table: ui.table, figure: ui.figure, eng: App.state.engine, friends, thumbs: thumbsRev, size: sizeNow(), date: App.today(), key: stateKey() });
     viewShown = true;
     if (!id) return;
     const all = [...host.querySelectorAll('[data-key]')].filter(el => el.dataset.key === id), el = all.find(x => !!x.closest('#cdSheet') === inSheet) || all[0];
