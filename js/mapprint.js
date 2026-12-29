@@ -25,7 +25,7 @@
     if (S) {
       name = S.garden.name;
       const w = 1240, h = 560, rows = S.rows ? say.rows(S.garden) : say.opened(S.garden, day, ask, view.front), what = S.rows ? 'rows' : 'opened';
-      const L = S.rows ? Lay.openRows(rows.spec.rows, w, h, say.months, S.garden.kind === 'towers') : Lay.open(S.garden, w, h, { beside: say.beside(S.garden), rows: S.garden.kind === 'crates' ? say.crateRows() : null });
+      const L = S.rows ? Lay.openRows(rows.spec.rows, w, h, say.months, S.garden.kind === 'towers') : Lay.open(S.garden, w, h, { beside: say.beside(S.garden), rows: S.garden.kind === 'crates' ? say.crateRows() : null, towers: S.garden.kind === 'towers' ? say.together(S.garden, day) : null });
       const [left, top, right, foot] = L.rim, wide = L.w + left + right, tall = L.h + top + foot, z = Math.min((W - 20) / wide, (MOST - TOP - 10) / tall);
       start(TOP + tall * z + 10);
       g.save();

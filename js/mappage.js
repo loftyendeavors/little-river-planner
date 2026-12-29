@@ -547,15 +547,17 @@
   async function photos(say) {
     const all = root.LRFThumbs.all();
     if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
-    const list = say.photos().filter(id => root.LRFThumbs.get(id));
+    const list = say.photos().filter(id => root.LRFThumbs.get(id)), [varieties, tower] = await Promise.all([blobs(list), say.towers ? towerBlobs() : []]);
     photosFrom = { all, say };
-    return studio.photos(new Map(await blobs(list)));
+    return studio.photos(new Map([...varieties, ...tower]));
   }
-  const blobs = list => Promise.all(list.map(async id => {
-    const uri = root.LRFThumbs.get(id);
+  const blobOf = async uri => {
     if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
-    return [id, kept.get(uri)];
-  }));
+    return kept.get(uri);
+  };
+  const blobs = list => Promise.all(list.map(async id => [id, await blobOf(root.LRFThumbs.get(id))]));
+  /** The pictures a tower is drawn from (js/towerpic.js). Off line before they were ever read there are none, and a tower is a round bed. */
+  const towerBlobs = () => Promise.all(Object.entries(root.LRFTowerPic.FILES).map(async ([name, uri]) => [`pictures/${name}`, await blobOf(uri)])).catch(() => []);
   /** These varieties' pictures for what the page draws itself. True: some were not there before. */
   async function pictures(ids) {
     const list = [...new Set(ids)].filter(id => root.LRFThumbs.get(id) && !(id in studio.here));

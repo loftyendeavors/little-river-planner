@@ -264,7 +264,7 @@
     }
     tiled(g, { day, ask, front }, lit, figures) {
       const { say, lay } = this, { spec } = say.garden(g, day, ask, front), room = (this.wide - 2 * SIDE - (COLUMNS - 1) * PAD) / COLUMNS - 2 * PAD, n = g.beds.filter(b => lit.has(b.id)).length;
-      const at = new Map(spec.beds.map(b => [b.id, b])), small = g.kind === 'crates' ? spec.lines.flat().slice(0, 6).map(c => [{ parts: [{ pick: c.picking > 0, grown: c.standing ? 0.55 : 0 }], more: c.more, lit: n > 0 }])
+      const at = new Map(spec.beds.map(b => [b.id, b])), small = g.kind === 'crates' ? spec.crops.slice(0, 6).map(c => [{ parts: [{ pick: c.picking > 0, grown: c.standing ? 0.55 : 0 }], more: c.more, lit: n > 0 }])
         : upTo(Math.min(g.beds.length, g.kind === 'towers' ? 6 : SMALL), inOrder(g)).map(list => list.map(b => ({ ...at.get(b.id), lit: lit.has(b.id) })));
       const says = figures ? say.name(g, day, ask) : [], end = figures ? says[says.length - 1] : n ? String(n) : '';
       return h('button.np-fm-tile', { type: 'button', dataset: { garden: g.id }, onclick: () => this.tell.tile(g) }, h('b', this.called(g, room)), h('span.np-fm-beds', small.map(list => {

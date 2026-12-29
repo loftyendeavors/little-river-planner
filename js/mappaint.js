@@ -106,7 +106,7 @@
 
   /** A painter's thread, ready for work. One that can't start is ended, and its source is never kept. */
   async function hire(colors, font) {
-    const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})(), ...(${root.LRFMapScene.make})() });\n(${thread})(draw, paint);`;
+    const source = `const draw = (${root.LRFMapDraw.make})((${root.LRFTowerPic.make})(), { make: ${root.LRFMapCrates.make} }), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})(), ...(${root.LRFMapScene.make})() });\n(${thread})(draw, paint);`;
     const address = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     let worker = null;
     try {

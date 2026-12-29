@@ -394,9 +394,9 @@
     /** Where every bed of a garden lies on the screen now, and its card: where an opened garden comes from and goes back to. */
     placesOf(g) {
       const out = new Map([['card', this.screen(g.sheet)]]);
-      if (g.kind === 'crates') {
-        const { spec } = this.say.garden(g, this.day, this.ask), s = this.s, x = this.w / 2 - this.cam.x * s, y = this.h / 2 - this.cam.y * s;
-        for (const [id, q] of Draw.crateBoxes(spec, { S: s, dpr: this.dpr })) out.set(id, [q[0] + x, q[1] + y, q[2], q[3]]);
+      if (g.kind !== 'beds') {
+        const { spec } = this.say.garden(g, this.day, this.ask, this.front), s = this.s, x = this.w / 2 - this.cam.x * s, y = this.h / 2 - this.cam.y * s;
+        for (const [id, q] of Draw[g.kind === 'crates' ? 'crateBoxes' : 'towerBoxes'](spec, { S: s, dpr: this.dpr })) out.set(id, [q[0] + x, q[1] + y, q[2], q[3]]);
       } else for (const b of g.beds) out.set(b.id, this.place(b.id));
       return out;
     }
@@ -814,7 +814,7 @@
         };
         const close = this.beside(g, home.s), stands = `${key}|${home.s.toFixed(4)}|${this.dpr}|${this.photos || 0}|${q}|${this.studio.ground}|${close.join(';')}`;
         if (G.stands !== stands) {
-          const swept = sweep && !G.hidden && G.drawn, ids = G.spec && G.drawn && !G.hidden && !swept && G.scale === home.s ? g.beds.filter(b => change.has(b.id)).map(b => b.id) : [], run = ids.length ? { was: G.spec, ids } : null;
+          const swept = sweep && !G.hidden && G.drawn, ids = g.kind !== 'towers' && G.spec && G.drawn && !G.hidden && !swept && G.scale === home.s ? g.beds.filter(b => change.has(b.id)).map(b => b.id) : [], run = ids.length ? { was: G.spec, ids } : null;
           if (swept) sweep.due++;
           Object.assign(G, { stands, spec, scale: home.s });
           this.studio.ask(`farm ${id}`, { spec, S: home.s, dpr: this.dpr, near: close, run }, near ? (seen ? 4 : 6) : 2, (picture, box, pieces) => {

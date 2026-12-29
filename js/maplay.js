@@ -22,10 +22,11 @@
  *
  *   LRFMapLay.whole(gardens, fields)  the same of gardens that have been moved. fields: a big field opens whole too, and not by its tens (js/mapfarm.js)
  *
- *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
+ *   LRFMapLay.open(garden, W, H, { beside, rows, towers })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
  *                                                       [x, y, w, h]], …], order, rim: how far its words reach past it, … }. A bed keeps the way
  *                                                       it lies and its neighbors; only its measure changes, so that every bed has room for its
- *                                                       words. beside: some of its beds hold several crops end to end. rows: the crates' crops
+ *                                                       words. beside: some of its beds hold several crops end to end. rows: the crates' crops;
+ *                                                       towers: those that stand together (js/mapsay.js, together)
  *   LRFMapLay.openRows(rows, W, H, months, towers)     the same for a garden as rows on one scale, April to December
  *   LRFMapLay.ranks(values, near)     which of the places, from the first, each value stands at; count: how many there are
  *
@@ -188,24 +189,60 @@
 
   // ── a garden opened ──
   const ROOMY = 24;   // the ground round the beds
-  const RIM = { crates: [290, 60, 260, 70], towers: [60, 60, 60, 70], level: [290, 60, 260, 70], columns: [40, 60, 40, 70], upright: [70, 60, 70, 150], rows: [180, 60, 40, 40] };
+  const RIM = { crates: [60, 60, 60, 70], towers: [60, 60, 60, 70], level: [290, 60, 260, 70], columns: [40, 60, 40, 70], upright: [70, 60, 70, 150], rows: [180, 60, 40, 40] };
   /** Level rows of a pitch that fits the room: [pitch, how thick a bed is, the card's height]. */
   function pitch(n, H) {
     const p = Math.min(78, (H - 2 * ROOMY + 20) / n), thick = Math.round(p * 0.66);
     return [p, thick, Math.round(n * p - (p - thick) + 2 * ROOMY)];
   }
-  function open(g, W, H, { beside, rows } = {}) {
-    if (g.kind === 'towers') return openTowers(g, W, H);
-    if (g.kind === 'crates') {
-      const [p, thick, h] = pitch(rows.length, H), w = Math.min(W - 560, 860) + 2 * ROOMY, most = Math.max(...rows.map(c => c.n));
-      return { w, h, p, level: true, columns: 1, rim: RIM.crates, order: rows.map(c => c.id), boxes: rows.map((c, i) => [c.id, [ROOMY, ROOMY + i * p, (w - 2 * ROOMY) * (0.4 + 0.6 * c.n / most), thick]]) };
-    }
+  /** beside: some of its beds hold several crops end to end; rows: the crops of the crates; towers: those that stand together, js/mapsay.js's `together`. */
+  function open(g, W, H, { beside, rows, towers } = {}) {
+    if (g.kind === 'towers') return openTowers(towers, W, H);
+    if (g.kind === 'crates') return openCrates(rows, W, H);
     return g.beds[0].level ? openLevel(g, W, H) : openUpright(g, W, H, beside);
   }
-  function openTowers(g, W, H) {
-    const lines = Math.max(...g.beds.map(b => b.line)) + 1, most = Math.max(...Array.from({ length: lines }, (_, i) => g.beds.filter(b => b.line === i).length)), c = Math.min(72, (W - 120) / most, (H - 36) / lines - 44);
-    const count = Array.from({ length: lines }, () => 0), boxes = g.beds.map(b => [b.id, [94 + count[b.line]++ * c + 3, 26 + b.line * (c + 44) + 3, c - 6, c - 6]]);
-    return { w: most * c + 118, h: lines * (c + 44) + 36, c, lines, level: false, columns: 1, rim: RIM.towers, order: boxes.map(b => b[0]), boxes };
+  const UNDER = 84, SAID = 122, FREE = 84;   // under a line of towers: two lines of words and the ground to the next; the least width those words take; neither garden has words round it, so it may be so much taller than one of beds
+  /**
+   * A crop's crates: its photo, and beside that its name, its day and a square for each crate, in rows of `per` where one would be too long for the page.
+   * p: from one crop to the next; photo: how large it is; step: from one square to the next.
+   */
+  function openCrates(rows, W, H) {
+    const cols = rows.length > 8 && W > 1100 ? 3 : rows.length > 3 ? 2 : 1, down = Math.ceil(rows.length / cols), p = Math.min(132, (H + FREE - 24) / down), most = Math.max(1, ...rows.map(c => c.n));
+    const photo = Math.round(Math.min(84, p * 0.68)), text = photo < 56 ? 22 : 46, room = Math.min(560, (W - 14) / cols) - photo - 56;
+    const fold = [1, 2, 3, 4].map(n => ({ per: Math.ceil(most / n), step: Math.min(24, room / Math.ceil(most / n), (photo - text) / n) })).reduce((a, b) => (b.step > a.step + 1 ? b : a));
+    const wide = Math.max(Math.min(380, (W - 14) / cols), photo + 56 + fold.per * fold.step);
+    return { w: cols * wide + 14, h: down * p + 24, p, photo, ...fold, level: true, columns: 1, rim: RIM.crates, order: rows.map(c => c.id), boxes: rows.map((c, i) => [c.id, [28 + Math.floor(i / down) * wide, 12 + (i % down) * p + (p - photo) / 2, wide - 36, photo]]) };
+  }
+  /**
+   * Towers that stand together keep together, on as many lines as let all of them stand tallest.
+   * groups: [{ ids, x, foot, wide }]: the middle of each, its foot, and the room for its words; high: how tall a tower is.
+   */
+  function openTowers(together, W, H) {
+    const all = together.reduce((n, ids) => n + ids.length, 0), takes = (ids, c) => Math.max(SAID, ids.length * c), span = (line, c) => line.reduce((n, ids) => n + takes(ids, c), 0) + (line.length - 1) * c * 0.5;
+    const { lines, c } = [1, 2, 3].map(count => {
+      const lines = [[]];
+      let n = 0;
+      for (const ids of together) {
+        if (n && lines.length < count && n + ids.length / 2 > all / count * lines.length) lines.push([]);
+        lines[lines.length - 1].push(ids);
+        n += ids.length;
+      }
+      let c = Math.min(66, ((H + FREE - 24) / lines.length - UNDER) * 0.295);
+      while (c > 12 && Math.max(...lines.map(l => span(l, c))) > W - 90) c -= 1;
+      return { lines, c };
+    }).reduce((a, b) => (b.c > a.c + 1 ? b : a));
+    const high = c / 0.295, w = Math.max(...lines.map(l => span(l, c))) + 90, groups = [], boxes = [];
+    lines.forEach((line, i) => {
+      const gap = line.length > 1 ? (w - 90 - span(line, c)) / (line.length - 1) + c * 0.5 : 0, foot = 30 + i * (high + UNDER) + high;
+      let x = line.length > 1 ? 45 : (w - span(line, c)) / 2;
+      for (const ids of line) {
+        const own = takes(ids, c), mid = x + own / 2;
+        groups.push({ ids, x: mid, foot, wide: own + Math.min(gap, 40) });
+        ids.forEach((id, n) => boxes.push([id, [mid + (n - ids.length / 2) * c, foot - high, c, high]]));
+        x += own + gap;
+      }
+    });
+    return { w, h: lines.length * (high + UNDER) + 24, high, groups, level: false, columns: 1, rim: RIM.towers, order: boxes.map(b => b[0]), boxes };
   }
   /** Level beds under each other; where they lie in two or more blocks side by side they stay so, as long as there is room. */
   function openLevel(g, W, H) {

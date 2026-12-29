@@ -68,6 +68,11 @@ PLACES = """() => { const lay = LRFMapPage.lay(), eng = LRFApp.state.engine, pla
   lay.gardens.forEach((a, i) => { const s = a.sheet; for (const b of a.beds) { const q = b.q; if (q[0] < s[0] || q[1] < s[1] || q[0] + q[2] > s[0] + s[2] + .01 || q[1] + q[3] > s[1] + s[3] + .01) bad.push(b.id + ' outside'); if (a.beds.some(c => c !== b && c.q[0] < q[0] + q[2] - .01 && q[0] < c.q[0] + c.q[2] - .01 && c.q[1] < q[1] + q[3] - .01 && q[1] < c.q[1] + c.q[3] - .01)) bad.push(b.id + ' over another'); }
     lay.gardens.slice(i + 1).forEach(b => { const t = b.sheet; if (s[0] < t[0] + t[2] && t[0] < s[0] + s[2] && s[1] < t[1] + t[3] && t[1] < s[1] + s[3]) bad.push(a.name + ' over ' + b.name); }); });
   return bad.slice(0, 5); }"""
+# a crop with far more crates than its garden has room for squares
+MANY = """() => { const P = LRFMapPage, g = P.lay().gardens.find(g => g.kind === 'crates'), day = P.view().day, bad = [];
+  for (const ask of ['name', 'money', 'use']) for (const n of [40, 500, 3000]) { const c = document.createElement('canvas'); c.width = c.height = 400; const s = structuredClone(P.say().garden(g, day, ask).spec); Object.assign(s.crops[0], { n, standing: n - 10, picking: 5, later: 10 });
+    try { LRFMapDraw.garden(c.getContext('2d'), s, { S: 1.5, dpr: 1, ox: g.sheet[0], oy: g.sheet[1] }); } catch (e) { bad.push([ask, n, String(e)]); } }
+  return bad; }"""
 # what is left over the farm once everything has come to rest: the open garden, and nothing on its way
 LEFT = """() => { const o = LRFMapPage.acts().garden, seen = e => +getComputedStyle(e).opacity > .02, all = q => [...document.querySelectorAll('.np-over-map ' + q)], farm = +getComputedStyle(LRFMapPage.view().gds).opacity;
   const m = LRFMapPage.view().host.getBoundingClientRect(), r = o.now && o.now.el.getBoundingClientRect();
@@ -307,6 +312,7 @@ async def main():
         check('the farm is fitted to the page it stands on', await g.evaluate('LRFMapPage.view().h === LRFMapPage.view().host.clientHeight'))
         jump = g.locator('.np-map-day ~ .np-key').nth(1); await jump.click(); a = await g.evaluate(day); await jump.click(); check('one press goes to the first day of the plan, before its year, and one back', a == 0 and await g.evaluate(day) == full, [a, await g.evaluate(day)])
         bad = await g.evaluate(PLACES); check('every garden stands on the Map, none over another, every bed in its garden', not bad, bad)
+        bad = await g.evaluate(MANY); check('a crop of very many crates is drawn, whatever is asked', not bad, bad)
         bad = await g.evaluate(STATES, [15, 110, 140, 175, 204, 240, 275, 310, 350]); check('every bed is told as the engine has it, and the keys count them', not bad, bad)
         await g.evaluate('LRFMapPage.view().setDay(200)'); keys = {}
         for n in '12345':

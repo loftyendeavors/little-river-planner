@@ -7,7 +7,7 @@
  * at the north; a level bed is read from the left.
  *
  *   draw.wear(colors)            the colors by name; the page reads them from css/page-map.css (--np-map-…), see COLORS
- *   draw.photos(key => image)    where a variety's picture is found
+ *   draw.photos(key => image)    where a variety's picture is found, and under pictures/tower and pictures/tower-plants what a tower is drawn from
  *   draw.garden(ctx, spec, o)    a garden from the whole farm. o: { S: pixels to one of the Map's units, dpr, ox, oy: the units at the
  *                                canvas's corner }. The spec is what js/mapsay.js gives: plain values, so that it can be sent to a worker
  *   draw.boxes(spec, o)          the same beds' places in pixels, [[id, [x, y, w, h]], …]
@@ -21,12 +21,13 @@
  * Some beds can come forward (bed.lit: open ground, with a line round it and a stronger plus; bed.show: what is looked for, as it is); with
  * spec.front set all others step back: pale, without a word or a photo. An opened garden is js/mapopen.js, drawn with the parts in `kit`.
  *
- * `make` holds everything it needs, so that the painter can start it again in a thread of its own (js/mappaint.js).
+ * `make` holds everything it needs, so that the painter can start it again in a thread of its own (js/mappaint.js). It is given what draws a
+ * tower (js/towerpic.js) and what stands in the towers' and the crates' gardens (js/mapcrates.js).
  * No plan is read in this file.
  */
 (function (root) {
   'use strict';
-  function make() {
+  function make(pic, stands) {
     'use strict';
     const FACE = '"Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif';   // the page's own list (--np-face): a word is as wide as it is measured here, before the letters have come too
     /** What the page hands over by name. Four shades of each bed: its light, its foot, the line of its rows, the deepest a row may be. */
@@ -591,15 +592,17 @@
     /**
      * What a garden's beds lie on: green glass or soil, each for a light land, a dark one and the plain page. Stops are [place, color, how much of it].
      * ground: lit from the upper left, as the land is; inner: the same light within its edge; rim: the edge; bloom, under: the light and the shadow
-     * round it; ink, mut, go: words that stand on it; card: what a bed steps back into; land: the land's own color there; ring: the line round one that comes forward.
+     * round it; ink, mut, go: words that stand on it; card: what a bed steps back into; land: the land's own color there; ring: the line round one that
+     * comes forward; hills: the light and the dark of those behind towers and crates.
      */
-    const GLASS = { ink: '#ffffff', mut: '#e2f3e9', go: '#d2f7de', ring: '#d9ffe6' }, SOIL = { ink: '#fffdf6', mut: '#f7ecd9', go: '#fff1cf', ring: '#ffefc4' };
+    const GLASS = { ink: '#ffffff', mut: '#e2f3e9', go: '#d2f7de', ring: '#d9ffe6', hills: { dark: '5,46,30', sun: '226,250,226', hill: ['176,226,190', '150,210,170', '120,190,150'] } };
+    const SOIL = { ink: '#fffdf6', mut: '#f7ecd9', go: '#fff1cf', ring: '#ffefc4', hills: { dark: '40,24,8', sun: '255,236,206', hill: ['232,196,146', '210,168,116', '184,142,94'] } };
     const EARTH = share => [[0, '144,103,64', share], [0.12, '132,93,57', share], [0.5, '125,87,52', share], [1, '109,74,42', share]], SOIL_RIM = [[0, '255,240,214', 1], [0.5, '250,222,184', 0.75], [1, '232,196,150', 0.55]];
     const GROUNDS = {
       'glass-light': { ...GLASS, card: '#4a8266', land: '#93c1a8', under: ['12,50,32', 0.2], bloom: [['242,255,248', 0.85, 6], ['222,252,234', 0.75, 30]],
         ground: [[0, '30,94,65', 0.76], [0.5, '25,87,59', 0.76], [1, '20,78,52', 0.76]], inner: ['205,250,224', 0.34], rim: [[0, '244,255,249', 1], [0.5, '228,251,238', 0.75], [1, '210,243,224', 0.55]] },
       'glass-dark': { ...GLASS, card: '#2c6549', land: '#24573f', under: ['2,20,12', 0.34], bloom: [['186,246,211', 0.55, 7], ['130,224,170', 0.5, 30]],
-        ground: [[0, '62,120,90', 0.55], [0.5, '46,104,75', 0.5], [1, '36,90,63', 0.45]], inner: ['190,245,214', 0.3], rim: [[0, '224,255,237', 0.85], [0.5, '190,240,210', 0.5], [1, '170,225,195', 0.28]] },
+        ground: [[0, '62,120,90', 0.66], [0.5, '46,104,75', 0.62], [1, '36,90,63', 0.56]], inner: ['190,245,214', 0.3], rim: [[0, '224,255,237', 0.85], [0.5, '190,240,210', 0.5], [1, '170,225,195', 0.28]] },
       'glass-plain': { ...GLASS, card: '#5d9377', land: '#e4ebe7', under: ['27,58,42', 0.16], bloom: [['255,255,255', 0.95, 6], ['150,214,176', 0.5, 28]],
         ground: [[0, '42,110,78', 0.86], [0.5, '34,98,68', 0.86], [1, '28,88,60', 0.86]], inner: ['210,250,226', 0.34], rim: [[0, '236,252,243', 0.95], [0.5, '196,234,212', 0.75], [1, '160,212,182', 0.6]] },
       'soil-light': { ...SOIL, card: '#8d6b47', land: '#93c1a8', under: ['40,30,14', 0.24], bloom: [['255,238,206', 0.85, 6], ['255,236,212', 0.7, 30]], ground: EARTH(0.86), inner: ['255,222,176', 0.3], rim: SOIL_RIM },
@@ -710,8 +713,39 @@
       for (const b of G.beds) bed(g, b.q, b);
       for (const w of words) at(w, () => text(g, w.t, 0, w.size * 0.355, w.size, 600, K.ink));
     }
-    /** Towers: each a small round bed. From the whole farm neighbors that say the same say it once, on the ground beside them. */
+    // ── towers ──
+    const stand = stands.make(pic, canvas);
+    /** The two pictures a tower is drawn from, or null: a tower is a round bed until they are there. */
+    const towerPictures = () => {
+      const [tower, plants] = ['tower', 'tower-plants'].map(name => photo(`pictures/${name}`));
+      return tower && plants ? { tower, 'tower-plants': plants } : null;
+    };
+    /** Do these towers stand as themselves? Where a figure is asked, or some come forward, every one of them has its own answer and is a round bed. */
+    const standing = G => !G.front && !!towerPictures() && !G.beds.some(t => t.more != null);
+    /** From the whole farm one tower stands for each row: [{ beds, x, foot, high }]. */
+    function towerRows(G) {
+      const [x, y, w, h] = G.sheet, S = G.S, z = letters(13 * S), rows = [...new Set(G.beds.map(b => b.line))].map(n => G.beds.filter(b => b.line === n));
+      const room = (w - 6 * S) / rows.length, high = Math.min(h - 12 * S - z * 1.7, room / 0.262), foot = y + (h + high - z * 1.5) / 2;
+      return rows.map((beds, i) => ({ beds, x: x + 3 * S + room * (i + 0.5), foot, high, room }));
+    }
+    /** Towers as themselves, or as round beds. From the whole farm neighbors that say the same say it once, on the ground beside them. */
     function towers(g, G) {
+      if (standing(G)) {
+        const z = letters(13 * G.S), rows = towerRows(G), pictures = towerPictures();
+        g.save();
+        box(g, G.sheet, G.corner);
+        g.clip();
+        if (!FLAT) stand.hills(g, G.sheet, G.corner, [rows[0].foot], rows[0].high * 0.5, K.hills);
+        // for each row the one whose day comes first; under all of them the same is said: their days where each has room for its own, else how many there are
+        const first = rows.map(r => r.beds.reduce((a, b) => (b.due < a.due ? b : a))), fits = words => Math.min(z, ...words.map((w, i) => z * rows[i].room / (width(w, z) || 1)));
+        const days = z && G.dated ? [first.map(t => t.say[0]), first.map(t => t.say[t.say.length - 1])].find((words, i) => words.some(Boolean) && fits(words) >= z * (i ? 0.75 : 1)) : null;
+        rows.forEach(({ beds, x, foot, high }, i) => {
+          stand.tower(g, x, foot, high, first[i].tower, pictures);
+          if (z) text(g, days ? days[i] : String(beds.length), x, foot + z * 1.25, days ? fits(days) : z, 600, K.ink, 'center');
+        });
+        g.restore();
+        return;
+      }
       const D = pixels(g), z = letters(13 * G.S);
       for (const t of G.beds) {
         const d = Math.round(t.q[2] * D) / D, x = Math.round((t.q[0] + t.q[2] / 2 - d / 2) * D) / D, y = Math.round((t.q[1] + t.q[3] / 2 - d / 2) * D) / D, e = margin(g, d);
@@ -745,62 +779,52 @@
       }
     }
 
-    // ── crates: a crop's crates are one level bed, told from its picture: being picked, growing, still to be planted, done ──
+    // ── crates: a crop's crates are its photo, its name and a small square for each: being picked, growing, still to be planted ──
+    /** What a crop's crates are doing on the day, those that are done left out: [{ what, n, tone }]. Asked for a figure, all of them have its color. */
     function crateParts(c) {
-      const out = [];
-      for (const [what, n, tone] of [['pick', c.picking, shades('pick')], ['in', c.standing - c.picking, growing(0.55)], ['later', c.later, openTone()], ['done', c.done, restTone()]]) if (n) out.push({ what, n, tone });
-      return out;
-    }
-    /** Each part ends where its share of the crates ends, but never under the word (hold: from, to): then it ends right after the picture or the word. */
-    function crateEnds(q, c, head, hold) {
-      const [, , W, H] = q, u = (W - head) / c.n, all = crateParts(c);
-      let n = 0;
-      for (const p of all) {
-        n += p.n;
-        p.to = n >= c.n ? W : head + u * n;
+      const later = { ...openTone(), edge: FLAT ? C.go : 'rgba(255,255,255,.55)' };
+      if (c.fill != null) {
+        const n = Math.round(c.n * Math.min(1, c.fill));
+        return [{ what: 'in', n, tone: shades('pick') }, { what: 'in', n: c.n - n, tone: shades('rest') }].filter(p => p.n);
       }
-      const ends = all.slice(0, -1);
-      if (hold) {
-        const [a, b] = hold, under = ends.filter(p => p.to > a && p.to < b), first = ends[0] === under[0], cost = k => under.reduce((s, p, i) => s + Math.abs(p.to - (i < k ? a : b)), 0);
-        const k = first && under.length && cost(1) < cost(0) ? 1 : 0;
-        under.forEach((p, i) => {
-          p.to = i < k ? a : b + (i - k) * H * 0.42;
-        });
-        for (let i = 1; i < ends.length; i++) ends[i].to = Math.max(ends[i].to, ends[i - 1].to + H * 0.42);
-        for (const p of ends) p.to = Math.min(p.to, W - H * 0.34);
-      }
-      return all;
+      if (c.more != null) return [{ what: 'in', n: c.n, tone: more(c.more) }];
+      return [{ what: 'pick', n: c.picking, tone: shades('pick') }, { what: 'in', n: c.standing - c.picking, tone: growing(0.55) }, { what: 'later', n: c.later, tone: later }].filter(p => p.n);
     }
+    /** Where each crop lies: in as many columns as let its photo be largest. */
     function crateLay(g, G) {
-      const pad = 4.5 * G.S, [a, b, w, h] = [G.sheet[0] + pad, G.sheet[1] + pad, G.sheet[2] - 2 * pad, G.sheet[3] - 2 * pad], gap = Math.max(1.6, h * 0.04), H = Math.min(G.thick * G.S * 1.15, (h - gap * (G.lines.length - 1)) / G.lines.length), z = G.letters;
-      return G.lines.flatMap((line, j) => {
-        const wish = line.map(c => H * 1.5 + z * 0.9 + (z ? width(c.crop, z) : 0)), full = wish.reduce((n, v) => n + v + gap, -gap), tight = Math.min(1, w / full), need = wish.map(v => v * tight), all = full * tight, crates = line.reduce((n, c) => n + c.n, 0);
-        let x = a;
-        return line.map((c, i) => {
-          const W = need[i] + Math.max(0, w - all) * c.n / crates, out = { c, q: snap(g, [x, b + j * (H + gap), W, H]) };
-          x += W + gap;
-          return out;
-        });
-      });
+      const S = G.S, pad = 7 * S, [a, b, w, h] = [G.sheet[0] + pad, G.sheet[1] + pad, G.sheet[2] - 2 * pad, G.sheet[3] - 2 * pad], n = G.crops.length, gy = Math.max(3, h * 0.045);
+      const [rows, W, H] = [1, 2, 3].map(cols => {
+        const rows = Math.ceil(n / cols), W = (w - pad * (cols - 1)) / cols;
+        return [rows, W, Math.min(G.thick * S * 2, (h - gy * (rows - 1)) / rows, W / 3.2)];
+      }).reduce((best, x) => (x[2] > best[2] + 0.5 ? x : best));
+      const top = b + (h - rows * H - (rows - 1) * gy) / 2;
+      return G.crops.map((c, i) => ({ c, q: snap(g, [a + (W + pad) * Math.floor(i / rows), top + (i % rows) * (H + gy), W, H]) }));
     }
     function crates(g, G) {
-      const z = G.letters;
-      for (const { c, q } of crateLay(g, G)) {
-        const H = q[3], e = margin(g, H), photos = pictured([c.photo]), X = (photos.length ? H : H * 0.3) + z * 0.36, several = c.more == null && crateParts(c).length > 1;
-        const room = q[2] - X - (several ? H * 0.74 : z * 0.3), cut = c.crop.slice(0, Math.floor(c.crop.length * room / Math.max(1, width(c.crop, z || 1)) - 1.5));
-        const t = z ? c.say.find(s => width(s, z) <= room) || (cut.length > 2 && c.say[0] === c.crop && width(`${cut.trim()}…`, z) <= room ? `${cut.trim()}…` : null) : null, W = t ? width(t, z) : 0, ends = crateEnds(q, c, photos.length ? H * 1.12 : H * 0.3, t ? [X - z * 0.36 + 1, X + W + H * 0.4] : null);
-        const own = c.fill != null ? { ink: C.on } : c.more == null ? null : more(c.more), upTo = l => [q[0], q[1], l, H];
-        if (G.front) {
-          g.fillStyle = mix(C.ripe, K.card, 0.74);
-          box(g, q, H * CORNER);
-          g.fill();
-          continue;
+      for (const { c, q: [x, y, W, H] } of crateLay(g, G)) {
+        const z = G.front ? 0 : Math.min(G.letters, H * 0.56), photos = pictured([c.photo]), X = x + (photos.length ? H * 1.24 : 0), w = W - (X - x);
+        const parts = crateParts(c).filter(p => p.what !== 'later'), n = parts.reduce((sum, p) => sum + p.n, 0), t = z ? c.say.find(s => width(s, z) <= w) || shortened(c.say[0], z, w) : '';
+        const tall = t ? H * 0.32 : H * 0.6, step = Math.min(tall * 1.22, (w + 1) / Math.max(1, n)), gap = Math.max(0.9, step * 0.2);
+        g.save();
+        if (G.front) g.globalAlpha = 0.34;
+        if (photos.length) picture(g, photos, x + H / 2, y + H / 2, H);
+        if (t) text(g, t, X, y + z * 0.76, z, 600, K.ink);
+        // so many that a square each would be a hair: then one piece for all that do the same
+        const whole = step < 2.4 && n > 0, u = whole ? w / n : step;
+        let i = 0;
+        for (const p of parts) for (let k = 0; k < p.n; k += whole ? p.n : 1) {
+          const many = whole ? p.n : 1;
+          stand.crate(g, [X + i * u, y + H - tall - 0.5, Math.max(0.5, many * u - gap), tall], p.what, p.tone);
+          i += many;
         }
-        body(g, c.fill != null ? filled(c.fill, q[2], H, upTo) : own ? [[q, own]] : ends.map(p => [upTo(Math.min(p.to, q[2])), p.tone]), false);
-        if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
-        const under = ends.find(p => p.to > X + W * 0.5);
-        if (t) text(g, t, q[0] + X, q[1] + H / 2 + z * 0.355, z, 600, own ? own.ink : under && under.what === 'done' ? C.mut : C.on);
+        g.restore();
       }
+    }
+    /** A name cut to its room; nothing where two letters would be left of it. */
+    function shortened(t, z, room) {
+      let out = t;
+      while (out.length > 2 && width(`${out.trim()}…`, z) > room) out = out.slice(0, -1);
+      return out.length > 2 ? `${out.trim()}…` : '';
     }
 
     const KINDS = { beds, towers, crates };
@@ -1138,10 +1162,14 @@
       Object.assign(C, colors);
       prints.clear();
     };
-    /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
+    /** Where a garden opens from, in the Map's units: a crop's crates are one bed, and every tower comes out of the one that stands for its row, or out of its own round. */
     const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
-    const kit = { roofed, mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, filled, crateParts, crateEnds, CORNER, on: () => K };
-    return { COLORS, kit, crateBoxes, flat: on => {
+    function towerBoxes(spec, o) {
+      const G = set(spec, o), at = (x, foot, high) => [x - stand.wide(high) / 2, foot - high, stand.wide(high), high];
+      return standing(G) ? towerRows(G).flatMap(r => r.beds.map(b => [b.id, at(r.x, r.foot, r.high)])) : G.beds.map(({ id, q }) => [id, at(q[0] + q[2] / 2, q[1] + q[3], q[3])]);
+    }
+    const kit = { roofed, mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, stand, towerPictures, CORNER, on: () => K };
+    return { COLORS, kit, crateBoxes, towerBoxes, flat: on => {
       FLAT = on;
       K = on || !dressed ? C : dressed;
       prints.clear();
@@ -1150,5 +1178,5 @@
       prints.clear();
     }, garden, ready, one, snap, tape, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
   }
-  root.LRFMapDraw = Object.assign(make(), { make });
+  root.LRFMapDraw = Object.assign(make(root.LRFTowerPic.make(), root.LRFMapCrates), { make });
 })(typeof window !== 'undefined' ? window : globalThis);
