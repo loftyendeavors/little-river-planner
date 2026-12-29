@@ -110,15 +110,16 @@
   const placeName = (eng, bed) => { const g = (eng.gardenOf(bed) || {}).name || ''; return /^\d/.test(bed.bed) ? `${g} ${bed.bed}` : root.LRFWeek.placeText(g, [bed.bed]); };
   /**
    * The open bed one press may put a waiting planting in without a question, or null. It takes the planting on its own day and for all of its days,
-   * at the length it had, in the same kind of ground, with nothing the planner would warn of. The garden it left comes first, the bed it left last:
-   * it was taken out of there. `not`: beds already named for another planting.
+   * at the length and with the plants it had, in the same kind of ground, with nothing the planner would warn of. The plants are counted because a
+   * wider bed, or a whole one for what stood in some rows, would sow more than was planned; one whose count was never written down gets no offer.
+   * The garden it left comes first, the bed it left last: it was taken out of there. `not`: beds already named for another planting.
    */
   function openFor(eng, w, not = new Set()) {
     const left = eng.bedOf((w.wait || {}).from), garden = left && eng.gardenOf(left);
-    if (!garden || !eng.isSoilBed(left) || w.wait.part) return null;
+    if (!garden || !eng.isSoilBed(left)) return null;
     const had = +w.ft > 0 ? +w.ft : eng.capOf(left), shows = App.shows(eng), rank = x => (x.bed.id === left.id ? 2 : x.garden.id === garden.id ? 0 : 1);
     const all = S.homes(eng, w).filter(x => !not.has(x.bed.id) && eng.isSoilBed(x.bed) && x.garden && x.garden.type === garden.type && shows.bed(x.bed) && shows.garden(x.garden)
-      && Math.abs(x.r.physicalLength - had) < 0.5 && !x.r.frostCut && !x.frost && !eng.dateWarnings(x.p, x.r).length && !S.pastSowings(eng, [x.p], E.d2s(new Date())).length);
+      && Math.abs(x.r.physicalLength - had) < 0.5 && x.r.plants === w.wait.plants && !x.r.frostCut && !x.frost && !eng.dateWarnings(x.p, x.r).length && !S.pastSowings(eng, [x.p], E.d2s(new Date())).length);
     return all.sort((a, b) => rank(a) - rank(b))[0] || null;
   }
   /** Its row in Loose ends. */

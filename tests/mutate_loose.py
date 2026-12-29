@@ -58,11 +58,11 @@ PAGE = [
  # a planting with no bed: the key is the answer
  ("two plantings that wait are offered the same bed", SR, "openFor(eng, w, named)", "openFor(eng, w)"),
  ("a bed is offered on a day that is past", SR, " && !S.pastSowings(eng, [x.p], E.d2s(new Date())).length", ""),
- ("a planting that held part of its bed is offered a whole one", SR, " || w.wait.part) return null;", ") return null;"),
+ ("a bed is offered that takes more plants than it had", SR, " && x.r.plants === w.wait.plants", ""),
  ("a field planting is offered a bed in a house", SR, "x.garden.type === garden.type && ", ""),
  ("the bed it was taken out of is offered first", SR, "(x.bed.id === left.id ? 2 :", "(x.bed.id === left.id ? -1 :"),
  ("a bed of another length is offered", SR, "Math.abs(x.r.physicalLength - had) < 0.5", "true"),
- ("rows given up on the way to waiting are forgotten", AP, "w.wait.part = true;", "void 0;"),
+ ("the plants it had are forgotten on the way to waiting", AP, "from: bed.id, plants: r.plants }", "from: bed.id }"),
  ("a bed half taken meanwhile gets half of it", SR, "{}, 'whole', true)", "{}, 'free', true)"),
  ("an answer given on the card is picked and said in a message as well", AP, "      if (said) return p;\n", ""),
  ("what was answered does not say so", LE, "if (last) out.push(givenEl(last));", ""),

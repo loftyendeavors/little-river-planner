@@ -350,17 +350,17 @@ with sync_playwright() as pw:
     # what is not safe to answer in one press has no answer: the rule is asked of one planting, changed one thing at a time
     rule = js("""const w = A.waitingOne(arg.id), ask = change => { const h = LRFSeries.openFor(eng, { ...w, ...change }); return h ? h.bed.id : null; }, bed = eng.bedOf(arg.from), garden = eng.gardenOf(bed);
       const all = LRFSuccession.homes(eng, w), long = Math.max(...all.map(x => eng.capOf(x.bed)));
-      return { as: ask({}), past: ask({ date: '2020-06-01' }), part: ask({ wait: { ...w.wait, part: true } }), nowhere: ask({ wait: {} }), longer: ask({ ft: long + 5 }), 
+      return { as: ask({}), past: ask({ date: '2020-06-01' }), fewer: ask({ wait: { ...w.wait, plants: w.wait.plants / 2 } }), uncounted: ask({ wait: { ...w.wait, plants: undefined } }), nowhere: ask({ wait: {} }), longer: ask({ ft: long + 5 }), 
         types: (() => { const short = { ...w, ft: 5 }, homes = LRFSuccession.homes(eng, short).filter(x => eng.isSoilBed(x.bed)), same = homes.filter(x => x.garden.type === garden.type); return [homes.length > same.length, same.length > 0, LRFSeries.openFor(eng, short, new Set(same.map(x => x.bed.id)))]; })(),
         lengths: (() => { const whole = { ...w, ft: undefined }, homes = LRFSuccession.homes(eng, whole).filter(x => x.garden.type === garden.type), same = homes.filter(x => eng.capOf(x.bed) === eng.capOf(bed)); return [homes.length > same.length, LRFSeries.openFor(eng, whole, new Set(same.map(x => x.bed.id)))]; })(), back: (() => { const not = new Set(all.filter(x => x.bed.id !== arg.from).map(x => x.bed.id)); const h = LRFSeries.openFor(eng, w, not); return h ? h.bed.id : null; })() };""", first) if sent else {}
-    check("no answer is offered for a day that is past, a planting that held only part of its bed, one that says no bed it left, or one longer than any open bed", rule and rule["as"] == first["bed"] and not rule["past"] and not rule["part"] and not rule["nowhere"] and not rule["longer"], rule)
+    check("no answer is offered for a day that is past, where the bed would take more plants than it had or its plants were never counted, one that says no bed it left, or one longer than any open bed", rule and rule["as"] == first["bed"] and not rule["past"] and not rule["fewer"] and not rule["uncounted"] and not rule["nowhere"] and not rule["longer"], rule)
     check("nor in another kind of ground than it left, nor a bed of another length for one that filled its own; the bed it was taken out of is named only when no other is open", rule and rule["types"] == [True, True, None] and rule["lengths"] == [True, None] and rule["back"] == first["from"], rule)
     pair = js("""const w = A.waitingOne(arg.id), had = S.plan.lrfNext.waiting; A.commit('Two alike, by the check', [{ kind: 'own', key: 'waiting', before: had, after: [w, { ...w, id: 'its-twin' }] }]);
       const at = LRFSeries.loose()[0].items(2).map(x => [!!x.answer, x.detail]); A.undo({ quiet: true }); return at;""", first) if sent else []
     check("two plantings alike in crop and day are never offered one bed", len(pair) == 2 and pair[0][0] and pair[0][1] != pair[1][1], pair)
     split = js("""const p = S.plan.plantings.find(x => { const r = eng.calc(x); return r && r.layout && r.layout.fraction < 1 && eng.isSoilBed(r.b); }); if (!p || !A.sendToWait(p.id)) return null;
-      const w = A.waitingOne(p.id), out = { part: w.wait.part, offer: !!LRFSeries.openFor(S.engine, w) }; A.undo({ quiet: true }); return out;""")
-    check("a planting that shared its bed by rows is remembered as a part when it is sent to wait, so one press never gives it a whole bed", split == {"part": True, "offer": False}, split)
+      const w = A.waitingOne(p.id), out = { kept: w.wait.plants === eng.calc(p).plants, offer: !!LRFSeries.openFor(S.engine, w) }; A.undo({ quiet: true }); return out;""")
+    check("a planting that shared its bed by rows keeps its count of plants when it is sent to wait, so one press never gives it a whole bed", split == {"kept": True, "offer": False}, split)
     js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
     check("all of it undone, the plan is what it was", js("return A.contentKey()") == key1)
 

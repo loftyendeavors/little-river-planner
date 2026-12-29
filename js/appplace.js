@@ -475,8 +475,7 @@
       const run = p.run && runs().find(x => x.id === p.run.id);
       if (run?.kind === 'containers') w.ft = r.physicalLength;
       if (run?.kind === 'bench') w.trays = r.physicalLength;
-      w.wait = { why: options.why || 'It was taken out of its bed', from: bed.id };
-      if (r.layout && (r.layout.fraction < 1 - 1e-6 || r.physicalLength < r.cap - 1e-6 || r.layout.plantCount)) w.wait.part = true;   // it held a part of its bed, so a whole one would be more than was planned
+      w.wait = { why: options.why || 'It was taken out of its bed', from: bed.id, plants: r.plants };
       const ops = [{ before: p, after: null }];
       // the ones it stood with take up its ground: two or more in equal shares; one alone, the whole bed again where it held the full width
       const others = eng.isSoilBed(bed) ? Rails.mates(eng, p).filter(x => x.p.id !== p.id) : [];
