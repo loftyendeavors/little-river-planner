@@ -793,6 +793,12 @@
     });
   }
 
+  /** The picture and the short words of every problem, whatever stands: for a find already written down (js/pestspage.js). */
+  const KNOWN = Object.values(LISTS).flatMap(kind => Object.values(kind)).flatMap(g => [...g.pics, ...g.more]);
+  const PICS = Object.fromEntries(KNOWN.filter(x => x[2]).reverse().map(([code, , pic]) => [code, pic]));
+  const plainName = (code, catalog) => (catalog || NAMES[code] ? nameOf(code, catalog) : KNOWN.find(x => x[0] === code)?.[1] || F.PROBLEMS[code]?.label || code);
+  root.LRFWalkFinds = { catalogOf, nameOf: plainName, sayOf, findPic, PICS, SHOT_PX };
+
   Walk.register('open', { stage: 2, show: ctx => openOf(ctx).map(itemKey), render: openPage });
   Walk.register('new', { stage: 2, render: newPage });
   Walk.register('group', { stage: 2, render: groupPage });

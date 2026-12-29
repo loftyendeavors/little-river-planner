@@ -2611,7 +2611,7 @@
       onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
       onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
   }
-  /** The jobs Scout is asking about (js/scoutguide.js): ringed on today's list, the first brought into view. With none, the rings go. */
+  /** The jobs Scout is asking about (js/scoutguide.js): they stand large at the top of today (js/todayasked.js), and the page is brought there. With none, every job is one size again. */
   function point(keys) {
     ui.asked = new Set(keys);
     const t = byKey(keys[0]), now = App.today();
@@ -2619,11 +2619,8 @@
     if (App.state.view !== 'sow') App.setView('sow');
     if (ui.scope !== 'all') ui.scope = t.half;
     ui.tab = t.half;
-    ui.open = null;
     show(now, T.monday(now));
-    if (!rowOf(t.key)) { ui.work = 'late'; render(); }   // more late jobs than the day shows of itself
-    const row = rowOf(t.key);
-    if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    for (const el of [$('tkRows'), $('swWrap').parentElement]) if (el) el.scrollTop = 0;
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
