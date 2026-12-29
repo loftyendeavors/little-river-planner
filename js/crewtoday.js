@@ -137,8 +137,10 @@
       open.text = text.value;
       go.disabled = !text.value.trim();
     } });
+    // A job in a garden the farm leaves out would stand on nobody's list, so only the gardens it shows are offered.
+    const shows = App.shows();
     const where = h('select.np-input', { onchange: () => (open.gardenId = where.value) }, h('option', { value: '' }, 'Anywhere'),
-      App.state.plan.gardens.filter(g => g.active !== false).map(g => h('option', { value: g.id, selected: g.id === open.gardenId }, g.name)));
+      App.state.plan.gardens.filter(g => g.active !== false && shows.garden(g)).map(g => h('option', { value: g.id, selected: g.id === open.gardenId }, g.name)));
     const go = P.key('Add it', () => {
       const { gardenId } = open;
       const words = open.text.trim();
