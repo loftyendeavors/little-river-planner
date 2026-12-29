@@ -2,7 +2,9 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-What the owner decided, and when. Newest first; an older line stands unless a newer one replaces it. `docs/PRODUCT.md` says what the planner is now: when a line here changes a rule, the rule is changed there in the same pull request. Read this page to learn why a rule is what it is, not before every build.
+**Decisions since December 29, 2026 each have a file of their own in [`docs/decisions/`](decisions/): add no rows here.** Two changes that both added a row at the top of this table could not be joined without a hand.
+
+What the owner decided, and when. Newest first; an older line stands unless a newer one replaces it, here or in that folder. `docs/PRODUCT.md` says what the planner is now: when a line here changes a rule, the rule is changed there in the same pull request. Read this page to learn why a rule is what it is, not before every build.
 
 | Date | Decision |
 |---|---|

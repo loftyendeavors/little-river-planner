@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in [`docs/decisions.md`](decisions.md). A build reads the first two sections and the one it works in.
+The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its section, and what was decided, with its date, in a file of its own in [`docs/decisions/`](decisions/). A build reads the first two sections and the one it works in.
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
 
@@ -406,7 +406,7 @@ Every module and feature can be turned on or off very easily, on the farm's page
 
 ## The look
 
-Claude proposes one direction, drawn on the owner's own farm, before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
+A new page starts as three rough forms. For the one the owner picks, and for a change to a kept page, Claude proposes one direction. All of it is drawn on the owner's own farm before anything is built (AGENTS.md §3). `DESIGN.md` stands, except where the owner's word has overridden it: rule 2 is not followed where it makes no sense, and simple and elegant is kept (Dec 15, 2026). Earlier looks (a calmer look not merged in December, and a whole-app comparison on the branch `perplexity/ui-comparison-2026-12-12`) are mined for ideas, not merged.
 
 **Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
 
@@ -438,4 +438,4 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 ## Decisions
 
-What was decided, and when, is in [`docs/decisions.md`](decisions.md), newest first. A new decision goes at the top of that table, and the rule it changes is changed on this page in the same pull request.
+What was decided, and when, is in [`docs/decisions/`](decisions/), a file each, and up to December 29, 2026 in [`docs/decisions.md`](decisions.md). A new decision is a new file, and the rule it changes is changed on this page in the same pull request.
