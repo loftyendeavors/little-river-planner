@@ -26,7 +26,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 
 ## 2. One steering loop, from the walk to the valve
 
-**The goal:** he walks House A and says how the plants look. The engine picks one move. Water, Climate and Scout all say that same move. He approves. It is sent and read back. The next walk says whether it worked. Who does what: `docs/PRODUCT.md`, "Steering: who decides, who sends, who explains".
+**The goal:** he walks House A and says how the plants look. The engine picks one move. Water, Climate and Scout all say that same move. He approves. It is sent and read back. The next walk says whether it worked. Who does what: `docs/product/houses.md`, "Steering: who decides, who sends, who explains".
 
 **The joined-up check.** On the made-up farm one walk goes in, and every part must name the same move. It is written with #1011, and each later step adds its part. If two parts disagree, nothing merges.
 
@@ -172,7 +172,7 @@ Part of "Done when" on every issue above.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Scout's tour in the app (#1296), in place of the set-up film (#345). Its drawing is kept (Dec 29, 2026, `docs/design/scout-tour/round-3/`); built when a building place is free.
-- Water and Health as questions on the Map (#1723). The drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-8/`); built when a building place is free. Fertility follows once it has figures.
+- Water and Health as questions on the Map (#1723). The drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`); built when a building place is free. Fertility follows once it has figures.
 
 ## Rules of this page
 

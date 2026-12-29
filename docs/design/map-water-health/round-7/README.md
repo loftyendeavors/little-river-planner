@@ -1,6 +1,6 @@
 # Water, Fertility and Health on the Map, round 7 (December 29, 2026)
 
-**Approved** (review book, page 236, Dec 29, 2026, 2:57 pm): "Getting better maybe they are a little more slim within bed, the less dark?". That note is in `../round-8/`, which is the drawing to build. The page itself is approved (round 3); this round was only how the beds look.
+**Approved** (review book, page 236, Dec 29, 2026, 2:57 pm): "Getting better maybe they are a little more slim within bed, the less dark?". That note is in `../round-8/`; the drawing to build is `../round-9/`. The page itself is approved (round 3); this round was only how the beds look.
 
 **The ask** (the project's chat, Dec 29, 2026, 2:36 pm, on round 6): "Still don't love any of these I'm sorry. Like seeing it per bed".
 

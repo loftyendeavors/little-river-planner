@@ -173,6 +173,14 @@
     return ofKind(book, 'spray').map(row => ({ id: row.id, row, until: hours(row).until })).filter(x => x.until === null || x.until > now)
       .sort((a, b) => (b.until ?? Infinity) - (a.until ?? Infinity));
   }
+  /** How one spray holds its beds on an instant, or null once it is over: { from: the first day of picking or '', until: the end of its hours or 0, unknown }. */
+  function holding(row, now) {
+    const { last, until } = hours(row), from = plus(last, (known(row.phi, 365) ?? NaN) + 1), days = from ? row.phi : null;
+    const out = { from: days > 0 && from > localDay(now) ? from : '', until: until !== null && until > now ? until : 0, unknown: until === null || days === null };
+    return out.from || out.until || out.unknown ? out : null;
+  }
+  /** The sprays that still keep people out of a bed or its crop from being picked. */
+  const holds = (book, now) => ofKind(book, 'spray').filter(row => holding(row, now));
   /**
    * What a bed's sprays say of picking it, or null when nothing holds: { from, until, unknown, rows }.
    *   from      the first day it can be picked. A label's days are counted whole: one day from a spray on Sunday is Tuesday, since Monday
@@ -181,16 +189,15 @@
    *   unknown   a figure of the label was never entered
    */
   function picking(book, gardenId, bedId, now) {
-    const today = localDay(now), out = { from: null, until: null, unknown: false, rows: [] };
+    const out = { from: null, until: null, unknown: false, rows: [] };
     for (const row of ofKind(book, 'spray')) {
       if (!covers(row, gardenId, bedId)) continue;
-      const { last, until } = hours(row), from = plus(last, (known(row.phi, 365) ?? NaN) + 1), days = from ? row.phi : null;
-      const holds = [days > 0 && from > today, until !== null && until > now, until === null || days === null];
-      if (!holds.some(Boolean)) continue;
+      const got = holding(row, now);
+      if (!got) continue;
       out.rows.push(row);
-      if (holds[0] && (!out.from || from > out.from)) out.from = from;
-      if (holds[1] && until > (out.until || 0)) out.until = until;
-      if (holds[2]) out.unknown = true;
+      if (got.from > (out.from || '')) out.from = got.from;
+      if (got.until > (out.until || 0)) out.until = got.until;
+      if (got.unknown) out.unknown = true;
     }
     return out.rows.length ? out : null;
   }
@@ -240,7 +247,7 @@
     return new Set(Object.values(mapOf(pestsOf(book).log)).flatMap(row => (isObj(row) && Array.isArray(row.photos) ? row.photos : [])).map(text).filter(Boolean));
   }
 
-  const API = { KINDS, LEVELS, ENDS, FORMS, CAME, MAX_PHOTOS, save, remove, order, product, products, entries, covers, hours, keepOut, picking, nextReleases, looksAgain, photoIds, plus };
+  const API = { KINDS, LEVELS, ENDS, FORMS, CAME, MAX_PHOTOS, save, remove, order, product, products, entries, covers, hours, keepOut, holds, picking, nextReleases, looksAgain, photoIds, plus };
   if (node) module.exports = API;
   root.LRFPestLog = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

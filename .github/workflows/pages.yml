@@ -14,7 +14,7 @@
 #
 # It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
 # the first step says so and stops (green), and the branch keeps being served as before. Once switched, only a commit whose run
-# passed is ever put up, and the site stays at, or moves to, the newest build that passed.
+# passed is ever put up, and the site stays at, or moves to, the newest build that passed and was there for the walk.
 #
 # What is served is only what the page loads at that commit (SERVE, in the step that gathers it): nothing of docs/, tests/, tools/
 # or worker/ is published. With it go js/built.js and sw.js, written by tools/shared.cjs (never committed, #296), and
@@ -35,7 +35,8 @@ permissions: {}
 jobs:
   deploy:
     name: Put the site up
-    # on the job, so that a run that stands aside at its "if" never takes a waiting one's place
+    # On the job, so that a run its "if" skips never takes a waiting one's place. One that starts and then stands aside can: what was
+    # waiting then goes up the next evening, or by hand.
     concurrency:
       group: pages
       cancel-in-progress: false

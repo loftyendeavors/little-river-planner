@@ -103,7 +103,7 @@ for name, lines in ran:   # a check that ran twice under one name is told apart,
     did[key] = lines
 if not part:
     bad.append('no part was named: python3 -I tests/verdict.py <log> <part>')
-if checks == 0:
+if checks == 0 and not (skipped and os.environ.get('LRF_CHECKS')):   # with a choice, a part may hold nothing but checks left for main
     bad.append('no result at all')
 if len(sys.argv) > 3:   # what this part ran, kept with the run
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[3])), exist_ok=True)

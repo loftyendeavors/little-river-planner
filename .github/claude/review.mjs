@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const RULES_FILE = /^(?:(?:AGENTS|CLAUDE)\.md$|tests\/REVIEW\.md$|\.(?:agents|claude|github)\/)/;
+export const RULES_FILE = /^(?:(?:AGENTS|CLAUDE)\.md$|tests\/(?:REVIEW\.md|(?:pick|functions)\.mjs)$|\.(?:agents|claude|github)\/)/;
 const PLAIN_NOTE = /^(?:README\.md|(?:tests|tools|worker)\/.*\.md)$/;
 
 export function isRulesFile(path) {

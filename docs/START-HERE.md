@@ -7,7 +7,7 @@ For a Claude session that picks the planner up with no earlier chats or memory. 
 ## Read first
 
 1. [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md): tiers, tests, reviews, merging.
-2. [PRODUCT.md](PRODUCT.md): the first two sections, then the section your work is in.
+2. [PRODUCT.md](PRODUCT.md): the first two sections, then the page of your area in [product/](product/).
 3. [ROADMAP.md](ROADMAP.md): the order of work.
 4. [DESIGN.md](../DESIGN.md) before any screen.
 
@@ -37,7 +37,7 @@ Two builders must never build the same thing.
 A screen is drawn and approved before it is built. Each issue says which picture counts.
 
 - `docs/design/` on `main` and on the branch `design/all-together`. Start from the newest round on your subject; the branch's `docs/design/README.md` is an index, and newer rounds are not all listed in it.
-- Many approvals since December 25, 2026 are pictured in the owner's review book, which is private to one account. What was settled is written in [decisions/](decisions/), [decisions.md](decisions.md) and PRODUCT.md. If an issue's picture is in neither place, ask the owner for it: don't build a screen from words alone.
+- Many approvals since December 25, 2026 are pictured in the owner's review book, which is private to one account. What was settled is written in [decisions/](decisions/), [decisions.md](decisions.md) and [product/](product/). If an issue's picture is in neither place, ask the owner for it: don't build a screen from words alone.
 
 ## Handing work in
 
