@@ -286,21 +286,22 @@
     return kept;
   }
   /**
-   * The color of a crop that stands in crates. The plan gives every flower one color, which would leave the Crates tab a page of one pink, so here a
-   * crop with no color of its own is given one: a flower grown for its color has that, and any other the first hue that no crop beside it has,
-   * looked for from a place its name decides, so that it keeps its color from year to year.
+   * The color of a crop that stands in crates. The plan gives every flower one color, which would leave the Crates tab a page of one pink, so here
+   * each crop has one of its own, from the greens and blues of the farm's land charts (css/parts.css, --np-hill): a crop often grown in crates keeps a
+   * set one, and any other takes the first hue that no crop beside it has, looked for from a place its name decides, so that it keeps its color
+   * from year to year. A color set on the crop itself is left to the beds, as it can be a warm one.
    */
-  const NATURAL = [[/anemone/, '#4a6ad2'], [/crocosmia/, '#e27428'], [/freesia/, '#8a5cd2'], [/snapdragon/, '#e2527f'], [/\bstock\b/, '#c25ac2'], [/sunflower/, '#e6b414'], [/lisianthus/, '#6f5fd8'],
-    [/lettuce/, '#7fb23c'], [/basil/, '#2f8f5a'], [/parsley/, '#4fa35a'], [/scallion/, '#5fae9a'], [/spinach/, '#3f8f6f'], [/chard/, '#d0487c']];
-  const SPARE = ['#c4487a', '#3f86c8', '#a89a1e', '#7a5cd0', '#2f9a94', '#b856c0', '#6f9e34', '#c98a1c', '#5670d6', '#3b9a63'];
+  const NATURAL = [[/anemone/, '#3f76a8'], [/crocosmia/, '#2f8f7f'], [/freesia/, '#55649a'], [/snapdragon/, '#6fb58c'], [/\bstock\b/, '#3d93ab'], [/sunflower/, '#a3bd55'], [/lisianthus/, '#5f8fc0'],
+    [/lettuce/, '#a3c25f'], [/basil/, '#2f7d57'], [/parsley/, '#6a9f4e'], [/scallion/, '#4fa59a'], [/spinach/, '#2e7f96'], [/chard/, '#4a6c9c']];
+  const SPARE = ['#3f76a8', '#4f9068', '#2f8f7f', '#8fb04e', '#55649a', '#3d93ab', '#6fb58c', '#4a7f9c', '#6a9f4e', '#6a7bb0'];
   const hueAt = color => +/--h:([\d.]+)/.exec(hueOf(color))[1], apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
   const crateColor = new Map();   // 'space|crop' → its color, as last drawn
   const colorIn = (eng, bedId, crop) => crateColor.get(`${bedId}|${crop.id}`) || eng.cropColor(crop);
   function crateColors(eng, items) {
     const colors = new Map(), crops = [...new Map(items.map(x => [x.p.cropId, x.r.c])).values()].sort((a, b) => natural(a.name, b.name) || natural(a.id, b.id)), left = [];
     for (const c of crops) {
-      const own = c.color || (NATURAL.find(([word]) => word.test(String(c.name || '').toLowerCase())) || [])[1];
-      if (own && (c.color || ![...colors.values()].includes(own))) colors.set(c.id, own); else left.push(c);
+      const own = (NATURAL.find(([word]) => word.test(String(c.name || '').toLowerCase())) || [])[1];
+      if (own && ![...colors.values()].includes(own)) colors.set(c.id, own); else left.push(c);
     }
     for (const c of left) {
       const start = [...String(c.name || c.id)].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 9973, 7), used = [...colors.values()].map(hueAt);
