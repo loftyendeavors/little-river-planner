@@ -59,13 +59,11 @@
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       seed: door('Seed', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
-      scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
     doors.crops.note.textContent = 'Prices, days and yields of every crop';
     doors.seed.note.textContent = 'What to order, and what came';
-    doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
     doors.timeline.note.textContent = 'Each bed through the season';
@@ -90,7 +88,7 @@
     doors.ends.el.disabled = !n && !k;
     // while the line over the bar speaks, it isn't said here a second time
     doors.farm.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Season, parts, saving and copies';
-    doors.scout.el.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
+    $('morePage').querySelector('.np-crest')?.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
   }
   function open() {
     $('morePage').hidden = false;
