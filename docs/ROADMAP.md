@@ -135,6 +135,7 @@ Part of "Done when" on every issue above.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
+- The next job on the grower's iPhone: the record it reads (#1744, being built), then the switch and the widget (#1745). Its drawings are kept (Dec 29, 2026); the large size, the day in order, has one more round to come.
 
 ## Rules of this page
 
