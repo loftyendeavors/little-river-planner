@@ -425,12 +425,12 @@
     if (found.length !== 1) throw new Error('That lot is no longer there.');
     return found[0];
   }
-  /** A new lot. input: { key, unit, quantity, about?, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate?, productCode? } */
+  /** A new lot. input: { key, unit, quantity, about?, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate?, productCode?, id? } id: where two devices may enter the same lot */
   function addLot(inventory, input, ctx) {
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
     const lot = { quantity: amountOf(input.quantity, unit, 'Quantity'), year: yearOf(input.year === undefined ? ctx.year : input.year), supplier: String(input.supplier || '').trim(), lotNumber: String(input.lotNumber || '').trim(), usable: status === 'usable',
-      storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
+      storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: input.id || 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
     if (input.about === true) lot.about = true;
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
     if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = Number.isInteger(input.packs) && input.packs > 1 ? input.packs : 1; }
@@ -439,7 +439,7 @@
     return lib;
   }
   /**
-   * Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier, germination (a percent). `kind` is the change log's word for the change.
+   * Change a lot. patch may hold quantity, status, year, lotNumber, storageNote, note, supplier, productCode, germination (a percent). `kind` is the change log's word for the change.
    * about: true says the quantity is an estimate, as a count from a photo is. It stays with the lot while seed is sown from it or comes
    * back, and a count that doesn't say it takes it off.
    */
@@ -448,7 +448,7 @@
     if ('quantity' in patch) after.quantity = amountOf(patch.quantity, before.unit, 'Quantity');
     if (patch.about === true) after.about = true; else if ('about' in patch || ('quantity' in patch && kind === 'count')) delete after.about;
     if ('year' in patch) after.year = yearOf(patch.year);
-    for (const key of ['lotNumber', 'storageNote', 'note', 'supplier']) if (key in patch) after[key] = String(patch[key] || '').trim();
+    for (const key of ['lotNumber', 'storageNote', 'note', 'supplier', 'productCode']) if (key in patch) after[key] = String(patch[key] || '').trim();
     if ('germination' in patch) { const said = germOf(patch.germination); if (said.percent !== percentOf(before)) after.germination = said; }
     if ('status' in patch) {
       if (!['usable', 'ordered', 'excluded'].includes(patch.status)) throw new Error('Choose on hand, ordered or set aside.');

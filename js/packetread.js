@@ -10,16 +10,17 @@
   const SL = root.LRFSeedLib || require('./seedlib.js');
 
   // ── what a code says ──
+  const codeText = text => String(text || '').trim().toUpperCase();
   /**
    * Johnny's: product, size and lot, "5576.48-116529". High Mowing: product and size, "7282-C", and on the same label once more with
    * something that isn't the lot, "7282-C;VIT31-14". Any other code is no packet's.
    */
   const RULES = [/^(\d{3,5}[A-Z]{0,2})(\.\d{1,3})?-(\d{4,8})$/, /^(\d{3,5})(-[A-Z]{1,2})(?:;.*)?$/];
   function read(text) {
-    const said = String(text || '').trim().toUpperCase(), found = RULES.map(rule => rule.exec(said)).find(Boolean);
+    const said = codeText(text), found = RULES.map(rule => rule.exec(said)).find(Boolean);
     return found ? { code: found[1] + (found[2] || ''), base: found[1], lot: found[3] || '' } : null;
   }
-  const baseOf = code => String(code || '').trim().toUpperCase().replace(/[.-][A-Z0-9]{1,3}$/, '');
+  const baseOf = code => codeText(code).replace(/[.-][A-Z0-9]{1,3}$/, '');
   /** One code to a packet, of the codes in a picture: where a label says its product twice, the longer code stands for it. */
   function onePer(codes) {
     const mid = c => [0, 1].map(i => c.at.reduce((sum, q) => sum + q[i], 0) / c.at.length), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -49,70 +50,98 @@
   }
 
   // ── which lot of the stock it is ──
+  /** Whether a product code of the list is this packet's product. The two sellers' numbers can be the same: a size tells them apart, and where the list has none, its supplier. */
+  function sameProduct(code, supplier, p) {
+    const own = codeText(code), seller = SL.supplierKey(supplier);
+    if (baseOf(own) !== p.base) return false;
+    if (own !== p.base) return own[p.base.length] === (p.code[p.base.length] || '.');
+    return !seller || seller === 'farm entry' || seller === (/-/.test(p.code) ? 'highmowing' : 'johnnys');
+  }
   /**
    * What each kind of packet seen means for the stock.
-   * rows: the count's rows (js/seedlib.js, countList); lots: every lot; varieties: the plan's.
-   * Gives for each { id, code, lot, n, variety, does, size, open }. does: the steps that take it in, in order,
-   *   { count: lot id } its packets are all there; { receive: lot id, n } it was on order; { add: n } packets no lot holds yet.
-   * size: seeds in one packet, 0 where it has to be asked. open: the list has seed gone from it, so the packet may be a started one.
-   * takes: how many packets that is. No variety: the code is on no variety of the plan. Nothing in does: these packets are counted already,
-   * or `some` of a lot of several are here and the rest are not.
+   * rows: the count's rows (js/seedlib.js, countList); sizes: seeds in one packet, by the label's code, as the grower has said (0: leave it out);
+   * more: the ids of those the grower says are more than the ones counted already.
+   * Gives for each { id, code, lot, n, variety, size, ask, does, takes, open, why }.
+   *   does: the steps that take it in: { count: lot id } its packets are all there; { receive: lot id, n } it was on order; { add: n } no lot holds them yet.
+   *   takes: how many packets that is. ask: nobody has said how many seeds such a packet has, and until then nothing is known of it.
+   *   open: the list has a lot like it with seed gone, so what lies there may be that started packet.
+   *   why, where nothing is taken: 'product' on no variety, or on two; 'grams' the list keeps it by weight; 'counted' already; 'part' the list's lot is not
+   *   whole, or more of it is elsewhere, so it is the grower's to judge; 'unlike' the list has another number of seeds in such a packet; 'out' left out.
    */
-  function match(seen, { rows, lots, varieties }) {
-    const used = new Set(), held = rows.filter(r => r.lot && r.unit === 'seeds'), waits = lots.filter(l => l && l.deleted !== true && l.unit === 'seeds' && SL.lifeOf(l) === 'ordered');
-    const codeOf = l => String(l.productCode || '').trim().toUpperCase();
-    return seen.map(p => {
-      const ids = new Set(varieties.filter(v => baseOf(v.sku) === p.base).map(v => v.id));
-      for (const l of [...held.map(r => r.lot), ...waits]) if (baseOf(l.productCode) === p.base && l.key.startsWith('v:')) ids.add(l.key.slice(2));
-      const variety = ids.size === 1 ? varieties.find(v => ids.has(v.id)) || null : null, out = { ...p, variety, does: [], size: 0, open: false, some: 0, takes: 0 };
-      if (!variety) return out;
-      const key = `v:${variety.id}`, mine = [...held.filter(r => r.stockKey === key).map(r => ({ lot: r.lot, mark: !!r.mark, packet: r.packet })), ...waits.filter(l => l.key === key).map(l => ({ lot: l, mark: false, packet: SL.packetOf({ lots, adjustments: [] }, l), waits: true }))];
-      const known = lots.find(l => l && codeOf(l) === p.code && l.packSize > 0 && l.unit === 'seeds');
-      out.size = known ? known.packSize : 0;
-      // the lot number has to be the same where the list has one, and so has the size where both say it: one lot is sold in packets of 50 and of 250
-      const sameSize = l => !codeOf(l) || codeOf(l) === p.code || codeOf(l) === p.base, started = x => !x.waits && x.lot.quantity < SL.packetsHold(x.packet, x.packet.packs);
-      const like = mine.filter(x => !used.has(x.lot.id) && x.lot.quantity > 0 && sameSize(x.lot) && (x.lot.lotNumber ? (p.lot ? x.lot.lotNumber.toUpperCase() === p.lot : codeOf(x.lot) === p.code) : codeOf(x.lot) && baseOf(codeOf(x.lot)) === p.base));
-      // a lot with no number on the list and seed gone from it is a started packet: a sealed one like it is another
-      const fits = like.filter(x => x.lot.lotNumber || x.mark || !started(x));
-      out.open = like.some(x => !x.mark && started(x));
-      let left = p.n;
-      for (const x of fits.filter(y => y.mark)) {
-        used.add(x.lot.id);
-        left -= x.packet.packs;
-      }
-      for (const x of fits.filter(y => !y.mark).sort((a, b) => !!a.waits - !!b.waits)) {
-        if (left <= 0) break;
-        const packs = x.packet.packs;
-        if (x.waits && SL.packetsApart(x.lot) === packs) out.does.push({ receive: x.lot.id, n: Math.min(packs, left) });
-        else if (packs <= left) out.does.push({ count: x.lot.id });
-        else {
-          out.some = left;   // fewer than the lot has: the others are open or elsewhere, so the lot is judged by the grower
-          left = 0;
-          continue;
-        }
-        used.add(x.lot.id);
-        if (!out.size) out.size = x.packet.size;
-        left -= packs;
-      }
-      if (left > 0) out.does.push({ add: left });
-      out.takes = out.some ? 0 : Math.min(p.n, out.does.reduce((sum, d) => sum + (d.add || d.n || mine.find(x => x.lot.id === d.count).packet.packs), 0));
+  function match(seen, { rows, inventory, varieties, sizes = new Map(), more = new Set() }) {
+    const lots = inventory.lots.filter(l => l && l.deleted !== true && /^v:/.test(l.key)), byName = new Map(varieties.map(v => [v.id, v])), used = new Set();
+    const seeds = lots.filter(l => l.unit === 'seeds'), like = (x, p) => x.key === `v:${p.variety.id}`;
+    const shelf = rows.filter(r => r.lot && r.unit === 'seeds' && r.lot.quantity > 0).map(r => ({ lot: r.lot, packet: r.packet, mark: !!r.mark }));
+    for (const l of seeds) if (SL.lifeOf(l) === 'ordered') shelf.push({ lot: l, packet: SL.packetOf(inventory, l), waits: true });
+    for (const x of shelf) {
+      x.code = codeText(x.lot.productCode);
+      x.number = codeText(x.lot.lotNumber);
+      x.packs = x.packet.packs;
+      x.whole = Math.min(x.packs, Math.floor(x.lot.quantity / x.packet.size + 1e-9));   // those of its packets no seed is gone from
+    }
+    const all = seen.map(p => {
+      const ids = new Set([...varieties.filter(v => sameProduct(v.sku, SL.supplierOf(v), p)).map(v => v.id), ...lots.filter(l => sameProduct(l.productCode, l.supplier, p)).map(l => l.key.slice(2))].filter(id => byName.has(id)));
+      const out = { ...p, variety: ids.size === 1 ? byName.get([...ids][0]) : null, size: 0, ask: false, does: [], takes: 0, open: false, why: '', left: 0 };
+      if (!out.variety) return { ...out, why: 'product' };
+      if (lots.some(l => l.unit === 'g' && l.quantity > 0 && like(l, out) && (codeText(l.productCode) === p.code || (p.lot && codeText(l.lotNumber) === p.lot)))) return { ...out, why: 'grams' };
+      const known = seeds.filter(l => like(l, out) && codeText(l.productCode) === p.code && l.packSize > 0).map(l => SL.packetOf(inventory, l).size).find(n => Number.isInteger(n) && n > 0);
+      out.size = (sizes.has(p.code) ? sizes.get(p.code) : known) || 0;
+      out.ask = !out.size && !sizes.has(p.code);
+      out.why = !out.size && !out.ask ? 'out' : '';
+      out.left = out.size ? p.n : 0;
       return out;
     });
+    // a lot of this very number first, for every packet, before one the list has no number for: that one may be another's
+    for (const sure of [true, false]) for (const p of all) {
+      if (!p.size) continue;
+      const fits = x => like(x.lot, p) && !used.has(x.lot.id) && (x.code === p.code || ((!x.code || x.code === p.base) && x.packet.size === p.size)) && (p.lot ? (sure ? x.number === p.lot : !x.number) : sure === (x.code === p.code));
+      for (const x of shelf.filter(fits).sort((a, b) => !!b.mark - !!a.mark || !!a.waits - !!b.waits)) {
+        if (!x.waits && x.whole < x.packs) p.open = true;
+        if (p.left <= 0 || !(x.whole || x.waits) || (x.mark && more.has(p.id))) continue;
+        const n = Math.min(p.left, x.waits ? x.packs : x.whole);
+        used.add(x.lot.id);
+        p.left -= n;
+        if (x.mark) p.why = p.why || 'counted';
+        else if (x.packet.size !== p.size) {
+          p.why = 'unlike';
+          continue;
+        } else if (x.waits && SL.packetsApart(x.lot) === x.packs) p.does.push({ receive: x.lot.id, n });
+        else if (!x.waits && x.whole === x.packs && n === x.packs) p.does.push({ count: x.lot.id });
+        else {
+          p.why = 'part';
+          continue;
+        }
+        if (!x.mark) p.takes += n;
+      }
+    }
+    for (const p of all) {
+      if (p.left > 0) p.does.push({ add: p.left });
+      else p.open = false;
+      p.takes += p.left;
+      if (p.takes) p.why = '';
+    }
+    return all;
   }
-  /** The stock with these packets taken in, each as full as its label says. sizes: seeds in one packet, by the label's code, where it was asked. */
-  function take(inventory, packets, sizes, ctx) {
+  /**
+   * The stock with these packets taken in, each as full as its label says. A lot made here is named after its label, so that two devices
+   * that both took in the same packets have one lot between them when they are joined (js/merge.js).
+   */
+  function take(inventory, packets, ctx) {
     let lib = inventory;
     for (const p of packets) for (const step of p.does) {
       if (step.add) {
-        const size = sizes.get(p.code) || p.size;
-        if (!(size > 0)) throw new Error(`How many seeds does the ${p.variety.name} packet say?`);
-        lib = SL.countAdd(lib, { key: `v:${p.variety.id}`, unit: 'seeds', quantity: size * step.add, packSize: size, packs: step.add, supplier: SL.supplierOf(p.variety), lotNumber: p.lot, productCode: p.code }, { ...ctx, name: p.variety.name });
+        const own = `seed_lot_label_${[p.variety.id, p.code, p.lot].join('_').replace(/[^\w]/g, '-')}`;
+        let id = own;
+        for (let n = 2; lib.lots.some(l => l && l.id === id); n++) id = `${own}_${n}`;
+        lib = SL.countAdd(lib, { id, key: `v:${p.variety.id}`, unit: 'seeds', quantity: p.size * step.add, packSize: p.size, packs: step.add, supplier: SL.supplierOf(p.variety), lotNumber: p.lot, productCode: p.code }, { ...ctx, name: p.variety.name });
         continue;
       }
       const id = step.receive || step.count;
       if (step.receive) lib = SL.receiveLot(lib, id, ctx, { packs: step.n, lotNumber: p.lot || undefined });
-      const lot = lib.lots.find(l => l.id === id), packet = SL.packetOf(lib, lot);
-      if (!lot.lotNumber && p.lot) lib = SL.updateLot(lib, id, { lotNumber: p.lot }, 'details', ctx) || lib;
+      const lot = lib.lots.find(l => l.id === id), packet = SL.packetOf(lib, lot), says = {};
+      if (!lot.lotNumber && p.lot) says.lotNumber = p.lot;
+      if (codeText(lot.productCode) !== p.code) says.productCode = p.code;   // with its size in it, so the size is not asked again
+      if (Object.keys(says).length) lib = SL.updateLot(lib, id, says, 'details', ctx) || lib;
       lib = SL.countLot(lib, id, { quantity: SL.packetsHold(packet, packet.packs) }, ctx);
     }
     return lib;

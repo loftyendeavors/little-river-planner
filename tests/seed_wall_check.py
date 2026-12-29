@@ -22,11 +22,12 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 URL = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 
-# a sheet of paper with this many seeds on it, none touching; print: lines of letters over it, as on a packet
-DRAW = """([seeds, print]) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 1500; const p = c.getContext('2d');
+# a sheet of paper with this many seeds on it, none touching; print: lines of letters over it, as on a packet; code: the packet's code beside them
+DRAW = """([seeds, print, code]) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 1500; const p = c.getContext('2d');
   p.fillStyle = '#f2f0ec'; p.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < seeds; i++) { p.save(); p.translate(150 + (i % 10) * 95 + (i * 37) % 21, 180 + Math.floor(i / 10) * 95 + (i * 53) % 21); p.rotate(i * 1.7); p.fillStyle = '#b8995f'; p.beginPath(); p.ellipse(0, 0, 18, 13, 0, 0, 7); p.fill(); p.restore(); }
   if (print) { p.fillStyle = '#28282c'; for (let i = 0; i < 9; i++) { p.font = `${28 + i * 9}px sans-serif`; p.fillText('Hybrid tomato, 100 seeds, lot 116529', 60, 160 + i * 140); } }
+  if (code) code.split(' ').forEach((row, y) => [...parseInt(row, 36).toString(2).padStart(21, '0')].forEach((bit, x) => { p.fillStyle = bit === '0' ? '#1c1c1c' : '#f2f0ec'; p.fillRect(900 + x * 8, 1200 + y * 8, 8, 8); }));
   return c.toDataURL('image/png').split(',')[1]; }"""
 # codes as a seed packet has them (product, size and lot), a row of the square to a number, dark where a bit is 0
 CODES = {"5576.50-116529": "9z4 m18e c7fm c4gy c61u m1tq 8e8 18utb sa3p 2im3 vtuc lieu bfjn 18t2g b0l lzhh c77s c6jr c9ig lyqd c3t",
@@ -131,6 +132,21 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     check("then the old lots come up, with the next photo", "47" in page.locator("#wallPage .np-sw-ask").inner_text(), page.locator("#wallPage").inner_text()[:300]); shot(page, "new-3-then")
     page.click('#wallPage header button[aria-label="Undo"]'); page.click('#wallPage header button[aria-label="Undo"]')
     check("Undo takes the new packets back", held() == [["5576.50", "", 250]], held())
+    page.context.close()
+
+    # ── a phone: a pile that begins with one new packet by itself, then an old lot beside its own packet, then seed with no packet by it ──
+    page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page.evaluate("""() => { const T = n => LRFApp.inventoryNow().lots.find(l => l.lotNumber === n), was = T('T4');
+      LRFApp.editStock('a started packet', (lib, ctx) => LRFSeedLib.addLot(LRFSeedLib.deleteLot(lib, was.id, ctx), { key: was.key, unit: 'seeds', quantity: 100, packSize: 250, packs: 1, lotNumber: '116529', productCode: '5576.50' }, ctx)); }""")
+    for i, (name, made) in enumerate([("one.png", page.evaluate(PACKETS, [CODES["5576.48-116529"]])), ("own.png", page.evaluate(DRAW, [31, False, CODES["5576.50-116529"]]))]):
+        at = Path(folder) / name; at.write_bytes(base64.b64decode(made)); os.utime(at, (1_750_000_000 + i * 60,) * 2)
+    page.evaluate("LRFSeedWall.open()"); photos(page, ["b.png", "own.png", "one.png"], '#wallPage .np-key:text-is("Add photos")'); page.click(f'#wallPage [data-bin="{crop}"]')
+    page.wait_for_selector('#wallPage :text("packet say?")'); page.fill('#wallPage [data-hook="wall-size"]', "50"); page.click('#wallPage .np-key:text-is("That many")')
+    page.click('#wallPage .np-key:text-is("Add 1")'); check("one new packet alone in a photo is taken in too", held() == [["5576.50", "116529", 100], ["5576.48", "116529", 50]], held())
+    page.click('#wallPage .np-key:has-text("as full")'); right(page); shot(page, "new-4-own"); keys = lambda: page.locator("#wallPage .np-sw-scout .np-key").all_inner_texts()
+    check("seed beside its own packet is counted for that lot", "116529" in page.locator("#wallPage header").first.inner_text() and "31" in page.locator("#wallPage .np-sw-ask").inner_text() and "Count again" in keys(), keys())
+    page.click('#wallPage .np-key:text-is("Yes")'); page.wait_for_selector('#wallPage .np-sw-ask :text("47")')
+    check("and the next photo is once more one whose lot the grower says", "Another lot" in keys() and held()[0] == ["5576.50", "116529", 31], [keys(), held()])
     page.context.close()
 
     # ── a phone, out loud: nothing is pressed from the bin's name to its end ──

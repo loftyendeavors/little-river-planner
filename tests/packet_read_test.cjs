@@ -4,7 +4,7 @@
 // usage: node packet_read_test.cjs <app-dir>
 const path = require('path'), assert = require('assert');
 const at = f => require(path.resolve(process.argv[2], 'js', f));
-const SL = at('seedlib.js'), P = at('packetread.js');
+const SL = at('seedlib.js'), P = at('packetread.js'), M = at('merge.js');
 const YEAR = 2027, varieties = [{ id: 'red', name: 'Red One', sku: '5576', source: 'Farm entry' }, { id: 'kale', name: 'Curly', sku: '7282' }, { id: 'pea', name: 'Tall', sku: '4120G.11' }];
 let n = 0;
 const ctx = () => ({ now: `2026-12-29T10:00:${String(n).padStart(2, '0')}.000Z`, today: '2026-12-29', uid: () => `u${++n}`, year: YEAR, name: '' });
@@ -14,7 +14,9 @@ const rowsOf = lib => {
   return lib.lots.filter(l => l.status === 'usable').map(lot => ({ lot, stockKey: lot.key, unit: lot.unit, packet: SL.packetOf(lib, lot), mark: marks[lot.id] || null }));
 };
 const look = (...texts) => P.gather([texts.map(text => ({ text }))]);
-const meet = (lib, seen) => P.match(seen, { rows: rowsOf(lib), lots: lib.lots, varieties });
+const meet = (lib, seen, more) => P.match(seen, { rows: rowsOf(lib), inventory: lib, varieties, ...more });
+const size = (code, n) => ({ sizes: new Map([[code, n]]) });
+const red = more => ({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50', ...more });
 const holds = lib => lib.lots.map(l => [l.key.slice(2), l.quantity, l.lotNumber, l.status]);
 const details = [];
 let passed = 0;
@@ -38,38 +40,81 @@ test('a label that says its product twice is one packet, and the one beside it a
 });
 test('three packets seen, then two of the same three, are three', () => assert.deepStrictEqual(P.gather([['7282-C', '7282-C', '7282-C'], ['7282-C', '7282-C']].map(l => l.map(text => ({ text })))).map(p => p.n), [3]));
 test('a packet bought and on the list is counted full, and takes its lot number', () => {
-  const lib = stock({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50' }), after = P.take(lib, meet(lib, look('5576.50-116529')), new Map(), ctx());
+  const lib = stock({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50' }), after = P.take(lib, meet(lib, look('5576.50-116529')), ctx());
   assert.deepStrictEqual(holds(after), [['red', 250, '116529', 'usable']]);
   assert.ok(rowsOf(after)[0].mark, 'counted');
 });
 test('the same packets looked at again change nothing', () => {
-  const lib = stock({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50' }), once = P.take(lib, meet(lib, look('5576.50-116529')), new Map(), ctx());
+  const lib = stock({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50' }), once = P.take(lib, meet(lib, look('5576.50-116529')), ctx());
   assert.deepStrictEqual(meet(once, look('5576.50-116529'))[0].does, []);
 });
-test('one lot in two sizes of packet is two lots of the stock', () => {
-  const lib = stock({ key: 'v:red', quantity: 250, packSize: 250, productCode: '5576.50' }), met = meet(lib, look('5576.50-116529', '5576.48-116529', '5576.48-116529'));
-  assert.deepStrictEqual(met.map(p => [p.does.map(d => Object.keys(d)[0]), p.size]), [[['count'], 250], [['add'], 0]]);
-  assert.throws(() => P.take(lib, met, new Map(), ctx()), /How many seeds/);
-  const after = P.take(lib, met, new Map([[met[1].code, 50]]), ctx());
+test('one lot in two sizes of packet is two lots of the stock, and an unknown size is asked first', () => {
+  const lib = stock(red()), look3 = look('5576.50-116529', '5576.48-116529', '5576.48-116529'), before = meet(lib, look3);
+  assert.deepStrictEqual(before.map(p => [p.does.map(d => Object.keys(d)[0]), p.size, p.ask, p.takes]), [[['count'], 250, false, 1], [[], 0, true, 0]]);
+  const after = P.take(lib, meet(lib, look3, size('5576.48', 50)), ctx());
   assert.deepStrictEqual(holds(after), [['red', 250, '116529', 'usable'], ['red', 100, '116529', 'usable']]);
-  assert.deepStrictEqual(meet(after, look('5576.50-116529', '5576.48-116529', '5576.48-116529')).map(p => p.does), [[], []], 'and a second look adds neither again');
+  assert.deepStrictEqual(meet(after, look3).map(p => p.does), [[], []], 'and a second look adds neither again');
+  assert.deepStrictEqual(meet(lib, look3, size('5576.48', 0))[1].why, 'out');
 });
 test('a packet on order arrives: one of two, and the other goes on waiting', () => {
-  const lib = stock({ key: 'v:pea', quantity: 200, packSize: 100, packs: 2, status: 'ordered', productCode: '4120G.11' }), after = P.take(lib, meet(lib, look('4120G.11-120001')), new Map(), ctx());
+  const lib = stock({ key: 'v:pea', quantity: 200, packSize: 100, packs: 2, status: 'ordered', productCode: '4120G.11' }), after = P.take(lib, meet(lib, look('4120G.11-120001')), ctx());
   assert.deepStrictEqual(holds(after).sort(), [['pea', 100, '', 'ordered'], ['pea', 100, '120001', 'usable']]);
 });
-test('a started packet on the list is not filled up by a sealed one like it', () => {
-  const lib = stock({ key: 'v:kale', quantity: 40, packSize: 100, productCode: '7282-C' }), [p] = meet(lib, look('7282-C'));
-  assert.deepStrictEqual([p.open, p.does, p.size], [true, [{ add: 1 }], 100]);
-  assert.deepStrictEqual(holds(P.take(lib, [p], new Map(), ctx())).map(l => l[1]), [40, 100]);
+test('a started packet is not filled up by a sealed one like it, with a lot number or without', () => {
+  for (const [lot, text, code] of [['', '7282-C', '7282-C'], ['116529', '5576.50-116529', '5576.50']]) {
+    const key = lot ? 'v:red' : 'v:kale', [p] = meet(stock({ key, quantity: 100, packSize: 250, productCode: code, lotNumber: lot }), look(text));
+    assert.deepStrictEqual([p.open, p.does, p.size], [true, [{ add: 1 }], 250]);
+    assert.deepStrictEqual(holds(P.take(stock({ key, quantity: 100, packSize: 250, productCode: code, lotNumber: lot }), [p], ctx())).map(l => l[1]), [100, 250]);
+  }
 });
 test('one of a lot’s three packets seen leaves the lot to the grower', () => {
-  const lib = stock({ key: 'v:kale', quantity: 300, packSize: 100, packs: 3, productCode: '7282-C' }), [p] = meet(lib, look('7282-C'));
-  assert.deepStrictEqual([p.does, p.some], [[], 1]);
+  const [p] = meet(stock({ key: 'v:kale', quantity: 300, packSize: 100, packs: 3, productCode: '7282-C' }), look('7282-C'));
+  assert.deepStrictEqual([p.does, p.takes, p.why], [[], 0, 'part']);
 });
 test('a code on two varieties, or on none, is left to the grower', () => {
-  assert.strictEqual(meet(stock(), look('9999.11-100000'))[0].variety, null);
-  assert.strictEqual(P.match(look('7282-C'), { rows: [], lots: [], varieties: [...varieties, { id: 'twin', name: 'Twin', sku: '7282' }] })[0].variety, null);
+  assert.strictEqual(meet(stock(), look('9999.11-100000'))[0].why, 'product');
+  assert.strictEqual(P.match(look('7282-C'), { rows: [], inventory: stock(), varieties: [...varieties, { id: 'twin', name: 'Twin', sku: '7282' }] })[0].why, 'product');
+});
+test('the same number at the other seller is another product', () => {
+  const own = [{ id: 'red', name: 'Red One', sku: '3215', supplier: 'Johnny’s Selected Seeds' }], met = text => P.match(look(text), { rows: [], inventory: stock(), varieties: own })[0].why;
+  assert.deepStrictEqual([met('3215.11-100000'), met('3215-C')], ['', 'product']);
+});
+test('a lot entered without a product code is the packet’s when its size is, and is not added again', () => {
+  for (const status of ['usable', 'ordered']) {
+    const lib = stock(red({ productCode: '', status })), [p] = meet(lib, look('5576.50-116529'), size('5576.50', 250)), after = P.take(lib, [p], ctx());
+    assert.deepStrictEqual(holds(after), [['red', 250, '116529', 'usable']], status);
+    assert.strictEqual(meet(after, look('5576.50-116529'))[0].why, 'counted', 'its code is kept, so the size is not asked again');
+  }
+  assert.deepStrictEqual(meet(stock(red({ productCode: '5576' })), look('5576.48-116529'), size('5576.48', 50))[0].does, [{ add: 1 }], 'another size is another packet');
+  assert.strictEqual(meet(stock(red({ productCode: '' })), look('5576.50-116529'))[0].ask, true, 'the size is not taken from it');
+});
+test('the lot of the very number comes first, whichever was entered first, and an unnumbered one is not another’s', () => {
+  const lib = stock(red(), red({ lotNumber: '116529' })), [a, b] = lib.lots;
+  assert.deepStrictEqual(meet(lib, look('5576.50-116529'))[0].does, [{ count: b.id }]);
+  assert.deepStrictEqual(meet(lib, look('5576.50-120001', '5576.50-116529')).map(p => p.does), [[{ count: a.id }], [{ count: b.id }]]);
+});
+test('one packet seen uses up one counted lot, and the next is new', () => {
+  const lib = [1, 2].reduce(l => P.take(l, meet(l, look('5576.50-116529'), { ...size('5576.50', 250), more: new Set(['5576.50|116529']) }), ctx()), stock());
+  assert.deepStrictEqual(holds(lib).map(l => l[1]), [250, 250]);
+  assert.deepStrictEqual(['1', '11', '111'].map(n => meet(lib, look(...[...n].map(() => '5576.50-116529')))[0]).map(p => [p.why, p.takes]), [['counted', 0], ['counted', 0], ['', 1]]);
+});
+test('a packet like one counted already can still be a new one, and one on order comes in with it', () => {
+  const had = stock(red()), once = P.take(had, meet(had, look('5576.50-116529')), ctx()), lib = SL.addLot(once, { unit: 'seeds', year: '', packs: 1, status: 'ordered', ...red() }, ctx());
+  assert.strictEqual(meet(lib, look('5576.50-116529'))[0].why, 'counted');
+  const after = P.take(lib, meet(lib, look('5576.50-116529'), { more: new Set(['5576.50|116529']) }), ctx());
+  assert.deepStrictEqual(holds(after), [['red', 250, '116529', 'usable'], ['red', 250, '116529', 'usable']]);
+});
+test('a lot kept in grams, one with other seeds to the packet, and an order whose amount was changed are left to the grower', () => {
+  const why = (lot, text, more) => (([p]) => [p.why, p.does])(meet(stock(lot), look(text), more));
+  assert.deepStrictEqual(why(red({ unit: 'g', quantity: 5, packSize: 5 }), '5576.50-116529'), ['grams', []]);
+  assert.deepStrictEqual(why(red({ packSize: '' }), '5576.50-116529', size('5576.50', 100)), ['unlike', []]);
+  assert.deepStrictEqual(why(red({ packSize: 100, packs: 2, quantity: 180, status: 'ordered' }), '5576.50-116529'), ['part', []]);
+});
+test('two devices that took in the same packets have them once when joined', () => {
+  const start = { gardens: [], beds: [], plantings: [], crops: [], varieties, seedInventory: stock(red()) }, on = () => ({ ...start, seedInventory: P.take(start.seedInventory, meet(start.seedInventory, look('5576.50-116529', '7282-C', '7282-C'), size('7282-C', 100)), ctx()) });
+  const { ok, plan, why } = M.merge(start, on(), on());
+  assert.ok(ok, why);
+  assert.deepStrictEqual(holds(plan.seedInventory), [['red', 250, '116529', 'usable'], ['kale', 200, '', 'usable']]);
 });
 
 const failed = details.map(d => d.name);
