@@ -1,5 +1,5 @@
 """Count seed by photo (js/seedwall.js), gone through as a grower does: on a phone one bin from a pile of photos, with a photo that is of no
-lot, one that is of another lot than the one named, and Undo; the same out loud, with what Scout says and hears stood in for; then on a computer the wall with that bin
+lot, one that is of another lot than the one named, and Undo; new packets known by the codes on their labels; the same out loud, with what Scout says and hears stood in for; then on a computer the wall with that bin
 open and a photo for one lot.
 
 usage: python3 -I seed_wall_check.py <app-dir> [<folder for pictures>]
@@ -27,6 +27,14 @@ DRAW = """([seeds, print]) => { const c = document.createElement('canvas'); c.wi
   p.fillStyle = '#f2f0ec'; p.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < seeds; i++) { p.save(); p.translate(150 + (i % 10) * 95 + (i * 37) % 21, 180 + Math.floor(i / 10) * 95 + (i * 53) % 21); p.rotate(i * 1.7); p.fillStyle = '#b8995f'; p.beginPath(); p.ellipse(0, 0, 18, 13, 0, 0, 7); p.fill(); p.restore(); }
   if (print) { p.fillStyle = '#28282c'; for (let i = 0; i < 9; i++) { p.font = `${28 + i * 9}px sans-serif`; p.fillText('Hybrid tomato, 100 seeds, lot 116529', 60, 160 + i * 140); } }
+  return c.toDataURL('image/png').split(',')[1]; }"""
+# codes as a seed packet has them (product, size and lot), a row of the square to a number, dark where a bit is 0
+CODES = {"5576.50-116529": "9z4 m18e c7fm c4gy c61u m1tq 8e8 18utb sa3p 2im3 vtuc lieu bfjn 18t2g b0l lzhh c77s c6jr c9ig lyqd c3t",
+    "5576.48-116529": "6tc m11a c4v6 c59e c4o2 m1fi 8e8 18tmn q2zk kvus fqi4 vk5c pfix 18tvp 6jq m1ay c5gw c8ep c62a lzrk bdm",
+    "9999.11-100000": "800 m20u c5gi c5nm c9lu ly9q 8e8 18v0f tjiq n1w4 11jjr r39a 3jbr 18st5 7hn lz6i c8xe c5k8 c7ne lyai btv"}
+PACKETS = """codes => { const c = document.createElement('canvas'); c.width = 1500; c.height = 2000; const p = c.getContext('2d'); p.fillStyle = '#b89a72'; p.fillRect(0, 0, c.width, c.height);
+  codes.forEach((rows, i) => { p.save(); p.translate(400 + (i % 2) * 700, 480 + Math.floor(i / 2) * 900); p.rotate([0.1, -0.2, 0.06, 1.7][i % 4]); p.fillStyle = '#f6f4ee'; p.fillRect(-240, -340, 480, 680); p.fillStyle = '#5f7f52'; p.fillRect(-200, -300, 400, 330);
+    rows.split(' ').forEach((row, y) => [...parseInt(row, 36).toString(2).padStart(21, '0')].forEach((bit, x) => { p.fillStyle = bit === '0' ? '#1c1c1c' : '#f6f4ee'; p.fillRect(-84 + x * 8, 90 + y * 8, 8, 8); })); p.restore(); });
   return c.toDataURL('image/png').split(',')[1]; }"""
 LOTS = "LRFApp.state.plan.seedInventory.lots.filter(l => /^T[1-4]$/.test(l.lotNumber || '')).map(l => [l.lotNumber, l.quantity, l.about === true])"
 
@@ -103,6 +111,26 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     ended = page.locator('#wallPage :text("Which bin is next?")').count() > 0 and grams()[0] == 0
     page.click('#wallPage .np-key:text-is("Undo")')
     check("the last lot that is not there ends the bin, and Undo brings it back", ended and grams() == [2, False], [ended, grams()])
+    page.context.close()
+
+    # ── a phone: the first photo of the pile is of the bin's new packets ──
+    page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page.evaluate("""() => { const T = n => LRFApp.inventoryNow().lots.find(l => l.lotNumber === n), was = T('T4');
+      LRFApp.editStock('a packet as it was ordered', (lib, ctx) => LRFSeedLib.addLot(LRFSeedLib.deleteLot(lib, was.id, ctx), { key: was.key, unit: 'seeds', quantity: 250, packSize: 250, packs: 1, year: '', productCode: '5576.50' }, ctx)); }""")
+    at = Path(folder) / "new.png"; at.write_bytes(base64.b64decode(page.evaluate(PACKETS, [CODES[c] for c in ("5576.50-116529", "5576.48-116529", "5576.48-116529", "9999.11-100000")]))); os.utime(at, (1_750_000_000,) * 2)
+    held = lambda: page.evaluate("LRFApp.inventoryNow().lots.filter(l => l.productCode && l.productCode.startsWith('5576')).map(l => [l.productCode, l.lotNumber, l.quantity])")
+    page.evaluate("LRFSeedWall.open()"); before = page.evaluate("LRFApp.inventoryNow().lots.length")
+    photos(page, ["b.png", "new.png"], '#wallPage .np-key:text-is("Add photos")'); page.click(f'#wallPage [data-bin="{crop}"]')
+    page.wait_for_selector('#wallPage :text("packet say?")'); shot(page, "new-1-size")
+    page.fill('#wallPage [data-hook="wall-size"]', "50"); page.click('#wallPage .np-key:text-is("That many")')
+    page.wait_for_selector('#wallPage :text("3 new packets. Add them?")'); shot(page, "new-2-add")
+    check("new packets are known by their labels, and one that is on no list is said", "1 not on your list" in page.locator("#wallPage .np-sw-scout").inner_text() and held() == [["5576.50", "", 250]], page.locator("#wallPage .np-sw-scout").inner_text())
+    page.click('#wallPage .np-key:text-is("Add 3")')
+    check("one yes takes them in: the one on the list as full, two of another size as a lot of their own", held() == [["5576.50", "116529", 250], ["5576.48", "116529", 100]] and page.evaluate("LRFApp.inventoryNow().lots.length") == before + 1, held())
+    page.click('#wallPage .np-key:has-text("as full")'); right(page)
+    check("then the old lots come up, with the next photo", "47" in page.locator("#wallPage .np-sw-ask").inner_text(), page.locator("#wallPage").inner_text()[:300]); shot(page, "new-3-then")
+    page.click('#wallPage header button[aria-label="Undo"]'); page.click('#wallPage header button[aria-label="Undo"]')
+    check("Undo takes the new packets back", held() == [["5576.50", "", 250]], held())
     page.context.close()
 
     # ── a phone, out loud: nothing is pressed from the bin's name to its end ──

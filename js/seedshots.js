@@ -58,10 +58,11 @@
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(from, 0, 0, canvas.width, canvas.height);
     return canvas;
   }
-  async function fromFile(file) {
+  /** A photo as large as it was taken, up to `side`: a label's code needs more of it than seed does. */
+  async function fromFile(file, side = SIDE) {
     const bitmap = await createImageBitmap(file);
     try {
-      return drawn(bitmap, bitmap.width, bitmap.height, SIDE);
+      return drawn(bitmap, bitmap.width, bitmap.height, side);
     } finally {
       bitmap.close();
     }
@@ -190,7 +191,9 @@
   }
   const kept = lotId => keeping.then(() => base('readonly', lots => lots.get(lotId))).then(found => found || null, () => null);
 
-  const api = { steady, fromFile, count, canSee, look, keep, kept };
+  const less = canvas => (Math.max(canvas.width, canvas.height) > SIDE ? drawn(canvas, canvas.width, canvas.height, SIDE) : canvas);
+
+  const api = { steady, fromFile, less, count, canSee, look, keep, kept };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFSeedShots = api;
 })(typeof window === 'undefined' ? globalThis : window);

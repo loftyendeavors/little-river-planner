@@ -5,7 +5,7 @@
  *
  *   node tools/app_folder.cjs <this repository> <app folder to write>
  *
- * It writes js/ (without pwa.js), the two style sheets, the walk pictures and index.html. It writes no data: a plan, its photos and the seed lists
+ * It writes js/ (without pwa.js), the two style sheets, the walk pictures, the label reader (readers/) and index.html. It writes no data: a plan, its photos and the seed lists
  * are not in this repository and are put into <app folder>/data by hand. Running tools/build_site.cjs on the result gives
  * this repository's own index.html back, line for line.
  */
@@ -32,4 +32,5 @@ fs.mkdirSync(path.join(OUT, 'pictures'), { recursive: true });
 for (const file of require('./walk_pictures.cjs')) {
   fs.copyFileSync(path.join(REPO, file), path.join(OUT, file));
 }
+fs.cpSync(path.join(REPO, 'readers'), path.join(OUT, 'readers'), { recursive: true });
 console.log(JSON.stringify({ out: OUT, scripts: scripts.length, page: 'index.html', styles: sheets.join(', ') }));

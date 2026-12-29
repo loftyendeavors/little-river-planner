@@ -425,7 +425,7 @@
     if (found.length !== 1) throw new Error('That lot is no longer there.');
     return found[0];
   }
-  /** A new lot. input: { key, unit, quantity, about?, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate? } */
+  /** A new lot. input: { key, unit, quantity, about?, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate?, productCode? } */
   function addLot(inventory, input, ctx) {
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
@@ -434,7 +434,7 @@
     if (input.about === true) lot.about = true;
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
     if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = Number.isInteger(input.packs) && input.packs > 1 ? input.packs : 1; }
-    for (const key of ['packLabel', 'orderDate']) if (input[key]) lot[key] = String(input[key]);
+    for (const key of ['packLabel', 'orderDate', 'productCode']) if (input[key]) lot[key] = String(input[key]);
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
