@@ -26,6 +26,11 @@
   const gardenOf = id => App.state.plan.gardens.find(g => g.id === id);
   const placeOf = id => (gardenOf(id) ? root.LRFHouses.short(gardenOf(id)) : 'Former garden');
   const nameOf = z => (z.name.toLowerCase().includes(placeOf(z.gardenId).toLowerCase()) ? z.name : `${placeOf(z.gardenId)}, ${z.name}`);
+  /** For a look-up: a zone's name and its place, and the week as This week reads it, with what was approved. */
+  root.LRFZoneReads = { nameOf, placeOf, week: status => {
+    const { day, days, week: { rows, monday, approved, zoneIds } } = reading(status);
+    return { day, days, rows, monday, approved, zoneIds };
+  } };
   /** A zone's name under its own house's name, which is not said twice. */
   function shortName(z) {
     const place = placeOf(z.gardenId);
