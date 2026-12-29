@@ -249,9 +249,9 @@
           }
         }
       }
-      // A photo the farm walk or a task names is no variety's (#451): it stays while the plan here or the one coming in names it,
+      // A photo the farm walk, a task or a look for pests names is no variety's (#451): it stays while the plan here or the one coming in names it,
       // whatever the file brings. Taken out here it would be taken out on every device at the next sync.
-      const namedIn = own => (root.LRFWalkLog ? root.LRFWalkLog.photoIds(own && own.waterFeed) : []);
+      const namedIn = own => [root.LRFWalkLog, root.LRFPestLog].flatMap(log => (log ? [...log.photoIds(own && own.waterFeed)] : []));
       const named = new Set([wasInfo, resolvedKeep].flatMap(own => [...namedIn(own)]));
       for (const id of named) keptIds.add(id);
       let carriedThumbs = {};

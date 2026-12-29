@@ -25,7 +25,7 @@
     if (S) {
       name = S.garden.name;
       const w = 1240, h = 560, rows = S.rows ? say.rows(S.garden) : say.opened(S.garden, day, ask, view.front), what = S.rows ? 'rows' : 'opened';
-      const L = S.rows ? Lay.openRows(rows.spec.rows, w, h, say.months, S.garden.kind === 'towers') : Lay.open(S.garden, w, h, { beside: say.beside(S.garden), rows: S.garden.kind === 'crates' ? say.crateRows() : null });
+      const L = S.rows ? Lay.openRows(rows.spec.rows, w, h, say.months, S.garden.kind === 'towers') : Lay.open(S.garden, w, h, { beside: say.beside(S.garden), rows: S.garden.kind === 'crates' ? say.crateRows() : null, towers: S.garden.kind === 'towers' ? say.together(S.garden, day) : null });
       const [left, top, right, foot] = L.rim, wide = L.w + left + right, tall = L.h + top + foot, z = Math.min((W - 20) / wide, (MOST - TOP - 10) / tall);
       start(TOP + tall * z + 10);
       g.save();
@@ -34,7 +34,7 @@
       Page.studio().paint.paint(g, what, rows.spec, L, left, top, day);
       g.restore();
     } else {
-      const B = lay.box, s = Math.min((W - 40) / (B[2] - B[0]), (MOST - TOP - 60) / (B[3] - B[1])), ox = B[0] - 20 / s, oy = B[1] - (TOP + 40) / s;
+      const ends = lay.gardens.map(g => g.sheet[1] + g.sheet[3]), B = [...lay.box.slice(0, 3), Math.max(...ends)], s = Math.min((W - 40) / (B[2] - B[0]), (MOST - TOP - 60) / (B[3] - B[1])), ox = B[0] - 20 / s, oy = B[1] - (TOP + 40) / s;
       start(TOP + 60 + (B[3] - B[1]) * s);
       for (const x of lay.gardens) {
         g.save();

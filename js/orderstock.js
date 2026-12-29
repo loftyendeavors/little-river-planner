@@ -13,9 +13,10 @@
 
   /**
    * The page's three groups. old: past half its days, or past them all ('gone'). free: the rest of what can be sold. done: this
-   * week's crops with nothing free. Each row: the stock row, its amount, the oldest day in it, and what each kitchen is promised.
+   * week's crops with nothing free, and older ones used otherwise in the last week, whose entry can still be taken back (uses:
+   * each with `on`, the day it was entered). Each row: the stock row, its amount, the oldest day in it, and what each kitchen is promised.
    */
-  function read({stock,orders,picks,keepsOf,today,week}) {
+  function read({stock,orders,picks,keepsOf,today,week,uses=[]}) {
     const promised = s => orders.filter(o=>live(o) && !o.dispatchedAt && o.week===s.week)
       .map(o=>({key:o.key,name:o.name,amount:o.lines.filter(l=>same(l,s)).reduce((n,l)=>n+amountOf(l),0)})).filter(p=>p.amount);
     const groups = new Map(), rows = [];
@@ -35,7 +36,8 @@
       // What is used otherwise comes off the oldest picking too, so only that one can be written off.
       g.first = !rows.some(x=>slotOf(x.slot)===slotOf(g.slot) && x.date<g.date);
     }
-    const done = stock.filter(s=>s.week===week && !(s.free>0) && (s.picked || s.held || s.needed || s.out))
+    const used = s => uses.some(u=>slotOf(u)===slotOf(s) && u.on && K.age(u.on,today)<=LINGER);
+    const done = stock.filter(s=>!(s.free>0) && (s.week===week ? s.picked || s.held || s.needed || s.out : used(s)))
       .map(s=>({id:slotOf(s)+'|done',state:'done',slot:s,amount:0,plantingIds:[],promised:promised(s)}));
     return {old:rows.filter(g=>g.state!=='fresh').sort((a,b)=>a.date.localeCompare(b.date)),free:rows.filter(g=>g.state==='fresh'),done};
   }
@@ -84,11 +86,12 @@
     const offer = (g,look) => nkey('iv','Offer',look,`data-id="${esc(g.id)}" aria-label="Offer ${esc(name(g.slot))}"`);
     const off = g => nkey('use','Write off','',`data-index="${g.slot.index}" data-reason="Spoilage" ${g.state==='gone'?`data-amount="${g.amount}"`:''} aria-label="Write off ${esc(name(g.slot))}"`);
     const none = !model.old.length && !model.free.length;
+    const promised = model.done.every(g=>g.promised.length || g.slot.out || g.slot.needed);
     const list = `<section class="np-or-card np-iv-list">
       ${model.old.length?`<div class="np-iv-group"><header><h3>Getting old</h3><small>Free</small></header>${model.old.map(g=>line(g,{under:old(g),act:g.state==='gone'?off(g):offer(g,g.id===at.id?'white':'')})).join('')}</div>`:''}
       ${model.free.length?`<div class="np-iv-group"><header><h3>Free to sell</h3>${model.old.length?'':'<small>Free</small>'}<small class="np-iv-to">Promised</small></header>${model.free.map(g=>line(g,{under:day(g),bar:bar(g),act:offer(g,g.id===at.id?'white':'')})).join('')}</div>`:''}
-      ${none?`<div class="np-iv-group"><p class="np-iv-none">${model.done.length?'Everything picked is promised.':'Nothing picked yet.'}</p></div>`:''}
-      ${model.done.length?`<div class="np-iv-group"><header class="np-iv-done"><h3>All promised</h3><div>${model.done.map(g=>button('iv',pic({...g.slot,name:name(g.slot)},40),
+      ${none?`<div class="np-iv-group"><p class="np-iv-none">${model.done.length?(promised?'Everything picked is promised.':'Nothing picked is free.'):'Nothing picked yet.'}</p></div>`:''}
+      ${model.done.length?`<div class="np-iv-group"><header class="np-iv-done"><h3>${promised?'All promised':'Nothing free'}</h3><div>${model.done.map(g=>button('iv',pic({...g.slot,name:name(g.slot)},40),
         `data-id="${esc(g.id)}" aria-pressed="${g.id===at.id}" title="${esc(name(g.slot))}" aria-label="${esc(name(g.slot))}"`)).join('')}</div></header></div>`:''}</section>`;
     const g = [...model.old,...model.free,...model.done].find(x=>x.id===at.id);
     if (!g) return `<div class="np-iv">${list}</div>`;
@@ -99,6 +102,7 @@
         ${g.amount && d.cents?`<p class="np-iv-worth"><b>${cash(Math.round(g.amount*d.cents/1000))}</b><small>at ${d.price}</small></p>`:''}</header>
       <p class="np-iv-facts">${facts.map(([word,n])=>`<span data-part="${word}" ${word==='to pick'?'class="late"':''}><b>${n/1000}</b> ${word}</span>`).join('')}</p>
       ${g.promised.length?`<p class="np-iv-for" ${g.state==='done'?'data-done':''}>Promised to ${g.promised.map(p=>`${esc(p.name)} ${p.amount/1000}`).join(', ')}</p>`:''}
+      ${d.uses.map(u=>`<p class="np-iv-used"><span>${esc(units(s,u.amount))}, ${u.reason==='Spoilage'?'written off':esc(u.reason.toLowerCase())}</span>${button('use-undo','Undo',`class="np-or-link" data-id="${esc(u.id)}" aria-label="Undo: ${esc(units(s,u.amount))} of ${esc(name(s))}"`)}</p>`).join('')}
       ${!g.amount || g.state==='gone' || !d.kitchens.length?'':`<h3>Offer them to</h3><div class="np-iv-to-who">${d.kitchens.map(k=>button('iv-who',`<b>${esc(k.name)}</b><small>${k.had}</small>`,`data-id="${esc(k.id)}" aria-pressed="${k.id===d.who.id}"`)).join('')}</div>
         ${d.more?nkey('iv-more','More kitchens','quiet'):''}
         ${at.wording?`<textarea data-iv-words rows="4" aria-label="The message">${esc(d.words)}</textarea>`:`<p class="np-or-words">${esc(d.words)}</p>${button('iv-words','Change the words','class="np-or-link"')}`}

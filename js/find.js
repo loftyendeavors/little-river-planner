@@ -708,14 +708,13 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !App.crew && !document.querySelector('dialog[open]:not(.np-seek, #looseList, #printCard)');
+  const able = () => App.state.ready && !App.crew && !document.querySelector('dialog[open]:not(.np-bar-card)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
     if (!able()) return false;
     if (card && card.open) { box.select(); return true; }
-    root.LRFLooseEnds.close();   // one card of the bar at a time
-    root.LRFPrint.close();
+    root.LRFBarCard.shut();   // one card of the bar at a time
     const t0 = performance.now();
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
