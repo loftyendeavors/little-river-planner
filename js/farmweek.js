@@ -2238,12 +2238,14 @@
     const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters });
     return { sim, series, read, meters, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
   }
-  /** A root zone as it stands on a day: as read that day, or as the evening before left it. short: the inches it is under its refill point. */
-  function levelNow({ sim, read, refill, tawIn, startLevel }, date) {
+  /** A root zone as it stands on a day: as read that day, or as the evening before left it. short: the inches it is under its refill point.
+   *  perMinute: the points a minute of its water adds. readAt: when today's reading was taken, or null. */
+  function levelNow({ sim, read, refill, rate, tawIn, startLevel }, date) {
     const readToday = read.find(r => r.date === date);
     const before = sim.daily.findLast(d => d.date < date);
     const level = readToday ? readToday.pctUsable : before ? before.level : startLevel;
-    return { level, state: F.rootZoneState(level, refill), short: round(Math.max(0, refill - level) / 100 * tawIn, 2) };
+    return { level, state: F.rootZoneState(level, refill), short: round(Math.max(0, refill - level) / 100 * tawIn, 2),
+      perMinute: round(rate / 60 / tawIn * 100, 4), readAt: finite(readToday?.ms) ? readToday.ms : null };
   }
   /** Which way a zone's water goes from last week to this one, by its minutes at its rate: under 0.05 in is no change, a fifth of what the crop uses in the week or more is a lot. */
   function changeOf(ran, before, plan, account) {

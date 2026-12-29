@@ -238,7 +238,7 @@
   /** Whether a yes was given on the day it is for. An extra run is asked for the day before, so such a yes is a Start on Clocks. */
   const onItsDay = a => farmDay(a.at) === a.on;
   /**
-   * What the Clocks page takes from the week: { extra, zones }. extra: when the first extra run that waits is for ("today", "on Saturday"),
+   * What the Clocks page takes from the week: { extra, zones }. A zone's soil is its level, where it is too dry (refill), the points a minute of water adds and when it was read today. extra: when the first extra run that waits is for ("today", "on Saturday"),
    * or ''. zones: by id, dry (the day its soil went too dry, or ''), under (points under its dry line, the driest lowest), answered (its extra
    * run has had its answer), and ask, the extra run that waits, where one start gives all of it: { minutes, take }. An extra run is asked for
    * the day before. take is the yes of a grower who waters now: it stands for today, so that tomorrow does not run it again. A zone has one
@@ -250,7 +250,7 @@
       const { here, today } = daysOf(v, z), dry = z.row.now.state === 'Too dry';
       let from = today;
       while (dry && from > 0 && here[from - 1].state === 'Too dry') from--;
-      return [z.id, { dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) && !hasToday.has(z.id) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
+      return [z.id, { soil: { ...z.row.now, refill: z.row.refill }, dry: dry ? here[from].date : '', under: z.row.now.level - z.row.refill, answered: !!z.ask?.answer, ask: z.ask?.runs === 1 && free(z.item, z) && !hasToday.has(z.id) ? { minutes: Math.round(z.ask.minutes), take: () => answer(v, z.item, [z], 'approved', v.day) } : null }];
     })) };
   }
   const UNSEEN_AFTER = 120;   // seconds

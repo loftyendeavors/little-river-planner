@@ -213,6 +213,7 @@ the build that wrote them (`step3b`, `f053`), and that does not say what they co
 | **Fresh days** (`keeping.js`; the row on Crop data) | `how long a picking keeps` (the oldest picking leaves first; the grower's days, storage weeks and suggestions) | `crop-data` | `keeping` |
 | **Towers** (`towerjob.js`, `towerspage.js`, `towersheets.js`, `towerpic.js`) | `tower job` (a day's varieties laid over the towers, what that changes in the plan, its rockwool sheets) | `towers` (a job changed, planted and undone, the kind of tower, the maker's figure, and on a phone planted by sections, at 1440 and 390) | |
 | **Restaurant orders** (`orders.js`, `orderstock.js`, `orderbills.js`, `worker/orders/`) | `restaurant orders` (the service's rules, stock, picks by bed, a short harvest shared, what is getting old, what each invoice waits for) | `orders` (an order from review to delivery at 1440 and 390, against the service's own code) | `tools/orders_faults.py`, run by hand |
+| **Messages on the phone** (`worker/messages/`) | `phone messages` (who may turn them on, a test to one phone only, the encryption against the standard's own example, an address that has ended) | none yet: the page is not built | `phonemessages` |
 | **Crates** (`cratejob.js`, `cratespage.js`, `cratepic.js`) | `crate job` (which plantings stand in the same crates, what a change of them does to the plan, where each plant is drawn) | `crate-page` (flowers put into the same crates, planted and undone, how the crates stand, and on a phone planted crate by crate, at 1440 and 390) | |
 | **Fill Short Weeks** (`shortweeks.js`, `shortpage.js`) | `short weeks` (where a day's towers or a set of crates go once more, nothing booked twice, what each week then has, the rockwool and plug trays) | `short-weeks` (opened from Towers and from a crate planting, one week and all of them filled and undone with the page still up, at 1440 and 390) | |
 | **Pests: looks, sprays and releases** (`pestlog.js`, `pestproducts.js`, `pestspage.js`, `pestform.js`, `pestsay.js`) | `pest record` (until when nobody goes in, from which day a bed is picked, the next release and its order day, a look answered by a later one, shape, notes, two devices joined), `pest products` (what is offered in a place, by its label and its crop; a figure nobody read is never made up) | `pests` (a spray, a release and a look written down, what each then asks, an entry put right and taken out, the hours running down, printing, what Today, the harvest sheet and a bed’s card say of it, at 1440 and 390) | `pests` |
@@ -225,8 +226,8 @@ What the table does not say, said plainly:
 - Checks that cover every feature rather than one are `what the build changed`, `hooks`, `scale`, `plain` (plain words),
   `polish`, `r1` (where things live), `wide` and `screens`; the plumbing ones (`the files the merge writes`, `the job that takes
   main in`, `the made-up farm`, `the built site`) check the repository's own tools.
-- The sync service and the fetch service (`worker/`) are checked from `tools/`, beside their code (`sync service`, `fetch
-  service`, `page reader`).
+- The sync service, the fetch service and the message service (`worker/`) are checked from `tools/`, beside their code (`sync service`, `fetch
+  service`, `phone messages`, `page reader`).
 
 **New checks go into the suite of their feature, not into one file per build.** A build that changes a feature adds its lines
 to the check the table names for it (the nearest `*_test.cjs` for a figure, the nearest `*_check.py` for a screen), and its

@@ -113,6 +113,7 @@ snapfirst
 fullroom
 stockload
 ecowitt
+phonemessages
 placements
 farmday
 climate
@@ -237,6 +238,7 @@ script() {
     diseaseweather) SCRIPT=$T/mutate_diseaseweather.py; ARGS="$APP $F $T $PLAN" ;;   # #637 (#349 step 2): greenhouse disease-weather rules (js/diseaseweather.js)
     diseaserisk) SCRIPT=$T/mutate_diseaserisk.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1206 PR 1: house disease risk rules (js/diseaserisk.js)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
+    phonemessages) SCRIPT=$T/mutate_phone_messages.py; ARGS="$REPO $F" ;;   # messages on the grower's phone: the private Worker and the way to it (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
     climate) SCRIPT=$T/mutate_climate.py; ARGS="$APP $F $T" ;;   # #642: controller log DST fall-back/spring-forward and blank limits (js/climate.js)

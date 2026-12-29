@@ -122,7 +122,13 @@
     hill = null;
     return year;
   }
-  const said = d => year.say.said(year.say.dateOf[clamp(d, 0, year.DAYS - 1)]);
+  /** A day as it is said. Garlic set in October is picked in the next year, which the slide does not reach: its month and year are said. */
+  const said = d => {
+    const { say, DAYS } = year;
+    if (d < DAYS) return say.said(say.dateOf[Math.max(0, d)]);
+    const on = new Date(App.planYear(), 0, 1 + d);
+    return `${UI.MONTHS[on.getMonth()]} ${on.getFullYear()}`;
+  };
   function statesOf(d) {
     if (year.day === d) return year.states;
     year.day = d;
@@ -519,7 +525,7 @@
     wake();
   }
   function show() {
-    plan();
+    Object.assign(film, { say: plan().say, lay: year.lay });   // the plan it was set out for: any word asked may have read a newer one since
     front = null;
     choose();
     for (const [key] of KEYS) parts.keys[key].setAttribute('aria-pressed', String(at.only && at.state === key));
@@ -573,7 +579,7 @@
       else view.refresh();
       return;
     }
-    if (year.say !== root.LRFMapPage.say() || year.lay !== root.LRFMapPage.lay()) show();
+    if (film.say !== root.LRFMapPage.say() || film.lay !== root.LRFMapPage.lay()) show();
   }
 
   // ── a phone: a tile a garden, painted on one canvas, and under them the same foot ──
@@ -584,7 +590,7 @@
       film = null;
       return;
     }
-    const known = film && film.farm === farm && film.wide === farm.wide && parts.el.isConnected && year && year.say === farm.say && year.lay === farm.lay;
+    const known = film && film.farm === farm && film.wide === farm.wide && parts.el.isConnected && film.say === farm.say && film.lay === farm.lay;
     if (known) return;
     const { own } = page, canvas = h('canvas.np-year-tiles', { 'aria-hidden': 'true' });
     film = { farm, wide: farm.wide, canvas, keys: new Map() };
