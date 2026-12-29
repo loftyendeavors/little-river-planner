@@ -426,7 +426,13 @@
       if (!valid(ctx) || !Array.isArray(batches)) throw new Error('Reload the inbox.');
       return { batches, conversations: conversations || [], choices: choices || [], supportsSetup: Array.isArray(conversations), valid: () => valid(ctx), signature: JSON.stringify([batches, conversations, choices]) };
     }
-    return { publish, schedule, manage, inbox, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    /** Which kitchens have a page, and whether it is paused: [{ account, year, paused }]. Their links stay in here. */
+    async function pages() {
+      const { links } = await call(current(), 'GET');
+      if (!Array.isArray(links)) throw new Error('Reload the links.');
+      return links.map(({ account, year, paused }) => ({ account, year: String(year), paused: !!paused }));
+    }
+    return { publish, schedule, manage, inbox, pages, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
   if (node) module.exports = { buildSheet, connect, catalog, selected };
   else {

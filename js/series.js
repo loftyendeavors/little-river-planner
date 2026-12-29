@@ -107,11 +107,35 @@
     App.setView('map');
     root.LRFMapPage.crops();
   }
+  const placeName = (eng, bed) => { const g = (eng.gardenOf(bed) || {}).name || ''; return /^\d/.test(bed.bed) ? `${g} ${bed.bed}` : root.LRFWeek.placeText(g, [bed.bed]); };
+  /**
+   * The open bed one press may put a waiting planting in without a question, or null. It takes the planting on its own day and for all of its days,
+   * at the length and with the plants it had, in the same kind of ground, with nothing the planner would warn of. The plants are counted because a
+   * wider bed, or a whole one for what stood in some rows, would sow more than was planned; one whose count was never written down gets no offer.
+   * The garden it left comes first, the bed it left last: it was taken out of there. `not`: beds already named for another planting.
+   */
+  function openFor(eng, w, not = new Set()) {
+    const left = eng.bedOf((w.wait || {}).from), garden = left && eng.gardenOf(left);
+    if (!garden || !eng.isSoilBed(left)) return null;
+    const had = +w.ft > 0 ? +w.ft : eng.capOf(left), shows = App.shows(eng), rank = x => (x.bed.id === left.id ? 2 : x.garden.id === garden.id ? 0 : 1);
+    const all = S.homes(eng, w).filter(x => !not.has(x.bed.id) && eng.isSoilBed(x.bed) && x.garden && x.garden.type === garden.type && shows.bed(x.bed) && shows.garden(x.garden)
+      && Math.abs(x.r.physicalLength - had) < 0.5 && x.r.plants === w.wait.plants && !x.r.frostCut && !x.frost && !eng.dateWarnings(x.p, x.r).length && !S.pastSowings(eng, [x.p], E.d2s(new Date())).length);
+    return all.sort((a, b) => rank(a) - rank(b))[0] || null;
+  }
   /** Its row in Loose ends. */
   function loose() {
     const eng = App.state.engine, all = App.waiting(), n = all.length;
-    const items = most => all.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, most).map(w => ({ crop: w.cropId, variety: w.varietyId, open: showWaiting,
-      name: `${root.LRFWeek.cropName((eng.crop(w.cropId) || {}).name)} has no bed`, detail: [`Goes in ${day(E.s2d(w.date))}`, waitingSize(eng, w)].filter(Boolean).join(', ') }));
+    const items = most => {
+      const named = new Set();
+      return all.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, most).map(w => {
+        const crop = root.LRFWeek.cropName((eng.crop(w.cropId) || {}).name), goes = `Goes in ${day(E.s2d(w.date))}`, home = openFor(eng, w, named), item = { crop: w.cropId, variety: w.varietyId, open: showWaiting };
+        if (!home) return { ...item, name: `${crop} has no bed`, detail: [goes, waitingSize(eng, w)].filter(Boolean).join(', ') };
+        named.add(home.bed.id);
+        const place = placeName(eng, home.bed), garden = root.LRFMapLay.shorter((eng.plan.gardens || []).map(g => g.name)).find(x => x[0] === home.garden.name), short = garden && garden.length > 1 ? `${garden[garden.length - 1]} ${home.bed.bed}` : '';
+        return { ...item, name: `${crop} for ${day(E.s2d(w.date))} has no bed`, detail: `${place} is open, ${num(home.r.physicalLength, 1)} ft`,
+          answer: { words: 'Plant it there', phone: short ? `Plant it in ${short}` : 'Plant it there', done: { name: `${crop} is in ${place}`, detail: goes }, run: () => App.placeWaiting(w.id, home.bed.id, {}, 'whole', true) } };
+      });
+    };
     return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', n, go: 'Place it', open: showWaiting, items }] : [];
   }
 
@@ -160,5 +184,5 @@
     App.on('plan', () => drawBox(false));
     App.on('sel', () => drawBox(true));
   }
-  root.LRFSeries = { init, waitingPanel, share, drawBox, fillWaiting, loose };
+  root.LRFSeries = { init, waitingPanel, share, drawBox, fillWaiting, openFor, loose };
 })(window);
