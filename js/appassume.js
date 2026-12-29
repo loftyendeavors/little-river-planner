@@ -999,10 +999,20 @@
       if (farm.length > 60) return refuse('A name of 60 letters or fewer.');
       if (!Number.isInteger(year) || year < 2000 || year > 2100) return refuse('A year, such as ' + IO.seasonYear() + '.');
       if (farm === was.farm && year === planYear()) return false;
+      // the grower's own yields agreed to at a season's end come into use as the plan is turned past it, and go again with it turned back
+      const from = planYear(), own = root.LRFOwnYields.turn(state.plan, from, year), figures = own.length ? listStep(next => root.LRFOwnYields.put(next, own)) : null;
       const label = year === planYear() ? `Rename the farm to ${farm}` : farm === was.farm ? `Set the plan’s year to ${year}` : `Name the farm ${farm}, ${year}`;
-      if (!commit(label, [{ kind: 'settings', before: was, after: { ...was, farm, year } }], { unchecked: true })) return false;
+      if (!commit(label, [{ kind: 'settings', before: was, after: { ...was, farm, year } }, ...(figures || [])], { unchecked: true })) return false;
       setDate(state.date);
-      toast(label, { label: 'Undo', run: undo });
+      const many = `${own.length} of your own yields ${own.length === 1 ? 'is' : 'are'}`;
+      toast(figures ? `${label} · ${many} ${year > from ? 'now in use' : 'put back as before'}` : label, { label: 'Undo', run: undo });
+      return true;
+    }
+    /** The answer to "Use your own yields next year?": what LRFOwnYields.read asked and the grower left on, none for a season's yields kept as they are. No figure changes until the plan is turned. */
+    function setOwnYields(chosen) {
+      const year = planYear(), before = state.plan.settings || {}, label = chosen.length ? `${chosen.length} of your own yields for ${year + 1}` : `Yields kept as they are for ${year + 1}`;
+      if (!commit(label, [{ kind: 'settings', before, after: { ...before, ownYields: root.LRFOwnYields.answer(year, chosen) } }], { unchecked: true })) return false;
+      toast(chosen.length ? `${label} · they come into use when the plan is turned to ${year + 1}` : label, { label: 'Undo', run: undo });
       return true;
     }
     /**
@@ -1135,6 +1145,7 @@
       setFeature,
       setFeatures,
       setFarmInfo,
+      setOwnYields,
       setPhone,
       setPlace,
       setHarvestOrder,
