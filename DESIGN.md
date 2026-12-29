@@ -422,7 +422,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   the season and the revenue.
 - **"This week" shows only while the plan has this week in it.** Outside the season the column and the figure in the head leave.
 - **A crop opens on its year**, a bar for each place it grows in: nursery, growing and picked, where they fall over all its plantings there. The days are typed in the bar.
-  A bar's stage is never narrower than its figure. What the crop gives each week stands under it, in the unit it is sold by. Today is a dark line; orange means only that something needs doing.
+  A bar's stage is never narrower than its figure. What the crop gives in a week stands under it, a tile a month: the average of the weeks that give, in the unit it is sold by, and how many they are where some give none. A tile is deeper the more it gives, the one with this week in it has a ring, and pointing at one, or a tap, says each of its weeks. Today is a dark line; orange means only that something needs doing.
 - **The growing days are always days in the bed.** What a figure is counted from is a menu at the foot of the crop, changed by that menu alone.
 - **Figures use regular ink regardless of source.** Units and supporting words are muted, and a light fill marks a field. **Sources** names the origin of
   every figure in words. Restoring a setting uses the same change and Undo as clearing it.
