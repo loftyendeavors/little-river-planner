@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
-import { target } from '../worker/orders/quickbooks.mjs';
+import { access, target, tokenFile } from '../worker/orders/quickbooks.mjs';
 import { callback } from '../worker/orders/connection.mjs';
 import { monday, offers } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
@@ -152,6 +152,19 @@ test('other use respects holds, declining releases produce and never bills',asyn
   assert.equal(end.stock[0].free,21500);
   assert.equal(posts.length,0);
   assert.equal((await chef()).weeks[0].items[0].remaining,18000);
+});
+test('a write-off is taken back once, and only its own amount comes free',async () => {
+  const {farm} = setup();
+  const v = await farm(), use = {...harvest[0],action:'other',reason:'Spoilage'};
+  const one = await farm({...use,amount:2500,revision:v.revision});
+  const two = await farm({...use,amount:1000,revision:one.revision});
+  assert.equal(two.stock[0].free,v.stock[0].free-3500);
+  const id = two.uses.find(u=>u.amount===2500).id;
+  await assert.rejects(farm({action:'other-undo',use:id,revision:one.revision}),/Orders changed/);
+  const back = await farm({action:'other-undo',use:id,revision:two.revision});
+  assert.equal(back.stock[0].free,v.stock[0].free-1000);
+  assert.deepEqual(back.uses.map(u=>u.amount),[1000]);
+  await assert.rejects(farm({action:'other-undo',use:id,revision:back.revision}),/already taken back/);
 });
 test('lost QuickBooks reply retries the same persisted request without remapping or double billing',async () => {
   const {chef,farm,act,run,send,posts,env} = setup();
@@ -1080,6 +1093,29 @@ test('two presses mail once, and a lost answer is never repeated by itself',asyn
   assert.equal(v.orders[0].invoice.mail.state,'check');
   await assert.rejects(press(),/already sent/);
   assert.equal(mails.length,1);
+});
+test('paid is what QuickBooks says is left, and a voided one is not called paid',async()=>{
+  const {signIn,settle,bill,farm,intuit,calls,env} = signedOut({production:true});
+  await signIn(); await settle();
+  const v = await bill(), key = v.orders[0].key, was = await (await env.BOOK.get('orders/v1')).text();
+  const says = async inv => { intuit.lastInvoice = {Id:'5',...inv}; return (await farm({action:'invoice-paid'})).paid; };
+  assert.deepEqual(await says({TotalAmt:24,Balance:24}),{});
+  assert.deepEqual(await says({TotalAmt:24,Balance:4.5}),{[key]:{left:450}});
+  assert.deepEqual(await says({TotalAmt:24,Balance:0}),{[key]:{left:0}});
+  assert.deepEqual(await says({TotalAmt:0,Balance:0}),{});
+  assert.deepEqual(await says({TotalAmt:24}),{});
+  assert.deepEqual(await says({Id:'6',TotalAmt:24,Balance:0}),{});
+  const asked = calls.filter(c=>/Id%20in/.test(c.url));
+  assert.ok(asked.length && asked.every(c=>!c.options.method && !c.options.body));
+  assert.equal(await (await env.BOOK.get('orders/v1')).text(),was);
+});
+test('two that renew the QuickBooks sign-in at once both get the one that was saved, though the second is refused',async()=>{
+  const {env} = setup(), file = tokenFile(env,'sandbox/100'), put = (access,expires) => env.BOOK.put(file,JSON.stringify({refresh:'r',access,expires}));
+  await put('old',0);
+  const refused = async () => { await put('winner',Date.now()+3600000); return new Response('{}',{status:400}); };
+  assert.equal(await access(env,refused,'sandbox/100'),'winner');
+  await put('old',0);
+  assert.equal(await access(env,async()=>new Response('{}',{status:400}),'sandbox/100'),null);
 });
 test('an address QuickBooks refuses can be tried again',async()=>{
   const {signIn,settle,check,bill,farm,mails,intuit} = signedOut({production:true});
