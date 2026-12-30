@@ -3,7 +3,7 @@
 #          request, or whose pull request conflicts with main (GitHub starts no run for the pull request then; the plan says so in
 #          a warning). A draft never gets "All checks"; marking it ready starts the full run.
 #   full   every part, side by side (about eight minutes), with lint. On a ready pull request, on a push to main and when started
-#          with workflow_dispatch (by hand).
+#          with workflow_dispatch (by hand). On a pull request, only the browser checks the change can affect (the job "scope").
 # The job "plan" decides, from the event, so that no job runs twice for one commit of a pull request: a pull request's own run
 # does everything, and a push to a branch that has an open pull request starts nothing more than "plan" (and a last job that
 # says so). "All checks" is the one result to require before a merge: on main it is the rollup job itself; on pull requests
@@ -23,9 +23,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-  # about 11 pm, 5 am, 11 am and 4 pm in Massachusetts in winter; runs only on the farm's server (see the plan job's "if")
+  # about 8 pm, 9 pm, 5 am, 11 am and 4 pm in Massachusetts in winter, an hour later in summer; runs only on the farm's server (see
+  # the plan job's "if"). The first two, one for each half of the year, start just before the evening walk, so that the build it
+  # walks has passed by the time pages.yml looks; a main that has passed already is not checked again.
   schedule:
-    - cron: '0 4,10,16,21 * * *'
+    - cron: '0 1,2,10,16,21 * * *'
 permissions:
   contents: read
 # One group for a branch's pull request run and its dispatched run (so that taking main in cancels the run of the commit it
@@ -131,8 +133,8 @@ jobs:
               if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
                 # a file renamed is read under both names, so a T3 file moved away is still seen (reviewer on #283)
                 # T3 lists (AGENTS.md section 1, plus waterfeed per #553); .github/claude/review.mjs reads these two lines from main.
-                T3_FIGURES='engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|farmcore|farmweek|climate|cropguide|waterfeed|pestproducts'
-                T3_SAVING='store|sync|merge|snapshots|planshape|planio|sales|advicelog|walklog|pestlog'
+                T3_FIGURES='engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|farmcore|farmweek|climate|cropguide|waterfeed|pestproducts|bedchoices|gaps|ownyields'
+                T3_SAVING='store|sync|merge|snapshots|planshape|planio|sales|advicelog|walklog|pestlog|forecastlog|recording'
                 why=$(printf '%s\n' "$files" | grep -E '^js/('"$T3_FIGURES"'|'"$T3_SAVING"')\.js$|^worker/|^tools/(build_site|shared|sheets|app_folder)\.cjs$|^tests/(farm/|(run|b|env|setup)\.sh$|(verdict|pages|plan_store|invite_check)\.py$|known-faults\.json$)|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
                 if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
               else whole="the files of #$number could not be read"; files=""; fi
@@ -170,9 +172,9 @@ jobs:
   #               any of them, so only the node part and lint run.
   #   full        anything else, a file renamed out of or into those lists (both its names are counted), an empty change, a base
   #               that cannot be found, or any run on main (#296): every part runs.
-  # Rules files among those paths (AGENTS.md, CLAUDE.md, tests/REVIEW.md, .agents/**, .claude/**, .github/**) still wait on
-  # Reading gate until a reading names the head SHA. It reads git only and runs nothing of the branch; it does not run when the
-  # plan says a pull request's own run will.
+  # Rules files among those paths (AGENTS.md, CLAUDE.md, tests/REVIEW.md, tests/pick.mjs, tests/functions.mjs, .agents/**, .claude/**, .github/**) still wait on
+  # Reading gate until a reading names the head SHA. The answer is read from git alone; the choice of checks after it runs the
+  # branch's own tests/pick.mjs, with no key. The job does not run when the plan says a pull request's own run will.
   scope:
     name: scope
     needs: plan
@@ -181,6 +183,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
+      parts: ${{ steps.pick.outputs.parts || needs.plan.outputs.parts }}
+      only: ${{ steps.pick.outputs.only }}
+      why: ${{ steps.pick.outputs.why }}
     steps:
       # getting the code takes seconds, and now and then hangs until the job's own limit: after 3 minutes it is tried once more
       # (the same in "part" and "lint")
@@ -219,7 +224,27 @@ jobs:
             if [ -n "$files" ] && ! grep -qEv "$notes_re" <<< "$files"; then scope=notes
             elif [ -n "$files" ] && ! grep -qEv "$no_browser_re" <<< "$files"; then scope=no_browser; fi
           fi
-          echo "scope=$scope" | tee -a "$GITHUB_OUTPUT"
+          { echo "scope=$scope"; echo "base=$base"; } | tee -a "$GITHUB_OUTPUT"
+      # Which browser checks the change can affect, and so which parts (tests/pick.mjs). On a branch's full run only: main always runs
+      # them all, as does a run started by hand, and the site is published from main alone. When this step fails its outputs are empty, and then everything runs.
+      - uses: actions/setup-node@v4
+        if: needs.plan.outputs.mode == 'full' && steps.scope.outputs.scope == 'full' && github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        with:
+          node-version: 22
+      - name: The checks this change can affect
+        id: pick
+        if: needs.plan.outputs.mode == 'full' && steps.scope.outputs.scope == 'full' && github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        env:
+          BASE: ${{ steps.scope.outputs.base }}
+          PARTS: ${{ needs.plan.outputs.parts }}
+        run: |
+          npm install --silent --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/pick" acorn@8.19.2
+          picked=$(node tests/pick.mjs "$BASE" "$PARTS" "$RUNNER_TEMP/pick")
+          printf '%s' "$picked" | jq -r '"parts=\(.parts | tojson)", "only=\(.only)", "why=\(.why)"' | tee -a "$GITHUB_OUTPUT"
   part:
     name: ${{ matrix.part || 'parts' }}
     needs: [plan, scope]
@@ -229,7 +254,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.scope.outputs.scope == 'no_browser' && '["node"]' || needs.plan.outputs.parts) }}
+        part: ${{ fromJSON(needs.scope.outputs.scope == 'no_browser' && '["node"]' || needs.scope.outputs.parts) }}
     env:
       LRF_WORK: ${{ github.workspace }}/../lrf-work
       # on main the build before is what main was before this push; on a branch setup.sh finds where the branch left main
@@ -264,6 +289,7 @@ jobs:
         env:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only, which keeps a pull request's run short
+          LRF_CHECKS: ${{ needs.scope.outputs.only }}   # the checks this change can affect; empty, all of them (tests/pick.mjs)
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
       # A built-site part (site1 to site6, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
       # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
@@ -275,6 +301,7 @@ jobs:
           LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
           LRF_SHOTS: ${{ runner.temp }}/shots
           PART: ${{ matrix.part }}
+          LRF_CHECKS: ${{ needs.scope.outputs.only }}
         run: |
           if python3 -I tests/verdict.py "$RUNNER_TEMP/part.log" "$PART" "$RUNNER_TEMP/ran/ran-$PART.json"; then exit 0; fi
           case "$PART" in site2|smoke1) exit 1 ;; site*|smoke*) ;; *) exit 1 ;; esac   # site2 and smoke1 hold sync-site and join-site
@@ -350,6 +377,7 @@ jobs:
           REF: ${{ github.ref }}
           SCOPE: ${{ needs.scope.result }}
           ANSWER: ${{ needs.scope.outputs.scope }}
+          WHY: ${{ needs.scope.outputs.why }}
           PART: ${{ needs.part.result }}
           LINT: ${{ needs.lint.result }}
         run: |
@@ -361,6 +389,7 @@ jobs:
           else
             echo "scope: ${ANSWER:-unknown}"
             if [ -n "$NOTE" ]; then echo "$NOTE"; fi
+            if [ -n "${WHY:-}" ]; then echo "$WHY"; fi
           fi
           test "$PLAN" = "success" && test "$SCOPE" = "success" && test "$PART" = "success" && test "$LINT" = "success"
       # bookkeeping, after the verdict and unable to change it: where the run's time went

@@ -1,6 +1,7 @@
 """Scout's look-ups about a house, the weather, harvests and a zone's week (js/scoutreads.js), on the made-up farm with a stand-in for the
 greenhouse service (tests/scout/service.py), on Sunday, June 27, 2027 at noon. Each figure is held to the one its own page shows, each
-record to the list the sync service keeps (worker/lrf-plan-sync.js, SCOUT), and what is not known has to say so.
+record to the list the sync service keeps (worker/lrf-plan-sync.js, SCOUT), and what is not known has to say so. Then what goes with a question
+that goes on from the last one.
 usage: python3 -I scoutreads_check.py <app folder>      ALL=1 prints what is sent for one question of each kind"""
 import datetime
 import functools
@@ -66,7 +67,7 @@ with sync_playwright() as pw:
     def text(selector):
         return " ".join(page.locator(selector).first.inner_text().split())
 
-    before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+    before = page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
     house = page.evaluate("""async () => {
       const own = window.fetch;
       const pages = ['crops', 'map', 'crops', 'map'];
@@ -140,7 +141,7 @@ with sync_playwright() as pw:
     check("a misheard house is offered back", "House A" in read("house", "House Eh").get("near", []))
     held = read("zone", "North Field west")
     check("a zone on hold says so", "on hold" in held["approval"] and held["minutesADay"] == 30, held)
-    check("looking changed nothing in the plan", page.evaluate("JSON.stringify(LRFApp.state.plan)") == before)
+    check("looking changed nothing in the plan", page.evaluate("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == before)
 
     # ── an old reading, a week that waits, and what is off ──
     service.STATE["age"] = 200
@@ -208,6 +209,114 @@ with sync_playwright() as pw:
     later.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }")
     hidden = read("house", "House A", on=later)
     check("readings two hours old are not given as now's while the window is hidden", "now" in now and "gap" in hidden and "now" not in hidden, [now, hidden])
+
+    # ── a question that goes on from the last one ──
+    talk = farm()
+    talk.evaluate("""() => {
+      Object.assign(window, { sent: [], refuse: false });
+      LRFApp.sync = () => ({ riverEnabled: () => true });
+      LRFApp.linkService = () => ({ base: 'https://lrf-plan-sync.test-account.workers.dev', key: 'made-up' });
+      const own = window.fetch;
+      window.fetch = (url, opts) => {
+        if (!String(url).endsWith('/river')) return own(url, opts);
+        const body = JSON.parse(opts.body);
+        sent.push(body);
+        if (refuse && (body.before || body.open)) return Promise.resolve(Response.json({ error: 'no' }, { status: 400 }));
+        return Promise.resolve(Response.json({ topic: window.answerAs || 'map', answer: 'Answer ' + sent.length + '.', model: 'claude-sonnet-5.6' }));
+      };
+      LRFApp.setView('map');
+      LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), { id: 'c-test', name: 'Hartwood Bistro' }];
+    }""")
+
+    def ask(q, fresh=False):
+        """What was sent for this question, each request without its day and its records."""
+        if fresh and talk.is_visible("#pinput"):
+            talk.locator("#pinput").press("Escape")
+        if not talk.is_visible("#pinput"):
+            talk.keyboard.press("Alt+k")
+        n = talk.evaluate("sent.length")
+        talk.fill("#pinput", q)
+        talk.press("#pinput", "Enter")
+        talk.wait_for_function("!/is looking|Checking/.test(document.querySelector('#pbody').textContent)")
+        return [{k: v for k, v in b.items() if k not in ("today", "reads")} for b in talk.evaluate("n => sent.slice(n)", n)]
+
+    first, why = "When can I plant tomatoes in House A?", "Why not earlier?"
+    got = [ask(first, fresh=True), ask(why), ask("And bed 5?"), ask("What about tomorrow?")]
+    check("a question goes with the two asked before it, and never with an answer", got == [[{"text": first}], [{"text": why, "before": [first]}], [{"text": "And bed 5?", "before": [first, why]}],
+          [{"text": "What about tomorrow?", "before": [why, "And bed 5?"]}]], got)
+    check("Scout closed and opened again starts afresh", ask(why, fresh=True) == [{"text": why}], talk.evaluate("sent.at(-1)"))
+    ask("What needs me?", fresh=True)
+    got = [ask("And tomorrow?"), ask("Task note sow cabbage: ring Pedro first"), ask("Remember that"), ask(why)]
+    check("what was told to Scout is not sent as a question", got[1] == [] and "Pedro" not in json.dumps(got) and got[3][0].get("before"), got)
+    for q in ("How many heads did Hartwood get?", "Is $4 fair for a head of lettuce?", "What did the chef ask for?"):
+        ask(first, fresh=True)
+        alone = ask(q)
+        got = ask(why)
+        check("neither it nor anything of it leaves: " + q, alone == [] and got == [{"text": why, "before": [first]}], [alone, got])
+    # one asked and answered before the name was a customer's
+    ask("Does Marlowe grow well here?", fresh=True)
+    talk.evaluate("LRFApp.state.plan.customers.push({ id: 'c-test2', name: 'Marlowe' })")
+    check("an earlier question that names a customer by now is left out", ask(why) == [{"text": why}], talk.evaluate("sent.at(-1)"))
+    # on a bed
+    talk.locator("#pinput").press("Escape")
+    bed = talk.evaluate("""() => { const e = LRFApp.state.engine, b = e.plan.beds.find(b => e.gardenOf(b)?.name === 'House A' && String(b.bed) === '2'),
+      p = e.cropsAt(b.id, LRFEngine.s2d('2027-06-27'))[0].planting; LRFApp.select({ type: 'planting', id: p.id }); return e.variety(p.varietyId).name; }""")
+    got = ask("Should I worry about the leaves?")
+    check("the open bed goes by its name alone, as the service takes it", got == [{"text": "Should I worry about the leaves?", "open": "House A bed 2, " + bed}], got)
+    talk.evaluate("refuse = true")
+    got = ask(why)
+    check("a service that does not take them is asked again with the question alone", len(got) == 2 and got[0].get("open") and got[0].get("before") and got[1] == {"text": why} and "Answer" in talk.locator("#pbody").inner_text(), got)
+    talk.evaluate("refuse = false")
+    got = [ask("And bed 1?"), ask("What about bed 3 in House B?")]
+    check("after an answer from the AI, another bed goes on with that question", [g and g[0].get("before", [])[-1:] for g in got] == [[why], ["And bed 1?"]], got)
+    on = lambda: talk.locator("#psubjName").inner_text()
+    seen = [on()]
+    ask("When is it ready?")
+    check("and Scout is on that bed for what is asked next", seen[0].startswith("House B · 3") and on() == seen[0] and [(g or [{}])[0].get("open", "")[:13] for g in got] == ["House A bed 1", "House B bed 3"], [seen, got])
+    ask("How humid was it in House A last night?")
+    ask("And bed 2?")
+    check("a bed's number is counted in the garden last asked about, not the open bed's", on().startswith("House A · 2"), on())
+    steps = []
+    ask("Do the leaves in House A bed 1 look right?", fresh=True)
+    for q in ("And the next bed?", "And the next bed?", "And bed 1?", "And the next bed?"):
+        ask(q)
+        steps.append(on()[:11])
+    check("the next bed is the one after the last bed asked about", steps == ["House A · 2", "House A · 3", "House A · 1", "House A · 2"], steps)
+    ask("When is House A bed 1 ready?", fresh=True)
+    ask("And bed 2?")   # both from the plan
+    ask(why)
+    ask("And the next bed?")
+    check("also when that was answered from the plan", on().startswith("House A · 3"), on())
+    # the map slides to the day a bed's crop stands on, while the question is on its way
+    bare = talk.evaluate("""() => { const e = LRFApp.state.engine, on = LRFEngine.s2d('2027-06-27');
+      LRFApp.setView('map'); LRFApp.setDate(on);
+      const b = e.plan.beds.find(b => b.active !== false && /^\\d+$/.test(b.bed) && !e.cropsAt(b.id, on).length && e.plantingsIn(b.id).some(p => e.calc(p)?.field > on));
+      return { garden: e.gardenOf(b).name, bed: b.bed }; }""")
+    ask(f"Does {bare['garden']} drain well?", fresh=True)
+    got = ask(f"And bed {bare['bed']}?")
+    check("a bed that is bare on the map's day is asked about all the same", len(got) == 1 and talk.evaluate("LRFEngine.d2s(LRFApp.state.date)") != "2027-06-27" and "Answer" in talk.locator("#pbody").inner_text(), [bare, got, talk.locator("#pbody").inner_text()])
+    talk.evaluate("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
+    talk.evaluate("window.answerAs = 'recordHarvest'")
+    ask("We brought in 8 lb tomatoes from House A bed 2", fresh=True)
+    talk.evaluate("window.answerAs = 'map'")
+    talk.locator("#pbody button", has_text="Review harvest").click()
+    talk.wait_for_function("document.querySelector('#pbody .river-confirm')")
+    got = ask(why)
+    check("a pick the AI helped to read is not sent on as a question", len(got) == 1 and "before" not in got[0], got)
+    # a button in an older answer writes over the turn below it
+    ask("What's due tomorrow?", fresh=True)
+    ask("Task note sow cabbage: ring Pedro first")
+    talk.locator("#phist button.sc-was").first.click()
+    talk.locator("#phist button.btn", has_text="Read my tasks").click()
+    talk.wait_for_function("/Next jobs|Open Tasks/.test(document.querySelector('#pbody').textContent)")
+    got = ask(why)
+    check("what was told stays here when an older answer's button takes its place", len(got) == 1 and got[0].get("before") == ["What's due tomorrow?"], got)
+    talk.evaluate("""() => { const e = LRFApp.state.engine, b = e.plan.beds.find(b => e.gardenOf(b)?.name === 'House A' && String(b.bed) === '2');
+      LRFApp.select(null); LRFApp.select({ type: 'planting', id: e.cropsAt(b.id, LRFEngine.s2d('2027-06-27'))[0].planting.id }); }""")
+    ask("When is it ready?")
+    got = ask("And bed 1?")
+    check("after an answer from the plan, another bed is still answered from the plan", got == [], got)
+    check("the service takes what goes with every question", not (bad := talk.evaluate("sent.filter(b => ['before', 'open'].some(k => k in b && !scoutList.goesOn[k](b[k])))")), bad)
 
     # ── what may leave the planner ──
     check("the service takes every record as the planner makes it", not (bad := page.evaluate("rs => rs.filter(r => !scoutList.reads([r]))", reads)), bad)

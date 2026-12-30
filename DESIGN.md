@@ -45,11 +45,11 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 |---|---|
 | Solid dark green | The one thing to do, one key to a card, and the page you are on in the bar. The same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
 | Green, four steps | Growing, planned, done, good. Stronger is more |
-| Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
+| Green, pale teal, slate blue | A kind of crop: vegetables, microgreens, flowers |
 | Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
 | Blue | Water; vents and fans cooling a house; the frost months of a bed on the Timeline |
-| Soft peach, pale salmon | More than wanted; none |
+| Slate, pale slate | More than wanted; none, or short |
 | Each crop's own color | On the Timeline only |
 
 A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
@@ -96,12 +96,13 @@ A crop's weeks in the Forecast are one bar: its color runs from the middle of on
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
 - **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
-  microgreens ochre, flowers pink. Blue is water, salmon the ground under its dry line.
+  microgreens pale teal, flowers slate blue. Blue is water, slate the ground under its dry line.
 - **Light says hot, cold or night,** and a figure says it too. It never moves.
 - **A mark stands on its exact reading,** on a thin stem that leaves the edge free: one dark, or orange red where it needs you, the others white. Figures and marks that would touch
   give way by themselves, the ones that matter last.
 - **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
+- **Figures are never drawn as dots,** in rows, rings or fields: they have to be counted. A solid shape that fills or rises says the same at a glance. One mark for "now", a plant at its spacing on a bed and the row marks on the Map's beds are not figures and stay.
 - **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
 **On a phone** (700 wide or less) every page has the same top and the same distances: 16 at every edge, 12 from one row or card to the next, 16 inside a card.
@@ -167,8 +168,8 @@ A garden that is opened is one strip of its beds, each with its number and photo
 What is planted or moved stands at the foot with its two keys, and the beds that take it are the list. The drawer, the season and the question come up from the foot as sheets.
 
 **The harvest sheet** (`js/harvestpage.js`, `js/harvestbed.js`, `css/page-harvest.css`) is the walk on the left and the garden to pick in on the right. A stop is a garden, its number on a thin line that runs down the list; a crop is one row with its photo, its beds, the amount and who wants it. On the right the crop in hand stands in one pale green band: the amount in a box,
-the one green key that records it, and one other key beside it (Only part, All beds, Leave at 17 lb). Under it the garden's beds stand as the Map draws them, those to pick in front and the others faint, each with its last day of picking. A bed pressed opens to its rows: a row fills as far as it is picked, and rows that end together share one white handle, which stays under the finger. Short is said in orange words; a tick means picked.
-An amount nobody has weighed yet, the forecast, is gray in the box. Beds that lie level, towers and crates are strips under each other. On a phone the list and the garden take turns: the beds are strips, the rows run across, and the two keys stand at the foot.
+the one green key that records it, and one other key beside it (Only part, All beds, Leave at 17 lb). Under it one line says what to do ("Cut the heads in color"), and the crop's beds lie under each other with their plants in their rows, seen from above: in full color on a greener ground as far as they are to be cut, faint after that. Over each stands its number, how far and how many, and one large figure, its share of the bed. A crop that is picked over again and again has its whole bed in color and no share. Only part turns the ends of the colored part into white handles that stay under the finger. Short is said in orange words; a tick means picked.
+An amount nobody has weighed yet, the forecast, is gray in the box. Towers and crates have no rows and are one strip each. On a phone the list and the garden take turns, and the two keys stand at the foot. **What was recorded is said where it was pressed:** the key reads "73 heads picked" for a second, then the line at the foot of the list says it with Undo, or with no signal that it is on this phone. On a computer Undo stands in the crop's own row. **The plants are small pictures** (`js/bedplants.js`, made by `tools/bed-plants/`) in light from the upper left. They stand in beds only; a crop in a list, a card or a head is its photo.
 What the sheet has no line for (another day, culls, a planting that is not listed) is recorded in one window (`js/harvestform.js`), the same from every page.
 
 **Towers** (`js/towerspage.js`, `js/towersheets.js`, `js/towerpic.js`, `css/page-towers.css`) stand side by side as they do in the greenhouse, all to one scale, each a drawing with a plant in every port that is planted. Beside a tower a thin line runs along the sections of a variety, with its name and its count; whole towers come before those that are shared.
@@ -318,9 +319,11 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **The week, three totals, one list.** On a computer the days are seven keys over one landscape, whose hills stand as high as each day is busy: the date, the day's name,
   up to three of its crops, and its jobs by kind, or what is late. A narrow key says its jobs as one figure. The Nursery has the same keys (`LRFParts.week`); a phone keeps its short strip. The totals add up the list under them, and one pressed shows only its own jobs. What does
   not fit in three is one total, "more jobs", with its kinds named.
-- **Climate's headline stands over the day** while it is an alert: one line under the days in the pale orange red of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
+- **Climate's headline stands over the day** while it is an alert: one line under the days on the pale slate of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
+- **A planting's bed is a control** (`js/bedrow.js`, `.np-bedrow`) on a planting-out job and on the planting's card: its plants in their rows (`js/bedplants.js`), a white grip where they end, bare ground after it. The figure over it can be typed; minus and plus come once it was touched. Under it stands one line, what the plants should give and from when. Where a number is given another way, as to Scout, the same bed is shown with no grip.
+- **A job done in several presses** is a line for each, with its place and its own Undo.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
 - **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
@@ -388,9 +391,9 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 
 - **The temperature is the scale.** Each thing stands at the temperature it starts at, warmest at the top, on one line with its own place in the picture: day numbers at the left, night
   numbers at the right.
-- **Three zones say what runs:** blue where vents open, pale where nothing runs, orange where the heater is on, each named once. A thin line in the blue is where the vents open further.
+- **Three zones say what runs:** blue where vents open, pale where nothing runs, teal where the heater is on, each named once. A thin line in the blue is where the vents open further.
   The night is a darker sky over the same three.
-- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, orange while the heater was, white while nothing was. It is read from the controller, never worked
+- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, teal while the heater was, white while nothing was. It is read from the controller, never worked
   out from the numbers.
 - **A number is a key.** Pressed, it stands between its minus and its plus, with the old number struck through; the arrow keys move it too. Every number that moves with it shows its own old
   one. What moves is the rule's (`moveStart` in `js/housecontrols.js`), never this page's.
@@ -456,6 +459,9 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   one green key that names what it saves. One Save is one step and one Undo; what a change asks today (ground booked twice, what a product counts as) is asked once, for all of them. Leaving with something
   waiting asks: Save, Leave without saving, Stay. A change that arrives from another device goes into the plan, and what waits goes on waiting on top of it. Ctrl+Z takes back the last figure that waits.
   Undo, one price confirmed, a name, a photo, a crop, unit or product added or taken away, and the answers under Check that do a whole group are done at once.
+- **Scout's figure in an empty field is thin and green on pale green,** with Scout's crest at one end and a round × at the other, and its source under the field's name. Pressed, it turns to ink and waits
+  for Save. On a computer typing goes over it, Enter takes it, Escape and Delete refuse it, and Tab goes past; on a phone it is a key, so no keyboard comes up. One line at the foot answers for all of them at once,
+  or says what the last one would move. For half a second after a press there the foot takes no other press, because the next key stands at the same spot.
 - **What a step did is said along the foot of the card, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
 - **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its card, the "Sold by" table, where
   the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch"). A price with no share of the harvest is kept, asked about and not counted.
@@ -470,7 +476,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A line is one thing bought**: a variety's seed, the plugs of a variety that is bought in as well as sown, or a crop planted with no variety chosen. The list stands by first sowing, so what is needed first is at the top; the Crop heading gathers
   it by crop, each with its own line to fold.
 - **"Is there enough?" is a bar and its words**: strong green is on hand, pale green is ordered, the rest is still to buy. **Orange means the first day there is no seed for is late or within two weeks**, because an order takes that long to come. The same shortage further off is
-  amber, and none on hand at all is pale salmon. The Buy column says it in the sizes that supplier sells.
+  amber, and none on hand at all is pale slate. The Buy column says it in the sizes that supplier sells.
 - **A press opens the variety beside the list**, which then keeps the name, the first sowing and the bar. Its card leads with the answer and one key: what is short and what covers it, or that it is covered. Under it stand its packets, each day it is sown with what is
   short that day, and its days and figures. Up and Down go from variety to variety with the card open.
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.

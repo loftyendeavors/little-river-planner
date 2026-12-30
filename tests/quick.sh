@@ -23,6 +23,7 @@ node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two c
 node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/kitchenasks_test.cjs $APP $PLAN | named "kitchens’ asks"   # #1308: what a kitchen asks for, week by week, and the answers saved for it (js/kitchenasks.js)
+node $T/yearstops_test.cjs $APP $PLAN | named "the walk through the year"   # #1770: the days it stops at, and a week held to the Forecast (js/yearstops.js)
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
@@ -31,6 +32,7 @@ node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string hol
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
 node $T/reading_gate_test.mjs $REPO | named "reading gate"   # #796: All checks waits for an exact-head reading on T3 and rules files
+node $T/pick_test.mjs $REPO $SCRATCH | named "the checks a change brings"   # what is not known runs everything, and nothing is left out in silence (tests/pick.mjs)
 node $T/api_review_test.mjs $REPO | named "api reviewer and builder"   # #798: effort, Opus SSE streaming, and anthropic-version 2026-10-21
 node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
 node $T/thumbs_test.cjs $REPO | named "variety photo store"   # #753: shared chef photo store matching, white side-band trimming, square crop, grower upload protection
@@ -62,6 +64,10 @@ node $T/step5b_test.cjs $APP $SHIP $OLD | named "step5b, compact"
 node $T/succession_test.cjs $APP $SHIP $OLD | named "succession"   # with $OLD: a run by days apart or a weekly amount gives what it gave before
 node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what stands in a bed on a day, what comes after, whether its ground is open; the week and the fullest day
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
+node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
+node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
+node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/mapfold_test.cjs $APP $PLAN | named "a big field and a new farm on the Map"   # #1414: how many rows, every bed in its place, gardens close together, their beds one share longer, all of it kept as seen once a garden is moved
@@ -71,6 +77,7 @@ node $T/gardenmaker_test.cjs $APP $PLAN | named "making a garden, backup"   # #1
 node $T/gardenmaker_test.cjs $APP $SHIP | named "making a garden, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
+node $T/ownyields_test.cjs $APP $PLAN | named "own yields next year"   # #1605: which yields a season's records say are wrong, and when the answer comes into use
 node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth
 node $T/moves_test.cjs $APP $PLAN | named "moves that spread a crop"   # #1303: which sowings move a week or two, in ground that is free, and what the weeks are then
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
@@ -138,6 +145,7 @@ node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape" 
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
 node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" "$REPO/tools/order_stock_test.mjs" "$REPO/tools/order_bills_test.mjs" "$REPO/tools/order_days_test.mjs" > "$W/orders.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
 node --test --test-reporter=tap "$T/keeping_test.cjs" > "$W/keeping.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "keeping tests returned no TAP summary"}' "$W/keeping.tap" | named "how long a picking keeps"   # the oldest picking leaves first, and the days each crop stays fresh
+node --test --test-reporter=tap "$T/gaps_test.cjs" > "$W/gaps.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "gaps tests returned no TAP summary"}' "$W/gaps.tap" | named "Scout’s figure for an empty field"   # #1293: where it comes from, what it would move, what was refused (js/gaps.js)
 node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
 node $T/probe_placements_test.cjs $APP $PLAN | named "probe placements"
 node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
@@ -165,10 +173,15 @@ node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#4
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
 node $T/pest_products_test.cjs $APP | named "pest products"   # #1551: what is offered to spray and release in a place, by its label and its crop
 node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, sprays and releases: when a house and a bed open again, the next release, the shape, the notes and the join
+node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
+node $T/setout_test.cjs $APP $PLAN $FARM/inventory.json | named "plants that went in"   # #784, #787: a count kept with the planting out, what follows it and what stays; what each press of a job recorded
 node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/crewcopy_test.cjs $APP $PLAN $FARM/inventory.json | named "crew copy"   # #482: the plan as a helper's phone is sent it: no price, order, customer or note in it, now or later, and the same jobs, days and amounts from it
+node $T/phonejobs_test.cjs $APP | named "phone jobs"   # the page of the next seven days’ jobs for the grower’s own iPhone: only what it names of a job goes on it, cut to what the service takes
+node $T/crewwalk_test.cjs $APP $PLAN | named "crew walk"   # #482: a helper's farm walk as records, taken into the plan by the walk's own rules, and the house that waits for its move
+node $T/crewphone_test.mjs $APP $PLAN $FARM/inventory.json | named "crew phone"   # #482: a helper's own phone against the service's code: its link, what it keeps and sends with no signal, two who do one job, and what is left when the link ends
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out
@@ -193,6 +206,8 @@ cd $REPO && node tools/sync_worker_test.mjs 2>&1 | named "sync service"
 cd $REPO && node tools/hydrawise_worker_test.mjs 2>/dev/null | named "controller service"
 cd $REPO && node tools/houses_worker_test.mjs 2>/dev/null | named "greenhouse service"
 cd $REPO && node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"
+cd $REPO && node tools/messages_worker_test.mjs 2>&1 | named "phone messages"   # a phone's address kept, a test to that phone only, an ended address forgotten; nothing leaves the computer
+cd $REPO && node tools/errors_test.mjs 2>&1 | named "the planner’s own faults"   # what the page tells when its code fails, and what the service keeps
 cd $REPO && node tools/order_import_test.mjs 2>&1 | named "order import"
 cd $REPO && node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client"
 CHECKS

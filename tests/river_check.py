@@ -106,7 +106,7 @@ def run(browser, width):
     old, initial = ev(count), ev("LRFApp.state.undo.length")
     # The example house has two different crops in early April. The map
     # can move to that date without changing the week used for present advice.
-    before = ev("JSON.stringify(LRFApp.state.plan)")
+    before = ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
     ev("LRFApp.setDate(LRFEngine.s2d('2027-04-05'))")
     expected = ev("""() => {
       const eng=LRFApp.seenEngine(), day=LRFEngine.d2s(LRFApp.state.date);
@@ -136,7 +136,7 @@ def run(browser, width):
     check("advance to the next planned planting without moving the map",
           "Apr" in body.inner_text() and any(s in body.inner_text() for s in expected["names"]) and
           ev("LRFEngine.d2s(LRFApp.state.date)")=="2027-02-15",body.inner_text())
-    check("no saved edits from the crop questions", ev("JSON.stringify(LRFApp.state.plan)")==before and
+    check("no saved edits from the crop questions", ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")==before and
           ev("LRFApp.state.undo.length")==initial)
     ev("LRFApp.setDate(LRFEngine.s2d('2027-06-27'))")
     check("an unmodeled neighbor prevents a whole-house fit claim","°F" not in ask("Crop fit House B"))
@@ -548,7 +548,7 @@ def run(browser, width):
     body.get_by_text("Try 999 lb").wait_for()
     check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
     # The AI asks for a record, the planner reads it here, and only that record goes back.
-    plan_before = ev("JSON.stringify(LRFApp.state.plan)")
+    plan_before = ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)")
     ev("""calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}}, {look:{kind:'stock',name:'Sable Sprite',day:''}},
       {topic:'map', answer:'Ember Field tomatoes, 64 plants.'}]""")
     ask("Tell me about House A bed 2 and my Sable Sprite")
@@ -576,7 +576,7 @@ def run(browser, width):
     ask("Tell me what lettuce is worth")
     body.get_by_text("AI unavailable").wait_for()
     check("a look-up Scout does not have is never read", ev("calls.length") == 1)
-    check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
+    check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == plan_before)
     ev("window.script = null")
     # A device with no speech of its own, such as an iPhone: one clip goes to the farm's own service and the words wait in the box.
     # The microphone, the recorder and the service are stand-ins; the clip is Safari's kind.
@@ -728,12 +728,25 @@ def run(browser, width):
               p1["variety"] in page.locator('[data-hook="scout-subject"]').inner_text(),
               page.locator('[data-hook="scout-subject"]').inner_text())
         if width > 1000:
-            beside = ev("""() => {
-              const s = document.getElementById('pocket').getBoundingClientRect();
-              const c = document.querySelector('.np-drawer')?.getBoundingClientRect();
-              return !!(c && c.width && s.right <= c.left + 1 && s.left >= 0);
-            }""")
-            check("with both open on desktop, Scout stands to the left of the planting card", beside)
+            # measured against where the card comes to rest: while it still slides in from the right it stands clear of anything
+            BESIDE = """sel => {
+              const s = document.getElementById('pocket').getBoundingClientRect(), c = [...document.querySelectorAll(sel)].find(x => x.offsetParent);
+              return !!c && s.left >= 0 && s.right <= c.offsetParent.getBoundingClientRect().left + c.offsetLeft;
+            }"""
+            def beside(card):
+                try:
+                    page.wait_for_function(BESIDE, arg=card, timeout=5000)
+                except Exception:
+                    return False
+                return True
+            check("with both open on desktop, Scout stands to the left of the planting card", beside('.np-drawer'))
+            ev("LRFApp.select(null)")
+            ev("id => LRFApp.select({ type: 'planting', id })", p2["pid"])
+            check("another planting picked while Scout is open: its card isn't covered either", beside('.np-drawer'))
+            ev("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); }", p1["pid"])
+            check("on the Timeline too, Scout stands to the left of the card", beside('#tlSide'))
+            ev("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", p1["pid"])
+            check("back on the Map, Scout stands beside the card again", beside('.np-drawer'))
             page.wait_for_timeout(350)
             clear_map = ev("""bid => {
               const s = document.getElementById('pocket').getBoundingClientRect();
@@ -821,7 +834,7 @@ def run(browser, width):
         check("closing Scout clears the question history",
               not page.locator('[data-hook="scout-history"]').is_visible())
         page.keyboard.press("Escape")
-    check("speaking and local questions changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
+    check("speaking and local questions changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == plan_before)
     # Review findings 2 & 3 (in-memory only, restored before reload):
     # (2) "What comes after?" must not call an occupied bed free when an overlapping planting stays past r.last.
     # (3) A 26-day gap (Jun 27 to Jul 22, planted Jul 23) must not pass the 30-day open-bed threshold.

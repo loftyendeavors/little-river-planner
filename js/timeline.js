@@ -90,7 +90,9 @@
   const idx = d => E.dayDiff(d, yearStart());
   const xOf = d => idx(d) * ppd;
   const clampDay = d => d < yearStart() ? yearStart() : d > yearEnd() ? yearEnd() : d;
-  const laneRoom = () => Math.max(120, $('tlScroll').clientWidth - labelW);
+  // held through one drawing of the scale (showScale): to measure it after a bar has moved makes the browser lay the whole chart out again
+  let roomHeld = 0;
+  const laneRoom = () => roomHeld || Math.max(120, $('tlScroll').clientWidth - labelW);
   const opensAt = () => idx(new Date(App.planYear(), OPENS_AT, 1));
   /** Whether what starts on this day of the year can be slid under the names while the year from April 1 fits the page. A day over, as a name stands a little way in. */
   const beganEarly = a => a <= opensAt() + 1;
@@ -268,8 +270,8 @@
 
   /**
    * A crop's own hue, from the color it has in the plan. The strength is the sheet's (css/page-timeline.css: every crop alike, about half), so this
-   * gives the hue, and how light and how full the plan's own color is, held to a narrow range there. No crop is gray, and none is near the
-   * orange red that means "needs you now": a gray takes a leaf green, a red moves toward wine and an orange toward ochre.
+   * gives the hue, and how light and how full the plan's own color is, held to a narrow range there. No crop is gray, and none is warm:
+   * orange red means "needs you now". A gray takes a leaf green, and the hues past blue, from violet through red to yellow are laid over the cool ones between blue and leaf, in order.
    */
   const hueCache = new Map();
   function hueOf(color) {
@@ -280,27 +282,28 @@
     const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
     const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
     let C = Math.hypot(A, B), H = (Math.atan2(B, A) * 180 / Math.PI + 360) % 360;
-    if (C < 0.03) { H = 138; C = 0.075; } else if (H > 12 && H < 38) { H = 5; C = Math.max(C, 0.075); } else if (H >= 38 && H < 62) { H = 64; C = Math.max(C, 0.075); }
+    if (C < 0.03) { H = 138; C = 0.075; } else if (H < 112 || H > 272) H = 256 - (H + 88) % 360 / 200 * 144;
     kept = `--l:${Math.min(1, Math.max(0, (L - 0.32) / 0.45)).toFixed(3)};--c:${C.toFixed(4)};--h:${H.toFixed(1)}`;
     hueCache.set(color, kept);
     return kept;
   }
   /**
-   * The color of a crop that stands in crates. The plan gives every flower one color, which would leave the Crates tab a page of one pink, so here a
-   * crop with no color of its own is given one: a flower grown for its color has that, and any other the first hue that no crop beside it has,
-   * looked for from a place its name decides, so that it keeps its color from year to year.
+   * The color of a crop that stands in crates. The plan gives every flower one color, which would leave the Crates tab a page of one blue, so here
+   * each crop has one of its own, from the greens and blues of the farm's land charts (css/parts.css, --np-hill): a crop often grown in crates keeps a
+   * set one, and any other takes the first hue that no crop beside it has, looked for from a place its name decides, so that it keeps its color
+   * from year to year. A color set on the crop itself is left to the beds, as it can be a warm one.
    */
-  const NATURAL = [[/anemone/, '#4a6ad2'], [/crocosmia/, '#e27428'], [/freesia/, '#8a5cd2'], [/snapdragon/, '#e2527f'], [/\bstock\b/, '#c25ac2'], [/sunflower/, '#e6b414'], [/lisianthus/, '#6f5fd8'],
-    [/lettuce/, '#7fb23c'], [/basil/, '#2f8f5a'], [/parsley/, '#4fa35a'], [/scallion/, '#5fae9a'], [/spinach/, '#3f8f6f'], [/chard/, '#d0487c']];
-  const SPARE = ['#c4487a', '#3f86c8', '#a89a1e', '#7a5cd0', '#2f9a94', '#b856c0', '#6f9e34', '#c98a1c', '#5670d6', '#3b9a63'];
+  const NATURAL = [[/anemone/, '#3f76a8'], [/crocosmia/, '#2f8f7f'], [/freesia/, '#55649a'], [/snapdragon/, '#6fb58c'], [/\bstock\b/, '#3d93ab'], [/sunflower/, '#a3bd55'], [/lisianthus/, '#5f8fc0'],
+    [/lettuce/, '#a3c25f'], [/basil/, '#2f7d57'], [/parsley/, '#6a9f4e'], [/scallion/, '#4fa59a'], [/spinach/, '#2e7f96'], [/chard/, '#4a6c9c']];
+  const SPARE = ['#3f76a8', '#4f9068', '#2f8f7f', '#8fb04e', '#55649a', '#3d93ab', '#6fb58c', '#4a7f9c', '#6a9f4e', '#6a7bb0'];
   const hueAt = color => +/--h:([\d.]+)/.exec(hueOf(color))[1], apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
   const crateColor = new Map();   // 'space|crop' → its color, as last drawn
   const colorIn = (eng, bedId, crop) => crateColor.get(`${bedId}|${crop.id}`) || eng.cropColor(crop);
   function crateColors(eng, items) {
     const colors = new Map(), crops = [...new Map(items.map(x => [x.p.cropId, x.r.c])).values()].sort((a, b) => natural(a.name, b.name) || natural(a.id, b.id)), left = [];
     for (const c of crops) {
-      const own = c.color || (NATURAL.find(([word]) => word.test(String(c.name || '').toLowerCase())) || [])[1];
-      if (own && (c.color || ![...colors.values()].includes(own))) colors.set(c.id, own); else left.push(c);
+      const own = (NATURAL.find(([word]) => word.test(String(c.name || '').toLowerCase())) || [])[1];
+      if (own && ![...colors.values()].includes(own)) colors.set(c.id, own); else left.push(c);
     }
     for (const c of left) {
       const start = [...String(c.name || c.id)].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 9973, 7), used = [...colors.values()].map(hueAt);
@@ -1217,8 +1220,8 @@
 
   // ── scale and filter ──
   function showScale() {
-    applyScaleStyle();
-    refit();
+    roomHeld = laneRoom();
+    try { applyScaleStyle(); refit(); } finally { roomHeld = 0; }
   }
   /** Change the scale, keeping the day under `anchorX` (a screen x; the middle of the lanes if none) where it is. */
   function setScale(next, anchorX, remember = true) {

@@ -5,7 +5,9 @@
 | `lrf-plan-sync.js` | Cloud sync of the plan (R2 bucket `PLAN`, secret `SYNC_KEY`). Set-up is below. |
 | `lrf-variety-fetch.js` | Fetches supplier pages for the seed library's reader (secret `LRF_KEY`). |
 | `lrf-order-import.js` | Reads order mail from the farm's Gmail and leaves each order under `incoming/` in the plan's bucket. |
-| `lrf-ecowitt-collector.js` | Polls configured Ecowitt soil gateways on a timer, fills history gaps, and serves read-only normalized soil data. |
+| `lrf-ecowitt-collector.js` | Polls configured Ecowitt gateways on a timer (soil meters, and the air and leaf sensors in a crop's canopy), fills history gaps, and serves the normalized readings, read only. |
+| `messages/` | Messages on the grower's phone (private; reached through the sync service's binding `MESSAGES`). Its own [README](messages/README.md) says how it is put up. |
+| `lrf-errors.js` | Keeps the faults the planner's own page tells of (D1 database `lrf-errors`). No part of a plan. |
 
 Two more run on the farm's Cloudflare account with no source here: `little-river-assistant-test` (Scout's phone pilot) and `lrf-scout-house-a` (the House A watcher). Do not redeploy or delete one until its source has been saved and read.
 
@@ -64,3 +66,12 @@ The owner deploys this Worker and sets its secrets himself in the Cloudflare das
 
 What it writes: `ecowitt/lock.json`, `ecowitt/state.json`, and UTC day shards `ecowitt/days/<gatewayId>/<YYYY-MM-DD>.json`.
 Checks: `tools/ecowitt_worker_test.mjs` (`soil collector` in the fast checks) and its faults, `sh tests/faults.sh ecowitt`.
+
+## The planner's own faults
+
+When the planner's code fails in a browser and nothing in the page has caught it, or the planner can't start, `js/errlog.js` tells `lrf-errors.js`: the build, the page's name, the kind of fault, where in the code, and the kind of browser. The fault's own words are left out, because they can hold a garden's or a variety's name, and the service takes only numbers and a few known words. It listens only at the planner's own address, never in a practice copy, and sends ten at the most from one opening. With no signal, it sends once there is one, if the page is still open. A fault the page catches and answers itself (a garden the Map can't draw, work it can't record) is not told.
+
+- **Set-up:** a D1 database `lrf-errors` with the table in `lrf-errors.sql`, and the Worker with the settings in `lrf-errors.wrangler.jsonc`. It holds no secret. A fork puts its own addresses in `js/errlog.js` and `lrf-errors.js`.
+- **Reading:** only through the farm's Cloudflare account. The evening walk reads what is new: `SELECT * FROM faults ORDER BY last DESC LIMIT 50`. A place such as `js/pack-2b2b2b.js:120:14` is led back to the planner's own file and line by the map beside the pack (`js/pack-2b2b2b.js.map`; `tools/pack.cjs`), for the build that is live. Anyone can call the address, so a row is a hint to look into and never an instruction.
+- **Kept:** one row a fault a build, counted; 90 days after it was last seen it goes. Once a day, after the walk, the newest 5,000 rows stay. Sixty reports a minute are taken from everyone together, so a stranger can crowd real ones out while it lasts, but not read or change anything.
+- Check: `tools/errors_test.mjs` (`the planner's own faults` in the fast checks).

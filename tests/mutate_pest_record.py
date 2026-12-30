@@ -10,13 +10,13 @@ P, M, G, I = "js/pestlog.js", "js/merge.js", "js/planshape.js", "js/planio.js"
 FAULTS = [
  ("nobody is kept out", P, "x.until === null || x.until > now)", "x.until === null)", "House A sprayed until 9:25"),
  ("keep out counts from when the spray began", P, "instant(last, row.end)", "instant(last, row.start)", "House A sprayed until 9:25"),
- ("a bed nobody may go into is picked", P, "until !== null && until > now, until === null", "false, until === null", "no wait on the label"),
+ ("a bed nobody may go into is picked", P, "until: until !== null && until > now ? until : 0", "until: 0", "no wait on the label"),
  ("one day after Sunday evening is Monday", P, "plus(last, (known(row.phi, 365) ?? NaN) + 1)", "plus(last, known(row.phi, 365) ?? NaN)", "one day on the label"),
  ("a bed is held by the spray beside it", P, "(!bedId || !p.bedIds.length || p.bedIds.includes(bedId))", "true", "the bed beside a sprayed one"),
- ("the last spray read decides the day", P, "(!out.from || from > out.from)", "true", "of two sprays on a bed"),
- ("the last spray read decides the hour", P, "until > (out.until || 0)", "until < (out.until || 0)", "of two sprays on a bed"),
+ ("the last spray read decides the day", P, "if (got.from > (out.from || ''))", "if (got.from)", "of two sprays on a bed"),
+ ("the last spray read decides the hour", P, "got.until > (out.until || 0)", "got.until < (out.until || 0)", "of two sprays on a bed"),
  ("hours never entered are none", P, "until = ended + (known(row.rei, 720) ?? NaN) * HOUR;", "until = ended + (known(row.rei, 720) ?? 0) * HOUR;", "a figure never entered"),
- ("days never entered are none", P, "until === null || days === null];", "until === null];", "one figure of the two missing"),
+ ("days never entered are none", P, "unknown: until === null || days === null", "unknown: until === null", "one figure of the two missing"),
  ("a spray past midnight ended the morning before", P, "row.end < row.start ? plus(row.day, 1) : row.day", "row.day", "a spray past midnight"),
  ("the clock change shortens the hours to stay out", P, "return new Date(y, m - 1, d, h, min).getTime();", "return Date.UTC(y, m - 1, d, h + 4, min);", "hours to stay out are real hours"),
  ("the next release is a day late", P, "plus(row.day, row.weeks * 7)", "plus(row.day, row.weeks * 7 + 1)", "sachets hung May 31"),
@@ -45,7 +45,7 @@ FAULTS = [
  ("a note is lost to a correction", M, "same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;", "mine ? m : t;", "a note written offline"),
  ("an order is lost to a count put right", M, "joinBesides(['note', 'by', 'ordered'])", "joinBesides(['note', 'by'])", "an order pressed on one phone"),
  ("a new name puts back an old label", M, "joinBesides(['name', 'off'])", "joinLater", "a label put right on one phone"),
- ("an emptied book loses the entries", M, "'probePlacements', 'pests'];", "'probePlacements'];", "a phone whose book was emptied"),
+ ("an emptied book loses the entries", M, "'pests', 'forecasts'];", "'forecasts'];", "a phone whose book was emptied"),
  ("a backup of these alone says nothing", I, "if (pests) parts.push(", "if (false) parts.push(", "a backup that holds only these"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

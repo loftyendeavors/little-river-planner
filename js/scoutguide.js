@@ -4,13 +4,14 @@
  * itself, large, with its pictures (js/todayasked.js); her card has the ring, the question and the keys.
  *
  * The runner knows nothing about farming. A question is
- *   { place, size, counts, mute, items, look(), save(view, date, sure), later() }
+ *   { place, size, counts, mute, items, look(), save(view, date, sure, count), later() }
  *   size    how many jobs one question stands for; counts: false for one that is not about a job; items: the work it is about
  *   look()  what stands now, or { gone, done, said, note } where nothing is left to ask:
  *           lead, ask, again   what she says: whole sentences, for the ear
  *           title              what stands on her card: a short question, never a description or an explanation
  *           yes, no, rows, sig     the keys, the rows on the page, and what the question is about
  *           totals(unit)           the numbers that are all of it: of its trays, sheets, beds, containers or jobs, or with no unit
+ *           planned                the plants of the one bed it asks about: then "only 40 went in" is an answer, asked once more before it is saved
  *   save()  { said, note, step }              saved, or needed no saving
  *           { warn, facts, ask, title, yes, date }  the grower has to hear this first; a second yes comes back with `sure`
  *           { refused, note, again }          not saved, and why; again: ask the same question once more
@@ -52,8 +53,35 @@
   const PART = new RegExp(`\\b(?:only|just|some|part|partly|half|most|mostly|almost|nearly|except|but|not all|a few|a couple|${NUMBER})\\b`);
   const DAY = /\b(?:(?:the )?day before yesterday|yesterday|today|tomorrow|(?:on )?(?:this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/g;
   const DID = new Set('yes yeah yep i we did do done have ive weve it them that those they its all of the is are got sown sowed potted planted transplanted moved pulled hardened finished up out off already this morning afternoon evening in'.split(' '));
+  let spoken = null;   // each number to a thousand as it may be written down: "fifty four", "one hundred and four"
+  function numberIn(words) {
+    if (/^\d+$/.test(words)) return +words;
+    if (!spoken) {
+      spoken = new Map();
+      for (let n = 0; n < 1000; n++) for (const said of [inWords(n), inWords(n).replace(' and ', ' ')]) spoken.set(said.replace('-', ' '), n);
+    }
+    return spoken.get(words);
+  }
+  const FIGURE = new RegExp(`\\b(?:\\d{1,5}|(?:${NUMBER}|sixty|seventy|eighty|ninety)(?: (?:${NUMBER}|sixty|seventy|eighty|ninety|hundred|and(?= \\w+)))*)\\b`, 'g');
+  const SOME = new Set('yes yeah yep no well but we i were was it only just about around planted put got set did had transplanted of them those the plants plant went are is go made in out ground short missing fewer less all except today yesterday'.split(' '));
   /**
-   * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
+   * How many plants went in, of one bed: { count }, with `of` where the bed's own number was said beside it, or { short } where the grower says how many didn't: "I was five short", "all but six". Null
+   * unless every word is used, for "40 trays" or "40 tomorrow" is something else.
+   */
+  function plantsSaid(q) {
+    const all = q.match(FIGURE) || [], [n0, n1] = all.length === 2 ? all.map(numberIn) : [];
+    if (n1 != null && n0 != null && new RegExp(`\\b${all[0]} (?:out )?of (?:the |all )?${all[1]}\\b`).test(q)) {   // "40 of the 60": the second is for the run to hold against its bed
+      const one = plantsSaid(q.replace(new RegExp(` (?:out )?of (?:the |all )?${all[1]}\\b`), ''));
+      return one && one.count != null ? { ...one, of: n1 } : null;
+    }
+    const none = /\bnone\b/.test(q), n = all.length === 1 ? numberIn(all[0]) : null, rest = q.replace(all[0] || 'none', ' ').split(' ').filter(Boolean), but = /\ball (?:of them )?(?:but|except)\b/.test(q);
+    if (none ? all.length : n == null) return null;
+    if (rest.some(w => !SOME.has(w)) || (rest.includes('all') && !but)) return null;
+    if (none) return but ? null : { count: 0 };
+    return but || rest.some(w => /^(?:short|missing|fewer|less)$/.test(w)) ? { short: n } : { count: n };
+  }
+  /**
+   * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. A part may say how many plants it is: `count` or `short`, with its day, and `yes` where it began with one. Every word after a "yes" has
    * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` and
    * `unit` are the number the grower put to it ("all ten trays"), for the run to hold against its question.
    */
@@ -63,6 +91,8 @@
     if (STOP.test(q)) return { stop: true };
     if (WAIT.test(q)) return { wait: true };
     if (NO.test(q)) return { no: true };
+    const plants = plantsSaid(q.replace(DAY, ' ').replace(/ +/g, ' ').trim()), day = plants && R.dateOf(q.replace(FIGURE, ' '), true);
+    if (plants && day !== 'invalid' && (q.match(DAY) || []).length < 2) return { part: true, ...(YES.test(q) ? { yes: true } : {}), ...plants, date: day || '' };
     if (PART.test(q.replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})\\b`, 'g'), 'all'))) return { part: true };
     if (!YES.test(q)) return null;
     const [said, second] = q.matchAll(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})(?: (tray|sheet|bed|container|job|kind)s?)?\\b`, 'g'));
@@ -304,7 +334,19 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
-    if (a.all !== undefined && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
+    const all = !a.unit && a.all === (run.sure?.count ?? (run.view.planned || undefined));   // "all 60", of the plants of its one bed
+    if (a.all !== undefined && !all && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
+    if (a.part && run.view.planned && (a.count ?? a.short) != null) {
+      const { planned } = run.view, n = a.count ?? planned - a.short;
+      if ((a.of ?? planned) !== planned || n < 0 || n > 2 * planned) return miss();
+      if (!(a.yes && asked && n === run.sure?.count)) return heardOf(n, a.date, asked);
+      a = { yes: true, date: a.date };                 // "yes, 40", to "40 of the 60. Shall I save that?"
+    }
+    if (a.no && run.sure?.heard) {                     // she heard it wrong: the bed is full again, and the question stands
+      run.sure = null;
+      stood(null);
+      return put('Okay.');
+    }
     if (a.wait) return pause('Okay, I’ll wait here. Press Go on when you’re ready.');
     if (a.no || a.part) {
       const also = q.later ? q.later() : [];
@@ -313,14 +355,30 @@
       return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : 'Okay, it stays on your list.', a.part ? 'Mark the part in Tasks' : '');
     }
     if (!asked) return put('');                        // a yes from before the question was out is to nothing the grower has heard
-    save(a.date || (run.sure ? run.sure.date : ''), a.date ? null : run.sure);
+    save(a.date || (run.sure ? run.sure.date : ''), a.date ? null : run.sure, run.sure?.count);
   }
-  function save(date, sure) {
+  const heardCount = () => run?.sure?.count ?? null;
+  const stood = n => root.LRFTodayAsked.stand(n);
+  /** "Only 40 went in": shown on the bed, and asked once more, for a number is easily heard wrong. One put right keeps the day said with the one before. */
+  function heardOf(n, day, asked) {
+    const date = day || run.sure?.date || '';
+    if (n === run.view.planned && asked && !run.sure) return save(date, null);
+    askOf(n, date);
+    put('');
+  }
+  function askOf(n, date) {
+    const { planned } = run.view, now = A.today(), of = n > planned ? `${n}, with ${planned} planned` : n === planned ? `all ${n}` : n ? `${n} of the ${planned}` : `none of the ${planned}`;
+    const says = of + (date && date !== now ? `, ${onDay(date, now)}` : '');
+    run.sure = { heard: true, count: n, date, ask: `${cap(says)}. Shall I save that?`, title: `Save ${says}?`, yes: n ? `Yes, ${n} planted` : 'Yes, none', no: 'No' };
+    run.misses = 0;
+    stood(n);
+  }
+  function save(date, sure, count) {
     const { q, view } = run;
     let got;
     run.busy = true;
     try {
-      got = q.save(view, date, sure);
+      got = q.save(view, date, sure, count === view.planned ? null : count);   // a full stand is recorded with no count
     } catch (_) {
       got = { refused: 'I couldn’t put that down. Check it in Tasks.', note: 'Not saved. Check Tasks' };
     }
@@ -328,15 +386,17 @@
     if (got.stop) return finish(got.stop, true, got.note);
     if (got.changed) {
       const now = q.look();
+      stood(null);
       return now.gone ? next('') : open(q, now, 'That one has changed.', 'This one changed');
     }
     if (got.warn) {
-      run.sure = got;
+      run.sure = { ...got, count };
       run.misses = 0;
       return put(got.warn);
     }
     if (got.refused && got.again) {
       run.sure = null;
+      if (count != null) askOf(count, '');             // the day is refused, and not the number the bed shows
       return put(got.refused, got.note);
     }
     run.marks.set(q, got.refused ? 'later' : 'done');
@@ -456,6 +516,7 @@
     if (iso === E.d2s(E.addDays(E.s2d(now), -1))) return 'yesterday';
     return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   };
+  const onDay = (iso, now) => (dayName(iso, now) === 'yesterday' ? 'yesterday' : `on ${dayName(iso, now)}`);
   const dayOf = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const longDay = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   // the key's words, the question, and the question once more, shorter. {it} is what the job is about.
@@ -579,22 +640,22 @@
         const done = items.every(i => ticked(eng.planting(i.id), i.kind));
         return { gone: true, done, said: done ? 'That one’s ticked already.' : '', note: done ? 'Already ticked' : '' };
       }
-      const what = about(ts), { it, short, list } = what, act = ACTS[actOf(ts[0])], due = ts[0].due, ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
+      const what = about(ts), { it, short, list } = what, act = ACTS[actOf(ts[0])], due = ts[0].due, beds = ts.length === 1 ? S.desk.beds(ts[0]) : [], ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
       const counts = t => (t.line.members || []).map(m => [m.p.id, m.r.b.id, m.r.plants, m.r.len]);
       return {
         lead: join(due < now ? `${ts.length > 1 ? 'These were' : 'This was'} planned for ${dayName(due, now)}.` : '', list),
         ask, again: act.again, yes: act.yes, no: 'Not yet',
         title: act.ask.replace('{it}', short).replace('{in}', ''),
-        totals: unit => totals(ts, unit, what), rows: ts.map(t => t.key),
+        totals: unit => totals(ts, unit, what), rows: ts.map(t => t.key), planned: beds.length === 1 ? beds[0].planned : 0,
         // all that the question says or stands for: an amount, a day or a bed changed under it makes it another question
         sig: JSON.stringify([ask, ts.map(t => [t.key, t.due, t.line.amount, t.items().map(itemKey), counts(t)])])
       };
     };
-    function save(view, day, sure) {
+    function save(view, day, sure, count) {
       const now = look(), today = A.today(), date = day || today;
       if (now.gone || now.sig !== view.sig) return { changed: true };
       if (date > today) return { refused: 'That day hasn’t come yet.', note: 'That day hasn’t come', again: true };
-      const info = R.plan({ kind: 'done', tasks: now.rows, date, query: '', raw: '' });
+      const info = R.plan({ kind: 'done', tasks: now.rows, date, plants: count, query: '', raw: '' });
       if (!info.apply) return { refused: info.hint || 'I couldn’t put that down.', note: 'Not saved. Check Tasks' };
       const said = info.warning ? warned(info) : null;
       if (said && !(sure && sure.date === date && sure.key === info.warning))
@@ -608,7 +669,7 @@
         A.undo({ forStep: step, quiet: true });
         return { refused: 'I couldn’t put all of that down, so nothing was saved.', note: 'Not saved. Check Tasks' };
       }
-      return { step, note: date === today ? '' : `Saved for ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
+      return { step, note: date === today ? '' : `Saved for ${dayName(date, today) === 'yesterday' ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${onDay(date, today)}.` };
     }
     return { look, save, late, items: [...mine] };
   }
@@ -711,6 +772,7 @@
   }
   /** A round key with Scout's own mark, for a page whose bar is not on screen. */
   function markKey() {
+    if (A.crew) return null;   // Scout can speak of prices and change the plan
     const key = root.LRFParts.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
     key.append(crest());
     key.classList.add('np-crest');
@@ -719,6 +781,7 @@
   const crest = () => document.querySelector('#pmark svg').cloneNode(true);
   /** For a phone's title line: Scout's mark on the key that starts the run, or alone where there is none to offer. */
   function phoneKey(pale) {
+    if (A.crew) return null;
     const go = startKey(pale);
     if (!go) return markKey();
     go.prepend(crest());
@@ -747,5 +810,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned, answerOf, leftForLater };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned, answerOf, leftForLater, heardCount };
 })(window);

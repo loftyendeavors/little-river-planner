@@ -1,13 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What comes on when (js/housestarts.js): the equipment's pictures, the number that is pressed and moved, and the picture of the day behind them.
-   Letters, corners and keys are the shared parts' (css/parts.css), the hills the shared chart's. A color here means one thing: blue opens, orange
+   Letters, corners and keys are the shared parts' (css/parts.css), the hills the shared chart's. A color here means one thing: blue opens, teal
    heats, gray only tells. The night has the same three zones, darker. */
 .np-st {
-  --st-cool: #2566b0; --st-heat: #c9531c; --st-alarm: rgb(19 36 28 / 0.6);    /* a number's own line */
-  --st-cool-on: #9fcbf5; --st-heat-on: #ea9a60; --st-alarm-on: rgb(255 255 255 / 0.5);   /* the same line across today's hill */
-  --st-cool-soft: #e0e9f8; --st-heat-soft: #fbe6da; --st-alarm-soft: #f0f4f1;   /* the plate behind its picture */
-  --st-ran: #f08a3c;                                                          /* today's edge while the heater ran; while the house was open, the blue of its line */
-  --st-word-open: #17427e; --st-word-rest: #1f6b41; --st-word-heat: #8f3206;  /* a zone's word, dark enough to read on it */
+  --st-cool: #2566b0; --st-heat: #0f716c; --st-alarm: rgb(19 36 28 / 0.6);    /* a number's own line */
+  --st-cool-on: #9fcbf5; --st-heat-on: #8edcd2; --st-alarm-on: rgb(255 255 255 / 0.5);   /* the same line across today's hill */
+  --st-cool-soft: #e0e9f8; --st-heat-soft: #ddefec; --st-alarm-soft: #f0f4f1;   /* the plate behind its picture */
+  --st-ran: #3ba39b;                                                          /* today's edge while the heater ran; while the house was open, the blue of its line */
+  --st-word-open: #17427e; --st-word-rest: #1f6b41; --st-word-heat: #0c4a47;  /* a zone's word, dark enough to read on it */
   --st-metal: #fbfcfa; --st-edge: #5d7072; --st-dark: #4a5b60; --st-blade: #9cc4e4; --st-glow: #e59a35; --st-steel: #b7c4c3; --st-fan: #e9f1f6;
 }
 .np-st .np-card { position: relative; padding: var(--np-space-24) var(--np-space-24) var(--np-space-16); }
@@ -96,10 +96,10 @@
 .np-st-ran[data-look="cool"] { stroke: var(--st-cool); }
 .np-st-air[data-look="open"] { --a: #70a7d8; --b: #a4c8e9; --c: #dceaf8; }
 .np-st-air[data-look="rest"] { --a: #f4f9f5; --b: #eff6f1; --c: #e6f0e9; }
-.np-st-air[data-look="heat"] { --a: #fbe3d3; --b: #f5c9a9; --c: #efb48d; }
+.np-st-air[data-look="heat"] { --a: #dcefeb; --b: #b3dad4; --c: #8bc5be; }
 .np-st-air[data-look="open"][data-dark] { --a: #345a8b; --b: #6088b6; --c: #a3bfdb; }
 .np-st-air[data-look="rest"][data-dark] { --a: #ccd9da; --b: #c7d6d5; --c: #bfd1cd; }
-.np-st-air[data-look="heat"][data-dark] { --a: #d9c0ab; --b: #ca9f82; --c: #ba8561; }
+.np-st-air[data-look="heat"][data-dark] { --a: #a3c1be; --b: #7ba6a2; --c: #568b87; }
 .np-st-air stop { stop-color: var(--b); }
 .np-st-air stop:first-child { stop-color: var(--a); }
 .np-st-air stop:last-child { stop-color: var(--c); }

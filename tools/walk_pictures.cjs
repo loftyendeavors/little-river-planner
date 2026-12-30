@@ -1,9 +1,15 @@
-// Illustrations in the farm walk, on Water, on Towers and on Crates. A grower's own photos stay with their plan.
+// Illustrations in the farm walk, in the walk through the year, on Water, on Towers and on Crates. A grower's own photos stay with their plan.
 module.exports = [
+  // the walk through the year: its four lands with what moves in each, Scout in pieces and whole, who else passes by, and its door
+  ...['winter', 'spring', 'summer', 'fall'].flatMap(land => ['pictures/year-' + land + '.webp', 'pictures/year-' + land + '-moves.webp']),
+  ...['body', 'head', 'drum', 'shank', 'foot'].map(part => 'pictures/year-scout-' + part + '.webp'),
+  ...['scout-stands', 'osprey', 'bass', 'tuna', 'door'].map(name => 'pictures/year-' + name + '.webp'),
   // the empty column of a tower, and the plants that stand in it
   'pictures/tower.webp', 'pictures/tower-plants.webp',
   // an empty crate from above, and the young plants that stand in it
   'pictures/crate.webp', 'pictures/crate-plants.webp',
+  // the plants that stand in the harvest sheet's beds
+  ...['basil', 'bean', 'beet', 'broccoli', 'bush', 'cabbage', 'carrot', 'cauliflower', 'chard', 'cherry', 'cucumber', 'eggplant', 'fernleaf', 'flower', 'kale', 'lacinato', 'lettuce', 'oakleaf', 'onion', 'parsley', 'pepper', 'pumpkin', 'radish', 'redleaf', 'romaine', 'spinach', 'squash', 'strawberry', 'sunflower', 'tomato', 'turnip'].map(name => 'pictures/bed-' + name + '.webp'),
   'pictures/meter-wh52.webp',
   // The two ways Scout sees the seed on a table.
   'pictures/seed-eye-phone.webp', 'pictures/seed-eye-glasses.webp',

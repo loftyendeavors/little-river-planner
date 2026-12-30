@@ -9,22 +9,23 @@
   --np-sheet: #f8f9f4; --np-white: #fcfdfa;             /* what is read lies on a warm off-white, a card, a table or a panel; the bar and a key are a little lighter. Pure white is for paper, and for the Map's own sheets */
   --np-mut-land: #33463b; --np-hot-land: #9e3007;       /* small words, and what needs you, where they stand on the page itself and the land shows through */
   --np-g1: #dbead9; --np-g2: #94c5a0; --np-g3: #4f9068; --np-g4: #1f6b41;   /* growing, planned, good, done: stronger is more; g4 is the main key */
-  --np-hot: #c8400c; --np-hot-ink: #b8390a; --np-hot-soft: #fbe3d8;         /* needs you now */
-  --np-amb: #dc9a2c; --np-amb-ink: #8a5608; --np-amb-soft: #f9ebcd;         /* watch it */
+  --np-hot: #c8400c; --np-hot-ink: #b8390a; --np-hot-soft: #e0e8ef;         /* needs you now: the orange stands in the word or the mark, what it lies on is pale slate */
+  --np-amb: #dc9a2c; --np-amb-ink: #8a5608; --np-amb-soft: #e3efeb;         /* watch it */
   --np-blu: #6f9ec9; --np-blu-ink: #2f6496; --np-blu-soft: #dbe8f3;         /* water; vents and fans cooling */
   --np-type-13: 13px; --np-type-15: 15px; --np-type-16: 16px; --np-type-20: 20px; --np-type-30: 30px; --np-type-48: 48px; --np-type-64: 64px;
   --np-corner-8: 8px; --np-corner-12: 12px; --np-corner-18: 18px; --np-corner-round: 99px;
   --np-space-4: 4px; --np-space-8: 8px; --np-space-12: 12px; --np-space-16: 16px; --np-space-24: 24px; --np-space-32: 32px;
   --np-key: 48px; --np-key-big: 56px; --np-key-bar: 40px;   /* a key; the main key on a phone; a key in the bar or on the Map */
   /* a tray's soft colors, for trays only: a kind of plant keeps one through the page */
-  --np-fruit-1: #d2a673; --np-fruit-2: #dfbdb2; --np-fruit-3: #bf7d6b; --np-fruit-4: #dccd9b; --np-fruit-5: #a7656f; --np-fruit-6: #e0b5ae; --np-fruit-7: #c9b49c; --np-fruit-8: #977367;
-  --np-fruit-9: #a9c47c; --np-fruit-10: #c98aa0; --np-fruit-11: #6f9ec9; --np-fruit-12: #b9716a; --np-rim: #2b4037; --np-bare: #3a5147;
+  --np-fruit-1: #6daabc; --np-fruit-2: #a9cfe0; --np-fruit-3: #4b7fa9; --np-fruit-4: #a8d9d2; --np-fruit-5: #406a90; --np-fruit-6: #c4d3df; --np-fruit-7: #9fb5b0; --np-fruit-8: #356363;
+  --np-fruit-9: #7dbc9b; --np-fruit-10: #607f9d; --np-fruit-11: #6f9ec9; --np-fruit-12: #3b8f8a; --np-rim: #2b4037; --np-bare: #3a5147;
+  --np-wood: #d2a673; --np-clay: #bf7d6b; --np-card-board: #c9b49c; --np-earth: #977367; --np-wool: #dccd9b;   /* real things in a picture keep the color they have */
   /* the hills of a chart (js/landchart.js), each lighter at its edge than at its foot: greens from the back to the front, then the kinds of crop, then water and dry ground */
   --np-hill-1: #bfe0cb; --np-foot-1: #8cc1a3; --np-hill-2: #7dba97; --np-foot-2: #3f8261; --np-hill-3: #2f7d57; --np-foot-3: #0c3325;
-  --np-hill-micro: #e9c274; --np-foot-micro: #cf983a; --np-hill-flower: #f1c4dc; --np-foot-flower: #d98bb4;
+  --np-hill-micro: #a9dcd6; --np-foot-micro: #5fa9ab; --np-hill-flower: #a9bdd4; --np-foot-flower: #6f8fb0;
   --np-hill-water: #3f76a8; --np-foot-water: #1d4669; --np-hill-more: #cfe1f1; --np-foot-more: #a5c6e2;
-  --np-hill-dry: #f9d3bf; --np-foot-dry: #f1ae90; --np-hill-was: #f1e2d3; --np-foot-was: #e6cdb5;
-  --np-hill-warm: #eeb594; --np-foot-warm: #c2602f;            /* warmth in the soil */
+  --np-hill-dry: #c9d4dc; --np-foot-dry: #92a6b6; --np-hill-was: #e3e9ec; --np-foot-was: #c6d2d9;
+  --np-hill-warm: #8fc9c0; --np-foot-warm: #2b7a78;            /* warmth in the soil */
   --np-foot: 64px;                                           /* the bar at the foot of a phone */
   --np-face: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -44,6 +45,28 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .view .np-head :is(.np-pop, .np-tl-menu) { --np-mut: #4d5f55; --np-hot-ink: #b8390a; }
 .np :where(b, h1, h3) { font-weight: 600; }
 .np :where(h1, h3, p) { margin: 0; }
+/* a planting's bed, slid along to where its plants end (js/bedrow.js) */
+.np-bedrow { display: grid; gap: var(--np-space-12); }
+.np-bedrow-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); }
+.np-bedrow-top > b { margin-right: auto; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-bedrow-n { flex: none; display: flex; align-items: baseline; gap: var(--np-space-8); cursor: text; }
+.np-bedrow:not([data-named]) .np-bedrow-n { margin-right: auto; }
+.np-bedrow .np-bedrow-n input { width: calc(var(--np-chars) * (1ch - 0.03em) + 2px); height: 52px; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: var(--np-corner-8); box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-48)/52px var(--np-face) !important; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.np-bedrow[data-named] .np-bedrow-n input { height: 36px; font: 600 var(--np-type-30)/36px var(--np-face) !important; text-align: right; }
+.np-bedrow .np-bedrow-top .np-bedrow-n span { font: 400 var(--np-type-16)/20px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.np-bedrow:not([data-touched]) .np-key { visibility: hidden; }
+.np-bedrow[data-named]:not([data-touched]) .np-key { display: none; }
+.np-bedrow-bed { position: relative; min-height: 46px; border-radius: var(--np-corner-12); background: #e6ebe4; }
+.np-bedrow > .np-bedrow-bed { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.np-bedrow-in { position: absolute; inset: 0 auto 0 0; width: var(--np-stood); overflow: hidden; border-radius: var(--np-corner-12) 0 0 var(--np-corner-12); background: #c3e0bf; }
+.np-bedrow-in canvas { display: block; max-width: none; }
+.np-bedrow-grip { position: absolute; top: -6px; bottom: -6px; left: clamp(6px, var(--np-stood), calc(100% - 6px)); display: grid; place-items: center; width: 20px; margin-left: -10px; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 1px 2px rgb(19 36 28 / 0.2), 0 3px 10px rgb(19 36 28 / 0.24); transition: transform var(--speed-press) var(--ease); }
+.np-bedrow-grip::before { content: ""; width: 3px; height: 40%; border-radius: var(--np-corner-round); background: var(--np-g4); }
+.np-bedrow-bed:active .np-bedrow-grip { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .np-bedrow-grip { transition: none; } }
+.np-bedrow-say { display: flex; justify-content: space-between; gap: var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-bedrow-say b { color: var(--np-ink); font-weight: 600; }
+
 .np :focus-visible, .np-bar :focus-visible { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: 2px; }
 .np-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -131,9 +154,9 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .np-land stop { stop-color: #fff; }
 .np-land [data-stop="top"] { stop-color: var(--np-top); } .np-land [data-stop="foot"] { stop-color: var(--np-low); }
 .np-land [data-stop="air"] { stop-color: var(--np-air); } .np-land [data-stop="far"] { stop-color: var(--np-far); }
-.np-land [data-stop="dusk"] { stop-color: #f1ddcb; } .np-land [data-stop="early"] { stop-color: #d2dee3; }
-.np-land [data-stop="night"] { stop-color: #b9ccd8; } .np-land [data-stop="dawn"] { stop-color: #f6e7d3; }
-.np-land [data-light="hot"] stop { stop-color: #ffc48c; } .np-land [data-light="cold"] stop { stop-color: #dff1ff; } .np-land [data-light="none"] stop { stop-color: #ffcdb6; }
+.np-land [data-stop="dusk"] { stop-color: #d5e0e6; } .np-land [data-stop="early"] { stop-color: #d2dee3; }
+.np-land [data-stop="night"] { stop-color: #b9ccd8; } .np-land [data-stop="dawn"] { stop-color: #e6eeec; }
+.np-land [data-light="hot"] stop { stop-color: #ffffff; } .np-land [data-light="cold"] stop { stop-color: #dff1ff; } .np-land [data-light="none"] stop { stop-color: #dfe8ee; }
 /* a mark: its reading, on a thin stem that leaves the edge free */
 .np-land-pin { position: absolute; display: flex; align-items: center; gap: var(--np-space-4); height: 28px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-round); background: var(--np-white); box-shadow: 0 1px 6px rgb(15 58 40 / 0.3); white-space: nowrap; }
 .np-land-pin > span:not(.thumb) { color: var(--np-mut); }
@@ -292,7 +315,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-crest { border-radius: var(--np-corner-round); }
 .np-crest svg { width: 28px; height: 28px; }
 /* under it, the pages of the place: Climate, Water and Equipment, or Forecast and Orders. Three of them just fit a phone 320 wide, so their words stand 4 from the edge */
-.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 56px; }
+.np-sides { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); height: 56px; }
 .np-sides button { height: 48px; padding: 0 var(--np-space-4); font-size: var(--np-type-16); }
 .np-sides button[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 /* and the page's own tabs, words with a line */
@@ -308,8 +331,8 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-house-leaf { fill: var(--np-g3); } .np-house-base { fill: #a87a4e; } .np-house-door { fill: #fff; stroke: #8fa9b3; }
 .np-house-fruit { fill: #d2452c; }
 [data-fruit="gold"] .np-house-fruit { fill: var(--np-amb); }
-[data-fruit="plum"] .np-house-fruit { fill: var(--np-fruit-5); }
-[data-fruit="mixed"] .np-house-fruit { fill: var(--np-fruit-10); }
+[data-fruit="plum"] .np-house-fruit { fill: #8a4456; }
+[data-fruit="mixed"] .np-house-fruit { fill: #b5583f; }
 /* the tops of Climate, whose page is still drawn from css/app.css, and of Orders */
 .phone :is(.np-cl-top, .np-orders-top) { display: grid; gap: var(--np-space-12); padding: var(--np-space-16) var(--np-space-16) 0; background: none; }
 .phone .np-orders-top { padding-bottom: var(--np-space-12); }
@@ -785,7 +808,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-strip button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--np-g4); }
 
 /* ══ Forecast (js/harvestview.js) ══ */
-:root { --np-fc-micro: #d3a953; --np-fc-flower: #dda0b9; --np-fc-odd: #eef2ec; }   /* the kinds beside vegetables, which are g3; every other month */
+:root { --np-fc-micro: #72b8b7; --np-fc-flower: #8aa3c0; --np-fc-odd: #eef2ec; }   /* the kinds beside vegetables, which are g3; every other month */
 .np-forecast { display: flex; flex-direction: column; gap: var(--np-space-8); height: 100%; padding: var(--np-space-8) var(--np-space-24) var(--np-space-12); }
 .np-forecast .np-head { flex: none; }
 .np-forecast .np-head h1 small { display: inline; }
@@ -936,7 +959,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-fc-row[data-none] .np-fc-total { cursor: pointer; }
 /* its weeks: weeks that follow each other are one bar, each week's color running into the next one's, deeper the nearer a week is to the crop's own best */
 :is(.np-fc-c, .np-fc-year i) { --np-fc-pale: #e4f1e6; --np-fc-full: #89c199; --np-fc-sheen: linear-gradient(rgb(255 255 255 / 0.28), transparent 60%); --np-fc-edge: rgb(31 107 65 / 0.07); }
-:is(.np-fc-c, .np-fc-year i)[data-kind="micro"] { --np-fc-pale: #f6edd7; --np-fc-full: #d6b465; }
+:is(.np-fc-c, .np-fc-year i)[data-kind="micro"] { --np-fc-pale: #e0f0ee; --np-fc-full: #86c6c2; }
 .np-fc-table tbody .np-fc-c { position: relative; z-index: 0; }
 /* a week's color reaches 1px under the next one's: on a screen set to 125% or 150% a week's edge falls between two pixels, and a pale line would show through */
 .np-fc-table tbody .np-fc-c[data-kind]::before { content: ""; position: absolute; z-index: -1; inset: 3px -1px 3px 0; border: solid var(--np-fc-edge); border-width: 1px 0;
@@ -982,6 +1005,47 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
 .np-fc-empty { display: grid; justify-items: center; gap: var(--np-space-16); padding: var(--np-space-32); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 /* on a phone: the crops with weeks of none, then every crop with its season as one bar */
 .np-forecast[data-phone] { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--np-space-12); height: auto; padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: visible; }
+.np-oy { flex: 0 1 auto; min-height: 0; overflow: auto; padding: var(--np-space-16) var(--np-space-24); border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-oy :is(header, footer) { display: flex; align-items: center; gap: var(--np-space-24); }
+.np-oy header > div:first-child, .np-oy footer > p:first-child { flex: 1; min-width: 0; }
+.np-oy h2 { margin: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.02em; }
+.np-oy :is(p, ul) { margin: 0; padding: 0; }
+.np-oy :is(small, header p), .np-oy-heads, .np-oy-key { font-size: var(--np-type-15); line-height: 20px; color: var(--np-mut); }
+.np-oy-row b, .np-oy footer b { display: block; font-weight: 600; font-size: var(--np-type-16); }
+.np-oy-row small, .np-oy footer small { display: block; }
+.np-oy-keys { display: flex; gap: var(--np-space-8); }
+.np-oy-row { display: grid; grid-template-columns: minmax(180px, 250px) minmax(180px, 1fr) minmax(170px, 220px) minmax(180px, 270px) 56px; align-items: center; gap: var(--np-space-24); min-height: 70px; border-top: 1px solid var(--np-line); list-style: none; }
+.np-oy-heads { min-height: 36px; border: 0; }
+.np-oy-scale { display: flex; justify-content: space-between; }
+.np-oy-scale i { font-style: normal; }
+.np-oy-crop { display: flex; align-items: center; gap: var(--np-space-12); min-width: 0; }
+.np-oy-strip { position: relative; height: 36px; }
+.np-oy-strip i { position: absolute; }
+.np-oy-bar { border-radius: var(--np-corner-8); top: 12px; height: 12px; background: var(--np-g2); }
+.np-oy-strip[data-way="under"] .np-oy-bar { background: #9fb5c9; }
+.np-oy-row[data-on="false"] .np-oy-bar { opacity: 0.45; }
+.np-oy-mid { left: 50%; top: 0; bottom: 0; width: 1px; background: var(--np-ink); opacity: 0.5; }
+.np-oy-dot { width: 7px; height: 7px; border-radius: var(--np-corner-round); background: var(--np-ink); opacity: 0.55; }
+.np-oy-strip .np-oy-dot { top: 14.5px; margin-left: -3.5px; }
+.np-oy-yield { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--np-space-8); }
+.np-oy-yield > span { font-size: var(--np-type-16); color: var(--np-mut); text-decoration: line-through; }
+.np-oy-row .np-oy-yield > b { font-size: var(--np-type-20); line-height: 28px; }
+.np-oy-row .np-oy-yield > span[data-used="true"] { font-size: var(--np-type-20); line-height: 28px; font-weight: 600; color: var(--np-ink); text-decoration: none; }
+.np-oy-row .np-oy-yield > span[data-used="true"] + b { font-size: var(--np-type-16); font-weight: 400; color: var(--np-mut); }
+.np-oy footer { flex-wrap: wrap; padding-top: var(--np-space-16); border-top: 1px solid var(--np-line); }
+.np-oy-key { display: flex; align-items: center; gap: var(--np-space-8); }
+.np-forecast[data-phone] .np-oy { padding: var(--np-space-16); overflow: visible; }
+.np-forecast[data-phone] .np-oy h2 { font-size: var(--np-type-20); line-height: 28px; }
+.np-forecast[data-phone] .np-oy header { padding-bottom: var(--np-space-12); }
+.np-forecast[data-phone] .np-oy-row { grid-template: "crop toggle" auto "strip strip" auto "yield next" auto / minmax(0, 1fr) auto; gap: var(--np-space-8); padding: var(--np-space-12) 0; }
+.np-forecast[data-phone] .np-oy-row > .np-oy-crop { grid-area: crop; }
+.np-forecast[data-phone] .np-oy-row > .np-toggle { grid-area: toggle; justify-self: end; }
+.np-forecast[data-phone] .np-oy-strip { grid-area: strip; }
+.np-forecast[data-phone] .np-oy-yield { grid-area: yield; }
+.np-forecast[data-phone] .np-oy-next { grid-area: next; text-align: right; }
+.np-forecast[data-phone] .np-oy-row:has([data-thin]) { grid-template: "crop toggle" auto "strip strip" auto "yield yield" auto "next next" auto / minmax(0, 1fr) auto; }
+.np-forecast[data-phone] .np-oy-next[data-thin] { text-align: left; }
+.np-forecast[data-phone] .np-oy-keys { flex-direction: column; margin-top: var(--np-space-16); }
 .np-fc-sides .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 :is(.np-fc-shorts, .np-fc-every) { position: relative; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 :is(.np-fc-shorts, .np-fc-every) h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
@@ -1024,11 +1088,13 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: var
   .np-fc-beside { gap: var(--np-space-8); }
 }
 @media (max-width: 1200px) {
+  .np-forecast .np-head { flex-wrap: wrap; }
+  .np-oy-row { grid-template-columns: 200px minmax(0, 1fr) 180px 160px 56px; gap: var(--np-space-16); }
+  .np-oy-heads { white-space: nowrap; }
   .np-fc-beside { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .np-fc-do { grid-row: 1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 }
 @media (max-width: 900px) {
-  .np-forecast .np-head { flex-wrap: wrap; }
   .np-forecast .np-keys { flex-wrap: wrap; margin-left: 0; }
   .np-fc-menu[data-menu="show"] { position: static; }
   .np-fc-menu[data-menu="show"] > .np-pop { left: var(--np-space-12); right: var(--np-space-12); top: auto; width: auto; margin-top: var(--np-space-8); overflow-x: auto; }

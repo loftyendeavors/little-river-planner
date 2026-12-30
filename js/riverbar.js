@@ -402,6 +402,12 @@
     return (a?.p?.id || '') === (b?.p?.id || '') && (a?.b?.id || '') === (b?.b?.id || '');
   }
 
+  /** Once more when the page has drawn what was just picked: its card can open, close or change its width after Scout has heard of it. */
+  function placeAfter() {
+    place();
+    requestAnimationFrame(place);
+  }
+
   function revealOnMap(s) {
     if (!s?.b || !A.onMap() || isPhone()) return;
     place();
@@ -427,23 +433,24 @@
   }
 
   // ── placement & rendering ──
-  function hasPlantingCard() {
-    return !!(
-      (A.state.view === 'timeline' && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
-      (root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face())
-    );
+  /** The card of what is picked, standing open on the Timeline or the Map, or null. */
+  function openCard() {
+    if (A.state.view === 'timeline') return document.querySelector('.stage > .lrf-card:not(.leaving), #tlSide:not([hidden])');
+    return root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face() ? document.querySelector('.np-drawer') : null;
   }
 
   function place() {
     if (bar.hidden) return;
     if (isPhone()) {
-      bar.classList.remove('scout-beside');
+      bar.style.right = '';
       bar.style.top = '';
       bar.style.maxHeight = '';
       return;
     }
-    const beside = hasPlantingCard() && innerWidth >= 820;
-    bar.classList.toggle('scout-beside', beside);
+    // Where the card comes to rest, not where it is while it slides in: its place in the page leaves the slide out.
+    const open = innerWidth >= 820 && openCard(), frame = open && open.offsetParent;
+    const left = frame ? frame.getBoundingClientRect().left + frame.clientLeft + open.offsetLeft : 0;
+    bar.style.right = left ? Math.round(innerWidth - left + 12) + 'px' : '';
     const header = document.querySelector('header.np-bar');
     const top = header ? Math.max(56, Math.round(header.getBoundingClientRect().bottom + 12)) : 74;
     bar.style.top = top + 'px';
@@ -807,6 +814,8 @@
       listenBtn: null,
       shut: false,
       kind: opts.kind || 'info',
+      asked: !!q && ANSWERED.has(opts.kind),   // settled here: a button in an older turn can write its answer over this one
+      bed: opts.bed || null,
       moved: opts.moved || null,
     };
     turns.push(turn);
@@ -830,6 +839,7 @@
     if (opts.speech !== undefined) cur.speech = opts.speech;
     if (opts.onListen !== undefined) cur.onListen = opts.onListen;
     if (opts.kind) cur.kind = opts.kind;
+    if (opts.kind === 'review') cur.asked = false;   // a pick the AI helped to read is something told after all
     render(true);
     if (opts.spoken && cur.speech) {
       speakTurn(cur, { quiet: true, onStart: opts.onSpeakStart, onDone: opts.onSpeakDone });
@@ -923,7 +933,7 @@
     box.value = '';
     bar.hidden = true;
     card.hidden = true;
-    bar.classList.remove('scout-beside');
+    bar.style.right = '';
     get('mark').setAttribute('aria-expanded', 'false');
     if (wasOpen && restoreFocus) {
       const target =
@@ -989,7 +999,7 @@
     if (!btns.length) {
       btns.push(
         makeBtn('Ask Scout', () => submit(), {
-          detail: service() && 'What the planner can’t answer goes to Anthropic, with only the farm records it needs.',
+          detail: service() && 'What the planner can’t answer goes to Anthropic, with your last two questions and only the farm records it needs.',
         })
       );
     }
@@ -1541,6 +1551,49 @@
     });
   }
 
+  // Kinds of a first answer to a question. What was told (a pick, a count, a note) or not understood is no question to go on from.
+  const ANSWERED = new Set(['ai', 'local', 'walk', 'day', 'grow']);
+
+  /** What a follow-up is about: the last two questions, and the bed or planting Scout is on. One that names a customer, a chef
+   *  or a price stays here, as it would if it were asked now. */
+  function goingOn() {
+    const before = turns
+      .filter(t => t.asked)
+      .slice(-2)
+      .map(t => t.q)
+      .filter(q => !keptHere(q));
+    const { b, p } = subj || {};
+    const eng = A.seenEngine();
+    // named the way a look-up names it, so the AI can ask for that bed's record
+    const open = b ? eng.gardenOf(b).name + (/^\d/.test(b.bed) ? ' bed ' : ' ') + b.bed + (p ? ', ' + (eng.variety(p.varietyId)?.name || subj.r.c.name) : '') : '';
+    return { ...(before.length ? { before } : {}), ...(open && open.length <= 80 && !keptHere(open) ? { open } : {}) };
+  }
+
+  /** "And bed 5?" after an answer from the AI goes on with that question, which the planner's own rules don't know. */
+  const goesOn = q => turns.at(-1)?.kind === 'ai' && /^(?:and|what about|how about)\b/.test(q);
+
+  /** The bed such a question names. A number alone, or "the next bed", is counted from the bed or garden last asked about, else from the open bed. */
+  function onwardBed(text, eng, open) {
+    const { spot } = root.LRFRiverWalk;
+    let from = open;
+    for (const t of [...turns].reverse()) {
+      if (t.bed) {
+        from = t.bed;
+        break;
+      }
+      const q = ' ' + actions.norm(t.q) + ' ';
+      const garden = eng.plan.gardens
+        .filter(g => q.includes(' ' + actions.norm(g.name) + ' '))
+        .sort((a, b) => b.name.length - a.name.length)[0];
+      if (!garden) continue;
+      const bed = spot(t.q, eng, null)?.bed;
+      // with no bed named, any bed stands for its garden, but there is none for "the next bed" to follow
+      from = (bed || (!/\b(?:next|previous|prior) bed\b/i.test(text) && eng.plan.beds.find(b => b.gardenId === garden.id && b.active !== false)))?.id || null;
+      break;
+    }
+    return spot(text, eng, from)?.bed;
+  }
+
   async function cloud(text, query, state, opts = {}) {
     const s = service();
     const spoken = !!opts.spoken;
@@ -1559,6 +1612,7 @@
     const reads = [];
     let last = false;
     let older = false;
+    let about = goingOn();
     try {
       let data;
       for (;;) {
@@ -1570,7 +1624,7 @@
           cache: 'no-store',
           referrerPolicy: 'no-referrer',
           headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
+          body: JSON.stringify({ text, ...about, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
         });
         data = await res.json();
         if (request !== ctl) return;
@@ -1581,6 +1635,11 @@
             spoken,
             speech: 'I’ve used up my AI answers for today, but I can still answer from the plan.',
           });
+        }
+        // A service that doesn't take what a follow-up is about refuses it before it counts a call: the question then goes alone.
+        if (res.status === 400 && Object.keys(about).length) {
+          about = {};
+          continue;
         }
         if (!res.ok) throw Error();
         older = older || data.first === 'slow';
@@ -1620,6 +1679,7 @@
       pushTurn(text, [h('h2.sc-h', head), h('p.sc-d', data.answer), h('div.sc-stack', btns)], {
         rests,
         kind: 'ai',
+        bed: opts.bed,
         speech: data.answer,
         spoken,
       });
@@ -1640,7 +1700,11 @@
     const spoken = !!opts.spoken;
     const kept = service() && keptHere(text);
     if (service() && !kept && !/^(?:please )?(?:find|search|look up|go to|take me to)\b/.test(actions.norm(text))) {
-      return cloud(text, query, state, { spoken });
+      if (opts.bed) {
+        adoptSubj(subjOfBed(opts.bed, A.seenEngine()), true);
+        state = stamp();   // the map slides to the day that bed's crop stands on
+      }
+      return cloud(text, query, state, { spoken, bed: opts.bed?.id });
     }
     const stack = h('div.sc-stack', searchBtn(query), makeBtn('All actions', () => suggest(true)));
     const keptNote = 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.';
@@ -1947,7 +2011,7 @@
     }
 
     const insight = root.LRFScoutGrow.request(text);
-    if (insight && !previous) return grow(insight, state, undefined, undefined, text, spoken);
+    if (insight && !previous && root.LRFScoutGrow.offered(insight.index, A)) return grow(insight, state, undefined, undefined, text, spoken);
     const daily = root.LRFScoutDay.request(text);
     if (
       !previous &&
@@ -2033,7 +2097,8 @@
     }
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
-    if (!previous) {
+    const onward = goesOn(qClean);
+    if (!previous && !onward) {
       const eng = A.seenEngine();
       const curAnchor = anchor?.plan === state.plan ? anchor.id : subj?.b?.id || null;
       const spotted = root.LRFRiverWalk.spot(text, eng, curAnchor);
@@ -2082,6 +2147,7 @@
             return pushTurn(text, ans.nodes, {
               rests: RESTS[localKind] || '',
               kind: 'local',
+              bed: subject?.b?.id,
               speech: ans.speech,
               spoken,
             });
@@ -2090,7 +2156,7 @@
       }
     }
 
-    if (routes.some(r => r.id === 'view:map')) {
+    if (!onward && routes.some(r => r.id === 'view:map')) {
       const eng = A.seenEngine();
       const bed = root.LRFRiverWalk.resolve(text, eng, anchor?.plan === state.plan ? anchor.id : null, A.state.date);
       if (bed?.gap) return sayInfo(text, 'I don’t have that', bed.message, [], { spoken });
@@ -2117,11 +2183,11 @@
             )
           )
         );
-        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', speech: bed.say(A.today()), spoken });
+        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', bed: bed.id, speech: bed.say(A.today()), spoken });
       }
     }
 
-    unfamiliar(text, target.query, state, routes, { spoken });
+    unfamiliar(text, target.query, state, routes, { spoken, bed: onward && onwardBed(text, A.seenEngine(), subj?.b?.id || null) });
   }
 
   async function submit() {
@@ -2538,7 +2604,7 @@
     document.addEventListener(
       'keydown',
       e => {
-        if (e.altKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        if (e.altKey && e.key.toLowerCase() === 'k' && !A.crew && !document.querySelector('dialog[open]')) {
           e.preventDefault();
           if (bar.hidden) open(true);
           else close(true);
@@ -2572,9 +2638,8 @@
         clearSuggestions();
         render(false);
         if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
-      } else {
-        place();
       }
+      placeAfter();
     });
     A.on('plan', () => {
       stopAll();
@@ -2626,7 +2691,7 @@
       render(false);
     });
     A.on('view', () => {
-      if (!bar.hidden) place();
+      if (!bar.hidden) placeAfter();
     });
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);

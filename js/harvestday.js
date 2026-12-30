@@ -6,6 +6,8 @@
  *   LRFHarvestDay.stops(lines, nameOf)      -> [{ n, garden, name, lines }]: the lines of one garden stand together
  *   LRFHarvestDay.from(line)                -> its plantings with something to give, the one that ends first at the head
  *   LRFHarvestDay.fill(line, amount)        -> [{ plantingId, marketable }]   which plantings an amount comes from: the one that ends first, first
+ *   LRFHarvestDay.cuts(line)                -> Map of a planting's id to the amount to pick from it now
+ *   LRFHarvestDay.partOf(planting, amount)  -> what share of it that is, 0 to 1
  *   LRFHarvestDay.idsOf(id, n), together(line)  -> ids for the harvests one press writes, and the line's last of today, all that its press wrote
  *   LRFHarvestDay.before(days, day, wants)  -> what read() takes as before
  *   LRFHarvestDay.ground(stands, x, day)    -> { rows, feet, done }        a planting's rows, and how far each is picked already
@@ -38,6 +40,13 @@
     return n > 0 ? Math.max(0.25, Math.round(n * 2) / 2) : 0;
   }
 
+  /**
+   * Is a plant of the crop gone once it is picked? One that gives one head or one stem is, and so is what is dug: a bed of it is cleared from its start,
+   * week by week. Any other is picked over from end to end. The plan doesn't say which, so a crop dug or cut by weight goes by its name.
+   */
+  const DUG = /carrot|\bbeet|radish|turnip|parsnip|rutabaga|potato|onion|scallion|shallot|garlic|leek|celeriac|kohlrabi/;
+  const oneEach = crop => (crop.yBasis === 'plant' && crop.yield <= 1 && F.counted(crop.baseUnit)) || DUG.test(`${crop.id} ${crop.name}`.toLowerCase());
+
   function read({ eng, day, today, entries, order, shown = () => true, asked = null, before = new Map() }) {
     const on = E.s2d(day), from = monday(on), week = [E.d2s(from), E.d2s(E.addDays(from, 6))];
     const model = F.kept(eng, { year: on.getFullYear() }), a = model.index(from), z = a + 6, d = model.index(on);
@@ -51,9 +60,10 @@
       return row.plantings.filter(x => gardenOf(x.p) && place.has(gardenOf(x.p)) && shown(x.p) && x.lo <= d).flatMap(x => {
         const mine = (picks.get(x.p.id) || []).filter(h => keyOf(h) === row.key), once = x.pattern === 'once', window = eng.pickWindows(x.p, x.r).find(([first, last]) => first <= on && last >= on);
         const gives = once ? F.share(x, x.lo, z, true) : F.share(x, a, z, true), left = Math.max(0, gives - picked(mine, once ? () => true : inWeek)), had = mine.some(inWeek);
+        const cut = once || oneEach(eng.crop(x.p.cropId)), whole = cut ? F.share(x, x.lo, Infinity, true) : gives, all = cut ? Math.max(left, whole - picked(mine, () => true)) : left;   // where a plant is cut once, what later weeks have stands in the bed too
         const until = window ? window[1] : model.date(x.p1);
         if (until < on && !had) return [];
-        return [{ p: x.p, r: x.r, once, bed: eng.bedOf(x.p.bedId), garden: gardenOf(x.p), until, last: E.dayDiff(until, on) <= 0, ripe: left, picks: mine }];
+        return [{ p: x.p, r: x.r, once, cut, bed: eng.bedOf(x.p.bedId), garden: gardenOf(x.p), until, last: E.dayDiff(until, on) <= 0, ripe: left, all, whole, picks: mine }];
       });
     }
     function line(row, garden, all, ask, mark = '') {
@@ -138,14 +148,19 @@
   }
 
   const ORDER = (x, y) => +x.until - +y.until;
-  /** The plantings of a line with something to give, the one that ends first at the head. */
+  /** Whether a spray still holds the bed of a planting. */
+  const shut = (line, x) => !!line.waits && line.waits.shut.has(x.bed.id);
+  /**
+   * The plantings of a line with something to give, the one that ends first at the head. A bed that a spray still holds (line.waits.shut, js/pestsay.js)
+   * comes after the others, so that nobody is started in it and no amount is written to it while another bed can give.
+   */
   function from(line) {
     const ripe = line.plantings.filter(x => x.ripe > NONE);
-    return (ripe.length ? ripe : line.plantings).slice().sort(ORDER);
+    return (ripe.length ? ripe : line.plantings).slice().sort((x, y) => shut(line, x) - shut(line, y) || ORDER(x, y));
   }
   /** Which plantings an amount comes from: each gives what it is forecast to have, the one that ends first to begin with, and what is over goes to the one that has the most. */
   function fill(line, amount) {
-    const list = from(line), step = F.counted(line.unit) ? 1 : 0.25, given = new Map();
+    const all = from(line), open = all.filter(x => !shut(line, x) && x.ripe > NONE), list = open.length ? open : all, step = F.counted(line.unit) ? 1 : 0.25, given = new Map();
     let left = amount;
     for (const x of list) {
       const n = Math.min(left, Math.floor(x.ripe / step + NONE) * step);
@@ -158,9 +173,13 @@
     }
     return [...given].map(([x, n]) => ({ plantingId: x.p.id, marketable: round(n) }));
   }
+  /** What is asked of a line now, by its plantings' ids. */
+  const cuts = line => new Map(line.need > NONE ? fill(line, line.need).map(e => [e.plantingId, e.marketable]) : []);
+  /** What share an amount is of all that stands in a planting; of: another whole to measure it by. */
+  const partOf = (x, n, of = x.all) => Math.min(1, n / Math.max(of, n, NONE));
   /** Ids for the harvests that one press writes, one for each planting: they share a stem, so that Take back knows them. */
   const idsOf = (id, n) => (n === 1 ? [id] : Array.from({ length: n }, (_, i) => `${id}~${i + 1}`));
-  const stem = h => h.id.replace(/~\d+$/, '');
+  const stem = h => h.rec || h.id.replace(/~\d+$/, '');   // a helper's record of one press names all it wrote
   /** The line's last picking of today: every harvest its press wrote. */
   const together = line => line.now.filter(h => stem(h) === stem(line.now[line.now.length - 1]));
   /**
@@ -176,17 +195,20 @@
     return out;
   }
   /**
-   * A planting's rows and how far along each it is picked already: { rows, feet, done: [feet, a row] }. A crop picked once leaves bare ground, so every
-   * picking counts; of one that is picked again and again only the day's own do. Null where it stands in no rows (stands: LRFApp.harvestRows).
+   * A planting's rows and how far along each it is picked already: { rows, feet, done: [feet, a row] }. A plant cut once leaves bare ground, so every
+   * picking counts, and one that doesn't say which rows it came from is taken from where the last one ended; of a crop that is picked again and again
+   * only the day's own rows do. Null where it stands in no rows (stands: LRFApp.harvestRows).
    */
   function ground(stands, x, day) {
     if (!stands) return null;
     const done = Array.from({ length: stands.rows }, () => 0);
+    const unsaid = x.cut ? sum(x.picks.filter(h => !Array.isArray(h.part)), h => h.marketable) : 0;
     for (const h of x.picks) {
-      if (!Array.isArray(h.part) || (!x.once && h.date !== day)) continue;
+      if (!Array.isArray(h.part) || (!x.cut && h.date !== day)) continue;
       for (const { row, to } of h.part) if (row >= 1 && row <= stands.rows) done[row - 1] = Math.max(done[row - 1], to);
     }
-    return { ...stands, done };
+    const more = unsaid > 0 ? Math.round(partOf(x, unsaid, x.whole) * stands.feet) : 0;
+    return { ...stands, done: done.map(d => Math.min(stands.feet, d + more)) };
   }
 
   /** Beds by their numbers, or by their names where they have those. */
@@ -201,5 +223,5 @@
     return words.length > 2 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words.join(' and ');
   }
 
-  return { read, before, stops, from, fill, idsOf, together, ground, numbers, tidy, keyOf };
+  return { read, before, stops, from, fill, cuts, partOf, idsOf, together, ground, numbers, tidy, keyOf };
 });

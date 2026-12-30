@@ -95,7 +95,7 @@
         go: () => goForecastDialog('hvRecorded'),
         rank: 1
       }));
-      out.push(thing('action', 'action:buyer-demand', 'Buyer demand', ['weekly', 'buyers', 'restaurant', 'restaurants', 'customer', 'customers', 'account', 'accounts', 'forecast'], {
+      if (App.feature('restaurants')) out.push(thing('action', 'action:buyer-demand', 'Buyer demand', ['weekly', 'buyers', 'restaurant', 'restaurants', 'customer', 'customers', 'account', 'accounts', 'forecast'], {
         detail: 'Each buyer’s week, on Forecast',
         thumb: { sign: 'crate' },
         go: () => goBuyerDemand(null),
@@ -131,7 +131,7 @@
     }
     if (viewOpen('pick') && root.LRFPickSheet) {
       out.push(thing('action', 'action:print-pick', 'Print pick sheet', ['picking list', 'harvest sheet', 'pick and pack', 'crew sheet', 'crates', 'orders'], {
-        detail: 'What to pick, where, and for whom',
+        detail: App.feature('restaurants') ? 'What to pick, where, and for whom' : 'What to pick, and where',
         thumb: { sign: 'file' },
         go: goPickPrint,
         rank: 0
@@ -149,7 +149,7 @@
       const shareAlso = ['chef', 'availability', 'share', 'copy', 'export'];
       if (!framed) shareAlso.push('print');
       out.push(thing('action', 'action:list-to-send', 'A list to send', shareAlso, {
-        detail: 'What there is to sell, for a chef',
+        detail: App.feature('restaurants') ? 'What there is to sell, for a chef' : 'What there is to sell',
         thumb: { sign: 'file' },
         go: () => goListToSend(),
         rank: 4
@@ -175,9 +175,10 @@
     }
     return out;
   }
-  /** Active buyers in the open plan: active plan.customers plus any extra buyer named in lrfNext.buyerDemand. */
+  /** Active buyers in the open plan: active plan.customers plus any extra buyer named in lrfNext.buyerDemand. None while Restaurants is left out. */
   function activeBuyers(plan) {
     const out = [];
+    if (!App.feature('restaurants')) return out;
     const byId = new Map();
     const byName = new Map();
     const inactiveIds = new Set();
@@ -709,7 +710,7 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.np-bar-card)');
+  const able = () => App.state.ready && !App.crew && !document.querySelector('dialog[open]:not(.np-bar-card)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
@@ -798,6 +799,8 @@
         add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
       }
     }
+    add('action:year-walk', 'A Season with Scout', 'Walk through the year on your plan', () => root.LRFYearWalk.open());
+    if (root.LRFTour.canOpen()) add('action:tour', 'Show me around', 'Scout takes you through the planner, on a practice copy', () => root.LRFTour.open());
     if (!root.LRFPutAway.on) add('action:farm', 'Your farm', 'The season, what the farm does, saving and copies', () => root.LRFFarmPage.open());
     return out;
   }

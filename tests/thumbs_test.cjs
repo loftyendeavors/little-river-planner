@@ -185,6 +185,13 @@ const cropCat = { photos: { v_contessa: { 640: [640, 425] }, bok_choy: { 640: [6
 const cropIds = [{ id: 'tomato', name: 'Heirlooms' }, { id: 'c_1', name: 'Tomato (Bush)' }, { id: 'c_2', name: 'Pak Choi' }, { id: 'mg_radish', name: 'Micro · Radish', method: 'MICRO' }, { id: 'c_3', name: 'Sweet potato' }, { id: 'c_4', name: 'Micro - Nasturtium', method: 'MICRO' }].map(c => T.cropStoreId(c, cropCat));
 check('a crop finds its photo by id or by its whole name, and a microgreen never takes the grown plant\'s',
   JSON.stringify(cropIds) === JSON.stringify(['v_contessa', 'v_contessa', 'bok_choy', 'm_radish', '', '']), cropIds);
+// The ids the shared store has, one a line. Its own list is chef/fixture/photos.txt on chef-link/stage-1: a photo is added there first, then here.
+const stored = { photos: Object.fromEntries(require('node:fs').readFileSync(path.join(__dirname, 'photo-store-ids.txt'), 'utf8').split('\n').filter(l => l && !l.startsWith('#')).map(id => [id, { 640: [640, 425] }])) };
+const { crops: library } = require(path.join(REPO, 'js/library.js')), bare = library.filter(c => !T.cropStoreId(c, stored)).map(c => c.name);
+check('every crop of the library has a photo in the store', library.length > 60 && !bare.length, bare);
+const named = { 'Blueberry': 'blueberries', 'Radishes': 'v_donato', 'Cherry tomatoes': 'v_attracta', 'Poppy': 'poppies', 'Hot pepper': 'hot_peppers', 'Sweet potato': 'sweet_potatoes', 'Head lettuce': 'v_higgs_salanova_green_butter', 'Pea shoots': '' };
+const found = Object.fromEntries(Object.keys(named).map(name => [name, T.cropStoreId({ id: 'c_9', name }, stored)]));
+check('a crop the grower adds finds its photo, said as one or as many', JSON.stringify(found) === JSON.stringify(named), found);
 T.set({ own: uriA });
 T.setCrops({ tomato: uriB });
 T.index({ varieties: [{ id: 'own', cropId: 'kale', name: 'Own' }, { id: 'bare', cropId: 'tomato', name: 'Bare' }, { id: 'none', cropId: 'okra', name: 'None' }], plantings: [] });

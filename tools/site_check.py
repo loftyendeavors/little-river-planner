@@ -18,6 +18,12 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+# four scripts the checks change, take away or damage: on the packed site (tools/pack.cjs) a pack stands for each
+STANDS = {name: f"js/{name}.js" for name in ("ui", "find", "guide", "rails")}
+if len(sys.argv) > 1 and (packs := sorted(Path(sys.argv[1]).glob("js/pack-" + "[0-9a-f]" * 6 + ".js"))):
+    STANDS = {name: f"js/{pack.name}" for name, pack in zip(STANDS, packs)}
+
+
 def make_abc_server(site_dir, delay_c_sw=0.0, delay_c_built=0.0, hang_c=False):
     """Serves three distinct builds (A, B, C) behind one address using <site-dir>'s own built scripts and sw.js."""
     orig_built = (site_dir / "js/built.js").read_text(encoding="utf-8")
@@ -380,7 +386,7 @@ def reload_summary(res):
 def make_inc_server(site_dir, use_gzip=True):
     """Serves two builds (A and B) differing by one script (js/ui.js), js/built.js and sw.js, recording every request."""
     orig_built = (site_dir / "js/built.js").read_text(encoding="utf-8")
-    orig_ui = (site_dir / "js/ui.js").read_text(encoding="utf-8")
+    orig_ui = (site_dir / STANDS["ui"]).read_text(encoding="utf-8")
     orig_sw = (site_dir / "sw.js").read_text(encoding="utf-8")
     m_ver = re.search(r"const CACHE = 'lrf-([0-9a-f]+)';", orig_sw)
     m_lbl = re.search(r'label:\s*"([^"]+)"', orig_built)
@@ -470,7 +476,7 @@ def make_inc_server(site_dir, use_gzip=True):
             if p == "/js/built.js":
                 self.send_bytes(cur["built"], "application/javascript; charset=utf-8", compress=True)
                 return
-            if p == "/js/ui.js":
+            if p == "/" + STANDS["ui"]:
                 self.send_bytes(cur["ui"], "application/javascript; charset=utf-8", compress=True)
                 return
             if p == "/sw.js":
@@ -530,7 +536,7 @@ def run_incremental_checks(browser, site_dir, errors):
     ver_b = "222222220002"
     cache_a = f"lrf-{ver_a}"
     cache_b = f"lrf-{ver_b}"
-    want_changed = sorted(["/sw.js", f"/js/built.js?v={ver_b}", f"/js/ui.js?v={ver_b}"])
+    want_changed = sorted(["/sw.js", f"/js/built.js?v={ver_b}", f"/{STANDS['ui']}?v={ver_b}"])
 
     # 1. First visit + incremental update (1 script + built.js changed) + offline reopen
     srv, state, lock, url = make_inc_server(site_dir, use_gzip=True)
@@ -696,14 +702,14 @@ def run_incremental_checks(browser, site_dir, errors):
         page.evaluate(
             f"""async () => {{
               const c = await caches.open('{cache_a}');
-              await c.delete(new Request('js/find.js'));
-              await c.put(new Request('js/guide.js'), new Response('/* damaged */', {{
+              await c.delete(new Request('{STANDS["find"]}'));
+              await c.put(new Request('{STANDS["guide"]}'), new Response('/* damaged */', {{
                 status: 200,
                 headers: {{ 'Content-Type': 'application/javascript; charset=utf-8' }}
               }}));
-              const rails = await c.match(new Request('js/rails.js'));
+              const rails = await c.match(new Request('{STANDS["rails"]}'));
               const railsBuf = await rails.arrayBuffer();
-              await c.put(new Request('js/rails.js'), new Response(railsBuf, {{
+              await c.put(new Request('{STANDS["rails"]}'), new Response(railsBuf, {{
                 status: 500,
                 headers: {{ 'Content-Type': 'application/javascript; charset=utf-8' }}
               }}));
@@ -722,10 +728,10 @@ def run_incremental_checks(browser, site_dir, errors):
         want_dmg = sorted([
             "/sw.js",
             f"/js/built.js?v={ver_b}",
-            f"/js/find.js?v={ver_b}",
-            f"/js/guide.js?v={ver_b}",
-            f"/js/rails.js?v={ver_b}",
-            f"/js/ui.js?v={ver_b}",
+            f"/{STANDS['find']}?v={ver_b}",
+            f"/{STANDS['guide']}?v={ver_b}",
+            f"/{STANDS['rails']}?v={ver_b}",
+            f"/{STANDS['ui']}?v={ver_b}",
         ])
         ctx.set_offline(True)
         page.reload()

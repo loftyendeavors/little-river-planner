@@ -165,6 +165,7 @@ with sync_playwright() as p:
     pick("lettuce_head")
     check("the pick is in the farm's harvest log, on beds of that crop", page.evaluate("n => { const all = LRFApp.harvestEntries().slice(n); return all.length > 0 && all.reduce((n, h) => n + h.marketable, 0) === 40 && all.every(h => LRFApp.state.engine.planting(h.plantingId).cropId === 'lettuce_head'); }", before))
     for crop in ("cucumber", "tomato_cherry", "basil"): pick(crop)
+    page.wait_for_selector("#pickWrap >> text=Pack the orders")   # on a phone the last crop says it is picked first, then the page moves on
     check("the whole sheet is picked, before the orders are read again", page.locator('#pickWrap [data-hook="pick-save"]').count() == 0 and "Pack the orders" in text("#pickWrap"), text("#pickWrap"))
     synced(); page.evaluate("LRFSowView.openPage('sow')")
     if WIDTH >= 600: page.click('[data-word-btn="harvest"]')

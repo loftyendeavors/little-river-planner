@@ -362,7 +362,7 @@
     /** What the crops standing in a house are open to, or null where nothing it knows stands there: { g, st, place, ask, risk }. x: the house as it is read, or null where it has no controller. */
     function facing(id, x) {
       const g = view.garden(id), eng = App.state.engine;
-      if (!g) return null;
+      if (!g || !App.feature('pests')) return null;
       const standing = root.LRFCore.units(eng, g.id, today()).climate.occupants.map(o => ({ bedId: o.bedId, planted: o.planted || (Number.isFinite(o.ageDays) ? shift(today(), -Math.max(0, Math.round(o.ageDays))) : null), out: o.out, kind: (CROPS.find(([, name]) => name.test(`${o.crop || ''} ${eng.crop(o.cropId)?.name || ''}`)) || ['other'])[0] }));
       if (!standing.length) return null;
       const st = stateOf(id, x, standing), place = { ...root.LRFHousesData.find(r => r.id === id), id, name: view.name(id) }, ask = { engine: eng, gardenId: g.id, planDate: today(), history: st.days, finds: findsIn(g.id, standing), nowMs: Date.now() };

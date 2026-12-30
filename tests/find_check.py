@@ -70,7 +70,7 @@ HELP = """(() => {
       nameWeight: +getComputedStyle(r.querySelector('[data-hook="find-name"]')).fontWeight, detailWeight: +getComputedStyle(r.querySelector('[data-hook="find-detail"]')).fontWeight }))),
     groups: () => [...document.querySelectorAll('[data-hook="find-group"]')].map(g => ({ kind: g.dataset.kind, n: g.querySelectorAll('[data-hook="find-row"]').length,
       label: (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent || '', all: !!g.querySelector('[data-hook="find-all"]') })),
-    plan: () => JSON.stringify(LRFApp.state.plan),
+    plan: () => JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v),
     undo: () => LRFApp.state.undo.length,
     chip: () => ([...document.querySelectorAll('#sdFilters button')].find(b => b.getAttribute('aria-pressed') === 'true') || {}).textContent || '',
     chipTo: re => { const b = [...document.querySelectorAll('#sdFilters button')].find(b => new RegExp(re).test(b.textContent)); if (b) b.click(); return !!b; },

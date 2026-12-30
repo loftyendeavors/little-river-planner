@@ -581,7 +581,7 @@
         : (E.validDate(E.s2d(D.from)) && E.validDate(E.s2d(D.to)) ? UI.span(E.s2d(D.from), E.s2d(D.to)) : 'this window'));
     const pkey = crop.id + '|' + unit + (D.thing ? '|' + D.thing : '');
     const requested = w0 && w0.days === 7
-      ? (App.state.plan.lrfNext?.buyerDemand || []).filter(x => x.product === pkey && x.week === w0.key).reduce((n, x) => n + (+x.amount || 0), 0)
+      ? App.buyerDemand().filter(x => x.product === pkey && x.week === w0.key).reduce((n, x) => n + (+x.amount || 0), 0)
       : 0;
     const haveRaw = w0 ? w0.have : f.windowHave;
     const addedRaw = w0 ? w0.run : f.windowAdded;

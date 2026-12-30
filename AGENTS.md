@@ -1,6 +1,6 @@
 # For agents that work on this repository
 
-This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and the section your work is in.** Why a rule is what it is stands in `docs/decisions/`, a file for each decision, and in `docs/decisions.md` up to December 29, 2026: search them, don't read them through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
+This page and `CLAUDE.md` are loaded on every turn, so they hold rules only: what applies now, without its history. **What the planner is and where it is going is `docs/PRODUCT.md`: before designing or building, read its first two sections and your area's page in `docs/product/`.** Why a rule is what it is stands in `docs/decisions/`, a file for each decision, and in `docs/decisions.md` up to December 29, 2026: search them, don't read them through. Detail lives in `tests/README.md` (builds and checks), `tests/REVIEW.md` (reviewing), `DESIGN.md` (screens), `docs/ROADMAP.md` (the order of work), `docs/IDEAS.md` (ideas not yet scheduled) and the issue. On who reads a build and what it owes before merge, this page stands over any other note. Edit it rarely and in one batch.
 
 ## Commands
 
@@ -24,8 +24,8 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 - **Models.** Opus 5.6 at `high`: design (screens, drawings, specs and plans), every change to the saved plan, crop figures, watering or greenhouse controls, and the readings of that work. Opus 5.6 at `medium`: building a page from a kept drawing. Sonnet 5.6 at `high`, the rest: small fixes and work wanted fast, T1, T2 and rules-file readings, second opinions, research and lookups, watching checks and merging, keeping the dashboard, clearing old notes from comments (a T3 file so cleared is still read by Opus), and the README, guide and decision pages. Fable only when Opus has stalled on a decision, or the owner names it.
 - **Effort** is set, never left to the default, at the level above. `xhigh` or `max` only when the owner names it. Wording like "think hard" is not a control.
-- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js`, `farmcore.js`, `farmweek.js`, `climate.js`, `cropguide.js`, `waterfeed.js`, `pestproducts.js` (planning figures and controller advice); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `advicelog.js`, `walklog.js`, `pestlog.js`, `worker/` (saved records). A screen that only shows figures is not T3.
-- **Rules files** (`AGENTS.md`, `CLAUDE.md`, `tests/REVIEW.md`, `.agents/`, `.claude/`, `.github/`) owe an exact-head reading too, because every build is judged by them.
+- **T3 files.** `js/engine.js`, `sowing.js`, `forecast.js`, `farmdates.js`, `week.js`, `succession.js`, `trays.js`, `nursery.js`, `seedlib.js`, `farmcore.js`, `farmweek.js`, `climate.js`, `cropguide.js`, `waterfeed.js`, `pestproducts.js`, `bedchoices.js`, `gaps.js`, `ownyields.js` (planning figures and controller advice); `js/store.js`, `sync.js`, `merge.js`, `snapshots.js`, `planshape.js`, `planio.js`, `sales.js`, `advicelog.js`, `walklog.js`, `pestlog.js`, `forecastlog.js`, `recording.js`, `worker/` (saved records). A screen that only shows figures is not T3.
+- **Rules files** (`AGENTS.md`, `CLAUDE.md`, `tests/REVIEW.md`, `tests/pick.mjs`, `tests/functions.mjs`, `.agents/`, `.claude/`, `.github/`) owe an exact-head reading too, because every build is judged by them.
 - **T3 owes, on the issue first,** the goal in the grower's words and one expected example in farming units; **on the pull request,** a before/after table of what it does to the owner's plan (dates moved, seed drawn, yield, projected revenue, beds booked twice), counts only. "Nothing changed" is a result.
 
 ## 2. Build lean
@@ -49,7 +49,8 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - **One screen, one open pull request. Batch by area** (map, nursery, seeds, successions, tasks, forecast, saving, shell); T1 polish of an area goes in one pull request. T3 goes alone, so a reading of the exact head covers one change.
 - **Draft while building, ready when done, and few pushes after that.** Every push to a ready pull request starts all its checks again: about three machine hours, in a queue every other build shares. So a `t3-reader` or another agent reads the draft, its findings go up in one push, and then it is marked ready. Wait for the checks to end before pushing again, unless they can no longer pass. A pull request not ready by the end of its session is closed or split.
 - **The title is the grower's line in "What changed".** One line on what is different on the page, written for a grower who has not read the code, with nothing of any grower's plan.
-- **On the farm's own server** (the repository variable `LRF_RUNNER` set; `tools/runner/README.md`), a push to a ready pull request runs the fast checks only: for the full run put `[full checks]` in the head commit's message. `main` is checked four times a day.
+- **On the farm's own server** (the repository variable `LRF_RUNNER` set; `tools/runner/README.md`), a push to a ready pull request runs the fast checks only: for the full run put `[full checks]` in the head commit's message. `main` is checked five times a day.
+- **A pull request runs only the browser checks its change can affect** (`tests/pick.mjs`); `main` runs them all. The session that merged reads `main`'s run, and a fault it finds is mended before anything else.
 - **The live planner is updated once a day,** at about 11:15 pm Eastern (12:15 am in summer), after the evening walk (§6): the newest commit of `main` that passed its checks and was there when the walk began. An open issue labelled `hold-publish` stops it. Only a fix for a fault that is live and loses or changes saved data, shows a wrong figure or date, or stops a day's job goes up as soon as its checks on `main` pass: give its merge commit's message a line that says only `[publish now]`. All that was merged before it goes up with it.
 - **Take `main` in once,** when the build is done or GitHub reports a conflict, not after every merge: a branch behind `main` may merge. No checks run on a pull request that conflicts.
 - **`README.md` says where the planner stands.** A pull request that finishes something its "Where it stands" table lists under "Being built" moves that line itself.
@@ -62,7 +63,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 
 ## 4. Who does what
 
-- **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md`.
+- **Claude designs, builds, reviews and merges,** in the cloud; nothing runs on the owner's computers. It writes the spec and drawing of every new screen, layout or flow, and keeps `docs/PRODUCT.md` and `docs/product/`.
 - **Antigravity may test, and does not build or review.** It is given a pull request or a running build to try, and writes what it did and what it saw there (`.agents/rules/testing.md`).
 - **The order of work** is `docs/ROADMAP.md`, or the issue the owner names. Nobody takes an issue labelled `blocked:owner` or `paused`. A session claims an issue with one comment naming its branch. Labels that name another builder or a past week give nobody the work.
 - **At most three building threads at a time.** A new one waits for a free place; drawing, reading and research don't count.
@@ -78,7 +79,7 @@ The issue template (`.github/ISSUE_TEMPLATE/build.md`) asks for the tier and a c
 - One rules file (`js/farmcore.js`) reads the plan through `js/engine.js` and `js/climate.js`; screens read only what it gives them.
 - The greenhouse service lives in the private repository `loftyendeavors/houses-headgrower`, where a merge to `main` deploys. Its code meets the T3 rule before it sends unattended.
 - Test accounts never send to equipment. Features (`js/features.js`) keeps water and climate off on a new farm.
-- What sends and what asks is a product decision, kept in `docs/PRODUCT.md` ("The farm walk", "Houses" and "Water and feed").
+- What sends and what asks is a product decision, kept in `docs/product/` (`field.md`, `houses.md` and `water.md`).
 
 ## 6. Zoom Out
 

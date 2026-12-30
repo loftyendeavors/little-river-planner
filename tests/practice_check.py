@@ -128,7 +128,7 @@ def run(p, width, mic, tone):
     key, plan, waits = ev("""() => {
       const A = LRFApp, was = A.state.plan.settings;
       A.commit('A name', [{ kind: 'settings', before: was, after: { ...was, farm: 'Changed Farm' } }]);
-      const now = [A.contentKey(), JSON.stringify(A.state.plan), A.pending()];
+      const now = [A.contentKey(), JSON.stringify(A.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), A.pending()];
       document.querySelector('[data-hook="practice-open"]').click();
       return now;
     }""")
@@ -255,7 +255,7 @@ def run(p, width, mic, tone):
     hook("copy-leave").click()
     page.wait_for_function("window.LRFApp?.state.ready && !LRFPutAway.on")
     check(name("leaving gives back his plan as it was, on the real day"),
-          ev("LRFApp.contentKey()") == key and ev("JSON.stringify(LRFApp.state.plan)") == plan and ev("LRFApp.today() === new Date().toLocaleDateString('en-CA')") and page.locator("#copyBand").is_hidden() and "practice" not in page.url)
+          ev("LRFApp.contentKey()") == key and ev("JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v)") == plan and ev("LRFApp.today() === new Date().toLocaleDateString('en-CA')") and page.locator("#copyBand").is_hidden() and "practice" not in page.url)
     check(name("his own planner was talking to its cloud before and after"), at_entry > 0, at_entry)
     ctx.close()
     browser.close()
@@ -285,7 +285,7 @@ def houses_left_out(page, name):
               .map(e => [e.getAttribute('aria-label'), e.getAttribute('title'), e.tagName === 'OPTION' && e.textContent].join(' '))].join('\\n')""")
         page.keyboard.press("Escape")
         return {part: sorted(set(re.findall(r"House (?:clock|[A-Z0-9])\b|Shade House|Caterpillar Tunnel", text))) for part, text in said.items()}
-    kept, whole = ev("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)"), walk()
+    kept, whole = ev("JSON.stringify(LRFForecastLog.without(LRFApp.state.plan.lrfNext.waterFeed))"), walk()
     ev("LRFApp.setFeatures({ greenhouses: false })")
     page.wait_for_timeout(200)
     out = walk()
@@ -300,7 +300,7 @@ def houses_left_out(page, name):
           listed == [2, 12] and feeds == "Field 1,Field 2,Field 3,Field 4,Field 5,Field 6" and "1 zone of a part you left out" in note, [listed, feeds, note])
     held = ev("""() => { const Z = LRFZoneSetup, A = LRFApp, e = A.state.engine, b = A.state.plan.lrfNext.waterFeed, d = Z.draftOf(e, b, 'g-north-field', 'g-north-field-first-half');
       try { Z.saved(e, b, { ...d, clock: 'Garden clock', station: 7 }, 'new', e.plan.gardens.filter(g => A.shows().garden(g))); return ''; } catch (x) { return x.message; } }""")
-    same = ev("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == kept
+    same = ev("JSON.stringify(LRFForecastLog.without(LRFApp.state.plan.lrfNext.waterFeed))") == kept
     ev("LRFApp.setFeatures({ greenhouses: true })")
     page.wait_for_timeout(200)
     again, named = walk(), lambda walked: sorted({n for names in walked.values() for n in names})
@@ -336,7 +336,7 @@ def july(p, width):
     before = page.evaluate(DUMP)
     sent.clear()
 
-    WATER = "JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)"
+    WATER = "JSON.stringify(LRFForecastLog.without(LRFApp.state.plan.lrfNext.waterFeed))"
     own = json.loads(json.loads(before)["local"]["lrf-next:plan"])
     page.goto(HOME + "/index.html?practice=2027-05-03")
     page.wait_for_function("document.body.dataset.copy === 'ready'")

@@ -25,15 +25,9 @@
   // ── what a job looks like ──
   /** The crops as the engine's jobs name them, for a job that would read the same in two crops. */
   const CROP_WORD = { tomato: 'Tomatoes', full: 'Full size', cherry: 'Cherry', cucumber: 'Cucumbers', cuke: 'Cucumbers', pepper: 'Peppers' };
-  const kindOf = task => (task.from ? task.from.key.split(':')[0] : '');
+  const { kindOf, findOf } = J;
   const cropOf = task => (['work', 'roots', 'set', 'drain', 'move'].includes(kindOf(task)) ? task.from.key.split(':').at(-1) : '');
   const leakOf = (book, task) => K.walks(book, task.gardenId).map(w => w.leaks?.[task.id]).find(row => row?.result === 'found') || null;
-  /** The problem a job came from. One that is no better gives its job on a later walk than the one it was found on. */
-  const problemOn = (walk, id) => Object.entries(walk?.problems || {}).find(([key, row]) => row?.id === id || key === id)?.[1];
-  const findOf = (book, task) => {
-    const [walk, id] = [task.from?.walk, task.from?.key.slice(kindOf(task).length + 1)];
-    return problemOn(book.walks?.[walk], id) || K.walks(book, task.gardenId).map(w => problemOn(w, id)).findLast(Boolean) || null;
-  };
 
   /** The picture beside a job: the grower's own photo first, then what the job is about, then the house's crop. A job in the grower's words has none. */
   function pictureOf(ctx, task) {
@@ -104,6 +98,7 @@
         ticked[on ? 'add' : 'delete'](task.id);
         show();
       }, ticked.has(task.id));
+      if (App.crew && task.done && !App.crew.mine(ctx.book.tasks[task.id].tick.rec)) row.disabled = true;   // another's tick is not a helper's to take off
       Object.assign(row.dataset, { hook: 'walk-done-item', taskId: task.id });
       return aim(row, task);
     });
@@ -140,9 +135,10 @@
     return week;
   }
   /** The house's week as Water and Climate read it, or null. */
-  const planOf = ctx => farmOf(ctx).farm.weeks[ctx.house.id] || null;
+  const planOf = ctx => (App.crew ? null : farmOf(ctx).farm.weeks[ctx.house.id] || null);   // the week's move is the grower's to pick
   /** What the week still asks of this house: last week's move with its two readings, and whether flowers are setting. */
   function asksOf(ctx) {
+    if (App.crew) return {};
     const { asks, opts } = farmOf(ctx), id = ctx.house.id;
     return (asks[id] ||= FW.walkAsks(ctx.engine, id, ctx.day, opts));
   }
@@ -411,18 +407,6 @@
 
   // ── this week in the house ──
 
-  /**
-   * The record as the end of the walk leaves it. keepJobs decides which earlier job stands and which gives way, and a problem answered gone
-   * takes its open job with it, unless the grower has put the job in other words.
-   */
-  function keepWeek(ctx, book, jobs) {
-    const gone = Object.values(ctx.walk?.answers || {}).filter(row => row?.answer === 'gone').map(row => problemOn(book.walks?.[row.walk], row.find)).filter(Boolean);
-    return K.tasks(book).reduce((next, t) => {
-      const over = t.gardenId === ctx.house.id && !t.done && ['find', 'sample', 'name'].includes(kindOf(t)) && gone.includes(findOf(book, t));
-      return over && !K.walkJobReworded(next.tasks[t.id]) ? K.removeTask(next, t.id) : next;
-    }, J.keepJobs(book, ctx.house.id, ctx.day, jobs, stamp()));
-  }
-
   /** Leaning and lowering as a line among the week's jobs, where rows are left once its question was asked on this walk. No task keeps it. */
   function lowerRow(ctx, book) {
     const { rows, waiting } = J.lowering(ctx.engine, book, ctx.house.id, ctx.day, ctx.session.passed.has('lowered'));
@@ -432,6 +416,7 @@
 
   /** Today's jobs, the record they leave, and the rows of the list. It opens for a job that no longer applies too, so that taking it off is saved. */
   function weekOf(ctx, book = ctx.book) {
+    if (App.crew) return { rows: [], open: false };   // what a walk leaves to do is listed as the grower goes through it
     const plan = planOf(ctx), way = chosenWay(ctx, book);
     // Thinning fruit is a way to steer: it is a job only as the move the grower chose, with the count in the plan's own words.
     const jobs = J.jobsOf(book, ctx.house.id, ctx.day, {
@@ -439,7 +424,7 @@
       move: way && { id: way.id, lever: way.lever, crop: way.crop, cropLabel: CROPS[way.crop].many, text: ['more', 'fewer'].includes(way.id) ? way.how.replace(/\.$/, '') : '' },
       beds: ctx.engine.plan.beds
     });
-    const kept = keepWeek(ctx, book, jobs);
+    const kept = J.keepWeek(book, ctx.house.id, ctx.day, jobs, stamp());
     const order = new Map(jobs.map((job, i) => [job.key, i]));
     const leaks = openLeakIds(kept);
     const todays = ctx.walk?.leaks || {};
@@ -499,7 +484,7 @@
       const before = ctx.book.tasks || {}, after = kept.tasks || {};
       const same = Object.keys(before).length === Object.keys(after).length && Object.keys(after).every(id => before[id] === after[id]);
       if (same) return ctx.next();
-      ctx.finish(() => keepWeek(ctx, ctx.book, jobs), 'Walk jobs saved');
+      ctx.finish(() => J.keepWeek(ctx.book, ctx.house.id, ctx.day, jobs, stamp()), 'Walk jobs saved');
     });
   }
 
@@ -619,17 +604,35 @@
     }));
   }
 
+  /** A house a helper walked, summed up as at the end of the grower's own walk, with the grower's part still to come. */
+  function walkedPage(ctx) {
+    const { who, at, day } = ctx.walked;
+    const said = day === ctx.day ? 'at ' + root.LRFCrewToday.clock(at) : 'on ' + E.s2d(day).toLocaleDateString('en-US', { weekday: 'long' });
+    const rest = ctx.pages().find(x => ['worked', 'set', 'move', 'also'].includes(x.name));
+    summary(ctx, { ask: ASK.end.walked(who, said), word: ctx.house.name, part: 'Walked', line: rest ? ASK.end.waits : '', key: rest ? ASK.end.see : 'Finish ' + ctx.house.name });
+    ctx.onNext(() => (rest ? ctx.go(rest) : ctx.finish(() => ctx.book, ctx.house.name + ' walked')));
+  }
   function endPage(ctx) {
+    const next = ctx.nextHouse();
+    summary(ctx, {
+      ask: E.s2d(ctx.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+      word: ASK.end.word(ctx.house.name),
+      line: [App.crew ? ASK.end.left(App.crew.owner()) : ASK.end.jobs(weekOf(ctx).rows.length), next?.out ? `${next.name}: ${next.out}.` : ''].filter(Boolean).join(' '),
+      key: next ? 'Walk ' + next.name : 'Finish the walk'
+    });
+    ctx.onNext(() => (next ? next.open() : ctx.close()));
+  }
+  function summary(ctx, words) {
     const finds = askAgainOf(ctx);
     const way = chosenWay(ctx);
+    const walk = ctx.walked ? ctx.book.walks[K.keyOf(ctx.house.id, ctx.walked.day)] : ctx.walk;
     const lookOf = crop => {
-      const { look } = lookFromWalk(ctx.walk, crop.occupants);
+      const { look } = lookFromWalk(walk, crop.occupants);
       return look == null ? '' : WORDS[look + 2];
     };
     const facts = ctx.house.crops.map(crop => [crop.short, lookOf(crop)]);
     if (way) facts.push([ASK.end.move, way.label]);
     const said = facts.filter(([, word]) => word);
-    const next = ctx.nextHouse();
     const change = P.key('Change', ctx.change, { look: 'white', big: true });
     change.dataset.hook = 'walk-change';
     overRoom(ctx, h('div.np-walk-sum', { dataset: { hook: 'walk-sum' } },
@@ -638,13 +641,9 @@
       h('h2', finds.length ? ASK.end.again : ASK.end.none),
       finds.length ? h('ol', finds.map((find, i) => h('li', h('em', String(i + 1)), h('p', h('b', find.name), find.places.length ? h('small', whereOf(ctx, find.places)) : null)))) : null), {
       part: 'Done',
-      ask: E.s2d(ctx.day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-      word: ASK.end.word(ctx.house.name),
-      line: ASK.end.jobs(weekOf(ctx).rows.length),
-      left: change,
-      key: next ? 'Walk ' + next.name : 'Finish the walk'
+      ...words,
+      left: change
     });
-    ctx.onNext(() => (next ? next.open() : ctx.close()));
   }
 
   Walk.register('done', { stage: 3, show: ctx => dueOf(ctx).length > 0, render: donePage });
@@ -655,6 +654,7 @@
   Walk.register('also', { stage: 4, show: ctx => weekOf(ctx).open, count: ctx => weekOf(ctx).rows.length, render: weekPage });
   Walk.register('todo', { stage: 4, render: ownPage });
   Walk.register('end', { stage: 4, render: endPage });
+  Walk.register('walked', { stage: 4, render: walkedPage });
   Walk.kit.chosenWay = chosenWay;
   /** Whether the house ends with this book: no job of last week to answer, no plan for its week, and nothing on its list. */
   Walk.kit.endsWith = (ctx, book) => !dueOf(ctx).length && !planOf(ctx) && !weekOf(ctx, book).open;

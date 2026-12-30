@@ -372,6 +372,7 @@
    */
   function soilAsk(ctx) {
     const { session, house, engine, day } = ctx;
+    if (App.crew) session.soilAsk = house.stop.soil || null;   // worked out where the meters are read
     if (session.soilAsk === undefined) session.soilAsk = FW.walkAsks(engine, house.id, day, FW.weekOpts(engine, day)).soil;
     const kept = Object.values(ctx.walk?.soil || {}).find(row => row.bedId && row.spot);
     const live = session.soilAsk;
@@ -425,14 +426,8 @@
       // The same word pressed again is a new squeeze with a time of its own: water run since then did not reach this spot.
       if (!felt && before === picked) return ctx.next();
       ctx.save(() => {
-        let next = ctx.book;
-        const now = stamp();
-        // A meter set aside by today's first answer is judged again when dry becomes damp, or damp dry.
-        if (before && (before === 'dry') !== (picked === 'dry')) {
-          for (const p of metersOf(next)) if (p.spot === at.spot && p.steppedOut?.since === ctx.day) next = Q.reseatProbe(next, p.id, { now }).book;
-        }
         const meter = ask.others == null ? undefined : { pctFull: ask.pctFull, dryLine: ask.dryLine, others: ask.others };
-        return K.soil(next, ctx.house.id, ctx.day, { ...at, feel: picked, meter, at: now });
+        return K.squeeze(ctx.book, ctx.house.id, ctx.day, { ...at, feel: picked, meter, at: stamp() });
       }, 'Soil check saved', () => ctx.next());
     });
   }

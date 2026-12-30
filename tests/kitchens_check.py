@@ -6,7 +6,7 @@ one note that could not be sent leaves the answers waiting. Forecast, Orders and
 is made, changed, told by a note and turned off, with only one of its two writes going through once.
 usage: python3 -I kitchens_check.py <app-dir> <shots-dir>     env: WIDTH=390
 """
-import functools, http.server, json, os, sys, threading
+import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -106,6 +106,11 @@ with sync_playwright() as p:
     ask("marsh", crop).locator('[data-hook="kt-face"]').click()
     box = page.locator('[data-hook="kt-open"]'); box.wait_for()
     shot("open"); fits("a card opened")
+    if PHONE:   # the smallest phone: the weeks, the amount and the three keys keep to the sheet
+        page.set_viewport_size({"width": 320, "height": 640})
+        inside = box.evaluate("o => [o, o.querySelector('.np-kt-days')].map(x => [x.scrollWidth, x.clientWidth])")   # the weeks scroll in a box of their own
+        check("on the smallest phone nothing in an opened card runs off its side", all(a <= b for a, b in inside), inside)
+        page.set_viewport_size({"width": WIDTH, "height": 844})
     short, held = (js(f"document.querySelectorAll('[data-hook=kt-week]{q}').length") for q in ("[data-short]", '[aria-pressed="true"]'))
     check("opened, the weeks it is short in are left out", short > 0 and held > 0 and js("!document.querySelector('[data-hook=kt-week][data-short][aria-pressed=\"true\"]')"), [crop, short, held])
     box.locator('[data-hook="kt-week"][aria-pressed="true"]').first.click()
@@ -293,4 +298,40 @@ with sync_playwright() as p:
     check("a kitchen with no page keeps a share, and no page is made", tide() == 15 and js("saves.length") == before and page.locator('[data-hook="kt-share-only"]').count() == 0, tide())
     page.locator("#ktShare").fill("0"); page.locator("#ktShare").press("Tab"); main.click()
     check("and its share can be taken away again, with no page a second press away", tide() == 0 and js("saves.length") == before and main.is_disabled(), [tide(), main.inner_text()])
+
+    # ── Restaurants left out on the farm's page: the pages and the words go, what is recorded stays, and it is all there again ──
+    def open_page(view):
+        js(f"LRFSowView.openPage('{view}')" if PHONE else f"LRFApp.setView('{view}')"); page.wait_for_timeout(300)
+    def turn():
+        open_page("farm")
+        page.locator('[data-hook="feature-row"][data-feature="restaurants"] [data-hook="feature-switch"]').click()
+        warned = page.locator('[data-hook="parts-stay-open"]').is_visible()
+        page.locator('[data-hook="parts-save"]:visible').click(); page.wait_for_timeout(300)
+        return warned
+    doors = lambda: js("['orders', 'kitchens'].filter(v => !document.querySelector(`[data-view-btn=${v}]`).hidden)")
+    def words(where):
+        said = re.compile(r"\b(restaurants?|kitchens?|buyers?|chefs?|invoices?|deliver(y|ies)|asked|Marsh Table|Guest Kitchen|Harbor Café|Ferry Landing)\b", re.I)
+        text = js("[document.body.innerText, ...[...document.querySelectorAll('[title], [aria-label]')].filter(el => el.checkVisibility({ visibilityProperty: true })).flatMap(el => [el.title, el.getAttribute('aria-label') || ''])].join('\\n')")
+        return [f"{where}: {x.strip()[:140]}" for x in text.split("\n") if said.search(x.replace("Kitchen Garden", "")) and "switched o" not in x]
+    js("""(() => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.total > 0), week = LRFForecast.periods(m, 'week').find(w => LRFForecast.sum(r.days, w.i0, w.i1) > 0).key;
+      LRFApp.commit('Asked for', [{ kind: 'own', key: 'buyerDemand', before: null, after: [{ id: 'd1', buyerId: 'marsh', buyer: 'Marsh Table', product: r.key, cropId: r.cropId, name: r.name, unit: r.unit, week, amount: 9999 }] }]); })()""")
+    KEPT = "JSON.stringify([LRFApp.state.plan.customers, LRFApp.state.plan.lrfNext.buyerDemand, LRFApp.state.plan.lrfNext.kitchenAnswers, Object.keys(links)])"
+    asks_number = lambda: open_page("farm") or page.locator("#farmPhone").is_visible()
+    js("LRFApp.setPhone('5085550123')"); asked = asks_number()
+    kept, had, needs, warned = js(KEPT), doors(), js("LRFKitchensPage.needsYou().length"), turn()
+    check("before Restaurants is left out, the page says that the kitchens' own pages stay open", warned)
+    check("left out, Orders and Kitchens have no door, and no kitchen waits among the loose ends", had == ["orders", "kitchens"] and doors() == [] and needs > 0 and js("LRFKitchensPage.needsYou().length") == 0, [had, doors(), needs])
+    check("the farm's phone number is asked for only while Restaurants is on, and is kept while it is out", asked and not asks_number() and js("LRFApp.state.plan.settings.phone") == "5085550123", asked)
+    seen = []
+    for view in ["sow", "harvest", "pick", "timeline", "succession", "assume", "kitchens"]:
+        open_page(view); seen += words(view)
+    if not PHONE:
+        open_page("harvest")
+        page.locator('[data-hook="fc-more-menu"]').click(); seen += words("Forecast's menu"); page.keyboard.press("Escape")
+        page.locator("#hvShareBtn").click(); seen += words("a list to send"); page.locator("#hvShare button", has_text="Close").click()
+        page.locator('[data-hook="fc-period"]').last.click(); page.wait_for_selector("#hvFrom"); seen += words("a week of a crop"); page.locator("#hvFrom button", has_text="Done").click()
+        seen += [f"Find: {x}" for x in js("['marsh table', 'buyer demand', 'invoices'].flatMap(q => LRFFind.search(q).flatMap(g => g.items.map(x => x.name)))") if re.search("Marsh Table|Buyer|Orders", x)]
+    check("left out, no page names a kitchen, a buyer or what was asked for", not seen, seen[:8])
+    turn()
+    check("on again, both pages are back with every kitchen, answer and link as it was", doors() == had and js(KEPT) == kept, doors())
 finish()

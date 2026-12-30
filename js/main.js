@@ -5,6 +5,7 @@
   // said to whoever opens the browser's tools to look at the code
   console.info('Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026, all rights reserved. This code is not open source: do not copy, reuse or host it without written permission.');
   const failStart = error => {
+    if (root.LRFErrLog) root.LRFErrLog.tell(error);   // caught here, so the listeners there never hear of it
     const raw = (error && error.message) || (typeof error === 'string' ? error : error != null ? String(error) : '') || 'unexpected error';
     const body = document.getElementById('inspectorBody');
     if (body) {
@@ -252,6 +253,7 @@
   // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
   // Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the farm's page, which says where the plan is kept.
   $('saveState').addEventListener('click', () => {
+    if (App.crew) return App.crew.press();
     const f = App.folder();
     if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync();
     else if ($('saveState').dataset.state === 'error') App.retrySave();
@@ -290,6 +292,7 @@
   // measure when header content changes (a count shown, a status said), coalesced to one reflow per frame
   new MutationObserver(refit).observe(document.querySelector('header.np-bar'), { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-open', 'data-pending', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
+  root.LRFYearWalk.init();
   root.LRFFarmPage.init();
   root.LRFPhoneBar.init();
   root.LRFBack.init();
@@ -360,5 +363,5 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(() => root.LRFTour.begin()).then(dropStartWatch, failStart);
 })(window);

@@ -381,7 +381,7 @@
       return done;
     };
     // A crop's photo, for its varieties that have none of their own: { cropId: { id, rev, uri } }, kept in this browser alone and
-    // apart from the varieties' photos, because it comes from the shared store and can be fetched again.
+    // apart from the varieties' photos, because it comes from the shared store and can be fetched again. credit: who took it, where the license asks for that.
     let cropKept = null, cropWork = null;
     const wearCrops = () => Thumbs.setCrops(Object.fromEntries(Object.entries(cropKept || {}).map(([id, k]) => [id, k && k.uri])));
     async function loadCropPhotos() {
@@ -408,24 +408,54 @@
       await loadCropPhotos();
       const bare = cropsBare(), catalog = bare.length ? await loadStoreIndex(origin) : null;
       if (!catalog || shared.planLoads !== started) return;
-      const want = bare.map(c => ({ crop: c.id, file: Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin) }))
-        .filter(({ crop, file }) => file && !(cropKept[crop] && cropKept[crop].id === file.id && cropKept[crop].rev === file.rev));
-      if (!want.length) return;
+      const found = bare.map(c => ({ crop: c.id, file: Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin) }));
+      // a photo the store no longer lists is not shown any more
+      const gone = found.filter(({ crop, file }) => !file && cropKept[crop]).map(({ crop }) => crop);
+      const want = found.filter(({ crop, file }) => file && !(cropKept[crop] && cropKept[crop].id === file.id && cropKept[crop].rev === file.rev && !!cropKept[crop].credit === !!Thumbs.creditFor(catalog, file.id)));
+      if (!want.length && !gone.length) return;
       const got = {};
       let next = 0;
       const worker = async () => {
         while (next < want.length) {
           const { crop, file } = want[next++];
           // one that does not come is a letter until the next visit
-          try { got[crop] = { id: file.id, rev: file.rev, uri: await Thumbs.make(await fetchStorePhoto(file.url), 240, { trimBands: true, square: true }) }; } catch (_) { /* as above */ }
+          try { got[crop] = { id: file.id, rev: file.rev, credit: Thumbs.creditFor(catalog, file.id), uri: await Thumbs.make(await fetchStorePhoto(file.url), 240, { trimBands: true, square: true }) }; } catch (_) { /* as above */ }
         }
       };
       await Promise.all([worker(), worker(), worker()]);
-      if (!Object.keys(got).length) return;
-      cropKept = { ...cropKept, ...got };
+      if (!Object.keys(got).length && !gone.length) return;
+      cropKept = Object.fromEntries(Object.entries({ ...cropKept, ...got }).filter(([crop]) => !gone.includes(crop)));
       wearCrops();
       emit('photos');
       if (shared.store.backend === 'device') try { await shared.store.saveBlob('cropphotos', JSON.stringify(cropKept)); } catch (_) { /* no room: shown now, fetched again next time */ }
+    }
+    /** The sharp picture of what is shown for a variety or a crop (Thumbs.setSharpener). The grower's own photo is never exchanged. */
+    async function sharpPhoto(id) {
+      const origin = photoStoreOrigin(), own = Thumbs.get(id);
+      if (!origin || isSample()) return '';
+      const from = own ? thumbOrigins()[id] : null, known = !own || (!!from && from.s === Thumbs.thumbSig(own));
+      if (known && from && from.k === 'own') return '';
+      const catalog = await loadStoreIndex(origin);
+      if (!catalog) throw new Error('The photo store was not reached');
+      const variety = own && state.plan.varieties.find(v => v.id === id), kept = own ? null : (cropKept || {})[Thumbs.cropIdOf(id)];
+      const storeId = kept ? kept.id : !variety ? '' : known && from && from.k === 'store' ? from.id : Thumbs.storeIdFor(variety.name, state.engine.crop(variety.cropId), catalog);
+      const file = Thumbs.storeFileFor(catalog, storeId, origin, true);
+      if (!file) return '';
+      const blob = await fetchStorePhoto(file.url);
+      // a photo kept from a backup does not say where it came from, so it gives way only to the same photograph
+      if (own && !(known && from.k === 'store') && !(await Thumbs.alike(await (await fetch(own)).blob(), blob))) return '';
+      return Thumbs.make(blob, 640, { trimBands: true, square: true });
+    }
+    Thumbs.setSharpener(sharpPhoto);
+    /** Who took the crop photos this plan shows, where the license asks for the name: [{ crops, by, license, terms, page }], a photo once. */
+    function photoCredits() {
+      const shown = new Set([...state.plan.varieties.filter(v => liveVariety(v) && !Thumbs.get(v.id)), ...state.plan.plantings.filter(p => !p.varietyId)].map(x => x.cropId));
+      const photos = new Map();
+      for (const [id, k] of Object.entries(cropKept || {})) if (k && k.credit && shown.has(id)) {
+        if (!photos.has(k.id)) photos.set(k.id, { ...k.credit, crops: [] });
+        photos.get(k.id).crops.push(state.engine.crop(id).name);
+      }
+      return [...photos.values()].sort((a, b) => a.crops[0].localeCompare(b.crops[0]));
     }
     /** What the plan should have pictures of and has not: the farm photo, and varieties whose photo record has no thumbnail kept here. */
     function photoGaps() {
@@ -924,8 +954,34 @@
     // What the crew recorded on their own phones (js/crewtake.js). It is their work, not a step of the grower's, so Undo is not offered it:
     // a job is taken back where it stands, as one recorded on another device is.
     const CrewTake = root.LRFCrewTake;
-    /** Put the crew's records in the plan. `seq`: the number the service's list has come to. True when the plan changed. */
-    function takeCrew(records, seq) {
+    const LATE_KEY = 'lrf-next:crew-photos', LATE_AGAIN = 10 * 60000;   // a photo weighs far more than a job, so one that could not be kept is not asked for at every look
+    const latePhoto = value => {
+      try {
+        if (value === undefined) return JSON.parse(root.localStorage.getItem(LATE_KEY) || 'null');
+        if (value === null) root.localStorage.removeItem(LATE_KEY);
+        else root.localStorage.setItem(LATE_KEY, String(value));
+      } catch (_) { /* storage unavailable */ }
+      return null;
+    };
+    let lateAt = 0;
+    /** The number the service's list is asked for from: lower than the plan's own while a photo of the crew's is still to be kept here. */
+    function crewSince() {
+      const from = CrewTake.since(state.plan), late = latePhoto();
+      return Number.isInteger(late) && Date.now() - lateAt > LATE_AGAIN ? Math.min(from, late - 1) : from;
+    }
+    async function keepCrewPhotos(records, from) {
+      const was = latePhoto();
+      for (const r of records) {
+        const x = r.kind === 'walk' && r.data && r.data.photo ? root.LRFCrewWalk.photo(r.data) : null;
+        if (x && !Thumbs.get(x.id)) await keepThumb(x.id, x.uri);
+      }
+      const late = root.LRFCrewWalk.unkept(records, { book: (state.plan.lrfNext || {}).waterFeed, has: id => !!Thumbs.get(id), now: Date.now() });
+      const left = [late, Number.isInteger(was) && was <= from ? was : null].filter(Number.isInteger);   // one that was not among these is still to come
+      lateAt = Date.now();
+      latePhoto(left.length ? Math.min(...left) : null);
+    }
+    /** Put the crew's records in the plan. `seq`: the number the service's list has come to, `from`: the one it was asked for from. True when the plan changed. */
+    function takeCrew(records, seq, from) {
       const before = state.plan;
       const got = CrewTake.take(before, records, {
         engine: state.engine,
@@ -936,10 +992,14 @@
         say: { crop: p => cropLabel(p), bed: b => bedLabel(b), day },
         seq
       });
-      if (got.plan === before) return false;
+      if (got.plan === before) {
+        keepCrewPhotos(records, from);
+        return false;
+      }
       state.redo.length = 0;
       adopt(got.plan);
       if (got.before) keepPlanOfRecord(got.before);
+      keepCrewPhotos(records, from);
       return true;
     }
     /** What the crew sent that waits for the grower's answer, oldest first. */
@@ -948,6 +1008,13 @@
     function answerCrew(id, label) {
       if (!crewOpen().some(x => x.id === id)) return false;
       return commit(label, [{ kind: 'own', key: 'crew', before: state.plan.lrfNext.crew, after: CrewTake.answered(state.plan, id) }], { page: true });
+    }
+    /** The name the crew knows the grower by, on their own phones. */
+    function setCrewOwner(owner) {
+      const { crew } = state.plan.lrfNext || {};
+      if (!owner || (crew && crew.owner === owner)) return false;
+      // undone, an empty record stays: a join with another device never takes away a key that both once held, so the name would come back
+      return commit('Your name for the crew', [{ kind: 'own', key: 'crew', before: crew || {}, after: { ...crew, owner } }], { page: true });
     }
     const jobWork = (input, engine = state.engine) => Recording.jobWork(engine, input), jobStays = input => Recording.jobStays(state.engine, input);
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
@@ -1001,6 +1068,14 @@
     }
     /** Take recorded jobs back, as one step: items [{ id, kind }]. */
     const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
+    /** Put right how many plants went in. One undoable step; null where nothing changed. */
+    function recountPlants(id, plants) {
+      const p = state.engine.planting(id), ctx = { now: new Date().toISOString(), today: todayText() };
+      let made;
+      try { made = Week.recount(state.engine, p, plants, ctx); } catch (error) { toast(error.message); return null; }
+      if (made.was === made.now) return null;
+      return commit(`${cropLabel(p)}: plants set out counted again`, [{ before: p, after: made.planting }], { unchecked: true }) ? made : null;
+    }
     /** The step a delay of jobs to a day would be: items [{ id, kind }]. { ops, moved, failed, why } with no ops where nothing would move. */
     function delayStep(items, date) {
       const ops = [], moved = [], failed = [];
@@ -1172,7 +1247,7 @@
     function buyerRisksBetween(beforePlan, beforeEngine, afterPlan, afterEngine, p) {
       const F = root.LRFForecast;
       if (!F || !p) return [];
-      if (F.useOf(beforeEngine, p).personal) return [];
+      if (F.useOf(beforeEngine, p).personal || !mods.assume.feature('restaurants')) return [];
       const records = commitmentRecords(beforePlan);
       if (!records.length) return [];
       const beforeSeen = seenFor(beforePlan, beforeEngine);
@@ -1346,6 +1421,34 @@
       if (why) { toast(why); return null; }
       const shown = previewFailed(id, date);
       return commit(`${cropLabel(p)}: marked failed ${day(E.s2d(date))}`, [{ before: p, after: failedTo(p, date) }], { unchecked: true }) ? shown : null;
+    }
+
+    /**
+     * What came of a planting marked failed: `plant`, the crop that goes in its bed, and the kitchens to tell, `who`, each with the day it
+     * was told or without one, and the `words` to them. Where marking it was the step before, both become one step, so one Undo takes back
+     * the failure with all that came of it. True where the plan holds it, also when there was nothing to add.
+     */
+    function finishFailed(id, { plant = null, who = [], words = '' } = {}) {
+      const p = state.engine.planting(id), Tell = root.LRFTellKitchens;
+      if (!p || !p.failed) { toast('That planting is no longer marked failed.'); return false; }
+      const kept = Tell.keep(p, who, words), ops = [...(kept === p ? [] : [{ before: p, after: kept }]), ...(plant ? [{ before: null, after: plant }] : [])];
+      if (!ops.length) return true;
+      const marked = state.undo[state.undo.length - 1], own = !!marked && marked.ops.some(op => !op.kind && op.before && op.after && op.after.id === id && !op.before.failed && op.after.failed);
+      if (!commit(`${cropLabel(p)}: marked failed${plant ? `, ${cropLabel(plant)} next` : ''}`, ops)) return false;
+      if (own) joinSteps(marked, state.undo[state.undo.length - 1]);
+      return true;
+    }
+    /** Two steps, one right after the other, as the later one: a record both touched goes from how the first found it to how the second left it. */
+    function joinSteps(first, then) {
+      const of = op => (op.kind ? `${op.kind}/${op.key || (op.after || op.before).id || ''}` : `/${(op.after || op.before).id}`), ops = new Map(first.ops.map(op => [of(op), op]));
+      for (const op of then.ops) ops.set(of(op), ops.has(of(op)) ? { ...op, before: ops.get(of(op)).before } : op);
+      then.ops = [...ops.values()];
+      state.undo.splice(state.undo.indexOf(first), 1);
+    }
+    /** A kitchen told that a planting failed, on a day, in these words, or with no day not told after all. */
+    function toldKitchen(id, kitchen, date, words) {
+      const p = state.engine.planting(id), after = p && root.LRFTellKitchens.tick(p, kitchen, date, words), who = p && root.LRFTellKitchens.waiting({ plantings: [p] }).find(k => k.id === kitchen);
+      return !!who && after !== p && commit(`${who.name} ${date ? 'told' : 'not told'}: ${cropLabel(p)} failed`, [{ before: p, after }], { unchecked: true });
     }
 
     // ── everything recorded in the season, taken back at once (Tasks, "⋯") ──
@@ -1599,6 +1702,7 @@
       refreshRemote,
       rebuildThumbs,
       photoGaps,
+      photoCredits,
       keepThumb,
       importPhotos,
       digest,
@@ -1624,6 +1728,7 @@
       recordWork,
       previewWork,
       takeBackWork,
+      recountPlants,
       delayCheck,
       delayWork,
       skipWork,
@@ -1632,13 +1737,17 @@
       previewFailed,
       failedBuyerRisks,
       markFailed,
+      finishFailed,
+      toldKitchen,
       seasonRecords,
       takeBackSeason,
       planSowings,
       takeBackSowings,
       takeCrew,
+      crewSince,
       crewOpen,
       answerCrew,
+      setCrewOwner,
       trayRecords,
       saveTrays,
       removeTrays,

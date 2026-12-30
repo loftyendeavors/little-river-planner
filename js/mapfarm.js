@@ -16,7 +16,7 @@
  */
 (function (root) {
   'use strict';
-  const UI = root.LRFUI, Parts = root.LRFParts, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, E = root.LRFEngine, App = root.LRFApp, { h } = UI, { still } = root.LRFSpring;
+  const UI = root.LRFUI, Parts = root.LRFParts, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, Care = root.LRFMapCare, Year = root.LRFMapYear, E = root.LRFEngine, App = root.LRFApp, { h } = UI, { still } = root.LRFSpring;
   const COLUMNS = 3, SMALL = 24;                  // tiles to a row; the most beds a tile shows one by one
   const MONTH = 28;                               // days: ground that stays empty this long has time for a crop before the next one
   const BED = 18, HUNDRED = 26, TOWER = 34, BETWEEN = 4, SIDE = 16, PAD = 8;   // pixels: the least a finger can tell apart in a garden's strip, or that holds a number over 99, the room between beds, at the screen's edges, and round a tile and in it
@@ -81,7 +81,7 @@
   const photo = ids => h('span.np-fm-photo', ids.map(id => root.LRFThumbs.pic(id)).filter(Boolean).slice(0, 2).map(src => h('img', { src, alt: '', draggable: 'false', decoding: 'sync' })));
   const sign = what => h('span.np-fm-sign', what);
   const plus = () => sign(Parts.icon('plus'));
-  const plantKey = () => h('span.np-fm-plant', 'Plant');
+  const plantKey = () => (App.crew ? null : h('span.np-fm-plant', 'Plant'));   // a helper's Map is to look at
   /** x: { beds: the ids it is about, number, pic, name, detail, word, day, key, state, on } */
   function row(x, press) {
     const el = h('button.np-fm-row', { type: 'button', onclick: press, dataset: { state: x.state || '', ...(x.beds && x.beds.length ? { bed: x.beds[0] } : {}) } }, x.number != null ? h('i', x.number.includes('–') ? { dataset: { run: '' } } : null, x.number) : null, x.pic, h('span', h('b', x.name), x.detail ? h('small', x.detail) : null),
@@ -244,15 +244,27 @@
     /** The beds that are lit: those of the list under the farm, or those that what is in hand asks for. */
     farmed() {
       const { say, lay, view } = this, { day, ask, front } = view, tool = this.tell.tool(), week = front ? null : say.inFront('week', day), open = front ? null : say.inFront('open', day);
-      const kind = front ? '' : this.kind || (week.rows.length ? 'week' : 'open'), lit = front ? new Set([...front.lit, ...front.show]) : kind === 'week' ? week.show : open.lit, figures = !front && (ask === 'money' || ask === 'use');
+      if (Year.is(ask) && !front && !tool) {
+        this.keys.three.hidden = true;
+        fill(this.words, []);
+        Year.phone(this);
+        return;
+      }
+      Year.phone(null);
+      const kind = front ? '' : this.kind || (week.rows.length ? 'week' : 'open'), lit = front ? new Set([...front.lit, ...front.show]) : kind === 'week' ? week.show : open.lit, figures = !front && (ask === 'money' || ask === 'use'), care = !front && Care.is(ask);
       // with a crop in hand the gardens that can't take it only stand in the way of the list, until they are asked for
       const has = g => g.beds.some(b => lit.has(b.id)), few = tool && !this.all && lay.gardens.some(has);
       if (!tool) this.all = false;
       fill(this.tiles, rows(few ? lay.gardens.filter(has) : lay.gardens).flat().map(g => this.tiled(g, { day, ask, front }, lit, figures)));
-      this.keys.three.hidden = !!front;
+      this.keys.three.hidden = !!front || care;
       for (const which of ['week', 'open']) this.keys[which].setAttribute('aria-pressed', String(kind === which));
       const offers = tool && tool.offers && tool.offers();
       fill(this.words, !front || tool ? [] : [h('p.np-answers', { role: 'status' }, h('b', front.title), h('small', front.note)), front.kind === 'crop' ? Parts.key('', this.tell.find, { icon: 'find', look: 'pale', label: 'Find another' }) : null, Parts.key('', this.tell.back, { icon: 'close', look: 'pale', label: 'Close' })]);
+      if (care) {
+        fill(this.words, [Care.words(ask), Parts.key('', () => root.LRFMapPage.setAsk('name'), { icon: 'close', look: 'pale', label: 'Close' })]);
+        fill(this.list, Care.rows(ask, row, () => this.draw(), this.tell.tile));
+        return;
+      }
       if (view.playing) return;   // the season runs over the tiles alone: a list that changes ten times a second can't be read
       const lines = offers ? this.offered(offers) : front ? this.found(front) : kind === 'week' ? this.week(week) : this.opens(open);
       const none = offers ? 'No bed takes it on this day.' : kind === 'week' ? 'Nothing to plant or pick in these seven days.' : kind === 'open' ? 'No bed is open.' : '';
@@ -266,11 +278,17 @@
       const { say, lay } = this, { spec } = say.garden(g, day, ask, front), room = (this.wide - 2 * SIDE - (COLUMNS - 1) * PAD) / COLUMNS - 2 * PAD, n = g.beds.filter(b => lit.has(b.id)).length;
       const at = new Map(spec.beds.map(b => [b.id, b])), small = g.kind === 'crates' ? spec.crops.slice(0, 6).map(c => [{ parts: [{ pick: c.picking > 0, grown: c.standing ? 0.55 : 0 }], more: c.more, lit: n > 0 }])
         : upTo(Math.min(g.beds.length, g.kind === 'towers' ? 6 : SMALL), inOrder(g)).map(list => list.map(b => ({ ...at.get(b.id), lit: lit.has(b.id) })));
-      const says = figures ? say.name(g, day, ask) : [], end = figures ? says[says.length - 1] : n ? String(n) : '';
+      if (!front && Care.is(ask) && g.kind === 'beds') return h('button.np-fm-tile', { type: 'button', dataset: { garden: g.id, care: ask }, onclick: () => this.tell.tile(g) }, h('b', this.called(g, room)), Care.tile(g, inOrder(g).map(b => at.get(b.id)), ask));
+      const care = !front && Care.is(ask), says = figures ? say.name(g, day, ask) : [], end = figures ? says[says.length - 1] : n && !care ? String(n) : '';
       return h('button.np-fm-tile', { type: 'button', dataset: { garden: g.id }, onclick: () => this.tell.tile(g) }, h('b', this.called(g, room)), h('span.np-fm-beds', small.map(list => {
         const b = list.find(x => x.lit) || list[0];
         return h('i', { style: { background: Draw.fill(toneOf(b)) }, dataset: b.lit || figures ? {} : { dim: '' } });
-      }), end ? h('em', { dataset: figures ? { figure: '' } : {} }, end) : null));
+      }), end ? h('em', { dataset: figures ? { figure: '' } : {} }, end) : null), care ? Care.badge(g, ask) : null);
+    }
+    /** The longest of a garden's names that one line of this many pixels holds. */
+    fits(g, room) {
+      const says = this.lay.says(g);
+      return says.find(t => Draw.width(t, 13, 600) * 0.98 <= room) || says.at(-1);
     }
     /** The garden's name as long as two lines of its tile hold it. */
     called(g, room) {

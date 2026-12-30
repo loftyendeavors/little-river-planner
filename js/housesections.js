@@ -72,6 +72,63 @@
   const toFeed = wet(() => root.LRFWaterView.openDosatrons('feed'));
   const toFields = () => (phone() ? root.LRFSowView.openPage('fields') : App.setView('fields'));
 
+  // ── the sun over the bay ──
+  const FARM_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });   // the sun is the farm's, wherever the page is opened
+  const farmTime = ms => FARM_CLOCK.format(ms).replace(/\s?([AP])M/, (_, a) => ` ${a.toLowerCase()}m`);
+  /** Hours past midnight on the farm's clock. */
+  const farmHour = ms => {
+    const at = Object.fromEntries(FARM_CLOCK.formatToParts(ms).map(x => [x.type, x.value]));
+    return at.hour % 12 + (at.dayPeriod === 'PM' ? 12 : 0) + at.minute / 60;
+  };
+  /** The day the sun is in or, in the dark, the next one: { up, down, light }. */
+  function sunDay(now) {
+    const near = [-1, 0, 1, 2].map(d => K.wxSunTimes(now + d * 864e5)), down = Math.min(...near.map(t => t.set).filter(t => t > now)), up = Math.max(...near.map(t => t.rise).filter(t => t < down));
+    return { up, down, light: up <= now };
+  }
+  const BAY = { w: 326, h: 210, sea: 126 }, r1 = v => v.toFixed(1);
+  /** The same scatter at every drawing, so that the picture stands still. */
+  const scatter = k => {
+    const x = Math.sin(k * 91.7) * 43758.5;
+    return x - Math.floor(x);
+  };
+  /** The crests of the bay, { d, row, x }: strokes that swell in their middle, longer and further apart toward the shore. */
+  const CRESTS = Array.from({ length: 9 }, (_, row) => {
+    const y = BAY.sea + 4 + row * 3.1 + row * row * 0.62, long = 22 + row * 12, half = long * 0.46, rise = 1.6 + row * 0.42, thick = 0.7 + row * 0.33;
+    return Array.from({ length: Math.ceil(BAY.w / long) + 2 }, (__, i) => {
+      const x = (i - 1) * long * 1.12 + row % 2 * long * 0.55 + scatter(row * 17 + i - 1) * 6;
+      return { row, x: x + half, d: `M${r1(x)} ${r1(y)}q${r1(half / 2)} ${r1(-rise)} ${r1(half)} 0t${r1(half)} 0q${r1(-half / 2)} ${r1(rise + thick)} ${r1(-half)} ${r1(thick * 0.9)}t${r1(-half)} ${r1(-thick * 0.9)}Z` };
+    });
+  }).flat();
+  /** Beach grass at both ends of the dune. */
+  const GRASS = Array.from({ length: 46 }, (_, i) => {
+    const left = i < 22, x = (left ? scatter(i) * 0.2 : 0.8 + scatter(i) * 0.2) * BAY.w, y = BAY.h * (left ? 0.9 : 0.86) + 6, tall = BAY.h * (0.09 + scatter(i + 50) * 0.13), lean = 5 + scatter(i + 90) * 12;
+    return `M${r1(x)} ${r1(y)}q${r1(lean * 0.15)} ${r1(-tall * 0.7)} ${r1(lean)} ${r1(-tall)}q${r1(-lean * 0.55)} ${r1(tall * 0.4)} ${r1(1.6 - lean)} ${r1(tall)}Z`;
+  }).join('');
+  const DUNE = 'M0 210V181C42 166 72 195 137 200S235 185 274 168S313 162 326 166V210Z';
+
+  /** The sun over the bay where it is now, with the hours on its way, and the light still to come in words. In the dark the bay lies dark, and the words say when the sun is up. */
+  function bay(now) {
+    const { up, down, light } = sunDay(now), left = Math.floor(((light ? down : up) - now) / 6e4), long = [Math.floor(left / 60) && `${Math.floor(left / 60)} h`, left % 60 && `${left % 60} min`].filter(Boolean).join(' ') || 'A minute';
+    const part = ms => (ms - up) / (down - up), high = ms => Math.sin(Math.PI * part(ms)), X = ms => 26 + part(ms) * (BAY.w - 52), Y = ms => BAY.sea - high(ms) * (BAY.sea - 30);
+    const way = (a, b) => Array.from({ length: 61 }, (_, i) => a + (b - a) * i / 60).map((ms, i) => `${i ? 'L' : 'M'}${r1(X(ms))} ${r1(Y(ms))}`).join('');
+    const circle = (look, r, more) => s('circle', { 'data-look': look, cx: r1(X(now)), cy: r1(Y(now)), r: r1(r), ...more }), faint = 1 - (light ? high(now) : 0);
+    // An hour is named where its word stands clear of the sun.
+    const hours = !light ? [] : [9, 12, 15, 18].map(t => ({ t, ms: up + (t - farmHour(up)) * 36e5 })).filter(({ ms }) => ms > up && ms < down && Math.abs(X(ms) - X(now)) > 26);
+    const shade = (name, tag = 'linearGradient', turn = { x1: 0, y1: 0, x2: 0, y2: 1 }) => s(tag, { id: 'np-bay-' + name, ...turn }, s('stop', { offset: 0 }), s('stop', { offset: 1 }));
+    return h('figure.np-ov-bay', { 'data-look': light ? 'day' : 'dark', style: { '--high': light ? high(now).toFixed(2) : null }, dataset: { hook: 'sun-bay' } },
+      h('div', { 'aria-hidden': 'true' },
+        s('svg', { viewBox: `0 0 ${BAY.w} ${BAY.h}` }, s('defs', shade('sky'), shade('sea'), shade('glow', 'radialGradient', {}), s('clipPath', { id: 'np-bay-over' }, s('rect', { width: BAY.w, height: BAY.sea }))),
+          s('rect', { 'data-look': 'sky', width: BAY.w, height: BAY.sea + 1 }),
+          light ? s('g', { 'clip-path': 'url(#np-bay-over)' }, circle('glow', 70 + faint * 60), Array.from({ length: 7 }, (_, k) => circle('ring', 24 + k * 13 + k * k * 1.4, { 'stroke-width': r1(5 - k * 0.6), opacity: (0.62 * Math.exp(-k / 2.6)).toFixed(2) }))) : null,
+          light ? [s('path', { 'data-look': 'way', d: way(up, down) }), s('path', { 'data-look': 'gone', d: way(up, now) }), hours.map(({ ms }) => s('path', { 'data-look': 'hour', d: `M${r1(X(ms))} ${r1(Y(ms) - 4)}v8` })), circle('sun', 12)] : null,
+          s('rect', { 'data-look': 'sea', y: BAY.sea, width: BAY.w, height: BAY.h - BAY.sea }),
+          CRESTS.map(c => s('path', { 'data-look': 'crest', d: c.d, opacity: (0.2 + c.row / 45).toFixed(2) })),
+          light ? CRESTS.map(c => ({ d: c.d, lit: Math.exp(-(((c.x - X(now)) / (13 + c.row * 7)) ** 2)) })).filter(c => c.lit > 0.12).map(c => s('path', { 'data-look': 'lit', d: c.d, opacity: Math.min(1, c.lit * (0.55 + faint * 0.6)).toFixed(2) })) : null,
+          s('path', { 'data-look': 'dune', d: DUNE }), s('path', { 'data-look': 'grass', d: GRASS })),
+        hours.map(({ t, ms }) => h('small', { style: { left: `${r1(X(ms) / BAY.w * 100)}%`, top: `${r1((Y(ms) - 6) / BAY.h * 100)}%` } }, t === 12 ? 'noon' : String(t % 12)))),
+      h('figcaption', h('p', h('b', long), light ? ' of light to come' : ' until the sun is up'), h('small', `Up ${farmTime(up)}, down ${farmTime(down)}`)));
+  }
+
   function start(view, page) {
     const { of } = view.HOUSE, { HAND, BOARD } = view;
     const RISK = root.LRFHouseRisk.start({ garden: of.garden, name: id => nameOf(id), chart: () => null, draw: page.draw });
@@ -127,24 +184,13 @@
       const st = H.state(x, Date.now());
       return st.level !== 'ok' ? { words: st.word, look: st.level === 'alert' ? 'hot' : 'amb' } : x.now.heatOn ? { words: 'Heating', look: 'mut' } : null;
     }
-    /** The air outside: now, the day in three figures and its curve. */
+    /** The air outside: now, the day in three figures, and the sun. */
     function outside() {
       const out = view.out(), high = view.high(), { low } = view.night(), wind = view.wind();
       return [h('div.np-ov-sky', h('strong', out ? deg(out.v) : '–'), h('span', out ? `outside ${out.tag || 'now'}` : 'no reading outside')),
         h('div.np-ov-facts', fact('high today', high === null ? null : deg(high)), fact('tonight', low ? deg(low.v) : null), fact('mph gusts', wind ? num(wind.gust) : null)),
-        hill(),
+        bay(Date.now()),
         K.W ? named(P.key('Full forecast', view.weather), 'forecast', 'climate-weather') : null];
-    }
-    /** Today outside, hour by hour, as one soft hill with a mark at this hour. */
-    function hill() {
-      const from = new Date(Date.now()).setHours(0, 0, 0, 0), hour = (Date.now() - from) / 36e5;
-      const hours = Array.from({ length: 24 }, (_, i) => [i, K.outAt(from + i * 36e5)]).filter(([, v]) => Number.isFinite(v));
-      if (hours.length < 6) return null;   // too few hours for a curve
-      const all = hours.map(([, v]) => v), low = Math.min(...all) - 2, high = Math.max(...all) + 1, X = i => i / 23 * 240, Y = v => 70 - (v - low) / (high - low) * 58;
-      const near = hours.reduce((a, b) => (Math.abs(b[0] - hour) < Math.abs(a[0] - hour) ? b : a)), edge = hours.map(([i, v], n) => `${n ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
-      return h('div.np-ov-hill', { role: 'img', 'aria-label': `Outside today, ${deg(Math.min(...all))} to ${deg(Math.max(...all))}` },
-        s('svg', { viewBox: '0 0 240 72', preserveAspectRatio: 'none' }, s('path', { d: `${edge}L${X(hours.at(-1)[0])} 72H${X(hours[0][0])}Z` })),
-        h('i', { style: { left: `${near[0] / 23 * 100}%`, top: `${Y(near[1])}px` } }), h('div', ['6 am', 'noon', '6 pm'].map(t => h('small', t))));
     }
 
     // ── the doors ──
@@ -222,7 +268,7 @@
         h('p', days.map(d => h('small', { 'data-now': d.date === today() }, E.s2d(d.date).toLocaleDateString('en-US', { weekday: 'narrow' })))));
     }
     /** The colors of the pillars, once a page: js/housesview.js draws them before the sections. */
-    const shades = () => s('svg', { class: 'np-ov-shades', width: 0, height: 0, 'aria-hidden': 'true' }, s('defs', ['now', 'past', 'dry', 'sun'].map(n => s('linearGradient', { id: 'np-ov-' + n, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0 }), s('stop', { offset: 1 })))));
+    const shades = () => s('svg', { class: 'np-ov-shades', width: 0, height: 0, 'aria-hidden': 'true' }, s('defs', ['now', 'past', 'dry'].map(n => s('linearGradient', { id: 'np-ov-' + n, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0 }), s('stop', { offset: 1 })))));
     /** The zone that needs the most, with its week; the others by name. */
     function waterOf(ids) {
       const [z, ...rest] = byNeed(zonesIn(ids));

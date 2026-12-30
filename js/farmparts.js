@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, E = root.LRFEngine, F = root.LRFFeatures, FC = root.LRFForecast, UI = root.LRFUI, { h, num } = UI, { key } = Parts;
-  const SIGNS = { greenhouses: 'houses', climate: 'sliders', water: 'drop', nursery: 'tray', towers: 'tower', crates: 'crate' };
+  const SIGNS = { greenhouses: 'houses', climate: 'sliders', water: 'drop', nursery: 'tray', towers: 'tower', crates: 'crate', restaurants: 'fork', pests: 'bug' };
   const EARNS = ['greenhouses', 'towers', 'crates'];   // the parts a crop can stand in
   const FEW = 5;                                       // crops listed before the rest are one line
   const many = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
@@ -36,6 +36,14 @@
     if (part === 'nursery') {
       const n = engine.benchList().filter(b => b.active).length;
       return n ? (n === 1 ? '1 bench' : `${num(n)} benches`) : '';
+    }
+    if (part === 'restaurants') {
+      const n = FC.buyers(plan).length;
+      return n ? many(n, 'kitchen') : '';
+    }
+    if (part === 'pests') {
+      const n = root.LRFPestsPage.record().filter(x => !x.walk).length;
+      return n ? (n === 1 ? '1 entry' : `${num(n)} entries`) : '';
     }
     const n = plan.plantings.filter(p => p.bedId && F.partOf(engine, engine.bedOf(p.bedId)) === part).length;
     return n ? many(n, 'planting') : '';
@@ -87,8 +95,8 @@
 
   // ── the switches ──
   const made = new Map();
-  const tiles = h('div.np-does-parts'), count = h('b'), heard = h('p.np-heard', { 'aria-live': 'polite' });   // heard: read out when a switch is pressed
-  const el = h('section.np-card.np-farm-card.np-does', { 'aria-label': 'What your farm does', dataset: { hook: 'farm-parts' } }, h('header', h('h2', 'What your farm does'), count), tiles, heard);
+  const tiles = h('div.np-does-parts'), count = h('b'), heard = h('p.np-heard', { 'aria-live': 'polite' }), stay = h('p.np-does-stay', { hidden: true, role: 'status', dataset: { hook: 'parts-stay-open' } });   // heard: read out when a switch is pressed. stay: what a part left out does not stop
+  const el = h('section.np-card.np-farm-card.np-does', { 'aria-label': 'What your farm does', dataset: { hook: 'farm-parts' } }, h('header', h('h2', 'What your farm does'), count), tiles, stay, heard);
   function part(f) {
     const id = `does-${f.key}`, note = h('small', { id: `${id}-note` }), worth = h('b.np-does-worth', { id: `${id}-worth` }), side = Parts.toggle(f.name, () => turn(f));
     side.dataset.hook = 'feature-switch';
@@ -236,11 +244,28 @@
     return true;
   }
 
+  /** What goes on though a part that waits is left out: said before it is saved. */
+  function stays() {
+    const said = [];
+    // their links are the service's and not the plan's, so the switch can't shut them
+    if (waiting.restaurants === false && root.LRFHarvestView.chefShown()) said.push('The kitchens’ own pages stay open. What they ask for or write waits, unseen, until Restaurants is back. To stop one, turn off its page on Kitchens first.');
+    if (waiting.pests === false) {
+      const m = root.LRFPestsPage.read();
+      if (m.out.length || m.waits.length) said.push('What was sprayed still holds: until when to keep out and from when to pick go on being said until they end.');
+      if (m.out.some(x => x.until === null) || m.waits.some(x => x.unknown)) said.push('One whose label was never entered holds until it is: enter it on Pests first.');
+    }
+    return said.join(' ');
+  }
+
   function draw() {
     const rows = offered();
     for (const k of Object.keys(waiting)) if (!rows.some(f => f.key === k) || App.feature(k) === waiting[k]) delete waiting[k];   // switched meanwhile, by Undo or on another device
-    const list = wanted();
+    const list = wanted(), words = stays();
     drawParts(rows);
+    if (stay.textContent !== words) {
+      stay.hidden = !words;
+      stay.textContent = words;
+    }
     drawUnder(list.length ? moves() : null);
     drawKeys(list);
     el.closest('.np-farm-page')?.toggleAttribute('data-goes', !under.hidden);

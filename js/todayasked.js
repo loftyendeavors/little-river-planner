@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const { h } = root.LRFUI;
+  const { h, num } = root.LRFUI;
   const calm = () => root.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const EASE = 'cubic-bezier(.2, .8, .2, 1)';
   const LEAVE = {
@@ -14,11 +14,21 @@
     later: { frames: [{ transform: 'none', opacity: 1 }, { transform: 'translateY(240px) scale(.94)', opacity: 0 }], time: 320, next: 180 }
   };
 
-  /** ts: its jobs. title; n and of: "2 trays" "of 128 cells"; where; late: "2 days late". */
-  function block(ts, { title, n, of, where, late }) {
-    const pics = root.LRFScoutPics.of(ts);
+  let bed = null;   // the bed of a planting-out job, and the figure over it
+  /** ts: its jobs. title; n and of: "2 trays" "of 128 cells"; where; late: "2 days late"; bed: what LRFBedRow.show takes, for one planting to set out. */
+  function block(ts, { title, n, of, where, late, bed: planting }) {
+    const pics = root.LRFScoutPics.of(ts), figure = h('b', n);
+    bed = planting ? { ...root.LRFBedRow.show(planting), figure, planned: planting.planned } : null;
+    if (bed) stand(root.LRFScoutGuide.heardCount());
     return h('section.np-asked', { 'aria-label': 'The job Scout asks about', 'data-one': pics.childElementCount === 1, dataset: { hook: 'today-asked', jobs: JSON.stringify(ts.map(t => t.key)) } },
-      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', h('b', n), of ? ` ${of}` : '') : null, where ? h('p', where) : null));
+      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', figure, of ? ` ${of}` : '') : null, where ? h('p', where) : null, bed && bed.el));
+  }
+  /** The bed as Scout heard it, "only 40 went in", before it is saved; null: as planned. */
+  function stand(count) {
+    if (!bed) return;
+    const { planned } = bed;
+    bed.stand(count ?? planned);
+    bed.figure.textContent = count == null || count === planned ? `${num(planned)} plants` : `${num(count)} of ${num(planned)} plants`;
   }
 
   const upNow = () => document.querySelector('.np-asked:not([data-leaving])');
@@ -54,5 +64,5 @@
     const line = from.rows?.get(JSON.parse(now.dataset.jobs)[0]), up = line === undefined ? 56 : Math.min(320, Math.max(0, line - now.getBoundingClientRect().top));
     now.animate([{ transform: `translateY(${up}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: leave ? leave.next : 0, fill: 'backwards', easing: EASE });
   }
-  root.LRFTodayAsked = { block, before };
+  root.LRFTodayAsked = { block, before, stand };
 })(window);

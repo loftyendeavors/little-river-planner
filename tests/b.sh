@@ -11,6 +11,9 @@ except Exception as e: print(sys.argv[1], 'NO RESULT', t[-400:])" "$1"; }
 # A check's browser can stick at its start with nothing printed, and used to hold the whole part until GitHub's 30 minutes were up.
 # A check that is still running after LIMIT seconds is stopped and tried once more; the slowest takes about 400.
 python3() {
+  # LRF_COVER: which of the planner's files a check uses is written down as it runs (tests/cover.py); the drills kill their
+  # own browser and always run, so they are not listened to
+  if [ -n "${LRF_COVER:-}" ]; then case "$2" in */drill_check.py) ;; *_check.py|*/browser_core.py|*/tour19.py) _f=$1; shift; set -- "$_f" "$T/cover.py" "$@" ;; esac; fi
   case "$2" in
     *.py) timeout -k 10 "${LIMIT:-600}" env ${WIDTHS:+WIDTHS="$WIDTHS"} python3 "$@"; _r=$?
       [ $_r -eq 124 ] || [ $_r -eq 137 ] || return $_r
@@ -35,7 +38,10 @@ for n in "$@"; do
   if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ]; }; then
     echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi
+  # LRF_CHECKS: the checks a pull request's change can affect (tests/pick.mjs). The others wait for the full run on main, said the same way.
+  if [ -n "${LRF_CHECKS:-}" ]; then case " $LRF_CHECKS " in *" $n "*) ;; *) echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue ;; esac; fi
   case $n in
+    opening) python3 -I $T/opening_check.py $APP 2>&1 | tally opening ;;   # the planner opened and nothing more: what tells no check from another (tests/touches.mjs)
     newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # the Map (#1389): the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet; #1390: every garden opened and closed, every bed pressed, the keyboard alone, a door, paper; #1391: planted from the list, moved and traded by hand, the farm arranged, each taken back
     new-farm) python3 -I $T/new_farm_check.py $APP $PLAN 2>&1 | tally new-farm ;;   # #1414: a field of 120 beds, on a laptop and a phone: every ten opened, planted from, carried between rows, arranged; nothing written by showing it
     gardenset) python3 -I $T/gardenset_check.py $APP $PLAN 2>&1 | tally gardenset ;;   # #1415: a garden's settings from its name on the Map: nothing written before Save, one step and one Undo, a change elsewhere, Esc, a phone
@@ -76,6 +82,7 @@ for n in "$@"; do
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
     crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure waits for Save, answers once and is taken back; days counted from; a planting's card and back
     crop-save) python3 -I $T/cropsave_check.py $APP $S/crop-save 2>&1 | tally crop-save ;;   # what waits on Crops: several figures in one step, Cancel, the ask on leaving, a change from elsewhere, a phone
+    crop-gaps) python3 -I $T/crop_gaps_check.py $APP $S/crop-gaps 2>&1 | tally crop-gaps ;;   # Scout's figure in an empty field: nothing counts before the press and Save; kept, refused, typed over, emptied, stopped; laptop and phone
     crop-save-site) python3 -I $T/cropsave_check.py $SITE $S/crop-save-site $ZIP 2>&1 | tally crop-save-built-site ;;
     crop-data-site) python3 -I $T/cropdata_check.py $SITE $S/crop-data-site $ZIP 2>&1 | tally crop-data-built-site ;;
     step3a) python3 -I $T/step3a_check.py $APP $S/step3a 2>&1 | tally step3a ;;
@@ -101,6 +108,7 @@ for n in "$@"; do
     libfold) python3 -I $T/libfold_check.py $APP $S/libfold 2>&1 | tally library-fold ;;   # the crop library put away (#257): the strip brings it back; shown while a crop is carried; no fold on a phone
     orders) python3 -I $T/orders_check.py $APP $S/orders 2>&1 | tally orders ;;   # #977: a restaurant order from review to delivery, its picks by bed, the harvest sheet and Inventory; WIDTH=390 for a phone
     kitchens) python3 -I $T/kitchens_check.py $APP $S/kitchens 2>&1 | tally kitchens ;;   # #1308: what kitchens ask for, answered a card or a kitchen at a time, and told by one note; WIDTH=390 for a phone
+    when-fails) python3 -I $T/fail_page_check.py $APP $S/when-fails 2>&1 | tally when-fails ;;   # #1721: a planting marked failed, its bed given a crop, a kitchen told and another left for Today, and one Undo; WIDTH=390 for a phone
     crates) python3 -I $T/crate_panel_check.py $APP $S/crates 2>&1 | tally crate-panel ;;   # a group of containers in Edit layout (#282): its panel, count guard, rotate, rows E–W / N–S
     bedpanel-site) python3 -I $T/bedpanel_check.py $SITE $S/bedpanel-site $ZIP 2>&1 | tally bed-panel-built-site ;;
     mixed) python3 -I $T/mixed_check.py $APP $S/mixed 2>&1 | tally mixed-beds ;;
@@ -110,6 +118,10 @@ for n in "$@"; do
     photo) python3 -I $T/photo_keep_check.py $APP $S/photo $REPO 2>&1 | tally farm-photo-two-browsers ;;
     windows) python3 -I $T/two_windows_check.py $APP $S/two-windows $REPO 2>&1 | tally two-windows ;;
     join) python3 -I $T/join_check.py $APP $S/join $REPO 2>&1 | tally join ;;
+    crew) python3 -I $T/crew_check.py $APP $REPO $S/crew 2>&1 | tally crew-phones ;;   # #482: two helpers' phones and the grower's laptop over one service: what they see, a job done and taken back, no signal, a pick, and the end of a link
+    phone-jobs) python3 -I $T/phonejobs_check.py $APP $REPO 2>&1 | tally phone-jobs ;;   # the page of the next seven days’ jobs says what Today and the harvest sheet say, with nothing private on it, and the service’s own code takes it
+    phone-switch) python3 -I $T/phoneswitch_check.py $APP $REPO $S/phoneswitch 2>&1 | tally phone-switch ;;   # the switch for them on the farm’s page: the key shown once, the page sent after a save, trouble said, a new key and off
+    crewwalk) WALK=1 python3 -I $T/crew_check.py $APP $REPO $S/crewwalk 2>&1 | tally crew-walk ;;   # #482: a helper who may walk the houses: the walk with no signal and a photo, in the grower's plan, and the move that waits on Today
     drills) python3 -I $T/drill_check.py $APP $S/drills $REPO 2>&1 | tally drills ;;   # #635: ten loss drills (mid-save kill, full store, offline week, 3 weeks behind, wrong clock, old+new build, bad service, data cleared, snapshot restore, second copy)
     join-site) python3 -I $T/join_check.py $SITE $S/join-site $REPO $ZIP 2>&1 | tally join-built-site ;;
     photo-site) python3 -I $T/photo_keep_check.py $SITE $S/photo-site $REPO $ZIP $PHOTO 2>&1 | tally farm-photo-two-browsers-built-site ;;
@@ -159,6 +171,8 @@ for n in "$@"; do
     phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near
+    tour) python3 -I $T/tour_check.py $APP 2>&1 | tally tour ;;   # #1296: Scout's tour, every stop pressed at 1280 and 390, left and taken up again, the plan the same after
+    year-walk) python3 -I $T/year_walk_check.py $APP $S/year-walk 2>&1 | tally year-walk ;;   # #1770: the walk through the year: every stop, a week held to the Forecast, Back, by thumb, and with nothing to paint with
     practice) python3 -I $T/practice_check.py $APP 2>&1 | tally practice ;;   # #1314: a practice copy: nothing stored, synced or sent but Scout's voice; about two minutes, as fast as she speaks
     scoutvoice) python3 -I $T/scoutvoice_check.py $APP 2>&1 | tally scoutvoice ;;   # #1216: Scout's voice and the live line on the page, with a made-up microphone
     scout) python3 -I $T/scout_check.py $APP 2>&1 | tally scout ;;   # Scout's test questions, answered with no AI (tests/scout/)
@@ -184,9 +198,11 @@ for n in "$@"; do
     crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     short-weeks) python3 -I $T/shortweeks_check.py $APP $S/short-weeks 2>&1 | tally short-weeks ;;   # #1305: the short weeks of a tower and a crate crop filled, one and all, and undone
     pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone
+    forecast-log) python3 -I $T/forecast_log_check.py $APP $REPO 2>&1 | tally forecast-log ;;   # what the Forecast said each week: written by itself or before the first change, undone by nothing, back with a backup; none from the sample, a second window or a practice copy
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
+    setout) python3 -I $T/setout_check.py $APP $S/setout 2>&1 | tally setout ;;   # #784, #787: the plants that went in, slid along the bed, put right on the card, kept on a reload; which recorded sowing goes back
     pull-out) python3 -I $T/pull_out_check.py $APP $S/pull-out 2>&1 | tally pull-out ;;   # #443: Pull out rows on Tasks (heated houses and tunnels only), Loose ends follow-up and Yield card confirm
     pull-out-site) python3 -I $T/pull_out_check.py $SITE $S/pull-out-site $ZIP 2>&1 | tally pull-out-built-site ;;
     layout) python3 -I $T/layout_check.py $APP $S/layout 2>&1 | tally layout ;;   # tablet (1024) and phone (390) responsive layouts, tab fit, and >= 44 px phone targets
@@ -221,6 +237,12 @@ for n in "$@"; do
 try:
     d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('site', len(d)-len(bad), 'of', len(d), bad)
 except Exception: print('site NO RESULT', t[-300:])" ;;
+    packed) rm -rf $W/packed && mkdir -p $W/packed && for f in $(sed -n 's/^ *SERVE: //p' $REPO/.github/workflows/pages.yml); do if [ -e "$SITE/$f" ]; then cp -R "$SITE/$f" $W/packed/; fi; done
+      node $REPO/tools/pack.cjs $W/packed $SCRATCH > $W/packed.out 2>&1 && SITE=$W/packed || { echo "packed NO RESULT $(tail -2 $W/packed.out | cut -c1-300)"; continue; }
+      python3 -I $REPO/tools/site_check.py $SITE $ZIP $S/packed.png 2>&1 | tail -1 | python3 -I -c "import json,sys; t=sys.stdin.read()
+try:
+    d=json.loads(t); bad=[k for k,v in d.items() if (v != 0 if k == 'errors' else v is not True)]; print('packed', len(d)-len(bad), 'of', len(d), bad)
+except Exception: print('packed NO RESULT', t[-300:])"; SITE=$REPO ;;   # the site as it is put up, in packs: opened, a backup loaded, and offline
     step3a-site) python3 -I $T/step3a_check.py $SITE $S/step3a-site $ZIP 2>&1 | tally step3a-built-site ;;
     step3b-site) python3 -I $T/step3b_check.py $SITE $S/step3b-site $ZIP 2>&1 | tally step3b-built-site ;;
     wide-site) python3 -I $T/wide_check.py $SITE $S/wide-site $ZIP 2>&1 | tally wide-and-light-built-site ;;

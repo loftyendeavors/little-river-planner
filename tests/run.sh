@@ -13,7 +13,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
   case $part in
     node) sh $T/quick.sh ;;
     build) node $REPO/tools/shared.cjs $REPO $FONTS > $W/build.out 2>&1 && echo '{"passed":1,"of":1,"failed":[]}' | named "the built site" || echo '{"passed":0,"of":1,"failed":["tools/shared.cjs writes js/built.js and sw.js"]}' | named "the built site"; tail -2 $W/build.out | cut -c1-300
-      sh $T/b.sh offline; (cd $REPO && node tools/sync_client_test.mjs $REPO/js $OLD 2>&1 | named "sync client, built site") ;;
+      sh $T/b.sh offline packed; (cd $REPO && node tools/sync_client_test.mjs $REPO/js $OLD 2>&1 | named "sync client, built site") ;;
     app1) sh $T/b.sh \
       trycard \
       cropcard \
@@ -72,10 +72,14 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       look \
       tick \
       windows \
-      practice \
+      practice tour year-walk \
       ;;
     app5) sh $T/b.sh \
       join \
+      crew \
+      crewwalk \
+      phone-jobs \
+      phone-switch \
       cleanup \
       step3a \
       controls \
@@ -118,7 +122,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       new-farm \
       sowing \
       rapid-tick \
-      ; WIDTH=390 sh $T/b.sh today field-jobs controller water-week \
+      ; WIDTH=390 sh $T/b.sh today setout field-jobs controller water-week \
       ; sh $T/b.sh \
       snapshot-first \
       delay-fit \
@@ -141,6 +145,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
     app9) sh $T/b.sh \
       crop-data \
       crop-save \
+      crop-gaps \
       photo \
       seedcard \
       seedorders \
@@ -153,11 +158,11 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       swap \
       crates \
       orders \
-      kitchens \
+      kitchens when-fails \
       harvest \
-      pests \
+      pests forecast-log \
       towers crate-page short-weeks \
-      ; WIDTH=390 sh $T/b.sh orders kitchens harvest pests towers crate-page short-weeks \
+      ; WIDTH=390 sh $T/b.sh orders kitchens when-fails harvest pests towers crate-page short-weeks \
       ;;
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;

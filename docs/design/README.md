@@ -11,11 +11,13 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2, the large job on Today, **kept** (Dec 28, 4:24 pm), `library/scout-guide-4/`; the jobs Today doesn't hold yet stay on #1256 |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
-| Scout's tour of the app, live | `scout-tour/round-3/`; rounds 1 and 2 on branch `design/scout-tour-round-1` | Round 3 drawn on the new pages, five stops (December 29, 2026, book page 212) | His word, then #1296 |
+| Scout's tour of the app, live | `scout-tour/round-3/`; rounds 1 and 2 on branch `design/scout-tour-round-1` | **Kept**, round 3, five stops on the new pages (Dec 29, 2026) | #1296 |
 | Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
+| The next job on an iPhone's Home and Lock Screen | `iphone-widget/round-2/` | Round 1 kept (Dec 29, 2026, 2:58 pm), the form "The next job"; round 2, its polish, kept at 3:10 pm, and it may read seven days of jobs | The build: #1744, then #1745 |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
+| The phone in bright sun, with wet or gloved hands | `bright-sun/round-3/` | **Kept** (December 29, 2026, 5:00 pm): one job at a time, without the row of beds | #1759 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
 | Sowings never done, on one line on Today | `late-line/round-1/` | **Kept** (Dec 28, 2026) | Built, #1626 |
 
@@ -24,13 +26,16 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved, but not its grass | Redraw the Map in the film's look, first job |
-| Water and Health, two more ways to read the Map | `map-water-health/round-1/` | Round 1 drawn (December 29, 2026, book page 211) | His word |
+| Water, Fertility and Health, three more ways to read the Map | `map-water-health/round-9/` | Approved (December 29, 2026: the page, round 3, 12:44 pm; how its beds look, round 8, 3:10 pm, with a last polish that is in round 9) | #1723: Water and Health; Fertility when it has figures |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
+| The Map through the year: play or slide the date | `map-year/round-2/` | **Kept** (December 29, 2026, 3:59 pm), with a polish that is in round 2 | #1750 |
 | Successions | branch `design/successions-refresh`, `round-10` and `round-11` | Round 10 liked as a picture, **not kept**: controls confusing (10:31 pm) | Round 11: two ways in, crop and kind, or the gaps on the map; #1305 |
+| Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
+| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-7/` | All four **kept** (December 29, 2026, book pages 227, 228, 230 and 258) | Built: #1715 to #1717 and #1754 |
 
 ## Doing the work
 | Part | Newest drawing | State | Next |
@@ -54,6 +59,8 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
+| Messages from the planner on a phone | `phone-messages/round-2/` | **Kept** (Dec 29) | #1720 |
+| When a planting fails | `rescue-plan/round-2/` | **Kept** (Dec 29) | #1721 |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 

@@ -57,13 +57,13 @@ const out = later => new Set(words(copyOf(whole(later))).filter(w => typeof w ==
 
 check('no price, cost, order, customer, supplier, note, lab result or setting of a house is in it', () => {
   const PRIVATE = /price|cost|customer|supplier|sku|url|buy|note|sale|share$|mk$|lab|soil|compost|prod|seedUse|seedInventory|lots|liquidFeed|liveTrayPlans|planId|rowId|settings\.place|webImport|photo|runs|facts|houses/i;
-  // how much of a crop is fit to sell, and how a mix is shared out, are growing figures that an amount to pick is worked from
-  const FINE = /^crops\[\]\.mk$|^assumptions\.sell\.\*\.(things\.\*\.)?share$/;
+  // how much of a crop is fit to sell, and how a mix is shared out, are growing figures that an amount to pick is worked from; whether the farm shows its houses at all is a switch
+  const FINE = /^settings\.features\.greenhouses$|^crops\[\]\.mk$|^assumptions\.sell\.\*\.(things\.\*\.)?share$/;
   const got = [...out()], bad = got.filter(w => PRIVATE.test(w) && !FINE.test(w));
   return [got.length > 200 && !bad.length, got.length, bad];
 });
 check('of the water, feed and climate book nothing goes but the To dos', () => {
-  const got = [...out()].filter(w => /waterFeed|climate|houses/i.test(w) && !/^lrfNext\.waterFeed\.tasks|^settings\.features\.climate$/.test(w));
+  const got = [...out()].filter(w => /waterFeed|climate|houses/i.test(w) && !/^lrfNext\.waterFeed\.tasks|^settings\.features\.(climate|greenhouses)$/.test(w));
   return [!got.length, got];
 });
 check('what the plan comes to hold later stays on the farm, wherever it is put', () => {
@@ -77,6 +77,11 @@ check('a figure that comes to hold records stays behind', () => {
 check('no kitchen’s name is in it, and no price a planting was made at', () => {
   const text = JSON.stringify(copyOf(FARM)), names = (FARM.customers || []).map(c => c.name).filter(Boolean);
   return [names.length > 0 && !names.some(n => text.includes(n)) && !/"(price|prices|customerId|notes?|supplier|url|seedUse)":/.test(text), names];
+});
+check('a part of the farm that is left out is left out on a helper’s phone', () => {
+  const P = req('features.js'), off = P.rows(false).map(f => f.key), copy = copyOf({ ...FARM, settings: off.reduce((s, key) => P.set(s, key, false, '2026-05-01'), FARM.settings) });
+  const on = off.filter(key => P.on(copy, key, false));
+  return [off.length > 3 && !on.length, on];
 });
 check('making it leaves the plan as it was', () => {
   const before = JSON.stringify(FARM), copy = copyOf(FARM);
@@ -156,14 +161,45 @@ check('the To dos of a garden go, with no note and nobody’s name but who added
   return [same(Object.keys(book), ['tasks']) && same(listed, ['Mend the fence', 'More twine', 'Tie in row 3']) && !/bank|loan|costs|Ben|heat/.test(text) && got.theirs.who === 'Maya', got, listed];
 });
 
+check('a spray that still holds its beds goes, by its place, its times and its label; one over for more than a day, a look, a release, and who sprayed how much stay', () => {
+  const two = n => String(n).padStart(2, '0'), back = n => { const d = new Date(Date.now() - n * 86400000); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; }, places = [{ gardenId: FARM.gardens[0].id, bedIds: [], secret: 'x' }];
+  const spray = (day, rei, phi) => ({ kind: 'spray', day, name: 'Radiant', product: 'radiant', epa: '62719-545', places, start: '08:00', end: '09:00', why: 'thrips', rei, phi, by: 'Ben', note: 'windy', mixed: { n: 4, unit: 'gal' }, at: `${day}T13:00:00.000Z` });
+  // its hours ended a moment ago by this clock: by the farm's, a zone or more to the west, they may still run
+  const then = new Date(Date.now() - 4 * 3600000), clock = `${two(then.getHours())}:${two(then.getMinutes())}`, day = `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`;
+  const log = { ended: { ...spray(day, 1, 0), start: clock, end: clock }, days: spray(back(1), 4, 3), hours: spray(back(1), 72, 0), blank: spray(back(20), 4, null), over: spray(back(20), 4, 3), gone: { ...spray(back(1), 4, 3), gone: back(0) }, look: { kind: 'look', day: back(0), code: 'thrips', places }, hung: { kind: 'release', day: back(0), name: 'Swirskii', places } };
+  const sprayed = { ...FARM, lrfNext: { ...FARM.lrfNext, waterFeed: { ...(FARM.lrfNext || {}).waterFeed, pests: { log, products: { radiant: { name: 'Radiant' } } } } } };
+  const got = copyOf(sprayed).lrfNext.waterFeed.pests, bare = copyOf(FARM).lrfNext.waterFeed, walker = C.make(sprayed, 'walk').plan.lrfNext.waterFeed.pests;
+  return [same(Object.keys(got), ['log']) && same(Object.keys(got.log).sort(), ['blank', 'days', 'ended', 'hours']) && same(got.log.days, { kind: 'spray', day: back(1), name: 'Radiant', places: [{ gardenId: FARM.gardens[0].id, bedIds: [] }], start: '08:00', end: '09:00', why: 'thrips', rei: 4, phi: 3, at: `${back(1)}T13:00:00.000Z` }) && !('pests' in bare) && same(walker, got), got];
+});
+
 // ── what to pick ──
 check('what goes out is an amount of a crop on a day, and for nobody by name', () => {
   const got = C.make(FARM, 'jobs', [{ day: TODAY, orders: ['Corner Bistro'], crops: [{ key: 'basil|bunch', name: 'Basil', unit: 'bunch', total: 12, need: 8, kitchens: [{ name: 'Corner Bistro', amount: 12, note: 'for a party' }] }] }]);
   return [same(got.picks, [{ day: TODAY, crops: [{ key: 'basil|bunch', name: 'Basil', unit: 'bunch', total: 12, need: 8 }] }]) && got.kind === 'jobs' && got.v === C.VERSION, got.picks];
 });
+check('the crew is told the name the grower goes by, and nothing else of the crew card', () => {
+  const got = copyOf({ ...FARM, lrfNext: { ...FARM.lrfNext, crew: { owner: 'Alex', undoFrom: 3 } } }).lrfNext.crew;
+  return [got.owner === 'Alex' && !('undoFrom' in got), got];
+});
 check('of what the crew’s records left for the grower, only a job that can’t be done is told', () => {
   const plan = { ...FARM, lrfNext: { ...FARM.lrfNext, crew: { upTo: 4, open: { a: { kind: 'cant', name: 'Maya', why: 'No seed' }, b: { kind: 'waits', name: 'Ben', why: 'The bed is gone' } } } } }, got = copyOf(plan).lrfNext.crew;
   return [got.upTo === 4 && same(Object.keys(got.open), ['a']) && got.open.a.why === 'No seed', got];
+});
+
+// ── the farm walk ──
+/** The filled plan as one kind of helper is sent it, with what the walk asks filled the same way. */
+const walkCopy = (later, kind = 'walk') => C.make(whole(later), kind, null, { day: 'day', stops: { house: { leaks: [{ name: 'leak', zoneIds: ['z'], why: 'why', minutes: 'private', signs: [{ kind: 'rise', bedId: 'b', say: 'private' }] }], turgor: [], soil: { bedId: 'b', spot: 'middle', reading: 'private' } } } });
+check('who walks the houses is sent what was read there and by whom, and of a valve only its name and beds', () => {
+  const { walks, zones } = walkCopy().plan.lrfNext.waterFeed, zone = zones.any;
+  return [['plants', 'soil', 'problems', 'answers', 'turgor', 'leaks', 'lowered', 'steps', 'pages'].every(part => walks.any[part].any.who) && same(Object.keys(zone).sort(), ['beds', 'gardenId', 'id', 'name']), [walks.any, zone]];
+});
+check('the week’s move and its answer, samples, a note under a find and what readings stand behind a question stay on the farm', () => {
+  const got = walkCopy(true), { walks } = got.plan.lrfNext.waterFeed, said = JSON.stringify([walks, got.asks]);
+  return [!/later:|note|private|settings|probe/i.test(said) && !['picks', 'set', 'samples', 'suggestions'].some(part => part in walks.any) && got.asks.stops.house.leaks[0].why === 'why' && got.asks.stops.house.soil.bedId === 'b', [walks, got.asks]];
+});
+check('a helper with the jobs alone is sent none of it', () => {
+  const got = walkCopy(false, 'jobs');
+  return [same(Object.keys(got.plan.lrfNext.waterFeed), ['tasks']) && !('asks' in got), [got.plan.lrfNext.waterFeed, got.asks]];
 });
 
 // ── what the grower's own device sends (js/crew.js), with the order book as js/orders.js reads it ──
@@ -178,7 +214,8 @@ function desk(o = {}) {
   global.LRFOrders = { deliveryDays: real.deliveryDays, enabled: () => o.orders !== false, lastBook: () => d.book,
     wanted: () => { d.worked += 1; return new Map([['basil|bunch', { name: 'Basil', unit: 'bunch', total: 12, need: 8, kitchens: [{ name: 'Corner Bistro', amount: 12 }] }]]); },
     readBook: async () => { d.asked += 1; if (d.down) throw new Error('down'); d.book = book; } };
-  global.LRFApp = { state: { plan: FARM }, today: () => TODAY };
+  global.LRFApp = { state: { plan: FARM }, today: () => TODAY, feature: () => o.water !== false };
+  global.LRFWalkView = { asks: () => { d.read = (d.read || 0) + 1; return { house: { leaks: [{ name: 'North' }], turgor: [] } }; } };
   delete require.cache[require.resolve(path.join(APP, 'js', 'crew.js'))];
   req('crew.js');
   d.copies = () => global.LRFCrew.copies();
@@ -200,7 +237,10 @@ async function sent() {
   // one desk at a time: js/crew.js reads the order book that is loaded now
   const none = desk({ orders: false });
   check('a farm with no restaurants’ orders sends the jobs with no book asked for', () => [none.asked === 0 && JSON.parse(none.copies().texts().jobs).picks === null, none.asked]);
+  check('what the walk asks goes to whoever walks, and is worked again only as the hour or the plan is another', () => [walk.asks.day === TODAY && walk.asks.stops.house.leaks[0].name === 'North' && !('asks' in jobs) && d.read === 1, [walk.asks, d.read]]);
   const before = none.asked, fine = await none.ready();
   check('and is always ready to', () => [fine === true && none.asked === before, fine]);
+  const dry = desk({ water: false });
+  check('a farm that steers no water has no walk to send', () => [JSON.parse(dry.copies().texts().walk).asks === null && !dry.read, dry.read]);
 }
 sent().catch(error => { fail.push(String(error && error.stack || error).slice(0, 400)); }).finally(() => { finished = true; });

@@ -338,7 +338,7 @@
       const { x, y, rot, W, L, round, id } = shape;
       const attrs = round ? { r: W / 2 } : { x: -W / 2, y: -L / 2, width: W, height: L, rx: W / 12 };
       image.append(s(round ? 'circle' : 'rect', { ...attrs, transform: 'translate(' + x + ' ' + y + ') rotate(' + rot + ')',
-        fill: attention.has(id) ? '#ee913c' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
+        fill: attention.has(id) ? '#d1571f' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
     }
     const corner = h('aside.lk-corner', { hidden: true, dataset: { hook: 'wf-leak-corner' } });
     const map = h('div.lk-map', { onkeydown: e => {
@@ -908,8 +908,9 @@
     return true;
   }
   const hwAsk = (path, body) => root.LRFService.ask(path, { body });
-  const hwShown = () => App.state.ready && (['fields', 'equipment'].includes(App.state.view) || (App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation')));
-  /** Read the controllers and their runs, at most twice a minute; again each minute while This week, Irrigation, Fields or Equipment is on screen. */
+  const onMap = () => App.state.view === 'map' && root.LRFMapPage.ask() === 'water';
+  const hwShown = () => App.state.ready && (['fields', 'equipment'].includes(App.state.view) || onMap() || (App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation')));
+  /** Read the controllers and their runs, at most twice a minute; again each minute while This week, Irrigation, Fields, Equipment or the Map's Water is on screen. */
   async function hwLoad(force) {
     clearTimeout(hw.timer);
     hw.timer = null;
@@ -944,7 +945,7 @@
       }
       if (hw.gen !== gen) return;
       again();
-      if (hwShown()) ({ water: render, fields: root.LRFFieldsView.draw, equipment: root.LRFEquipmentView.draw })[App.state.view]();
+      if (hwShown()) ({ water: render, fields: root.LRFFieldsView.draw, equipment: root.LRFEquipmentView.draw, map: root.LRFMapPage.careNow })[App.state.view]();
     } else if (!hw.busy) {
       again();
     }

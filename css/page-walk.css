@@ -3,10 +3,10 @@
 /* one bar of answers: the chosen word stands under the white pill */
 .np-scale { flex: none; position: relative; display: flex; height: 64px; padding: var(--np-space-4); border-radius: var(--np-corner-12); background: var(--np-tray); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .np-scale[data-tint="growth"] { background: linear-gradient(90deg, var(--np-amb-soft), var(--np-g1) 50%, var(--np-g2) 115%); }
-.np-scale[data-tint="heat"] { background: linear-gradient(90deg, var(--np-g1), var(--np-amb-soft) 50%, color-mix(in srgb, var(--np-hot) 34%, #fff) 115%); }
+.np-scale[data-tint="heat"] { background: linear-gradient(90deg, var(--np-g1), var(--np-amb-soft) 50%, color-mix(in srgb, var(--np-foot-dry) 80%, #fff) 115%); }
 .np-scale[data-tint="leak"] { background: linear-gradient(90deg, var(--np-g1) 30%, var(--np-hot-soft) 70%); }
 .np-scale[data-tint="range"] { background: linear-gradient(90deg, var(--np-amb-soft), var(--np-g1) 50%, var(--np-amb-soft)); }
-.np-scale[data-tint="soil"] { background: linear-gradient(90deg, color-mix(in srgb, var(--np-fruit-7) 40%, #fff), color-mix(in srgb, var(--np-fruit-7) 72%, #fff) 50%, color-mix(in srgb, var(--np-blu) 46%, #fff) 94%); }
+.np-scale[data-tint="soil"] { background: linear-gradient(90deg, color-mix(in srgb, var(--np-card-board) 40%, #fff), color-mix(in srgb, var(--np-card-board) 72%, #fff) 50%, color-mix(in srgb, var(--np-blu) 46%, #fff) 94%); }
 .np-scale > i { position: absolute; left: 0; top: var(--np-space-4); bottom: var(--np-space-4); border-radius: var(--np-corner-8); background: #fff; transition: transform var(--speed-move) var(--ease), width var(--speed-move) var(--ease); }
 .np-scale > i[hidden] { display: none; }
 .np-scale[data-held] > i { transition: none; }
@@ -53,8 +53,8 @@
 .np-bed-plants > i[data-look="hot"]::after { opacity: 1; background: linear-gradient(#dc5a2a, var(--np-hot)); }
 .np-bed-plants > i[data-look="note"]::after { opacity: 1; background: linear-gradient(#e6ad4b, var(--np-amb)); }
 .np-bed-plants > i[data-look="blue"]::after { opacity: 1; background: linear-gradient(#8fb7da, var(--np-blu)); }
-.np-bed-plants > u { position: absolute; left: 6%; right: 6%; border-radius: var(--np-corner-18); background: #f8a27a; filter: blur(13px); opacity: 0.8; transition: top var(--speed-press) var(--ease), height var(--speed-press) var(--ease); }
-.np-bed-plants > u[data-look="note"] { background: #f6dca6; }
+.np-bed-plants > u { position: absolute; left: 6%; right: 6%; border-radius: var(--np-corner-18); background: #a9bccb; filter: blur(13px); opacity: 0.8; transition: top var(--speed-press) var(--ease), height var(--speed-press) var(--ease); }
+.np-bed-plants > u[data-look="note"] { background: #bfdcd6; }
 .np-bed-plants > u[data-look="blue"] { background: #b9d3ea; }
 .np-bed-plants > em { position: absolute; left: var(--np-space-4); max-width: calc(100% - 8px); padding: var(--np-space-4); border-radius: var(--np-corner-8); background: var(--np-sheet); color: var(--np-amb-ink); font: 600 var(--np-type-13)/16px var(--np-face); }
 .np-bed-plants > em[data-look="hot"] { color: var(--np-hot-ink); }
@@ -220,6 +220,10 @@
 .np-walk-outside :is(b, small) { display: block; }
 .np-walk-outside b { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-walk-outside .np-key { min-width: 96px; background: var(--np-field); }
+/* a keep out, in the orange that stands for a rule that holds now */
+.np-walk-held { margin: var(--np-space-4) auto; max-width: 440px; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-hot); color: #fff; font-weight: 600; }
+.np-walk .np-walk-outside small[data-hot] { color: var(--np-hot-ink); font-weight: 600; }
+.np-walk-kept { display: flex; flex-direction: column; gap: var(--np-space-12); }
 
 /* jobs over the room: to tick, for the week, and one of the grower's own. The list rolls where it is too long */
 .np-walk-jobs { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: var(--np-space-8); padding: var(--np-space-24); overflow: auto; }

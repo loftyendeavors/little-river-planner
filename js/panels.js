@@ -430,7 +430,7 @@
     if (root.LRFCard.bedSeasonOn(bed)) { host.append(root.LRFCard.renderBedSeason(bed, all, status)); return; }
     if (root.LRFMapEdit && (soil || !eng.isPool(bed))) host.append(h('p.insp-aside', h('button.btn.small', { type: 'button', id: 'bedLayoutEdit', dataset: { hook: 'bed-layout-edit' },
       title: soil ? 'Sizes are changed in Edit layout: move, turn or resize this bed on the map itself' : 'Move or set out this space on the map itself', onclick: () => root.LRFMapEdit.open({ bedId: bed.id }) }, 'Edit the layout…')));
-    if (g.id && App.state.plan.lrfNext?.waterFeed && root.LRFWaterView.on()) host.append(h('button.btn.small', { type: 'button', onclick: () => root.LRFWaterView.openGarden(g.id) }, 'Water and feed history…'));
+    if (g.id && root.LRFPlanIO.hasWaterFeed(App.state.plan.lrfNext?.waterFeed) && root.LRFWaterView.on()) host.append(h('button.btn.small', { type: 'button', onclick: () => root.LRFWaterView.openGarden(g.id) }, 'Water and feed history…'));
     // whom this ground is grown for is a fact about the farm too: shown here, set in the layout (for a bed, or a whole garden)
     if (root.LRFMapEdit && (soil || !eng.isPool(bed))) {
       const use = root.LRFForecast.useOfBed(eng, bed);
@@ -810,7 +810,8 @@
           const done = App.markFailed(p.id, date.value);
           if (!done) return;
           failOpen = null;
-          toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(done.date))} · its bed is free from then${done.units > 0 ? ` · ${root.LRFForecast.amount(done.units, done.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+          const said = () => toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(done.date))} · its bed is free from then${done.units > 0 ? ` · ${root.LRFForecast.amount(done.units, done.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+          if (!root.LRFFailPage.open(p.id, done, said)) said();
         } }, 'Mark failed'),
         h('button.btn.quiet', { type: 'button', onclick: () => { failOpen = null; render(); } }, 'Cancel')),
       says,
@@ -1148,7 +1149,7 @@
       h('section.insp-section',
         h('h3', 'Quantities'),
         h('div.stats',
-          stat(r.tw ? 'Sites' : 'Plants', num(r.plants)),
+          stat(r.tw ? 'Sites' : 'Plants', root.LRFCardKit.plantsSaid(p, r)),
           r.tw || r.rack || r.ct ? null : stat('Rows', num(r.rows)),
           r.tw || r.rack || r.ct ? null : stat('In-row spacing', `${num(r.inRow, 1)} in`),
           r.cells ? stat(r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)) : r.seeds ? stat('Seeds', num(r.seeds)) : r.bulbs ? stat(matLabel, num(r.bulbs)) : null),

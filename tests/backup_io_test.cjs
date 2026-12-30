@@ -296,12 +296,23 @@ async function thrown(fn) {
     && JSON.stringify(moves.plan.settings.place) === JSON.stringify(elsewhere) && !moves.notes.length
     && !('place' in none.plan.settings) && !none.notes.length && !('place' in nextPlan.settings),
     { stays: stays.plan.settings, moves: moves.plan.settings, none: none.plan.settings });
+  const rings = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, phone: mine } }, { ...nextPlan, settings: { year: 2027, ...theirs } });
+  const keptPhone = rings('5085550123', {}), ownPhone = rings('5085550123', { phone: '5085550199' }), noPhone = rings('555', {}), newPhone = rings(undefined, { phone: '5085550199' });
+  check('PlanIO.carry keeps the farm’s own phone number, whatever the backup says, and takes the backup’s where there is none',
+    keptPhone.plan.settings.phone === '5085550123' && keptPhone.notes.includes('your phone number') && ownPhone.plan.settings.phone === '5085550123' && ownPhone.notes.includes('your phone number') && newPhone.plan.settings.phone === '5085550199' && !newPhone.notes.length && !('phone' in noPhone.plan.settings) && !noPhone.notes.length,
+    { kept: keptPhone.plan.settings, own: ownPhone.plan.settings, none: noPhone.plan.settings });
   // 11c. So does the order the gardens are walked in at harvest, without the gardens the plan that comes in doesn't have
   const walked = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, harvestOrder: mine } }, { ...nextPlan, gardens: [{ id: 'a' }, { id: 'b' }], settings: { year: 2027, ...theirs } });
   const kept = walked(['b', 'gone', 'a'], {}), own = walked(['b', 'a'], { harvestOrder: ['a', 'b'] }), noList = walked('b', {}), noneLeft = walked(['gone'], {});
   check('PlanIO.carry keeps the order walked at harvest for the gardens the plan that comes in has, unless that plan has an order of its own',
     JSON.stringify(kept.plan.settings.harvestOrder) === '["b","a"]' && kept.notes.includes('the order you walk at harvest') && JSON.stringify(own.plan.settings.harvestOrder) === '["a","b"]' && !own.notes.length
     && [noList, noneLeft].every(x => !('harvestOrder' in x.plan.settings) && !x.notes.length), { kept: kept.plan.settings, own: own.plan.settings });
+
+  // 11d. And the yields agreed to for next year, while the plan that comes in is of the season they were agreed in
+  const agreed = { year: 2026, set: [{ kind: 'crops', id: 'c', env: 'field', was: 1, to: 2 }] }, answered = settings => PlanIO.carry({ ...nextPlan, settings: { year: 2026, ownYields: agreed } }, { ...nextPlan, settings });
+  const stays2 = answered({ year: 2026 }), own2 = answered({ year: 2026, ownYields: { year: 2026, set: [] } }), later = answered({ year: 2027 });
+  check('PlanIO.carry keeps the yields agreed to for next year in a plan of the same season, and not in one with an answer of its own or of another year',
+    JSON.stringify(stays2.plan.settings.ownYields) === JSON.stringify(agreed) && stays2.notes.length === 1 && own2.plan.settings.ownYields.set.length === 0 && !own2.notes.length && !('ownYields' in later.plan.settings) && !later.notes.length, { stays2: stays2.plan.settings, own2: own2.plan.settings, later: later.plan.settings });
 
   // 12. Empty local sales: [] do not erase backup sales on restore
   const backupSales = [

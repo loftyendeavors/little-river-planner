@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Pests (#1551, docs/design/pests-and-diseases/record-1): what was looked at, sprayed and released, what that asks of today, and the season place by
- * place. js/pestlog.js keeps the record and works out every hour and day; this file reads it and draws it, and js/pestform.js writes it down.
+ * place. js/pestlog.js keeps the record and works out every hour and day; this file reads it and draws it, js/pestform.js writes it down, and js/pestsay.js says it on Today, the harvest sheet and a bed's card.
  *
  * Orange stands only for a rule that holds now: keep out, or do not pick yet.
  */
@@ -104,10 +104,10 @@
   const named = id => !gardenOf(id) || App.shows().garden(gardenOf(id));
   const kept = row => !row.places.length || row.places.some(x => named(x.gardenId));
   const grows = (gardenId, bedIds, iso) => (bedIds.length ? bedIds : bedsOf(gardenId)).some(id => App.state.engine.cropsAt(id, E.s2d(iso)).length > 0);
-  /** What stands now: { now, today, out, next, looks, sprays } from js/pestlog.js, and which spray holds which picking. */
+  /** What stands now. A keep out or a wait to pick that still runs is told whatever part of the farm is left out: a switch makes no bed safe. { now, today, out, next, looks, sprays } from js/pestlog.js, and which spray holds which picking. */
   function read(now = Date.now()) {
-    const today = App.today(), b = book(), sprays = Log.entries(b).filter(x => x.kind === 'spray' && kept(x));
-    return { now, today, out: Log.keepOut(b, now).filter(x => kept(x.row)), next: Log.nextReleases(b, grows, bedsOf).filter(x => named(x.gardenId)), looks: Log.looksAgain(b, bedsOf).filter(kept), waits: sprays.map(row => ({ row, ...waitOf(row, now) })).filter(x => x.holds) };
+    const today = App.today(), b = book(), sprays = Log.entries(b).filter(x => x.kind === 'spray');
+    return { now, today, out: Log.keepOut(b, now), next: Log.nextReleases(b, grows, bedsOf).filter(x => named(x.gardenId)), looks: Log.looksAgain(b, bedsOf).filter(kept), waits: sprays.map(row => ({ row, ...waitOf(row, now) })).filter(x => x.holds) };
   }
   /** What one spray says of picking where it was: { from, unknown, holds }, read through the rules as for a bed. */
   function waitOf(row, now) {
@@ -151,13 +151,13 @@
   const state = x => (x ? h('em', { dataset: { tone: x.tone } }, x.words) : null);
   const card = (title, body, right) => h('section.np-card', { 'aria-label': title }, h('header', h('h3', title), right || null), body);
 
-  /** The one card in orange: who may not go in, and until when. */
-  function keepOut(m = read()) {
+  /** The one card in orange: who may not go in, and until when. keys: false leaves out Enter Its Label, where its window can't open. */
+  function keepOut(m = read(), { keys = true } = {}) {
     return m.out.map(x => {
       const { ended } = Log.hours(x.row), when = x.row.day === m.today ? (ended > new Date(m.now).setHours(12, 0, 0, 0) ? 'sprayed this afternoon' : 'sprayed this morning') : `sprayed ${dayWord(x.row.day)}`;
       const done = x.until === null ? 0 : Math.max(0, Math.min(1, (m.now - ended) / (x.until - ended)));
       return h('section.np-pest-out', { dataset: { hook: 'pest-out', id: x.id } }, h('span', `${whereWords(x.row)}, ${when}`), h('b', x.until === null ? 'Keep Out Until Its Label Is Read' : `Keep Out Until ${until(x.until)}`),
-        x.until === null ? P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' }) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
+        x.until === null ? (App.crew || !keys ? null : P.key('Enter Its Label', () => root.LRFPestForm.edit(x.id), { look: 'white', hook: 'pest-label' })) : h('i', { style: { '--at': `${Math.round(done * 100)}%` } }));
     });
   }
   const save = (next, label) => {
@@ -182,11 +182,13 @@
     return { hang: m.next.filter(x => x.due <= m.today), order: [...order.values()], look: m.looks.filter(x => x.again <= m.today) };
   }
   const many = x => (x.count ? `, ${plural(x.count, x.form === 'sachets' ? 'sachet' : 'loose', x.form)}` : '');
+  /** When a house or a field can be gone into for a job there: ". After 1:25 pm", or nothing where nobody is kept out. */
+  function heldWords(m, places) {
+    const outs = m.out.filter(o => places.some(p => o.row.places.some(q => q.gardenId === p.gardenId)));   // several sprays: the one that ends last, or never yet
+    return !outs.length ? '' : outs.some(o => o.until === null) ? '. After its label is read' : `. After ${until(Math.max(...outs.map(o => o.until)))}`;
+  }
   function dueLines(m) {
-    const due = dueNow(m), held = places => {
-      const outs = m.out.filter(o => places.some(p => o.row.places.some(q => q.gardenId === p.gardenId)));   // several sprays: the one that ends last, or never yet
-      return !outs.length ? '' : outs.some(o => o.until === null) ? '. After its label is read' : `. After ${until(Math.max(...outs.map(o => o.until)))}`;
-    };
+    const due = dueNow(m), held = places => heldWords(m, places);
     return [
       due.hang.map(x => line(pic('release'), `${x.form === 'sachets' ? 'Hang' : 'Release'} ${beneficial(x)}`, `${placeWords(x)}${many(x)}${x.due < m.today ? `. Due ${dayWord(x.due)}` : ''}${held([x])}`, P.key(x.form === 'sachets' ? 'Hung' : 'Released', () => hung(x), { hook: 'pest-hung' }))),
       due.order.map(rows => line(pic('release'), `Order for ${shortDay(rows[0].due)}`, list(rows.map((x, i) => `${i ? beneficial(x) : x.name} for ${placeWords(x)}`)), P.key('Ordered', () => orderedAll(rows), { hook: 'pest-ordered' }))),
@@ -273,7 +275,7 @@
   }
   function widePage(m, rows) {
     const due = dueLines(m), side = [keepOut(m), due.length ? card('Do Today', due) : null, waits(m)].flat().filter(Boolean);
-    return [P.head('Pests', { tabs: P.pagesOf('pests'), view: 'pests', open: v => root.LRFSowView.openPage(v), keys: [rows.length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
+    return [P.head('Pests', { tabs: P.pagesOf('pests'), view: 'pests', open: v => root.LRFSowView.openPage(v), keys: [everything().length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
       h('div.np-pest-cols12', { 'data-one': !side.length }, h('div.np-pest-side', rows.length ? [season(m, rows), table(m, rows)] : empty()), side.length ? h('div.np-pest-side', side) : null)];
   }
 
@@ -321,5 +323,5 @@
     document.addEventListener('visibilitychange', () => document.hidden || draw());
     allow();
   }
-  root.LRFPestsPage = { init, draw, read, dueNow, keepOut, pic, picOf, picFor, problemName, problemsAt, kindOf, placeWords, bedsOf, cropWords, standing, shortDay, weekDay, dayWord, until, hour, orderOf, list, low, hung, orderedAll, record, shown, named };
+  root.LRFPestsPage = { init, draw, read, dueNow, heldWords, keepOut, pic, picOf, picFor, problemName, problemsAt, kindOf, placeWords, whereWords, beneficial, bedsOf, cropWords, standing, shortDay, weekDay, dayWord, until, hour, orderOf, list, low, hung, orderedAll, record, shown, named };
 })(window);

@@ -56,6 +56,7 @@ tasks2
 field-jobs
 delay-fit
 put-off
+setout
 tick
 today
 yearedge
@@ -82,13 +83,17 @@ gardentests
 labtests
 walk
 pests
+forecastlog
 crewtake
 kitchenasks
 crewcopy
+crewwalk
+crewphone
 farmweek
 waterneed
 cropguide
 keeping
+gaps
 sales
 tape
 bedrow
@@ -110,6 +115,8 @@ snapfirst
 fullroom
 stockload
 ecowitt
+phonemessages
+phonejobs
 placements
 farmday
 climate
@@ -119,6 +126,8 @@ leftout
 first-planting
 removal
 bedyear
+bedchoices
+tellkitchens
 gardenset
 gardenmaker
 gap
@@ -184,6 +193,7 @@ script() {
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
+    setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
     delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
@@ -206,12 +216,16 @@ script() {
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
+    forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)
     crewcopy) SCRIPT=$T/mutate_crewcopy.py; ARGS="$APP $F $T $PLAN" ;;   # #482: the plan as the crew may see it: nothing private in it, and the same jobs from it (node)
+    crewwalk) SCRIPT=$T/mutate_crewwalk.py; ARGS="$APP $F $T $PLAN" ;;   # #482: a helper's farm walk: their readings, taken in by the walk's own rules, and the house that waits for its move (node)
+    crewphone) SCRIPT=$T/mutate_crewphone.py; ARGS="$APP $F $T $PLAN" ;;   # #482: a helper's own phone: its link, what waits for a signal, and what is left when the link ends (node)
     farmweek) SCRIPT=$T/mutate_farmweek.py; ARGS="$APP $F $T $PLAN" ;;   # #493: a house's week gathered from the plan (js/farmweek.js), and the rules of farmcore.js it rests on
     waterneed) SCRIPT=$T/mutate_waterneed.py; ARGS="$APP $F $T $PLAN" ;;   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
     cropguide) SCRIPT=$T/mutate_cropguide.py; ARGS="$REPO $F $T $PLAN" ;;   # #495: the crop guide (js/cropguide.js), controller send gate, climate/farmcore wiring, no duplicate crop tables, docs sync
+    gaps) SCRIPT=$T/mutate_gaps.py; ARGS="$APP $F $T" ;;   # #1293: Scout’s figure for a crop that is missing one: where it comes from, and what was answered (js/gaps.js, node), and the fields and keys it is answered by (page)
     keeping) SCRIPT=$T/mutate_keeping.py; ARGS="$REPO $F $T" ;;   # #1308: how long a picking keeps, and which picking leaves first (js/keeping.js, node)
     sales) SCRIPT=$T/mutate_sales.py; ARGS="$APP $F $T $PLAN" ;;   # #347: sales read from invoice lines: the read's rules, the join, and no figure of the plan moved (node)
     tape) SCRIPT=$T/mutate_tape.py; ARGS="$APP $F $T $PLAN" ;;   # H0: drip tape, a planting's lines and the ledger by bed (node)
@@ -230,6 +244,8 @@ script() {
     diseaseweather) SCRIPT=$T/mutate_diseaseweather.py; ARGS="$APP $F $T $PLAN" ;;   # #637 (#349 step 2): greenhouse disease-weather rules (js/diseaseweather.js)
     diseaserisk) SCRIPT=$T/mutate_diseaserisk.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1206 PR 1: house disease risk rules (js/diseaserisk.js)
     ecowitt) SCRIPT=$T/mutate_ecowitt.py; ARGS="$REPO $F" ;;   # the Ecowitt soil collector Worker (worker)
+    phonejobs) SCRIPT=$T/mutate_phonejobs.py; ARGS="$APP $F $T $REPO" ;;   # the page of the next seven days’ jobs, its key and the way to it (node, page)
+    phonemessages) SCRIPT=$T/mutate_phone_messages.py; ARGS="$REPO $F" ;;   # messages on the grower's phone: the private Worker and the way to it (worker)
     placements) SCRIPT=$T/mutate_placements.py; ARGS="$APP $F $T $PLAN" ;;   # Ecowitt dated bed and irrigation-zone probe placements (#306)
     farmday) SCRIPT=$T/mutate_farmday.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # farm-day soil summary bucketing (#307)
     climate) SCRIPT=$T/mutate_climate.py; ARGS="$APP $F $T" ;;   # #642: controller log DST fall-back/spring-forward and blank limits (js/climate.js)
@@ -238,6 +254,8 @@ script() {
     leftout) SCRIPT=$T/mutate_leftout.py; ARGS="$APP $F $T $PLAN" ;;   # #1382: a part of the farm left out: what goes, what stays, its day (node)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
+    bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
+    tellkitchens) SCRIPT=$T/mutate_tellkitchens.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: which kitchens are told that a planting failed, and in what words (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
     gardenmaker) SCRIPT=$T/mutate_gardenmaker.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1413: making a garden and changing one: words, figures, the draft and its one step (node), what waits, asks and is saved (page)
     gap) SCRIPT=$T/mutate_gap.py; ARGS="$APP $F $T $PLAN" ;;   # #1374: what fills the weeks a crop has none (node)

@@ -170,16 +170,16 @@
       const next = made.rows.map(m => m.after).filter(p => p && p.bedId).map(p => ({ p, r: made.next.calc(p) })).filter(q => q.r), read = W.read(eng(), { cropId: x.crop.id, unit: x.unit, thing: x.run.thing || '', mine: next, gone: x.list.map(({ p, r }) => ({ p, r })) });
       const picks = next.filter(q => q.r.harvestDays > 0), from = picks.reduce((a, q) => (!a || q.r.first < a ? q.r.first : a), null), to = picks.reduce((a, q) => (!a || q.r.last > a ? q.r.last : a), null);
       if (!read.own || !from) return [h('header', h('h2', 'None of it left'))];
-      const { list, labels } = shell.frame(read, from, to);
-      return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}${was.own && Math.abs(was.own.total - read.own.total) > 0.05 ? `, was ${W.amount(was.own.total, was)}` : ''}`)),
-        W.chart(list, read, { labels, want: x.run.by === 'amount' ? +x.run.want || 0 : 0, was: new Map(was.list.map(w => [w.i, w.all])), marks: picks.map((q, i) => ({ n: i + 1, week: shell.middle(read, { firstPick: q.r.first, lastPick: q.r.last }) }))})];
+      const { list, size } = shell.frame(read, from, to);
+      return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}${was.own && Math.abs(was.own.total - read.own.total) > 0.05 ? `, was ${W.amount(was.own.total, was)}` : ''}`), W.chips(list, { filled: false })),
+        W.chart(list, read, { place: shell.place, size, want: x.run.by === 'amount' ? +x.run.want || 0 : 0, was: new Map(was.list.map(w => [w.i, w.all])), marks: picks.map((q, i) => ({ n: i + 1, id: q.p.id, week: shell.middle(read, { firstPick: q.r.first, lastPick: q.r.last }) }))})];
     }
     /** One succession's own weeks, among all there is of its crop. */
     function seasonOf(x) {
       const read = readOf(x), picks = x.list.filter(q => q.r.harvestDays > 0);
       if (!read.own || !picks.length) return [h('header', h('h2', plural(x.list.length, 'planting')))];
-      const from = picks.reduce((a, q) => (q.r.first < a ? q.r.first : a), picks[0].r.first), to = picks.reduce((a, q) => (q.r.last > a ? q.r.last : a), picks[0].r.last), { list, labels } = shell.frame(read, from, to);
-      return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}`)), W.chart(list, read, { labels, want: x.run && x.run.by === 'amount' ? +x.run.want || 0 : 0 })];
+      const from = picks.reduce((a, q) => (q.r.first < a ? q.r.first : a), picks[0].r.first), to = picks.reduce((a, q) => (q.r.last > a ? q.r.last : a), picks[0].r.last), { list, size } = shell.frame(read, from, to);
+      return [h('header', h('h2', W.amount(read.own.total, read), read.own.worth > 0 ? h('span', dollars(read.own.worth)) : null), h('p', `picked ${span(from, to)}`), W.chips(list, { filled: false })), W.chart(list, read, { mine: 'This one', adds: false, place: shell.place, size, want: x.run && x.run.by === 'amount' ? +x.run.want || 0 : 0 })];
     }
     async function save(made, x) {
       if (!await desk.quietly(() => App.applyRunEdit(made))) return;

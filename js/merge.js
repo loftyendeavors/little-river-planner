@@ -109,7 +109,7 @@
     'lrfNext.saleItems[]',
     'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act; what was sent has a rule of its own (joinAnswer)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'settings.ownYields', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.
@@ -197,7 +197,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.') && !pat.includes('scoutGaps.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -1664,6 +1664,7 @@
     for (const [id, rec] of mapOf(book, 'tasks')) add(['tasks', id].join('.'), rec);
     for (const [id, rec] of mapOf(book, 'probePlacements')) add(['probePlacements', id].join('.'), rec);
     for (const part of ['log', 'products']) for (const [id, rec] of mapOf(isObj(book) ? book.pests : null, part)) add(['pests', part, id].join('.'), rec);
+    for (const [week, rec] of mapOf(book, 'forecasts')) add(['forecasts', week].join('.'), rec);
     return out;
   }
   /** The place of a walk's record one side added or changed that the joined plan has not, or ''. */
@@ -2513,7 +2514,23 @@
     said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
     return t;
   }
-  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests'];
+  /**
+   * What the grower answered to Scout's figures, a key to an answer (js/gaps.js). Taking the last answer away takes the map with it, so a
+   * side without one holds no answers: the other side's own stay, and the map goes when none is left.
+   */
+  function joinAnswers(ctx, pat, path, s, m, t) {
+    if (![s, m, t].every(x => x == null || isObj(x))) return joinKept(ctx, pat, path, s, m, t);
+    const out = joinObject(ctx, pat, path, s || {}, m || {}, t || {});
+    return Object.keys(out).length ? out : undefined;
+  }
+  /** One answer, never half of each. Kept on one device and refused on the other: the figure is on the crop, so where it came from stays with it. */
+  function joinGap(ctx, pat, path, s, m, t) {
+    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return isObj(m) && m.took != null && isObj(t) && t.took == null ? m : t;
+  }
+  /** What the Forecast said, a week at a time (js/forecastlog.js): every week either side holds, the earlier record of one whole. No record is ever taken out. */
+  const joinForecasts = (ctx, pat, path, s, m, t) => (forecastLog() ? forecastLog().join(m, t) : joinMissing(ctx, pat, path, s, m, t));
+  const WALK_MAPS = ['weeks', 'walks', 'tasks', 'probePlacements', 'pests', 'forecasts'];
 
   // ───────────────────────────── the merge ─────────────────────────────
   const RULES = {
@@ -2522,6 +2539,8 @@
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
+    'settings.scoutGaps': joinAnswers,
+    'settings.scoutGaps.*': joinGap,
     'lrfNext.kitchenAnswers.*': joinAnswer,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,
@@ -2593,6 +2612,7 @@
     'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
     'lrfNext.waterFeed.tasks.*.tick': joinLater,
+    'lrfNext.waterFeed.forecasts': joinForecasts,
     // #1551: a look, a spray, a release or a product's label is one act, so never half from each phone (js/pestlog.js)
     'lrfNext.waterFeed.pests': joinMissing,
     'lrfNext.waterFeed.pests.log': joinMissing,
@@ -2614,7 +2634,9 @@
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
   const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
+  const forecastLog = () => root.LRFForecastLog || (typeof module === 'object' && module.exports ? require('./forecastlog.js') : null);
   const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
+  const ownYields = () => root.LRFOwnYields || (typeof module === 'object' && module.exports ? require('./ownyields.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is
    *                       never dated after the second). The planner's own list is LRFSeedLib.DONE_ORDER. Without it two
@@ -2686,7 +2708,8 @@
       plan = settleFertilityChecks(ctx, start, mine, theirs, plan);
       plan = settleUses(start, mine, theirs, plan);
       const why = verify(start, mine, theirs, plan, report);
-      return why ? { ok: false, why, report } : { ok: true, plan, report };
+      // held to its two sides first: the figures an answer brings in with the year may stand on neither
+      return why ? { ok: false, why, report } : { ok: true, plan: ownYields() ? ownYields().settle(mine, theirs, plan) : plan, report };
     } catch (error) {
       return { ok: false, why: (error && error.message) || 'The two plans could not be joined.', report };
     }
@@ -2699,6 +2722,14 @@
     const out = { ...plan };
     if (isObj(plan.lrfNext)) { out.lrfNext = { ...plan.lrfNext }; for (const pat of QUIET) if (pat.startsWith('lrfNext.')) delete out.lrfNext[pat.slice('lrfNext.'.length)]; }
     if (isObj(plan.lrfNextKeep)) out.lrfNextKeep = { keep: plan.lrfNextKeep.keep };
+    return out;
+  }
+  /** The same, without what the Forecast said each week. */
+  function unnoted(plan) {
+    const out = bare(plan), Log = forecastLog(), less = own => { const { waterFeed, ...rest } = own, book = Log.without(waterFeed); return book == null ? rest : { ...rest, waterFeed: book }; };
+    if (!Log || !isObj(out)) return out;
+    if (isObj(out.lrfNext)) out.lrfNext = less(out.lrfNext);
+    if (isObj(out.lrfNextKeep) && isObj(out.lrfNextKeep.keep)) out.lrfNextKeep = { keep: less(out.lrfNextKeep.keep) };
     return out;
   }
   /**
@@ -2718,13 +2749,14 @@
     for (const id of B.keys()) if (!seen.has(id)) out.removed++;
     const a = bare(after), b = bare(before), own = plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep : plan.lrfNext) || {};
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (!['plantings', 'lrfNext', 'lrfNextKeep'].includes(key) && !same(a[key], b[key])) out.lists.push(key);
-    for (const key of new Set([...Object.keys(own(a)), ...Object.keys(own(b))])) if (!same(own(a)[key], own(b)[key])) out.lists.push('own.' + key);
+    for (const key of new Set([...Object.keys(own(a)), ...Object.keys(own(b))])) if (!same(own(a)[key], own(b)[key])) out.lists.push(key === 'waterFeed' && forecastLog() && same(forecastLog().without(own(a)[key]) || {}, forecastLog().without(own(b)[key]) || {}) ? 'own.forecasts' : 'own.' + key);
     out.any = !!(out.added || out.removed || out.changed || Object.keys(out.recorded).length || Object.keys(out.takenBack).length || out.lists.length);
     return out;
   }
   /**
    * Three plans as files hold them, joined: { ok: true, plan, text, same, taken, report } or { ok: false, why, report }.
-   * `same`: the joined plan is the cloud's (this device had nothing of its own to add), and `text` is then the cloud's very text.
+   * `same`: the joined plan is the cloud's (this device had nothing of its own to add), and `text` is then the cloud's very text. A week's
+   * forecast noted here is nothing to send by itself (js/app.js, contentKey): the plan is the same, and `text` holds the note.
    * `taken`: what the joined plan holds that the plan here did not (tally).
    */
   function joinTexts(startText, mineText, theirsText, options) {
@@ -2735,7 +2767,7 @@
     const Shape = shape();   // what is noted holds nothing: it is counted and said on the console
     if (Shape) Shape.record('join', Shape.notes(r.plan));
     const alike = same(bare(r.plan), bare(theirs));
-    return { ok: true, plan: alike ? theirs : r.plan, text: alike ? theirsText : JSON.stringify(r.plan), same: alike, taken: tally(mine, r.plan), report: r.report };
+    return { ok: true, plan: alike ? theirs : r.plan, text: alike ? theirsText : JSON.stringify(r.plan), same: alike || same(unnoted(r.plan), unnoted(theirs)), taken: tally(mine, r.plan), report: r.report };
   }
 
   /**

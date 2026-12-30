@@ -206,6 +206,15 @@ def cards(page):
     card = page.locator('[data-hook="today-houses"]')
     check("with Climate on the warmest house over its range is on the dial, and the others under it", card.count() == 1 and card.get_attribute("data-house") == "b" and "86°" in card.inner_text() and sorted(js("return [...document.querySelectorAll('[data-hook=\"today-house\"]')].map(r => r.dataset.house);")) == ["a", "glass"], card.count() and card.inner_text())
     check("Today only reads the houses", all(m == "GET" for m, _ in asked), asked)
+    if not PHONE:
+        js("""const C = LRFClimateView, was = window.wasToday = C.forToday, at = i => Date.now() - (23 - i * 2) * 36e5;
+          C.forToday = () => { const g = was(); g.houses.find(x => x.id === 'a').day = Array.from({ length: 12 }, (_, i) => ({ ms: at(i), v: i === 5 ? 98 : 60 + i })); return g; };
+          A.setView('map'); A.setView('sow');""")
+        page.wait_for_timeout(300)
+        said = js("return [...document.querySelectorAll('.np-day-hill')].map(x => x.getAttribute('aria-label'));")
+        check("a house read only every two hours still has its day, with its true high and low", len(said) == 1 and "60° to 98°" in said[0], said)
+        js("LRFClimateView.forToday = window.wasToday; A.setView('map'); A.setView('sow');")
+        page.wait_for_timeout(300)
     page.screenshot(path=str(shots / f"cards-{WIDTH}.png"), full_page=True)
 
     want = """const F = LRFForecast, a = LRFTrays.monday(now), m = F.kept(A.seenEngine(), { year: 2027 }), from = LRFEngine.s2d(a), to = LRFEngine.addDays(from, 6);
@@ -370,6 +379,9 @@ def missed(page):
     page.locator('[data-hook="tasks-missed-line"]').click()
     page.wait_for_timeout(300)
     check("the line opens every one of them", left()["window"] == asked["n"], left())
+    # "Drop All" takes the sowings that have a later one, so a later one that is late itself is none
+    later = js("""return [...document.querySelectorAll('.np-missed-row')].map(r => (r.querySelector('p').innerText.match(/next sowing (\\w+ \\d+)/i) || [])[1]).filter(Boolean).map(x => [x, LRFEngine.d2s(new Date(`${x} ${now.slice(0, 4)}`)) >= now]);""")
+    check("a next sowing named there is still to come", len(later) > 0 and all(ok for _, ok in later), later)
     key("Drop")
     dropped = left()
     check("Drop takes the sowing out of the plan and leaves the window open on the rest", dropped["plantings"] < first["plantings"] and dropped["window"] == dropped["line"] == asked["n"] - 1 and window.is_visible(), [first, dropped])

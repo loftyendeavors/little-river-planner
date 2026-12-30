@@ -56,6 +56,7 @@
       nursery: door('Nursery', Parts.trayPic([{ color: 'var(--np-fruit-9)', share: 0.34 }, { color: 'var(--np-fruit-1)', share: 0.33 }, { color: 'var(--np-fruit-10)', share: 0.33 }]), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
       crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
+      year: door('A Season with Scout', Parts.icon('spark'), () => root.LRFYearWalk.open(), { hook: 'more-year' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       seed: door('Seed library', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
@@ -67,6 +68,7 @@
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
     doors.timeline.note.textContent = 'Each bed through the season';
+    doors.year.note.textContent = 'Walk through the year on your plan';
     doors.full.note.textContent = 'Successions and Seeds';
     $('morePage').append(Parts.phoneHead('More'),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),

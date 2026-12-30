@@ -98,7 +98,7 @@ check('a sowing waits while the seed on hand has not been read, and so does all 
   return [got.stopped === 'seed' && T.upTo(got.plan) === records[0].seq && Object.keys(got.plan.lrfNext.waterFeed.tasks).length === 1 && !then.stopped && T.upTo(then.plan) === records[2].seq && planting(then.plan, LEAF.id).done.sow === due, got.stopped, crewOf(got.plan)];
 });
 check('a kind this planner does not know waits for one that does', () => {
-  const records = [rec('walk', { data: {} }), rec('job', { data: { text: 'Mend the door' } })], got = take(FARM, records);
+  const records = [rec('later', { data: {} }), rec('job', { data: { text: 'Mend the door' } })], got = take(FARM, records);
   return [got.stopped === 'newer' && got.plan === FARM, got.stopped];
 });
 check('a list that begins again is read from its start', () => {
@@ -127,9 +127,9 @@ check('of two plantings in one job, only the one that could not be recorded wait
 // ── a pick ──
 const picked = FARM.plantings.map(p => ({ p, x: R.products(eng, p)[0], r: eng.calc(p) })).find(({ p, x, r }) => x && r && E.validDate(r.first) && E.d2s(r.start) < TODAY && !eng.failedOn(p));
 const pick = (more, x = {}) => rec('pick', { day: TODAY, data: { name: 'Pick', picks: [{ plantingId: picked.p.id, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1, ...x }] }, ...more });
-check('a pick is on the harvest record with the name of whoever picked', () => {
+check('a pick is on the harvest record with the name of whoever picked, and the time', () => {
   const r = pick(), got = take(FARM, [r]).plan.lrfNext.harvestEntries, own = R.pick(eng, { id: got[0].id, plantingId: picked.p.id, date: TODAY, thing: picked.x.thing, unit: picked.x.unit, marketable: 6, culls: 1 }, { today: TODAY, say }).record;
-  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id, seq: r.seq }), got, own];
+  return [got.length === 1 && same(got[0], { ...own, who: 'Maya', rec: r.id, seq: r.seq, at: r.at }), got, own];
 });
 check('a pick sent again under a new number is counted once', () => {
   const r = pick(), once = take(FARM, [r]).plan, again = take(once, [{ ...r, seq: r.seq + 100 }]).plan;
@@ -181,6 +181,12 @@ check('taking back does not touch a job the owner has since recorded again', () 
   const cleared = W.takeBack(e, plan.seedInventory, planting(plan, LEAF.id), 'sow', { now: at(TODAY), uid: () => `o-${++n}`, today: TODAY, year: YEAR }), mid = { ...plan, plantings: plan.plantings.map(p => (p.id === LEAF.id ? cleared.planting : p)), seedInventory: cleared.inventory };
   const own = pressed(mid, cleared.planting, 'sow', TODAY, at(TODAY, 5)), mine = { ...mid, plantings: mid.plantings.map(p => (p.id === LEAF.id ? own.planting : p)), seedInventory: own.inventory }, got = take(mine, [rec('undo', { of: r.id })]).plan;
   return [same(planting(got, LEAF.id), own.planting) && drawn(got) === drawn(mine), planting(got, LEAF.id).done];
+});
+check('taking back does not touch a job the grower has since put right, by counting the plants that went in', () => {
+  const p = FARM.plantings.find(x => !x.done && W.canCount(eng, x) && W.step(eng, x, 'field') && !W.step(eng, x, 'field').seed && eng.yieldOf(x, eng.calc(x)).basis === 'plant');
+  const out = rec('done', { job: `plant|${p.id}`, data: { name: 'Plant it out', items: [{ id: p.id, kind: 'field' }] } }), plan = take(FARM, [out]).plan, e = make(plan);
+  const right = W.recount(e, planting(plan, p.id), 3, { now: at(TODAY), today: TODAY }).planting, mine = { ...plan, plantings: plan.plantings.map(x => (x.id === p.id ? right : x)) }, got = take(mine, [rec('undo', { of: out.id, day: TODAY })]).plan;
+  return [make(got).setOut(planting(got, p.id)) === 3 && planting(got, p.id).done.field === due, planting(got, p.id).done];
 });
 check('an added job the grower has since done, or put in other words, stays when the helper takes back adding it', () => {
   const add = rec('job', { data: { text: 'Mend the door' } }), id = `crew-${add.id}`, undo = rec('undo', { of: add.id }), plan = take(FARM, [add]).plan, book = plan.lrfNext.waterFeed;
@@ -236,6 +242,11 @@ const bothWays = (start, one, two) => {
   return [M.merge(start, a, b, order), M.merge(start, b, a, order), ...[[a, b], [b, a]].map(pair => M.merge(saved(start), ...pair.map(saved), order)).map(r => (r.ok ? { ...r, plan: opened(r.plan) } : r))];
 };
 const held = plan => { const n = plan.lrfNext, tasks = n.waterFeed.tasks; return [(n.harvestEntries || []).length, Object.keys(tasks).length - 1, ((tasks[TODO] || {}).tick || {}).on ? 1 : 0, Object.keys(crewOf(plan).open).length]; };
+check('the name the crew knows the owner by: joined with what another device took in, and undone, it does not come back', () => {
+  const crew = c => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), crew: c } }), named = crew({ owner: 'Alex' }), start = crew({}), took = crew({ upTo: 4, open: {} });
+  const both = [M.merge(start, named, took, order), M.merge(start, took, named, order)].map(r => crewOf(r.plan)), gone = [M.merge(named, crew({}), named, order), M.merge(named, crew({}), crew({ owner: 'Alex', upTo: 4 }), order)].map(r => crewOf(r.plan));
+  return [both.every(c => c.owner === 'Alex' && c.upTo === 4) && gone.every(c => !(c || {}).owner), both, gone];
+});
 check('what a helper took back stays taken back when a device that had not heard of it joins one that had', () => {
   const lagging = take(BASE, EACH).plan, ahead = take(lagging, EACH.map(r => rec('undo', { of: r.id }))).plan, both = bothWays(BASE, lagging, ahead);
   return [same(held(lagging), [1, 1, 1, 2]) && both.every(r => r.ok && !r.report.items.length && same(held(r.plan), [0, 0, 0, 0]) && crewOf(r.plan).upTo === crewOf(ahead).upTo), held(lagging), held(ahead), both.map(r => [r.ok, r.why, r.report.items, r.plan && held(r.plan)])];

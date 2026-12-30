@@ -20,7 +20,7 @@
    * The parts, in the order of the farm's page. owner: kept for the owner's own farm in 2027; not offered on a friend's.
    * within: the pages of this part go with that one. A farm can have its houses without the controller's pages, so it keeps a switch of
    * its own, offered only while it is off: once on, Greenhouses is the one switch for both.
-   * unseen: its rules are here and its switch is not on the page yet.
+   * needs: its pages stand among those of these parts, so its switch is offered only while one of them is on.
    */
   const LIST = [
     { key: 'greenhouses', name: 'Greenhouses', line: 'Heated houses and tunnels: their gardens, what grows in them, and their climate.' },
@@ -29,8 +29,8 @@
     { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
     { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and when sheltered crates go out.' },
     { key: 'nursery', name: 'Nursery', line: 'The week’s sowings tray by tray, the benches, live trays and supplies. Left out, what is sown and when still stands on Today.' },
-    { key: 'restaurants', name: 'Restaurants', unseen: true },
-    { key: 'pests', name: 'Pests and diseases', unseen: true }
+    { key: 'restaurants', name: 'Restaurants', line: 'The kitchens you sell to: what they ask for, their own pages, and their orders from picking to invoice.' },
+    { key: 'pests', name: 'Pests and diseases', line: 'What was seen, sprayed and released, bed by bed, and each house’s disease risk. Left out, the farm walk still asks what you find.', needs: ['climate', 'water'] }
   ];
   /** The keys a new plan writes. Greenhouses is not one: a new farm's first tunnel is drawn on the ground like any other garden. */
   const KEYS = ['water', 'climate', 'towers', 'crates'];
@@ -53,7 +53,7 @@
     return kept !== false;
   }
   /** The parts a farm is offered; with its plan, only those that carry a switch of their own on the page now. */
-  const rows = (friend, plan) => LIST.filter(f => !f.unseen && !(friend && f.owner) && !(plan && f.within && (on(plan, f.key, friend) || !on(plan, f.within, friend))));
+  const rows = (friend, plan) => LIST.filter(f => !(friend && f.owner) && !(plan && f.needs && !f.needs.some(key => on(plan, key, friend))) && !(plan && f.within && (on(plan, f.key, friend) || !on(plan, f.within, friend))));
   /** The switches a new plan starts with: every part off. */
   const blank = () => Object.fromEntries(KEYS.map(key => [key, false]));
   /** The plan's settings with one switch set, off from `day` (YYYY-MM-DD); every other key, of features or of settings, as it was. */

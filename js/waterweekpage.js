@@ -61,7 +61,7 @@
 
   // ── a week as pillars ──
   /** The colors a pillar is filled with, once for the page and its sheet. */
-  const SHADES = [['now', '#58a3e0', '#1c5596'], ['past', '#b5d3ea', '#8fb9dc'], ['dry', '#f4a47b', '#d9622f'], ['run', '#8fd0b0', '#4f9f7a']];
+  const SHADES = [['now', '#58a3e0', '#1c5596'], ['past', '#b5d3ea', '#8fb9dc'], ['dry', '#e2733c', '#c8400c'], ['run', '#8fd0b0', '#4f9f7a']];
   const shades = () => s('svg.np-ww-shades', { width: 0, height: 0, 'aria-hidden': 'true' }, s('defs', SHADES.map(([name, top, foot]) =>
     s('linearGradient', { id: 'np-ww-' + name, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': top }), s('stop', { offset: 1, 'stop-color': foot })))));
   /** Water up to a level of 0 to 100, its surface a small wave. */

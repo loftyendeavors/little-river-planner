@@ -35,7 +35,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Care = root.LRFMapCare, Year = root.LRFMapYear, Week = root.LRFMapWeek, Drip = root.LRFMapDrip, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -70,6 +70,7 @@
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
+        if (Care.is(view.ask) || Year.is(view.ask)) strip();   // an open garden shows its crops, and the farm's answer waits
       },
       stands: () => {
         if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) pickFace();
@@ -81,6 +82,7 @@
         plantSays(null);
         if (mode === 'garden') back();
         if (tool && tool.away) tool.away();
+        if (Care.is(view.ask) || Year.is(view.ask)) strip();
       },
       press: (id, e) => {
         if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY) || settings.waits()) return;   // the second press of two in a hurry belongs to the garden
@@ -155,18 +157,26 @@
     /** What is being done stands at the foot, in the season's place: a title, one line, and its keys. On a phone only what is in hand does: the beds that come forward are listed under the farm. */
     function strip() {
       const f = view.front, key = (words, act) => Parts.key(words, act, { look: 'white' });
+      yearly();
       if (tool && strip.of === tool) {   // what the grower types into it stays
         tool.fresh();
         return;
       }
       strip.of = tool;
-      const made = tool && tool.strip(), on = tool ? !!made : !!f && !phone();
+      const made = tool && tool.strip(), care = !tool && !f && !phone() && !garden.now && Care.is(view.ask), on = tool ? !!made : care || (!!f && !phone());
+      if (!care && !phone()) Care.leave();
       if (made) {
         clear(own.doing).append(...made);
         own.doing.removeAttribute('data-week');
       }
       if (tool) tool.fresh();
-      else if (on) {
+      else if (care) {
+        const foot = Care.foot(view.ask, { close: () => page.ask('name'), redraw: () => view.refresh() }), held = own.doing.contains(document.activeElement) && document.activeElement.dataset.mark;
+        own.doing.toggleAttribute('data-week', true);
+        clear(own.doing).append(...foot.parts);
+        foot.stand();
+        if (held) (foot.parts[1].querySelector(`[data-mark="${CSS.escape(held)}"]`) || foot.parts.at(-1)).focus({ preventScroll: true });
+      } else if (on) {
         own.doing.toggleAttribute('data-week', mode === 'week');
         if (mode === 'week') {
           if (week.parts[0].parentNode !== own.doing) clear(own.doing).append(...week.parts);
@@ -176,11 +186,25 @@
       if (on === strip.on) return;
       strip.on = on;
       own.doing.inert = !on;
-      own.foot.inert = on && !phone();
       strip.comes.go({ k: on ? 1 : 0 }, { d: LEN.small });
-      strip.goes.go({ k: on ? 1 : 0 }, { d: LEN.small });
+      season();
     }
     strip.on = false;
+    /** The season's strip makes room for what is being done, and for the year. */
+    function season() {
+      const away = strip.on || (Year.shows() && !phone());
+      own.foot.inert = away && !phone();
+      if (away === season.away) return;
+      season.away = away;
+      strip.goes.go({ k: away ? 1 : 0 }, { d: LEN.small });
+    }
+    season.away = false;
+    /** The Year has the whole farm while nothing else is asked of it: not under a tool, nor while some beds come forward or a garden stands open. */
+    function yearly() {
+      const on = !tool && !view.front && !phone() && !garden.now && Year.is(view.ask);
+      if (on !== Year.shows() || on) Year.stands(on);
+      season();
+    }
     const week = Week.create({ close: back, by: days => page.day(view.day + days), only: kind => {
       only = kind;
       view.setFront(front());
@@ -361,10 +385,11 @@
     };
     const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk), successions = root.LRFMapSuccession.create(desk);
     /** An open bed asks what goes in: what fits it best, and which weeks have none. One that is open only in part asks which crop. */
-    const fits = bed => successions.start(bed) || crops(bed);
+    const fits = bed => (App.crew ? null : successions.start(bed) || crops(bed));
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
       if (tool) return tool.take ? tool.take(from, now) : null;
+      if (Year.shows()) return null;   // the hand moves the farm
       if (garden.now || mode === 'find' || mode === 'crops') return null;
       const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
       return b ? mover.take(b.id, now, say().plantingAt(b.id, view.day, [at[0] - b.q[0], at[1] - b.q[1]], [b.q[2], b.q[3]])) : null;
@@ -412,6 +437,10 @@
       if (tool) {
         if (tool.near) pressWith(at, all);
         else tool.press(at);
+        return;
+      }
+      if (Year.shows() && !listing()) {
+        Year.press(at);
         return;
       }
       const open = plusAt(at);
@@ -506,9 +535,13 @@
       const crate = g && g.kind === 'crates' ? sel.crate || (p && `c${p.cropId}`) || null : null, card = crate ? say().crateCard(crate, view.day) : g && g.kind !== 'crates' && ['planting', 'bed'].includes(sel.type) ? say().card(bed, day, p && p.id) : null;
       // a planting that is not in the card of that day (another year's, one that has failed) has only its details
       const known = card && (!p || card.planting === p.id || (card.several && card.several.some(x => x.id === p.id)));
-      const one = !crate && !!g && g.kind !== 'towers' && !!bed && App.state.engine.isSoilBed(App.state.engine.bedOf(bed)) && (known || !!p);   // a bed of ground: one card holds everything
-      const next = { one, kind: known ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known && !one, near: !!sel.near };
-      if (!one && (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking()))) next.kind = 'details';
+      if (App.crew && !card) {   // a helper is shown what stands in a bed, never the crop card with its money and its plans: with nothing there, there is nothing to say
+        shut();
+        return;
+      }
+      const one = !App.crew && !crate && !!g && g.kind !== 'towers' && !!bed && App.state.engine.isSoilBed(App.state.engine.bedOf(bed)) && (known || !!p);   // a bed of ground: one card holds everything
+      const next = { one, kind: known || App.crew ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known && !one, near: !!sel.near };
+      if (!one && !App.crew && (sowing === 'details' || (known && same) || (root.LRFCard && root.LRFCard.walking()))) next.kind = 'details';
       sowing = '';
       show(next, card);
     }
@@ -565,7 +598,7 @@
     }
     const drip = Drip.create({ close: () => shut(), moved: () => face && garden.now && pickFace(), again: cardAgain });
     /** What a bed's card can do. One planting can be moved from it; of several, the one the grower opens. */
-    const keysOf = () => ({ close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });
+    const keysOf = () => (App.crew ? { close: () => shut() } : { close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });   // a helper has the card to look at
     function cardNow() {
       return face.crate ? say().crateCard(face.crate, view.day) : face.bed ? say().card(face.bed, face.day ?? view.day, face.planting) : null;
     }
@@ -619,6 +652,7 @@
       else if (face) shut();
       else if (mode === 'garden' && settings.esc()) return true;
       else if (listing()) back();
+      else if (Year.esc()) return true;
       else if (garden.now) closeGarden();
       else if (mode) back();
       else if (view.near()) view.fly(view.home());
@@ -724,6 +758,8 @@
         cameFrom = null;   // no garden opens again while the page is set out anew
         if (mode) back();
         shut();
+        Year.stands(false);
+        Year.phone(null);
         garden.clear();
         garden = opens();
         keysSay();
@@ -746,7 +782,7 @@
       /** Another day: the open garden and what comes forward answer again; a card stays while its crop still stands. */
       dayIs() {
         garden.redraw();
-        if (view.front || tool) strip();
+        if (view.front || tool || Care.is(view.ask)) strip();
         if (mode === 'find' && finder) fill(finder.input.value);
         if (mode === 'crops') plant.fill();
         if (!face || face.kind === 'details' || face.day != null || (root.LRFCard && root.LRFCard.walking())) return;   // a walk through Loose ends sets the day of the next bed just before it picks it
@@ -759,7 +795,15 @@
       },
       asked() {
         if (mode) back();
+        if (garden.now && (Care.is(view.ask) || Year.is(view.ask))) closeGarden();   // what is asked now is answered on the whole farm
         garden.redraw(true);
+        strip();
+      },
+      /** Water and Health answer again: a valve has shut, a keep out has ended. */
+      careIs() {
+        view.refresh();
+        if (!garden.now) garden.redraw();
+        strip();
       },
       /** A planting with all its details at once: for what is asked of them from a menu. */
       full(id) {
@@ -769,6 +813,10 @@
       enter(bed) {
         if (tool) {
           if (tool.near) tool.press(bed);
+          return;
+        }
+        if (Year.shows()) {
+          Year.choose(bed);
           return;
         }
         const g = gardenOf(bed), box = view.place(bed);

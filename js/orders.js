@@ -246,7 +246,7 @@
     return !!service?.key && new URL(service.base).pathname === '/' && !!app.sync()?.chefOrigin?.();
   }
   function enabled(app) {
-    return root.self === root.top && visible(app) && app.sync()?.ordersEnabled?.() === true;
+    return root.self === root.top && app.feature('restaurants') && visible(app) && app.sync()?.ordersEnabled?.() === true;
   }
   // The tab another page asked for, until the orders are on the page to show it.
   let nextTab = '';

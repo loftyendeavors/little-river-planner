@@ -25,6 +25,12 @@
     farm: h('input.np-set', { type: 'text', maxlength: 60, id: 'farmName', dataset: { hook: 'farm-page-name' }, onchange: () => named({ farm: inputs.farm.value }), onblur: () => drawFarm() }),
     year: h('input.np-set', { type: 'number', min: 2000, max: 2100, step: 1, id: 'farmYear', dataset: { hook: 'farm-page-year' }, onchange: () => named({ year: inputs.year.valueAsNumber }), onblur: () => drawFarm() }),
   };
+  // Only a farm whose kitchens have pages is asked for it: they are who sees it.
+  const phone = h('input.np-set', { type: 'tel', maxlength: 24, id: 'farmPhone', autocomplete: 'off', placeholder: 'Kitchens can text it', title: 'Every kitchen with a page sees this number, on its key Text the farm. Left empty, there is no key.', dataset: { hook: 'farm-page-phone' }, onchange: () => {
+    if (!App.setPhone(phone.value)) drawFarm(true);
+  }, onblur: () => drawFarm() });
+  const phoneRow = h('div.np-farm-row', h('label', { for: 'farmPhone' }, 'Phone'), phone);
+  const spoken = digits => (digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits);
   const place = h('button.np-set.np-set-door', { type: 'button', id: 'farmPlace', 'aria-haspopup': 'dialog', dataset: { hook: 'farm-place' }, onclick: e => root.LRFFarmPlace.open(e.currentTarget) }, h('span'), Parts.icon('right'));
   const behind = h('button.np-set.np-set-door', { type: 'button', id: 'farmBehind', dataset: { hook: 'farm-behind' }, onclick: () => {
     if (Parts.onPhone()) return root.LRFMapBack.choose(() => drawFarm());
@@ -61,7 +67,7 @@
   const setting = (name, control) => h('div.np-farm-row', h('label', { for: control.id }, name), control);
   function farmRows() {
     for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
-    return [setting('Name', inputs.farm), setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
+    return [setting('Name', inputs.farm), phoneRow, setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
   }
   /** A box being typed in is left alone, unless what it holds was refused; it is drawn again as it is left. */
   function drawFarm(refused) {
@@ -70,6 +76,8 @@
     frostFree.textContent = known ? `${E.dayDiff(first, last)} days without frost` : 'The frost dates are not set';
     if (refused || document.activeElement !== inputs.farm) inputs.farm.value = (App.state.plan.settings || {}).farm || '';
     if (refused || document.activeElement !== inputs.year) inputs.year.value = App.planYear();
+    if (refused || document.activeElement !== phone) phone.value = spoken(root.LRFPlanShape.phone((App.state.plan.settings || {}).phone));
+    phoneRow.hidden = !root.LRFHarvestView.chefShown();
     place.firstChild.textContent = root.LRFFarmPlace.words();
     behind.firstChild.textContent = root.LRFMapBack.word();
     behind.labels[0].textContent = Parts.onPhone() ? 'Background' : 'Behind the Map';
@@ -100,6 +108,8 @@
     say(doors.photos.note, missing ? `${num(missing)} missing` : 'Farm and varieties', gaps.varieties || gaps.map);
     const fresh = root.LRFChanges.fresh(), newer = 'newer' in doors.news.el.dataset;
     say(doors.news.note, newer ? 'A newer version is ready' : fresh ? `${many(fresh, 'new thing')}` : `Preview ${root.LRFChanges.running()}`, newer || fresh);
+    say(doors.tour.note, root.LRFTour.standing());
+    doors.tour.el.hidden = !root.LRFTour.canOpen();
     const day = root.LRFPutAway.practiceDay();
     say(doors.practice.note, day ? `${UI.day(E.s2d(day))}, with Scout` : 'Today, with Scout');
     doors.practice.el.hidden = !root.LRFPutAway.canOpen();
@@ -110,6 +120,9 @@
     const locked = sync.status === 'signin';
     say(doors.sync.note, locked ? 'Needs the passphrase' : sync.configured ? 'On' : 'Off', locked);
     doors.sync.el.hidden = !sync.supported;
+    const jobs = root.LRFPhoneJobs.word();
+    doors.jobs.el.hidden = !jobs;
+    if (jobs) say(doors.jobs.note, jobs.text, jobs.bad);
     drawNewest();
   }
 
@@ -156,6 +169,9 @@
   }
 
   // ── the page ──
+  /** The year as a walk (js/yearwalk.js), its door the picture itself. The picture is asked for only once this page is on screen. */
+  const walk = { note: h('small') };
+  walk.el = h('button.np-yearwalk-door', { type: 'button', dataset: { hook: 'year-open' }, onclick: () => root.LRFYearWalk.open() }, h('img', { src: root.LRFYearPaint.file('door'), alt: '', loading: 'lazy' }), h('span', h('b', 'A Season with Scout'), walk.note));
   /** One card: its name over one gray line, and its rows. */
   const card = (head, note, body, hook) => h('section.np-card.np-farm-card', { dataset: { hook } }, h('header', h('h2', head), note), body);
   let name = null;
@@ -167,6 +183,7 @@
     };
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
+      jobs: door('Jobs on your iPhone', 'phone', () => root.LRFPhoneJobs.open(), 'phoneJobsBtn', { hook: 'phone-jobs-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => root.LRFPhotos.open(), 'photosBtn', { hook: 'photos-open' }),
@@ -174,11 +191,12 @@
         root.LRFChanges.open();
         drawPlan();   // what was new a moment ago has now been seen
       }, 'buildChip', { hook: 'changes-open' }),
+      tour: door('Show me around', 'here', () => root.LRFTour.open(), 'tourBtn', { hook: 'tour-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
-    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under,
-      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'),
+    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under, walk.el,
+      card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), root.LRFCrewFarm.el,
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     $('saveSaid').addEventListener('click', e => {
       if (!e.target.closest('[data-save-act]')) return;
@@ -190,8 +208,10 @@
     if (!isOpen() || !App.state.ready) return;
     name.textContent = $('dataBtn').querySelector('.np-farm-name').textContent;
     drawFarm();
+    walk.note.textContent = root.LRFYearWalk.words();
     Does.draw();
     drawPlan();
+    root.LRFCrewFarm.draw();
   }
   const open = () => root.LRFSowView.openPage('farm');
   function init() {

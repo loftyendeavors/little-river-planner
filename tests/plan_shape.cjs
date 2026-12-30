@@ -527,6 +527,9 @@
     'lrfNext.waterFeed.walks.*.plants.*.fruitSet': 'bool',
     'lrfNext.waterFeed.walks.*.plants.*.signs': 'list',   // #1013: the second signs seen, by the farm model's ids
     'lrfNext.waterFeed.walks.*.plants.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.plants.*.who': 'text',          // #482: who of the crew read it, the record it came by and its number
+    'lrfNext.waterFeed.walks.*.plants.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.plants.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.soil': 'map rule',
     'lrfNext.waterFeed.walks.*.soil.*': 'object rule',
     'lrfNext.waterFeed.walks.*.soil.*.zoneId': 'text',
@@ -535,6 +538,9 @@
     'lrfNext.waterFeed.walks.*.soil.*.feel': 'text',
     'lrfNext.waterFeed.walks.*.soil.*.meter': 'text',              // 'above' | 'below': where the squeezed meter stood against the others on its crop
     'lrfNext.waterFeed.walks.*.soil.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.soil.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.drain': 'map rule',
     'lrfNext.waterFeed.walks.*.drain.*': 'object rule',
     'lrfNext.waterFeed.walks.*.drain.*.band': 'text',
@@ -555,6 +561,9 @@
     'lrfNext.waterFeed.walks.*.leaks.*.fixedAt': 'text',
     'lrfNext.waterFeed.walks.*.leaks.*.fixedOn': 'text',
     'lrfNext.waterFeed.walks.*.leaks.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.leaks.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.turgor': 'map rule',
     'lrfNext.waterFeed.walks.*.turgor.*': 'object rule',
     'lrfNext.waterFeed.walks.*.turgor.*.crop': 'text',
@@ -567,6 +576,9 @@
     'lrfNext.waterFeed.walks.*.turgor.*.meters[].band': 'text',
     'lrfNext.waterFeed.walks.*.turgor.*.meters[].wetEvenings': 'number',
     'lrfNext.waterFeed.walks.*.turgor.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.turgor.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.problems': 'map rule',
     'lrfNext.waterFeed.walks.*.problems.*': 'object rule',
     'lrfNext.waterFeed.walks.*.problems.*.id': 'text',
@@ -594,12 +606,18 @@
     'lrfNext.waterFeed.walks.*.problems.*.namedAt': 'text',
     'lrfNext.waterFeed.walks.*.problems.*.keptUnknown': 'bool',
     'lrfNext.waterFeed.walks.*.problems.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.problems.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.answers': 'map rule',
     'lrfNext.waterFeed.walks.*.answers.*': 'object rule',
     'lrfNext.waterFeed.walks.*.answers.*.walk': 'text',
     'lrfNext.waterFeed.walks.*.answers.*.find': 'text',
     'lrfNext.waterFeed.walks.*.answers.*.answer': 'text',
     'lrfNext.waterFeed.walks.*.answers.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.answers.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.answers.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.answers.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.suggestions': 'map rule',
     'lrfNext.waterFeed.walks.*.suggestions.*': 'object rule',
     'lrfNext.waterFeed.walks.*.suggestions.*.find': 'text',
@@ -636,9 +654,15 @@
     'lrfNext.waterFeed.walks.*.lowered.*.bedId': 'text',
     'lrfNext.waterFeed.walks.*.lowered.*.row': 'number',
     'lrfNext.waterFeed.walks.*.lowered.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.lowered.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.lowered.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.lowered.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.pages': 'map rule',
     'lrfNext.waterFeed.walks.*.pages.*': 'object rule',
     'lrfNext.waterFeed.walks.*.pages.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.pages.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.pages.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.pages.*.seq': 'number',
     'lrfNext.waterFeed.walks.*.picks': 'map rule',
     'lrfNext.waterFeed.walks.*.picks.*': 'object rule',
     'lrfNext.waterFeed.walks.*.picks.*.id': 'text',
@@ -659,6 +683,9 @@
     'lrfNext.waterFeed.walks.*.steps.*.seconds': 'null|number',
     'lrfNext.waterFeed.walks.*.steps.*.n': 'number',
     'lrfNext.waterFeed.walks.*.steps.*.at': 'text',
+    'lrfNext.waterFeed.walks.*.steps.*.who': 'text',
+    'lrfNext.waterFeed.walks.*.steps.*.rec': 'text',
+    'lrfNext.waterFeed.walks.*.steps.*.seq': 'number',
     'lrfNext.waterFeed.tasks': 'map rule',
     'lrfNext.waterFeed.tasks.*': 'object rule',
     'lrfNext.waterFeed.tasks.*.id': 'text',
@@ -693,6 +720,14 @@
     'lrfNext.waterFeed.tasks.*.tick.who': 'text',     // #482
     'lrfNext.waterFeed.tasks.*.tick.rec': 'text',
     'lrfNext.waterFeed.tasks.*.tick.seq': 'number',
+    // what the Forecast said each week (js/forecastlog.js): the earlier record of a week, whole
+    'lrfNext.waterFeed.forecasts': 'map rule',
+    'lrfNext.waterFeed.forecasts.*': 'object',
+    'lrfNext.waterFeed.forecasts.*.at': 'text',
+    'lrfNext.waterFeed.forecasts.*.day': 'text',
+    'lrfNext.waterFeed.forecasts.*.rows': 'map',
+    'lrfNext.waterFeed.forecasts.*.rows.*': 'map',
+    'lrfNext.waterFeed.forecasts.*.rows.*.*': 'number',
     // #1551: what was looked at, sprayed and released (js/pestlog.js), each entry and each product's label taken whole by its time
     'lrfNext.waterFeed.pests': 'object rule',
     'lrfNext.waterFeed.pests.log': 'map rule',
@@ -1080,6 +1115,7 @@
     // #482: what the crew recorded on their own phones: the number of the last record taken in (js/crewtake.js), and what waits for the owner's answer
     'lrfNext.crew': 'object rule',
     'lrfNext.crew.upTo': 'number rule',
+    'lrfNext.crew.owner': 'text',   // the name the crew knows the grower by
     'lrfNext.crew.undoFrom': 'number rule',   // after two devices were joined: what was taken back since that number is read once more
     'lrfNext.crew.open': 'map',
     'lrfNext.crew.open.*': 'object whole',
@@ -1087,6 +1123,7 @@
     'lrfNext.crew.open.*.what': 'text',      // the kind of record that could not be done
     'lrfNext.crew.open.*.job': 'text',       // the row of Today it was said on
     'lrfNext.crew.open.*.name': 'text',
+    'lrfNext.crew.open.*.gardenId': 'text',   // a house a helper walked, whose move waits
     'lrfNext.crew.open.*.who': 'text',
     'lrfNext.crew.open.*.at': 'text',
     'lrfNext.crew.open.*.day': 'text',
@@ -1157,6 +1194,7 @@
     'lrfNext.harvestEntries[].part[].to': 'number',
     'lrfNext.harvestEntries[].who': 'text',         // #482: who of the crew picked it, and the record it came by
     'lrfNext.harvestEntries[].rec': 'text',
+    'lrfNext.harvestEntries[].at': 'text',          // and the time it was picked, by that record
     'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',
@@ -1349,6 +1387,13 @@
     'plantings[].failed': 'object whole recording',
     'plantings[].failed.at': 'text',
     'plantings[].failed.on': 'text',
+    // the kitchens that were counting on it, `told` on those told already, and the words to them (js/tellkitchens.js)
+    'plantings[].failed.tell': 'list',
+    'plantings[].failed.tell[]': 'object',
+    'plantings[].failed.tell[].id': 'text',
+    'plantings[].failed.tell[].name': 'text',
+    'plantings[].failed.tell[].told': 'text',
+    'plantings[].failed.words': 'text',
     'plantings[].ft': 'number place',
     'plantings[].gives': 'text',
     'plantings[].growingDefaults': 'object whole recording',
@@ -1434,7 +1479,7 @@
     'plantings[].workflow.history[]': 'object',
     'plantings[].workflow.history[].action': 'text',
     'plantings[].workflow.history[].at': 'text',
-    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right: they stand for the one before. A line is kept as it is.
+    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right, or of a planting out whose plants were counted again: they stand for the one before. A line is kept as it is.
     'plantings[].workflow.history[].date': 'text',
     'plantings[].workflow.history[].follow': 'object',
     'plantings[].workflow.history[].follow.days': 'number',
@@ -1444,6 +1489,7 @@
     'plantings[].workflow.history[].kind': 'text',
     'plantings[].workflow.history[].note': 'text',
     'plantings[].workflow.history[].planned': 'text',
+    'plantings[].workflow.history[].plants': 'number',   // #784: on a planting out, the plants that went in where that isn't what the spacing plans; 0 is none, absent a full stand
     'plantings[].workflow.history[].previousActual': 'null|text',
     'plantings[].workflow.history[].who': 'text',      // #482: who of the crew recorded it, and the record it came by; none on the owner's own
     'plantings[].workflow.history[].rec': 'text',
@@ -1613,6 +1659,16 @@
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
     'settings.overheadFt': 'number',
+    'settings.ownYields': 'object whole',         // the yields agreed to for the year after `year`, until the plan is turned to it (js/ownyields.js)
+    'settings.ownYields.year': 'number',
+    'settings.ownYields.set': 'list',
+    'settings.ownYields.set[]': 'object',
+    'settings.ownYields.set[].kind': 'text',
+    'settings.ownYields.set[].id': 'text',
+    'settings.ownYields.set[].env': 'text',
+    'settings.ownYields.set[].was': 'null|number',
+    'settings.ownYields.set[].to': 'number',
+    'settings.phone': 'text',                     // the farm's number, digits only, given to the kitchens' pages; absent, they have none
     'settings.place': 'object whole',             // where the farm is; the heights of its land follow from it (js/land.js)
     'settings.place.lat': 'number',
     'settings.place.lon': 'number',
@@ -1623,6 +1679,13 @@
     'settings.prodK': 'text',
     'settings.prodN': 'text',
     'settings.prodP': 'text',
+    'settings.scoutGaps': 'map rule',                  // what was answered to Scout's figures, a crop and a kind to a key; an answer is joined whole (js/merge.js, joinGap)
+    'settings.scoutGaps.*': 'text|object rule',        // text: whether a kind is still offered ('on', 'off')
+    'settings.scoutGaps.*.no': 'any',             // the figure refused: a count, or a season's name
+    'settings.scoutGaps.*.took': 'any',
+    'settings.scoutGaps.*.from': 'text',
+    'settings.scoutGaps.*.short': 'text',
+    'settings.scoutGaps.*.day': 'text',
     'settings.soilK': 'number',
     'settings.soilN': 'number',
     'settings.soilP': 'number',

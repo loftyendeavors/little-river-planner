@@ -33,7 +33,9 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, SL = LRFSe
 def js(page, body, arg=None):
     return page.evaluate("(arg) => { %s %s }" % (PRE, body), arg)
 def settle(page):
+    """Two frames, then nothing still moving: a press on a sheet that is still sliding up lifts off outside its button, and records nothing."""
     page.evaluate("() => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)))")
+    page.wait_for_function("document.getAnimations().every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)", timeout=20000)
 def plan(page): return js(page, "return JSON.stringify(S.plan.plantings);")
 def toast(page): return js(page, "return document.getElementById('toast').textContent;")
 
@@ -127,6 +129,9 @@ def run(pw):
     before = plan(page)
     page.locator('[data-hook="tasks-area-all"]').first.click(); settle(page)
     check("on late work the button asks which day, and nothing is recorded yet", js(page, "return V.where().pop;") == "all" and plan(page) == before)
+    # the sheet stands on the foot of a phone, so its keys move when the line under them changes with the pointer: the pointer is taken
+    # off it and the key is given the keyboard first, which holds that line while the press comes in
+    page.mouse.move(2, 2); page.locator('[data-hook="tasks-mark-all-each"]').focus(); settle(page)
     page.locator('[data-hook="tasks-mark-all-each"]').click(); settle(page)
     got = js(page, "return ['p0206', 'p0213', 'p0220', 'p0227', 'p0234', 'p0241', 'p0248', 'p0255'].map(id => done(id)).concat([done('p0469') || null]);")
     check("each on the day it was due records the eight and not the held bed", got == ["2027-06-25"] * 8 + [None] and "8 towers done, 288 plants" in toast(page), {"got": got, "said": toast(page)})

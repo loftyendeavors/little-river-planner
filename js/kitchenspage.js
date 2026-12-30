@@ -420,7 +420,7 @@
       Object.assign(book, { inbox: null, pages: [], signature: '', at: 0, tried: 0, trouble: '' });
       if (App.state.view === 'kitchens') App.setView('sow');
     };
-    for (const what of ['sync', 'window', 'plan']) App.on(what, allow);
+    for (const what of ['sync', 'window', 'plan', 'view']) App.on(what, allow);
     App.on('view', () => {
       Object.assign(ui, NONE);
       if (!here() && One.id() && !One.busy()) One.close();

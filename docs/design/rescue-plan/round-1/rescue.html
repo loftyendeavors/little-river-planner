@@ -1,0 +1,45 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=../../../../css/fonts.css><link rel=stylesheet href=../../../../css/parts.css><link rel=stylesheet href=draw.css>
+<style>
+.opt{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--np-field)}.opt>div{flex:1;min-width:0}.opt b{display:block;font-size:16px}.opt+.opt{margin-top:8px}.opt .r{flex:none;text-align:right}
+.opt.on{background:var(--np-g4);color:#fff}.opt.on .mut{color:#dbead9}
+.dots{display:flex;gap:4px;margin-left:auto}.dots i{width:24px;height:4px;border-radius:4px;background:var(--np-edge)}.dots i.on{background:var(--np-g4)}
+.card h2{font:600 20px/24px var(--np-face);letter-spacing:-.02em;margin-bottom:8px}
+.cw{padding:0;overflow:hidden}.cw .in{padding:16px 16px 0}.cw svg{display:block;width:100%}.cw text{font:400 13px var(--np-face);fill:var(--np-mut)}
+.cards .card{padding:12px 16px}.cards .row{min-height:48px;padding:4px 0}.cards .row b{font-size:15px}
+</style>
+<svg width=0 height=0 style=position:absolute><symbol id=back viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.500 6.500"/></symbol></svg>
+<div class=sheet id=rescue-1-forms>
+ <div class=form><h2>A. One question at a time</h2><p class=what>What goes in the bed, then who to tell. Two short pages.</p><div class=ph>
+  <div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Amber Crown Failed<small>Long Rows 5, 90 ft</small></h1><span class=dots><i class=on></i><i></i></span></div>
+  <div class=card><p class=big>What goes in the bed?</p><p class=mut style="margin:8px 0 16px">Each of these can still finish if you sow it today, June 9.</p>
+   <div class="opt on"><div><b>Summer Squash Again</b><span class=mut>Picks August 21 to October 4</span></div><b class=r>383 lb</b></div>
+   <div class=opt><div><b>Pickling Cucumber</b><span class=mut>Picks July 31 to August 29</span></div><b class=r>612 lb</b></div>
+   <div class=opt><div><b>Beets</b><span class=mut>Picks July 28 to August 17</span></div><b class=r>153 bunches</b></div>
+   <div class=opt><div><b>Swiss Chard</b><span class=mut>Picks August 4 to November 1</span></div><b class=r>972 bunches</b></div>
+   <div class=opt><div><b>Leave It Open</b><span class=mut>Until you choose</span></div></div></div>
+  <button class="go foot">Plant Summer Squash</button></div></div>
+ <div class=form><h2>B. The hole, filled</h2><p class=what>What was lost and what each choice brings back, week by week.</p><div class=ph>
+  <div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Amber Crown Failed<small>Long Rows 5, 90 ft</small></h1></div>
+  <div class="card cw"><div class=in><p class=big>Squash again August 21</p><p class=mut style="margin-top:4px">383 lb lost, 383 lb back by October 4</p></div><svg id=hill viewBox="0 52 358 162"></svg></div>
+  <div class=card><h2>Sow today instead</h2>
+   <div class="opt on"><div><b>Summer Squash Again</b><span class=mut>From August 21</span></div><b class=r>383 lb</b></div>
+   <div class=opt><div><b>Pickling Cucumber</b><span class=mut>From July 31</span></div><b class=r>612 lb</b></div>
+   <div class=opt><div><b>Beets</b><span class=mut>From July 28</span></div><b class=r>153 bunches</b></div>
+   <button class=key style="width:100%;margin:4px 0 -12px;background:none;color:var(--np-g4)">3 More</button></div>
+  <div class="card" style="display:flex;align-items:center;gap:12px;padding:12px 16px"><div style=flex:1><b>2 kitchens to tell</b><br><span class=mut>Corner Bistro and 1 more</span></div><button class=key>Tell Them</button></div>
+  <button class="go foot">Plant Summer Squash</button></div></div>
+ <div class=form><h2>C. Everything on one page</h2><p class=what>A list to work down: lost, plant, tell, jobs.</p><div class="ph cards">
+  <div class=top><button class=back><svg class=i><use href=#back /></svg></button><h1>Amber Crown Failed<small>Long Rows 5, 90 ft</small></h1></div>
+  <div class=card><h2>Lost</h2><div class=row><div><b>383 lb, July 13 to August 26</b></div><b class=hot style=flex:none>$765</b></div></div>
+  <div class=card><h2>Plant</h2><div class=row><div><b>Summer Squash Again</b><span class=mut>Sow today, picks from August 21</span></div><b class=grn style=flex:none>383 lb</b></div><div class=row><div><b>Choose Another</b><span class=mut>5 more can still finish</span></div></div></div>
+  <div class=card><h2>Tell</h2><div class=row><div><b>Corner Bistro</b><span class=mut>Promised 20 lb a week</span></div><button class=key>Write</button></div><div class=row><div><b>Main Street Grocer</b><span class=mut>Promised 30 lb a week</span></div><button class=key>Write</button></div></div>
+  <div class=card><h2>Jobs</h2><div class=row><div><b>3 jobs for the lost crop go</b></div></div><div class=row><div><b>2 new jobs</b><span class=mut>Sow today, plant out June 30</span></div></div></div>
+  <button class="go foot">Save All of It</button></div></div>
+</div>
+<script>
+const day=(m,d)=>(Date.UTC(2027,m-1,d)-Date.UTC(2027,6,1))/864e5,W=358,span=day(10,15),x=d=>d/span*W,base=184,y=v=>base-v/64*120;
+function hill(pts){let d=`M${x(pts[0][0])} ${base}`;pts.forEach((p,i)=>{const q=pts[i-1];if(!q){d+=`L${x(p[0])} ${y(p[1])}`;return}const m=(x(q[0])+x(p[0]))/2;d+=`C${m} ${y(q[1])} ${m} ${y(p[1])} ${x(p[0])} ${y(p[1])}`});return d+'Z'}
+const lost=[[day(7,9),0],[day(7,17),51],[day(7,25),59.500],[day(8,18),59.500],[day(8,24),34],[day(8,30),0]],back=[[day(8,17),0],[day(8,26),51],[day(9,3),59.500],[day(9,24),59.500],[day(10,1),34],[day(10,8),0]];
+hill&&(document.getElementById('hill').innerHTML=`<rect width=358 height=214 fill="var(--np-sheet)"/><path d="${hill(lost)}" fill="var(--np-edge)" opacity=".7"/><path d="${hill(back)}" fill="var(--np-g3)"/><rect y=${base} width=358 height=30 fill="var(--np-field)"/>
+<text x="${x(day(8,3))}" y=112 text-anchor=middle style="font-weight:600;fill:var(--np-ink)">Lost</text><text x="${x(day(9,13))}" y=112 text-anchor=middle style="font-weight:600;fill:#fff">Again</text>`+[['Jul',7],['Aug',8],['Sep',9],['Oct',10]].map(([t,m])=>`<text x="${x(day(m,1))+8}" y=204>${t}</text>`).join(''));
+</script>

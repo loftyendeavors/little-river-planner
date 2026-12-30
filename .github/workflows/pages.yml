@@ -14,7 +14,7 @@
 #
 # It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
 # the first step says so and stops (green), and the branch keeps being served as before. Once switched, only a commit whose run
-# passed is ever put up, and the site stays at, or moves to, the newest build that passed.
+# passed is ever put up, and the site stays at, or moves to, the newest build that passed and was there for the walk.
 #
 # What is served is only what the page loads at that commit (SERVE, in the step that gathers it): nothing of docs/, tests/, tools/
 # or worker/ is published. With it go js/built.js and sw.js, written by tools/shared.cjs (never committed, #296), and
@@ -35,7 +35,8 @@ permissions: {}
 jobs:
   deploy:
     name: Put the site up
-    # on the job, so that a run that stands aside at its "if" never takes a waiting one's place
+    # On the job, so that a run its "if" skips never takes a waiting one's place. One that starts and then stands aside can: what was
+    # waiting then goes up the next evening, or by hand.
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -194,6 +195,15 @@ jobs:
             if [ -e "$f" ]; then cp -R "$f" "$out/"; fi
           done
           test -s "$out/index.html" && test -s "$out/js/built.js" && test -s "$out/sw.js" && test -s "$out/deployed-commit.txt"
+      # the page's scripts and style sheets go up in some fifty files (tools/pack.cjs; the checks open the same: tests/b.sh, packed)
+      - name: Pack them into fewer files
+        if: steps.which.outputs.go == 'true'
+        run: |
+          set -eu
+          if [ ! -f tools/pack.cjs ]; then echo "This commit goes up as it is."; exit 0; fi
+          kit="$RUNNER_TEMP/pack"; mkdir -p "$kit"
+          (cd "$kit" && npm i --no-audit --no-fund --silent esbuild@0.28.2 > /dev/null)
+          node tools/pack.cjs "$RUNNER_TEMP/site" "$kit"
       - uses: actions/configure-pages@v5
         if: steps.which.outputs.go == 'true'
       - uses: actions/upload-pages-artifact@v3

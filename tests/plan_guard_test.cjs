@@ -225,6 +225,11 @@ tryCase('a place for the farm that is none: noted, left out, and the plan opens'
   const bad = ['Vermont', { lat: 44 }, { lat: 91, lon: 0 }, { lat: '44', lon: -72 }, { lat: 44, lon: -181 }], got = bad.map(place => Shape.gate(edited(FARM, q => { q.settings.place = place; }), 'import', opt));
   return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.place') && bad.every(b => Shape.place(b) === null), got];
 });
+tryCase('the farm’s phone number: read as its digits, left out of a plan a page ships, and one that is none noted while the plan opens', () => {
+  const put = value => edited(FARM, q => { q.settings.phone = value; }), good = put('5085550123'), bad = ['555-0123', 5085550123, { a: 1 }, '50855501234'].map(value => Shape.gate(put(value), 'import', opt));
+  return [!Shape.check(good, opt).length && ['(508) 555-0123', '+1 508 555 0123', '5085550123'].every(x => Shape.phone(x) === '5085550123') && !Shape.phone('+44 20 7946 0958') && !Shape.phone('508-555-01234')
+    && !('phone' in IO.unpack(IO.pack(good)).settings) && bad.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.phone'), bad.map(g => g.problems)];
+});
 if (Before) tryCase('the build before keeps where the farm is: in a backup, in the browser’s storage, and in a join of its own edits', () => {
   const old = f => require(path.join(OLD, f)), place = { lat: 44.12345, lon: -72.5, name: 'Up north' }, put = edited(FARM, q => { q.settings.place = place; }), worked = edited(put, q => { q.gardens[0].notes = 'by the older build'; });
   const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
@@ -234,6 +239,11 @@ if (Before) tryCase('the build before keeps where the farm is: in a backup, in t
 tryCase('the rows of a harvest are read in the order of the rows, and a line that is none, or a row said twice, is passed over', () => {
   const line = (row, from, to) => ({ row, from, to }), read = Shape.pickPart([line(3, 0, 8), line(1, 2.5, 8), line(3, 8, 12), line(0, 0, 8), line(2, 8, 8), line(2, -1, 8), line(4, 0, '8'), null]);
   return [M.same(read, [line(1, 2.5, 8), line(3, 0, 8)]) && [undefined, null, 'all', {}, [], [line(1.5, 0, 8)]].every(x => Shape.pickPart(x) === null), read];
+});
+tryCase('an answer about next year’s yields that can’t be read is noted, and the plan opens; one that keeps every yield is not', () => {
+  const line = more => ({ year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: null, to: 2, ...more }] }), wrong = ['yes', { year: 2026 }, line({ to: '2' }), line({ kind: 'beds' }), line({ was: -1 })].map(own => Shape.gate(edited(FARM, q => { q.settings.ownYields = own; }), 'import', opt));
+  const fine = [line(), { year: 2026, set: [] }].flatMap(own => Shape.check(edited(FARM, q => { q.settings.ownYields = own; }), opt));
+  return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.ownYields') && !fine.length, [wrong, fine]];
 });
 tryCase('a harvest order that is no list of gardens is noted, and the plan opens; one that names a garden gone from the farm is not', () => {
   const ids = FARM.gardens.map(g => g.id), got = ['north', { 0: ids[0] }, [ids[0], 4]].map(order => Shape.gate(edited(FARM, q => { q.settings.harvestOrder = order; }), 'import', opt)), fine = Shape.check(edited(FARM, q => { q.settings.harvestOrder = [ids[2], 'gone']; }), opt);

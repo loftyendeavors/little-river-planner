@@ -253,7 +253,7 @@ PAGE = [
  ("the printed sheet leaves the planner on the page", "css/app.css", "body.printing > *:not(#printSheet) { display: none !important; }", ""),
  ("the schedule records the sowing without its seed", "js/panels.js", "!st.done && !st.passed && !st.seed && !open ? h('button.btn.small.job-tick'", "!st.done && !st.passed && !open ? h('button.btn.small.job-tick'"),
  ("unticking a done job does nothing", "js/sowview.js", ": App.takeBackWork(l.members.filter(m => m.st.done).map(m => ({ id: m.p.id, kind: l.kind })));", ": null;"),
- ("what is late is left off today's list", "js/sowview.js", "open: all.filter(t => isOpen(t) && (ui.day === now ? t.due <= now : ui.day > now && t.due === ui.day))", "open: all.filter(t => isOpen(t) && t.due === ui.day)"),
+ ("what is late is left off today's list", "js/sowview.js", "open: list.filter(t => isOpen(t) && (k === now ? t.due <= now : k > now && t.due === k))", "open: list.filter(t => isOpen(t) && t.due === k)"),
  ("a later week's sheet carries what is late", "js/weeksheet.js", "(week === T.monday(App.today()) ? Tasks()", "(week ? Tasks()"),
  ("a phone's opened row offers the map", "js/sowview.js", "isPhone() ? null : h('button.tk-link.map'", "false ? null : h('button.tk-link.map'"),
  ("what is late is not folded: its rows stand open under today's", "js/sowview.js", "    const open = !!ui.shown[id + ':late'];\n", "    const open = true;\n"),

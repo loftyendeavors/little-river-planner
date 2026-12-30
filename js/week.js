@@ -14,6 +14,8 @@
  *   Week.lines(engine, plan, year)               -> pot up, harden off, plant out and move out, as lines of a list
  *   Week.record(engine, inventory, p, kind, input, ctx)   -> the planting with that job dated (and pushed, when late)
  *   Week.takeBack(engine, inventory, p, kind, ctx)        -> the planting with that job cleared (and put back)
+ *   Week.recount(engine, p, plants, ctx)         -> the planting with the plants that went in put right; { planting, was, now }
+ *   Week.presses(engine, items)                  -> recorded jobs by the press that recorded them, for a choice of what to take back
  *   Week.delay(engine, p, kind, date)            -> the planting with that job put off to a day, on purpose
  *   Week.delayAll(engine, p, kinds, date)       -> the planting with several of its jobs put off to one day
  *   Week.makeRoom(engine, edits, build)         -> the crops after those edits that have to move for them, and by how much
@@ -118,10 +120,14 @@
   const COUNTABLE_TAIL = /^(.*?\b)?(tomato|potato|radish|strawberry|raspberry|blackberry|cucumber|pepper|eggplant|turnip|onion|scallion|leek|bean|pea|zinnia|sunflower|dahlia|snapdragon|tulip)$/i;
   const IRREGULAR_PLURAL = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', strawberry: 'strawberries', raspberry: 'raspberries', blackberry: 'blackberries' };
 
+  /** A crop's name as it stands inside a sentence: "summer squash", and "Swiss chard" with its capital. */
+  function nameInSentence(name) {
+    const base = cropName(name);
+    return PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+  }
   /** Loose ends prompt for a crop still in a heated house or tunnel past its pull-out day. */
   function leftInPrompt(name, place, dueDate) {
-    const base = cropName(name);
-    const worded = PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    const worded = nameInSentence(name);
     const due = shortDay(dueDate);
     if (PLURAL_CROP.test(worded)) {
       return `Are the ${worded} still in ${place}? They were due out ${due}.`;
@@ -499,6 +505,46 @@
     return to.slice(0, 4) === String(p.date).slice(0, 4) ? { days, from: p.date, to } : { days, from: p.date, to: null };
   }
 
+  /** Can the plants that went in be counted: a planting set out as plants, not one sown where it stands. */
+  function canCount(engine, p) {
+    const st = step(engine, p, 'field'), s = st && st.seed ? SL.sowing(engine, p) : null, r = st && engine.calc(p);
+    return !!r && r.plants > 0 && !r.rack && !(s && (s.unit === 'seeds' || s.unit === 'g'));
+  }
+  /** The planting as it would be with that many plants set out, for its forecast: on the plan's own day, so that two counts differ by their plants alone. */
+  const withCount = (engine, p, plants) => ({ ...p, done: { ...(p.done || {}), field: d2s(engine.calc(p).planned) }, workflow: { history: [{ action: 'complete', kind: 'field', plants }] } });
+  /** A count as it is kept with the planting out: null where it is what the spacing plans, since a full stand says nothing more. */
+  function counted(engine, p, kind, plants) {
+    if (kind !== 'field' || !canCount(engine, p)) throw new Error('Plants are counted when they are set out in their bed.');
+    if (!Number.isInteger(plants) || plants < 0) throw new Error('Enter the plants that went in as a whole number.');
+    return plants === Math.round(engine.calc(p).plants) ? null : plants;
+  }
+  /**
+   * Put right how many plants went in: a miscount, or plugs set in the gaps later. The planting out is written once more with its own day
+   * and moment, so nothing moves; the pair stands for the line before it (`corrected`, as in js/seedlib.js).
+   */
+  function recount(engine, p, plants, ctx) {
+    const was = done(p, 'field');
+    if (!was) throw new Error('No planting out is recorded for this planting.');
+    const flow = objectOr(p.workflow, {}), history = flow.history;
+    if (history != null && !Array.isArray(history)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.');
+    const n = counted(engine, p, 'field', plants), { plants: before, ...line } = lastRecord(p, 'field') || { action: 'complete', date: was, note: '', at: ctx.now, kind: 'field', previousActual: null };
+    const cleared = { action: 'clear-work', kind: 'field', previousActual: was, date: ctx.today, note: '', at: ctx.now, corrected: true };
+    return { planting: { ...p, workflow: { ...flow, history: [...(history || []), cleared, { ...line, ...(n == null ? {} : { plants: n }), corrected: true }] } }, was: before == null ? null : before, now: n };
+  }
+  /**
+   * Recorded jobs by the press that recorded them, the first one first: [{ at, items }]. One press writes one moment on all it records;
+   * records with no moment are not known to be one press, so each stands by itself. items: [{ id, kind }].
+   */
+  function presses(engine, items) {
+    const out = [];
+    for (const item of items) {
+      const p = engine.planting(item.id);
+      if (!p || !done(p, item.kind)) continue;
+      const at = String((lastRecord(p, item.kind) || {}).at || ''), press = at && out.find(x => x.at === at);
+      if (press) press.items.push(item); else out.push({ at, items: [item] });
+    }
+    return out.sort((a, b) => a.at.localeCompare(b.at));
+  }
   /**
    * Record a job. input: { date, quantity?, note?, follow? }; ctx: { now, uid, today }.
    * follow (on unless false): a transplant sown or hardened off late goes out as many days later.
@@ -508,6 +554,7 @@
   function record(engine, inventory, p, kind, input, ctx) {
     const date = String((input && input.date) || ''), st = step(engine, p, kind);
     if (!st) throw new Error(`This planting has no ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'such work'} to record.`);
+    const plants = input && input.plants != null ? counted(engine, p, kind, input.plants) : null;
     const push = input && input.follow === false ? null : SL.realDay(date) ? pushFor(engine, p, kind, date) : null;
     let result;
     if (st.seed) {
@@ -554,6 +601,11 @@
       }
       result = { planting,
         inventory: null, used: [], untracked: 0, quantity: 0, kind: dk, unit: null, stockUnit: null };
+    }
+    if (plants != null) {
+      const history = result.planting.workflow.history.slice();
+      history.push({ ...history.pop(), plants });
+      result.planting = { ...result.planting, workflow: { ...result.planting.workflow, history } };
     }
     result.moved = null; result.held = false;
     if (push && push.to) {
@@ -981,5 +1033,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, nameInSentence, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, canCount, withCount, recount, presses, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
 });

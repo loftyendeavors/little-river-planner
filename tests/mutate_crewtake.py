@@ -32,6 +32,7 @@ FAULTS = [
  ("“Can't do it” is never answered by the job", T, "st && !st.done && !st.skipped &&", "st &&", "changes no planting, and waits"),
  ("an answered one stays on the list", T, "    delete left[id];\n", "", "an answered one stays"),
  ("the seed of a sowing taken back is not put back", T, "if (inventory) next.seedInventory = inventory;", "if (inventory && at.r.kind !== 'undo') next.seedInventory = inventory;", "a helper takes back their own sowing"),
+ ("a job the owner put right is taken back", T, " && !Week.lastRecord(p, kind).corrected)", ")", "since put right"),
  ("a pick taken back stays", T, "picks.filter(x => x.rec !== r.of)", "picks", "are taken back too"),
  ("a job the owner recorded again is taken back", T, "return !!x && x.rec === id;", "return !!x;", "taking back does not touch a job"),
  ("what is written says when it was taken in", T, "return { now: r.at, uid:", "return { now: new Date().toISOString() + Math.random(), uid:", "the same plan, letter for letter"),

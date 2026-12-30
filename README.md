@@ -29,7 +29,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
-- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
+- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them. Today, the harvest sheet and a bed’s card say it too.
 - **Seed.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture, and reads a variety's details from a supplier's page.
 - **Scout,** the assistant. Ask by voice or typing: "What's in House A bed 2?" or "I picked 8 lb of tomatoes." Every change is shown for a yes before it is saved.
 
@@ -61,7 +61,7 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Works today | Being built | Planned |
 |---|---|---|
 | Map, on a laptop and on a phone, over the farm's own land | A new look, page by page, on laptop and phone | Accounts with a sign-in, and a guided first setup |
-| Timeline, Successions, crop figures | | Insects by degree days, and what was sprayed and released |
+| Timeline, Successions, crop figures, what can still finish in a bed after a crop fails | | Insects by degree days, and what was sprayed and released |
 | Nursery, jobs, seed stock and orders | | |
 | Forecast, restaurant links, orders | | |
 | Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone, disease risk for each house | | |

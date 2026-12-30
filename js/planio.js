@@ -116,7 +116,7 @@
     const map = core.map || {}, image = map.imageFile;
     out.map = { ftPerPx: map.ftPerPx, imgW: map.imgW, imgH: map.imgH, towerShape: map.towerShape, towerGap: map.towerGap, imageFile: image ? { name: image.name, mime: image.mime, sha256: image.sha256 } : undefined };
     out.settings = { ...core.settings };
-    delete out.settings.weather; delete out.settings.whiteboard; delete out.settings.place;   // where the farm is stays out of a page anyone can open
+    delete out.settings.weather; delete out.settings.whiteboard; delete out.settings.place; delete out.settings.phone;   // where the farm is and its phone number stay out of a page anyone can open
     return { ...out, varieties, bedTemplates: beds.templates, beds: beds.rows, plantingTemplates: plantings.templates, plantings: plantings.rows };
   }
   /** compact plan -> core plan. */
@@ -201,6 +201,7 @@
   function hasWaterFeed(book) {
     if (!book || typeof book !== 'object' || Array.isArray(book)) return false;
     for (const [key, value] of Object.entries(book)) {
+      if (key === 'forecasts') continue;   // the planner's own record of what it forecast (js/forecastlog.js): no water and no feed
       if (key === 'walks') {
         if (value && typeof value === 'object' && !Array.isArray(value)
             && Object.values(value).some(w => hasNamedEntries(w, ['gardenId', 'date']))) {
@@ -442,11 +443,23 @@
       plan.settings = { ...(plan.settings || {}), place };
       notes.push('where your farm is');
     }
+    // kitchens are sent this number, so an older copy's or another farm's never takes its place
+    const phone = shapeApi().phone(prev.settings && prev.settings.phone);
+    if (phone && !(next.settings && next.settings.phone === phone)) {
+      plan.settings = { ...(plan.settings || {}), phone };
+      notes.push('your phone number');
+    }
     // the order walked at harvest, of the gardens the backup has
     const there = new Set((next.gardens || []).map(g => g && g.id)), walk = prev.settings && Array.isArray(prev.settings.harvestOrder) ? prev.settings.harvestOrder.filter(id => there.has(id)) : [];
     if (walk.length && !(next.settings && next.settings.harvestOrder !== undefined)) {
       plan.settings = { ...(plan.settings || {}), harvestOrder: walk };
       notes.push('the order you walk at harvest');
+    }
+    // the yields agreed to for next year, while the plan that comes in is of the same season: turned to another year it has the figures it has
+    const own = prev.settings && prev.settings.ownYields;
+    if (own && typeof own === 'object' && own.year === (next.settings && next.settings.year) && prev.settings.year === own.year && next.settings.ownYields === undefined) {
+      plan.settings = { ...(plan.settings || {}), ownYields: own };
+      notes.push('your answer about next year’s yields');
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {

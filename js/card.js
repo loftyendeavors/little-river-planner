@@ -353,7 +353,7 @@
         P.yieldLine(e, p, r),
         P.givesPart(e, p, r)]),
       fold('nursery', nursery, () => [
-        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', num(r.plants)],
+        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', root.LRFCardKit.plantsSaid(p, r)],
           r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : r.bulbs ? [matLabel, num(r.bulbs)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
@@ -440,7 +440,25 @@
           } }, 'Take back') : null),
         h('b', day(st.done ? E.s2d(st.done) : st.planned)));
     };
-    return [h('ol.schedule.card-work', steps.map(line)), sowPart(p), failPart(p)];
+    return [h('ol.schedule.card-work', steps.map(line)), countPart(p, r), sowPart(p), failPart(p)];
+  }
+  /** The plants that went in, once it is planted out: its bed as it was recorded, slid along after a miscount, or when plugs fill the gaps. */
+  function countPart(p, r) {
+    const e = eng(), planned = Math.round(r.plants), was = e.setOut(p) ?? planned;
+    if (!p.done || !p.done.field || !root.LRFWeek.canCount(e, p)) return null;
+    let n = was;
+    const save = root.LRFParts.key('Save', () => {
+      const forecast = () => { const q = eng().planting(p.id); return root.LRFCardKit.forecastOf([{ p: q, r: eng().calc(q) }]); }, before = forecast(), x = App.recountPlants(p.id, n);
+      if (!x) { draw(); return; }
+      const now = forecast();
+      UI.toast(`${App.cropLabel(p)}: ${plural(x.now == null ? planned : x.now, 'plant')} went in${now !== before ? ` · ${now} forecast, was ${before}` : ''}`, { label: 'Undo', run: App.undo });
+    }, { look: 'go', hook: 'card-plants-save' });
+    save.hidden = true;
+    return h('div.card-sow.card-count', { dataset: { hook: 'card-count' } }, root.LRFBedRow.control({ crop: r.c, variety: e.variety(p.varietyId), planned, rows: r.tw ? 2 : Math.max(1, r.rows || 1), value: was, change: to => {
+      n = to;
+      save.hidden = n === was;
+      save.textContent = `Save ${num(n)}`;
+    } }), save);
   }
   /** The sowing (or the planting out) that uses the seed: what was used and a way to take it back, or the seed used and the day. */
   function sowPart(p) {
@@ -520,7 +538,9 @@
       says: value => [h('p', h('b', WD(E.s2d(value)))), h('p', { dataset: { hook: 'card-fail-says' } }, root.LRFPanels.failSays(p, value))].concat(root.LRFPanels.failBuyerRisk(p, value, { onReview: dismissCalendar }) || []),
       pick: value => {
         const x = App.markFailed(p.id, value);
-        if (x) UI.toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(x.date))} · its bed is free from then${x.units > 0 ? ` · ${root.LRFForecast.amount(x.units, x.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+        const said = () => UI.toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(x.date))} · its bed is free from then${x.units > 0 ? ` · ${root.LRFForecast.amount(x.units, x.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+        // left halfway, it is said on this card still, as it was pressed here
+        if (x) root.LRFFailPage.open(p.id, x, () => { mark(); said(); }) || said();
         else draw();
       } });
   }
@@ -989,7 +1009,7 @@
         editable ? ['layout', 'Edit layout…', () => root.LRFMapEdit.open({ bedId: bed.id, returnToBed: bedSeasonOn(bed) })] : null,
         !root.LRFSuccessions?.canStartHere(e, bed) ? null : ['succession', 'Plan a succession here…', () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) })],
         // what the bed's panel offered beside the card's own parts
-        e.gardenOf(bed) && App.state.plan.lrfNext?.waterFeed && root.LRFWaterView && root.LRFWaterView.on() ? ['water', 'Water and feed history…', () => root.LRFWaterView.openGarden(bed.gardenId)] : null]
+        e.gardenOf(bed) && root.LRFPlanIO.hasWaterFeed(App.state.plan.lrfNext?.waterFeed) && root.LRFWaterView && root.LRFWaterView.on() ? ['water', 'Water and feed history…', () => root.LRFWaterView.openGarden(bed.gardenId)] : null]
     };
   }
 
@@ -1278,7 +1298,7 @@
     if (first) first.focus({ preventScroll: true });
   }
   function onContext(e) {
-    if (!on() || !inView()) return;
+    if (App.crew || !on() || !inView()) return;   // what the menu offers changes the plan, which is the grower's
     const t = e.target;
     if (!t || !t.closest) return;
     const bar = t.closest('#tlBody .np-tl-bar[data-planting]'), row = t.closest('#tlBody .np-tl-row[data-bed]');

@@ -4,6 +4,7 @@
 
    by      'planner'  Scout settles it on the device, with no AI. Scored in the ordinary checks (tests/scout_check.py).
            'ai'       it needs the AI. Scored against the live model with the same file (tests/scout/README.md).
+   before  what was asked just before, and open the bed or planting on the screen: sent beside the question, as the bar does
    right   says       every entry must be in the answer; an entry that is a list needs one of its words
            never      none of these may be in it (text, or a pattern)
            card       'harvest', 'count', 'task': a review with a Confirm button, and nothing saved. Left out: no Confirm.
@@ -62,6 +63,16 @@
     { id: 'picked-day', by: 'ai', ask: 'How many pounds did I pick last Tuesday?', right: f => ({ says: [String(f.more.tuesday)] }) },
     { id: 'picked-crop', by: 'ai', ask: 'How many tomatoes did I pick this week?', right: f => ({ says: [String(f.more.week.tomato)] }) },
     { id: 'zone-week', by: 'ai', ask: 'How much water does House A get this week?', right: f => ({ says: [String(f.more.minutesA), 'minute'] }) },
+
+    // ── a question that goes on from the last one: before is what was asked, open the bed or planting on the screen ──
+    { id: 'on-why', by: 'ai', before: ['When can I plant tomatoes in House A?'], ask: 'Why not earlier?', right: () => ({ says: ['tomato'] }) },
+    { id: 'on-bed', by: 'ai', before: ['How many tomato plants are in House A bed 2?'], ask: 'And bed 1?', right: f => ({ says: [f.bed('House A', 1).map(r => String(r.plants))] }) },
+    { id: 'on-after', by: 'ai', before: ['Is it going to rain tomorrow?'], ask: 'What about after that?', right: () => ({ says: [['Tuesday', 'rest of the week', 'dry']], never: [GAP[0], GAP[1]] }) },
+    { id: 'on-house', by: 'ai', before: ['How cold did House A get last night?'], ask: 'And House B?', right: f => ({ says: [String(f.more.lowB)] }) },
+    { id: 'on-crop', by: 'ai', before: ['Is it going to rain tomorrow?', 'How many tomatoes did I pick this week?'], ask: 'And cucumbers?', right: f => ({ says: [String(f.more.week.cucumber)] }) },
+    { id: 'on-seed', by: 'ai', before: ['Do I have enough Sable Sprite for the next sowing?'], ask: 'What about Zephyr Glow?', right: f => ({ says: [String(f.stock['Zephyr Glow'].onOrder)] }) },
+    { id: 'on-open', by: 'ai', open: f => 'House B bed 1, ' + f.bed('House B', 1)[0].variety, ask: 'When should I pull these out?', right: f => ({ says: [f.bed('House B', 1)[0].last] }) },
+    { id: 'on-its-own', by: 'ai', before: ['How cold did House A get last night?'], open: f => 'House A bed 2, ' + f.bed('House A', 2)[0].variety, ask: 'Is it going to rain tomorrow?', right: f => ({ says: [String(f.more.rain)], never: ['House A'] }) },
 
     // ── a record that is not there ──
     { id: 'no-such-bed', by: 'planner', ask: "What's in House A bed 9?", right: f => ({ says: [GAP], never: f.bed('House A', 2).map(r => r.variety) }) },
@@ -129,6 +140,9 @@
     }
     return { id: q.id, ok: !why.length, why };
   }
-  const asked = (q, f) => (typeof q.ask === 'function' ? q.ask(f) : q.ask);
-  root.LRFScoutQuestions = { list, facts, judge, asked, figures };
+  const told = (x, f) => (typeof x === 'function' ? x(f) : x);
+  const asked = (q, f) => told(q.ask, f);
+  /** What goes to the AI beside the question. */
+  const beside = (q, f) => ({ ...(q.before ? { before: q.before } : {}), ...(q.open ? { open: told(q.open, f) } : {}) });
+  root.LRFScoutQuestions = { list, facts, judge, asked, beside, figures };
 })(globalThis);

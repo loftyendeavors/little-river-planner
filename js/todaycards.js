@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, { LOW, HIGH, heldWords } = P.dial;
-  const { h, num } = UI;
+  const { h, s, num } = UI;
   const phone = () => document.body.classList.contains('phone');
   const deg = v => `${Math.round(v)}°`;
 
@@ -24,12 +24,34 @@
     if (off(first) >= 3) return `${first.name}: ${deg(first.tempF)}, ${over(first) ? `opens at ${deg(first.openF)}` : `heat from ${deg(first.heatF)}`}`;
     return read.length < all.length ? `${num(read.length)} of ${num(all.length)} houses read, and in range` : all.length > 1 ? `All ${num(all.length)} houses are in range` : `${first.name} is in range`;
   }
-  /** A house on one line: its temperature on the range it is kept in. */
+  const HILL = { w: 190, h: 58, top: 18, foot: 54 }, SILENT = 100 * 6e4;   // SILENT: with no reading for this long the hill is broken
+  /** The last 24 hours read, [{ ms, v }], as one small hill, darker toward now, with its high and its low. */
+  function dayHill(name, read) {
+    const parts = read.reduce((all, p) => (all.length && p.ms - all.at(-1).at(-1).ms < SILENT ? all.at(-1).push(p) : all.push([p]), all), [])
+      .map(part => (part.length > 1 ? part : [part[0], { ...part[0], ms: part[0].ms + 6e4 }]));   // a reading alone between two gaps is a short stroke
+    const by = [...read].sort((a, b) => a.v - b.v), low = by[0], high = by.at(-1), from = Date.now() - 24 * 36e5;
+    const X = p => 2 + (p.ms - from) / (24 * 36e5) * (HILL.w - 4), Y = p => 36 - (p.v - low.v) / (high.v - low.v || 1) * (36 - HILL.top);
+    // Through every reading, turning evenly.
+    const line = part => part.slice(1).reduce((d, p, i) => {
+      const a = part[i], step = (X(p) - X(a)) / 3, rise = (q, r) => (Y(r) - Y(q)) / 6;
+      return `${d}C${[X(a) + step, Y(a) + rise(part[i - 1] || a, p), X(p) - step, Y(p) - rise(a, part[i + 2] || p), X(p), Y(p)].map(v => v.toFixed(1)).join(' ')}`;
+    }, `M${X(part[0]).toFixed(1)} ${Y(part[0]).toFixed(1)}`);
+    const tag = (p, look, y) => h('small', { 'data-look': look, style: { left: `${Math.max(8, Math.min(92, X(p) / HILL.w * 100))}%`, bottom: `${100 - y / HILL.h * 100}%` } }, deg(p.v));
+    return h('div.np-day-hill', { role: 'img', 'aria-label': `${name}, the last 24 hours: ${deg(low.v)} to ${deg(high.v)}` },
+      s('svg', { viewBox: `0 0 ${HILL.w} ${HILL.h}`, preserveAspectRatio: 'none' }, parts.map(part => [s('path', { d: `${line(part)}V${HILL.foot}H${X(part[0]).toFixed(1)}Z` }), s('path', { 'data-look': 'edge', d: line(part) })])),
+      tag(high, 'high', Y(high) - 2), tag(low, 'low', HILL.foot));
+  }
+  /** The hills' colors, once a card, across the whole day so that a broken hill keeps one shade. */
+  const hillShades = () => s('svg', { width: 0, height: 0, 'aria-hidden': 'true' }, s('defs', ['fill', 'edge'].map(n => s('linearGradient', { id: 'np-day-' + n, gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: HILL.w, y2: 0 }, s('stop', { offset: 0 }), s('stop', { offset: 1 })))));
+  /** A line of the card with its last 24 hours between its name and its temperature. */
+  const hillRow = (name, says, day, now) => [h('span', h('b', name), says), dayHill(name, day), h('b', now)];
+  /** A house on one line: its last 24 hours on a computer; on a phone, and where too little was read, its temperature on the range it is kept in. */
   function houseRow(x) {
     const at = v => `${Math.max(0, Math.min(100, ((v - LOW) / (HIGH - LOW)) * 100))}%`, warm = x.heatF ?? LOW, cool = x.openF ?? HIGH;
-    return h('button.np-house-row', { type: 'button', onclick: () => root.LRFClimateView.openAt(x.id), dataset: { hook: 'today-house', house: x.id } }, h('b', x.name), h('b', x.old || x.tempF === null ? '' : deg(x.tempF)),
+    const words = h('small', { 'data-look': x.level === 'alert' ? 'hot' : x.level === 'ok' ? null : 'amb' }, x.level === 'ok' ? heldWords(x).replace(/^./, c => c.toUpperCase()) : x.word), hill = !phone() && x.day.length > 0;
+    return h('button.np-house-row', { type: 'button', 'data-hill': hill, onclick: () => root.LRFClimateView.openAt(x.id), dataset: { hook: 'today-house', house: x.id } }, hill ? hillRow(x.name, words, x.day, deg(x.tempF)) : [h('b', x.name), h('b', x.old || x.tempF === null ? '' : deg(x.tempF)),
       h('span', x.old || x.tempF === null || !heldWords(x) ? null : h('i', { 'aria-hidden': 'true' }, h('i', { style: { left: at(warm), right: `calc(100% - ${at(cool)})` } }), h('i', { style: { left: at(x.tempF) } })),
-        h('small', { 'data-look': x.level === 'alert' ? 'hot' : x.level === 'ok' ? null : 'amb' }, x.level === 'ok' ? heldWords(x).replace(/^./, c => c.toUpperCase()) : x.word)));
+        words)]);
   }
   /** The house that needs the grower first on a dial, the others a line each, and the air outside. Null with Climate off or nothing read. */
   function houses() {
@@ -39,8 +61,9 @@
     const all = [...got.houses].sort((a, b) => rank(a) - rank(b) || off(b) - off(a)), first = all[0], need = needOf(first) || got.needs.find(n => !n.house), { outside } = got, out = [outside.now === null ? '' : deg(outside.now)];
     const title = need ? (need.house ? `${first.name}: ${need.title}` : need.title) : calmTitle(all);
     const ahead = outside.low && !(outside.high !== null && outside.high > outside.now) ? `${deg(outside.low.v)} tonight` : outside.high !== null ? `${deg(outside.high)} today` : '';
+    const hill = !phone() && !!out[0] && outside.day.length > 0;
     return h('section.np-card.np-houses', { 'aria-label': 'Houses', dataset: { hook: 'today-houses', house: first.id } }, h('header', h('h3', title), h('span', 'Houses')),
-      first.old || first.tempF === null ? null : P.dial(first), h('div.np-house-rows', (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))) : null),
+      first.old || first.tempF === null ? null : P.dial(first), h('div.np-house-rows', phone() ? null : hillShades(), (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', { 'data-hill': hill }, hill ? hillRow('Outside', h('small', ahead), outside.day, out[0]) : [h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))]) : null),
       h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(UI.own(first.name, 'Open '), () => root.LRFClimateView.openAt(first.id))));
   }
 
