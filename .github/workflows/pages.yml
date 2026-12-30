@@ -16,8 +16,8 @@
 # that passed, whenever it was made.
 #
 # An open issue labelled hold-publish stops all of these: the walk found something in main that growers must not get. Once
-# it is mended and closed, the evening's build goes up only if it has the fix: not for an issue opened since the walk began, nor
-# for an older one unless every merged pull request that names it was in main by then. Otherwise the next evening's goes up.
+# it is mended and closed, the evening's build goes up only if it has the fix, read as every merged pull request that names the
+# issue; one opened since the walk began, or named by none, counts as not mended in it. Otherwise the next evening's goes up.
 # Closed as "not planned", it was no fault and holds nothing. An urgent fix and a start by hand wait only for open ones.
 #
 # It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
@@ -63,6 +63,7 @@ jobs:
       actions: read
       deployments: read
       issues: read
+      pull-requests: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -135,15 +136,6 @@ jobs:
             unset TZ
             [ $((now - start)) -ge 7200 ] || stand "Nothing here is marked [publish now], and the evening walk is not over: it waits."
             echo "taking main as it stood at $before, when the walk began"
-            closed=$(gh api "repos/$R/issues?state=closed&labels=hold-publish&since=$before&per_page=50" --jq ".[] | select(.closed_at >= \"$before\" and .state_reason != \"not_planned\") | \"\(.number) \(.created_at)\"")
-            while read -r n opened; do
-              [ -n "$n" ] || continue
-              fixes=""
-              [ "$opened" \> "$before" ] || fixes=$(gh api "repos/$R/issues/$n/timeline?per_page=100" --jq '[.[] | select(.event == "cross-referenced") | .source.issue.pull_request.merged_at // empty] | max // ""')
-              if [ -z "$fixes" ] || [ "$fixes" \> "$before" ]; then stand "#$n (label hold-publish) was mended after the walk began, or nothing shows when: the next evening's build goes up in this one's place."; fi
-            done <<EOF
-          $closed
-          EOF
           fi
           # Main's recent commits, newest first, each with the outcome of its newest run of Checks on main (pushed or started by
           # hand). The commit to put up is the newest whose run passed. The list is 100 commits and 100 runs (one page each),
@@ -170,6 +162,26 @@ jobs:
           done
           [ -n "$pick" ] || stand "None of main's last 100 commits has a passed run of Checks: nothing is put up."
           [ "$live" != "$pick" ] || stand "$pick is already live."
+          # A hold closed since this build was made: the fix can be newer than the build, which is older than the walk when the
+          # newest commits have no passed run
+          if [ "$before" != 9999 ]; then
+            made=$(gh api "repos/$R/commits/$pick" --jq .commit.committer.date)
+            closed=$(gh api "repos/$R/issues?state=closed&labels=hold-publish&since=$made&per_page=100" --jq ".[] | select(.closed_at >= \"$made\" and .state_reason != \"not_planned\") | \"\(.number) \(.created_at)\"")
+            while read -r n opened; do
+              [ -n "$n" ] || continue
+              late="#$n (label hold-publish) was mended after this build, or nothing shows where: the next evening's goes up in its place."
+              [ "$opened" \< "$before" ] || stand "$late"
+              fixes=$(gh api --paginate "repos/$R/issues/$n/timeline?per_page=100" --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request.merged_at) | .number')
+              [ -n "$fixes" ] || stand "$late"
+              for fix in $fixes; do
+                at=$(gh api "repos/$R/pulls/$fix" --jq .merge_commit_sha)
+                has=$(gh api "repos/$R/compare/$at...$pick" --jq .status)
+                case "$has" in ahead|identical) ;; *) stand "$late" ;; esac
+              done
+            done <<EOF
+          $closed
+          EOF
+          fi
           was=$(printf '%s\n' "$runs" | awk -v s="$live" '$1 == s { print $2 " " $3; exit }')
           [ "$EVENT" = workflow_dispatch ] || was=""   # a live build whose checks are run again and fail is judged by a person
           case "$was" in

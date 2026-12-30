@@ -168,8 +168,8 @@ of main that was made before the evening walk began (9:13 pm) and whose run of C
 live. GitHub starts a timer when it has room, so there are five, and from two hours after the walk began the end of a passed run
 of Checks on main does the same; the first of them puts the build up. A commit whose run failed, was cancelled, is still going or waiting, or has no run listed is passed over (#576). A run
 of Checks on main puts the site up at once only when it holds a merge not yet live whose message has a line `[publish now]`.
-An open issue labelled `hold-publish` stops every one of these; one mended and closed since the walk began stops only that
-evening's build, which still has the fault (`tests/evening_update_test.mjs`). Started by hand, the workflow takes the newest commit that
+An open issue labelled `hold-publish` stops every one of these; one closed as mended still stops a build
+that lacks the fix, read from the merged pull requests that name the issue (`tests/evening_update_test.mjs`). Started by hand, the workflow takes the newest commit that
 passed. The list is main's last 100 commits against the last 100 runs of Checks. The site carries `deployed-commit.txt`, the
 commit it was put up from, which is how the next run knows what is live. Before it uploads, it writes `js/built.js` and
 `sw.js` with `tools/shared.cjs` ("Two builds side by side"), and packs the scripts and style sheets into some fifty files

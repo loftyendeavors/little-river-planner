@@ -18,11 +18,13 @@ fake('curl', 'out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; don
 fake('date', 'if [ "$*" = +%s ]; then exec /usr/bin/date -d "$NOW" +%s; fi; exec /usr/bin/date "$@"\n');
 writeFileSync(join(dir, 'gh.mjs'), `
 import { spawnSync } from 'node:child_process';
-const world = JSON.parse(process.env.WORLD), [, , , path] = process.argv, ask = new URL('https://x/' + path), q = ask.searchParams;
+const world = JSON.parse(process.env.WORLD), path = process.argv.find((a) => a.startsWith('repos/')), ask = new URL('https://x/' + path), q = ask.searchParams;
 const told = process.argv.indexOf('--jq');
 let answer;
 if (path.endsWith('/pages')) answer = { build_type: 'workflow', html_url: 'https://site/' };
-else if (path.includes('/timeline')) answer = [{ event: 'labeled' }, ...world.holds.find((h) => path.includes('/issues/' + h.number + '/')).fixes.map((at) => ({ event: 'cross-referenced', source: { issue: { pull_request: { merged_at: at } } } })), { event: 'cross-referenced', source: { issue: {} } }];
+else if (path.includes('/timeline')) answer = [{ event: 'labeled' }, ...world.holds.find((h) => path.includes('/issues/' + h.number + '/')).fixes.map((n) => ({ event: 'cross-referenced', source: { issue: { number: n, pull_request: { merged_at: 'then' } } } })), { event: 'cross-referenced', source: { issue: { number: 8, pull_request: { merged_at: null } } } }, { event: 'cross-referenced', source: { issue: { number: 9 } } }];
+else if (path.includes('/pulls/')) answer = { merge_commit_sha: path.at(-1).repeat(40) };   // a pull request's number here is its commit's
+else if (path.includes('/commits/')) answer = { commit: { committer: { date: world.main.find((c) => path.endsWith(c.sha)).at } } };
 else if (path.includes('/issues')) answer = world.holds.filter((h) => h.state === q.get('state') && q.get('labels') === 'hold-publish' && (h.closed_at || '9') >= (q.get('since') || ''));
 else if (path.includes('/runs')) answer = { workflow_runs: world.main.map(({ sha, ran }) => ({ head_sha: sha, status: ran ? 'completed' : 'in_progress', conclusion: ran || null })) };
 else if (path.includes('/commits')) answer = world.main.map(({ sha, at }) => ({ sha, commit: { committer: { date: at } } }));
@@ -68,10 +70,12 @@ check('and an urgent fix', goes({ now: '2026-12-31T04:15:00Z', event: 'workflow_
 check('a fault the walk found and since mended is still in the build the walk was given', goes({ now: '2026-12-31T11:54:00Z', holds: hold() }), 'waits');
 check('one that proved to be no fault holds nothing', goes({ now: '2026-12-31T11:54:00Z', holds: hold({ state_reason: 'not_planned' }) }), '2');
 const older = (fixes, more) => hold({ created_at: '2026-12-30T02:50:00Z', fixes, ...more });
-check('an older fault whose fix the walk had, closed by the walk, holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older(['2026-12-30T03:43:00Z']) }), '2');
-check('an older fault mended only after the walk began is still in the build', goes({ now: '2026-12-31T04:15:00Z', holds: older(['2026-12-30T03:43:00Z', '2026-12-31T02:30:00Z']) }), 'waits');
+check('an older fault whose fix is in the build, closed by the walk, holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older([1, 2]) }), '2');
+check('an older fault mended only after the walk began is still in the build', goes({ now: '2026-12-31T04:15:00Z', holds: older([1, 4]) }), 'waits');
+check('a fix the walk had, whose checks failed, is not in the older build that would go up', goes({ now: '2026-12-31T04:15:00Z', holds: older([3]) }), 'waits');
+check('and it is not when the merge itself closed the issue before the walk', goes({ now: '2026-12-31T04:15:00Z', holds: older([3], { closed_at: '2026-12-31T01:50:01Z' }) }), 'waits');
 check('an older fault closed with no fix to be seen is taken as still there', goes({ now: '2026-12-31T04:15:00Z', holds: older([]) }), 'waits');
-check('a fault closed before the walk holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older([], { closed_at: '2026-12-30T20:00:00Z' }) }), '2');
+check('a fault closed before the build was made holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older([], { closed_at: '2026-12-30T20:00:00Z' }) }), '2');
 check('main’s newest of that moment, passing late, still goes up over the older one', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_run', live: sha(2), main: [night[0], { ...night[1], ran: 'success' }, ...night.slice(2)] }), '3');
 check('an older build never takes the place of a newer one whose checks failed when run again', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_run', live: sha(4), main: [{ ...night[0], ran: 'failure' }, ...night.slice(1)] }), 'waits');
 check('by hand, the newest that passed goes up', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_dispatch' }), '4');
