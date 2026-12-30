@@ -23,13 +23,18 @@ SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStora
 
 target, shots, repo = sys.argv[1:4]
 os.makedirs(shots, exist_ok=True)
-results, failed = [], []
+results, failed, details = [], [], []
 KEY, FARM_KEY = 'two words twice two words twice', 'a farm of its own, a farm of its own'
+KEYS = [KEY, FARM_KEY]   # and each helper's, once made: what opens anything is never printed
 
 def check(name, ok, detail=None):
-    results.append(('ok   ' if ok else 'FAIL ') + name + ('' if ok or detail is None else ' ' + json.dumps(detail, default=str)[:900]))
+    seen = '' if ok or detail is None else json.dumps(detail, default=str)
+    for key in KEYS:
+        seen = seen.replace(key, '(key)')
+    results.append(('ok   ' if ok else 'FAIL ') + name + (' ' + seen[:900] if seen else ''))
     if not ok:
         failed.append(name)
+        details.append({'name': name, 'saw': seen[:900]})
     if os.environ.get('LIVE'):
         print(results[-1][:1000], file=sys.stderr, flush=True)
 
@@ -295,15 +300,30 @@ with sync_playwright() as pw:
             with urllib.request.urlopen(urllib.request.Request(SYNC + '/f/meadow' + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=head), timeout=20) as r:
                 return json.loads(r.read() or b'{}')
         maya = call('/crew', 'POST', {'name': 'Maya', 'kind': 'jobs'}, call('/login', 'POST', {'key': FARM_KEY})['token'])
+        KEYS.append(maya['key'])
         UPTO = "() => ((LRFApp.state.plan.lrfNext || {}).crew || {}).upTo || 0"
-        def helper(n, record):
-            """One record of the helper's, sent from their phone and taken into the plan by the laptop."""
+        def send(n, record):
             call('/crew/my/records', 'POST', {'records': [{'id': 'maya-record-%04d' % n, **record}]}, 'c1.%s.%s' % (maya['id'], maya['key']))
-            for _ in range(8):
-                look(A)
-                if A.evaluate(UPTO) >= n:
-                    break
-            settled(A, 'in-step'); look(B)
+        def until(page, done, what):
+            """Look at the cloud until that is so. A page in use takes nothing in for a moment, so it is no matter of how many looks."""
+            end = time.monotonic() + 60
+            while not done():
+                if time.monotonic() > end:
+                    raise RuntimeError('waited in vain: ' + what)
+                look(page, None); settle(page, 6)
+        def taken_in(page, n, status='in-step'):
+            """The helper's records up to the number n are in the plan open on this device."""
+            until(page, lambda: page.evaluate(UPTO) >= n, 'record %d taken in' % n)
+            settled(page, status)
+        def level():
+            """Both devices are in step, on the same plan."""
+            until(B, alike, 'the phone level with the laptop')
+            for page in (A, B):
+                look(page)
+            until(A, alike, 'the laptop level with the phone')
+        def helper(n, record):
+            """One record of the helper's, sent from their phone and taken into the plan by the laptop, and on both devices."""
+            send(n, record); taken_in(A, n); taken_in(B, n); level()
         helper(1, {'kind': 'job', 'day': '2027-03-01', 'data': {'text': 'Sweep the barn'}})
         A.evaluate("LRFApp.snapshot('At noon')"); settle(A)
         HELPED = "() => [((LRFApp.state.plan.lrfNext || {}).crew || {}).upTo || 0, LRFApp.state.plan.plantings.filter(p => ((p.workflow || {}).history || []).some(h => h.who === 'Maya')).length]"
@@ -355,6 +375,53 @@ with sync_playwright() as pw:
         A.evaluate("LRFApp.snapshot('As it stands')"); settle(A)
         A.evaluate(BACK, 'As it stands'); settle(A)
         check('gone back to at once, a version is the plan as it is, and nothing is kept or changed for it', not [s for s in snaps(A) if 'As it stands' in s['name'] and s['name'] != 'As it stands'], snaps(A)[:3])
+        # both devices take the helper's sowing in by themselves, the phone with its send held back, so that it joins from the plan before the sowing
+        where = 'going back, and the phone that took the sowing in too'
+        look(B); look(A); settled(A, 'in-step')
+        sown = A.evaluate(SUBJECT)
+        STOOD = "([id, lot]) => { const p = LRFApp.state.plan.plantings.find(x => x.id === id); return [p.date, (p.done || {}).sow || null, ((p.workflow || {}).history || []).length, ((p.workflow || {}).seedUse || []).length, (LRFApp.inventoryNow().lots.find(l => l.id === lot) || {}).quantity]; }"
+        stood = lambda page: page.evaluate(STOOD, [sown['id'], sown['lot']])
+        A.evaluate("LRFApp.snapshot('At one')"); settled(A, 'in-step'); look(B)
+        one, upto = [stood(A), stood(B)], A.evaluate(UPTO)
+        held_back = []
+        B.route(SYNC + '/**', lambda r: (held_back.append(1), r.abort()) if r.request.method == 'PUT' else r.continue_())
+        send(upto + 1, {'kind': 'done', 'day': sown['day'], 'job': 'sow|' + sown['id'], 'data': {'name': 'Sow', 'items': [{'id': sown['id'], 'kind': 'sow'}]}})
+        taken_in(B, upto + 1, 'waiting'); taken_in(A, upto + 1)
+        took = [stood(A), stood(B)]
+        A.evaluate(BACK, 'At one'); settled(A, 'in-step')
+        still = [stood(B), len(held_back) > 0]
+        B.unroute(SYNC + '/**')
+        look(B); look(A)
+        check('a helper\'s sowing that both devices took in stays gone on both once the laptop goes back to before it, and its seed is in the packet again',
+              one[0] == one[1] and took[0] == took[1] == still[0] and still[1] and took[0][1] == sown['day'] and took[0][4] < one[0][4] and [stood(A), stood(B)] == one and [A.evaluate(UPTO), B.evaluate(UPTO)] == [upto + 1] * 2 and alike() and not B.evaluate(ASKED),
+              {'before': one, 'taken in': took, 'held back': still, 'laptop': stood(A), 'phone': stood(B), 'read to': [upto, A.evaluate(UPTO), B.evaluate(UPTO)], 'alike': alike()})
+        A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        undone = [stood(A), stood(B), alike()]
+        A.evaluate("LRFApp.redo()"); settled(A, 'in-step'); look(B)
+        check('Undo of that puts the sowing on both again, though the phone had heard it was gone, and Redo takes it off both', undone == [*took, True] and [stood(A), stood(B), alike()] == [*one, True], [undone, stood(A), stood(B), took, one])
+        # and the other way about: it is the laptop's own send of the sowing that hasn't got through when it goes back, and the phone has sent it first
+        where = 'going back before this device had sent what it took in'
+        level()
+        sown = A.evaluate(SUBJECT)
+        A.evaluate("LRFApp.snapshot('At two')"); settled(A, 'in-step'); level()
+        two, upto, held_back, let_go = [stood(A), stood(B)], A.evaluate(UPTO), [], []
+        A.route(SYNC + '/f/meadow/plan', lambda r: held_back.append(r) if r.request.method == 'PUT' and not let_go else r.continue_())
+        send(upto + 1, {'kind': 'done', 'day': sown['day'], 'job': 'sow|' + sown['id'], 'data': {'name': 'Sow', 'items': [{'id': sown['id'], 'kind': 'sow'}]}})
+        end = time.monotonic() + 60
+        while not held_back and time.monotonic() < end:   # its send is under way from then on, so it can't be looked at as one that has settled
+            A.evaluate("() => { if (!LRFApp.syncInfo().busy) LRFApp.sync().run('poll'); }"); settle(A, 6)
+        taken_in(B, upto + 1)
+        took = [stood(A), stood(B), A.evaluate("LRFApp.syncInfo().status"), B.evaluate("LRFApp.syncInfo().status"), len(held_back)]
+        A.evaluate(BACK, 'At two')
+        left = stood(A)
+        let_go.append(True)
+        for r in held_back:
+            r.continue_()
+        settled(A, 'in-step'); level()
+        A.unroute(SYNC + '/f/meadow/plan')
+        check('gone back to before a sowing that the phone has sent and the laptop has only taken in: it stays gone on both, and its seed is in the packet again',
+              two[0] == two[1] and took[0] == took[1] and took[2:] == ['sending', 'in-step', 1] and took[0][1] == sown['day'] and took[0][4] < two[0][4] and left == two[0] and [stood(A), stood(B)] == two and [A.evaluate(UPTO), B.evaluate(UPTO)] == [upto + 1] * 2 and not A.evaluate(ASKED) and not B.evaluate(ASKED),
+              {'before': two, 'taken in': took, 'gone back': left, 'laptop': stood(A), 'phone': stood(B), 'read to': [upto, A.evaluate(UPTO), B.evaluate(UPTO)], 'alike': alike()})
         # ── 7. the hours ──
         # an hour later: the plan as it stood is kept once, before the first change of the hour
         where = 'the next hour'
@@ -471,4 +538,4 @@ with sync_playwright() as pw:
         service.terminate()
 
 print('\n'.join(results))
-print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed}))
+print(json.dumps({'passed': len(results) - len(failed), 'of': len(results), 'failed': failed, 'details': details[:12]}))

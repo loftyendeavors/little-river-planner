@@ -2528,6 +2528,18 @@
     return isObj(out) && low < high ? { ...out, undoFrom: Math.min(low, out.undoFrom ?? low) } : out;
   }
   /**
+   * The jobs of helpers that going back to a version took off (backTo): `record planting` -> when the helper recorded it. All that either side
+   * wrote down since the start, less what either put back since. Only a device that took such a job in and has not joined since needs the word,
+   * and without it the job is joined as any other work: so the newest are enough, as many as the plantings one record may name (js/crewtake.js).
+   */
+  const WENT_BACK = 400;
+  const newestJobs = jobs => Object.fromEntries(Object.entries(jobs).sort(([a, x], [b, y]) => (x === y ? (a < b ? -1 : 1) : x < y ? 1 : -1)).slice(0, WENT_BACK));
+  function joinWentBack(ctx, pat, path, s, m, t) {
+    const [S, M, T] = [s, m, t].map(x => (isObj(x) ? x : {})), all = { ...M, ...T };
+    const out = newestJobs(Object.fromEntries(Object.entries(all).filter(([key]) => !Object.hasOwn(S, key) || (Object.hasOwn(M, key) && Object.hasOwn(T, key)))));
+    return Object.keys(out).length ? out : undefined;
+  }
+  /**
    * An answer to a kitchen (#1308), changed on both devices. What the kitchen was told can't be taken back here, so a sent answer is never
    * dropped for one that was not: it stands, or stays as the `was` of the new answer that waits to be sent. Of two sent, the later;
    * on one day, the one that was not there at the start.
@@ -2596,6 +2608,7 @@
     'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
     // #482: each side holds every record up to its number, so the two joined hold every one up to the higher
     'lrfNext.crew': joinCrew,
+    'lrfNext.crew.wentBack': joinWentBack,
     'lrfNext.crew.undoFrom': (ctx, pat, path, s, m, t) => (m == null || (t != null && t < m) ? t : m),
     'lrfNext.crew.upTo': (ctx, pat, path, s, m, t) => (m > t ? m : t),
     'lrfNext.waterFeed': joinBook,
@@ -2726,6 +2739,63 @@
       return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
     }, said), side);
   }
+  /** What of a plan is the planner's own, as it is open or as it is saved. */
+  const ownIn = plan => (isObj(plan.lrfNext) ? plan.lrfNext : isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep : {});
+  const wentBackIn = plan => { const { crew } = ownIn(plan); return isObj(crew) && isObj(crew.wentBack) ? crew.wentBack : {}; };
+  const jobKey = (rec, plantingId) => `${rec} ${plantingId}`;
+  /**
+   * `side` as it is joined, without the jobs of helpers that the other device took off by going back to a version. Two devices take the same
+   * record in by themselves, and one of them then goes back: against the plan both began from, the job would look like work of this side alone.
+   * That the job is missing there says nothing, as a record can be passed over or answered too. So a going back writes down which jobs it took off
+   * which plantings (backTo, lrfNext.crew.wentBack), and only those go here. One the start has written down already is here again by the
+   * grower's own doing (an Undo, or going on to a later version), and stays.
+   * The planting is then as the start has it, but for what the grower changed on it, and the seed is back on its lots. That is done only where the
+   * jobs taken off are all the work this side adds to the planting. With work, a harvest or a failed mark of the grower's after it, a job
+   * is what that work stands on: it stays, and is said. `from`: which side this is, for the report.
+   */
+  function goneBack(report, start, side, other, from) {
+    const known = wentBackIn(start), told = new Set(Object.keys(wentBackIn(other)).filter(key => !Object.hasOwn(known, key)));
+    if (!told.size) return side;
+    const byId = plan => new Map(listOf(plan, 'plantings').map(p => [p.id, p])), S = byId(start), T = byId(other), picksOf = plan => listOf(ownIn(plan), 'harvestEntries');
+    const gone = (x, id) => isObj(x) && !!x.rec && told.has(jobKey(x.rec, id));
+    const without = (obj, keys) => Object.fromEntries(Object.entries(obj || {}).filter(([key]) => !keys.has(key))), FLOW = new Set(['history', 'seedUse']);
+    const inv = stockOf(side), lots = new Map(listOf(inv, 'lots').map(l => [l.id, l])), poured = new Set([...lots.values()].flatMap(l => partsOf(l).map(x => x.id)));
+    const knownPicks = new Set([start, other].flatMap(picksOf).map(x => x.id)), picked = new Set(picksOf(side).filter(x => !knownPicks.has(x.id)).map(x => x.plantingId));
+    const batches = new Set(), back = new Map();
+    for (const p of listOf(side, 'plantings')) {
+      const was = S.get(p.id), there = T.get(p.id);
+      if (!was || ![was, p, there || {}].every(readable)) continue;
+      const hs = linesOf(was, 'history'), hp = linesOf(p, 'history');
+      if (!begins(hs, hp) || !hp.slice(hs.length).some(x => gone(x, p.id))) continue;
+      const added = hp.slice(hs.length), kinds = new Set(added.map(kindOf)), sown = new Set(added.map(sowingOf).filter(b => b != null)), us = linesOf(was, 'seedUse'), up = linesOf(p, 'seedUse');
+      // a job of the start taken back since, or one the other device recorded itself, is joined as any other
+      if ([...kinds].some(kind => doneOf(was)[kind] != null || (there && minus(linesOf(there, 'history'), hs).some(x => kindOf(x) === kind)))) continue;
+      // the grower's own work is a line with no record's name, and putting a helper's right writes one too
+      const drew = up.filter(u => sown.has(batchOf(u)));
+      const alone = added.every(x => isObj(x) && x.rec) && !picked.has(p.id) && same(p.failed, was.failed) && same(without(doneOf(p), kinds), doneOf(was))
+        && same(up.filter(u => !sown.has(batchOf(u))), us) && same(without(flowOf(p), FLOW), without(flowOf(was), FLOW))
+        && drew.every(u => { const l = lots.get(u.lotId); return u.lotId == null || (!!l && l.deleted !== true && l.unit === u.unit && !poured.has(l.id)); });   // seed goes back only on the lot it came off, as that lot was counted then
+      if (!alone) { if (there) said({ report }, { kind: 'kept', path: ['plantings', '#' + p.id], id: p.id, removedBy: from === 'mine' ? 'theirs' : 'mine' }); continue; }
+      if (!added.every(x => gone(x, p.id))) continue;   // another helper's job, which nobody went back on, stands on it
+      const next = { ...p, done: was.done, workflow: was.workflow };
+      for (const key of ['done', 'workflow']) if (next[key] === undefined) delete next[key];
+      for (const { follow } of added.slice().reverse()) if (isObj(follow) && same(next.date, follow.to)) { next.date = follow.from; if (follow.sowOn) next.sowOn = follow.sowOn; }
+      back.set(p.id, next);
+      for (const batch of sown) batches.add(String(batch));
+    }
+    if (!back.size) return side;
+    const out = { ...side, plantings: side.plantings.map(p => back.get(p && p.id) || p) }, logged = new Set(listOf(stockOf(start), 'adjustments').map(e => e.id));
+    const drawn = listOf(inv, 'adjustments').filter(e => batches.has(String(batchIn(e))) && !logged.has(e.id));
+    if (!drawn.length) return out;
+    const lines = new Set(drawn), put = new Map(), wasLot = new Map(listOf(stockOf(start), 'lots').map(l => [l.id, l]));
+    for (const e of drawn) put.set(e.lotId, round6((put.get(e.lotId) || 0) - changeOf(e)));
+    const lotAsWas = lot => {
+      if (!isObj(lot) || !put.has(lot.id)) return lot;
+      const now = { ...lot, quantity: round6(num(lot.quantity) + put.get(lot.id)) }, first = wasLot.get(lot.id);
+      return first && same({ ...now, updatedAt: first.updatedAt }, { ...first, updatedAt: first.updatedAt }) ? first : now;
+    };
+    return { ...out, seedInventory: { ...inv, lots: inv.lots.map(lotAsWas), adjustments: inv.adjustments.filter(e => !lines.has(e)) } };
+  }
   function merge(start, mine, theirs, options) {
     const report = { items: [], dropped: [] };
     try {
@@ -2738,6 +2808,7 @@
       theirs = unsaid(start, theirs);
       const Crew = crewTake();
       if (Crew) [mine, theirs] = [Crew.heard(start, mine, theirs), Crew.heard(start, theirs, mine)];
+      [mine, theirs] = [goneBack(report, start, mine, theirs, 'mine'), goneBack(report, start, theirs, mine, 'theirs')];
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
       const sTz = start.settings && start.settings.timeZone;
       const mTz = mine.settings && mine.settings.timeZone;
@@ -2903,10 +2974,19 @@
     for (const key of Object.keys(out)) if (now[key] === undefined && none(out[key])) delete out[key];
     return out;
   }
+  /** The helpers' jobs on a plan's plantings: `record planting` -> when the helper recorded it. */
+  const jobsIn = plan => new Map(listOf(plan, 'plantings').flatMap(p => linesOf(p, 'history').filter(x => isObj(x) && x.rec).map(x => [jobKey(x.rec, p.id), String(x.at || '')])));
+  /** What the crew sent, with the helpers' jobs that `back` has off its plantings and `now` has on them written down, and those it has on again struck off. */
+  function crewGoneBack(crew, now, back) {
+    const had = jobsIn(now), has = jobsIn(back), { wentBack, ...rest } = crew;
+    const jobs = newestJobs(Object.fromEntries([...Object.entries(isObj(wentBack) ? wentBack : {}).filter(([key]) => had.has(key) || !has.has(key)), ...[...had].filter(([key]) => !has.has(key))]));
+    return Object.keys(jobs).length ? { ...rest, wentBack: jobs } : rest;
+  }
   /**
    * The plan gone back to a version: `then`, with what stays joined from both by the rules above: every record either holds, and of one both
    * hold the later. What the crew sent, and how far it was read, is as it is now: read again, a helper's work that went back with the plan
-   * would be put on it once more. A record whose planting, bed or garden the version hasn't got keeps its own words.
+   * would be put on it once more. Which of the helpers' jobs went is written down with it, for a device that took them in by itself (goneBack).
+   * A record whose planting, bed or garden the version hasn't got keeps its own words.
    * @returns { ok: true, plan, before, returned } or { ok: false, why }. `before`: the plan now, as an Undo puts it back. `returned`: how many
    *   harvests taken back since are on record again.
    */
@@ -2924,6 +3004,7 @@
     if (!r.ok) return r;
     const out = { ...own(r.plan) };
     if (sent !== undefined && out.crew === undefined) out.crew = sent;
+    if (isObj(out.crew)) out.crew = crewGoneBack(out.crew, now, r.plan);
     const book = own(now).waterFeed;
     if (isObj(out.waterFeed) && isObj(book)) {
       // a fertilizer got since stays on the shelf where its deliveries and fills are on record: they would else be of nothing
