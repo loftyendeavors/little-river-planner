@@ -857,6 +857,10 @@ function joining(b) {
 const ids = plan => plan.plantings.map(p => p.id);
 const plus = (b, id) => { b.plan = { ...b.plan, plantings: [...b.plan.plantings, { id }] }; };   // a change made here, not yet sent
 const putsOf = wx => wx.calls.filter(c => c === 'PUT /plan').length, noteOf = b => JSON.parse(b.saved || '{}'), metaOf = wx => JSON.parse(wx.store.get('plan').customMetadata.m);
+/** The page of a device closed and opened again: it holds what the device had stored. */
+const reopened = b => { const next = joining(keeping(browser(b.world, b.name))); next.saved = b.saved; next.env.kept = b.env.kept; stored(next, b.disk); return next; };
+/** The next send of the plan lands, and its answer never comes back. */
+const loseAnswer = wx => { const real = wx.fetch; wx.fetch = async (url, init = {}) => { const res = await real(url, init); if ((init.method || 'GET') === 'PUT' && String(url).endsWith('/plan')) { wx.fetch = real; throw new TypeError('Failed to fetch'); } return res; }; };
 async function pair(tag, joinA = true, joinB = true) {
   const wj = world(), ja = joining(keeping(browser(wj, tag + '-laptop', planOf(3, tag)))), jb = joining(keeping(browser(wj, tag + '-phone')));
   await ja.sync.connect(URL_, KEY, 'Laptop'); await jb.sync.connect(URL_, KEY, 'Phone');
@@ -961,6 +965,64 @@ async function pair(tag, joinA = true, joinB = true) {
   i = await ja.sync.run('retry');
   const landed = ids(JSON.parse(await wj.text('plan')));
   check('a send that never landed is not taken for the cloud\'s plan: the two are joined, and that send is forgotten', i.status === 'in-step' && ja.joins === 1 && ['never-sent', 'phone-1'].every(x => landed.includes(x)) && noteOf(ja).sent === undefined, [i.status, ja.joins, noteOf(ja).sent]);
+}
+for (const on of [false, true]) { // the farm at the root, a send whose answer was lost, and the page opened again
+  const set = on ? 'with "Join both" on' : 'with "Join both" off', farm = async wj => ids(JSON.parse(await wj.text('plan')));
+  const phone = async tag => { const { wj, ja, jb } = await pair(tag + on, on, on); stored(jb); await jb.sync.start(); return { wj, ja, jb }; };
+  /** The grower is asked: nothing was sent, joined or opened, and the account still has the picking. */
+  const asks = async (b, wj, puts) => { const i = b.sync.info(); return i.status === 'conflict' && !i.first && putsOf(wj) === puts && b.joins === 0 && b.opened.length === 0 && (await farm(wj)).includes('picked-40-lb'); };
+  const seen = async (b, wj) => [b.sync.info().status, putsOf(wj), b.joins, b.opened.length, await farm(wj)];
+  {
+    const { wj, jb } = await phone('r1');
+    jb.full = true; loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    const puts = putsOf(wj), landed = (await farm(wj)).includes('picked-40-lb'), again = reopened(jb);
+    await again.sync.start(); await again.tick();
+    check(`${set}: a picking the browser can't store reaches the account and the answer is lost: opened again without it, the page asks which plan to keep and sends nothing`, landed && !ids(again.plan).includes('picked-40-lb') && await asks(again, wj, puts), await seen(again, wj));
+    await again.edit('tray-sown'); await again.sync.run('poll');
+    check(`${set}: a tray sown before the answer does not take the picking out of the account`, ids(again.plan).includes('tray-sown') && await asks(again, wj, puts), await seen(again, wj));
+    const third = reopened(again); await third.sync.start(); await third.tick();
+    check(`${set}: closed without an answer and opened once more, it asks again`, await asks(third, wj, puts), await seen(third, wj));
+    check(`${set}: the account's plan, chosen there, has the picking, and the next change is sent`, (await third.sync.openCloud()) === true && third.save() && (await third.edit('bed-hoed')).status === 'in-step' && ['picked-40-lb', 'bed-hoed'].every(x => ids(third.plan).includes(x)) && (await farm(wj)).includes('bed-hoed'), await seen(third, wj));
+  }
+  {
+    const { wj, jb } = await phone('r2');
+    jb.full = true; loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    const heard = (await jb.sync.run('retry')).status, puts = putsOf(wj), again = reopened(jb);
+    await again.sync.start(); await again.tick();
+    check(`${set}: and so it asks where the page had heard of that send before it was closed`, heard === 'in-step' && await asks(again, wj, puts), [heard, await seen(again, wj)]);
+  }
+  {
+    const { wj, jb } = await phone('r3');
+    jb.full = true; loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    const puts = putsOf(wj), away = reopened(jb);
+    wj.down = true; await away.sync.start(); await away.edit('tray-sown', false); const again = reopened(away); wj.down = false;
+    await again.sync.start(); await again.tick();
+    check(`${set}: and so it asks where a tray was sown with no signal, on the plan without the picking, and the page closed once more`, ids(again.plan).includes('tray-sown') && await asks(again, wj, puts), await seen(again, wj));
+  }
+  {
+    const { wj, jb } = await phone('r4');
+    loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    const puts = putsOf(wj), closed = reopened(jb), i = await closed.sync.start();
+    check(`${set}: a page closed after a lost answer, with its change stored, is in step when it is opened again: nothing is asked or sent`, i.status === 'in-step' && putsOf(wj) === puts && ids(closed.plan).includes('picked-40-lb'), await seen(closed, wj));
+  }
+  {
+    const { wj, jb } = await phone('r5');
+    loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    wj.down = true; await jb.edit('tray-sown', false); const away = reopened(jb); await away.sync.start(); await away.edit('bed-hoed', false); const again = reopened(away); wj.down = false;
+    const i = await again.sync.start();
+    check(`${set}: work stored with no signal after a lost answer is sent when the signal is back, with nothing asked`, i.status === 'in-step' && same((await farm(wj)).slice(-3), ['picked-40-lb', 'tray-sown', 'bed-hoed']) && again.joins === 0 && again.opened.length === 0, await seen(again, wj));
+  }
+  for (const when of ['while it was packed for the trip', 'after its answer was lost', 'after the account was heard to have it']) { // sent before the browser had stored it
+    const { wj, jb } = await phone('r6' + when.length), heard = when.includes('heard'), packed = when.includes('packed'), payload = jb.host.payload;
+    if (packed) jb.host.payload = async () => { const p = await payload(); jb.save(); return p; };
+    jb.late = true; loseAnswer(wj); await jb.edit('picked-40-lb', false); await jb.sync.run('change');
+    if (heard) await jb.sync.run('retry');
+    jb.late = false; if (!packed) jb.save();
+    wj.down = true;
+    const away = reopened(jb); await away.sync.start(); await away.edit('bed-hoed', false); const again = reopened(away); wj.down = false;
+    const i = await again.sync.start();
+    check(`${set}: nor is anything asked where the picking was stored only ${when}`, i.status === 'in-step' && ['picked-40-lb', 'bed-hoed'].every(x => ids(again.plan).includes(x)) && (await farm(wj)).includes('bed-hoed') && again.joins === 0 && again.opened.length === 0, await seen(again, wj));
+  }
 }
 { // what the review of this build found
   const { wj, ja, jb } = await pair('j8', true, false);
@@ -1474,6 +1536,19 @@ for (const joins of [false, true]) {
     lost.map = photo(7, '2027-05-02T10:00:00Z'); const old = await lost.sync.run('poll'); await ja.sync.run('poll');
     check('the photo both had before, put back on one of them, is the one chosen too', !old.photoNote && there() === 7 && first(lost) === 7 && first(ja) === 7, [old.photoNote, there(), first(lost), first(ja)]);
 
+    ja.map = photo(11); await ja.sync.run('poll'); lost.map = photo(12); const two = await lost.sync.run('poll');
+    ja.map = photo(7, '2027-05-03T10:00:00Z'); await ja.sync.run('poll'); const back = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('the photo both had before, put back on the other device, is not written over by the one here: the two still differ, and it is said', /two devices/.test(two.photoNote) && /two devices/.test(back.photoNote) && there() === 7 && first(ja) === 7 && first(lost) === 12, [two.photoNote, back.photoNote, there(), first(ja), first(lost)]);
+    lost.map = photo(12, '2027-05-03T11:00:00Z'); const picked = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('and the one here, added again, is the one chosen', !picked.photoNote && there() === 12 && first(ja) === 12, [picked.photoNote, there(), first(ja)]);
+
+    ja.map = photo(13); await ja.sync.run('poll'); lost.map = photo(14); await lost.sync.run('poll');
+    ja.map = photo(15); await ja.sync.run('poll'); lost.map = photo(12, '2027-05-04T10:00:00Z');
+    const met2 = await lost.sync.run('poll'); await lost.sync.run('poll'); const n2 = wj.calls.length, still = await lost.sync.run('poll');
+    check('the photo both had before, put back here just as the other device sent another, stays here, and it is said', /two devices/.test(met2.photoNote) && /two devices/.test(still.photoNote) && first(lost) === 12 && there() === 15 && !wj.calls.slice(n2).some(c => c.startsWith('PUT') || c.includes('/file/')), [met2.photoNote, still.photoNote, first(lost), there(), wj.calls.slice(n2)]);
+    lost.map = photo(12, '2027-05-04T11:00:00Z'); await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('added again it goes to the other', there() === 12 && first(ja) === 12, [there(), first(ja)]);
+
     lost.map = null; ja.map = photo(8); await ja.sync.run('poll'); await lost.sync.run('poll'); await lost.sync.run('poll');
     check('a device that has lost its farm photo takes the cloud\'s', first(lost) === 8, first(lost));
   }
@@ -1514,7 +1589,6 @@ for (const joins of [false, true]) {
     check('what was taken in is told before anything waits for the browser\'s database', toldFirst === 1, toldFirst);
   }
   { // a change this device can't keep: it reaches the farm, and the page is closed. What the device opens with then is the plan from before it
-    const reopened = b => { const next = joining(keeping(browser(b.world, b.name))); next.saved = b.saved; next.env.kept = b.env.kept; stored(next, b.disk); return next; };
     const refusing = async tag => { const { wj, ja, jb } = await own(tag); stored(jb); await jb.sync.start(); jb.full = true; return { wj, ja, jb }; };
     {
       const { wj, jb } = await refusing('s17');
@@ -1536,6 +1610,25 @@ for (const joins of [false, true]) {
       await jb.edit('phone-1'); wj.fetch = real;
       const again = reopened(jb), i = await again.sync.start(), farm = await wj.plan();
       check('and so it is where the answer to that send was lost: the older plan is not sent over it', i.status === 'in-step' && farm.includes('phone-1') && ids(again.plan).includes('phone-1'), [i.status, farm, ids(again.plan)]);
+    }
+    for (const kept of [true, false]) { // a picking is still being stored as the next one is sent, the answer is lost, and the page closes
+      const { wj, jb } = await own('s26' + kept);
+      stored(jb); await jb.sync.start();
+      jb.late = true; await jb.edit('picked-tomatoes', false); const first = jb.plan;
+      await jb.edit('picked-peppers', false); loseAnswer(wj); await jb.sync.run('change');
+      jb.disk = { plan: first, n: jb.disk.n + 1 };
+      if (!kept) jb.keptRec = null;
+      const again = reopened(jb), i = await again.sync.start(), farm = await wj.plan();
+      check(`a picking sent while the one before it was still being stored stays in the account when the answer is lost and the page closed${kept ? '' : ', with no plan to join from: what the device had is kept as a version'}`,
+        !ids(first).includes('picked-peppers') && i.status === 'in-step' && has(farm, ['picked-tomatoes', 'picked-peppers']) && has(ids(again.plan), ['picked-tomatoes', 'picked-peppers']) && (kept ? again.joins === 1 && again.asides.length === 0 : again.asides.length === 1 && same(again.asides[0], first)), [i.status, farm, again.joins, again.asides.length]);
+    }
+    {
+      const { wj, jb } = await refusing('s27');
+      loseAnswer(wj); await jb.edit('picked-tomatoes', false); await jb.sync.run('change');
+      const away = reopened(jb);
+      wj.down = true; await away.sync.start(); await away.edit('tray-sown', false); const again = reopened(away); wj.down = false;
+      const i = await again.sync.start(), farm = await wj.plan();
+      check('a tray sown with no signal on the plan from before a lost send, and the page closed once more: the account ends with the picking and the tray', i.status === 'in-step' && has(farm, ['picked-tomatoes', 'tray-sown']) && has(ids(again.plan), ['picked-tomatoes', 'tray-sown']), [i.status, farm]);
     }
     /** `during` happens on the device while its plan is on its way: after the farm has it, before the device hears so. */
     const asSent = (wj, during) => { const real = wj.fetch; wj.fetch = async (url, init = {}) => { const res = await real(url, init); if ((init.method || 'GET') === 'PUT' && String(url).endsWith('/plan')) { wj.fetch = real; await during(); } return res; }; };
