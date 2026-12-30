@@ -1,6 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Count seed (#1261): a list of every packet, each with pictures of how full it is. The grower presses the one that looks like the packet, the row folds
  * and says if there is enough for the season. On a phone it is a page of cards with a number pad; from WIDE on it is a table to type in.
+ * js/countvoice.js counts the same list by voice, through `spoken` below: one list, one way to save and one Undo.
  * What a row holds, what a picture is worth and what is saved are js/seedlib.js's ("counting the seed"); this page only shows and asks.
  * The drawings: docs/design/library/rating-board-3/count/.
  */
@@ -11,7 +12,7 @@
   const wide = root.matchMedia('(min-width: 1000px)');
   const SIZES = [100, 250, 500, 1000];
   const FILTERS = [['all', 'All', () => true], ['sow', 'To sow', r => r.toSow > 0], ['none', 'Nothing entered', r => !r.lot], ['year', 'No year', r => !!r.lot && !r.lot.year && !(r.mark && r.mark.noYear)]];
-  const fresh = () => ({ page: 'list', filter: 'all', query: '', again: new Set(), touched: new Set(), full: new Map(), size: new Map(), have: new Set(), wrong: new Map(), became: new Map(), pad: null, adding: null, steps: [] });
+  const fresh = () => ({ page: 'list', filter: 'all', query: '', again: new Set(), touched: new Set(), full: new Map(), size: new Map(), have: new Set(), wrong: new Map(), became: new Map(), at: new Set(), pad: null, adding: null, steps: [] });
   let ui = fresh(), list = null, back = null, keep = new Map(), shape = '';
   /** Marks for the style sheet and the checks: only those that are so. */
   const marks = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
@@ -84,18 +85,19 @@
     return done;
   }
   const edit = (r, words, change) => saved(App.editStock(`${r.name}: ${words}`, change, r.name));
-  function saveLeft(r, quantity) {
+  /** when: { year } or { noYear: true } where it was said with the amount, and then it is one step with it. */
+  function saveLeft(r, quantity, { size = ui.size.get(r.key), ...when } = {}) {
     const words = `${amount(quantity, r.unit)}${r.unit === 'g' ? '' : ' seeds'} counted`;
-    if (r.lot) return edit(r, words, (lib, ctx) => SL.countLot(lib, r.lot.id, { quantity }, ctx));
-    if (!quantity && !ui.size.get(r.key)) return edit(r, 'none, counted', (lib, ctx) => SL.countNone(lib, r.key, ctx));
-    return addPacket(r, { quantity, packSize: ui.size.get(r.key) });
+    if (r.lot) return edit(r, words, (lib, ctx) => SL.countLot(lib, r.lot.id, { quantity, ...when }, ctx));
+    if (!quantity && !size) return edit(r, 'none, counted', (lib, ctx) => SL.countNone(lib, r.key, ctx));
+    return addPacket(r, { quantity, packSize: size, ...when });
   }
-  function addPacket(r, { quantity, packSize }) {
+  function addPacket(r, { quantity, packSize, year, noYear }) {
     let id = '';
     const done = edit(r, `a packet with ${amount(quantity, r.unit)}${r.unit === 'g' ? '' : ' seeds'} added`, (lib, ctx) => {
-      const next = SL.countAdd(lib, { key: r.stockKey, unit: r.unit, quantity, packSize, supplier: r.supplier }, ctx);
+      const next = SL.countAdd(lib, { key: r.stockKey, unit: r.unit, quantity, packSize, supplier: r.supplier, year }, ctx);
       id = next.lots[next.lots.length - 1].id;
-      return next;
+      return noYear ? SL.countLot(next, id, { noYear }, ctx) : next;
     });
     if (done) {
       ui.touched.add(id);
@@ -197,11 +199,16 @@
       draw();
     }), h('p.np-ask', 'And one open'), pictures(r, p, full === now.full ? now.level : null, pressLeft(r, p), { base: full || 0, shut: full == null || full === p.packs, several: true }), r.counted ? yearAsk(r, (v, at) => pressYear(r, v, at)) : null];
   }
-  const under = r => [packetWords(r), r.lot && r.lot.year].filter(Boolean).join(', ');
+  /** Two packets of one variety from two suppliers are told apart by them. */
+  const from = r => (r.lot && r.supplier && list.rows.some(x => x.stockKey === r.stockKey && x.lot && x.supplier && x.supplier !== r.supplier) ? root.LRFCountTalk.shop(r.supplier) : '');
+  const under = r => {
+    const shop = from(r), size = packetWords(r);
+    return [shop, shop ? size.charAt(0).toLowerCase() + size.slice(1) : size, r.lot && r.lot.year].filter(Boolean).join(', ');
+  };
   function card(r) {
     const e = enough(r);
     if (r.counted && !ui.again.has(r.key)) {
-      return h('div.np-row', { dataset: { row: r.key, done: '1' } }, h('button.np-row-head', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+      return h('div.np-row', { dataset: marks({ row: r.key, done: '1', at: ui.at.has(r.key) && '1' }) }, h('button.np-row-head', { type: 'button', 'aria-expanded': 'false', onclick: () => {
         ui.again.add(r.key);
         draw();
       } }, thumb(r, 44),
@@ -209,8 +216,8 @@
         h('span.np-row-left', h('b', r.lot ? holds(r) : 'None'), packet(share(r), 34))), lateLine(r));
     }
     const level = r.asksYear && r.packet.packs === 1 ? standing(r).level : null, typed = r.mark && r.lot, year = ui.filter === 'none' ? '' : dayOf(r.first);
-    const head = [thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', r.lot ? (level != null ? `${packetWords(r)}, ${levelWords(level)}` : under(r)) : [`${amount(r.toSow, r.unit)} to sow`, year].filter(Boolean).join(', ')))];
-    return h('div.np-row', { dataset: { row: r.key } }, h('div.np-row-top', r.counted ? h('button.np-row-head', { type: 'button', 'aria-expanded': 'true', onclick: () => {
+    const head = [thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', r.lot ? (level != null ? `${[from(r), packetWords(r)].filter(Boolean).join(', ')}, ${levelWords(level)}` : under(r)) : [`${amount(r.toSow, r.unit)} to sow`, year].filter(Boolean).join(', ')))];
+    return h('div.np-row', { dataset: marks({ row: r.key, at: ui.at.has(r.key) && '1' }) }, h('div.np-row-top', r.counted ? h('button.np-row-head', { type: 'button', 'aria-expanded': 'true', onclick: () => {
       ui.again.delete(r.key);
       draw();
     } }, head) : h('span.np-row-head', head),
@@ -337,7 +344,7 @@
   const HEADS = ['Variety', 'Full packet', 'Press what is left', 'Or type it', 'Amount', 'Year', 'Is there enough?'];
 
   // ── drawing: a row is made again only when something it shows has changed, so the keyboard stays where it is ──
-  const facts = r => JSON.stringify([r.lot && [r.lot.quantity, r.lot.about === true, r.lot.year, r.lot.unit], r.mark, r.toSow, r.first, r.have, r.open, r.onOrder, r.late.length, ui.again.has(r.key), ui.full.get(r.key), ui.size.get(r.key), ui.have.has(r.key), ui.wrong.get(r.key), ui.filter === 'none']);
+  const facts = r => JSON.stringify([r.lot && [r.lot.quantity, r.lot.about === true, r.lot.year, r.lot.unit], r.mark, r.toSow, r.first, r.have, r.open, r.onOrder, r.late.length, ui.again.has(r.key), ui.full.get(r.key), ui.size.get(r.key), ui.have.has(r.key), ui.wrong.get(r.key), ui.at.has(r.key), from(r), ui.filter === 'none']);
   function rowNode(r) {
     const now = facts(r), was = keep.get(r.key);
     if (was && was.facts === now) return was.node;
@@ -418,7 +425,15 @@
         ui.page = 'find';
         draw();
         page().querySelector('input').focus();
-      } }, Parts.icon('find'), 'Find a packet'), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }))];
+      } }, Parts.icon('find'), 'Find a packet'), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }), scoutKey())];
+  }
+  /** Her key: she counts along, and hears each packet as it is said. */
+  function scoutKey() {
+    if (!Voice()?.can()) return null;
+    const key = Parts.key('Scout', () => Voice().start(), { look: 'white', big: true, label: 'Count with Scout', hook: 'count-scout' });
+    key.prepend($('pmark').querySelector('svg').cloneNode(true));
+    key.classList.add('np-count-scout');
+    return key;
   }
   function findPage() {
     const rows = ui.query.trim() ? found() : [], kinds = new Set(rows.map(r => r.stockKey)).size;
@@ -647,7 +662,61 @@
         if (cellAt[1] != null && box.setSelectionRange) box.setSelectionRange(cellAt[1], cellAt[1]);
       }
     }
+    Voice()?.drawn();
   }
+
+  // ── by voice ──
+  const Voice = () => root.LRFCountVoice;
+  /** What js/countvoice.js may do on this page. Every press of its own does the same. */
+  const spoken = {
+    page: () => ui.page,
+    list: () => list,
+    size: key => ui.size.get(key) || 0,
+    /** The rows as they stand on screen, for the next one is the next the grower sees. */
+    shown: () => (ui.page === 'list' ? shownRows() : list.rows),
+    dayOf,
+    /** Outline these rows, and bring the first of them into sight. */
+    show(keys) {
+      const all = new Set(shownRows().map(r => r.key));
+      ui.at = new Set(keys);
+      for (const key of keys) if (!all.has(key)) ui.touched.add(key);
+      if (ui.page !== 'list') toList();
+      else draw();
+      const el = keys.length && page().querySelector('[data-at]');
+      if (el) el.scrollIntoView({ block: 'center', behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    },
+    /** Keep what was said of a row: { quantity, size, year, noYear }, a year alone where no quantity is given. Its key once it is saved, else ''. */
+    save(key, { quantity, size, year, noYear }) {
+      const r = rowOf(key), when = year ? { year } : noYear ? { noYear } : {};
+      if (!r || !(quantity == null ? saveYear(r, year || null) : saveLeft(r, quantity, { size: quantity ? size : 0, ...when }))) return '';
+      settle(r);
+      const now = [key, ui.became.get(key)].find(k => k && rowOf(k));
+      return now || '';
+    },
+    /** Take the last step of this count back: 'done', 'none' where there is none, or 'later' where something else was changed since. */
+    undo() {
+      const step = ui.steps.at(-1);
+      if (!step) return 'none';
+      if (step !== top() || !App.undo({ forStep: step, quiet: true })) return 'later';
+      ui.steps.pop();
+      return 'done';
+    },
+    type(key, what) {
+      ui.pad = { key, what, text: '', weigh: false, from: 'list' };
+      ui.page = 'pad';
+      draw();
+    },
+    end() {
+      ui.at = new Set();
+      ui.page = 'end';
+      draw();
+    },
+    order: () => root.LRFSeeds.openOrder(),
+    left() {
+      ui.at = new Set();
+      draw();
+    }
+  };
 
   // ── opening and leaving ──
   const behind = () => [document.querySelector('.work'), $('phoneBar'), $('morePage'), ...(document.body.classList.contains('phone') ? [document.querySelector('header.np-bar')] : [])];
@@ -681,6 +750,7 @@
   }
   function close() {
     if (!isOpen()) return;
+    Voice()?.close();
     page().hidden = true;
     clear(page());
     delete page().dataset.page;   // the next opening draws the whole page: there is no list left to keep
@@ -701,6 +771,7 @@
     for (const b of document.querySelectorAll('header.np-bar [data-view-btn]')) b.addEventListener('click', close);
     wide.addEventListener('change', () => {
       if (isOpen()) {
+        Voice()?.close();                              // the table is typed in: she counts along on the cards
         fit();
         if (ui.page === 'find' || (ui.page === 'pad' && ui.pad.from !== 'add')) toList();
         else draw();
@@ -716,5 +787,5 @@
       else toList();
     });
   }
-  root.LRFSeedCount = { init, open, close, behind, SIZES, packet, choices };
+  root.LRFSeedCount = { init, open, close, behind, SIZES, packet, choices, spoken };
 })(window);

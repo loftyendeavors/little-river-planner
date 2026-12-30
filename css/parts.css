@@ -420,6 +420,16 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-count .np-find input[type="search"] { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--np-ink); font: inherit; }
 .np-count > .np-find { flex: none; }
 .np-count-foot, .np-pair { display: flex; gap: var(--np-space-8); }
+.np-count-foot :is(.np-find, .np-key) { padding-inline: var(--np-space-12); white-space: nowrap; }
+.np-count-foot .np-find { overflow: hidden; }
+.np-count-scout { box-shadow: inset 0 0 0 2px var(--np-edge); }
+.np-count-scout svg { width: 28px; height: 28px; }
+/* while Scout counts along, the list ends where her card begins, the row she asks about is outlined, and what a thumb would need comes back when she waits */
+.count-voice .np-count:is([data-page="list"], [data-page="end"]) { padding-bottom: calc(var(--count-voice, 0px) + var(--np-space-16) + env(safe-area-inset-bottom, 0px)); }
+.count-voice:not(:has(> #pguide[data-mode="paused"])) .np-count:is([data-page="list"], [data-page="end"]) :is([data-part="so"], .np-chips, .np-count-foot, .np-count-end, .np-top > .np-key:not(:first-child)),
+.count-voice .np-count-scout, .count-voice .np-count[data-page="end"] > .np-key[data-look="go"] { display: none; }
+.np-row[data-at] { margin: 0 calc(-1 * var(--np-space-8)); padding-inline: var(--np-space-8); border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 2px var(--np-ink); }
+.np-row[data-at], .np-row[data-at] + .np-row { border-top-color: transparent; }
 .np-pair .np-key { flex: 1 1 0; }
 .np-pair .np-key:last-child { flex-grow: 1.5; }
 .np-count-card .np-key[data-look="white"], .np-count-card .np-row .np-key[data-look="white"] { box-shadow: inset 0 0 0 2px var(--np-edge); }
