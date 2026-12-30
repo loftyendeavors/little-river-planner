@@ -1,0 +1,14 @@
+/* Two other forms of the same record, rough: they show the shape and are not worked out. ?form=list or ?form=farm */
+S.done=true;draw();
+const card=document.querySelector('.np-rec>.np-card'),head=`<h2>${title()}</h2><p>Press a line to open it or put it right.</p>`,look=document.createElement('style');
+if(ask.get('form')==='farm'){
+ /* left, top, width, height on the picture of the Map, in its own pixels */
+ const AT=[[688,394,81,188,'House B','Picked 29 lb','Watered 20 min'],[157,45,22,193,'North Field 4','Sown 27 rows'],[871,72,180,23,'East Strip 2','Sown 2 trays'],[933,344,57,150,'Towers','Planted 288 plants','Sown 1 sheet'],[1155,269,22,115,'Kitchen Garden 7','Still waiting']];
+ const SAY=[[560,470],[190,120],[1062,58],[1000,430],[1190,300]];
+ look.textContent=`.np-lit{position:relative;margin-top:16px;border-radius:12px;overflow:hidden;aspect-ratio:1750/632;background:var(--np-ink)}.np-lit svg{display:block;width:100%;height:100%}.np-lit text{font:600 26px/1 var(--np-face)}`;
+ card.innerHTML=head.replace('a line','a bed')+`<div class=np-lit><svg viewBox="0 0 1750 632"><defs><clipPath id=lit>${AT.map(([x,y,w,h])=>`<rect x=${x} y=${y} width=${w} height=${h} rx=6 />`).join('')}</clipPath></defs><image href=farm.webp width=1750 height=632 /><rect width=1750 height=632 fill="#0c3325" opacity=.74 /><image href=farm.webp width=1750 height=632 clip-path="url(#lit)"/>${AT.map(([x,y,w,h,name,...say],i)=>{const wait=name.startsWith('Kitchen'),[a,b]=SAY[i],wide=Math.max(name.length,...say.map(t=>t.length))*13.2+28,left=i===0?a-wide+110:a;return `<rect x=${x-3} y=${y-3} width=${w+6} height=${h+6} rx=9 fill=none stroke=${wait?'#ff9d6b':'#fff'} stroke-width=4 /><g transform="translate(${left} ${b})"><rect width=${wide} height=${48+say.length*30} rx=10 fill=#fff /><text x=14 y=32 fill=#14241c>${name}</text>${say.map((t,n)=>`<text x=14 y=${62+n*30} style="font-weight:400" fill=${wait?'#b23a06':'#40564a'}>${t}</text>`).join('')}</g>`}).join('')}</svg></div>`;
+}else{
+ look.textContent=`.np-rec-lines{columns:2;column-gap:32px;margin-top:16px}.np-rec-lines section{margin-bottom:12px}.np-rec-lines h3{display:flex;gap:8px;margin:0 0 4px;font:600 15px/20px var(--np-face);break-after:avoid}.np-rec-lines h3 span{color:var(--np-mut);font-weight:400;text-transform:none}.np-rec-lines .np-wait{padding:3px 0;break-inside:avoid;grid-template-columns:40px minmax(0,1fr) auto}.np-rec-lines .np-wait>:is(img,i){width:40px;height:40px}.np-rec-lines .np-wait>span{color:var(--np-ink);font-weight:600}`;
+ card.innerHTML=head+`<div class=np-rec-lines>${KINDS.map(([k,name])=>{const l=day().did.filter(x=>x.kind===k);return l.length?`<section><h3>${name}<span>${l.length>1?sums(l):''}</span></h3>${l.map(x=>`<div class=np-wait data-plain>${img(x.pic)}<p><b>${x.name}</b><small>${x.place}</small></p><span>${much(x)}</span></div>`).join('')}</section>`:''}).join('')}</div>`;
+}
+document.head.append(look);

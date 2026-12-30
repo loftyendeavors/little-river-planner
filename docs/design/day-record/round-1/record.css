@@ -1,0 +1,62 @@
+/* What this page alone has; everything else is the planner's own sheets */
+.np-rec{display:grid;grid-template:minmax(0,1fr)/minmax(0,3fr) minmax(0,1fr);gap:var(--np-space-12);flex:1;min-height:0}
+.np-rec .np-card{grid-column:auto}.np-rec>.np-card{overflow:auto}
+.np-rec-side{display:flex;flex-direction:column;gap:var(--np-space-12);min-height:0;overflow:auto}
+.np-rec-side>.np-card{flex:none}.np-rec-side>:last-child:not([data-short]){flex:1 0 auto}.np-adds{display:grid;gap:var(--np-space-8);margin-top:var(--np-space-16)}
+.np-rec h2{font:600 var(--np-type-30)/36px var(--np-face);letter-spacing:-.03em;margin:0}
+.np-rec h2+p{color:var(--np-mut);margin:4px 0 0}
+/* the wall: nine photos to a row, each kind of work together */
+.np-wall{display:grid;grid-template-columns:repeat(var(--cols,9),minmax(0,1fr));gap:16px var(--np-space-12);margin-top:var(--np-space-16)}
+.np-sort{grid-column:span min(var(--n),var(--cols,9));display:grid;grid-template-columns:subgrid;gap:var(--np-space-8) var(--np-space-12);align-content:start}
+.np-sort>h3{grid-column:1/-1;display:flex;gap:var(--np-space-8);align-items:baseline;font:600 var(--np-type-15)/20px var(--np-face);margin:0;white-space:nowrap}
+.np-sort>h3 span{color:var(--np-mut);font-weight:400;text-transform:none}
+.np-got{min-width:0;padding:0;border:0;background:none;color:var(--np-ink);font:600 var(--np-type-13)/16px var(--np-face);text-align:left;cursor:pointer;transition:transform var(--speed-press) var(--ease)}
+.np-got:active{transform:scale(.97)}
+.np-got>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.np-got>small{display:block;overflow:hidden;color:var(--np-mut);font:400 var(--np-type-13)/16px var(--np-face);text-overflow:ellipsis;white-space:nowrap}
+.np-shot{position:relative;display:block;height:112px;margin-bottom:var(--np-space-8);border-radius:var(--np-corner-12);overflow:hidden;background:var(--np-g3)}
+.np-shot>img,.np-shot>i{display:block;width:100%;height:100%;object-fit:cover}.np-shot>i{display:grid;place-items:center;font:600 30px/36px var(--np-face);font-style:normal;color:#fff}
+.np-shot>b{position:absolute;left:4px;bottom:4px;display:flex;align-items:center;gap:4px;max-width:calc(100% - 8px);padding:6px 8px;border-radius:var(--np-corner-8);background:var(--np-white);color:var(--np-ink);font:600 var(--np-type-16)/20px var(--np-face);font-variant-numeric:tabular-nums;white-space:nowrap}
+.np-shot .np-icon{flex:none;width:16px;height:16px;color:var(--np-g4)}
+[data-kind=water] .np-shot>b{background:var(--np-blu-ink);color:#fff}[data-kind=water] .np-shot .np-icon{color:#fff}
+.np-got[data-saved] .np-shot>b{background:var(--np-g4);color:#fff}.np-got[data-saved] .np-shot .np-icon{color:#fff}
+.np-got[aria-expanded=true] .np-shot{box-shadow:0 0 0 3px var(--np-sheet),0 0 0 6px var(--np-g4)}
+@media(hover:hover){.np-got:hover .np-shot>img{filter:brightness(1.08)}}
+/* one job that waits, or one for tomorrow */
+.np-wait{display:grid;grid-template-columns:auto 56px minmax(0,1fr);gap:0 var(--np-space-12);align-items:center;padding:var(--np-space-8) 0}
+.np-wait+.np-wait{border-top:1px solid var(--np-line)}.np-wait[data-plain]{grid-template-columns:48px minmax(0,1fr) auto}
+.np-wait>img,.np-wait>i{width:56px;height:56px;border-radius:var(--np-corner-8);object-fit:cover}.np-wait>i{display:grid;place-items:center;background:var(--np-g3);color:#fff;font:600 20px/24px var(--np-face)}.np-wait[data-plain]>:is(img,i){width:48px;height:48px}
+.np-wait p{min-width:0;margin:0}.np-wait :is(b,small){display:block}.np-wait b{font:600 var(--np-type-16)/20px var(--np-face)}.np-wait[data-plain] b{font-size:var(--np-type-15)}.np-today .np-wait small{font:400 var(--np-type-13)/18px var(--np-face)}.np-wait .np-ring{margin-left:-8px}
+.np-wait>span{color:var(--np-mut);white-space:nowrap}
+.np-rec-side .np-key{width:100%}.np-rec-side>.np-card{display:flex;flex-direction:column}.np-rec-side .np-key-last{margin-top:auto}.np-rec-side .np-wait~.np-key{margin-top:var(--np-space-12)}
+.np-rec-side .np-gap{flex:1;min-height:var(--np-space-16)}
+/* one record, opened */
+.np-one{gap:var(--np-space-12)}.np-one>header{display:flex;align-items:flex-start;margin:0}.np-one>header p{flex:1;min-width:0;margin:0}.np-one>header :is(b,small){display:block}.np-one>header b{font:600 var(--np-type-20)/24px var(--np-face);letter-spacing:-.015em}
+.np-one>header .np-key{width:48px;margin:-12px -12px 0 0}
+.np-one .np-shot{height:176px;margin:0;flex:none}
+.np-one-n{display:flex;align-items:baseline;justify-content:center;gap:8px;height:88px;border-radius:var(--np-corner-12);background:#fff;box-shadow:inset 0 0 0 1.5px var(--np-edge);cursor:text}.np-one-n:focus-within{box-shadow:inset 0 0 0 2px var(--np-g4)}
+.np-one-n input{width:calc(var(--ch,2)*.92ch);min-width:0;height:88px;padding:0;border:0;outline:0;background:none;box-shadow:none;color:var(--np-ink);font:600 var(--np-type-64)/88px var(--np-face);letter-spacing:-.045em;appearance:textfield;text-align:center}
+.np-one-n small{font:400 var(--np-type-20)/24px var(--np-face)}input::-webkit-inner-spin-button{appearance:none}
+.np-culls{display:flex;align-items:center;justify-content:space-between;min-height:48px;color:var(--np-mut)}.np-culls span{display:flex;align-items:center;gap:8px}.np-culls input{width:72px;height:48px;border:0;border-radius:var(--np-corner-12);box-shadow:inset 0 0 0 1.5px var(--np-edge);background:var(--np-white);color:var(--np-ink);font:600 var(--np-type-16)/20px var(--np-face);text-align:center;outline:0}.np-culls input:focus{box-shadow:inset 0 0 0 2px var(--np-g4)}
+.np-one dl{display:grid;gap:0;margin:0}.np-one dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--np-line)}.np-one dl div:first-child{border-top:0}.np-one dt{color:var(--np-mut)}.np-one dd{margin:0;font-weight:600;text-align:right}
+.np-one .np-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+@media(prefers-reduced-motion:no-preference){.np-one{transition:opacity var(--speed-move) var(--ease),transform var(--speed-move) var(--ease)}@starting-style{.np-one[data-new]{opacity:0;transform:scale(.98)}}}
+.np-saved{display:flex;align-items:center;gap:8px;color:var(--np-g4);font-weight:600}.np-saved .np-icon{width:20px;height:20px;stroke-width:3}
+.np-none-day{max-width:44ch}
+.np-today .thumb img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.np-rec-note{position:fixed;left:50%;bottom:32px;z-index:60;transform:translateX(-50%);padding:14px 20px;border-radius:12px;background:var(--np-white);box-shadow:0 12px 36px rgb(27 58 42/.2);color:var(--np-ink);font:600 15px/20px var(--np-face);white-space:nowrap}
+@media(min-width:701px) and (max-width:1399px){.np-wall{--cols:7}.np-rec{grid-template-columns:minmax(0,1fr) 344px}.np-shot{height:104px}}
+@media(min-width:1400px) and (min-height:800px){.np-shot{height:136px}}
+@media(min-width:2400px){.np-wall{--cols:12}}
+/* a phone: the page is one column; an opened record comes up from the foot */
+@media(max-width:700px){
+ .np-rec{display:block;margin-top:12px}.np-rec>.np-card,.np-rec-side>.np-card{padding:16px;overflow:visible}.np-rec-side{gap:12px;overflow:visible}.np-rec>*+*{margin-top:12px}
+ .np-wall{--cols:3;gap:20px 8px;margin-top:0}.np-sort{gap:8px}.np-sort[data-alone]{grid-column:1/-1}.np-shot{height:104px}.np-shot>b{padding:6px}
+ .np-wait:not([data-plain]){grid-template-columns:56px minmax(0,1fr) 48px}.np-wait .np-ring{margin:0 -8px 0 0}
+ .np-head h1 small,.np-today h1 small{text-transform:none}
+ .np-got>:is(span,small):not(.np-shot){overflow:visible;white-space:normal}
+ .np-rec h2{font:600 20px/24px var(--np-face);letter-spacing:-.015em}
+ body.phone .np-one-n input[data-box=n]{font-size:var(--np-type-64)!important}
+ .np-rec-side .np-key{height:56px}.np-one>header .np-key{height:48px}
+ .np-sheet-up.np-sheet-up{position:fixed;inset:0;z-index:50;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);align-items:end;width:auto;max-width:none;height:auto;min-height:0;margin:0;padding:0;background:rgb(12 51 37/.42)}.np-sheet-up>.np-card{grid-column:1/-1;margin:0 8px calc(8px + env(safe-area-inset-bottom));padding:16px;max-height:calc(100dvh - 24px);overflow:auto;display:flex;flex-direction:column}.np-sheet-up .np-key{height:56px}.np-sheet-up header .np-key{height:48px}.np-one .np-shot{height:128px}.np-one>header .np-key{margin:-8px -8px 0 0}
+ .np-rec-note{bottom:88px;white-space:normal;width:max-content;max-width:calc(100vw - 32px)}
+}
