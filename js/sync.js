@@ -44,9 +44,11 @@
  *
  * Three more words are kept for joining. `line`: the plan's line. A send that replaces a whole plan (one loaded over the open
  * one, or "keep this plan" over the cloud's) starts a new line; every other send carries the line on. Two plans are joined only
- * when they are of one line. `sent`: what is on its way to the cloud (when it was saved, its fingerprint, its length), noted
- * before the request: a send whose answer was lost is known again by it at the next look, and is then what this browser is in
- * step with, not a plan from another device. And every send says `m`, how much of a plan's book-keeping this planner knows,
+ * when they are of one line. `sent`: what is on its way to the cloud (when it was saved, its fingerprint, its length, and whether
+ * it is stored here), noted before the request: a send whose answer was lost is known again by it at the next look, and is then what
+ * this browser is in step with, not a plan from another device. Where that plan was never stored here and the page was closed since, the
+ * plan that opens is behind, and the page asks. (On a farm that saves itself the cloud's opens over it, or is joined with it where it
+ * holds work of its own: `wentOn`.) And every send says `m`, how much of a plan's book-keeping this planner knows,
  * once a device has been set to join or the cloud's plan carries a number: the service then refuses a planner that knows less.
  *
  * Beside the note, the plan itself is kept as the cloud held it when this browser was last in step (js/kept.js, in the
@@ -191,7 +193,7 @@
     /** Does this device join another's changes by itself, by the farm's way or by its own setting? */
     const joins = () => itself() || !!cfg.join;
     // What the page opened with: the plan's fingerprint, the count it was stored under, and a send that had no answer yet.
-    const began = { n: (stored() || { n: null }).n, key: itself() && host.mode() === 'plan' ? host.key() : null, sent: (cfg.sent && cfg.sent.savedAt) || '' };
+    const began = { n: (stored() || { n: null }).n, key: (itself() || cfg.sent) && host.mode() === 'plan' ? host.key() : null, sent: (cfg.sent && cfg.sent.savedAt) || '' };
     /**
      * Is the plan open here, untouched since the page opened, one that was stored before the plan last sent from this browser? The cloud's then takes its
      * place, on a farm that saves itself. A plan stored after the one sent was taken may hold work that is nowhere else, though it is behind too:
@@ -199,14 +201,26 @@
      */
     const superseded = () => itself() && behind && began.key !== null && began.n !== null && Number.isInteger(cfg.made) && began.n <= cfg.made && host.mode() === 'plan' && host.key() === began.key && host.loads() === st.loads;
     /**
-     * A send whose answer was lost turns out to be the plan the cloud holds. Was it ever stored here? Where the page was closed since and it was not,
-     * the plan that opened is the one from before it: behind, and never sent over it. Told apart on a farm that saves itself, where the send says so.
+     * Was the page closed since that send, with neither the plan sent nor one made from it stored here? What opened is then without the change that was sent.
+     * A send that doesn't say is not known, and never taken for one.
+     */
+    const without = sent => began.sent === sent.savedAt && sent.stored === false && began.n !== null && began.key !== null && began.key !== sent.key;
+    /**
+     * Was the plan here stored after the plan sent was taken, though it is without it? It holds work that may be nowhere else: a change that was still
+     * being stored as the next one was sent, or one made since on the older plan. On a farm that saves itself the plan sent then counts as another
+     * device's, and the two are joined on the last plan both had.
+     */
+    const wentOn = sent => itself() && without(sent) && began.n > sent.n;
+    /**
+     * A send whose answer was lost turns out to be the plan the cloud holds. What the note says of it is put right, or the page opened next would take
+     * the plan from before it for one changed here. Such a plan is behind, and never sent over it.
      */
     function heardLate(sent) {
-      if (!itself() || sent.stored === undefined) return;
+      if (sent.stored === undefined) return;
       const now = stored(), before = began.sent === sent.savedAt;
       keep(before ? words(sent, sent.stored, sent) : words(now, sent.stored || (now && now.ok), sent));
-      if (before && !sent.stored && began.n !== null && began.n <= sent.n && began.key !== sent.key) behind = true;
+      if (without(sent)) behind = true;
+      if (!before) noted = true;
     }
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
@@ -313,7 +327,7 @@
       joined = joined || String(cfg.key || '').startsWith('joined:');   // taken in, and not yet sent: said again at every try
       const meta = { savedAt: p.savedAt, device: host.device(), label: cfg.label || '', plantings: p.plantings, waiting: p.waiting, year: p.year, enc: packed.enc, bytes: p.text.length,
         ...(line ? { line } : {}), ...(joins() || cloudKnows() ? { m: KNOWS } : {}), ...(joined && !whole ? { merged: true } : {}) };
-      keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line, opened, ...(itself() && was ? { n: was.n, stored: was.ok } : {}) } });   // before the request: should its answer be lost, the next look knows this send again
+      keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line, opened, ...(was ? { n: was.n, stored: was.ok || !!(stored() || {}).ok } : {}) } });   // before the request: should its answer be lost, the next look knows this send again
       const done = await call('PUT', '/plan', { body: packed.bytes, headers: { 'x-lrf-base': base || 'none', 'x-lrf-meta': metaHeader(meta), ...(whole ? { 'x-lrf-replace': '1' } : {}) } });
       keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, opened, sent: null, crewKey: null });
       if (cfg.holdFirst) keep({ holdFirst: null });
@@ -447,11 +461,12 @@
       // The farm photo changed on two devices, on a farm that saves itself: each keeps its own, and nothing is written over, until one is
       // chosen by adding a photo here again, be it the same one. Versions hold no photos, so the one lost could not be had back.
       // The cloud's is looked at once: it may be the very photo that is here, sent from here and its answer lost, or added on both.
+      // While the two differ the cloud's stamp may come back to the one last noted: the photo both had before, put back on another device.
       let apart = null, alike = false, chosen = false;
-      if (itself() && localMapKey && (mapChangedHere || cfg.mapApart) && mapChangedRemote && remoteMap) {
+      if (itself() && localMapKey && (cfg.mapApart || (mapChangedHere && mapChangedRemote)) && remoteMap) {
         const had = cfg.mapApart || {}, added = ex.map.at || '';
         if (had.etag !== remoteMap) {
-          const { etags } = await fetchPhotos({ map: remote.map });
+          const { etags } = mapChangedRemote ? await fetchPhotos({ map: remote.map }) : { etags: cfg };
           apart = { etag: etags.mapEtag, theirs: etags.mapKey, key: localMapKey, added };
         } else if (had.key === localMapKey && !(added > (had.added || ''))) apart = had;
         else chosen = true;
@@ -521,6 +536,7 @@
       } else {
         change.extrasKey = exBefore === exAfter && matchesNext(ex, { ...cfg, ...change }) ? exAfter : null;
       }
+      if (apart) change.extrasKey = null;   // the photo here may be the one both had before: noted as in step, the cloud's would be put over it at the next look
       keep(change);
       st.photoNote = apart ? 'the farm photo was changed on two devices, so each keeps its own: add the one you want again here to send it to the others' : '';
       return true;
@@ -891,9 +907,9 @@
           if (cfg.sent) {
             // A send was on its way when this browser last heard from the cloud. If the cloud holds that very send (saved by this
             // device, at that instant, of that length), its answer was lost: this browser is in step with it, and the plan to
-            // compare with is fetched below. If the cloud holds anything else, that send is forgotten.
+            // compare with is fetched below. If the cloud holds anything else, or the plan here went on without it, that send is forgotten.
             const m = (st.cloud && st.cloud.meta) || {}, sent = cfg.sent;
-            if (st.cloud && st.cloud.etag !== cfg.base && m.device === host.device() && m.savedAt === sent.savedAt && m.bytes === sent.bytes) { keep({ base: st.cloud.etag, key: sent.key, savedAt: sent.savedAt, line: sent.line || null, ...(sent.opened === undefined ? {} : { opened: sent.opened }), sent: null }); heardLate(sent); }
+            if (st.cloud && st.cloud.etag !== cfg.base && m.device === host.device() && m.savedAt === sent.savedAt && m.bytes === sent.bytes && !wentOn(sent)) { keep({ base: st.cloud.etag, key: sent.key, savedAt: sent.savedAt, line: sent.line || null, ...(sent.opened === undefined ? {} : { opened: sent.opened }), sent: null }); heardLate(sent); }
             else keep({ sent: null });
           }
           const moved = !!st.cloud && st.cloud.etag !== cfg.base;
@@ -965,11 +981,17 @@
       keep({ join: on ? true : null }); st.joinNote = ''; emit();
       return on && configured() ? run('join') : Promise.resolve(info());
     }
-    /** The app says the plan open here has just been written to the browser's storage. A note this page made while that plan was still on its way there is now true of it. */
+    /**
+     * The app says the plan open here has just been written to the browser's storage. A note this page made while that plan was still on its way
+     * there is now true of it, and so is that of a send with no answer yet: what is stored is the plan sent, or one made from it.
+     */
     function saved() {
-      if (!noted || cfg.stored !== false) return;
+      const sent = cfg.sent && cfg.sent.stored === false && cfg.sent.savedAt !== began.sent ? cfg.sent : null;
+      if (!sent && (!noted || cfg.stored !== false)) return;
       const s = stored();
-      if (s && s.ok) keep({ n: s.n, stored: true });
+      if (!s || !s.ok) return;
+      if (sent) keep({ sent: { ...sent, stored: true } });
+      if (noted && cfg.stored === false) keep({ n: s.n, stored: true });
     }
 
     // snapshots kept in the cloud beside the plan

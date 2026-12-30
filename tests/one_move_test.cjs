@@ -550,6 +550,18 @@ t('#1012 joined-up example 1 through farmWeek + weekOpts with all readings on: W
   sayTheSame(book, HA, JUN28, w, got.valves[HA], { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
 });
 
+t('#1375 joined-up: 91° forecast on Saturday holds later vents, and every part names Drier beds', () => {
+  const book = walk(walk(bookOf(ZONES.shared), HA, JUN21, { tomato: LUSH, cherry: EVEN }), HA, JUN28, { tomato: LUSH, cherry: EVEN });
+  const weather = {
+    madeAt: at(JUN28, '11:00'),
+    days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN28), i))).map((date, i) => ({ date, light: date === BRIGHT ? 'bright' : 'mixed', sun: SUN, highF: i === 5 ? 91 : 79 }))
+  };
+  const eng = engOf(book), got = FW.farmWeek(eng, JUN28, FW.weekOpts(eng, JUN28, { climate: null, weather, now: Date.parse(at(JUN28, '13:00')) }));
+  const w = got.weeks[HA];
+  assert.strictEqual(reason(w, 'days'), '91° is forecast on Saturday.');
+  sayTheSame(book, HA, JUN28, w, got.valves[HA], { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
+});
+
 t('#1012 House B begun: a move blocked on Monday and cleared on Thursday starts Thursday, never past days', () => {
   const thursday = '2027-06-24';
   const base = { ...plan, plantings: plan.plantings.filter(p => p.bedId !== 'house-b-3') };
@@ -593,6 +605,9 @@ t('#1012 mid-week Drier beds via weekOpts: earlier bright day kept on Thursday; 
   };
   const wCleared = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotWed, weather, now: nowThu })).weeks[HA];
   assert.deepStrictEqual([wCleared.move.first.id, wCleared.move.first.lands.days], ['drier', [fri]]);
+  const yesThu = engOf(approve(book, HA, thursday, wCleared));
+  const wYes = FW.farmWeek(yesThu, thursday, FW.weekOpts(yesThu, thursday, { climate: hotWed, weather, now: nowThu })).weeks[HA];
+  assert.deepStrictEqual(wYes.move.first.lands.days, [fri], 'approved on Thursday, it did not begin on Monday');
 
   // Reload on Thursday (or another device) with a live forecast starting Thursday (Mon-Wed missing):
   // when Drier beds began Monday, refuse to skip Friday and tell the grower earlier days are not in this forecast
@@ -788,6 +803,8 @@ t('#1178 rule 5: the way he chose is the week’s move, by his word for each cro
   assert.strictEqual(firstOf(weekAt(cukes, JUL1, cool, HB)), 'small');
   const { first } = weekAt(pick(cukes, HB, 'wide', 'cuke', JUL1), JUL1, cool, HB).move;
   assert.deepStrictEqual([first.id, first.lands.days], ['wide', [JUL1, '2027-07-02', '2027-07-03']]);
+  const picked = pick(cukes, HB, 'wide', 'cuke', JUL1), yes = approve(picked, HB, JUL1, weekAt(picked, JUL1, cool, HB));
+  assert.deepStrictEqual(weekAt(yes, JUL1, cool, HB).move.first.lands.days, first.lands.days, 'the approval does not set them back to Monday');
 });
 t('#1434: Not this week leaves the house with no move on every part until the next Monday; a way chosen later in the week, or Undo, brings a move back', () => {
   const pick = (book, id, day, g = HA, time = '13:10') => K.pickWay(book, g, day, { id, crop: g === HA ? 'tomato' : 'cucumber', at: at(day, time) });

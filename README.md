@@ -65,7 +65,7 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Nursery, jobs, seed stock and orders | | |
 | Forecast, restaurant links, orders | | |
 | On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | |
-| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone, disease risk for each house | | |
+| Climate readings and controls, water records, the farm walk by thumb or by voice, one weekly approval for every irrigation zone, disease risk for each house | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
 
