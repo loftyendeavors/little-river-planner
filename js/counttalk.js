@@ -191,7 +191,7 @@
     ['left', /^(\d+) and (?:an? )?(three quarters|half|quarter)\b(?: (?:packets?|full|left))*/, m => ({ full: Number(m[1]), level: LEVEL[m[2]] })],
     ['left', /^(\d+) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?|^(\d+) packets?(?: (?:full|unopened|left))?/, m => ({ full: Number(m[1] ?? m[2]) })],
     ['left', new RegExp(`^(?:about )?(?:a )?(three quarters?|three fourths?|half|one half|quarter|one quarter|a? ?fourth)\\b${LEFT}`), m => ({ level: LEVEL[m[1].trim()] })],
-    ['left', new RegExp(`^(?:none left|nothing left|nothing|empty|all gone|gone|used up|all used|finished|its out|ran out|run out)\\b`), () => ({ level: 0, all: true })],
+    ['left', new RegExp(`^(?:none left|nothing left|nothing|(?:all |both )?empty|all gone|gone|used up|all used|finished|its out|ran out|run out)\\b`), () => ({ level: 0, all: true })],
     ['left', /^none\b(?: (?:of it|of them|unopened|at all))?/, m => ({ level: 0, ...(/ (?:of it|of them|at all)$/.test(m[0]) ? { all: true } : {}) })],
     ['left', /^(?:a |the |still )?(?:completely |totally )?(?:full|unopened|sealed|never opened|not opened|whole|brand new)\b(?: (?:1|one|packet))?/, () => ({ level: 1 })],
     ['size', /^(?:its )?(?:a )?(?:full )?(?:packets?|pack) (?:of|is|holds|has) (\d+)\b(?: seeds?)?/, m => ({ size: Number(m[1]) })],
@@ -222,7 +222,6 @@
         const [kind, says, long] = hit;
         if (says.near) return { ...got, near: true };
         const slot = { noYear: 'year', grams: 'left', seeds: 'left' }[kind] || kind;
-        if (kind === 'seeds' && got.left && got.number == null && says.number >= 10) return null;   // "a quarter, 130": two answers
         if (got[slot]) {
           if (slot !== 'left' || !(got.number != null && kind === 'left')) return null;
         }
@@ -336,7 +335,7 @@
     return got && { ...got, ...(fix ? { fix: true } : {}) };
   }
   /** Words that turn a sentence round, and are short enough to pass for a badly heard end of a name: "if Pink Button", "Pink Button or". */
-  const TURNS = /\b(?:if|or|no(?! \d)|not|never|buy|bought|need|order|ordered|why|how|was|were|should|but|except)\b/g;
+  const TURNS = /\b(?:if|or|no(?! \d)|not|never|buy|bought|need|order|ordered|why|how|was|were|should|but|except|isnt|arent|wasnt|dont|doesnt|didnt)\b/g;
   /** Before an amount these make another thing of it: "not half", "Pink Button half and Red Button none". Then the amount isn't kept while the name is asked again. */
   const MORE = / (?:\d+|half|quarters?|full|none|empty|unopened|not|isnt|arent|wasnt|dont|doesnt|didnt|never|if|was|were|used to|should|than|and|or|but) /;
   function said(q, t) {
@@ -374,7 +373,7 @@
     for (let from = 1; from < words.length && from <= 6; from++) {
       const rest = amounts(words.slice(from).join(' '), tell), s = rest && isSaying(rest) && tidy(rest, q);
       if (!s || !(s.level != null || s.full != null || s.number > 1 || s.grams != null)) continue;
-      return MORE.test(` ${words.slice(0, from).join(' ')} `) ? { do: 'name' } : { do: 'name', ...s };
+      return MORE.test(` ${words.slice(0, from).join(' ')} `) ? null : { do: 'name', ...s };
     }
     return null;
   }
@@ -487,9 +486,9 @@
   }
   const SAID = {
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk.', time: 'Take your time. Press me to talk.', deaf: 'I can’t hear you here. Press the pictures, and I’ll keep up.',
-    undone: 'Taken back.', nothing: 'There’s nothing to take back yet.', later: 'That’s no longer the last change. Use Undo.', skip: 'Skipped.', stop: 'We’ll stop there.', hand: 'Find that one by hand, and go on with the next.',
-    none: 'Say none if it’s empty, or skip.', near: 'Which is nearest: a quarter, half, three quarters or full?', heavy: 'Give me the weight in grams, or say how full it is.', weight: 'I don’t know what that packet weighs. Say how full it is, or how many seeds.',
-    grams: 'That one is kept in grams.', differs: 'The one on the list is another size. Find that one by hand.', order: 'The green key opens it.', unsaved: 'I couldn’t save that. Check the page.', okay: 'Okay.', changed: 'That one has changed.', all: 'That’s all of them.'
+    undone: 'Taken back.', nothing: 'There’s nothing to take back yet.', later: 'That’s no longer the last change. Use Undo.', stop: 'We’ll stop there.', hand: 'Find that one by hand, and go on with the next.',
+    none: 'Say none if it’s empty, or skip.', near: 'The nearest quarter will do.', heavy: 'I can only take a weight in grams.', weight: 'I don’t know what a full one weighs.',
+    grams: 'That one is kept in grams.', differs: 'The one on the list is another size. Find that one by hand.', order: 'The green key opens it.', unsaved: 'I couldn’t save that. Check the page.', okay: 'Okay.', all: 'That’s all of them.'
   };
   const LINES = {
     open: ['And the open one?', 'How full is the open one?'], size: ['How many seeds are in a full one?', 'How many seeds does a full packet hold?'], sizeg: ['How many grams are in a full one?', 'How many grams does a full packet hold?'],

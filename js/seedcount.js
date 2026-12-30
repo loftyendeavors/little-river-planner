@@ -425,7 +425,7 @@
         ui.page = 'find';
         draw();
         page().querySelector('input').focus();
-      } }, Parts.icon('find'), 'Find a packet'), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }), scoutKey())];
+      } }, Parts.icon('find'), h('span', 'Find', h('span', ' a packet'))), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }), scoutKey())];
   }
   /** Her key: she counts along, and hears each packet as it is said. */
   function scoutKey() {

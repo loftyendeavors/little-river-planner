@@ -117,7 +117,7 @@
     if (!on || !on.q) return;
     on.quiet = 0;
     const h = T.hear(asking(), text), { page } = on.q;
-    if (!h) return miss();
+    if (!h) return page === 'name' ? unknown() : miss();
     const does = {
       stop: () => {
         tell(SAID.stop);

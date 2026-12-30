@@ -1,19 +1,18 @@
 """The seed count by voice (#1262, js/countvoice.js): packets said to Scout with a stand-in for her voice and for the microphone, on the
 made-up farm on a phone, and the same packets pressed. Both leave the same record.
 
-usage: python3 -I countvoice_check.py <app-dir> [<folder for pictures>]
+usage: python3 -I countvoice_check.py <app-dir> [<folder for pictures> | '' [part ...]]
 """
 import functools
 import http.server
 import json
-import os
 import sys
 import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-APP, SHOTS = Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None
+APP, SHOTS, ONLY = Path(sys.argv[1]), Path(sys.argv[2]) if sys.argv[2:3] not in ([], ['']) else None, sys.argv[3:]
 passed, failed, details, errors = [], [], [], []
 
 
@@ -64,14 +63,14 @@ STOCK = """() => {
   LRFApp.commit('the packets of the drawing', ops, { unchecked: true });
 }"""
 LIST = """() => { const l = LRFSeedLib.countList(LRFApp.state.engine, LRFApp.inventoryNow(), { today: LRFApp.today(), year: LRFApp.planYear() });
-  return { counted: l.counted, rows: l.rows.map(r => ({ key: r.key, name: r.name, crop: r.crop.name, q: r.lot && r.lot.quantity, year: r.lot && r.lot.year, about: r.lot && r.lot.about, counted: r.counted, asksYear: r.asksYear, noYear: !!(r.mark && r.mark.noYear), toSow: r.toSow, short: r.short })) }; }"""
+  return { counted: l.counted, rows: l.rows.map(r => ({ key: r.key, name: r.name, crop: r.crop.name, q: r.lot && r.lot.quantity, year: r.lot && r.lot.year, size: r.packet && r.packet.size, counted: r.counted, asksYear: r.asksYear, noYear: !!(r.mark && r.mark.noYear), toSow: r.toSow, short: r.short })) }; }"""
 
 
 class Phone:
     def __init__(self, browser, quiet=False, size=(390, 844), phone=True, stock=STOCK):
         self.page = browser.new_page(viewport={'width': size[0], 'height': size[1]}, is_mobile=phone, has_touch=phone, timezone_id='America/New_York', reduced_motion='reduce', device_scale_factor=2 if SHOTS else 1)
         self.page.on('pageerror', lambda e: errors.append(str(e)))
-        self.page.set_default_timeout(5000)
+        self.page.set_default_timeout(30000)     # the whole planner has to load first, on a machine that may be busy
         self.page.clock.set_fixed_time('2026-12-30T13:00:00Z')
         self.page.route(lambda u: not u.startswith('http://127.0.0.1'), lambda r: r.abort())
         self.page.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -83,6 +82,7 @@ class Phone:
             self.page.evaluate(stock)
         self.page.evaluate('LRFSeedCount.open()')
         self.page.wait_for_selector('#countPage [data-row]')
+        self.page.set_default_timeout(8000)
 
     def row(self, key):
         return next((r for r in self.page.evaluate(LIST)['rows'] if r['key'] == key), None)
@@ -120,3 +120,201 @@ class Phone:
 
     def asks(self):
         return self.page.locator('#pguide .sg-ask').inner_text()
+
+    def kept(self):
+        """What stands in the farm's stock: every lot, and every mark of this count, without the hour it was written."""
+        return self.page.evaluate("""() => { const i = LRFApp.state.plan.seedInventory, key = new Map(i.lots.map(l => [l.id, l.key]));
+          return { lots: i.lots.map(({ key, quantity, unit, packSize, packs, year, supplier, status, about }) => JSON.stringify([key, quantity, unit, packSize || 0, packs || 1, year || null, supplier || '', status, about || false])).sort(),
+            marks: Object.values(i.counts || {}).flatMap(c => Object.entries(c.rows || c.marks || c)).map(([id, m]) => JSON.stringify([key.get(id) || id, m && m.was, Boolean(m && m.noYear)])).sort() }; }""")
+
+    def steps(self):
+        return self.page.evaluate('LRFApp.state.undo.length')
+
+    def press(self, selector):
+        self.page.click(selector)
+
+    def outlined(self):
+        return self.page.evaluate("[...document.querySelectorAll('#countPage [data-at]')].map(x => x.dataset.row)")
+
+    def fits(self):
+        """What of her bar and of the page stands wrong: a key under 44 px, anything off the side or cut, or the packet she asks about behind her bar."""
+        return self.page.evaluate("""() => {
+          const wrong = [], seen = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden', box = el => el.getBoundingClientRect(), bar = document.getElementById('pguide');
+          for (const b of document.querySelectorAll('#pguide button, #countPage .np-count-foot button')) if (seen(b)) {
+            const r = box(b);
+            if (r.height < 43.5 || r.width < 43.5) wrong.push(`${b.textContent.trim() || b.getAttribute('aria-label')} is ${Math.round(r.width)} by ${Math.round(r.height)}`);
+            if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) wrong.push(`${b.textContent.trim()} is off the screen`);
+            if (b.textContent.trim() && b.scrollWidth > b.clientWidth + 1) wrong.push(`${b.textContent.trim()} is cut`);
+          }
+          if (document.documentElement.scrollWidth > innerWidth) wrong.push('the page scrolls sideways');
+          const at = document.querySelector('#countPage [data-at]');
+          if (at && seen(bar) && box(at).right > box(bar).left && box(at).top + 40 > box(bar).top) wrong.push('the packet is behind her bar');
+          return wrong;
+        }""")
+
+
+# The rest of the made-up farm's seed is counted already, so that a count is through in a few packets.
+FEW = """() => LRFApp.editStock('the rest', (lib, ctx) => LRFSeedLib.countList(LRFApp.state.engine, lib, { today: LRFApp.today(), year: LRFApp.planYear() }).rows
+  .filter(r => !['pink', 'red', 'two', 'starj', 'start'].includes(r.key)).reduce((all, r) => r.lot ? LRFSeedLib.countLot(all, r.lot.id, { quantity: Number(r.lot.quantity), noYear: true }, ctx) : LRFSeedLib.countNone(all, r.key, ctx), lib), 'the rest')"""
+
+
+# ── the checks ──
+def one_record(chrome):
+    phone, thumb = Phone(chrome), Phone(chrome)
+    bare = phone.page.evaluate(LIST)['rows']
+    new = next(r for r in bare if r['q'] is None and r['toSow'])
+    first = phone.start()
+    before = phone.steps()
+    heard = phone.talk('Pink Button, a quarter, 2025', 'Red Button, none', 'Cucumber Snack, one full and a half', 'Mellow Star from Johnny’s, half')
+    check('Each packet said is one step for Undo', phone.steps() == before + 4, phone.steps() - before)
+    said, pressed = lambda key: f'[data-row="{key}"] [data-pics] [data-value="{{}}"]', thumb.press
+    pressed(said('pink').format('0.25'))
+    pressed('[data-row="pink"] [aria-label*="ear"] [data-value="2025"]')
+    pressed(said('red').format('0'))
+    pressed('[data-row="two"] [aria-label="Unopened packets"] [data-value="1"]')
+    pressed(said('two').format('0.5'))
+    pressed(said('starj').format('0.5'))
+    check('She says each packet back with whether it is enough', heard[0].startswith('Pink Button, a quarter, twenty twenty-five.') and heard[1].startswith('Red Button, none.') and 'Cucumber Snack F1, seventy-five.' in heard[2] and 'Mellow Star, Johnny’s, half.' in heard[3], [first, heard])
+    check('A packet said and the same packet pressed leave the same record', phone.kept() == thumb.kept(), [phone.kept(), thumb.kept()])
+    heard = phone.talk(new['name'] + ', packet of 250, half, can’t tell')
+    row = next(r for r in phone.page.evaluate(LIST)['rows'] if r['name'] == new['name'] and r['q'] is not None)
+    check('A packet nobody had entered is entered with its size', [row['q'], row['size']] == [125, 250] and row['counted'] and row['noYear'], [heard, row])
+    phone.page.close()
+    thumb.page.close()
+
+
+def unclear(chrome):
+    phone = Phone(chrome)
+    phone.start()
+    before = phone.kept()
+    heard = phone.talk('what time is it', 'half of them are for Tom', 'the phone is ringing')
+    check('What she doesn’t understand changes nothing, and after the third time she waits', phone.kept() == before and 'didn’t get that' in heard[0] and 'I’ll wait' in heard[2] and phone.page.evaluate('_lines.at(-1).off'), heard)
+    phone.press('#pguide .sg-ring')
+    heard = ['', *phone.talk('Pink Button, almost full', 'two ounces', 'isn’t half', '9,000')]
+    check('An amount that can’t be put down as it was said is asked for, and not rounded', phone.kept() == before and 'nearest quarter' in heard[1] and 'grams' in heard[2] and 'more than it came with' in heard[4], heard)
+    heard = phone.talk('no', 'undo', 'Quicksilver, half', 'Quicksilver')
+    check('A name that isn’t on the list is asked once more, and then left to the thumb', phone.kept() == before and 'Which packet' in heard[2] and 'by hand' in heard[3], heard)
+    heard = phone.talk('Mellow Star, three quarters')
+    check('Two packets of one variety are asked between, both outlined', phone.kept() == before and phone.asks() == 'Johnny’s or Territorial?' and set(phone.outlined()) == {'starj', 'start'}, [heard, phone.outlined()])
+    phone.page.wait_for_timeout(650)
+    phone.press('[data-hook="guide-yes"]')
+    check('The packet that is pressed gets the amount that was said', phone.row('starj')['q'] == 187 and phone.row('start')['q'] == 500, phone.row('starj'))
+    phone.page.close()
+
+
+def put_right(chrome):
+    phone = Phone(chrome)
+    phone.start()
+    before = phone.kept()
+    heard = phone.talk('Red Button, a quarter', 'no, half')
+    check('"No, half" puts the last packet right', phone.row('red')['q'] == 2800 and 'half' in heard[1].lower(), heard)
+    heard = phone.talk('undo')
+    check('"Undo" takes the packet back whole, and asks it again', phone.kept() == before and 'Taken back' in heard[0] and phone.outlined() == ['red'], [heard, phone.outlined()])
+    heard = phone.talk('Red Button, a quarter', 'no, Pink Button')
+    check('Another name after "no" is asked about before the last one is taken back', phone.row('red')['q'] == 1400 and 'take back' in heard[1].lower(), heard)
+    heard = phone.talk('yes', 'half', '2025')
+    check('It was the wrong packet: the first is as it was, and the second is counted', phone.row('red')['q'] == 5600 and not phone.row('red')['counted'] and phone.row('pink')['q'] == 2800 and phone.row('pink')['year'] == 2025, heard)
+    phone.press('[data-row="red"] [data-pics] [data-value="0.5"]')
+    heard = [phone.says()]
+    phone.page.evaluate("LRFApp.editStock('elsewhere', (lib, ctx) => LRFSeedLib.countLot(lib, 'start', { year: 2025 }, ctx), 'x')")
+    heard.append(phone.says())
+    now = phone.kept()
+    heard += phone.talk('undo')
+    check('What was changed somewhere else since is not taken back', phone.kept() == now and 'no longer the last change' in heard[-1], heard)
+    phone.page.close()
+
+
+def by_thumb(chrome):
+    """The page and she follow each other."""
+    phone = Phone(chrome)
+    phone.start()
+    phone.press('[data-row="red"] [data-pics] [data-value="0.5"]')
+    heard = [phone.says()]
+    check('A packet pressed while she listens is counted once, and she goes on from there', phone.row('red')['q'] == 2800 and phone.outlined() not in ([], ['red']), [heard, phone.outlined()])
+    phone.talk('Red Button')
+    phone.page.wait_for_timeout(650)                 # a key that has just changed its words takes no press meant for the last one
+    phone.press('[data-hook="guide-yes"]')
+    phone.page.wait_for_selector('.np-pad')
+    quiet = phone.page.evaluate('[_lines.at(-1).off, getComputedStyle(document.getElementById("pguide")).visibility]')
+    for c in '90':
+        phone.press(f'.np-pad button:text-is("{c}")')
+    phone.press('#countPage [data-look="go"]')
+    heard = phone.says()
+    check('Over the number pad she is quiet, and goes on once the figure is typed', quiet == [True, 'hidden'] and phone.row('red')['q'] == 90 and heard, [quiet, heard, phone.row('red')])
+    phone.press('[data-hook="guide-pause"]')
+    before = phone.kept()
+    phone.page.evaluate("_lines.at(-1).on.heard('Pink Button, none', false)")
+    check('While she waits nothing is heard', phone.kept() == before and phone.page.evaluate('_lines.at(-1).off'), phone.kept())
+    phone.press('[data-hook="guide-go"]')
+    phone.says()
+    phone.press('#countPage [aria-label="Close"]')
+    phone.page.wait_for_timeout(200)
+    check('Closing the page lets the microphone go and takes her bar away', phone.page.evaluate('[LRFCountVoice.on(), _lines.at(-1).off, document.body.classList.contains("count-voice")]') == [False, True, False])
+    phone.page.close()
+
+
+def to_the_end(chrome):
+    phone = Phone(chrome)
+    phone.page.evaluate(FEW)
+    heard = [phone.start(), *phone.talk('three quarters, 2025', 'skip', 'both unopened', 'full', 'what’s short')]
+    check('Asked what is short in the middle, she says how much is counted and "so far"', 'so far' in heard[-1] and 'counted.' in heard[-1], heard)
+    heard = phone.talk('no', 'one', 'half')
+    rows = {r['key']: r for r in phone.page.evaluate(LIST)['rows']}
+    check('A packet of five is asked how many are unopened, then the open one', rows['start']['q'] == 150 and rows['start']['counted'], [heard, rows['start']])
+    heard += phone.talk('Red Button, full')
+    all_in = phone.page.evaluate(LIST)
+    check('The last packet ends the count, with what is short', all_in['counted'] == len(all_in['rows']) and 'That’s all of them.' in heard[-1] and 'short' in heard[-1], heard)
+    phone.shot('end')
+    phone.page.wait_for_timeout(650)                 # a key that has just changed its words takes no press meant for the last one
+    phone.press('[data-hook="guide-yes"]')
+    phone.page.wait_for_timeout(300)
+    check('Her green key opens the order sheet, and she is gone', phone.page.evaluate('!LRFCountVoice.on() && document.getElementById("countPage").hidden'))
+    phone.page.close()
+
+
+def without_ears(chrome):
+    phone = Phone(chrome, quiet=True, size=(360, 640))
+    heard = [phone.start()]
+    phone.press('[data-row="pink"] [data-pics] [data-value="0.5"]')
+    heard.append(phone.says())
+    check('With no signal and no speech on the phone she says so once, and keeps up with what is pressed',
+          'can’t hear you' in heard[0] and 'can’t hear you' not in heard[1] and phone.page.evaluate('_lines.length') == 0 and phone.row('pink')['q'] == 2800, heard)
+    phone.page.close()
+
+
+def every_size(chrome):
+    for size in ((320, 568), (360, 740), (390, 844), (740, 360), (820, 1180)):
+        phone = Phone(chrome, size=size)
+        wrong = phone.fits()
+        phone.start()
+        for line in ('', 'Mellow Star, half', 'Johnny’s', 'Pink Button, half', 'stop'):
+            if line:
+                phone.talk(line)
+            wrong += [f'{line}: {x}' for x in phone.fits()]
+            phone.shot(f'{size[0]}-{line[:6].strip()}')
+        check(f'At {size[0]} by {size[1]} every key can be pressed and her packet is in sight', not wrong, wrong)
+        phone.page.close()
+
+
+def not_for_everybody(chrome):
+    phone = Phone(chrome)
+    phone.page.evaluate('LRFApp.crew = true; LRFSeedCount.close(); LRFSeedCount.open()')
+    check('A helper’s phone has no key for her here', phone.page.locator('[data-hook="count-scout"]').count() == 0)
+    phone.page.close()
+
+
+with sync_playwright() as pw:
+    try:
+        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        for part in (one_record, unclear, put_right, by_thumb, to_the_end, without_ears, every_size, not_for_everybody):
+            if ONLY and part.__name__ not in ONLY:
+                continue
+            try:
+                part(browser)
+            except Exception as err:      # one part that stops is told by name, and the others still run
+                check(f'{part.__name__} runs to its end', False, str(err)[:900])
+        check('No errors on the page', not errors, errors)
+    finally:
+        browser.close()
+        server.shutdown()
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed, 'details': details}, ensure_ascii=False, indent=None))
