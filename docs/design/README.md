@@ -33,7 +33,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | The Map through the year: play or slide the date | `map-year/round-2/` | **Kept** (December 29, 2026, 3:59 pm), with a polish that is in round 2 | #1750 |
 | Successions, from a crop: beds, towers and crates | `successions/from-a-crop/`; earlier rounds on branch `design/successions-refresh` | Drawn (December 29, 2026): three forms, one finished, in the review book. Planning from a bed is in, on the Map (#1740) | An answer in the review book; #1305 |
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
-| How good was the forecast? What it said each week beside what was picked and sold | `forecast-look-back/round-1/` | Three forms drawn, the hills advised (December 29, 2026, book page 264) | An answer in the book; #1701 |
+| How good was the forecast? What it said each week beside what was picked and sold | `forecast-look-back/round-2/` | Round 1, as hills, sent back (December 29, 2026): "Shouldn't this be with a bar graph?"; round 2 is drawn as bars (book page 268) | An answer in the book; #1701 |
 | What got done each day, on Today: picked, watered, done and still waiting | `day-record/round-1/` | Three forms drawn, the day in photos advised (December 30, 2026, book page 267) | An answer in the book; #1299 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
