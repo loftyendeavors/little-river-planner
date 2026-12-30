@@ -58,7 +58,7 @@
       crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
       year: door('A Season with Scout', Parts.icon('spark'), () => root.LRFYearWalk.open(), { hook: 'more-year' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
-      seed: door('Seed', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
+      seed: door('Seed library', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };

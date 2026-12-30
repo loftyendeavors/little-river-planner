@@ -192,7 +192,7 @@ def run(p, width, mic, tone):
     answers += ["Yes."] * 40
     hook("guide-start").click()
     hook("guide-yes").wait_for()
-    if hook("guide-yes").inner_text() == "Use the microphone":
+    if hook("guide-yes").text_content() == "Use the microphone":
         page.wait_for_selector('#pguide[data-ready="yes"]')
         hook("guide-yes").click()
     page.wait_for_function("document.querySelector('#pguide').hidden", timeout=120000)
@@ -239,7 +239,7 @@ def run(p, width, mic, tone):
         if page.locator("#pguide").is_hidden() or hook("guide-yes").inner_text() == "Close":
             break
         q = hook("guide-ask").inner_text()
-        mute = hook("guide-yes").inner_text() == "Use the microphone"
+        mute = hook("guide-yes").text_content() == "Use the microphone"
         hook("guide-no" if mute else "guide-yes").click()
         page.wait_for_function("q => document.querySelector('#pguide').hidden || document.querySelector('#pguide').dataset.ready === 'no' || document.querySelector('[data-hook=\"guide-ask\"]').textContent !== q", arg=q)
     check(name("a reload starts the day afresh, and it can be done by pressing alone"), again == due and ev("LRFScoutGuide.day().jobs") == 0, [again, ev("LRFScoutGuide.day().jobs")])

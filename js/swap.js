@@ -413,7 +413,7 @@
           return h('li', `${b ? App.bedLabel(b) : 'A bed'}: the moved harvest runs into ${other ? App.cropLabel(other) : 'the next planting'}${o.otherIn ? ` (goes in ${day(o.otherIn)})` : ''}. It is placed anyway, and waits under “Loose ends”.`);
         }), view.overlaps.length > 6 ? h('li', `and ${num(view.overlaps.length - 6)} more`) : null) : null);
       apply.disabled = !view.ticked;
-      apply.textContent = view.ticked ? `Put ${to.name} in ${plural(view.ticked, 'planting')}` : 'Put it in their place';
+      apply.replaceChildren(view.ticked ? UI.own(to.name, 'Put ', ` in ${plural(view.ticked, 'planting')}`) : 'Put it in their place');
     }
 
     apply.addEventListener('click', () => {
@@ -424,7 +424,7 @@
       if (onDone) onDone(done);
     });
     const el = h('dialog.dialog.sw', { dataset: { hook: 'swap-sheet' }, oncancel: e => { e.preventDefault(); close(); } },
-      h('h2', `Put another variety in place of ${from.name}`),
+      h('h2', UI.own(from.name, 'Put another variety in place of ')),
       h('p.dlg-lead', `For when ${from.name} is sold out. Each planting keeps its sowing day; where the days to harvest differ, the harvest moves. Nothing changes until you press the dark button.`),
       h('header.sw-from', photo(from), h('span', h('span.row-name', from.name), h('span.row-detail', `${crop ? crop.name : 'Crop'} · ${daysOf(from)}`))),
       h('h3.sw-h', 'In its place'), pickBox,

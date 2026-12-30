@@ -212,7 +212,7 @@
       box.close();
       linkSheet(p.name, got);
     }), { hook: 'crew-new-link' });
-    const off = P.key(`Take ${p.name} off`, () => waits(off, said, async () => {
+    const off = P.key(UI.own(p.name, 'Take ', ' off'), () => waits(off, said, async () => {
       await crew().takeOff(p.id);
       box.close();
       toast(`${p.name} is off the crew`);

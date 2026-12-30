@@ -351,7 +351,7 @@
     const m = v.lead, head = P.head('Water', { tabs: v.ctx.tabs, view: 'Feed', open: v.ctx.open, keys: m ? [h('span', tanksWords(v)), recipesKey(v, 'white')] : null });
     if (!m) return [head, none(v)];
     const trips = trip(v), scout = m.hasStrength ? asked(v, m) : null;
-    const card = (x, main) => h('section.np-card.np-w-fill', { 'aria-label': title(x), dataset: { hook: 'tk-lead-card', dosatron: x.d.id } }, h('header', h('h2', title(x)), h('p', about(x))),
+    const card = (x, main) => h('section.np-card.np-w-fill', { 'aria-label': title(x), dataset: { hook: 'tk-lead-card', dosatron: x.d.id } }, h('header', h('h2', UI.named(title(x), [x.d.name])), h('p', about(x))),
       x.hasStrength ? h('div.np-w-pans', x.tankStates.map(t => pan(v, x, t, t === main))) : unset(v, x));
     return [head,
       v.done ? h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', v.done.tankStates.map(t => drawn(v.done, t, 92, true))),
@@ -381,18 +381,18 @@
   }
   function phoneAll(v) {
     const m = v.lead, lead = !m.hasStrength || !todo(m).length ? '' : doing(m).replace(' tanks', ''), trips = trip(v);
-    return [P.phoneHead(v.models.length > 1 ? `All ${num(v.models.length)} Dosatrons` : m.d.name, { note: others(v.models) === 'The others' ? 'None marked filled yet' : 'the first to run out on top', back: back(v) }),
+    return [P.phoneHead(v.models.length > 1 ? `All ${num(v.models.length)} Dosatrons` : UI.own(m.d.name), { note: others(v.models) === 'The others' ? 'None marked filled yet' : 'the first to run out on top', back: back(v) }),
       h('section.np-card.np-w-outs', { 'aria-label': 'Every Dosatron' }, rows(v, [m, ...v.rest], lead), trips), recipesKey(v, 'white')];
   }
   function phoneDone(v, m) {
     const rest = v.models.filter(x => x !== m);
-    return [P.phoneHead(m.d.name, { note: doing(m), back: back(v), keys: allKey(v, m) }),
+    return [P.phoneHead(UI.own(m.d.name), { note: doing(m), back: back(v), keys: allKey(v, m) }),
       h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', m.tankStates.map(t => drawn(m, t, 200))), h('div', h('p', h('b', `${m.pair ? 'Both are' : 'It is'} ${m.tankStates.every(brimming) ? 'full' : 'filled'}`), nextFill(m) ? h('small', `Next about ${nextFill(m)}`) : null), undoKey(v, m, latest(m), { big: true }))),
       h('section.np-card.np-w-off-shelf', h('p', 'Taken off the shelf'), h('b', offShelf(m))),
       rest.length ? [h('h3.np-w-said', others(rest)), h('section.np-card.np-w-outs', rows(v, rest))] : recipesKey(v, 'white')];
   }
   function phoneFill(v) {
-    const m = v.lead, head = P.phoneHead(m.d.name, { note: m.hasStrength ? doing(m) : 'Strength not set', back: back(v), keys: allKey(v, m) });
+    const m = v.lead, head = P.phoneHead(UI.own(m.d.name), { note: m.hasStrength ? doing(m) : 'Strength not set', back: back(v), keys: allKey(v, m) });
     if (!m.hasStrength) return [head, h('section.np-card', unset(v, m)), v.models.length > 1 ? null : recipesKey(v, 'white')];
     const t = m.tankStates.find(x => x.slot === at.slot) || todo(m)[0] || m.tankStates[0], done = filledToday(t), last = done ? lastFill(t) : null, scout = m.pendingSuggestion && !changes(m.pendingSuggestion, t) ? null : asked(v, m), mix = done ? null : mixing(v, m, t), lacks = missing(m);
     const tabs = m.pair ? P.segment(m.d.name, m.tankStates.map(x => [x.slot, [filledToday(x) ? tick() : null, `Tank ${x.index}`]]), t.slot, slot => {

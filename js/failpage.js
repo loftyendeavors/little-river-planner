@@ -105,7 +105,7 @@
   const placeOf = () => [App.bedLabel(st.out.bed).replace(' · ', ' '), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
   function head() {
     const phone = P.onPhone(), n = st.steps.length;
-    return h('header', phone || st.at > 0 ? P.key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', `${nameOf()} Failed`, h('small', placeOf())),
+    return h('header', phone || st.at > 0 ? P.key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', UI.own(nameOf(), '', ' Failed'), h('small', placeOf())),
       n > 1 ? h('span.np-fp-dots', { role: 'img', 'aria-label': `Question ${st.at + 1} of ${n}` }, st.steps.map((_, i) => h('i', { 'data-on': i <= st.at }))) : null,
       phone ? null : P.key('', leave, { icon: 'close', look: 'white', label: 'Close' }));
   }

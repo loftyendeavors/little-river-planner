@@ -212,7 +212,7 @@
       const own = c.crop && (App.state.plan.crops || []).some(x => x.id === c.crop.id), how = howOf(c), live = (c.crop && c.crop.liveSow && typeof c.crop.liveSow === 'object' ? c.crop.liveSow : {}), many = c.takes.length > 1;
       return [...c.takes.map(take => {
         const name = many ? `${c.name}, ${kitchenOf(take.plan)}` : c.name;
-        return h('section', { dataset: { take: take.row.id } }, h('h3', kitchenOf(take.plan)),
+        return h('section', { dataset: { take: take.row.id } }, h('h3', { 'data-own': true }, kitchenOf(take.plan)),
           h('div.np-lt-three', SEASONS.map(([k, words]) => h('div', h('span', `${words} a week`), amounts.week(take, name, k)))),
           h('div.np-lt-three', h('div', h('span', 'Days to grow'), amounts.days(take, name)), h('div', h('span', 'A tray'), amounts.price(take, name)),
             P.key('Take out', () => save(take.plan, now => ({ rows: now.rows.filter(x => x.id !== take.row.id) }), `${c.name} taken out`), { shut: take.plan.rows.length < 2, hook: 'live-take-out', label: `Take ${c.name} out of ${kitchenOf(take.plan)}` })));
@@ -226,7 +226,7 @@
   }
   const datesWindow = () => open('When the kitchens take trays', { note: 'Trays are ready on Mondays', hook: 'live-dates' }, () => {
     const m = model();
-    return m.mine.map(plan => h('section', m.mine.length > 1 ? h('h3', kitchenOf(plan)) : null, DATES.map(x => line(x[1], dateKey(plan, x, m.mine.length > 1 ? kitchenOf(plan) : '')))));
+    return m.mine.map(plan => h('section', m.mine.length > 1 ? h('h3', { 'data-own': true }, kitchenOf(plan)) : null, DATES.map(x => line(x[1], dateKey(plan, x, m.mine.length > 1 ? kitchenOf(plan) : '')))));
   });
   const customers = (chosen, change) => h('select', { 'aria-label': 'Customer', onchange: change }, h('option', { value: '' }, 'No customer'), (App.state.plan.customers || []).map(c => h('option', { value: c.id, selected: c.id === chosen }, c.name || c.id)));
   const kitchenWindow = id => open('This kitchen', { hook: 'live-kitchen' }, () => {
@@ -268,7 +268,7 @@
     open('Add a crop', { hook: 'live-add-crop' }, () => {
       const all = plans(), plan = all.find(p => p.id === to);
       if (!plan) return null;
-      return [shown === 'all' && all.length > 1 ? P.segment('For', all.map(p => [p.id, kitchenOf(p)]), to, id => {
+      return [shown === 'all' && all.length > 1 ? P.segment('For', all.map(p => [p.id, UI.own(kitchenOf(p))]), to, id => {
         to = id;
         box.paint();
       }) : null, ...cropChoice(plan.rows, async (text, known) => {
@@ -432,7 +432,7 @@
   // ── the page ──
   const render = () => View().render();
   const noteOf = m => (m.all.length || m.fig.trays ? `${plural(m.fig.trays, 'tray')}, ${money(m.fig.revenue, true)} projected` : 'No kitchen yet');
-  const choice = m => (m.all.length > 1 ? P.segment('Kitchen', [['all', m.all.length === 2 ? 'Both kitchens' : 'All kitchens'], ...m.all.map(p => [p.id, kitchenOf(p)])], shown, to => {
+  const choice = m => (m.all.length > 1 ? P.segment('Kitchen', [['all', m.all.length === 2 ? 'Both kitchens' : 'All kitchens'], ...m.all.map(p => [p.id, UI.own(kitchenOf(p))])], shown, to => {
     asked = to;
     render();
   }) : null);

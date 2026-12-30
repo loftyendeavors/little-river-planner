@@ -21,7 +21,7 @@
     bed = planting ? { ...root.LRFBedRow.show(planting), figure, planned: planting.planned } : null;
     if (bed) stand(root.LRFScoutGuide.heardCount());
     return h('section.np-asked', { 'aria-label': 'The job Scout asks about', 'data-one': pics.childElementCount === 1, dataset: { hook: 'today-asked', jobs: JSON.stringify(ts.map(t => t.key)) } },
-      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', title), n ? h('p', figure, of ? ` ${of}` : '') : null, where ? h('p', where) : null, bed && bed.el));
+      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', figure, of ? ` ${of}` : '') : null, where ? h('p', where) : null, bed && bed.el));
   }
   /** The bed as Scout heard it, "only 40 went in", before it is saved; null: as planned. */
   function stand(count) {

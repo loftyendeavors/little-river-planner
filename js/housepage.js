@@ -144,7 +144,7 @@
     }
     function airCard(x) {
       const st = H.state(x, Date.now()), old = !x.now || H.isOld(x, Date.now()), age = K.readingAgeMin(x), piloted = BOARD.pilotSays(x);
-      return h('section.np-card.np-hs-air', { 'aria-label': 'Air', 'data-bad': old || st.level === 'alert' }, phone() ? null : h('header', h('div', h('h2', K.viewName(x)), h('p', [crops(x.id), x.now ? `read at ${readAt(x)}` : ''].filter(Boolean).join(', '))), h('span.np-hs-state', { 'data-look': st.level }, st.level === 'ok' ? 'Well' : st.word)),
+      return h('section.np-card.np-hs-air', { 'aria-label': 'Air', 'data-bad': old || st.level === 'alert' }, phone() ? null : h('header', h('div', h('h2', { 'data-own': true }, K.viewName(x)), h('p', [crops(x.id), x.now ? `read at ${readAt(x)}` : ''].filter(Boolean).join(', '))), h('span.np-hs-state', { 'data-look': st.level }, st.level === 'ok' ? 'Well' : st.word)),
         old ? [P.dial({ name: K.viewName(x), tempF: null, ...view.stands(x) }, { ends: true }), unread(x)] : [P.dial({ name: K.viewName(x), tempF: x.now.tempF, ...view.stands(x) }, { ends: true }), humidity(x), age > OLDEST ? h('p.np-hs-damp', named(P.key('Read again', view.read, { look: 'quiet' }), 'read')) : null],
         piloted ? h('p.np-hs-damp', piloted) : null, old ? null : move(x), phone() ? null : setPoints(x));
     }
@@ -338,7 +338,7 @@
       };
       const pick = P.segment('Show', has.map(([key, c]) => [key, c.name]), one, choose);
       pick.querySelectorAll('button').forEach((b, i) => named(b, 'chart.' + has[i][0]));
-      return h('section.np-card.np-hs-past', { 'aria-label': 'The last days', dataset: { hook: 'house-past' } }, h('header', h('div', h('h3', said.text), said.sub ? h('p', said.sub) : null), whole ? null : pick), facts(x),
+      return h('section.np-card.np-hs-past', { 'aria-label': 'The last days', dataset: { hook: 'house-past' } }, h('header', h('div', h('h3', { 'data-own': true }, said.text), said.sub ? h('p', said.sub) : null), whole ? null : pick), facts(x),
         whole ? h('div.np-hs-charts', has.map(([, c]) => h('div', h('h4', c.name), c.paint(x)))) : CHARTS[one].paint(x),
         K.W ? named(P.key('Full forecast', view.weather, { look: 'quiet' }), 'forecast') : null);
     }
@@ -387,7 +387,7 @@
       const ids = order(), n = ids.indexOf(id), next = way => P.key('', () => open(ids[(n + way + ids.length) % ids.length]), { icon: way < 0 ? 'left' : 'right', look: 'white', label: way < 0 ? 'The house before' : 'The next house' });
       const st = x && H.state(x, Date.now()), part = x ? at.part : at.part === 'air' ? 'water' : at.part, parts = [x ? ['air', 'Air'] : null, ...(garden(id) ? [['water', 'Water'], ['crops', 'Crops']] : [])].filter(Boolean), title = nameOf(id);
       const note = at.sub === 'heat' ? 'Heat and vents' : at.sub === 'past' ? 'The last days' : x ? `${st.level === 'ok' ? 'Well' : st.word}${x.now ? ` at ${readAt(x)}` : ''}` : crops(id);
-      const head = P.phoneHead(title, { note, back: at.sub ? () => sub('') : close, keys: at.sub ? null : h('div.np-trio', next(-1), next(1)) });
+      const head = P.phoneHead(UI.own(title), { note, back: at.sub ? () => sub('') : close, keys: at.sub ? null : h('div.np-trio', next(-1), next(1)) });
       const body = at.sub === 'heat' ? [h('section.np-card', setPoints(x)), heatCard(x)] : at.sub === 'past' ? [pastCard(x), tonightCard(x), more(id)]
         : part === 'water' ? [waterCard(id), x ? null : more(id)] : part === 'crops' ? [x ? null : weekCard(id), cropsCard(id), RISK.card(id, x)]
           : [needsCard(x), airCard(x), weekCard(id), doorsCard(id), phoneRow('Heat and vents', x.hold ? 'Settings are locked' : 'Set points, vents, heat, close up for wind', () => sub('heat'), 'heat'), x.now ? phoneRow('The last days', lead(x).text, () => sub('past'), 'past') : more(id)];

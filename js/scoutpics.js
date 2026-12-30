@@ -21,7 +21,7 @@
       i === PHOTOS - 1 && lines.length > PHOTOS ? h('i', `+${lines.length - PHOTOS + 1}`) : null));
     const one = lines.length === 1 ? lines[0] : null, id = lines[0].variety?.id;
     const name = one ? one.variety?.name || cap(crops[0]) : crops.length <= 2 ? cap(crops.join(', ')) : `${lines.length} varieties`;
-    return tile('photo', h('span.np-asked-shots', { 'data-n': few.length }, pics), `${name}: see it in Seeds`, () => {
+    return tile('photo', h('span.np-asked-shots', { 'data-n': few.length }, pics), `${name}: see it in Seed library`, () => {
       if (id) root.LRFSeeds?.showFound?.({ varietyId: id });
       root.LRFFind.riverGo('view:seeds');
     });

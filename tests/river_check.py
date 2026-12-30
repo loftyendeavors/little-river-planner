@@ -11,6 +11,9 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pages import as_typed
+
 
 LATE_STAY = "(() => { let own; Object.defineProperty(window, 'LRFTodayMissed', { configurable: true, get: () => own, set: x => { own = x; x.wait = 1e4; } }); })();"   # every late sowing stays in the lists, for the checks of the late jobs' own workings; what leaves them after two weeks is today_check.py's
 
@@ -1963,7 +1966,7 @@ def corrects(browser, width):
 
 
 with sync_playwright() as pw:
-    chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    chromium = as_typed(pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]))
     for size in [1440, 390]:
         for part, what in [(run, "Scout"), (guide, "the day's jobs"), (moves, "moving a planting"), (corrects, "correcting a harvest")]:
             if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue

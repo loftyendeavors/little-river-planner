@@ -61,7 +61,7 @@
       sent:()=>`${to(r.sent.to.split(', '))}<small>Sent ${sentOn(r.sent)}</small></p>${r.left?`<p>${cash(r.left)} still to pay</p>`:''}${pdf}`,
       paid:()=>`${r.sent?to(r.sent.to.split(', '))+`<small>Sent ${sentOn(r.sent)}</small></p>`:'<p>QuickBooks says this invoice is paid.</p>'}${pdf}`
     };
-    return `<div class="np-bi" ${at.opened?'data-opened':''}>${list}${paper}<section class="np-or-card np-bi-send" data-panel><h3>${r.state==='paid'?`Paid by ${esc(r.name)}`:`${r.state==='sent'?'Sent to':'Send to'} ${esc(r.name)}`}</h3>
+    return `<div class="np-bi" ${at.opened?'data-opened':''}>${list}${paper}<section class="np-or-card np-bi-send" data-panel><h3>${r.state==='paid'?'Paid by':r.state==='sent'?'Sent to':'Send to'} <span data-own>${esc(r.name)}</span></h3>
       ${words[r.state]()}${nkey('bi-order','Open the order','quiet',`data-key="${esc(r.key)}"`)}</section></div>`;
   }
   const api = {read,toSend,page};

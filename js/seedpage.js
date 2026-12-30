@@ -147,7 +147,7 @@
   }
   /** The head while Orders stands in the list's place: how the sheet leaves the planner, and the way back. */
   function drawOrdersHead(host, short) {
-    const back = key('Seed', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
+    const back = key('Seed library', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
     const head = P.head('Orders', { tabs: TABS(), view: 'seeds', open: id => (id === 'seeds' ? leaveOrders() : goTo(id)), keys: [...root.LRFSeedOrders.keys(key), back] });
     head.querySelector('h1').id = 'sdTitle';
     head.querySelector('nav').after(h('p.np-sd-figs', { id: 'sdFigs' }, h('span', short.length ? [h('b', num(short.length)), ' short of seed or plants'] : 'Enough seed for everything still to sow')));
@@ -158,7 +158,7 @@
     schedule();
     requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdOrder'); if (el) el.focus({ preventScroll: true }); }));
   }
-  const TABS = () => P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'One figure']] : [t]));
+  const TABS = () => P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'Crop figures']] : [t]));
   function drawHead(host) {
     const any = lines.length > 0, short = lines.filter(x => x.r.short > 0), from = new Map(short.map(x => [x, shortFrom(x.r)])), next = [...from.values()].filter(Boolean).sort((a, b) => a - b)[0], first = next ? short.filter(x => +from.get(x) === +next) : [], n = first.length;
     if (ui.orders) { drawOrdersHead(host, short); return; }
@@ -167,7 +167,7 @@
       choice('sdAddHand', 'A variety, by hand', 'Name, crop and days', () => S.openVariety(null)), choice('sdAddCrop', 'A crop', 'With figures of its own', () => root.LRFCropView.add(''))]);
     const head = P.head('Crops', { tabs: TABS(), view: 'seeds', open: goTo, keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
       any ? key('Count seed', () => root.LRFSeedCount.open(), { look: ui.sel && !ui.sel.auto ? 'white' : 'go' }, { id: 'sdCount', hook: 'count-seed', key: 'count' }) : null,
-      menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seed' }, { hook: 'seeds-more', key: 'more' }), 'More of Seed', moreRows)] });
+      menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seed library' }, { hook: 'seeds-more', key: 'more' }), 'More of Seed library', moreRows)] });
     head.querySelector('h1').id = 'sdTitle';
     if (any) {
       const late = next && next < today(), verb = next && first.every(x => !seedUnit(x.r)) ? (late ? 'were due out' : 'go out') : late ? 'were due' : 'sown';

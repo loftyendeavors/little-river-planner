@@ -32,7 +32,7 @@ def run(page):
     if PHONE: js("d => LRFCratesPage.open({ day: d })", DAY)
     else:
         js("LRFApp.setView('map')"); page.wait_for_function("LRFMapPage.lay() && LRFMapPage.studio().idle()")
-        says = "[...document.querySelectorAll('#mapPage button')].map(b => b.innerText).find(x => /^Plant /.test(x))"
+        says = "[...document.querySelectorAll('#mapPage button')].map(b => b.textContent).find(x => /^Plant /.test(x))"
         js("LRFMapPage.acts().garden.open(LRFMapPage.lay().gardens.find(g => g.kind === 'crates'))"); page.wait_for_function(f"{says} === 'Plant crates'")
         js("LRFMapPage.acts().whole()"); page.wait_for_function(f"{says} === 'Plant a crop'")
         js("d => LRFCratesPage.open({ day: d, gardens: LRFMapPage.lay().gardens.find(g => g.kind === 'crates').ids })", DAY)

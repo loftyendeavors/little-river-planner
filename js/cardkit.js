@@ -273,7 +273,7 @@
    * nor with `why`, which says why the figure is closed.
    */
   function cell(label, value, o = {}) {
-    const body = [h('small', label), h('b', value), o.under != null ? h('small.u', o.under) : null];
+    const body = [h('small', UI.units(label)), h('b', value), o.under != null ? h('small.u', o.under) : null];
     const attributes = { dataset: { hook: 'gc-cell', cell: o.key || '' }, title: o.why || null }, tone = (o.off ? '.off' : '') + (o.warn ? '.warn' : '');
     if (readOnly() || o.why || (!o.type && !o.press)) return h('div.gc-cell' + tone, attributes, body);
     const button = h('button.gc-cell' + tone, { type: 'button', ...attributes, title: o.title || 'Press to change' }, body);
@@ -290,7 +290,7 @@
   }
   function typeInto(button, label, o) {
     const input = h('input', { type: 'number', step: 'any', min: 0, value: o.type.value, 'aria-label': label });
-    const box = h('div.gc-cell.typing', h('small', label), input, o.under != null ? h('small.u', o.type.unit || '') : null);
+    const box = h('div.gc-cell.typing', h('small', UI.units(label)), input, o.under != null ? h('small.u', o.type.unit || '') : null);
     const current = sincePlan();
     let done = false;
     const end = keep => {

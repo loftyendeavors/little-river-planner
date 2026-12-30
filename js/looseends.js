@@ -13,7 +13,7 @@
   const phone = () => document.body.classList.contains('phone');
   /** What these two ask is mended on Seed as a computer has it, so on a phone they say where that is and have no key. */
   const away = r => phone() && (r.key === 'lots' || r.key === 'starts');
-  const AWAY = 'On Seed, in the full planner';
+  const AWAY = 'In Seed library, in the full planner';
 
   function go(open) {
     close();

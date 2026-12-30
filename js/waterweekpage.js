@@ -186,7 +186,7 @@
     }, { hook: 'ww-zone-out', shut: v.shut }) : null, meters.length ? tab('meters', 'Meters ' + meters.length, 'ww-meters') : null, key('What it got', () => toGarden(), { hook: 'ww-garden' })),
     at.open.has('hand') ? h('div.np-ww-opened', h('p', 'Run it on its clock or at the valve, then record it. The planner starts nothing.'),
       key('Write down a watering', () => v.ctx.record(z.id), { hook: 'ww-record', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })) : null,
-    at.open.has('meters') ? h('div.np-ww-opened', meters.map(p => key(`Bed ${bedName(p)}`, () => toGarden({ show: 'meters', meter: p.id }), { hook: 'ww-meter' }))) : null];
+    at.open.has('meters') ? h('div.np-ww-opened', meters.map(p => key(UI.own(bedName(p), 'Bed '), () => toGarden({ show: 'meters', meter: p.id }), { hook: 'ww-meter' }))) : null];
   }
   function whyList(v, z) {
     const { ask, item, row } = z, skips = row.thisWeek.skipDays, why = row.why.map(x => x.text);
@@ -197,9 +197,9 @@
   }
   function zonePanel(v, z, close) {
     const { row } = z, g = gardensOf(v).find(x => x.zones.includes(z)) || { name: placeOf(z.gardenId), zones: [z] }, it = stands(v, z), says = z.row.now && answerOf(v, z), asked = z.ask && !z.ask.answer && !z.ask.blockedBy, why = at.open.has('why');
-    return h('section.np-card.np-ww-panel', { 'aria-label': nameOf(z), dataset: { zone: z.id } }, h('header', h('h3', g.name), h('small', clockOf(row)), close),
-      g.zones.length > 1 ? P.segment('Its zones', g.zones.map(x => [x.id, shortName(x)]), z.id, id => press(v, id)) : null,
-      h('div.np-ww-says', h('h2', { 'data-tone': it.tone }, it.words + (it.ahead && asked ? ' if left' : '')), key('Why', () => unfold(v, 'why'), { hook: 'ww-why', look: 'quiet', on: why || null })),
+    return h('section.np-card.np-ww-panel', { 'aria-label': nameOf(z), dataset: { zone: z.id } }, h('header', h('h3', { 'data-own': true }, g.name), h('small', clockOf(row)), close),
+      g.zones.length > 1 ? P.segment('Its zones', g.zones.map(x => [x.id, root.LRFUI.own(shortName(x))]), z.id, id => press(v, id)) : null,
+      h('div.np-ww-says', h('h2', { 'data-tone': it.tone, 'data-own': true }, it.words + (it.ahead && asked ? ' if left' : '')), key('Why', () => unfold(v, 'why'), { hook: 'ww-why', look: 'quiet', on: why || null })),
       says ? h('p.np-ww-source', [it.ahead || it.words === 'Good all week' ? '' : says.more, row.measured ? 'As its meter reads' : 'An estimate, not a reading'].filter(Boolean).join('. ')) : h('p.np-ww-source', notRead(z)),
       why ? whyList(v, z) : null, says ? bigWeek(v, z) : null, totals(v, z), standing(v, z), tanksOf(v, [z]).map(m => fedBy(v, m)), zoneKeys(v, z));
   }
@@ -225,7 +225,7 @@
   const hills = () => s('svg.np-ww-hills', { viewBox: '0 0 640 130', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path', { d: 'M0 78C90 30 170 34 262 66s210 22 378-44v108H0z', fill: '#fff', opacity: 0.07 }),
     s('path', { d: 'M0 104C120 62 230 70 330 92s200 6 310-34v72H0z', fill: '#fff', opacity: 0.08 }), s('path', { d: 'M0 122C150 92 280 98 390 110s170 0 250-18v38H0z', fill: '#062a18', opacity: 0.32 }));
   /** The card that leads: the one thing to answer first, or that nothing waits. */
-  const leadCard = ({ title, words, why, keys = [], note }) => h('section.np-ww-lead', { 'aria-label': 'Needs you', dataset: { hook: 'wf-needs' } }, hills(), h('h2', title), h('p', words), why ? h('p', why) : null,
+  const leadCard = ({ title, words, why, keys = [], note }) => h('section.np-ww-lead', { 'aria-label': 'Needs you', dataset: { hook: 'wf-needs' } }, hills(), h('h2', { 'data-own': true }, title), h('p', words), why ? h('p', why) : null,
     keys.length || note ? h('div', keys, note ? h('small', note) : null) : null);
   const NOT_SENT = 'Nothing is sent to the clocks';
   const SET_THEM = 'Set the minutes on the clocks: nothing is sent to them.';
@@ -332,7 +332,7 @@
   function byHand(v) {
     const all = v.week.byHand.filter(g => App.shows().garden(gardenOf(g.gardenId))), open = at.open.has('by-hand'), shown = open || all.length <= HANDS + 1 ? all : all.slice(0, HANDS);
     if (!all.length) return null;
-    return h('section.np-ww-row', { 'aria-label': 'By hand, no valve' }, h('p', h('b', 'By hand'), h('small', 'No valve')), h('div', shown.map(g => key(placeOf(g.gardenId), () => v.ctx.garden(g.gardenId), { hook: 'ww-garden' })),
+    return h('section.np-ww-row', { 'aria-label': 'By hand, no valve' }, h('p', h('b', 'By hand'), h('small', 'No valve')), h('div', shown.map(g => key(UI.own(placeOf(g.gardenId)), () => v.ctx.garden(g.gardenId), { hook: 'ww-garden' })),
       shown.length < all.length ? key(`+${all.length - shown.length}`, () => unfold(v, 'by-hand'), { hook: 'ww-hand-more', label: `${all.length - shown.length} more` }) : null));
   }
   /** The pages that keep the waterings, soil readings, feed totals and lab tests, until each has its place in the new look. */
@@ -343,7 +343,7 @@
     if (!zones.length) return null;
     return h('section.np-ww-row', { 'aria-label': 'Zones resting', 'data-open': open }, h('button', { type: 'button', 'aria-expanded': String(open), dataset: { hook: 'ww-resting' }, onclick: () => unfold(v, 'resting') }, h('b', `${count(zones.length, 'zone')} resting`),
       h('small', [inside ? `Houses ${inside}` : '', zones.length - inside ? `Field ${zones.length - inside}` : ''].filter(Boolean).join(', ')), P.icon(open ? 'up' : 'down')),
-    open ? h('div', zones.map(z => key(nameOf(z), () => v.ctx.garden(z.gardenId), { hook: 'ww-rest-zone' }))) : null);
+    open ? h('div', zones.map(z => key(UI.own(nameOf(z)), () => v.ctx.garden(z.gardenId), { hook: 'ww-rest-zone' }))) : null);
   }
 
   // ── with nothing to water ──
@@ -357,7 +357,7 @@
       s('g', { 'clip-path': 'url(#np-ww-field)' }, Array.from({ length: 26 }, (_, i) => s('path', { d: `M${600 + i * 62} 430C${760 + i * 48} 380 ${960 + i * 30} 340 ${1090 + i * 17} 296`, fill: 'none', stroke: '#fff', 'stroke-opacity': n(0.3 - Math.abs(i - 13) * 0.012), 'stroke-width': 2.5 }))),
       ridge(392, 14, near ? '#2c7a50' : '#5f9f7d', 4));
   }
-  const landscape = (title, words, near, ...keys) => h('section.np-ww-land', { 'aria-label': title }, scene(near), h('h2', title), h('p', words), h('div', keys));
+  const landscape = (title, words, near, ...keys) => h('section.np-ww-land', { 'aria-label': title }, scene(near), h('h2', { 'data-own': true }, title), h('p', words), h('div', keys));
   /** The first planting that goes into a bed with a zone, today or later: { p, bed, on }; null for none planned. */
   function firstPlanting(v) {
     const eng = App.state.engine, beds = new Set(v.zones.flatMap(z => book().zones?.[z.id]?.beds || []));

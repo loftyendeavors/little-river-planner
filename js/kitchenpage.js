@@ -399,10 +399,10 @@
       } })));
     const crops = h('section', tools, h('div.np-kt-crops', shown.map(c => crop(c, d, held))), shown.length ? null : h('p.np-kt-say', term ? 'No crop by that name.' : 'No crop of these kinds.'));
     if (!small) {
-      return [h('header.np-head', P.key('', close, { icon: 'left', look: 'white', label: 'Back to Kitchens' }), h('h1', name), h('span.np-kt-is', page ? page.paused ? 'Their page is paused' : 'Their page is on' : 'No page yet'), h('div.np-keys', only, main, box)), says,
+      return [h('header.np-head', P.key('', close, { icon: 'left', look: 'white', label: 'Back to Kitchens' }), h('h1', { 'data-own': true }, name), h('span.np-kt-is', page ? page.paused ? 'Their page is paused' : 'Their page is on' : 'No page yet'), h('div.np-keys', only, main, box)), says,
         h('div.np-kt-in', h('aside', which(d), live ? part(d, held, list) : null, talk()), crops)];
     }
-    return [P.phoneHead(name, { back: close }), P.phoneTabs(name, [['sees', 'What they see'], ['notes', 'Notes']], st.tab, tab => {
+    return [P.phoneHead(root.LRFUI.own(name), { back: close }), P.phoneTabs(name, [['sees', 'What they see'], ['notes', 'Notes']], st.tab, tab => {
       Object.assign(st, { tab, crop: '', pop: '' });
       host.draw();
     }), h('div.np-kt-in', st.tab === 'notes' ? talk() : [h('div.np-kt-main', main, only), says, which(d), live ? part(d, held, list) : null, crops]), box];

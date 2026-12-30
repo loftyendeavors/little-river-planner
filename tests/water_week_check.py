@@ -259,16 +259,24 @@ try:
                     break
                 tick(2000)
 
+        def reached(action):
+            """The press has reached the clocks: time that goes on before it does would count to the run."""
+            for _ in range(200):
+                if orders and orders[-1]['action'] == action:
+                    break
+                page.wait_for_timeout(50)
+            page.wait_for_timeout(50)
+
         def stop():
             read()
             south().locator('[data-hook="ck-stop"]').click()
-            page.wait_for_timeout(300)
+            reached('stop')
             read()
 
         def begin():
             south().locator('[data-hook="ck-water"]').click()
             hook(page, 'ck-start').click()
-            page.wait_for_timeout(300)
+            reached('run')
             if PHONE:   # a zone pressed has a page of its own there
                 page.locator('#waterClocks').get_by_role('button', name='Back').click()
         south = lambda: page.locator('[data-hook="ck-row"][data-station="1"]')
@@ -389,9 +397,9 @@ try:
         if not PHONE:
             page.get_by_role('button', name=re.compile('Rest of the farm')).first.click()
         today = page.locator('[data-hook="farm-line"][data-card="zones"]' if PHONE else '[data-hook="today-zones"]')
-        blind = today.inner_text()
+        blind = today.text_content()
         page.evaluate('LRFFarmWeek.weekOpts = window.read; LRFToday.refresh()')
-        check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.inner_text() != blind and 'by Sunday' in today.inner_text(), [blind, today.inner_text()])
+        check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.text_content() != blind and 'by Sunday' in today.text_content(), [blind, today.text_content()])
         page.close()
         page = farm(MONDAY, look=True)
         check('in a window that only looks, the week cannot be approved', hook(page, 'ww-approve-week').is_disabled())

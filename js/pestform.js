@@ -45,8 +45,8 @@
     box.dataset.step = now.step;
     box.toggleAttribute('data-up', !!small);
     box.setAttribute('aria-label', title);
-    const head = phone() && !small ? P.phoneHead(title, { note, back: before, scout: cross })
-      : h('header', before ? P.key('', before, { icon: 'left', look: 'white', label: 'Back' }) : null, h('div', h('h2', title), note ? h('small', note) : null), cross);
+    const head = phone() && !small ? P.phoneHead(root.LRFUI.own(title), { note, back: before, scout: cross })
+      : h('header', before ? P.key('', before, { icon: 'left', look: 'white', label: 'Back' }) : null, h('div', h('h2', { 'data-own': true }, title), note ? h('small', note) : null), cross);
     box.replaceChildren(head, ...[body].flat(2).filter(Boolean), ...(foot ? [h('div.np-pest-foot', foot)] : []));
     box.scrollTop = top;
     if (at >= 0) keys()[at]?.focus({ preventScroll: true });

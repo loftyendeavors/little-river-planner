@@ -92,7 +92,7 @@
       return box(feedWords(feed), `Covers the ${togo}${on ? ` in ${on}` : ''}. ${have}`, there?.text === text ? h('strong', P.icon('tick'), 'On Today')
         : key(there ? 'Change it on Today' : 'Plan it', () => v.ctx.save(K.task(v.book, { id, text, gardenId: v.id, date: v.day, at: new Date().toISOString() }), `On Today: ${text}`), { hook: 'ts-plan', look: 'go', shut: v.shut }));
     }
-    const lead = () => h('header.np-w-tests-lead', h('div', { dataset: { hook: 'ts-lead' } }, h('h2', title()), h('p', `${entry.name}, ${dayOf(entry)}.${v.phone && low.length + high.length !== 1 && !f.name ? '' : wasWords()}`)), advice());
+    const lead = () => h('header.np-w-tests-lead', h('div', { dataset: { hook: 'ts-lead' } }, h('h2', root.LRFUI.units(title())), h('p', `${entry.name}, ${dayOf(entry)}.${v.phone && low.length + high.length !== 1 && !f.name ? '' : wasWords()}`)), advice());
     /** One number on its tube. The good range stands at the same height on every one. */
     function read(r) {
       const [says, tone] = SAYS[r.word] || ['', ''], off = r.off ? `${printed(Number(r.off.toFixed(3)))}${v.phone || !r.unit ? '' : ` ${r.unit}`} ${r.word === 'low' ? 'under' : 'over'}` : '', own = feedOf(r);
