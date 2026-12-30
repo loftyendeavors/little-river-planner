@@ -216,6 +216,8 @@
   const OVER = / (?:gone|fixed|mended|repaired|patched|replaced|treated|sprayed|cleared|cleaned) /;
   /** A problem beside the one that was named before it, not a better name for it. */
   const ADDS = /^ and | (?:see|seeing|saw|seen|found|got|have|also|too|as well|another|other|but|plus|extra|additional|one more|some more|theres|there are) | (?:more|second) # /;
+  /** A place said with no problem named, beside the one before: "also in bed 4". "I saw it in bed 4" and "the other end" put that one right. */
+  const ADDS_PLACE = /^ and | (?:also|too|as well|another|plus|extra|one more|some more|more (?:in|on|at) beds?) /;
   const NAMES = [...Object.values(SIGN_AS), ...Object.values(PROBLEM_AS)].flat();
   /** "No thrips", "no longer limp": what follows a "no" without a pause is denied by it, and is not a word put right. */
   const NO_THING = new RegExp(` no (?:(?:more|new|real|big|signs? of|other) )*(?:longer|better|worse|more|less|good|different|idea|problems?|issues?|signs?|${NAMES.join('|')}) `);
@@ -259,7 +261,8 @@
         ids.push(b.id);
       }
     }
-    const word = `(?:\\d+|${[...Object.keys(NUMBER), ...Object.keys(BED_AS)].join('|')})`;
+    const plain = `\\d+|${Object.keys(NUMBER).join('|')}`, alike = `(?:${Object.keys(BED_AS).join('|')})(?! (?:the|sure|a|some))`;
+    const word = `(?:${plain}|${alike})`;                                  // "bed for" is bed 4, and "bed 3 too" and "bed 3 to the south" are bed 3
     const add = n => {
       const bed = beds.find(b => b.label === String(n));
       if (!bed) wrong = true;
@@ -271,7 +274,7 @@
       for (let n = from; n <= to; n++) add(n);
       return ' #';
     });
-    rest = rest.replace(new RegExp(` beds? (${word}(?: (?:(?:and|or) )?(?:bed )?${word}(?! (?:plants?|leaves|percent)))*)(?= )`, 'g'), (_, all) => {
+    rest = rest.replace(new RegExp(` beds? (${word}(?: (?:(?:(?:and|or) )?(?:bed )?(?:${plain})|(?:and|or) (?:bed )?${word})(?! (?:plants?|leaves|percent)))*)(?= )`, 'g'), (_, all) => {
       for (const w of all.split(' ')) if (numberOf(w) !== null) add(numberOf(w));
       return ' #';
     });
@@ -398,7 +401,7 @@
   const findOnly = (t, q, bare, p) => problem(t, q, p);
   const placeOf = (t, q, bare, p) => {
     const got = denied(p) ? null : place(t, q);
-    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got } : null;
+    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got, adds: ADDS_PLACE.test(t) } : null;
   };
   const yesNo = bare => (YES.test(bare) || SAVE.test(bare) ? only('yes') : NO.test(bare) ? only('no') : null);
 
