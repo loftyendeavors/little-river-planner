@@ -11,7 +11,7 @@
  *   LRFFarmDay.VERSION    one more whenever a page leaves out something the one before it held: the service keeps no older planner's over it
  *
  * What a page holds is named in make() and nowhere else, so whatever else a job carries stays on the farm. Never on it: a price, an order or whose it
- * is, a supplier, the seed on hand, a note, who did a job, a delivery but for the hour of the day's first, a lab result, and how a house or a clock is set.
+ * is, a kitchen still to be told of a failed crop, a supplier, the seed on hand, a note, who did a job, a delivery but for the hour of the day's first, a lab result, and how a house or a clock is set.
  *
  * The jobs, their amounts and their places come from the functions Today and the harvest sheet draw them with, so the page can't say another thing. Only where a job at the
  * bench is differs: it is done in the nursery, and Today names the beds its plants go to.
@@ -88,7 +88,7 @@
     const today = App.today(), told = Orders && Orders.enabled(App) ? Sheet.deliveries() : { view: null, days: [] };
     const days = Array.from({ length: DAYS }, (_, i) => {
       const day = E.d2s(E.addDays(E.s2d(today), i)), at = Sow.desk.on(day), cut = picks(day, told);
-      const house = at.house.map(t => housed(t, day));
+      const house = at.house.filter(t => !t.tells).map(t => housed(t, day));   // whom to tell of a failed crop is a customer's name
       const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, inside: roofed(x.gardens || []) }));
       // what can't be begun yet, for a spray, never stands first
       const all = [...at.late.map(t => planted(t, 'late', day)), ...cut.filter(x => !x.waits), ...pests, ...at.own.map(t => planted(t, 'todo', day)), ...house, ...cut.filter(x => x.waits), ...at.done.map(t => planted(t, 'done', day))];

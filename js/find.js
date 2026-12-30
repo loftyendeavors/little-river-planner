@@ -799,6 +799,7 @@
         add('nursery:' + id, title, 'Open in Nursery', () => root.LRFTraysView.open(id));
       }
     }
+    add('action:year-walk', 'A Season with Scout', 'Walk through the year on your plan', () => root.LRFYearWalk.open());
     if (root.LRFTour.canOpen()) add('action:tour', 'Show me around', 'Scout takes you through the planner, on a practice copy', () => root.LRFTour.open());
     if (!root.LRFPutAway.on) add('action:farm', 'Your farm', 'The season, what the farm does, saving and copies', () => root.LRFFarmPage.open());
     return out;

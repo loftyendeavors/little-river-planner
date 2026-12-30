@@ -23,6 +23,7 @@ node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two c
 node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/kitchenasks_test.cjs $APP $PLAN | named "kitchens’ asks"   # #1308: what a kitchen asks for, week by week, and the answers saved for it (js/kitchenasks.js)
+node $T/yearstops_test.cjs $APP $PLAN | named "the walk through the year"   # #1770: the days it stops at, and a week held to the Forecast (js/yearstops.js)
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
@@ -65,6 +66,8 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
 node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
+node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/mapfold_test.cjs $APP $PLAN | named "a big field and a new farm on the Map"   # #1414: how many rows, every bed in its place, gardens close together, their beds one share longer, all of it kept as seen once a garden is moved

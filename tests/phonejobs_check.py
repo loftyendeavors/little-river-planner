@@ -64,6 +64,9 @@ PUT = """today => {
   const late = V.standing().find(t => t.id === 'plant' && t.state === 'open' && t.due < today && !t.before && /^Shade House/.test(V.desk.place(t))), places = [bed, V.desk.members(late)[0].r.b, ...V.lettuce].map(x => ({ gardenId: x.gardenId, bedIds: [x.id] }));
   b = LRFPestLog.save(b, { id: 'spray-1', kind: 'spray', day: today, places, product: 'radiant', name: 'Radiant', start: '08:55', end: '09:25', why: 'thrips', rei: 4, phi: 1, by: 'Maya', at });
   A.saveWaterFeed(b, 'Made-up To dos');
+  // a crop that failed, with a kitchen still to be told: a job on Today, and a customer's name
+  const lost = A.state.plan.plantings.find(p => p.bedId === 'long-rows-5' && A.state.engine.crop(p.cropId).name === 'Summer squash');
+  A.commit('Made-up failure', [{ before: lost, after: { ...lost, failed: { on: today, at, tell: [{ id: 'guest', name: 'Marguerite Kitchen' }], words: 'Our squash failed, Marguerite' } } }], { unchecked: true });
   A.noteWork(late.items(), 'Maya: the gate code is 4417');
   V.desk.record([V.standing().find(t => t.due === today && t.state === 'open' && t.sow).key], { date: today });
   return [late.key, [...new Set(places.map(x => A.state.plan.gardens.find(g => g.id === x.gardenId).name))]];
@@ -124,7 +127,8 @@ with sync_playwright() as p:
         name = "Greenhouse job" if "|drain:" in row["id"] else row["name"]
         return name, "" if row["state"] == "done" else row["amount"]
     for day in DAYS:
-        drawn = js(DRAWN, day); jobs = [j for j in of[day] if not j["name"].startswith("Pick ")]
+        drawn = js(DRAWN, day); tell = [r for r in drawn if r["id"].startswith("tell|")]; drawn = [r for r in drawn if r not in tell]; jobs = [j for j in of[day] if not j["name"].startswith("Pick ")]
+        if day == TODAY: check("a kitchen still to be told is a job on Today and not on the page", [r["name"] for r in tell] == ["Tell Marguerite Kitchen"] and not [j for j in jobs if j["name"].startswith("Tell ")], [tell, [j["name"] for j in jobs][:20]])
         says = lambda j: (j["name"], "" if j["state"] == "done" else f'{j["n"]} {j["unit"]}'.strip())
         check(f"{day}: the same jobs and amounts as Today", sorted(map(says, jobs)) == sorted(map(as_page, drawn)), [sorted(set(map(says, jobs)) ^ set(map(as_page, drawn)))[:12], len(jobs), len(drawn)])
         kinds = lambda rows: [sorted(n for n, s in rows if s == kind) for kind in ("late", "done")]

@@ -108,6 +108,7 @@ for n in "$@"; do
     libfold) python3 -I $T/libfold_check.py $APP $S/libfold 2>&1 | tally library-fold ;;   # the crop library put away (#257): the strip brings it back; shown while a crop is carried; no fold on a phone
     orders) python3 -I $T/orders_check.py $APP $S/orders 2>&1 | tally orders ;;   # #977: a restaurant order from review to delivery, its picks by bed, the harvest sheet and Inventory; WIDTH=390 for a phone
     kitchens) python3 -I $T/kitchens_check.py $APP $S/kitchens 2>&1 | tally kitchens ;;   # #1308: what kitchens ask for, answered a card or a kitchen at a time, and told by one note; WIDTH=390 for a phone
+    when-fails) python3 -I $T/fail_page_check.py $APP $S/when-fails 2>&1 | tally when-fails ;;   # #1721: a planting marked failed, its bed given a crop, a kitchen told and another left for Today, and one Undo; WIDTH=390 for a phone
     crates) python3 -I $T/crate_panel_check.py $APP $S/crates 2>&1 | tally crate-panel ;;   # a group of containers in Edit layout (#282): its panel, count guard, rotate, rows E–W / N–S
     bedpanel-site) python3 -I $T/bedpanel_check.py $SITE $S/bedpanel-site $ZIP 2>&1 | tally bed-panel-built-site ;;
     mixed) python3 -I $T/mixed_check.py $APP $S/mixed 2>&1 | tally mixed-beds ;;
@@ -170,6 +171,7 @@ for n in "$@"; do
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near
     tour) python3 -I $T/tour_check.py $APP 2>&1 | tally tour ;;   # #1296: Scout's tour, every stop pressed at 1280 and 390, left and taken up again, the plan the same after
+    year-walk) python3 -I $T/year_walk_check.py $APP $S/year-walk 2>&1 | tally year-walk ;;   # #1770: the walk through the year: every stop, a week held to the Forecast, Back, by thumb, and with nothing to paint with
     practice) python3 -I $T/practice_check.py $APP 2>&1 | tally practice ;;   # #1314: a practice copy: nothing stored, synced or sent but Scout's voice; about two minutes, as fast as she speaks
     scoutvoice) python3 -I $T/scoutvoice_check.py $APP 2>&1 | tally scoutvoice ;;   # #1216: Scout's voice and the live line on the page, with a made-up microphone
     scout) python3 -I $T/scout_check.py $APP 2>&1 | tally scout ;;   # Scout's test questions, answered with no AI (tests/scout/)

@@ -1,5 +1,9 @@
-// Illustrations in the farm walk, on Water, on Towers and on Crates. A grower's own photos stay with their plan.
+// Illustrations in the farm walk, in the walk through the year, on Water, on Towers and on Crates. A grower's own photos stay with their plan.
 module.exports = [
+  // the walk through the year: its four lands with what moves in each, Scout in pieces and whole, who else passes by, and its door
+  ...['winter', 'spring', 'summer', 'fall'].flatMap(land => ['pictures/year-' + land + '.webp', 'pictures/year-' + land + '-moves.webp']),
+  ...['body', 'head', 'drum', 'shank', 'foot'].map(part => 'pictures/year-scout-' + part + '.webp'),
+  ...['scout-stands', 'osprey', 'bass', 'tuna', 'door'].map(name => 'pictures/year-' + name + '.webp'),
   // the empty column of a tower, and the plants that stand in it
   'pictures/tower.webp', 'pictures/tower-plants.webp',
   // an empty crate from above, and the young plants that stand in it

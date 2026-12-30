@@ -810,7 +810,8 @@
           const done = App.markFailed(p.id, date.value);
           if (!done) return;
           failOpen = null;
-          toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(done.date))} · its bed is free from then${done.units > 0 ? ` · ${root.LRFForecast.amount(done.units, done.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+          const said = () => toast(`${App.cropLabel(p)} marked failed ${day(E.s2d(done.date))} · its bed is free from then${done.units > 0 ? ` · ${root.LRFForecast.amount(done.units, done.unit, 'produce')} off the forecast` : ''}`, { label: 'Undo', run: App.undo });
+          if (!root.LRFFailPage.open(p.id, done, said)) said();
         } }, 'Mark failed'),
         h('button.btn.quiet', { type: 'button', onclick: () => { failOpen = null; render(); } }, 'Cancel')),
       says,
