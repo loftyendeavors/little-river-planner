@@ -193,7 +193,7 @@ with sync_playwright() as p:
 
     def printed():
         """What the window shows, then what its green key prints."""
-        shown, says = page.evaluate(days_of, "#printCard"), page.inner_text('[data-hook="print-go"]')
+        shown, says = page.evaluate(days_of, "#printCard"), page.text_content('[data-hook="print-go"]')
         page.click('[data-hook="print-go"]')
         paper = page.evaluate(days_of, "#printSheet")
         return shown, paper, says == f"Print {len(shown)} page{'' if len(shown) == 1 else 's'}"

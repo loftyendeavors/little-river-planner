@@ -5,7 +5,7 @@
  * and its revenue. A press on a line opens the crop beside the list; × or a second press on the line puts it away. The crop: its year as
  * one picture, a bar to a place (nursery, growing, picked) with its days typed in the bar and what each week gives under them; then bed,
  * trays and seed, harvest and sale, and varieties, which on a phone open in place under a line that says what is in them.
- * One figure: one figure of every crop down a column, typed one after the other. Seed is js/seeds.js.
+ * Crop figures: one figure of every crop down a column, typed one after the other. Seed is js/seeds.js.
  * "Every crop's defaults", under the three dots, opens the farm's own.
  *
  * Sources names where each figure comes from. A change is typed where the figure stands, and an emptied box goes back to the default.
@@ -37,7 +37,7 @@
   const EASE = 'cubic-bezier(.22,.9,.3,1)', MOVE = { duration: 240, easing: EASE };
 
   // cur: the crop opened ('farm' for Every crop's defaults; null: none, and the list has the page). shut: the grower closed it on a wide screen, where one stands open.
-  // table: One figure, and figure: which. parts: the groups open on a phone. from: the planting's card the page was opened from. said: the last
+  // table: Crop figures, and figure: which. parts: the groups open on a phone. from: the planting's card the page was opened from. said: the last
   // answer. focus: the figure the keyboard goes to at the next drawing. asked: places a crop has been given a line for, to set a figure before it is planted there
   const ui = { cur: null, shut: false, table: false, figure: 'price', sources: false, sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), parts: new Set(['bed']), finding: false, menu: false, acting: 0, dirty: true, frame: 0, drawn: null, held: false, asked: new Map(), listScroll: 0, sheetScroll: 0 };
   let thumbsRev = 0, viewShown = false;
@@ -127,7 +127,7 @@
   // ───────────────────────── figures that wait for Save ─────────────────────────
   // log: every typing that counts, in order: { id, key, value, place, run, reads, was }. An edit can turn the figures before it (a yield a
   // season into one a week), so they are put in as they were typed, and Save writes what the same typings saved one by one would. items: the
-  // last typing of each figure. draft: the plan with all of it put in (js/appassume.js), from which the card and One figure are drawn. busy:
+  // last typing of each figure. draft: the plan with all of it put in (js/appassume.js), from which the card and Crop figures are drawn. busy:
   // changes still being worked out, one after the other
   const wait = { log: [], items: new Map(), draft: null, line: Promise.resolve(), busy: 0, rev: 0, asking: false, saving: null };   // saving: settles when the Save at work has ended
   function keepLog(log) {
@@ -143,7 +143,7 @@
     try { return run(); } finally { App = was; root.LRFThings.on(was); }
   }
   const drafted = run => within(wait.draft ? wait.draft.app : Plan, run);
-  /** One figure has a box in more than one place: its name without the place. */
+  /** A figure has a box in more than one place: its name without the place. */
   const figureOf = key => key.replace(/^(strip|row|sheet|ask|sold|none)\|/, '');
   const waits = key => wait.items.has(figureOf(key));
   let made = null;   // while the boxes of a place are made only to be found: figure → { put, reads }
@@ -462,7 +462,7 @@
     hint.style.left = `${Math.max(8, Math.min(rect.right - hint.offsetWidth, root.innerWidth - hint.offsetWidth - 8))}px`;
   }
   /**
-   * One figure. `value` is what is in force, `mine` the grower's own (null: a default). Typed, it waits for Save; `save(n)` writes it, and
+   * One figure of a crop. `value` is what is in force, `mine` the grower's own (null: a default). Typed, it waits for Save; `save(n)` writes it, and
    * null takes the grower's own away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
    */
   function box(o) {
@@ -868,7 +868,7 @@
   const priceBox = (m, at) => (traysPriced(m) ? h('button.np-cr-f.by', { type: 'button', disabled: !App.feature('nursery'), title: traysTitle(), dataset: { source: 'Tray plan' }, onclick: toTrays }, trayPrice(m)) : box({ key: `${at}|${m.id}|price`, value: m.hc.price.value || null, mine: m.hc.price.mine, base: m.hc.price.value ? recordBase(m, 'price') : 'Not set', reset: m.hc.price.fallback ? `Use ${price(m.hc.price.fallback)}` : 'Clear price', money: true, ph: 'to set', label: `${full(m)}, price`, save: n => setPrice(m, n) }));
   const unitOf = m => (m.hc.micro ? 'tray' : m.hc.unit.value);
   /**
-   * What a crop is sold by. `at`: 'row', beside its price in One figure, 'sold', in the crop's table of units, or 'sheet', beside its price
+   * What a crop is sold by. `at`: 'row', beside its price in Crop figures, 'sold', in the crop's table of units, or 'sheet', beside its price
    * there. The menu also sells it by one more unit, but in the table, which has "Add a unit" under it.
    */
   function unitBox(m, at) {
@@ -934,13 +934,21 @@
   }
   const readyNow = m => seasonOf().ready.get(m.id) || [];
   const anyReady = () => seasonOf().ready.size > 0;
-  /** A crop's season as one bar on the months: a piece a week, its strength how much of its best week that week gives. */
+  /** The same season week by week, with its amounts: the crop's own line on Forecast, its varieties under it where it has more than one. */
+  const toForecast = m => leave(() => {
+    goView('harvest');
+    root.LRFHarvestView.openCrop(m.id);
+  });
+  /**
+   * A crop's season as one bar on the months: a piece a week, its strength how much of its best week that week gives. Beside a mouse it opens the
+   * crop on Forecast; on a phone it is too thin to press by itself, and the whole line opens the crop.
+   */
   function seasonBar(m) {
     const S = seasonOf(), W0 = S.weeks.get(m.id), W = W0 ? (W0.value.some(v => v > 0) ? W0.value : W0.days) : [], most = Math.max(...W, 0), T = tones(m), runs = [];
     W.forEach((v, k) => { if (!(v > 1e-9)) return; const last = runs[runs.length - 1]; if (last && last.to === k) { last.to++; last.W.push(v); } else runs.push({ from: k, to: k + 1, W: [v] }); });
     const tone = v => T[v / most > 0.8 ? 3 : v / most > 0.5 ? 2 : v / most > 0.2 ? 1 : 0], end = r => Math.min(100, r.to * S.week);
     return h('div.np-cr-season', { role: 'cell', 'aria-label': m.n && m.from ? `${day(m.from)} to ${day(m.to)}` : 'nothing to sell' }, runs.map(r =>
-      h('i', { style: { left: `${(r.from * S.week).toFixed(2)}%`, width: `${(end(r) - r.from * S.week).toFixed(2)}%`, background: `linear-gradient(to right, ${r.W.map((v, i) => `${tone(v)} ${(i / r.W.length * 100).toFixed(2)}% ${((i + 1) / r.W.length * 100).toFixed(2)}%`).join(', ')})` } })));
+      h('i', { style: { left: `${(r.from * S.week).toFixed(2)}%`, width: `${(end(r) - r.from * S.week).toFixed(2)}%`, background: `linear-gradient(to right, ${r.W.map((v, i) => `${tone(v)} ${(i / r.W.length * 100).toFixed(2)}% ${((i + 1) / r.W.length * 100).toFixed(2)}%`).join(', ')})` } })), runs.length && !PHONE.matches ? h('button', { type: 'button', 'aria-label': `${UI.cropName(m.name)} on Forecast`, title: 'Open on Forecast, week by week', dataset: { hook: 'cd-season', key: `season|${m.id}` }, onclick: () => toForecast(m) }) : null);
   }
   const share = (part, cls = '') => h(`i.np-cr-share${cls}`, { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, Math.max(0, part * 100)).toFixed(1)}%` } }));
   /** What wants a look, in the few words a line has room for. */
@@ -948,7 +956,7 @@
   /** A press on a crop's line opens it; a press on the line of the one that is open puts it away. */
   const toggle = id => { if (ui.cur === id && sheetShown()) close(); else open(id); };
   const amounts = L => L.map(u => { const [n, ...unit] = F.amount(u.n == null ? u.total : u.n, u.unit, u.group).split(' '); return h('div', { title: u.thing ? 'Another product of this crop' : null }, h('b', n), unit.length ? h('small', unit.join(' ')) : null); });
-  /** A crop's prices as the list says them, a line to each unit it is sold by. They are typed on its card and in One figure. */
+  /** A crop's prices as the list says them, a line to each unit it is sold by. They are typed on its card and in Crop figures. */
   function prices(m) {
     const said = n => (n == null || n === 0 ? '–' : price(n));
     return m.cover ? NA() : [h('div', h('b', traysPriced(m) ? trayPrice(m).replace(' to ', '–') : said(m.hc.price.value)), h('small', unitOf(m))), ...listed(m).map(line => h('div', h('b', said(line.price)), h('small', line.unit)))];
@@ -1166,10 +1174,10 @@
     const phone = PHONE.matches, less = LESS.matches || phone, one = (name, note, press, hook) => h('button', { type: 'button', dataset: { hook, key: hook }, onclick: () => { ui.menu = false; schedule(); press(); } }, h('b', name), note ? h('small', note) : null);
     const put = less && !ui.table ? [phone ? null : checkKey(), kindSeg()] : [];
     return h('div.np-cr-dots', el, h('div.np-pop', { role: 'group', 'aria-label': 'More of Crops' },
-      phone ? [ui.table ? one('Every crop', 'Season and revenue', () => goTo('assume'), 'cd-all') : one('One figure', 'Prices, yields and days, down one column', () => goTo('one'), 'cd-table'), checkKey(), confirmKey()] : null, put,
+      phone ? [ui.table ? one('Every crop', 'Season and revenue', () => goTo('assume'), 'cd-all') : one('Crop figures', 'Prices, yields and days, down one column', () => goTo('one'), 'cd-table'), checkKey(), confirmKey()] : null, put,
       phone ? null : one('Find a crop or variety', 'In this list', findPress, 'cd-finding'), one('Add a crop', 'One the planner knows, or a name of your own', () => adder(''), 'cd-add'),
       one('Every crop’s defaults', 'What a crop follows until it has a figure of its own', () => open('farm'), 'cd-every'),
-      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${kindName(field)} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${kindName(field)} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seed', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
+      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${kindName(field)} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${kindName(field)} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seed library', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
   }
   function drawHead(host) {
     const all = crops(), S = seasonOf(), phone = PHONE.matches, own = onPhone();
@@ -1185,7 +1193,7 @@
       const back = ui.table ? () => goTo('assume') : own ? () => root.LRFPhoneBar.open() : null, find = key('', findPress, { icon: 'find', look: 'white', label: 'Find a crop or variety' }, { hook: 'cd-finding', key: 'finding' });
       return UI.add(host, P.phoneHead(name, { note: any ? note : null, back, keys: [finding || !any ? null : find, dots()] }), finding ? finder() : null, ui.table && any ? h('div.np-cr-segs', figureSeg()) : null, any && narrowed().length ? h('div.np-cr-only', narrowed()) : null);
     }
-    const tabs = P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'One figure']] : [t]));
+    const tabs = P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'Crop figures']] : [t]));
     const head = P.head('Crops', { tabs, view: ui.table ? 'one' : 'assume', open: goTo, keys: [finding ? finder() : !all.list.length ? null : ui.table ? [narrowed(), figureSeg()] : LESS.matches ? narrowed() : [kindSeg(), checkKey('white')], ui.table || (WIDEST.matches && ui.show !== 'ask') ? null : confirmKey('white'), dots()] });
     head.querySelector('h1').id = 'cdTitle';
     head.querySelectorAll('nav button').forEach((b, i) => Object.assign(b.dataset, tabs[i][0] === 'one' ? { hook: 'cd-table', key: 'table' } : tabs[i][0] === 'assume' ? { hook: 'cd-table-close', key: 'list' } : { hook: 'cd-to-seed', key: 'seed' }));
@@ -1608,7 +1616,7 @@
     if (D.raised(m.c)) R.push(rec('Seeds per cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
     if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
     const basis = eng.STARTS.includes(v.catalogMaturityBasis) ? `Its days are kept as counted from ${FROM[v.catalogMaturityBasis]}. ` : '';
-    return h('div.np-cr-vm', R, h('p', basis, h('button.np-cr-link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); goView('seeds'); } }, 'Open in Seeds')));
+    return h('div.np-cr-vm', R, h('p', basis, h('button.np-cr-link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); goView('seeds'); } }, 'Open in Seed library')));
   }
   function varieties(m) {
     if (m.hc.micro) return null;
@@ -1640,7 +1648,7 @@
     const subhead = cols.length > 1 ? h('div.np-cr-vh', { 'aria-hidden': 'true' }, colHead(), rows.length > 1 ? colHead('.np-cr-vh-2') : null) : null;
     const attrs = { dataset: { places: String(cols.length) }, style: { '--cols': String(cols.length) } };
     if (!all.length) {
-      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added on ', h('button.np-cr-link', { type: 'button', onclick: () => goView('seeds') }, 'Seeds'), '.'));
+      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added in ', h('button.np-cr-link', { type: 'button', onclick: () => goView('seeds') }, 'Seed library'), '.'));
     }
     return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', h('small', 'growing days')), subhead, h('div.np-cr-vl', rows), rest ? h('button.np-key.np-cr-more', { type: 'button', 'data-look': 'quiet', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more, growing days`) : null);
   }

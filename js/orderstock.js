@@ -98,7 +98,7 @@
     const d = detail(g), s = g.slot;
     const facts = [['picked',s.picked],['sent',s.out],['promised',s.held],['other use',s.other],['free',Math.max(0,s.free)],['to pick',s.needed || 0]].filter(x=>x[1]);
     return `<div class="np-iv" ${at.opened?'data-opened':''}>${list}<section class="np-or-card np-iv-one" data-panel aria-label="${esc(name(s))}">
-      <header>${pic({...s,name:name(s)},72)}<div><h2>${g.amount?`${esc(units(s,g.amount))} of ${esc(name(s).toLowerCase())}`:esc(name(s))}</h2><p>${[g.date && 'Picked '+(day(g)==='Today'?'today':day(g)),...d.places.map(esc)].filter(Boolean).join(', ')}</p></div>
+      <header>${pic({...s,name:name(s)},72)}<div><h2 data-own>${g.amount?`${esc(units(s,g.amount))} of ${esc(name(s).toLowerCase())}`:esc(name(s))}</h2><p>${[g.date && 'Picked '+(day(g)==='Today'?'today':day(g)),...d.places.map(esc)].filter(Boolean).join(', ')}</p></div>
         ${g.amount && d.cents?`<p class="np-iv-worth"><b>${cash(Math.round(g.amount*d.cents/1000))}</b><small>at ${d.price}</small></p>`:''}</header>
       <p class="np-iv-facts">${facts.map(([word,n])=>`<span data-part="${word}" ${word==='to pick'?'class="late"':''}><b>${n/1000}</b> ${word}</span>`).join('')}</p>
       ${g.promised.length?`<p class="np-iv-for" ${g.state==='done'?'data-done':''}>Promised to ${g.promised.map(p=>`${esc(p.name)} ${p.amount/1000}`).join(', ')}</p>`:''}

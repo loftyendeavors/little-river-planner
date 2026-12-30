@@ -219,7 +219,7 @@
   const amount = (n, u) => String(n) + (u === 'g' ? ' g' : n === 1 ? ' seed' : ' seeds');
   function coverage(row) {
     if (!row.next) return 'No pending sowing in this unit';
-    if (row.next.unknown) return 'Check the next sowing in Seeds';
+    if (row.next.unknown) return 'Check the next sowing in Seed library';
     const { day, need, short } = row.next;
     return day + ' needs ' + amount(need, row.unit) + ' · ' + (short ? amount(short, row.unit) + ' short' : 'covered');
   }
@@ -232,7 +232,7 @@
     }
     if (status === 'variety' && reply.choices.length) {
       return reply.choices.map(v => ({
-        name: v.name, detail: [v.crop, v.supplier, 'Check variety in Seeds'].filter(Boolean).join(' · '), varietyId: v.id
+        name: v.name, detail: [v.crop, v.supplier, 'Check variety in Seed library'].filter(Boolean).join(' · '), varietyId: v.id
       }));
     }
     if (status === 'stock' && reply.summary.length) {
@@ -252,9 +252,9 @@
       variety: 'I don’t have that variety. Check the name.',
       invalid: 'Use whole seeds or a weight in grams',
       unavailable: 'Seed inventory is unavailable',
-      material: 'Check the planting material in Seeds',
+      material: 'Check the planting material in Seed library',
       missing_lot: 'No usable lot matches that count and unit',
-      check_lots: 'Check the lot records in Seeds'
+      check_lots: 'Check the lot records in Seed library'
     };
     return [row(reason[status] || 'Check the seed count', variety || 'Open Seeds to review')];
   }

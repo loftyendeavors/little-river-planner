@@ -338,7 +338,7 @@
   };
   function gardenCard() {
     const x = m.at, i = m.stops.indexOf(x.stop);
-    return h('section.np-hv-garden', { 'aria-label': 'The garden to pick in' }, h('header', pin(x.stop.n, 'at'), h('h3', x.stop.name || 'In no garden'), x.garden === null ? null : P.key('Map', toMap, { icon: 'map' }),
+    return h('section.np-hv-garden', { 'aria-label': 'The garden to pick in' }, h('header', pin(x.stop.n, 'at'), h('h3', { 'data-own': !!x.stop.name }, x.stop.name || 'In no garden'), x.garden === null ? null : P.key('Map', toMap, { icon: 'map' }),
       P.key('', () => step(-1), { icon: 'left', label: 'The stop before', shut: i <= 0 }), P.key('', () => step(1), { icon: 'right', label: 'The next stop', shut: i >= m.stops.length - 1 })), band(), h('div.np-hv-beds', bedsOf(x)));
   }
 
@@ -379,7 +379,7 @@
   }
   function small() {
     const x = m.at;
-    if (ui.screen === 'crop' && x) return [P.phoneHead(x.stop.name || 'In no garden', { note: `Stop ${x.stop.n}, ${lower(x.name)}`, back: () => back('list') }), band(), h('div.np-hv-beds', bedsOf(x)), keys()];
+    if (ui.screen === 'crop' && x) return [P.phoneHead(x.stop.name ? root.LRFUI.own(x.stop.name) : 'In no garden', { note: `Stop ${x.stop.n}, ${lower(x.name)}`, back: () => back('list') }), band(), h('div.np-hv-beds', bedsOf(x)), keys()];
     if (ui.screen === 'picked' && m.picked.length) return [P.phoneHead('Picked', { note: longDay(m.day), back: () => back('list') }), h('div.np-hv-list', m.picked.map(row))];
     ui.screen = 'list';
     const sides = P.phoneSides('pick'), short = m.picked.filter(x => x.short);

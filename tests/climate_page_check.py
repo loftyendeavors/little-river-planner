@@ -22,7 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar
+from pages import as_typed, bar
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -300,7 +300,7 @@ TEXT = "() => document.querySelector('#climateView').innerText"
 PRESS = "name => { const b = [...document.querySelectorAll('#climateView button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === name && b.getClientRects().length); if (b) b.click(); return !!b; }"
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    browser = as_typed(pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"]))
 
     def opened(width=1280, height=800, on=True, signed=True, first=None, now=NOW):
         context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", timezone_id="America/New_York", service_workers="block")

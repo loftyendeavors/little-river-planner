@@ -211,7 +211,7 @@
     const w = root.LRFWaterView.forToday();
     if (!w) return null;
     if (w.blind) {
-      const card = () => h('section.np-card.np-rest-card.np-zones', { 'aria-label': 'Water', dataset: { hook: 'today-zones', blind: '' } }, h('header', h('h3', w.blind), h('span', 'Water')), h('div', w.why ? h('p.np-mut', w.why) : null), foot('The approved minutes stand', plural(w.zones, 'zone'), P.key('Open Water', w.open)));
+      const card = () => h('section.np-card.np-rest-card.np-zones', { 'aria-label': 'Water', dataset: { hook: 'today-zones', blind: '' } }, h('header', h('h3', { 'data-own': true }, w.blind), h('span', 'Water')), h('div', w.why ? h('p.np-mut', w.why) : null), foot('The approved minutes stand', plural(w.zones, 'zone'), P.key('Open Water', w.open)));
       return { id: 'zones', name: 'Water', needs: false, title: w.blind, note: 'Water', icon: 'drop', open: w.open, get el() {
         return card();
       }, small: card };

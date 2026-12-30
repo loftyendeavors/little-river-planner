@@ -92,7 +92,7 @@ with sync_playwright() as pw:
         check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
         check("the first screen's strip is gone, the map is open in Edit layout, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved" and not page.evaluate("!!document.querySelector('[data-hook=\"start-dialog\"]')"), now)
         toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
-        check("and the page says what to do first, by the control's own name", FARM in toast and "Make a garden" in toast and page.locator("#leNew").inner_text() == "Make a garden", toast)
+        check("and the page says what to do first, by the control's own name", FARM in toast and "Make a garden" in toast and page.locator("#leNew").text_content() == "Make a garden", toast)
         page.screenshot(path=str(shots / "start-started.png"))
         # a new plan carries no farm's own figures, opens on Jan 1 of its year (it is empty and not that year), and its name and year can be changed
         kept = page.evaluate("() => { const s = LRFApp.state.plan.settings, d = LRFApp.state.date; return { owner: ['prodBase', 'trayCost', 'soilN', 'benchTrays', 'compostCost'].filter(k => k in s), day: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }; }")

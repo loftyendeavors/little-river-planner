@@ -62,9 +62,9 @@
     const title = need ? (need.house ? `${first.name}: ${need.title}` : need.title) : calmTitle(all);
     const ahead = outside.low && !(outside.high !== null && outside.high > outside.now) ? `${deg(outside.low.v)} tonight` : outside.high !== null ? `${deg(outside.high)} today` : '';
     const hill = !phone() && !!out[0] && outside.day.length > 0;
-    return h('section.np-card.np-houses', { 'aria-label': 'Houses', dataset: { hook: 'today-houses', house: first.id } }, h('header', h('h3', title), h('span', 'Houses')),
+    return h('section.np-card.np-houses', { 'aria-label': 'Houses', dataset: { hook: 'today-houses', house: first.id } }, h('header', h('h3', UI.named(title, all.map(x => x.name))), h('span', 'Houses')),
       first.old || first.tempF === null ? null : P.dial(first), h('div.np-house-rows', phone() ? null : hillShades(), (first.old || first.tempF === null ? all : all.slice(1)).map(houseRow), out[0] || ahead ? h('div.np-house-row', { 'data-hill': hill }, hill ? hillRow('Outside', h('small', ahead), outside.day, out[0]) : [h('b', 'Outside'), h('b', out[0]), h('span', h('small', ahead))]) : null),
-      h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
+      h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(UI.own(first.name, 'Open '), () => root.LRFClimateView.openAt(first.id))));
   }
 
   /** A freezing night ahead: how far the house kept warmest goes down, each house over the cold outside, and when the heat is expected. few: beside other cards, with one house's row. */
@@ -76,11 +76,11 @@
     const under = Math.floor(low.v / 10) * 10 + 10, cold = hours.filter(o => o.out !== null && o.out < under), steps = [0, 20, 32, 50, 70].filter(v => v >= low.v - 6 && v <= Math.max(...warm.temps));
     const points = temps => hours.map(({ ms }, i) => [x(ms), temps[i]]), cells = temps => hours.map(({ ms }, i) => [x(ms), temps[i] === null ? '' : deg(temps[i])]), out = hours.map(o => o.out);
     const at = x(low.ms), first = sheets.filter(s => s.heat).sort((a, b) => a.heat - b.heat)[0], title = `${warm.name} ${warm.holds ? 'holds' : 'falls to'} ${deg(warm.low)}`;
-    return h('section.np-card.np-night', { 'aria-label': 'Tonight', dataset: { hook: 'today-night' } }, h('header', h('h3', { 'data-look': warm.holds ? null : 'hot' }, title), h('span', 'Tonight, estimated')),
+    return h('section.np-card.np-night', { 'aria-label': 'Tonight', dataset: { hook: 'today-night' } }, h('header', h('h3', { 'data-look': warm.holds ? null : 'hot' }, UI.named(title, [warm.name])), h('span', 'Tonight, estimated')),
       P.land({ label: title, from: x(hours[0].ms) - 0.8, to: x(rise) + 0.8, low: Math.min(low.v, 26) - 8, tall: phone() || few ? 130 : 240, night: [0, x(rise)], sheets: [...sheets.map(s => ({ points: points(s.temps) })), { points: points(out) }], light: [{ x: at, kind: 'cold' }],
         scale: steps.map(v => [v, `${v}°`]), pins: [{ x: Math.round(at), sheet: sheets.length, name: 'Outside', figure: deg(low.v), look: 'strong' }], places: hours.map(({ ms }) => [x(ms), clock(ms)]),
         rows: [...sheets.map((s, i) => ({ sheet: i, name: s.name, cells: cells(s.temps) })).slice(0, few ? 1 : undefined), { sheet: sheets.length, name: 'Outside', cells: cells(out) }] }),
-      h('footer', h('p', h('b', `Heat from about ${clock(first.heat)}`), h('small', cold.length > 1 ? `Under ${under}° outside, ${clock(cold[0].ms)} to ${clock(cold[cold.length - 1].ms)}` : '')), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
+      h('footer', h('p', h('b', `Heat from about ${clock(first.heat)}`), h('small', cold.length > 1 ? `Under ${under}° outside, ${clock(cold[0].ms)} to ${clock(cold[cold.length - 1].ms)}` : '')), P.key(UI.own(first.name, 'Open '), () => root.LRFClimateView.openAt(first.id))));
   }
 
   // ── picking ──

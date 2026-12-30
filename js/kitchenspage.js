@@ -240,7 +240,7 @@
     const notes = [a.more ? 'They want more and gave no amount. Ask them how much.' : '', a.words ? `They asked for ${a.words}.` : '', a.apart ? `You count it in ${F.unitWord(2, a.row.unit, a.row.group) || 'pieces'}, so the amounts can’t be compared.` : '',
       a.was ? `You answered “${DONE[a.was.answer]}” before they changed what they ask for.` : '', a.answer?.told ? `They were told on ${shortDay(a.answer.told)}.` : ''].filter(Boolean);
     return h('div.np-kt-open', { role: 'dialog', 'aria-label': a.name, tabIndex: -1, dataset: { hook: 'kt-open' } },
-      h('header', h('h3', a.name), asked ? h('label.np-kt-amount', h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: c.typed ?? String(asked), 'aria-label': `Amount a week${unit ? `, ${unit}` : ''}`, dataset: { at: 'amount' },
+      h('header', h('h3', { 'data-own': true }, a.name), asked ? h('label.np-kt-amount', h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: c.typed ?? String(asked), 'aria-label': `Amount a week${unit ? `, ${unit}` : ''}`, dataset: { at: 'amount' },
         onfocus: e => e.target.select(), oninput: e => { c.typed = e.target.value; }, onchange: e => {
           const n = +e.target.value;
           Object.assign(c, { amount: n > 0 && !(n === a.amount && !a.varies) ? n : 0, weeks: null, typed: null });
@@ -273,7 +273,7 @@
     };
     measure(words.trim().length);
     return h('div.np-kt-open.np-kt-tell', { role: 'dialog', 'aria-label': `Tell ${k.name}`, tabIndex: -1, dataset: { hook: 'kt-tell' } },
-      h('header', h('h3', `Tell ${k.name}`), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
+      h('header', h('h3', root.LRFUI.own(k.name, 'Tell ')), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
       write ? h('textarea', { rows: 8, readOnly: busy, 'aria-label': `What ${k.name} is told`, dataset: { at: 'words' }, oninput: e => {
         t.text = e.target.value;
         measure(t.text.trim().length);
@@ -289,7 +289,7 @@
   const usesOf = k => root.LRFChefInbox.preferences((book.inbox.choices || []).filter(c => c.restaurant.id === k.id), modelNow().year)[0];
   function openedUse(k) {
     return h('div.np-kt-open', { role: 'dialog', 'aria-label': `What ${k.name} would use`, tabIndex: -1, dataset: { hook: 'kt-uses' } },
-      h('header', h('h3', `What ${k.name} would use`), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
+      h('header', h('h3', root.LRFUI.own(k.name, 'What ', ' would use')), P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
       usesOf(k).groups.map(g => h('p', h('b', `${g.label}: `), g.crops.join(', '))));
   }
 
@@ -298,7 +298,7 @@
     const left = waiting(k), ready = K.untold(k.asks).length, can = left.some(a => a.row && K.canOf(a).length), page = pageOf(k.id);
     const state = k.stale ? h('small', 'Their page is being brought up to date') : left.length ? h('em', `${num(left.length)} to answer`) : h('small', !page ? 'No page yet' : page.paused ? 'Their page is paused' : k.asks.length ? 'All answered' : 'Nothing asked for yet');
     return h('section.np-kt-kitchen', { dataset: { hook: 'kt-kitchen', kitchen: k.id } },
-      h('header', h('button.np-kt-name', { type: 'button', dataset: { at: `name/${k.id}` }, title: 'Their page, its link and your notes', onclick: () => visit(k.id) }, h('h2', k.name), P.icon('right')), state,
+      h('header', h('button.np-kt-name', { type: 'button', dataset: { at: `name/${k.id}` }, title: 'Their page, its link and your notes', onclick: () => visit(k.id) }, h('h2', { 'data-own': true }, k.name), P.icon('right')), state,
         k.note ? h('button.np-kt-note', { type: 'button', dataset: { at: `note/${k.id}` }, title: 'Open your notes with them', onclick: () => visit(k.id, true) }, `“${k.note}”`) : null,
         usesOf(k) ? h('button.np-kt-use', { type: 'button', dataset: { at: `use/${k.id}`, hook: 'kt-use' }, 'aria-expanded': String(ui.use === k.id), onclick: () => {
           Object.assign(ui, NONE, { use: ui.use === k.id ? '' : k.id });

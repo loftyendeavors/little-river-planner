@@ -110,6 +110,7 @@
     return save(next, label, undo);
   }
   function close() { root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
+  /** title: its words, or [words, a name the grower typed]. */
   function sheet(title, fields, action, submit, layout = '', dismiss=close, back=null) {
     close();
     const error = h('p.wf-error', { role: 'alert', hidden: true });
@@ -117,17 +118,17 @@
       e.preventDefault();
       try { const done = !submit || submit() !== false; if (done && activeDialog?.contains(form)) close(); }
       catch (ex) { error.textContent = ex.message; error.hidden = false; }
-    } }, h('h2', title), fields, error, h('div.dialog-actions', back, submit ? button('Cancel', dismiss, 'wf-cancel') : null,
+    } }, h('h2', Array.isArray(title) ? UI.own(title[1], title[0]) : title), fields, error, h('div.dialog-actions', back, submit ? button('Cancel', dismiss, 'wf-cancel') : null,
       h('button.btn.primary', { type: 'submit', dataset: { hook: 'wf-submit' } }, action)));
     form.addEventListener('input',()=>{error.hidden=true;});
-    activeDialog = h('dialog.dialog.wf-sheet' + (layout ? '.' + layout : ''), { 'aria-label': title, oncancel: e => { e.preventDefault(); dismiss(); } }, form);
+    activeDialog = h('dialog.dialog.wf-sheet' + (layout ? '.' + layout : ''), { 'aria-label': [title].flat().join(''), oncancel: e => { e.preventDefault(); dismiss(); } }, form);
     document.body.append(activeDialog); activeDialog.showModal();
   }
   function field(label, value, type, options) {
     const control = options ? h('select.field', { 'aria-label': label }, options.map(([id, text]) => h('option', { value: id }, text))) :
       h('input.field', { type: type || 'text', step: type === 'number' ? 'any' : null, min: type === 'number' ? 0 : null, 'aria-label': label });
     control.value = value ?? '';
-    return { control, el: h('label.wf-field', h('span', label), control), get: () => control.value };
+    return { control, el: h('label.wf-field', h('span', UI.units(label)), control), get: () => control.value };
   }
   /** A page of Water, from wherever it is asked for; its Close leads back there. */
   function openPage(id, opts) {
@@ -495,7 +496,7 @@
     const row=(label,x)=>h('tr',{dataset:{hook:'wf-ledger-row'}},h('th',{scope:'row'},label),
       x.removed?h('td',x.gallons==null?'Unknown':num(x.gallons,2)+' gal'):cell(x.inches),
       ...(x.removed?nutrients.map(([k])=>h('td',x.unknown[k]?'Unknown':num(x.pounds[k],3)+' lb')):[cell(x.n),cell(x.p),cell(x.k)]));
-    const head=()=>h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t))));
+    const head=()=>h('thead',h('tr',['Bed','in',...nutrients.map(([,n])=>n+' lb/acre')].map(t=>h('th',{scope:'col'},t==='in'?h('span',{'data-own':true},t):UI.units(t)))));
     return h('details.wf-section',{dataset:{hook:'wf-ledger'}},h('summary','By bed and week · '+year),
       L.garden?[h('table.wf-nutrients',h('caption','Logged waterings · over '+basis.label),head(),h('tbody',L.season.map(x=>row(rowLabel(x),x)),row('Garden · runs of known gallons',L.garden))),
         L.garden.notCounted?h('p.wf-note',{dataset:{hook:'wf-ledger-uncounted'}},countOf(L.garden.notCounted,'run')+' of unknown gallons not counted in the garden’s row.'):null,
@@ -613,7 +614,7 @@
       catch { result.textContent=''; }
     }
     for(const f of [width,length]) f.control.addEventListener('input',refresh); refresh();
-    sheet('Floor · '+g.name,[note('The whole floor under cover, or the whole plot outdoors: beds and paths together. Leave both empty to use the bed tops.'),line(width.el,length.el),result],'Save floor',()=>{
+    sheet(['Floor · ',g.name],[note('The whole floor under cover, or the whole plot outdoors: beds and paths together. Leave both empty to use the bed tops.'),line(width.el,length.el),result],'Save floor',()=>{
       const [w,l]=read(), before=JSON.stringify(g.measuredSize || null);
       if(JSON.stringify(gardens().find(v=>v.id===id)?.measuredSize || null)!==before) throw Error('The floor changed. Reopen it to see its current size.');
       if(JSON.stringify(w==null?null:{v:1,widthFt:w,lengthFt:l})!==before) {
@@ -627,7 +628,7 @@
   function gardenSoil(id) {
     const g=gardens().find(v=>v.id===id), size=g && g.measuredSize; if(!g) return;
     const tests=LT.forGarden(book(),id).length;
-    sheet('Soil test and floor · '+g.name,[
+    sheet(['Soil test and floor · ',g.name],[
       line(h('b','Tests'),tests?countOf(tests,'test'):'None yet',button(tests?'Open its tests':'Add a test',()=>openTests(id,tests?{}:{add:'lab'}),'wf-tests')),
       line(h('b','Floor'),size?.widthFt && size?.lengthFt?num(size.widthFt)+' × '+num(size.lengthFt)+' ft':'Not set · rates use the bed tops',
         button(size?'Edit floor size':'Set floor size',()=>floorForm(id,gardenSoil),'wf-floor'))],'Done',null,'wf-garden-sheet');
@@ -694,7 +695,7 @@
   }
   function irrigationGarden(g, zones, records, states) {
     const total=W.runSummary(records);
-    return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
+    return h('section.wf-board.wf-garden',line(tile(g),h('h3',{ 'data-own': true }, g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
       records.length?note(volumeLine(total)+' · '+runLine(total)):note(zones.length?'No runs recorded in this period.':'No irrigation zones set up.'),
       zones.map(z=>{
         const latest=records.filter(group=>group.chosen.zoneId===z.id).at(-1), r=latest?.chosen;
@@ -713,7 +714,7 @@
     const latest=mixes.at(-1), f=seasonFigures(g.id);
     const area=f.target?.basis==='floor'?f.floor:f.areaBeds;
     const target=f.target && area>0?W.targetPounds(area,f.target):null;
-    return h('section.wf-board.wf-garden',line(tile(g),h('h3',g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
+    return h('section.wf-board.wf-garden',line(tile(g),h('h3',{ 'data-own': true }, g.name),button('What it got',()=>openGarden(g.id),'wf-garden')),
       nitrogen(f),
       latest?note('Last refill '+when(latest.chosen.at)):null,
       fedLine(g.id),
@@ -749,7 +750,7 @@
       tile(g),h('span',h('strong',g.name),detail?h('small',detail):null));
   }
   function gardenTools(g) {
-    sheet('Set up '+g.name,[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
+    sheet(['Set up ',g.name],[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
       button('Set up a zone',()=>openGarden(g.id,{show:'zone'}),'wf-zone'),
       button('Set season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets'),
       h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => openTests(g.id, { add: 'lab' }) }, 'Add a test')],'Done',null,'wf-work-sheet');
@@ -984,7 +985,7 @@
     const minutes = field('Minutes to run', last?.planned || last?.elapsed || 10, 'number'), result = h('p.wf-result', { role: 'status' }), status = h('p.wf-error', { role: 'alert', hidden: true });
     const refresh = () => { try { const body = H.command('run', row.controller, row.station, minutes.get()); result.textContent = 'Waters until ' + timeLabel(new Date(Date.now() + body.seconds * 1000)) + ', then stops by itself.'; } catch (ex) { result.textContent = ex.message; } };
     minutes.control.addEventListener('input', refresh); refresh();
-    sheet('Start watering · ' + (row.zone ? row.zone.name : hwName(row)), [note(row.controller.name + ' · ' + hwName(row) + (row.zone ? ' · ' + gardenName(row.zone.gardenId) : '')),
+    sheet(['Start watering · ', row.zone ? row.zone.name : hwName(row)], [note(row.controller.name + ' · ' + hwName(row) + (row.zone ? ' · ' + gardenName(row.zone.gardenId) : '')),
       note('This opens the valve now. The watering is offered for your records when it ends.'), minutes.el, result, status], 'Start watering',
       () => hwSend(H.command('run', row.controller, row.station, minutes.get()), 'Watering started · ' + (row.zone ? row.zone.name : hwName(row)), status), 'wf-work-sheet');
   }
@@ -1392,7 +1393,7 @@
     return h('section.wf-board', { dataset: { hook: 'wf-planting-fertility' } },
       h('header.wf-board-head', h('h3', 'Planting fertility'), h('div.wf-line', h('span', summaryText), scopeToggle)),
       h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, UI.units(label))))),
         h('tbody', bodyRows))));
   }
   function cropTargetsBoard() {
@@ -1416,7 +1417,7 @@
     return h('section.wf-board', { dataset: { hook: 'wf-crop-targets' } },
       h('header.wf-board-head', h('h3', 'Crop fertility targets'), h('span', countOf(list.length, 'target') + ' · mS/cm')),
       h('div.wf-table-scroll', h('table.wf-grid-table',
-        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, label)))),
+        h('thead', h('tr', heads.map(label => h('th', { scope: 'col' }, UI.units(label))))),
         h('tbody', bodyRows))),
       h('div.wf-line', button('Add crop target', () => openTests('', { range: { key: '', cropId: '' } }), 'wf-add-crop-target')));
   }

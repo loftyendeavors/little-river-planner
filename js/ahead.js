@@ -36,7 +36,7 @@
   const fitForPeriod = (eng, o, crop, extra) => S.fitForPeriod(eng, o, crop, { covered: pickedShare(forecast(eng)), ...extra });
 
   // ───────────────────────────── an opening, in the details panel ─────────────────────────────
-  const stat = (label, value) => h('div.stat', h('span', label), h('b', value));
+  const stat = (label, value) => h('div.stat', h('span', UI.units(label)), h('b', value));
   const labelFor = (o, crop) => `Plant ${lower(crop)} ${o.before ? 'before the ' + lower(o.before.r.c) : o.after ? 'after the ' + lower(o.after.r.c) : 'in open ground'}`;
   const find = (eng, sel) => S.openings(eng, { bedId: sel.bedId, empty: true }).find(o => o.id === sel.id) || null;
   /** What makes a crop fit, behind "?" beside "What fits" (DESIGN.md, rule 1). */
@@ -339,7 +339,7 @@
     return h('section.insp-section.form.ah-review', { id: 'ahReview' },
       hosted ? null : h('h3', `${crop.name} here`),
       h('label.field', h('span', 'Variety'), variety),
-      h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', 'Length (ft)'), ftIn)),
+      h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', UI.units('Length (ft)')), ftIn)),
       sched, hosted ? null : [frost, summer],
       t.ok && t.rotation ? h('p.help', `${crop.name} would follow ${lower(o.after.r.c)} here, the same family (${t.family}).`) : null,
       sizeToggle, sizePanel,

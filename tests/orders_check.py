@@ -9,7 +9,7 @@ import functools, http.server, json, os, subprocess, sys, threading, uuid
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import press_page
+from pages import as_typed, press_page
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 WIDTH = int(os.environ.get("WIDTH", "1440"))
 HERE = Path(__file__).resolve().parent
@@ -61,7 +61,7 @@ JOIN = """() => {
 }"""
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    browser = as_typed(p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]))
     page = browser.new_context(viewport={"width": WIDTH, "height": 844 if WIDTH < 600 else 900}, has_touch=WIDTH < 600).new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.clock.install(time="2027-07-27T14:00:00Z")

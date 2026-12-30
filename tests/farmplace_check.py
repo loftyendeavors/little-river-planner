@@ -14,6 +14,9 @@ import urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import as_typed
+
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -58,7 +61,7 @@ SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect wi
 
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
         for phone in (False, True):
             on = 'phone' if phone else 'computer'
             ctx = browser.new_context(viewport={'width': 390, 'height': 844} if phone else {'width': 1480, 'height': 900}, has_touch=phone, is_mobile=phone,

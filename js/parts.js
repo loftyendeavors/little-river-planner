@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  const { h, s, num } = root.LRFUI;
+  const { h, s, num, units } = root.LRFUI;
 
   /** One line weight, 24 by 24, in the color of the words beside it. */
   const ICONS = {
@@ -76,21 +76,21 @@
    */
   function key(words, press, { look, icon: sign, label, big, on, shut, hook } = {}) {
     return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
-      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, words);
+      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, units(words));
   }
-  /** A window over the page: its name over one gray line, and one way out, the cross at the right. */
-  function sheet(title, { id, note, shut, close, hook }, ...body) {
+  /** A window over the page: its name over one gray line, and one way out, the cross at the right. own: its title is a name the grower typed. */
+  function sheet(title, { id, note, shut, close, hook, own }, ...body) {
     const cross = key('', close, { icon: 'close', look: 'white', label: 'Close' });
     if (shut) cross.id = shut;
     return h('dialog.np.np-dialog', { id, 'aria-label': title, dataset: hook ? { hook } : {}, oncancel: e => {
       e.preventDefault();
       close();
-    } }, h('header', h('div', h('h2', title), note), cross), body);
+    } }, h('header', h('div', h('h2', { 'data-own': own }, units(title)), note), cross), body);
   }
   /** A choice of view: its sides lie in one tray, the chosen one in white. sides: [[value, words], …] */
   function segment(name, sides, chosen, choose) {
     return h('div.np-seg', { role: 'group', 'aria-label': name }, sides.map(([value, words]) =>
-      h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, words)));
+      h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, units(words))));
   }
   const NEAR = 5.5;   // the fewest jobs that make the tallest hill, so that a week of one job a day stays low ground
   /**
@@ -180,7 +180,7 @@
    * the right edge. scout: a key that stands in place of Scout's mark, or null in a window that is closed there.
    */
   function phoneHead(title, { note, back, keys, scout = root.LRFScoutGuide?.markKey() } = {}) {
-    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null, scout || null);
+    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', units(title), note ? h('small', note) : null), keys || null, scout || null);
   }
   /** The page's own tabs on a phone: words with a line under the one on screen, as on a computer. */
   const phoneTabs = (name, tabs, view, open) => h('nav.np-tabs', { 'aria-label': name }, tabs.map(([v, words]) => h('button', { type: 'button', 'aria-current': v === view ? 'page' : null, onclick: () => open(v) }, words)));

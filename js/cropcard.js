@@ -503,7 +503,7 @@
   const bedSize = bed => (K.eng().isSoilBed(bed) ? `${num(bed.w, 1)} × ${num(bed.l, 1)} ft` : `${num(K.eng().capOf(bed))} ${K.eng().capUnit(bed)}`);
   function bareHead(bed, said) {
     const H = C.H;
-    return h('header.gc-head.bare', h('div.gc-title', h('h2', { dataset: { hook: 'card-title' } }, App.bedLabel(bed)), h('p', `${bedSize(bed)}, ${said}`)),
+    return h('header.gc-head.bare', h('div.gc-title', h('h2', { 'data-own': true, dataset: { hook: 'card-title' } }, App.bedLabel(bed)), h('p', `${bedSize(bed)}, ${said}`)),
       H.dots(() => {
         const list = H.bedMenu(bed).items.filter(i => i && i[0] !== 'open');
         return { title: App.bedLabel(bed), sub: '', items: [H.canAdd(bed) ? ['add', 'Add planting…', () => H.startAdd(bed)] : null, ...list].filter(Boolean) };

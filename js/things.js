@@ -184,7 +184,7 @@
     };
     const dialog = h('dialog.dialog', { id: 'thAdd', oncancel: e => { e.preventDefault(); close(); } },
       h('form.np-cr-newp', { onsubmit: e => { e.preventDefault(); go(); } },
-        h('h2', `${c.name}: another product`), h('p', 'It is not in the forecast until its figures are in.'),
+        h('h2', UI.own(c.name, '', ': another product')), h('p', 'It is not in the forecast until its figures are in.'),
         h('div.field-pair', h('label.field', h('span', 'Product'), name), h('label.field', h('span', 'Sold by'), unit)),
         h('fieldset.np-cr-kinds', h('legend', 'Where it comes from'),
           kind('bed', `A part of each bed of ${c.name} is grown for it.`),

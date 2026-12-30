@@ -22,7 +22,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_store
-from pages import shown
+from pages import as_typed, shown
 
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 PLAN_FILE = sys.argv[4] if len(sys.argv) > 4 else None
@@ -106,7 +106,7 @@ KEPT = """async () => {
   return out; }"""
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
     def device(width, sample=False, scheme=None):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, accept_downloads=True, **({'color_scheme': scheme} if scheme else {}))
         page = ctx.new_page(); page.set_default_timeout(25000)
