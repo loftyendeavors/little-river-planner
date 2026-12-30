@@ -160,7 +160,7 @@
       return F.sendShown(F.weekSupply(model, eng, key, monday, { use: 'commercial' }).available, unit);
     };
     return sorted(Object.entries(weeks).map(([monday, rows]) => {
-      const unread = sorted(kitchens.filter(k => k.held).map(k => [k.id, heldBack(had[monday] ? readAt(had[monday], k.id) : '', held[k.id].list)]));
+      const unread = sorted(kitchens.filter(k => k.held).map(k => [k.id, heldBack(held[k.id].since, held[k.id].list)]));
       return [monday, { rows: settled(rows, haveOf(monday)), ...(Object.keys(unread).length ? { unread } : {}) }];
     }));
   }

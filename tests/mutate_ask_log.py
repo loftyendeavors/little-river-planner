@@ -44,7 +44,8 @@ FAULTS = [
  ("a week that comes while a plan is held says nothing was asked", L, "if (kitchens.some(k => k.held)) weeks[week] = {};", "", "a week that comes while"),
  ("a crop out of the forecast has another row", L, "keyOf(cropOf(a.id), a.id.split('|')[1], crops)", "a.id", "keeps its row"),
  ("a second thing of a crop is the crop", L, "rest && !rest.startsWith('_') ? '|' + rest : ''", "''", "keeps its row"),
- ("a held ask passes for a new one", L, "heldBack(had[monday] ? readAt(had[monday], k.id) : '', held", "heldBack(now.toISOString(), held", "gives way to what the other read"),
+ ("a held ask passes for a new one", L, "heldBack(held[k.id].since, held", "heldBack(now.toISOString(), held", "gives way to what the other read"),
+ ("a week that read the same is as old as its record", L, "heldBack(held[k.id].since, held", "heldBack(had[monday] ? readAt(had[monday], k.id) : '', held", "read the same in both"),
  ("an ask taken back comes back from the other device", L, "readAt(was, id) > readAt(rec, id) ? was : rec, list: word(was, id) > word(rec, id) ? was : rec", "was, list: was", "does not come back from Monday"),
  ("what was held here stays beside what the other read", L, "for (const x of asksOf(rec, () => true)) dropAsk(rows, x.key, id);", "", "nor does the one a device holds"),
  ("what a kitchen wrote can't be taken back", L, "if (key.startsWith('word/')) return true;", "", "in the weeks it has some"),
@@ -87,7 +88,7 @@ def run():
     try: return json.loads(out.stdout.strip().splitlines()[-1])
     except Exception: return None
 base = run()
-if not base or base["failed"]: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
+if not base or base["failed"] or base.get("finished") is False: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
 caught, missed, broken = [], [], []
 for name, file, was, new, line in faults:
     text = originals[file]
