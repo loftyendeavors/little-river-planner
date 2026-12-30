@@ -207,6 +207,8 @@
         }
         // a young stand that gives nothing yet is not a yield that works out to nothing: it is picked from a later year (E2c part 2)
         if (y.set && y.age && !(y.age.share > 0)) continue;
+        // nor is a planting the grower counted no plants into
+        if (y.stood === 0) continue;
         // a first thing that is left nothing by the others is not a yield that works out to nothing
         if ((!y.set || !(y.units > 0)) && !(parts.length > 1 && y.set)) { row.unset++; unset.push({ p, r, why: y.set ? 'its yield works out to nothing' : 'no yield is set for this crop' }); if (!y.set) continue; }
         // the days it is picked: its harvest period, or a thing's own days (which may start before the planting's first picking)

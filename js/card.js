@@ -353,7 +353,7 @@
         P.yieldLine(e, p, r),
         P.givesPart(e, p, r)]),
       fold('nursery', nursery, () => [
-        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', num(r.plants)],
+        h('p.card-figs', { dataset: { hook: 'card-quantities' } }, [['Plants', root.LRFCardKit.plantsSaid(p, r)],
           r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)] : r.seeds ? ['Seeds', num(r.seeds)] : r.bulbs ? [matLabel, num(r.bulbs)] : null].filter(Boolean).map(([k, x]) => h('span', `${k} `, h('b', x)))),
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
@@ -440,7 +440,25 @@
           } }, 'Take back') : null),
         h('b', day(st.done ? E.s2d(st.done) : st.planned)));
     };
-    return [h('ol.schedule.card-work', steps.map(line)), sowPart(p), failPart(p)];
+    return [h('ol.schedule.card-work', steps.map(line)), countPart(p, r), sowPart(p), failPart(p)];
+  }
+  /** The plants that went in, once it is planted out: its bed as it was recorded, slid along after a miscount, or when plugs fill the gaps. */
+  function countPart(p, r) {
+    const e = eng(), planned = Math.round(r.plants), was = e.setOut(p) ?? planned;
+    if (!p.done || !p.done.field || !root.LRFWeek.canCount(e, p)) return null;
+    let n = was;
+    const save = root.LRFParts.key('Save', () => {
+      const forecast = () => { const q = eng().planting(p.id); return root.LRFCardKit.forecastOf([{ p: q, r: eng().calc(q) }]); }, before = forecast(), x = App.recountPlants(p.id, n);
+      if (!x) { draw(); return; }
+      const now = forecast();
+      UI.toast(`${App.cropLabel(p)}: ${plural(x.now == null ? planned : x.now, 'plant')} went in${now !== before ? ` · ${now} forecast, was ${before}` : ''}`, { label: 'Undo', run: App.undo });
+    }, { look: 'go', hook: 'card-plants-save' });
+    save.hidden = true;
+    return h('div.card-sow.card-count', { dataset: { hook: 'card-count' } }, root.LRFBedRow.control({ crop: r.c, variety: e.variety(p.varietyId), planned, rows: r.tw ? 2 : Math.max(1, r.rows || 1), value: was, change: to => {
+      n = to;
+      save.hidden = n === was;
+      save.textContent = `Save ${num(n)}`;
+    } }), save);
   }
   /** The sowing (or the planting out) that uses the seed: what was used and a way to take it back, or the seed used and the day. */
   function sowPart(p) {

@@ -1068,6 +1068,14 @@
     }
     /** Take recorded jobs back, as one step: items [{ id, kind }]. */
     const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
+    /** Put right how many plants went in. One undoable step; null where nothing changed. */
+    function recountPlants(id, plants) {
+      const p = state.engine.planting(id), ctx = { now: new Date().toISOString(), today: todayText() };
+      let made;
+      try { made = Week.recount(state.engine, p, plants, ctx); } catch (error) { toast(error.message); return null; }
+      if (made.was === made.now) return null;
+      return commit(`${cropLabel(p)}: plants set out counted again`, [{ before: p, after: made.planting }], { unchecked: true }) ? made : null;
+    }
     /** The step a delay of jobs to a day would be: items [{ id, kind }]. { ops, moved, failed, why } with no ops where nothing would move. */
     function delayStep(items, date) {
       const ops = [], moved = [], failed = [];
@@ -1720,6 +1728,7 @@
       recordWork,
       previewWork,
       takeBackWork,
+      recountPlants,
       delayCheck,
       delayWork,
       skipWork,

@@ -1149,7 +1149,7 @@
       h('section.insp-section',
         h('h3', 'Quantities'),
         h('div.stats',
-          stat(r.tw ? 'Sites' : 'Plants', num(r.plants)),
+          stat(r.tw ? 'Sites' : 'Plants', root.LRFCardKit.plantsSaid(p, r)),
           r.tw || r.rack || r.ct ? null : stat('Rows', num(r.rows)),
           r.tw || r.rack || r.ct ? null : stat('In-row spacing', `${num(r.inRow, 1)} in`),
           r.cells ? stat(r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', num(r.cells)) : r.seeds ? stat('Seeds', num(r.seeds)) : r.bulbs ? stat(matLabel, num(r.bulbs)) : null),
