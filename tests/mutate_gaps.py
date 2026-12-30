@@ -72,9 +72,8 @@ PAGE = [
     ("a seller's page is not linked", "fromWords(gap.words, gap.url)", "gap.words"),
     ("a figure that looks wrong is asked about with nothing said of what it moves", ". ${movesSaid(odd)}`", "`"),
     ("Leave writes nothing", "G.leaveOps(App.state.plan, o)", "[]"),
-    ("Scout's days go on waiting under the grower's own", "item.run && id.endsWith('|growing') && alone.log.some(x => x.id === id) || same(", "same("),
-    ("an answer typed over Scout's waiting figure is lost where the plan already has that figure", "item.run && id.endsWith('|growing') && alone.log.some(x => x.id === id) || same(", "item.run || same("),
-    ("a yield typed at Scout's waiting spacing is saved for the old one", "id.endsWith('|growing') && alone.log", "alone.log"),
+    ("Scout's days stay on the crop under the grower's own for one place", "back(); return g.set(", "return g.set("),
+    ("typed over Scout's waiting figure, the last typing alone always stands", "!alone.refused.length && same(planOf(alone.draft), planOf(draft))", "!alone.refused.length"),
     ("the figure typed again as it stands is no answer", "D.numberTyped(typed) === o.have) leaveIt(o)", "false) leaveIt(o)"),
     ("a crop taken away while its figure waits stops the page", "if (!m()) return null; const v", "const v"),
 ]

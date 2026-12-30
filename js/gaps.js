@@ -272,6 +272,11 @@
     const ops = D.cropOps(eng, eng.crop(o.crop), CHANGE[o.field](o.value));
     return ops && [...ops, ...settled(eng.plan, { [`${o.crop}|${o.field}`]: { took: o.value, from: o.words, short: o.short, day } })];
   }
+  /** Scout's figure off the crop's record again and the one it stood in for back, or null where Scout's does not stand there. A place with days of its own changes nothing of that. */
+  function backOps(eng, o) {
+    const c = eng.crop(o.crop), change = CHANGE[o.field], stands = c && Object.entries(change(o.value)).every(([key, v]) => own(eng, c)[key] === v);
+    return stands && answer(eng.plan, o.crop, o.field).took === o.value ? [...(D.cropOps(eng, c, change(o.have)) || []), ...ownOps(eng.plan, o.crop, o.field)] : null;
+  }
   const refuseOps = (plan, list) => settled(plan, Object.fromEntries(list.map(o => [`${o.crop}|${o.field}`, { no: o.value }])));
   /** A figure that was asked about stays as it is, until it is changed. */
   const leaveOps = (plan, o) => settled(plan, { [`${o.crop}|${o.field}`]: { left: o.have } });
@@ -320,5 +325,5 @@
     return out;
   }
 
-  return { FIELDS, DOUBTS, NAME, wordOf, kinOf, pageSays, stands, blank, figure, offers, doubts, wantsPage, bedDrip, taken, stopped, toAsk, keepOps, refuseOps, leaveOps, ownOps, typedOps, askOps, moves };
+  return { FIELDS, DOUBTS, NAME, wordOf, kinOf, pageSays, stands, blank, figure, offers, doubts, wantsPage, bedDrip, taken, stopped, toAsk, keepOps, backOps, refuseOps, leaveOps, ownOps, typedOps, askOps, moves };
 });

@@ -229,13 +229,11 @@
       if (!wait.draft || wait.draft.base !== Plan.state.plan) await redraft();
       const had = wait.items.get(id), item = had ? { ...had, value } : { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
       if (!had) item.was = readsNow(item);
-      // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more.
-      // Growing days typed over Scout's that wait (`run`) stand alone where they write something there: Scout's are written on the whole crop, the
-      // grower's for one place. No other figure does: what was typed after Scout's may be kept with it, as a yield is with its spacing
+      // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more
       const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
       const put = id === 'confirm' && had ? null : await putIn(draft, item);
       if (id === 'confirm' && had) use(alone.log, alone.draft);   // a list of crops, given whole each time
-      else if (put) use(...(alone && !alone.refused.length && (item.run && id.endsWith('|growing') && alone.log.some(x => x.id === id) || same(planOf(alone.draft), planOf(draft))) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
+      else if (put) use(...(alone && !alone.refused.length && same(planOf(alone.draft), planOf(draft)) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
       else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;
@@ -723,8 +721,10 @@
   function keepGap(o) {
     const g = GAP[o.field], m = () => crops().get(o.crop);
     const keep = () => { const label = words(m(), null, `${fullOf(o)} (${o.short})`), ops = G.keepOps(App.state.engine, o, App.today()); return o.field === 'drip' ? dripStep(label, ops) : o.field === 'days' ? App.revise(label, ops) : G.DOUBTS.includes(o.field) ? spaceStep(m(), label, ops) : recordStep(m(), label, ops); };
+    // Scout's growing days are written on the whole crop and the grower's for one place: another figure typed over them puts the crop's back first
+    const back = () => { const ops = o.field === 'days' && G.backOps(App.state.engine, o); return ops && App.revise(words(m(), null, `${GAP.days.full(o.have)} again`), ops, { still: true }); };
     // the crop may be taken away on another device while the figure waits: then there is nothing to write
-    return hold(g.key(m(), o.env), o.value, v => m() && (v === o.value ? keep() : g.set(m(), v, o.env)),
+    return hold(g.key(m(), o.env), o.value, v => { if (!m()) return null; if (v === o.value) return keep(); back(); return g.set(m(), v, o.env); },
       () => { if (!m()) return null; const v = G.stands(App.state.engine, m().c, o.field); return v == null ? '' : g.says(v); });
   }
   const refuse = L => act(() => App.revise(`${crops().get(L[0].crop).c.name}: ${L.length > 1 ? `${L.length} figures` : oneOf(L[0].field)} left empty`, G.refuseOps(App.state.plan, L), { still: true }));

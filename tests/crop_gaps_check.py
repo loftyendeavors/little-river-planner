@@ -200,31 +200,56 @@ def doubted(c, on):
         check('the plan’s own figure typed back over Scout’s before Save is the grower’s word too, and is not asked about again', waited and field not in c.js(kept) and c.js(DATES) == dates, [waited, c.js(kept)])
         c.back()
 
-        # ── a yield typed while Scout's spacing waits, and the spacing typed again: the yield is for the spacing it was typed at ──
+        # ── what is typed while Scout's figure waits, and that figure typed again: saved as where the grower had typed Scout's figure by hand ──
+        env = c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd'))[0].env")
+        at = lambda key: f'#cdSheet [data-key="{key}"]'
+
+        def types(key, value):
+            page.fill(at(key), str(value))
+            page.keyboard.press('Tab')
+            c.settle()
+
+        def twice(name, side, key, scouts, rest, first=None, alike=True):
+            """Scout's figure of `side` pressed, then `rest`; and again with the same figure typed in its box. `alike`: the plan is then the same; without it, the crop's own figures are, and nothing more is asked in either."""
+            came = []
+            for used in (True, False):
+                if first:
+                    c.js(*first)
+                c.js("side => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd')).filter(o => o.field !== side).forEach(o => LRFApp.commit('left', LRFGaps.leaveOps(LRFApp.state.plan, o).filter(Boolean), { unchecked: true }))", side)
+                c.settle()
+                if used:
+                    c.hook('cd-odd-use')
+                else:
+                    types(key, scouts)
+                rest()
+                save_crops(page)
+                came.append(c.js("() => { const { plan, engine } = LRFApp.state, { inRow, rowSp, dtm } = engine.crop('gap-odd'); return [plan.assumptions, inRow, rowSp, dtm, Object.keys(plan.settings.scoutGaps).sort(), LRFGaps.doubts(engine, LRFCropData.crop(engine, 'gap-odd')).map(o => o.field)]; }"))
+                c.back()
+            check(name, came[0] == came[1] if alike else came[0][1:4] == came[1][1:4] and not came[0][-1] and not came[1][-1], came)
+
         foot = c.js("() => LRFCropData.crop(LRFApp.state.engine, 'gap-odd').hc.basis === 'ft'")
         side, scouts = next((d[0], d[2]) for d in doubts if d[0] == ('rowSp' if foot else 'inRow'))
-        other = scouts + (12 if foot else 3)
-        gives = "([side, env]) => [LRFApp.state.plan.assumptions?.crops?.['gap-odd']?.[env] ?? null, LRFApp.state.engine.crop('gap-odd')[side]]"
-        env = c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd'))[0].env")
-        came = []
-        for used in (True, False):
-            c.js("side => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd')).filter(o => o.field !== side).forEach(o => LRFApp.commit('left', LRFGaps.leaveOps(LRFApp.state.plan, o).filter(Boolean), { unchecked: true }))", side)
+        spaced, grown, gives = f'sheet|gap-odd|{side}', f'strip|gap-odd|{env}|growing', f'strip|gap-odd|{env}|yield'
+        twice('a yield typed at Scout’s spacing before Save is saved for that spacing, as where the grower typed it', side, spaced, scouts, lambda: (types(gives, 2), types(spaced, scouts + (12 if foot else 3))))
+
+        days = doubts[0][2]
+        # picked to the season's end, a yield turned from a total to a week's picking goes by the days in the bed
+        whole = ("""env => { const A = LRFApp, was = A.state.plan.crops.find(x => x.id === 'gap-odd'), p = A.state.plan.plantings.find(p => p.cropId === 'gap-odd'), { hw, harvestMode, ...bare } = p, list = A.state.plan.assumptions || null, next = structuredClone(list || { v: 1, crops: {}, varieties: {} });
+          next.crops['gap-odd'] = { [env]: { yield: 10 } };
+          next.sell = { ...next.sell, 'gap-odd': { pattern: 'spread' } };
+          A.commit('picked to the end', [{ kind: 'crop', before: was, after: { ...was, harvestMode: 'season' } }, { kind: 'assume', before: list, after: next }, { kind: 'planting', before: p, after: bare }], { unchecked: true }); }""", env)
+
+        def gradually():
+            page.select_option(at('picked|gap-odd'), 'weekly')
             c.settle()
-            spaced = f'#cdSheet [data-key="sheet|gap-odd|{side}"]'
-            if used:
-                c.hook('cd-odd-use')
-            else:
-                page.fill(spaced, str(scouts))
-                page.keyboard.press('Tab')
-                c.settle()
-            for key, typed in ((f'#cdSheet [data-key="strip|gap-odd|{env}|yield"]', '2'), (spaced, str(other))):
-                page.fill(key, typed)
-                page.keyboard.press('Tab')
-                c.settle()
-            save_crops(page)
-            came.append(c.js(gives, [side, env]))
-            c.back()
-        check('a yield typed at Scout’s spacing before Save is saved for that spacing, as where the grower typed it', came[0] == came[1] and came[0][0] and came[0][1] == other, came)
+            types(grown, days - 15)
+        twice('a yield turned to a week’s picking while Scout’s days wait stays as it read when the days are typed again', 'days', grown, days, gradually, whole)
+
+        # a second place, where the days typed are those the crop has
+        other = c.js("env => LRFApp.state.plan.beds.map(b => LRFApp.state.engine.bedOf(b.id)).filter(b => LRFApp.state.engine.isSoilBed(b)).map(b => LRFApp.state.engine.envOf(b)).find(e => e !== env)", env)
+        second = ("""([env]) => { const A = LRFApp, e = A.state.engine, p = A.state.plan.plantings.find(p => p.cropId === 'gap-odd'), b = A.state.plan.beds.find(b => e.isSoilBed(e.bedOf(b.id)) && e.envOf(e.bedOf(b.id)) === env);
+          A.commit('a second place', [{ kind: 'planting', before: null, after: { ...p, id: 'gap-second', bedId: b.id } }], { unchecked: true }); }""", [other])
+        twice('60 days typed for a second place while Scout’s wait are the grower’s word there', 'days', grown, days, lambda: (types(f'strip|gap-odd|{other}|growing', 60), types(grown, days - 15)), second, alike=False)
 
         # ── a zero too many, answered before it is saved ──
         wide = '#cdSheet [data-key="sheet|gap-odd|inRow"]'
@@ -242,7 +267,6 @@ def doubted(c, on):
         c.back()
 
         # ── the place its days are for goes while they wait ──
-        env = c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd'))[0].env")
         c.hook('cd-odd-use')
         page.fill(f'#cdSheet [data-key="strip|gap-odd|{env}|growing"]', '75')
         page.keyboard.press('Tab')
