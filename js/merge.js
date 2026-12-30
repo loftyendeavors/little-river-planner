@@ -347,6 +347,8 @@
    */
   const told = lines => lines.filter(x => !(isObj(x) && x.corrected === true));
   const lastOf = lines => { const x = told(lines).at(-1); return isObj(x) && x.action === 'complete' ? x : null; };
+  /** The last part of a sowing that stands on one side's lines (js/sowing.js, partsSown) and is not among the other's. */
+  const stoppedOf = (lines, other) => lines.filter(x => isObj(x) && x.action === 'part' && !lines.some(y => isObj(y) && y.action === 'clear-work' && y.part === x.part) && !other.some(y => same(x, y))).at(-1) || null;
   const sameJob = (a, b) => (!a && !b) || (!!a && !!b && same(a.date, b.date) && same(a.line, b.line));
   /** Lines as a bag that can be taken from one at a time. */
   const bagOf = lines => { const bag = new Map(); for (const x of lines) { const k = canon(x); bag.set(k, (bag.get(k) || 0) + 1); } return bag; };
@@ -381,7 +383,11 @@
       let who = 't';
       if (mineSame || (sameJob(jm, jt) && same(km, kt))) who = 't';
       else if (theirsSame || (carriesOn(ks, kt) && begins(kt, km))) who = 'm';
-      else if (!(carriesOn(ks, km) && begins(km, kt)) && !sameJob(jm, js)) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : null, theirs: jt ? jt.date : null });
+      else {
+        // a sowing stopped part-way here, which the cloud's side has not seen, is work that goes too
+        const part = stoppedOf(km, kt);
+        if (!(carriesOn(ks, km) && begins(km, kt)) && (part || !sameJob(jm, js))) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : part ? part.date : null, theirs: jt ? jt.date : (stoppedOf(kt, []) || {}).date || null });
+      }
       // The same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen.
       // For the planting's place and day the stories are read without a packet put right: two that differ in that alone are the same.
       const day = job => job && job.date, settled = same(day(jm), day(jt)) && same(told(km), told(kt));

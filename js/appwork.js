@@ -1131,7 +1131,9 @@
     /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */
     function skipWork(items, on) {
       const ops = [];
-      for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.skipOf(p, item.kind) !== (on || null)) ops.push({ before: p, after: Week.skip(p, item.kind, on || null) }); }
+      try {
+        for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.skipOf(p, item.kind) !== (on || null)) ops.push({ before: p, after: Week.skip(p, item.kind, on || null) }); }
+      } catch (error) { toast(error.message); return null; }
       if (!ops.length) return null;
       return commit(on ? `${ops.length} task${ops.length === 1 ? '' : 's'} skipped` : `${ops.length} task${ops.length === 1 ? '' : 's'} back on the list`, ops, { unchecked: true }) ? { n: ops.length } : null;
     }

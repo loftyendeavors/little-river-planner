@@ -216,6 +216,7 @@
     if (day && n > 1) return { short: day.item.short, have: day.item.onHand, need: day.item.need, ordered: seed.ordered, unit: seed.unit, jobs: n };
     return seed.have + 1e-9 < seed.need ? { ...seed, short: seed.need - seed.have, jobs: 1 } : null;
   }
+  const PART = /recorded|skipped|seeds sown/;   // the note that says how much of a job is done
   /** What sets a job apart, the most pressing first: { words, look, share }. `look`: hot needs the grower now, amb is worth a look. */
   function marksOf(t, m) {
     const out = [], says = Desk().says(t), short = shortOf(t, m), l = t.line;
@@ -224,12 +225,12 @@
     else if (!t.sow && Desk().short(t, m.stock)) out.push({ words: Desk().short(t, m.stock), look: 'hot' });
     if (l.state === 'part') {
       const done = l.members.length - l.open.length;
-      out.push({ words: says.notes.find(x => /recorded|skipped/.test(x)) || '', share: done / l.members.length });
-    }
+      out.push({ words: says.notes.find(x => PART.test(x)) || '', share: done / l.members.length });
+    } else if (l.begun) out.push({ words: says.notes.find(x => PART.test(x)) || '', share: l.part / l.amount });
     if (t.sow && l.group && l.groupLines.length > 1) out.push({ words: Desk().slot(t) });
     const load = !t.sow && Desk().carried(t);
     if (load && / shared /.test(` ${load.text} `)) out.push({ words: load.text.split(' · ').pop() });
-    for (const x of says.notes) if (!/recorded|skipped/.test(x)) out.push({ words: x });
+    for (const x of says.notes) if (!PART.test(x)) out.push({ words: x });
     if (says.note) out.push({ words: `“${says.note}”` });
     return out;
   }

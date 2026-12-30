@@ -236,5 +236,15 @@
     return { error: null, key: keys[0], members: allocate(plan, rows), plan };
   }
 
-  return { MODES, DEFAULTS, ROCKWOOL_SHEET, STANDARD_AREA_IN2, list, validateTray, resolve, roundingFor, roundCells, sowingPlan, sowingBatch, batchKey, allocate, description, trayLabel };
+  /**
+   * The parts of a sowing that stand recorded, the first one first: a variety sown to a row and left there, the rest still to sow. Each is a
+   * line of its planting's history: `part` names it, `sown` is the seed that went in on `date`. A line that took one back names it too.
+   */
+  function partsSown(p) {
+    const history = p && object(p.workflow) && Array.isArray(p.workflow.history) ? p.workflow.history.filter(x => object(x) && x.part) : [];
+    const back = new Set(history.filter(x => x.action === 'clear-work').map(x => x.part));
+    return history.filter(x => x.action === 'part' && !back.has(x.part));
+  }
+
+  return { partsSown, MODES, DEFAULTS, ROCKWOOL_SHEET, STANDARD_AREA_IN2, list, validateTray, resolve, roundingFor, roundCells, sowingPlan, sowingBatch, batchKey, allocate, description, trayLabel };
 });

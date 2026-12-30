@@ -11,7 +11,7 @@
  *   LRFRecording.pick(eng, input, { today, say })            -> { record } or { no: why }
  *   LRFRecording.correct(was, amounts, now)     the record `was` with its amounts put right -> { record } or { no: why }
  *
- * items: [{ id, kind, date?, quantity?, plants? }], plants: how many were set out, where that isn't what the spacing plans. say: { crop(planting), bed(bed), day(date) }, how the page names them.
+ * items: [{ id, kind, date?, quantity?, plants?, part? }], part: a sowing stopped part-way, `quantity` seeds of it in; plants: how many were set out, where that isn't what the spacing plans. say: { crop(planting), bed(bed), day(date) }, how the page names them.
  */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
@@ -82,7 +82,7 @@
   }
   // an item may carry a day of its own ("Mark all done", each on the day it was due); otherwise the day given for all of them
   const jobWork = (eng, input) => (p, item, inventory, ctx) => Week.record(eng, inventory, p, item.kind,
-    { date: item.date || input.date, quantity: item.quantity, plants: item.plants, note: input.note, follow: input.follow }, ctx);
+    { date: item.date || input.date, quantity: item.quantity, plants: item.plants, part: item.part, note: input.note, follow: input.follow }, ctx);
   // Catching up never finishes work that is still to come (#779). With one day for all, where an earlier job of the step has pushed a
   // planting, its next job's day is read again from the planting as pushed; one now after the day recorded stays open. Not for an item
   // with a day of its own, nor where the grower says the later jobs were done that day too (input.together), nor when nothing may move.

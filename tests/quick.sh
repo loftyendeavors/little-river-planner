@@ -20,6 +20,7 @@ print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'fa
 PY
 cat > "$W/quick.list" <<'CHECKS'
 node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
+node $T/sow_part_test.cjs $APP $PLAN $FARM/inventory.json | named "sown in part"   # a sowing stopped part-way: the lot, what is left, its rows, taking it back, two devices
 node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/kitchenasks_test.cjs $APP $PLAN | named "kitchens’ asks"   # #1308: what a kitchen asks for, week by week, and the answers saved for it (js/kitchenasks.js)

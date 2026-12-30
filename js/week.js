@@ -546,7 +546,8 @@
     return out.sort((a, b) => a.at.localeCompare(b.at));
   }
   /**
-   * Record a job. input: { date, quantity?, note?, follow? }; ctx: { now, uid, today }.
+   * Record a job. input: { date, quantity?, note?, follow?, part? }; ctx: { now, uid, today }.
+   * part: a sowing stopped part-way, `quantity` seeds of it in (js/seedlib.js, sowPart).
    * follow (on unless false): a transplant sown or hardened off late goes out as many days later.
    * Returns what LRFSeedLib.recordSowing returns, with `moved` ({ days, from, to }) when the planting was pushed and
    * `held` when it would have left the plan's year and was left where it was.
@@ -557,6 +558,7 @@
     const plants = input && input.plants != null ? counted(engine, p, kind, input.plants) : null;
     const push = input && input.follow === false ? null : SL.realDay(date) ? pushFor(engine, p, kind, date) : null;
     let result;
+    if (input && input.part && kind === 'sow') return { ...SL.sowPart(engine, inventory, p, input, ctx), moved: null, held: false };   // stopped part-way: the rest is still to do
     if (st.seed) {
       result = SL.recordSowing(engine, inventory, p, input, ctx);
       const history = result.planting.workflow.history;
@@ -635,6 +637,7 @@
   function takeBack(engine, inventory, p, kind, ctx) {
     const dk = doneKind(kind);
     const st = step(engine, p, kind), was = done(p, kind);
+    if (!was && kind === 'sow' && E.partsSown(p).length) return { ...SL.takeBackPart(engine, inventory, p, ctx), restored: null };
     if (!was) throw new Error(`No ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'work'} is recorded for this planting.`);
     const back = pushed(p, kind);
     let result;
@@ -876,6 +879,7 @@
   function skip(p, kind, day) {
     if (kind === 'out' && day != null) throw new Error('Pull out cannot be skipped.');
     if (day != null && !isDay(day)) throw new Error('Choose a real calendar date.');
+    if (day != null && kind === 'sow' && E.partsSown(p).length) throw new Error('Part of it is sown. Take that back first, or record the rest.');
     return withTask(p, 'skip', kind, day);
   }
 

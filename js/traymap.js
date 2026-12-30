@@ -26,7 +26,8 @@
    * `n` counts the day's trays from the first. `at` of `of` counts the trays one sowing, or the sowings that share, fill: the number
    * Tasks gives a row ("sheet 1, rows 8–14"), so it is the one said.
    * A part is one variety's rows on one tray: { key, line, name, crop, from, to (rows, counted from 1), cells, amount, unit, state,
-   * before, after } — `before` and `after` say that the same sowing runs on from the tray before or onto the next.
+   * before, after, first, sown } — `before` and `after` say that the same sowing runs on from the tray before or onto the next; `first` is
+   * how many of its rows come before these, and `sown` how many of these are sown where it was stopped part-way.
    * `rest` holds the lines that are sown in trays or pots but cannot be drawn row by row.
    */
   function dayTrays(lines) {
@@ -55,12 +56,13 @@
         const a = k * per, b = a + per, parts = [];
         for (const p of set.parts) {
           if (p.to <= a || p.from >= b) continue;
-          const from = Math.max(p.from, a) - a + 1, to = Math.min(p.to, b) - a, rows = to - from + 1, l = p.line, all = (p.to - p.from) * cols;
+          const from = Math.max(p.from, a) - a + 1, to = Math.min(p.to, b) - a, rows = to - from + 1, l = p.line, all = (p.to - p.from) * cols, first = Math.max(p.from, a) - p.from;
           const share = all > 0 ? rows * cols / all : 0;
           const st = stateOf(l);
           const amt = l.amount > 0 ? l.amount * share : 0;
-          const openAmt = l.openAmount != null ? l.openAmount * share : (st === 'open' ? amt : 0);
-          const doneAmt = l.doneAmount != null ? l.doneAmount * share : (st === 'done' ? amt : 0);
+          const sown = st === 'open' && l.rowsIn > 0 ? Math.min(rows, Math.max(0, l.rowsIn - first)) : 0;
+          const openAmt = l.rowsIn > 0 && st === 'open' ? amt * (rows - sown) / rows : l.openAmount != null ? l.openAmount * share : (st === 'open' ? amt : 0);
+          const doneAmt = l.rowsIn > 0 && st === 'open' ? amt * sown / rows : l.doneAmount != null ? l.doneAmount * share : (st === 'done' ? amt : 0);
           const skipAmt = l.skippedAmount != null ? l.skippedAmount * share : (st === 'skipped' ? amt : 0);
           parts.push({
             key: l.key,
@@ -74,9 +76,11 @@
             openAmount: openAmt,
             doneAmount: doneAmt,
             skippedAmount: skipAmt,
-            partial: l.state === 'part',
+            partial: l.state === 'part' || !!l.begun,
+            first,
+            sown,
             unit: l.unit || 'seeds',
-            state: st,
+            state: sown === rows ? 'done' : st,   // a tray filled before the grower stopped on a later one
             before: p.from < a,
             after: p.to > b,
           });
@@ -164,7 +168,7 @@
     }
     let mix = 0, unsaid = 0, trays = 0, sheets = 0, pots = 0;
     for (const l of active) {
-      const seedAmt = l.state === 'part' && l.openAmount != null ? l.openAmount
+      const seedAmt = (l.state === 'part' || l.begun) && l.openAmount != null ? l.openAmount
         : l.state === 'done' && l.doneAmount > 0 && l.doneAmount < l.amount ? l.doneAmount
           : l.amount;
       if (seedAmt > 0) {
@@ -213,6 +217,6 @@
     return items;
   }
 
-  const api = { days, dayTrays, materials, place, inTrays, groupTrays, standing };
+  const api = { days, dayTrays, materials, place, inTrays, gridOf, groupTrays, standing };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFTrayMap = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -39,6 +39,7 @@
   const minDate = list => new Date(Math.min(...list));
   const maxDate = list => new Date(Math.max(...list));
   const isIsoDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
+  const partsSown = Sow && Sow.partsSown ? Sow.partsSown : () => [];
 
   let givenToday = null;
   function setToday(day) {
@@ -340,10 +341,16 @@
       const n = doneOf(p, 'field') ? (lastWorkRecord(p, 'field') || {}).plants : null;
       return Number.isInteger(n) && n >= 0 ? n : null;
     }
+    /**
+     * The line of history that put a sowing's seed in its tray, and the day it did. One stopped part-way stands from its first part on, with its
+     * rows kept for the rest: in the trays it is a sowing of that day, also once the rest is recorded on a later one.
+     */
+    const firstPart = p => partsSown(p).find(x => isIsoDay(x.date)) || null;
+    const trayLine = p => firstPart(p) || (doneOf(p, 'sow') ? lastWorkRecord(p, 'sow') : null);
+    const trayDay = p => { const part = firstPart(p); return part ? part.date : doneOf(p, 'sow'); };
     /** Physical tray row position locked when a tray/rockwool sowing was recorded (#678). */
     function recordedTraySlot(p) {
-      if (!doneOf(p, 'sow')) return null;
-      const rec = lastWorkRecord(p, 'sow');
+      const rec = trayLine(p);
       const s = rec && rec.traySlot;
       if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
       if (!Number.isInteger(s.from) || s.from < 0 || !Number.isInteger(s.to) || !(s.to > s.from)) return null;
@@ -364,7 +371,7 @@
         more: typeof s.more === 'boolean' ? s.more : null,
         cropOut: typeof s.cropOut === 'boolean' ? s.cropOut : null,
         at: typeof rec.at === 'string' ? rec.at : '',
-        day: doneOf(p, 'sow')
+        day: trayDay(p)
       };
     }
     function sowPushState(p) {
@@ -421,7 +428,8 @@
     /** Unpushed planned sowing day used to keep sowings planned for different days apart when recorded dates meet (#1064). */
     function sowGroupPlannedDate(p, r) {
       if (!r || !r.plannedSow) return null;
-      const doneSow = doneOf(p, 'sow');
+      const doneSow = doneOf(p, 'sow'), part = firstPart(p);
+      if (part && isIsoDay(part.planned)) return s2d(part.planned);   // put off once begun, it stays in its tray
       if (!doneSow) return r.plannedSow;
       const { sowPush, hardenPush } = sowPushState(p);
       const sowOrigin = [hardenPush, sowPush].find(f => f && isIsoDay(f.sowOn) && f.sowOn < f.from);
@@ -1028,7 +1036,7 @@
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
     // Plantings are batched by the plan's potting day: one delayed or potted late keeps the tray it was sown in with the others (#781).
     const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true, sown: recordedTraySlot(p),
-      sowDate: dayText(r.sow), plannedSowDate: dayText(sowGroupPlannedDate(p, r)), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
+      sowDate: firstPart(p) ? trayDay(p) : dayText(r.sow), plannedSowDate: dayText(sowGroupPlannedDate(p, r)), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
       if (!Number.isInteger(plan.rowsSown) || !(plan.rowsSown > 0)) return {};
@@ -1055,7 +1063,7 @@
     function offDay(members) {
       let done = null, key = null;
       for (const { p, r } of members) {
-        const d = doneOf(p, 'sow'), planned = sowGroupPlannedDate(p, r);
+        const d = trayDay(p), planned = sowGroupPlannedDate(p, r);
         if (!d || !planned || d === dayText(planned)) return null;
         if (!done || d > done) done = d;
         if (key) continue;
@@ -1080,7 +1088,7 @@
       for (const x of members) {
         const saved = recordedTraySlot(x.p), slot = saved && now && now.tray && sameTray(saved, now) ? saved : null;
         // one sown on its day, in a set that has a kept sowing, is parted from its open half the same way
-        if (!slot || !(slot.keep || (slot.shared && keptIn.has(slot.group) && members.some(y => !doneOf(y.p, 'sow'))))) { others.push(x); continue; }
+        if (!slot || !(slot.keep || (slot.shared && keptIn.has(slot.group) && members.some(y => !trayDay(y.p))))) { others.push(x); continue; }
         const at = JSON.stringify([slot.group, slot.from, slot.to]);
         if (!places.has(at)) places.set(at, { rows: slot.to - slot.from, list: [] });
         places.get(at).list.push(x);
@@ -1116,8 +1124,8 @@
      * open are a sowing of their own, in whole rows on fresh trays (#1358). `passed(plan, members, day)` says whether the day is over.
      */
     function apartOnceSown([key, members, whole], passed) {
-      const sown = p => DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));   // planted out with its sowing never ticked: it was sown all the same
-      const done = members.filter(x => sown(x.p)), open = members.filter(x => !sown(x.p)), day = done.map(x => doneOf(x.p, 'sow')).find(Boolean);
+      const sown = p => trayDay(p) || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));   // planted out with its sowing never ticked: it was sown all the same
+      const done = members.filter(x => sown(x.p)), open = members.filter(x => !sown(x.p)), day = done.map(x => trayDay(x.p)).find(Boolean);
       if (!day || !open.length || whole.error || !whole.plan || !whole.plan.tray || !passed(whole.plan, members, day)) return [[key, members, whole]];
       const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) }), parts = [sow(open), sow(done)];
       if (parts.some(x => x.error)) return [[key, members, whole]];
@@ -1131,13 +1139,13 @@
       const skip = p && p.tasks && p.tasks.skip;
       if (!skip || typeof skip !== 'object' || p.established === true) return false;
       r = r || calc(p);
-      return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
+      return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !firstPart(p) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
     }
     let picked = null;   // the plantings with a pick recorded
     /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. A stand from before the plan is too. */
     function begun(p) {
       if (!picked) picked = new Set(((S.lrfNext || {}).harvestEntries || []).map(x => x && x.plantingId));
-      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
+      return p.established === true || !!firstPart(p) || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
     }
     /** Is nothing planned here any more? What was sown in a bed before it was taken off the ground was sown, so it still counts. */
     const offGround = (p, r) => r.g.active === false || (r.b.active === false && !begun(p));
@@ -1149,7 +1157,7 @@
         const r = baseOf(p);
         if (!r || offGround(p, r)) continue;
         // a planting marked failed before it was sown is sown with nobody: it takes no cells or trays of a lot it would have shared
-        if (failedOn(p) && !['sow', 'field'].some(k => doneOf(p, k))) { plans.set(p, sowSingle(p, r)); continue; }
+        if (failedOn(p) && !firstPart(p) && !['sow', 'field'].some(k => doneOf(p, k))) { plans.set(p, sowSingle(p, r)); continue; }
         const opts = asSown(p, r, sowOptions(p, r)), key = Sow.batchKey(opts, p.id);
         if (!key) continue;
         // sowings planned for different days stay apart even when their recorded dates happen to meet
@@ -1164,7 +1172,7 @@
       const keptIn = new Set((S.plantings || []).map(recordedTraySlot).filter(s => s && s.keep).map(s => s.group));
       const lines = [...groups].flatMap(([key, members]) => apartWhereSown(key, members, keptIn)), lastSown = new Map(), lineId = new Map();
       for (const [, members, { plan }] of lines) for (const { p } of members) {
-        const d = plan && doneOf(p, 'sow'), scope = d && sowScope(plan, members);
+        const d = plan && trayDay(p), scope = d && sowScope(plan, members);
         if (d && !(lastSown.get(scope) >= d)) lastSown.set(scope, d);
       }
       // options.sowingDay: the one day a sowing is being recorded for, whatever today is
@@ -1172,7 +1180,7 @@
       const parts = lines.flatMap(line => apartOnceSown(line, passed));
       // with the part of its line still open, or the sown one where nothing is
       for (const [key, left] of skipped) {
-        const mates = parts.filter(([id]) => id === key || lineOf({ id }) === key).sort((x, y) => x[1].some(m => doneOf(m.p, 'sow')) - y[1].some(m => doneOf(m.p, 'sow')))[0];
+        const mates = parts.filter(([id]) => id === key || lineOf({ id }) === key).sort((x, y) => x[1].some(m => trayDay(m.p)) - y[1].some(m => trayDay(m.p)))[0];
         const all = [...left, ...(mates ? mates[1].map(m => m.p) : [])].sort((x, y) => place.get(x) - place.get(y));
         for (const p of all) lineId.set(p, all[0].id);
         for (const p of left) plans.set(p, { ...plans.get(p), line: all[0].id });
@@ -1250,7 +1258,7 @@
     /** The line a batch is of, as planned: a sown half and its open half say the same. */
     const lineOf = b => b.off ? b.off.id : JSON.stringify(JSON.parse(b.id).filter(x => !(Array.isArray(x) && x[0] === APART)));
     const sameTray = (slot, plan) => slot.rows === plan.tray.rows && slot.cols === plan.tray.columns && slot.cells === plan.tray.cells && slot.medium === plan.medium;
-    const sownDay = b => b.members.reduce((day, m) => { const d = doneOf(m.p, 'sow'); return d && (!day || d > day) ? d : day; }, null);
+    const sownDay = b => b.members.reduce((day, m) => { const d = trayDay(m.p); return d && (!day || d > day) ? d : day; }, null);
     /**
      * A tray filled before its crop's nursery days were changed is saved under the days it had then, and its open partners go by the new
      * ones: still one set, so what is open goes in after the rows already filled (#1359). Gives, by the name saved, the set's name now.
@@ -1494,7 +1502,7 @@
         if (!plan || plan.legacy || plan.medium === 'pots') continue;
         const scope = sowScope(plan, b.members);
         for (const m of b.members) {
-          const d = doneOf(m.p, 'sow');
+          const d = trayDay(m.p);
           if (d && (!latestByScope.has(scope) || d > latestByScope.get(scope))) latestByScope.set(scope, d);
         }
       }
@@ -1509,7 +1517,7 @@
       const batchDoneDay = b => {
         let day = null;
         for (const m of b.members) {
-          const d = doneOf(m.p, 'sow');
+          const d = trayDay(m.p);
           if (d && (!day || d > day)) day = d;
         }
         return day;
@@ -1814,7 +1822,7 @@
      * sown, went into the line's own rows with it, not into the fresh ones it would take today (#1358). Null: this engine will do.
      */
     function engineForSowingOn(p, date) {
-      const batches = sowingOn && isIsoDay(date) && !doneOf(p, 'sow') ? (sowBuilt || sowBuild()).batches : [], mine = batches.find(b => b.memberIds.includes(p.id));
+      const batches = sowingOn && isIsoDay(date) && !trayDay(p) ? (sowBuilt || sowBuild()).batches : [], mine = batches.find(b => b.memberIds.includes(p.id));
       const half = mine && batches.find(b => b !== mine && sownDay(b) === date && b.id.includes(DAY_PAST) && lineOf(b) === lineOf(mine));
       return half ? create({ ...S, plantings: [...half.members, ...mine.members].map(m => m.p) }, lib, { ...options, sowingDay: date }) : null;
     }
@@ -1829,11 +1837,11 @@
      * The plantings just recorded in one step (`at`, its time of record), worked from this engine, the plan as it stood before it.
      * Each sowing off its day into a set of several trays, or on any day into a set that already has one, is given the place
      * its row said: from then on that is where it is (#1048). Two varieties or more in one step (Mark all done), the first of
-     * their day, fill that day's trays from row 1 instead (#1063).
+     * their day, fill that day's trays from row 1 instead (#1063); not where one of them was stopped part-way, whose rows were counted on the tray as drawn.
      */
     function keepTraySlots(made, at) {
       const steps = new Map(), built = shareTrays ? sowBuilt || sowBuild() : { batches: [] };
-      const fresh = made.filter(p => { const rec = lastWorkRecord(p, 'sow'); return rec && rec.at === at && doneOf(p, 'sow'); });
+      const fresh = made.filter(p => { const rec = trayLine(p); return rec && rec.at === at; });
       if (!fresh.length || !shareTrays) return made;
       const batchOf = new Map(built.batches.flatMap(b => b.memberIds.map(id => [id, b]))), sizes = new Map();
       const kept = keptSets(built.batches), setOf = b => [...kept.values()].find(x => x.open.includes(b) || x.facts.some(f => f.b === b));
@@ -1843,7 +1851,7 @@
         if (key) sizes.set(key, { rows: n.rows + b.plan.rowsSown, cells: n.cells + b.plan.cells });
       }
       for (const p of fresh) {
-        const b = batchOf.get(p.id), key = b && keyOf(b), day = doneOf(p, 'sow');
+        const b = batchOf.get(p.id), key = b && keyOf(b), day = trayDay(p);
         if (!key || b.off || !(b.plan.tray.rows > 0 && b.plan.tray.columns > 0) || !(Number.isInteger(b.plan.rowsSown) && b.plan.rowsSown > 0)) continue;
         const size = sizes.get(key), tray = b.plan.tray, late = day !== JSON.parse(b.id)[1];
         if (!kept.has(key) && !(late && (size.rows > tray.rows || size.cells > tray.cells))) continue;
@@ -1856,13 +1864,13 @@
       for (const { key, day, lines } of steps.values()) {
         const set = keptSets(built.batches, new Set([key])).get(key);
         if (!set) continue;   // recorded all the same, without a kept place
-        const more = [...set.open, ...set.facts.map(f => f.b)].some(b => b.members.some(m => !doneOf(m.p, 'sow') && !freshIds.has(m.p.id)));
+        const more = [...set.open, ...set.facts.map(f => f.b)].some(b => b.members.some(m => !trayDay(m.p) && !freshIds.has(m.p.id)));
         const some = new Map([...lines].map(([b, list]) => {
-          const open = b.members.filter(m => !doneOf(m.p, 'sow')), ids = new Set(list.map(p => p.id)), part = open.filter(m => ids.has(m.p.id));
+          const open = b.members.filter(m => !trayDay(m.p)), ids = new Set(list.map(p => p.id)), part = open.filter(m => ids.has(m.p.id));
           const alone = part.length === b.members.length ? null : Sow.sowingBatch({ members: part.map(m => sowOptions(m.p, m.r)) }).plan, need = rowsOf(alone || b.plan);
           return [b, { b, need, begun: open.length < b.members.length }];
         }));
-        const together = lines.size > 1 && !set.facts.some(f => f.day === day);
+        const stopped = [...lines.values()].flat().some(p => !doneOf(p, 'sow')), together = lines.size > 1 && !stopped && !set.facts.some(f => f.day === day);
         // a half whose other half was sown on its day is no longer of that line's rows: it is laid out as a sowing of its own
         const laid = layKept(set, day, [...some.values()].filter(x => x.begun)), rows = together ? laid.fill([...some.values()]) : laid.layOpen();
         for (const [b, list] of lines) {
@@ -1871,7 +1879,7 @@
         }
       }
       return made.map(p => {
-        const traySlot = places.get(p.id), rec = traySlot && lastWorkRecord(p, 'sow');
+        const traySlot = places.get(p.id), rec = traySlot && trayLine(p);
         return traySlot ? { ...p, workflow: { ...p.workflow, history: p.workflow.history.map(x => x === rec ? { ...x, traySlot } : x) } } : p;
       });
     }
@@ -1882,6 +1890,7 @@
      *  and marks it shared only when every partner already recorded in that group was sown on `date`. */
     function traySlotFor(draft, date) {
       if (!sowingOn || !draft || typeof draft !== 'object' || !isIsoDay(date)) return null;
+      if (doneOf(draft, 'sow') && firstPart(draft)) return null;   // its first part says where it stands
       const baseDraft = calcRaw(draft);
       if (!baseDraft || baseDraft.rack || !baseDraft.sow || baseDraft.b.active === false || baseDraft.g.active === false) return null;
       const cleanHistory = draft.workflow && Array.isArray(draft.workflow.history)
@@ -1930,7 +1939,7 @@
           const qr = sim.calc(q);
           const qw = qr && qr.sowing;
           if (!qw || !qw.trayGroup || qw.trayGroup.id !== g.id) continue;
-          const qDone = doneOf(q, 'sow');
+          const qDone = trayDay(q);
           if (qDone && qDone !== date) {
             shared = false;
             break;
@@ -1947,7 +1956,7 @@
         for (const q of scopePlantings) {
           const item = q === simP ? origP : q;
           if (item !== origP) {
-            const otherDone = doneOf(item, 'sow');
+            const otherDone = trayDay(item);
             if (otherDone && otherDone !== date) continue;
           }
           prePlantings.push(item);
@@ -3358,7 +3367,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, setOut, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, blackoutOverlapDays, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
+      sowingBatches, sowingOn, partsSown, trayDay, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts, portsOf, standApart, sharedCrates, lengthTogether, cratesInUse,
@@ -3366,5 +3375,5 @@
     };
   }
 
-  return { create, setToday, today, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
+  return { create, partsSown, setToday, today, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
 });
