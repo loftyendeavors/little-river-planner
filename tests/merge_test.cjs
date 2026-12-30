@@ -2061,6 +2061,136 @@ tryCase('houses: a change undone on one device (the record emptied) goes on the 
   });
 }
 
+// ───────────────────────────── a helper's job, and a device that went back ─────────────────────────────
+{
+  const CT = require(path.join(APP, 'js/crewtake.js')), O = { order: SL.DONE_ORDER }, crewOf = plan => plan.lrfNext.crew;
+  const farm = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), crew: { upTo: 4, open: {} } } }, LATE = E.d2s(E.addDays(E.s2d(DAY), 6));
+  const sent = (seq, kind, more) => ({ seq, id: `maya-${seq}`, kind, day: LATE, at: `${LATE}T13:0${seq}:00.000Z`, name: 'Maya', data: {}, ...more });
+  const sowed = (seq, ...ids) => sent(seq, 'done', { job: 'sow', data: { name: 'Sow', items: ids.map(id => ({ id, kind: 'sow' })) } });
+  const take = (plan, records) => CT.take(plan, records, { engine: eng(plan), make: eng, today: '2027-12-31', year: 2027, stock: plan.seedInventory, say: { crop: p => p.cropId, bed: () => '', day: d => E.d2s(d) }, seq: Math.max(...records.map(r => r.seq)) }).plan;
+  const saved = ({ lrfNext, ...plan }) => ({ ...plan, lrfNextKeep: { v: 1, keep: lrfNext } }), opened = ({ lrfNextKeep, ...plan }) => ({ ...plan, lrfNext: lrfNextKeep.keep });
+  const back = (then, now) => { const r = M.backTo(then, now, O); if (!r.ok) throw new Error(r.why); return r.plan; };
+  /** The two joined, whichever of them is this device's, as a plan is open and as it is saved. */
+  const ways = (start, a, b) => [[a, b], [b, a]].flatMap(pair => [M.merge(start, ...pair, O), (r => (r.ok ? { ...r, plan: opened(r.plan) } : r))(M.merge(saved(start), ...pair.map(saved), O))]);
+  const by = (plan, id) => ((planting(plan, id).workflow || {}).history || []).filter(x => x.rec).length, seed = plan => lot(plan, LOT).quantity;
+  /** Every way gives the plan that is wanted, letter for letter but for the order of what is in it. */
+  const all = (joins, want) => [joins.every(r => ok(r) && same(M.bare(r.plan), M.bare(want))), joins.map(r => [r.why, r.ok && M.tally(want, r.plan), r.report.items])];
+  const noted = (plan, id = X1) => setP(plan, id, { note: 'from the phone' });
+  const both = take(farm, [sowed(5, A1.id)]);
+
+  const went = plan => crewOf(plan).wentBack || {};
+  /** The plan before a record was taken in, with what the crew sent as it is on the one that went back. */
+  const without = (before, gone) => ({ ...before, lrfNext: gone.lrfNext });
+
+  tryCase('a helper\'s sowing both devices took in, gone back on by one: it stays gone on both, its seed is on the lot and its day is as it was', () => {
+    const gone = back(farm, both), joins = ways(farm, noted(both), gone), [good, seen] = all(joins, noted(without(farm, gone)));
+    return [by(both, A1.id) === 1 && seed(both) < seed(farm) && planting(both, A1.id).date !== planting(farm, A1.id).date && Object.keys(went(gone)).length === 1 && good && joins.every(r => !r.report.items.length), seen];
+  });
+  tryCase('and where the one that went back had not sent, and the other had: with its own taking in still on its way, or refused, the job stays gone on both from then on', () => {
+    const seen = [both, take(both, [sowed(6, A2.id)])].map(cloud => {   // what the phone sent, once with a record the laptop had not come to
+      const gone = back(farm, both), other = cloud === both ? 0 : 1, held = r => ok(r) && !by(r.plan, A1.id) && by(r.plan, A2.id) === other && seed(r.plan) === HELD - draws(r.plan, LOT) && !!went(r.plan)[`maya-5 ${A1.id}`];
+      const laptop = ways(farm, noted(gone, X2), cloud), phone = laptop.filter(ok).flatMap(r => ways(cloud, noted(cloud), r.plan)), last = phone.filter(ok).flatMap((r, n) => ways(laptop[Math.floor(n / 4)].plan, laptop[Math.floor(n / 4)].plan, r.plan));
+      return [laptop.length === 4 && phone.length === 16 && last.length === 64 && [...laptop, ...phone, ...last].every(held) && last.every(r => planting(r.plan, X1).note && planting(r.plan, X2).note), [...laptop, ...phone].map(r => [r.why, r.ok && [by(r.plan, A1.id), by(r.plan, A2.id), seed(r.plan)]])];
+    });
+    return [seen.every(([good]) => good), seen];
+  });
+  tryCase('and so does one that drew two lots, and seed no lot covered', () => {
+    const few = countLot(farm, LOT, 5, mine()), farms = [few, addLot(few, A1.key, A1.need - 2, mine())].map((before, n) => {
+      const now = take(before, [sowed(5, A1.id)]), gone = back(before, now), [good, seen] = all(ways(before, noted(now), gone), noted(without(before, gone)));
+      return [good, new Set(planting(now, A1.id).workflow.seedUse.filter(u => u.lotId).map(u => u.lotId)).size === n + 1 && (n === 1 || loose(now, A1.id) > 0), seen];
+    });
+    return [farms.every(([good, two]) => good && two), farms];
+  });
+  tryCase('and so do several of one look, a job of two plantings among them, and one the helper took back again', () => {
+    const now = take(farm, [sowed(5, A1.id, A2.id), sowed(6, A3.id), sent(7, 'undo', { of: 'maya-6' })]), gone = back(farm, now), joins = ways(farm, noted(now), gone), [good, seen] = all(joins, noted(without(farm, gone)));
+    return [by(now, A3.id) === 2 && by(now, A2.id) === 1 && good && joins.every(r => !r.report.items.length), seen];
+  });
+  tryCase('where the two have come to different numbers, a job gone back on goes, and one the other device had not come to stays', () => {
+    const phone = take(both, [sowed(6, A2.id)]), ahead = take(back(farm, both), [sowed(6, A2.id)]), joins = ways(farm, noted(phone), back(farm, both)), other = ways(farm, noted(both), ahead), one = ways(farm, take(both, [sowed(6, A1.id, A2.id)]), back(farm, both));
+    return [joins.every(r => ok(r) && !by(r.plan, A1.id) && by(r.plan, A2.id) === 1 && seed(r.plan) === HELD - draws(r.plan, LOT) && draws(r.plan, LOT) < draws(phone, LOT) && crewOf(r.plan).upTo === 6) && [...other, ...one].every(r => ok(r) && !by(r.plan, A1.id) && by(r.plan, A2.id) === 1 && crewOf(r.plan).upTo === 6),
+      [...joins, ...other, ...one].map(r => [r.why, r.ok && [by(r.plan, A1.id), by(r.plan, A2.id), seed(r.plan), crewOf(r.plan)]])];
+  });
+  tryCase('a job the other device has not read, or keeps waiting for the grower, stays; and one on both is on the plan once, its seed drawn once', () => {
+    const waits = { ...farm, lrfNext: { ...farm.lrfNext, crew: { upTo: 5, open: { 'maya-5': { kind: 'stuck', what: 'done', name: 'Sow', items: [{ id: A1.id, kind: 'sow' }], why: 'It was marked failed.', who: 'Maya', at: `${LATE}T13:05:00.000Z`, day: LATE, seq: 5 } } } } };
+    const joins = [farm, waits, both].flatMap(other => ways(farm, noted(both), setP(other, X2, { note: 'from the laptop' })));
+    return [joins.every(r => ok(r) && by(r.plan, A1.id) === 1 && seed(r.plan) === seed(both) && !r.report.items.length), joins.map(r => [r.why, r.ok && [by(r.plan, A1.id), seed(r.plan)], r.report.items])];
+  });
+  tryCase('a job passed over on the other device for the grower\'s own, whose Undo then took that off, stays with its seed drawn: nobody went back on it', () => {
+    const own = record(farm, A1.id, 'sow', DAY, mine()), passed = take(own, [sowed(5, A1.id)]), undone = { ...farm, lrfNext: passed.lrfNext }, joins = ways(farm, noted(both), undone);
+    return [!by(passed, A1.id) && crewOf(passed).upTo === 5 && !Object.keys(crewOf(passed).open).length && joins.every(r => ok(r) && by(r.plan, A1.id) === 1 && planting(r.plan, A1.id).done.sow === LATE && seed(r.plan) === seed(both)), joins.map(r => [r.why, r.ok && [by(r.plan, A1.id), seed(r.plan)]])];
+  });
+  tryCase('nor on one that waited there, on a planting marked failed or taken out, and that the grower saw to', () => {
+    const failed = setP(farm, A1.id, { failed: { on: E.d2s(E.addDays(E.s2d(LATE), 3)), at: '2027-12-01T10:00:00.000Z' } }), out = { ...farm, plantings: farm.plantings.filter(p => p.id !== A1.id) };
+    const seen = [failed, out].map(before => { const now = take(before, [sowed(5, A1.id)]), seenTo = { ...now, lrfNext: { ...now.lrfNext, crew: CT.answered(now, 'maya-5') } }; return [!!crewOf(now).open['maya-5'], ways(farm, noted(both), seenTo)]; });
+    return [seen.every(([waited, joins]) => waited && joins.every(r => ok(r) && by(r.plan, A1.id) === 1 && planting(r.plan, A1.id).done.sow === LATE && seed(r.plan) === seed(both))), seen.map(([waited, joins]) => [waited, joins.map(r => [r.why, r.ok && [seed(r.plan), !!planting(r.plan, A1.id)], r.report.items])])];
+  });
+  tryCase('of a job of two plantings, the one that waited there is not gone back on with the other', () => {
+    const before = setP(farm, A2.id, { failed: { on: E.d2s(E.addDays(E.s2d(LATE), 3)), at: '2027-12-01T10:00:00.000Z' } }), now = take(before, [sowed(5, A1.id, A2.id)]), gone = back(before, now), seenTo = { ...gone, lrfNext: { ...gone.lrfNext, crew: CT.answered(gone, 'maya-5') } };
+    const joins = [gone, seenTo].flatMap(other => ways(farm, take(farm, [sowed(5, A1.id, A2.id)]), other));
+    return [by(now, A1.id) === 1 && !by(now, A2.id) && joins.every(r => ok(r) && !by(r.plan, A1.id) && by(r.plan, A2.id) === 1 && seed(r.plan) === HELD - draws(r.plan, LOT)), joins.map(r => [r.why, r.ok && [by(r.plan, A1.id), by(r.plan, A2.id), seed(r.plan)]])];
+  });
+  tryCase('the grower\'s Undo of the going back puts the job on both again, before the other device has heard of it and after, and Redo takes it off', () => {
+    const r = M.backTo(farm, both, O), step = (start, side, now) => { const x = M.merge(start, side, now, O); if (!x.ok) throw new Error(x.why); return x.plan; }, on = x => ok(x) && by(x.plan, A1.id) === 1 && seed(x.plan) === seed(both) && !went(x.plan)[`maya-5 ${A1.id}`], off = x => ok(x) && !by(x.plan, A1.id) && seed(x.plan) === seed(farm);
+    const undone = step(r.plan, r.before, r.plan), first = ways(farm, noted(both), undone);                   // the phone hears of neither
+    const heard = step(farm, noted(both), r.plan), again = step(r.plan, r.before, heard), then = ways(r.plan, again, setP(heard, X2, { note: 'on the phone' }));   // it had, and so had the laptop of what it changed
+    const redone = step(r.before, r.plan, again), last = ways(again, redone, setP(again, X2, { note: 'on the phone' }));
+    const late = [undone, take(undone, [sowed(6, A2.id)])].flatMap(plan => ways(r.plan, plan, take(noted(r.plan), [sowed(6, A2.id)])));   // sent while the phone took in one more
+    return [first.every(on) && !by(heard, A1.id) && then.every(on) && last.every(off) && late.every(x => ok(x) && by(x.plan, A1.id) === 1 && by(x.plan, A2.id) === 1 && seed(x.plan) === HELD - draws(x.plan, LOT)), [first, then, last, late].map(list => list.map(x => [x.why, x.ok && [by(x.plan, A1.id), by(x.plan, A2.id), went(x.plan)]]))];
+  });
+  tryCase('a going back undone on one device while the other goes back on another job: the first is on both and no longer written down, the second is off and is', () => {
+    const start = back(farm, both), undone = back(both, start), other = back(start, take(start, [sowed(6, A2.id)]));
+    const joins = ways(start, take(undone, [sowed(6, A2.id)]), other);
+    return [Object.keys(went(start)).length === 1 && Object.keys(went(other)).length === 2 && !Object.keys(went(undone)).length && joins.every(r => ok(r) && by(r.plan, A1.id) === 1 && !by(r.plan, A2.id) && seed(r.plan) === seed(both) && Object.keys(went(r.plan)).join() === `maya-6 ${A2.id}`), joins.map(r => [r.why, r.ok && [by(r.plan, A1.id), by(r.plan, A2.id), seed(r.plan), went(r.plan)]])];
+  });
+  tryCase('going on to the version from before the going back puts the job on again and strikes it off what was gone back on, on both devices', () => {
+    const gone = back(farm, both), on = back(both, gone), joins = ways(gone, on, noted(gone)), other = ways(farm, noted(both), on);
+    return [Object.keys(went(gone)).length === 1 && !Object.keys(went(on)).length && [...joins, ...other].every(r => ok(r) && by(r.plan, A1.id) === 1 && seed(r.plan) === seed(both) && !Object.keys(went(r.plan)).length), [went(gone), went(on), [...joins, ...other].map(r => [r.why, r.ok && [by(r.plan, A1.id), went(r.plan)]])]];
+  });
+  tryCase('two devices that went back to two versions: what either took off is off, and both are written down', () => {
+    const now = take(both, [sowed(6, A2.id)]), laptop = back(farm, both), phone = back(both, now), joins = ways(farm, noted(phone), take(laptop, [sowed(6, A2.id)]));
+    return [by(phone, A1.id) === 1 && !by(phone, A2.id) && joins.every(r => ok(r) && !by(r.plan, A1.id) && !by(r.plan, A2.id) && seed(r.plan) === HELD && Object.keys(went(r.plan)).length === 2), joins.map(r => [r.why, r.ok && [by(r.plan, A1.id), by(r.plan, A2.id), seed(r.plan), went(r.plan)]])];
+  });
+  tryCase('of the jobs gone back on, the newest 400 are kept', () => {
+    const line = n => ({ action: 'complete', kind: 'x', date: DAY, at: new Date(Date.UTC(2027, 3, 1, 0, n)).toISOString(), rec: `r${n}`, who: 'Maya' }), now = setP(farm, X2, { workflow: { history: Array.from({ length: 450 }, (_, n) => line(n)) } }), kept = went(back(farm, now));
+    return [Object.keys(kept).length === 400 && kept[`r449 ${X2}`] && !kept[`r49 ${X2}`], Object.keys(kept).length];
+  });
+  tryCase('a job the grower put right, or worked, picked or failed the planting or poured its packet after, stays with that work on it, and is said', () => {
+    const d = mine(), p = planting(both, A1.id), line = p.workflow.history.at(-1), gone = back(farm, both);
+    const after = {
+      right: setP(both, A1.id, { workflow: { ...p.workflow, history: [...p.workflow.history, { action: 'clear-work', kind: 'sow', previousActual: LATE, date: LATE, note: '', at: d.now(), corrected: true }, { ...line, corrected: true }] } }),
+      again: SL.sowAgain && (r => ({ ...putPlanting(both, r.planting), ...(r.inventory ? { seedInventory: r.inventory } : {}) }))(SL.sowAgain(eng(both), both.seedInventory, p, { date: LATE, quantity: 5 }, ctxOf(d))),
+      poured: (inv => ({ ...both, seedInventory: SL.pourLots(inv, [LOT, inv.lots.at(-1).id], seed(both) + 50, ctxOf(d)) }))(addLot(both, A1.key, 50, d).seedInventory),
+      failed: setP(both, A1.id, { failed: { on: E.d2s(E.addDays(E.s2d(LATE), 3)), at: d.now() } }),
+      picked: { ...both, lrfNext: { ...both.lrfNext, harvestEntries: [{ id: 'own', plantingId: A1.id, date: '2027-12-01', unit: 'lb', marketable: 2, culls: 0 }] } }
+    };
+    for (const kind of ['harden', 'field']) if (W.step(eng(both), p, kind)) after[kind] = record(both, A1.id, kind, E.d2s(W.step(eng(both), p, kind).planned), d);
+    const seen = Object.entries(after).map(([what, plan]) => [what, ways(farm, plan, gone).map(r => ok(r) && same(planting(r.plan, A1.id), planting(plan, A1.id)) && seed(r.plan) === seed(plan) && items(r, 'kept').some(x => x.id === A1.id))]);
+    return [seen.length >= 6 && seen.every(([, good]) => good.every(Boolean)), seen];
+  });
+  tryCase('a helper\'s job with another of theirs after it that nobody went back on stays, and so does that one', () => {
+    const next = W.step(eng(both), planting(both, A1.id), 'harden') ? 'harden' : 'field', phone = take(both, [sent(6, 'done', { day: E.d2s(W.step(eng(both), planting(both, A1.id), next).planned), data: { name: 'Next', items: [{ id: A1.id, kind: next }] } })]), joins = ways(farm, noted(phone), back(farm, both));
+    return [by(phone, A1.id) === 2 && joins.every(r => ok(r) && same(planting(r.plan, A1.id), planting(phone, A1.id)) && seed(r.plan) === seed(phone)), joins.map(r => [r.why, r.ok && by(r.plan, A1.id)])];
+  });
+  tryCase('what the grower changed on the planting besides stays without the job, and a planting the version hasn\'t got stays out', () => {
+    const gone = back(farm, both), joins = ways(farm, noted(both, A1.id), gone), [good, seen] = all(joins, noted(without(farm, gone), A1.id));
+    const before = { ...farm, plantings: farm.plantings.filter(p => p.id !== A1.id) }, out = ways(farm, noted(both), back(before, both));
+    return [good && out.every(r => ok(r) && !planting(r.plan, A1.id) && seed(r.plan) === HELD && !r.report.items.length), [seen, out.map(r => [r.why, r.ok && seed(r.plan), r.report.items])]];
+  });
+  tryCase('what a helper picked and did on the list stays, as it does on the device that went back', () => {
+    const product = plan => require(path.join(APP, 'js/recording.js')).products(eng(plan), planting(plan, A2.id))[0], ready = take(farm, [sent(5, 'job', { data: { text: 'Mend the door' } }), sowed(6, A1.id), sent(7, 'pick', { day: '2027-12-30', data: { name: 'Pick', picks: [{ plantingId: A2.id, thing: product(farm).thing, unit: product(farm).unit, marketable: 4, culls: 0 }] } })]);
+    const joins = ways(farm, noted(ready), back(farm, ready)), has = plan => [(plan.lrfNext.harvestEntries || []).filter(x => x.rec).length, Object.values((plan.lrfNext.waterFeed || {}).tasks || {}).filter(x => x.rec).length, by(plan, A1.id)];
+    return [same(has(ready), [1, 1, 1]) && joins.every(r => ok(r) && same(has(r.plan), [1, 1, 0])), [has(ready), joins.map(r => [r.why, r.ok && has(r.plan)])]];
+  });
+  tryCase('the rest of a sowing the grower had stopped part-way goes, and the part stands with its own seed', () => {
+    const begun = record(farm, A1.id, 'sow', DAY, mine(), { part: true, quantity: 5 }), now = take(begun, [sowed(5, A1.id)]), gone = back(begun, now), joins = ways(begun, noted(now), gone), [good, seen] = all(joins, noted(without(begun, gone)));
+    return [E.partsSown(planting(begun, A1.id)).length === 1 && by(now, A1.id) === 1 && planting(now, A1.id).done.sow === LATE && seed(now) < seed(begun) && good, seen];
+  });
+  tryCase('a job the grower recorded again after going back is joined as one recorded on both: once, and said', () => {
+    const own = record(back(farm, both), A1.id, 'sow', DAY, theirs()), joins = ways(farm, noted(both), own);
+    return [joins.every(r => ok(r) && planting(r.plan, A1.id).workflow.history.length === 1 && draws(r.plan, LOT) === HELD - seed(r.plan) && items(r, 'recorded-twice').length === 1), joins.map(r => [r.why, r.ok && planting(r.plan, A1.id).workflow, r.report.items])];
+  });
+}
+
 // ───────────────────────────── 4. pairs of runs of edits ─────────────────────────────
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // the plan the pairs start from has work recorded already, so that taking back has a subject

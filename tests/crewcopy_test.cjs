@@ -178,8 +178,8 @@ check('what goes out is an amount of a crop on a day, and for nobody by name', (
   return [same(got.picks, [{ day: TODAY, crops: [{ key: 'basil|bunch', name: 'Basil', unit: 'bunch', total: 12, need: 8 }] }]) && got.kind === 'jobs' && got.v === C.VERSION, got.picks];
 });
 check('the crew is told the name the grower goes by, and nothing else of the crew card', () => {
-  const got = copyOf({ ...FARM, lrfNext: { ...FARM.lrfNext, crew: { owner: 'Alex', undoFrom: 3 } } }).lrfNext.crew;
-  return [got.owner === 'Alex' && !('undoFrom' in got), got];
+  const got = copyOf({ ...FARM, lrfNext: { ...FARM.lrfNext, crew: { owner: 'Alex', undoFrom: 3, wentBack: { 'rec-1 p1': `${TODAY}T10:00:00.000Z` } } } }).lrfNext.crew;
+  return [got.owner === 'Alex' && !('undoFrom' in got) && !('wentBack' in got), got];
 });
 check('of what the crew’s records left for the grower, only a job that can’t be done is told', () => {
   const plan = { ...FARM, lrfNext: { ...FARM.lrfNext, crew: { upTo: 4, open: { a: { kind: 'cant', name: 'Maya', why: 'No seed' }, b: { kind: 'waits', name: 'Ben', why: 'The bed is gone' } } } } }, got = copyOf(plan).lrfNext.crew;

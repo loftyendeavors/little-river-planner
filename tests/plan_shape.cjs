@@ -1139,6 +1139,8 @@
     'lrfNext.crew': 'object rule',
     'lrfNext.crew.upTo': 'number rule',
     'lrfNext.crew.owner': 'text',   // the name the crew knows the grower by
+    'lrfNext.crew.wentBack': 'map rule',   // the helpers' jobs that going back to a version took off, `record planting`, for a device that has them still (js/merge.js, goneBack)
+    'lrfNext.crew.wentBack.*': 'text',      // when the helper recorded it: the newest are kept
     'lrfNext.crew.undoFrom': 'number rule',   // after two devices were joined: what was taken back since that number is read once more
     'lrfNext.crew.open': 'map',
     'lrfNext.crew.open.*': 'object whole',
