@@ -1049,10 +1049,24 @@
       const batch = { ...plan, ...span };
       return { ...batch, batchId: 'individual:' + p.id, batch, memberIds: [p.id], shared: false, allocation: false };
     }
+    /** The day a begun sowing was to go in the bed as it was begun: its trays stand as they were filled that day, so neither a day it was put
+     *  off to since nor how late it was finished counts. */
+    function fieldAsBegun(p, r) {
+      const part = firstPart(p), rec = doneOf(p, 'sow') ? lastWorkRecord(p, 'sow') : null, { sowPush, hardenPush } = sowPushState(p);
+      const now = rec ? isIsoDay(rec.planned) && s2d(rec.planned) : r.plannedSow, field = sowPush || hardenPush ? s2d((sowPush || hardenPush).from) : r.planned;
+      return field && now && isIsoDay(part.planned) ? addDays(field, -dayDiff(now, s2d(part.planned))) : field;
+    }
     /** A planting already sown is batched by the field and hardening days it had when sown, so hardening off recorded
      *  later does not split it from the trays it stands in (#1065). */
     function asSown(p, r, opts) {
-      if (!doneOf(p, 'sow')) return opts;
+      const part = firstPart(p);
+      if (!part && !doneOf(p, 'sow')) return opts;
+      if (part) {
+        // as the beds of its line that were sown whole that day: a late day moves the field by as much
+        const sow = s2d(part.date), begun = fieldAsBegun(p, r), late = isIsoDay(part.planned) ? Math.max(0, dayDiff(sow, s2d(part.planned))) : 0;
+        const at = { ...r, sow, field: begun && addDays(begun, late) };
+        return { ...opts, fieldDate: dayText(at.field), hardenDate: dayText(hardenPlanned(at)), potUpDate: dayText(potUpPlanned(at)) };
+      }
       const { hardenPush } = sowPushState(p);
       const field = hardenPush ? s2d(hardenPush.from) : r.planned;
       const atSow = field && +field !== +r.field ? { ...r, field } : r;
@@ -1068,7 +1082,7 @@
         if (!done || d > done) done = d;
         if (key) continue;
         const { sowPush, hardenPush } = sowPushState(p), from = (sowPush || hardenPush || {}).from;
-        const at = { ...r, sow: planned, field: from ? s2d(from) : r.field };
+        const at = { ...r, sow: planned, field: firstPart(p) ? fieldAsBegun(p, r) : from ? s2d(from) : r.field };
         const opts = { ...sowOptions(p, at), sowDate: dayText(planned), hardenDate: dayText(hardenPlanned(at)) };
         key = JSON.stringify([Sow.batchKey(opts, p.id), dayText(planned), ...(raisedOutside(r) ? ['outside'] : [])]);
       }
@@ -1139,13 +1153,13 @@
       const skip = p && p.tasks && p.tasks.skip;
       if (!skip || typeof skip !== 'object' || p.established === true) return false;
       r = r || calc(p);
-      return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !firstPart(p) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
+      return !!r && !firstPart(p) && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
     }
     let picked = null;   // the plantings with a pick recorded
     /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. A stand from before the plan is too. */
     function begun(p) {
       if (!picked) picked = new Set(((S.lrfNext || {}).harvestEntries || []).map(x => x && x.plantingId));
-      return p.established === true || !!firstPart(p) || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
+      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || !!firstPart(p) || picked.has(p.id);
     }
     /** Is nothing planned here any more? What was sown in a bed before it was taken off the ground was sown, so it still counts. */
     const offGround = (p, r) => r.g.active === false || (r.b.active === false && !begun(p));
@@ -1870,7 +1884,8 @@
           const alone = part.length === b.members.length ? null : Sow.sowingBatch({ members: part.map(m => sowOptions(m.p, m.r)) }).plan, need = rowsOf(alone || b.plan);
           return [b, { b, need, begun: open.length < b.members.length }];
         }));
-        const stopped = [...lines.values()].flat().some(p => !doneOf(p, 'sow')), together = lines.size > 1 && !stopped && !set.facts.some(f => f.day === day);
+        const stopped = [...lines.values()].flat().some(p => !doneOf(p, 'sow'));
+        const together = lines.size > 1 && !stopped && !set.facts.some(f => f.day === day);
         // a half whose other half was sown on its day is no longer of that line's rows: it is laid out as a sowing of its own
         const laid = layKept(set, day, [...some.values()].filter(x => x.begun)), rows = together ? laid.fill([...some.values()]) : laid.layOpen();
         for (const [b, list] of lines) {

@@ -185,7 +185,7 @@
       const b = l.batch;
       if (!b) return of(sum(mine, m => m.r.cells), 'cell');
       if (b.medium === 'pots') return of(l.state === 'part' ? l.openCells : b.cells, 'pot');
-      if (l.group && l.groupLines.length > 1 && Number.isInteger(b.rowsSown)) return of(b.rowsSown, 'row');
+      if (l.group && l.groupLines.length > 1 && Number.isInteger(b.rowsSown)) return of(b.rowsSown - (l.rowsIn || 0), 'row');
       return of(whole(b.trays), l.kind === 'rockwool' ? 'sheet' : 'tray');
     }
     if (t.id === 'potup') return of(l.pots, 'pot');

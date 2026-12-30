@@ -151,7 +151,7 @@
     const l = t.line, mine = partsOf(g, t);
     if (g.kind === 'live') return [plural(Math.ceil(l.trays - 1e-9), 'tray')];
     if (!mine.length) return Desk().handling(t).filter(Boolean);
-    if (g.jobs.length === 1 && !g.numbered) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
+    if (g.jobs.length === 1 && !g.numbered && g.trays.every(x => x.t.parts.length === 1)) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
     if (g.trays.length === 1) return [rowsWord(mine[0].p)];
     const word = cap(wordOf(g));
     return mine.map(({ x, p }) => `${word} ${num(x.at)}, ${rowsWord(p).toLowerCase()}`);
@@ -168,6 +168,11 @@
       if (!kinds.has(kind)) kinds.set(kind, `var(--np-fruit-${kinds.size % 12 + 1})`);
       colors.set(t.key, kinds.get(kind));
     }
+    paintBeside(groups);
+  }
+  /** A variety sown on an earlier day beside one stopped part-way fills its rows still, though its job is not on this day's list. */
+  function paintBeside(groups) {
+    for (const g of groups) if (g.kind === 'trays') for (const { t } of g.trays) for (const p of t.parts) if (!colors.has(p.key)) colors.set(p.key, `var(--np-fruit-${new Set(colors.values()).size % 12 + 1})`);
   }
   const chip = key => h('i.np-chip', { style: { background: colors.get(key) }, 'aria-hidden': 'true' });
   const isBegun = g => g.jobs.some(t => t.state === 'done' || begun(t));
@@ -187,7 +192,8 @@
     const upTo = stop ? g.jobs.findIndex(t => t.key === stop.key) : -1, some = isBegun(g);
     return p => {
       const t = g.jobs.find(x => x.key === p.key), all = p.to - p.from + 1;
-      if (!t || p.state === 'skipped') return 0;
+      if (p.state === 'skipped') return 0;
+      if (!t) return p.state === 'done' ? all : 0;
       if (!isOpen(t) || (!stop && !some) || g.jobs.indexOf(t) < upTo) return all;
       if (stop && t.key === stop.key) return stop.rows == null ? all : Math.max(0, Math.min(all, stop.rows - p.first));
       return p.sown || 0;
@@ -370,6 +376,7 @@
     if (!m.next.length) return null;
     const groups = groupsOf(m.next), date = m.next[0].due, fig = root.LRFSowView.fillFigures(m.next);
     paintMore(groups);
+    paintBeside(groups);
     return h('button.np-next', { type: 'button', id: 'nuNext', dataset: { hook: 'nursery-next' }, onclick: () => goDay(date) },
       h('span', h('b', `Next, ${UI.DAYS[d(date).getDay()]} ${day(d(date))}`), h('small', [fig && fig.trays ? plural(fig.trays, 'tray') : '', fig && fig.sheets ? plural(fig.sheets, 'sheet') : '', plural(new Set(m.next.map(t => t.line.name)).size, 'variety', 'varieties'), seedWords(m.next)].filter(Boolean).join(', '))),
       h('span.np-minis', groups.flatMap(g => g.trays.map(x => smallTray(x.t, 40, litOf(g)))).slice(0, 8)), P.icon('right'));
@@ -418,7 +425,7 @@
     const phone = onPhone(), parts = [...x.t.parts].sort((a, b) => a.from - b.from), room = height / Math.max(1, parts.length), size = room >= 96 ? 'l' : room >= 60 ? 'm' : 's', box = h('div.np-names', { 'data-size': size }), lit = litOf(g, stop), said = !!stop || g.open.some(begun);
     for (const p of parts) {
       const t = g.jobs.find(j => j.key === p.key);
-      if (!t) continue;
+      if (!t) { box.append(h('div.np-name', chip(p.key), h('span', h('b', p.name), h('small', p.state === 'skipped' || !p.line.doneOn ? p.state : doneWord({ state: p.state, on: p.line.doneOn }, m.now))))); continue; }
       const over = !isOpen(t), to = lit(p), all = p.to - p.from + 1, part = said && to > 0 && to < all, seeds = part ? `${num(Desk().seedsTo(t.line, to))} of ${Desk().amountText(t.line.amount, t.line.unit)}` : '', row = part ? `${phone ? '' : 'sown '}to row ${num(p.from + to - 1)}` : '';
       const amount = part ? (phone ? seeds.replace(/ seeds?$/, '') : cap(row)) : t.line.begun ? Desk().amountText(t.line.amount, t.line.unit) : partSeeds(p, t), rows = part || x.t.plain ? '' : rowsWord(p);
       box.append(at(h('button.np-name', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, chip(t.key), size === 's' ? null : tile(t.line, size === 'l'),

@@ -57,6 +57,7 @@ field-jobs
 delay-fit
 put-off
 setout
+sowpart
 tick
 today
 yearedge
@@ -195,6 +196,7 @@ script() {
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
     setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
+    sowpart) SCRIPT=$T/mutate_sowpart.py; ARGS="$APP $F $T $PLAN" ;;   # #1301: a sowing stopped part-way: its seed, its rows, taking it back, two devices (node)
     delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first

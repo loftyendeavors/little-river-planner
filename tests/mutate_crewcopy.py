@@ -10,7 +10,7 @@ C, D = "js/crewcopy.js", "js/crew.js"
 FAULTS = [
  ("a price a planting was made at goes with it", C, "baseUnit gh hw inRow mk rowsPerBed yBasis", "baseUnit gh hw inRow mk price rowsPerBed yBasis", "no price a planting was made at"),
  ("whose tray it is goes with it", C, "liveTray: all('ready week')", "liveTray: all('planId ready rowId week')", "no price, cost"),
- ("the note on a line of history goes with it", C, "corrected date kind planned", "corrected date kind note planned", "no price, cost"),
+ ("the note on a line of history goes with it", C, "corrected date kind part planned", "corrected date kind note part planned", "no price, cost"),
  ("what a variety is bought from goes with it", C, "summerOK timingMode", "summerOK supplier url timingMode", "no price, cost"),
  ("what is not named goes too", C, "under ? only(held, under) : undefined", "under ? only(held, under) : held", "comes to hold later stays on the farm"),
  ("records in the place of a figure go", C, "return isPlain(value) ? value : undefined;", "return value;", "a figure that comes to hold records"),

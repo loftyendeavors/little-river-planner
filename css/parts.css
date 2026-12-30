@@ -653,7 +653,8 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-tray-row[data-last] { fill: var(--np-ink); font-weight: 600; }
 .np-tray-mark { stroke: var(--np-g4); stroke-width: 3; }
 .np-tray-hit { fill: transparent; cursor: pointer; }
-.np-tray-hit:focus-visible { outline: none; stroke: var(--np-g4); stroke-width: 3; }
+.np-tray-hit:focus { outline: none; }
+.np-tray-hit:focus-visible { stroke: var(--np-g4); stroke-width: 3; }
 /* what is pressed: beside the list, or the whole of a phone */
 .np-panel { position: sticky; top: var(--np-space-12); display: grid; gap: var(--np-space-16); min-width: 0; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-panel > header { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); }

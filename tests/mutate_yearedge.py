@@ -21,7 +21,7 @@ NODE = [
  ("an earlier year two years back is not said", SL, "if (!outside.years.includes(dated)) outside.years.push(dated);", ""),
  ("earlier work not recorded is left out of the plan too", SL, "{ outside.earlier++; row.earlier++; if (", "{ outside.earlier++; row.earlier++; row.total -= amount || 0; if ("),
  ("work dated in the plan's year is folded as earlier too", SL, "if (dated !== null && dated < year && start && isoOf(start) < today) {", "if (dated !== null && dated <= year && start && isoOf(start) < today) {"),
- ("the seed used is not what counts for a sown planting", SL, "row.total += (said ? 0 : amount || 0) + trim6(lines.reduce((n, u) => n + Number(u.quantity), 0));", "row.total += amount || 0;"),
+ ("the seed used is not what counts for a sown planting", SL, "row.total += (said ? 0 : left) + trim6(lines.reduce((n, u) => n + Number(u.quantity), 0));", "row.total += amount || 0;"),
  ("a sowing late in the year for the next season is taken away", SL, "if (season !== year && dated !== year) continue;", "if (season !== year) continue;"),
  ("a cover crop goes by its first harvest", SL, "if (!calc || (engine.isCoverCrop && engine.isCoverCrop(calc.c))) return own;", "if (!calc) return own;"),
  ("the Nursery's supplies go by the planting's date again", "js/nursery.js", "const listed = (p, r) => SL ? SL.onTasks(eng, p, year, r) : String(p.date).slice(0, 4) === text;", "const listed = (p, r) => String(p.date).slice(0, 4) === text;"),

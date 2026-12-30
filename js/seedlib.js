@@ -1267,8 +1267,8 @@
     if (s.planned instanceof Date && !Number.isNaN(+s.planned)) entry.planned = isoOf(s.planned);
     const workflow = { ...flow, history: [...history, entry] };
     if (entries.length) workflow.seedUse = [...uses, ...entries];
-    const planting = { ...p, workflow }, traySlot = !s.begun && typeof engine.traySlotFor === 'function' ? engine.traySlotFor(planting, date) : null;
-    if (traySlot) entry.traySlot = traySlot;   // the first part says where in its tray it stands, for the rest as well
+    const planting = { ...p, workflow }, place = !s.begun && typeof engine.traySlotFor === 'function' ? engine.traySlotFor(planting, date) : null;
+    if (place) entry.traySlot = place;   // the first part says where in its tray it stands, for the rest as well
     return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: s.stockUnit, stockKey: s.key, batchId };
   }
   const clearedPart = (x, returned, ctx) => ({ action: 'clear-work', part: x.part, kind: x.kind, previousActual: null, date: ctx.today, note: returned ? `${returned} ${x.sowingReview.unit} returned to stock` : '', at: ctx.now });

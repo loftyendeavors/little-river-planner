@@ -78,7 +78,7 @@ tryCase('refused: more than is left, a day to come, a day before the part, once 
 });
 tryCase('marked failed part-way, what went in counts as used and nothing more is to sow', () => {
   const plan = { ...begun, plantings: begun.plantings.map(p => (p.id === ID ? W.fail(p, NEXT, 'x') : p)) }, a = rowOf(FARM), b = rowOf(plan);
-  return [b.used === a.used + PART && b.toSow === a.toSow - NEED && b.total === a.total - REST && of(plan).estimate === 0, [a, b]];
+  return [b.used === a.used + PART && b.toSow === a.toSow - NEED && b.waiting === a.waiting - 1 && b.total === a.total - REST && of(plan).estimate === 0, [a, b]];
 });
 tryCase('found to be another variety: every part of it is counted from the right one', () => {
   const other = FARM.varieties.find(v => v.cropId === enough.p.cropId && v.id !== enough.p.varietyId);
@@ -122,10 +122,31 @@ for (const [what, set] of [['one shared tray', small], ['a set of several trays'
     return [same(rows(plan), rows(FARM)) && held(undone) === held(FARM) && press.every(i => !SL.sowing(eng(undone), planting(undone, i.id)).prior), [rows(FARM), rows(plan)]];
   });
 }
+tryCase('a set of several trays: a day late, two varieties further on, the second to a row, stand in the rows they were counted on', () => {
+  const list = large[1].slice().sort((a, b) => a.plan.rowsFrom - b.plan.rowsFrom), i = list.findIndex((b, n) => n > 1 && b.plan.rowsSown > 1), on = later(dayOf(list[i]), 1), two = [list[i - 1], list[i]];
+  const plan = sow(FARM, on, [...two[0].memberIds.map(id => ({ id })), ...partOf(FARM, two[1], 0.5)]), rows = q => two.map(b => { const x = spot(q, b.memberIds[0], on); return [x.from, x.to]; });
+  return [i > 1 && same(rows(plan), rows(FARM)), [rows(FARM), rows(plan)]];
+});
 tryCase('put off once begun, it stays in its tray and the rest moves to the new day', () => {
   const mine = small[1].find(b => b.plan.rowsSown >= 3), day = dayOf(mine), stopped = sow(FARM, day, partOf(FARM, mine, 0.5)), e = eng(stopped, day);
   const plan = { ...stopped, plantings: stopped.plantings.map(p => (mine.memberIds.includes(p.id) ? W.delay(e, p, 'sow', later(day, 4)).planting : p)) }, id = mine.memberIds[0], a = spot(stopped, id, later(day, 1)), b = spot(plan, id, later(day, 1));
-  return [a.from === b.from && a.to === b.to && E.d2s(SL.sowing(eng(plan), planting(plan, id)).planned) === later(day, 4), [a, b]];
+  const rest = q => small[1].map(x => spot(q, x.memberIds[0], later(day, 1)));
+  return [same(a, b) && same(rest(plan), rest(stopped)) && E.d2s(SL.sowing(eng(plan), planting(plan, id)).planned) === later(day, 4), [a, b]];
+});
+// one variety for several beds: the first beds whole, the last to a row
+for (const potup of [false, true]) for (const lateBy of [0, 1]) tryCase(`${potup ? 'a potted' : 'a'} variety for two beds, ${lateBy ? 'a day late' : 'on its day'}, stopped in the second: one line in its rows, that evening, finished late and put off`, () => {
+  const mine = e0.sowingBatches().find(b => b.memberIds.length > 1 && b.plan.rowsSown > 1 && b.members.every(m => !(m.p.done || {}).sow && !m.r.rack && (m.r.c.prop === 'potup') === potup)), ids = mine.memberIds, last = ids.at(-1);
+  const on = later(dayOf(mine), lateBy), end = later(on, 4), whole = sow(FARM, on, ids.map(id => ({ id })));
+  const stopped = sow(FARM, on, [...ids.slice(0, -1).map(id => ({ id })), ...partOf(FARM, mine, 0.5).filter(x => x.id === last)]), off = { ...stopped, plantings: stopped.plantings.map(p => (p.id === last ? W.delay(eng(stopped, on), p, 'sow', end).planting : p)) };
+  const line = (q, day) => { const b = eng(q, day).sowingBatches().find(x => x.memberIds.includes(last)); return [b.plan.rowsFrom, b.plan.rowsTo, b.memberIds.length, ids.every(id => b.memberIds.includes(id))]; };
+  const was = line(whole, on), got = [line(stopped, on), line(stopped, later(on, 1)), line(sow(stopped, end, [{ id: last }]), end), line(off, later(on, 1)), line(sow(off, end, [{ id: last }]), end)];
+  return [was[3] && got.every(x => same(x, was)), [was, got]];
+});
+
+// ── a helper's phone ──
+tryCase('a helper’s phone, which is sent no stock, has the rest to sow and the rows as the grower’s own', () => {
+  const copy = req('crewcopy.js').make(begun, 'jobs').plan, s = SL.sowing(eng(copy, NEXT), planting(copy, ID)), slot = q => spot(q, ID, NEXT);
+  return [s.part === PART && s.estimate === REST && slot(copy) && same(slot(copy), slot(begun)), [s.part, s.estimate, slot(copy), slot(begun)]];
 });
 
 // ── two devices ──
