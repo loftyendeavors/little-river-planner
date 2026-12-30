@@ -7,7 +7,7 @@ usage: python3 -I harvest_check.py <app-dir> <shots-dir>     env: WIDTH=1440
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as Late, sync_playwright
 target, shots, WIDTH = Path(sys.argv[1]), Path(sys.argv[2]), int(os.environ.get("WIDTH", "1440"))
 shots.mkdir(parents=True, exist_ok=True)
 PHONE, DAY = WIDTH < 700, "2027-07-27"
@@ -52,6 +52,9 @@ def run(page):
     pick_line(key); was = line()
     told = page.locator("#pickWrap [data-bed]").evaluate_all("all => all.map(b => b.getAttribute('aria-label'))"); share = page.locator("#pickWrap [data-bed] > strong").all_inner_texts()
     check("each bed of heads says how far to cut it, how many heads that is and what share of the bed", len(told) == was["beds"] and all("ft, " in t and "head" in t for t in told) and len(share) == len(told), [told, share])
+    # a bed is painted when the browser has laid it out, which can be after the press is answered: until then its canvas is clear
+    try: page.wait_for_function("(() => { const c = document.querySelector('#pickWrap [data-bed] canvas'); return c.getContext('2d').getImageData(Math.round(c.width * 0.98), 1, 1, 1).data[3] > 0; })()", timeout=10000)
+    except Late: pass   # the check below says it
     colored = js("(() => { const c = document.querySelector('#pickWrap [data-bed] canvas'), g = c.getContext('2d'), at = x => [...g.getImageData(Math.round(c.width * x), 1, 1, 1).data].slice(0, 3); return [at(0.02), at(0.98), c.width > 200]; })()")
     check("and its plants are drawn, in color from its start and not to its end where only a part is cut", colored[2] and (colored[0] != colored[1] or share[0] == "100%"), [colored, share])
     check("a forecast is not recorded as it stands: it is gray until an amount is written", hook("pick-amount").input_value() == "" and hook("pick-amount").get_attribute("placeholder") != "")
