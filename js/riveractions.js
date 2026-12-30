@@ -845,10 +845,10 @@ window.LRFRiverActions = (() => {
     [rows[0].sow ? 'For' : 'Where', where(...rows)],
   ];
   const checked = items => fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
-  /** Jobs done on a day, as one step: what the review shows, what it warns of (in words, and as `does` for whoever says it aloud), and the save. */
-  function finished(rows, date) {
+  /** Jobs done on a day, as one step (`plants`: how many went in, of the one planting they are, where it is not all of them): what the review shows, what it warns of (in words, and as `does` for whoever says it aloud), and the save. */
+  function finished(rows, date, plants) {
     const now = A.today(),
-      items = rows.flatMap(row => row.items()),
+      items = rows.flatMap(row => row.items()).map(i => (plants == null ? i : { ...i, plants })),
       data = jobRows(rows, items);
     if (!farm().date(date) || date > now) return held('I can only record work done today or earlier.');
     const long = rows.find(row => date < farm().add(row.due, -120));
@@ -879,7 +879,7 @@ window.LRFRiverActions = (() => {
       'Record completed task',
       data,
       () => A.recordWork(items, input),
-      () => checked(items)((p, k) => W.step(A.state.engine, p, k)?.done === date),
+      () => checked(items)((p, k) => W.step(A.state.engine, p, k)?.done === date && (plants == null || A.state.engine.setOut(p) === plants)),
       'sow',
       {
         key: rows.map(row => row.key).join(' '),
@@ -915,7 +915,7 @@ window.LRFRiverActions = (() => {
     if (d.tasks) {
       // several jobs of one question (js/scoutguide.js): all of them, as they were asked about, or none
       const rows = all.filter(x => d.tasks.includes(x.key));
-      return rows.length === d.tasks.length ? finished(rows, d.date || now) : held('Some of these jobs have changed. Check Tasks.');
+      return rows.length === d.tasks.length ? finished(rows, d.date || now, d.plants) : held('Some of these jobs have changed. Check Tasks.');
     }
     const inPlace = b => (!place.garden || b.gardenId === place.garden.id) && (!place.bed || norm(b.bed) === norm(place.bed));
     // A date with a note or a skip is the job's own day. Only that day's job will do.

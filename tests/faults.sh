@@ -56,6 +56,7 @@ tasks2
 field-jobs
 delay-fit
 put-off
+setout
 tick
 today
 yearedge
@@ -191,6 +192,7 @@ script() {
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
+    setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
     delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first

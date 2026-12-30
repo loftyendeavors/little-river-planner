@@ -187,6 +187,12 @@ check('a pick the grower has since put right stays when its helper takes it back
   const got = take({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: [right] } }, [rec('undo', { of: r.id })]).plan.lrfNext.harvestEntries;
   return [same(got, [right]), got];
 });
+check('taking back does not touch a job the grower has since put right, by counting the plants that went in', () => {
+  const p = FARM.plantings.find(x => !x.done && W.canCount(eng, x) && W.step(eng, x, 'field') && !W.step(eng, x, 'field').seed && eng.yieldOf(x, eng.calc(x)).basis === 'plant');
+  const out = rec('done', { job: `plant|${p.id}`, data: { name: 'Plant it out', items: [{ id: p.id, kind: 'field' }] } }), plan = take(FARM, [out]).plan, e = make(plan);
+  const right = W.recount(e, planting(plan, p.id), 3, { now: at(TODAY), today: TODAY }).planting, mine = { ...plan, plantings: plan.plantings.map(x => (x.id === p.id ? right : x)) }, got = take(mine, [rec('undo', { of: out.id, day: TODAY })]).plan;
+  return [make(got).setOut(planting(got, p.id)) === 3 && planting(got, p.id).done.field === due, planting(got, p.id).done];
+});
 check('an added job the grower has since done, or put in other words, stays when the helper takes back adding it', () => {
   const add = rec('job', { data: { text: 'Mend the door' } }), id = `crew-${add.id}`, undo = rec('undo', { of: add.id }), plan = take(FARM, [add]).plan, book = plan.lrfNext.waterFeed;
   const kept = change => take({ ...plan, lrfNext: { ...plan.lrfNext, waterFeed: change } }, [undo]).plan.lrfNext.waterFeed.tasks[id];

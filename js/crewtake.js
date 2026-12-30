@@ -290,7 +290,7 @@
       else if (isObj(t.tick) && t.tick.rec === r.of && t.tick.on) plan = ticked({ plan, r }, id, null).plan;
     }
     const ORDER = Week.ORDER;
-    const mine = plan.plantings.flatMap(p => ORDER.filter(kind => stands(p, kind, r.of)).map(kind => ({ id: p.id, kind }))).sort((a, b) => ORDER.indexOf(b.kind) - ORDER.indexOf(a.kind));
+    const mine = plan.plantings.flatMap(p => ORDER.filter(kind => stands(p, kind, r.of) && !Week.lastRecord(p, kind).corrected).map(kind => ({ id: p.id, kind }))).sort((a, b) => ORDER.indexOf(b.kind) - ORDER.indexOf(a.kind));
     if (!mine.length) return { plan };
     const eng = at.eng();
     if (!stockOf(at) && mine.some(i => drawsSeed(eng, i))) return { wait: 'seed' };
