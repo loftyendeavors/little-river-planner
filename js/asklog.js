@@ -15,8 +15,9 @@
  *       who."<kitchen>"  { name, ask, order, more, list, past }: what it asked for, and what is saved for it under Buyer demand, each left out
  *                        where there is none. `more`: it wanted more than it gave a figure for. `list`: asked on a Season Planning list. `past`:
  *                        when it sent the plan that left this ask out, because its page had nothing of the crop to offer; the ask stands
- *     unread."<kitchen>" { what, since }: asks that stand as they were read last, at `since`, because the service held them back at this reading
- *                        (js/kitchenasks.js, `held`): 'page' those of its page, 'all' those of its list too. '' where this device never read them
+ *     unread."<kitchen>" { since, list }: the service held back what it sent from its page at this reading (js/kitchenasks.js, `held`), so that
+ *                        stands as it was read last, at `since`; '' where this device never read it. `list`: when it sent the Season Planning
+ *                        list that is newer than that and was read all the same, which goes before the plan for the crops it names
  * A record with no rows, made in its own week, says that nothing was asked for. Made before that week it says only that an ask was withdrawn.
  */
 (function (root) {
@@ -38,11 +39,11 @@
 
   const cropOf = key => key.split('|')[0], thingOf = key => key.split('|')[2] || '';
   const asks = part => isObj(part) && part.ask != null;
-  /** Whether an ask is of what the service held back: the plan a kitchen sent from its page, or that and its list. */
-  const isOf = (what, part) => asks(part) && (what === 'all' || !part.list);
   const partsOf = rec => Object.entries(mapOf(mapOf(rec).rows)).flatMap(([key, row]) => Object.entries(mapOf(mapOf(row).who)).map(([id, part]) => ({ key, row, id, part })));
-  /** When a record's asks of a kitchen were read. */
+  /** When a record's asks of a kitchen's page were read, and when the kitchen sent the list that was read since. */
   const readAt = (rec, id) => (mapOf(rec.unread)[id] ? String(mapOf(rec.unread)[id].since || '') : rec.at);
+  const listAt = (rec, id) => String(mapOf(mapOf(rec.unread)[id]).list || '');
+  const heldBack = (since, list) => ({ since, ...(list > since ? { list } : {}) });
 
   /**
    * The forecast's own key for a line of a kitchen's page (js/cheflinks.js: the crop, `crop_thing`, or `crop__unit` where the crop is sold in
@@ -60,9 +61,12 @@
     return (own.length ? own : lines.filter(([k]) => cropOf(k) === cropOf(key) && thingOf(k) === thingOf(key))).some(([, some]) => some);
   }
 
-  /** One kitchen's part of a row, set in rows that are being made. What it asked for on its page puts aside what its list says of the crop. */
-  function setAsk(rows, { key, row, id, part }) {
-    if (!part.list) for (const other of Object.keys(rows)) if (cropOf(other) === cropOf(key) && rows[other].who[id]?.list) dropAsk(rows, other, id);
+  /**
+   * One kitchen's part of a row, set in rows that are being made. What it asked for on its page puts aside what its list says of the crop; so
+   * does its list the other way round where it is the newer of the two.
+   */
+  function setAsk(rows, { key, row, id, part }, newer = !part.list) {
+    if (newer) for (const other of Object.keys(rows)) if (cropOf(other) === cropOf(key) && asks(rows[other].who[id]) && !rows[other].who[id].list !== !part.list) dropAsk(rows, other, id);
     if (!rows[key]) rows[key] = { ...row, who: {} };
     const { order, ...ask } = part, now = rows[key].who[id];
     rows[key].who[id] = { ...ask, ...(now?.order == null ? {} : { order: now.order }) };
@@ -104,23 +108,30 @@
     };
     // While the service holds back what a kitchen sent from its page, a list it sent before that was read last says nothing new: of both, what
     // the last reading kept stands. A list it sent since is its latest word, in the weeks it names.
-    const season = Object.entries(had).filter(([monday]) => +monday.slice(0, 4) === model.year).map(([, rec]) => rec), since = {}, what = {};
-    for (const k of kitchens) {
-      since[k.id] = season.map(rec => readAt(rec, k.id)).sort().pop() || '';
-      what[k.id] = k.held === 'page' && since[k.id] && k.listed <= since[k.id] ? 'all' : k.held;
+    const season = Object.entries(had).filter(([monday]) => +monday.slice(0, 4) === model.year).map(([, rec]) => rec), held = {};
+    for (const k of kitchens.filter(x => x.held)) {
+      const last = at => season.map(rec => at(rec, k.id)).sort().pop() || '', since = last(readAt), heard = last(listAt), fresh = k.held === 'page' && (!since || k.listed > since);
+      held[k.id] = { since, fresh, list: fresh ? k.listed : heard > since ? heard : '' };
     }
-    const listedOf = (rec, id, crop) => partsOf(rec).some(x => x.id === id && asks(x.part) && x.part.list && cropOf(x.key) === crop);
+    const asked = (rec, id, crop, list) => partsOf(rec).some(x => x.id === id && asks(x.part) && !x.part.list === !list && x.part.past == null && cropOf(x.key) === crop);
+    /** Whether a line of a list that says nothing new was counted when the page was read last. A reading before the season's first week has no record of its own: there the crops of the plan tell. */
+    const counted = (id, crop) => {
+      const { since } = held[id], monday = since && mondayOf(new Date(since)), rec = +monday.slice(0, 4) === model.year && had[monday];
+      return rec ? asked(rec, id, crop, true) : !season.some(x => asked(x, id, crop, false));
+    };
+    /** The row a line of a list had while the crop was in the forecast: a flower's by "each", or that of the one thing the crop is sold as. */
+    const rowOf = (id, crop, unit) => season.flatMap(partsOf).find(x => x.id === id && asks(x.part) && x.part.list && cropOf(x.key) === crop && (x.row.unit === unit || (x.row.unit === 'each' && unit === 'stem')));
     for (const k of kitchens) {
       const lines = k.asks.map(a => {
-        const unit = a.row && !a.apart ? a.row.unit : a.unit;
+        const was = !a.row && !a.amounts && !a.id.startsWith('word/') && rowOf(k.id, cropOf(a.id), a.unit), unit = a.row && !a.apart ? a.row.unit : was ? was.row.unit : a.unit;
         return { a, unit, list: !a.amounts, dated: a.amounts ? Object.keys(a.amounts).length > 0 : a.months.length > 0,
-          key: a.row ? (a.apart ? `${a.row.cropId}|${unit}` : a.row.key) : a.id.startsWith('word/') ? a.id + (unit ? `|${unit}` : '') : keyOf(cropOf(a.id), a.id.split('|')[1], crops) };
+          key: a.row ? (a.apart ? `${a.row.cropId}|${unit}` : a.row.key) : a.id.startsWith('word/') ? a.id + (unit ? `|${unit}` : '') : was ? was.key : keyOf(cropOf(a.id), a.id.split('|')[1], crops) };
       });
       // A crop on both its plan and its list is asked for as the plan has it (js/kitchenasks.js), also where the crop has left the forecast
       const sent = new Set(lines.filter(x => !x.list && !x.key.startsWith('word/')).map(x => cropOf(x.key)));
       for (const { a, unit, list, dated, key } of lines) {
         if (list && sent.has(cropOf(key))) continue;
-        if (list && k.held === 'page' && what[k.id] === 'all' && !listedOf(had[mondayOf(new Date(since[k.id]))], k.id, cropOf(key))) continue;
+        if (list && k.held && !held[k.id].fresh && !counted(k.id, cropOf(key))) continue;
         const add = (monday, amount, more) => put(monday, key, { name: a.row ? a.row.name : a.name, unit }, k.id, k.name, x => ({ ...x, ask: (x.ask || 0) + amount, more: x.more || more, list: list && (x.ask == null || x.list) }));
         if (!dated) add(week, a.each || 0, false);
         else for (const w of a.weeks) add(w.key, w.asked, !!a.parts && [...(a.parts.get(w.key) || new Map()).values()].some(p => p.asked && !p.more));
@@ -136,9 +147,9 @@
       const now = Object.fromEntries(kitchens.map(k => [k.id, partsOf({ rows }).filter(x => x.id === k.id && asks(x.part))]));
       for (const x of partsOf(had[monday])) {
         const k = kitchens.find(y => y.id === x.id);
-        if (!k || !isOf(what[k.id] || 'page', x.part)) continue;
+        if (!k || !asks(x.part) || (x.part.list && (!k.held || held[k.id].fresh))) continue;
         if (k.held) {
-          if (what[k.id] === 'all' || !now[k.id].some(y => cropOf(y.key) === cropOf(x.key))) setAsk(rows, x);
+          if (!held[k.id].fresh || !now[k.id].some(y => cropOf(y.key) === cropOf(x.key))) setAsk(rows, x);
         } else if (k.open && !now[k.id].some(y => y.key === x.key && !y.part.list) && (x.part.past === k.sent || !k.offers(x.key, monday))) setAsk(rows, { ...x, part: { ...x.part, past: k.sent } });
       }
     }
@@ -149,7 +160,7 @@
       return F.sendShown(F.weekSupply(model, eng, key, monday, { use: 'commercial' }).available, unit);
     };
     return sorted(Object.entries(weeks).map(([monday, rows]) => {
-      const unread = sorted(kitchens.filter(k => k.held).map(k => [k.id, { what: what[k.id], since: had[monday] ? readAt(had[monday], k.id) : '' }]));
+      const unread = sorted(kitchens.filter(k => k.held).map(k => [k.id, heldBack(had[monday] ? readAt(had[monday], k.id) : '', held[k.id].list)]));
       return [monday, { rows: settled(rows, haveOf(monday)), ...(Object.keys(unread).length ? { unread } : {}) }];
     }));
   }
@@ -173,19 +184,21 @@
   }
 
   /**
-   * The one that stands of two records of a week: the later, whole. Only the asks of a kitchen it could not read come from the other, where that
-   * one read them after. One whose time does not read gives way.
+   * The one that stands of two records of a week: the later, whole. Only of a kitchen whose page it could not read, what that asked for there and
+   * on its list come from whichever record has the later word of each, and of both the later goes first. One whose time does not read gives way.
    */
   function later(a, b) {
     if (!isObj(a) || !isObj(b)) return isObj(a) ? a : b;
-    const [rec, was] = Number.isNaN(madeAt(b)) || madeAt(a) > madeAt(b) ? [a, b] : [b, a], newer = Object.keys(mapOf(rec.unread)).filter(id => readAt(was, id) > readAt(rec, id));
-    if (!newer.length || Number.isNaN(madeAt(was))) return rec;
+    const [rec, was] = Number.isNaN(madeAt(b)) || madeAt(a) > madeAt(b) ? [a, b] : [b, a], word = (x, id) => [readAt(x, id), listAt(x, id)].sort()[1];
+    const from = Object.keys(mapOf(rec.unread)).map(id => ({ id, page: readAt(was, id) > readAt(rec, id) ? was : rec, list: word(was, id) > word(rec, id) ? was : rec })).filter(x => x.page === was || x.list === was);
+    if (!from.length || Number.isNaN(madeAt(was))) return rec;
     const rows = Object.fromEntries(Object.entries(mapOf(rec.rows)).map(([key, row]) => [key, { ...row, who: { ...row.who } }])), unread = { ...rec.unread };
-    for (const id of newer) {
-      const { what } = unread[id];
-      for (const x of partsOf(rec)) if (x.id === id && isOf(what, x.part)) dropAsk(rows, x.key, id);
-      for (const x of partsOf(was)) if (x.id === id && isOf(what, x.part)) setAsk(rows, x);
-      unread[id] = { what, since: readAt(was, id) };
+    for (const { id, page, list } of from) {
+      const asksOf = (x, some) => partsOf(x).filter(y => y.id === id && asks(y.part) && some(y.part));
+      for (const x of asksOf(rec, () => true)) dropAsk(rows, x.key, id);
+      for (const x of asksOf(page, part => page === list || !part.list)) setAsk(rows, x);
+      if (page !== list) for (const x of asksOf(list, part => part.list)) setAsk(rows, x, true);
+      unread[id] = heldBack(readAt(page, id), listAt(list, id));
     }
     return { ...rec, rows: settled(rows), unread };
   }

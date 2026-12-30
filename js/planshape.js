@@ -1183,7 +1183,7 @@
         const here = `${where}.asks.${week}`, isAmount = n => typeof n === 'number' && n >= 0;
         if (!isDay(week) || week.length !== 10 || new Date(`${week}T12:00:00Z`).getUTCDay() !== 1) note(here, `what was asked for in a week that is not told by its Monday (${week})`);
         timed(here, rec, null);
-        if (given(rec.unread) && !(isObj(rec.unread) && Object.values(rec.unread).every(x => isObj(x) && ['page', 'all'].includes(x.what) && typeof x.since === 'string'))) note(`${here}.unread`, 'a kitchen whose asks were held back, and not how');
+        if (given(rec.unread) && !(isObj(rec.unread) && Object.values(rec.unread).every(x => isObj(x) && typeof x.since === 'string' && (x.list == null || typeof x.list === 'string')))) note(`${here}.unread`, 'a kitchen whose asks were held back, and not since when');
         if (!isObj(rec.rows)) note(`${here}.rows`, 'a week of asks with no list of crops');
         else for (const [key, row] of Object.entries(rec.rows)) {
           if (!isObj(row) || !row.name || !isAmount(row.asked) || (given(row.have) && !isAmount(row.have)) || !isObj(row.who) || !Object.values(row.who).every(x => isObj(x) && (given(x.ask) || given(x.order)) && [x.ask, x.order].every(n => !given(n) || isAmount(n)))) note(`${here}.rows.${key}`, 'an ask that does not read as one');

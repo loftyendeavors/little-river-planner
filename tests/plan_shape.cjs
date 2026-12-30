@@ -736,7 +736,7 @@
     'lrfNext.waterFeed.asks.*.rows': 'map',
     'lrfNext.waterFeed.asks.*.unread': 'map',
     'lrfNext.waterFeed.asks.*.unread.*': 'object',
-    'lrfNext.waterFeed.asks.*.unread.*.what': 'text',
+    'lrfNext.waterFeed.asks.*.unread.*.list': 'text',
     'lrfNext.waterFeed.asks.*.unread.*.since': 'text',
     'lrfNext.waterFeed.asks.*.rows.*': 'object',
     'lrfNext.waterFeed.asks.*.rows.*.name': 'text',

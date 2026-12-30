@@ -157,7 +157,7 @@ with sync_playwright() as pw:
 
         # its page turned to Season Planning: the service holds its plan back, and has it still
         page.evaluate("(async setup => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ ...setup, kinds: ['veg', 'micro'], hidden: [] }); })({ mode: 'planned' })")
-        read(page, "log()['2027-07-19'].unread?.marsh?.what === 'page'")
+        read(page, "log()['2027-07-19'].unread?.marsh?.since")
         held = page.evaluate(f"['2027-07-19', '2027-07-26'].map(week => Object.entries(({LOG})[week].rows).map(([key, r]) => [key, r.asked]))")
         check("while its page is for Season Planning, what the kitchen asked for stands, this week and the next", held == [[[f"{other['id']}|{other['unit']}", 4]]] * 2, held)
         page.evaluate("(async () => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ mode: 'live', kinds: ['veg', 'micro'], hidden: [] }); })()")
