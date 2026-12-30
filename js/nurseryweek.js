@@ -319,10 +319,14 @@
   }
   const andUndo = (keys, big, words = 'Undo') => at(P.key(words, quietly(() => Desk().takeBack(keys)), { big }), keyId('undo', keys[0]));
   const doneTitle = g => (g.kind === 'potup' || g.kind === 'harden' ? `${g.kind === 'potup' ? g.sub : list(g.jobs.map(t => t.line.name))}` : g.title);
+  /** A week on a phone's narrow key: the month is said once where both ends share it. */
+  const shortWeek = from => { const a = d(from), b = d(plus(from, 6)); return `${day(a)} to ${a.getMonth() === b.getMonth() ? b.getDate() : day(b)}`; };
+  /** Four names at the most, and how many are left out. */
+  const someOf = names => (names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${num(names.length - 3)} more` : list(names));
   function doneEl(g, m) {
     const kept = g.jobs.filter(t => t.state !== 'skipped'), words = doneWord(kept[0] || g.jobs[0], m.now), skipped = g.jobs.length - kept.length;
     return h('div.np-done', { dataset: { hook: 'nursery-done', keys: g.jobs.map(t => t.key).join(' ') } }, P.icon('tick'), h('span.np-stack', g.jobs.slice(0, 4).map(t => tile(t.line))),
-      h('p', h('b', doneTitle(g)), ` ${words}`, h('small', [g.kind === 'harden' ? '' : list([...new Set(g.jobs.map(t => t.line.name))].slice(0, 4)), g.kind === 'trays' || g.kind === 'live' ? seedWords(kept, t => t.line.doneAmount || t.line.amount) : '', kept.length && skipped ? `${num(skipped)} skipped` : ''].filter(Boolean).join(', '))),
+      h('p', h('b', doneTitle(g)), ` ${words}`, h('small', [g.kind === 'harden' ? '' : someOf([...new Set(g.jobs.map(t => t.line.name))]), g.kind === 'trays' || g.kind === 'live' ? seedWords(kept, t => t.line.doneAmount || t.line.amount) : '', kept.length && skipped ? `${num(skipped)} skipped` : ''].filter(Boolean).join(', '))),
       h('div.np-done-keys', undoKeys(g, kept)));
   }
   /** Undo for what the last press on it recorded, by name where more was recorded before; a skipped sowing is put back by itself. */
@@ -719,7 +723,7 @@
       h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn'))] }),
     daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
     m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
-    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true))];
+    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : shortWeek(m.week), P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true))];
   }
   const amountsDone = m => plural(m.finished.length, 'job');
 

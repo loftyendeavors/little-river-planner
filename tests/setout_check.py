@@ -103,6 +103,8 @@ def counts(page):
     check("none is an answer of its own: nothing is forecast", js("return [went('p0001'), heads('p0001')];") == [0, 0], js("return [went('p0001'), heads('p0001')];"))
     put(52)
     check("plugs set in the gaps put the count right, and the day it went in stays", js("return [went('p0001'), P('p0001').done.field];") == [52, "2027-04-14"], js("return [went('p0001'), P('p0001').done.field];"))
+    card(); face = page.locator('[data-hook=gc] [data-cell="plant"]').text_content()
+    check("the face of the card says how many went in, not how many were planned", "52 of 60" in face, face)
     page.wait_for_timeout(1500); page.reload(); page.wait_for_function(READY)
     check("the count is there after a reload", js("return went('p0001');") == 52, js("return went('p0001');"))
     put(60)
