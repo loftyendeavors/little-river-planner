@@ -5,12 +5,18 @@
 # whose runs failed, were cancelled, are still going or waiting, or have no run listed are passed over, so finished work is not
 # held back by newer merges that wait to be tested (#576).
 #
+# GitHub starts a timer when it has room, which can be hours late, and skips some. So the evening has several, and from two hours
+# after the walk began the end of any passed run of Checks on main does the same. The first of them puts the build up; the rest
+# find it live and stand aside. All of them take the same commit, whenever they come.
+#
 # An urgent fix does not wait for the evening: when a merge's commit message has a line that says only [publish now], the end of the first run of
 # Checks on main that passed with that commit in it puts that run's commit up. Started by hand, it puts up the newest commit
 # that passed, whenever it was made.
 #
-# An open issue labelled hold-publish stops all three: the walk found something in main that growers must not get. Closing the
-# issue lets the next evening's build, or a start by hand, go up.
+# An open issue labelled hold-publish stops all of these: the walk found something in main that growers must not get. A fault
+# found since the last walk began is in the build that walk was given, so closing its issue, once mended, lets the next evening's
+# build go up and not this one; closed as "not planned", it was no fault, and this evening's goes up after all. An urgent fix and
+# a start by hand wait only for open ones.
 #
 # It does nothing until the owner sets Settings › Pages › Source to "GitHub Actions": while Pages still deploys from the branch,
 # the first step says so and stops (green), and the branch keeps being served as before. Once switched, only a commit whose run
@@ -30,6 +36,10 @@ on:
   # 11:15 pm in Massachusetts in winter, 12:15 am in summer: both after the walk, which starts at 9:13 pm there all year
   schedule:
     - cron: '15 4 * * *'
+    - cron: '43 4 * * *'
+    - cron: '22 5 * * *'
+    - cron: '38 6 * * *'
+    - cron: '52 8 * * *'
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -76,41 +86,6 @@ jobs:
           [ "$source" = workflow ] || stand "Pages is set to \"$source\", not GitHub Actions: this job stands aside, and Pages serves the branch as before."
           held=$(gh api "repos/$R/issues?state=open&labels=hold-publish&per_page=5" --jq '[.[] | "#\(.number)"] | join(" ")')
           [ -z "$held" ] || stand "Held by $held (label hold-publish): nothing is put up until it is closed."
-          # the timer takes only what was in main when the last walk began; GitHub may start a timer hours late, so that moment is
-          # worked out from the clock and not from the timer
-          before=9999
-          if [ "$EVENT" = schedule ]; then
-            export TZ=America/New_York
-            start=$(date -d "today $WALK" +%s); [ "$start" -le "$(date +%s)" ] || start=$(date -d "yesterday $WALK" +%s)
-            before=$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)
-            unset TZ
-            echo "taking main as it stood at $before, when the walk began"
-          fi
-          # Main's recent commits, newest first, each with the outcome of its newest run of Checks on main (pushed or started by
-          # hand). The commit to put up is the newest whose run passed. The list is 100 commits and 100 runs (one page each),
-          # covering a busy day of 30+ merges with headroom for manual dispatches; if none of those 100 commits has a passed run
-          # in those 100 runs, the job stands aside.
-          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=100" --jq '.workflow_runs[] | select(.conclusion != "skipped") | "\(.head_sha) \(.status) \(.conclusion // "")"')
-          # each call is assigned on its own line, so that set -e stops the job (red) when one fails, and its value is tested
-          commits=$(gh api "repos/$R/commits?sha=main&per_page=100" --jq '.[] | "\(.sha) \(.commit.committer.date)"')
-          [ -n "$commits" ] || { echo "Main's commits could not be read: stopping."; exit 1; }
-          # both times are UTC in one form, so they compare as text
-          commits=$(printf '%s\n' "$commits" | awk -v b="$before" '($2 "") < (b "") { print $1 }')
-          pick=""
-          if [ "$EVENT" = workflow_run ]; then pick=$CHECKED; commits=""; fi
-          for sha in $commits; do
-            run=$(printf '%s\n' "$runs" | awk -v s="$sha" '$1 == s { print ($3 != "" ? $2 " " $3 : $2); exit }')
-            case "$run" in
-              "completed success") pick=$sha; break ;;
-              "completed "*) echo "passed over $sha: its run ended ${run#completed }" ;;
-              completed) echo "passed over $sha: its run ended with no conclusion" ;;
-              # A commit with no run listed was just pushed, was skipped ([skip ci]), or waits for main's timed run. It is never
-              # put up itself; going on to an older passed commit is safe because of the ahead check below.
-              "") echo "passed over $sha: no run of Checks listed" ;;
-              *) echo "passed over $sha: its run is still $run" ;;
-            esac
-          done
-          [ -n "$pick" ] || stand "None of main's last 100 commits has a passed run of Checks: nothing is put up."
           # What is live: the commit the site itself says it was put up from (deployed-commit.txt, which this job writes beside it:
           # a deployment is recorded under main's head, not under the commit put up). Before the first such put-up, the newest
           # deployment that succeeded, as the branch source recorded it. Never an older build over a newer one, unless the one live
@@ -140,13 +115,52 @@ jobs:
           # with nothing read as live, the ahead check could not be made: stop rather than put up a build unchecked
           [ -n "$live" ] || { echo "What is live could not be read (no deployed-commit.txt and no successful deployment): stopping."; exit 1; }
           echo "live: $live"
-          [ "$live" != "$pick" ] || stand "$pick is already live."
-          # after a run of Checks, only an urgent fix that is not live yet goes up before the evening
+          # after a run of Checks, an urgent fix that is not live yet goes up at once
+          pick=""
           if [ "$EVENT" = workflow_run ]; then
-            urgent=$(gh api "repos/$R/compare/$live...$pick" --jq '[.commits[] | select(.commit.message | test("(^|\n)\\[publish now\\][ \r]*(\n|$)")) | .sha[0:9]] | join(" ")')
-            [ -n "$urgent" ] || stand "Nothing in $pick is marked [publish now]: it waits for the evening."
-            echo "urgent, and not live yet: $urgent"
+            urgent=""
+            [ "$live" = "$CHECKED" ] || urgent=$(gh api "repos/$R/compare/$live...$CHECKED" --jq '[.commits[] | select(.commit.message | test("(^|\n)\\[publish now\\][ \r]*(\n|$)")) | .sha[0:9]] | join(" ")')
+            if [ -n "$urgent" ]; then pick=$CHECKED; echo "urgent, and not live yet: $urgent"; fi
           fi
+          # The evening's build is only what was in main when the last walk began. That moment is worked out from the clock, since
+          # what starts this job may come hours late
+          before=9999
+          if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_run ] && [ -z "$pick" ]; }; then
+            export TZ=America/New_York
+            now=$(date +%s); day=$(date -d "@$now" +%F)
+            start=$(date -d "$day $WALK" +%s); [ "$start" -le "$now" ] || start=$(date -d "$day $WALK 1 day ago" +%s)
+            before=$(date -u -d "@$start" +%Y-%m-%dT%H:%M:%SZ)
+            unset TZ
+            [ $((now - start)) -ge 7200 ] || stand "Nothing here is marked [publish now], and the evening walk is not over: it waits."
+            echo "taking main as it stood at $before, when the walk began"
+            mended=$(gh api "repos/$R/issues?state=closed&labels=hold-publish&since=$before&per_page=50" --jq ".[] | select(.created_at >= \"$before\" and .state_reason != \"not_planned\") | \"#\(.number)\"")
+            [ -z "$mended" ] || stand "The walk of this build found $(echo $mended), mended since: the next evening's build goes up in its place."
+          fi
+          # Main's recent commits, newest first, each with the outcome of its newest run of Checks on main (pushed or started by
+          # hand). The commit to put up is the newest whose run passed. The list is 100 commits and 100 runs (one page each),
+          # covering a busy day of 30+ merges with headroom for manual dispatches; if none of those 100 commits has a passed run
+          # in those 100 runs, the job stands aside.
+          runs=$(gh api "repos/$R/actions/workflows/$CHECKS/runs?branch=main&per_page=100" --jq '.workflow_runs[] | select(.conclusion != "skipped") | "\(.head_sha) \(.status) \(.conclusion // "")"')
+          # each call is assigned on its own line, so that set -e stops the job (red) when one fails, and its value is tested
+          commits=$(gh api "repos/$R/commits?sha=main&per_page=100" --jq '.[] | "\(.sha) \(.commit.committer.date)"')
+          [ -n "$commits" ] || { echo "Main's commits could not be read: stopping."; exit 1; }
+          # both times are UTC in one form, so they compare as text
+          commits=$(printf '%s\n' "$commits" | awk -v b="$before" '($2 "") < (b "") { print $1 }')
+          [ -z "$pick" ] || commits=""
+          for sha in $commits; do
+            run=$(printf '%s\n' "$runs" | awk -v s="$sha" '$1 == s { print ($3 != "" ? $2 " " $3 : $2); exit }')
+            case "$run" in
+              "completed success") pick=$sha; break ;;
+              "completed "*) echo "passed over $sha: its run ended ${run#completed }" ;;
+              completed) echo "passed over $sha: its run ended with no conclusion" ;;
+              # A commit with no run listed was just pushed, was skipped ([skip ci]), or waits for main's timed run. It is never
+              # put up itself; going on to an older passed commit is safe because of the ahead check below.
+              "") echo "passed over $sha: no run of Checks listed" ;;
+              *) echo "passed over $sha: its run is still $run" ;;
+            esac
+          done
+          [ -n "$pick" ] || stand "None of main's last 100 commits has a passed run of Checks: nothing is put up."
+          [ "$live" != "$pick" ] || stand "$pick is already live."
           was=$(printf '%s\n' "$runs" | awk -v s="$live" '$1 == s { print $2 " " $3; exit }')
           case "$was" in
             "completed failure"|"completed cancelled"|"completed timed_out") echo "What is live ($live) is a commit whose run ended ${was#completed }: $pick, the newest that passed, replaces it." ;;

@@ -163,11 +163,13 @@ run takes about 22 to 28 minutes on GitHub (the figures of the runs of 9 Dec 202
 run side by side, so the longest part sets the time. The driver of the browser and the drawing library are installed at versions
 said outright in the workflow; the browser is the runner's own.
 
-`.github/workflows/pages.yml` puts the site up once a day, at about 11:15 pm Eastern (12:15 am in summer): the newest commit
+`.github/workflows/pages.yml` puts the site up once a day, from about 11:15 pm Eastern (12:15 am in summer): the newest commit
 of main that was made before the evening walk began (9:13 pm) and whose run of Checks passed, and never one older than what is
-live. A commit whose run failed, was cancelled, is still going or waiting, or has no run listed is passed over (#576). A run
+live. GitHub starts a timer when it has room, so there are five, and from two hours after the walk began the end of a passed run
+of Checks on main does the same; the first of them puts the build up. A commit whose run failed, was cancelled, is still going or waiting, or has no run listed is passed over (#576). A run
 of Checks on main puts the site up at once only when it holds a merge not yet live whose message has a line `[publish now]`.
-An open issue labelled `hold-publish` stops every one of these. Started by hand, the workflow takes the newest commit that
+An open issue labelled `hold-publish` stops every one of these; one opened since the walk began and closed as mended stops only that
+evening's build, which still has the fault (`tests/evening_update_test.mjs`). Started by hand, the workflow takes the newest commit that
 passed. The list is main's last 100 commits against the last 100 runs of Checks. The site carries `deployed-commit.txt`, the
 commit it was put up from, which is how the next run knows what is live. Before it uploads, it writes `js/built.js` and
 `sw.js` with `tools/shared.cjs` ("Two builds side by side"), and packs the scripts and style sheets into some fifty files
