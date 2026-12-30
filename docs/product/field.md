@@ -105,12 +105,15 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 ## Outdoors, in bright sun
 
-Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built yet (#1759).
+Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); the page is `js/outdoors.js` (#1759). Not tried yet in real sun, with wet or gloved hands.
 
 - **One job fills the phone:** the crop, garden and bed, the amount as the one large figure, and a green key across the foot that saves it and says so where it was pressed. Then the next job comes. Beds are said in words, never as a row of bars.
 - **It opens from a wide key on Today and on Harvest,** on a phone only and for that phone only, and ends with Close or with the day.
 - **Nothing is said by a tint,** because sun takes tints first. Letters are 20 or larger and keys 56 or larger, but for the count on the way in.
-- **It is picking, and the jobs that one press finishes.** A job that asks something first stays on Today.
+- **It is picking, and the jobs that one press finishes.** A job that asks something first stays on Today, and so does a late planting job, which asks for the day it was done. The last page says how many are left there.
+- **The order is the gardens as they are walked.** "Not now" puts a job last for that visit only. A crop that can't be picked is left out of the turn and the count, and the list says why.
+- **Less than was ordered is recorded, then asked about once:** pick the rest, or leave it at that.
+- **It opens again after a reload,** until Close or the end of the day, and says without a signal how many presses are kept on the phone. The screen stays on for two minutes after the last press.
 - **It records as the harvest sheet does:** an amount without an order is always typed, a bed that a spray still holds can't be picked, and Undo takes back what one press wrote.
 - **A second press just after the first doesn't count,** since a wet glove presses twice.
 
