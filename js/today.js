@@ -132,7 +132,7 @@
   const HELP = [
     ['tick', 'Finish a job', 'Press its circle', '[data-hook="tasks-tick"]'],
     ['day', 'Put a job off', 'Press the three dots', '[data-hook="tasks-open"] [data-icon="more"]'],
-    ['harvest', 'Write down a harvest', 'Press Record harvest', '[data-hook="task-pick"]'],
+    ['harvest', 'Write down a harvest', 'Press Record Harvest', '[data-hook="task-pick"]'],
     ['clock', 'See another day', 'Press the day', '[data-hook="tasks-day"]:not([aria-current]):not([aria-pressed="true"])'],
     ['arrange', 'Choose your widgets', 'Press Arrange', '[data-hook="arrange-open"]']
   ];

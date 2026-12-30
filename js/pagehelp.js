@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
- * The "?" of a page, a window of the bar (#1381): the things a grower comes to the page to do, each in a few words, and "Show me", which rings
+ * The "?" of a page, a window of the bar: the things a grower comes to the page to do, each in a few words, and "Show me", which rings
  * the key itself on the page. What a single word or figure means stays with LRFUI.help, beside it.
  */
 (function (root) {
@@ -8,7 +8,12 @@
   const P = root.LRFParts, h = root.LRFUI.h, SHOWN = 4000;
   let card = null, ring = null;
 
-  const seen = el => el && el.getClientRects().length > 0;
+  /** Scout's questions lie over the top right corner: a key under them can't be pressed, so it counts as not on the page. */
+  function covered(el) {
+    const over = document.getElementById('pguide'), a = el.getBoundingClientRect(), b = over ? over.getBoundingClientRect() : { width: 0 };
+    return b.width > 0 && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  }
+  const seen = el => el.getClientRects().length > 0 && !covered(el);
   const find = selector => [...document.querySelectorAll(selector)].find(seen);
   function unring() {
     if (!ring) return;
@@ -26,7 +31,7 @@
     el.classList.add('np-shown');
     ring = { el, timer: setTimeout(unring, SHOWN) };
   }
-  /** rows: [icon, what to do, how, the selector of the key that does it]. One whose key is not on the page now is left out, as there is nothing to press. */
+  /** rows: [icon, what to do, how, the selector of the key that does it]. One whose key can't be pressed now is left out. */
   function open(title, rows) {
     if (card) return;
     const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;

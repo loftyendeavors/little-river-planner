@@ -41,8 +41,10 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Climate** | The greenhouses, their readings and controls |
 | **Water** | Every zone's week for one approval, tanks and feed, clocks and soil readings |
 | **Forecast** | What the plan gives and earns, week by week |
+| **Harvest** | What to pick today, in the order you walk, and the amounts you write down |
+| **Kitchens** | What each kitchen asks for this season, its share and its link |
 | **Orders** | Restaurant requests: review, pick, pack and send |
-| **Figures** | Every number a crop rests on |
+| **Crops** | Every number a crop rests on, under **Figures** |
 | **Seed** | Varieties, seed stock and orders |
 
 - **The farm's name**, at the left, opens the farm's page:
