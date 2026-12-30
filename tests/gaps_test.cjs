@@ -6,6 +6,8 @@
  *   4. a figure refused stays refused until it is another one, and a kind can be stopped
  *   5. a figure kept is written with its source, and the source goes when the figure is changed
  *   6. what a figure moves is found, and the answers of two devices are joined
+ *   7. a figure a new crop started with is asked about where a source says another, changes nothing until it is answered, and once typed or left is never asked about again
+ *   8. a bed with no count of drip lines is offered that of the crop's other beds, and one no answers for all of them
  * usage: node --test tests/gaps_test.cjs
  */
 const path = require('path'), test = require('node:test'), assert = require('node:assert/strict');
@@ -57,7 +59,7 @@ test('crops that share a word and not a habit give each other nothing', () => {
 });
 
 test('a page gives a season only where it says one, and a page for a hardy crop says none', () => {
-  assert.deepEqual(G.pageSays(WARM), { weeks: [4, 6], season: 'warm' });
+  assert.deepEqual(G.pageSays(WARM), { apart: null, weeks: [4, 6], season: 'warm' });
   assert.equal(G.pageSays('Sow as soon as the soil can be worked.').season, 'cool');
   assert.equal(G.pageSays('Direct seed after danger of frost. Stock is a cool-weather crop.').season, null);
   assert.equal(G.pageSays('In early spring after last frost.').season, null);
@@ -178,4 +180,97 @@ test('answers given on two devices are joined answer by answer, each taken whole
 test('a refusal taken back is gone, also after another device answered', () => {
   const back = Merge.joinOne('settings', { scoutGaps: { 'x|drip': { no: 2 } } }, {}, { scoutGaps: { 'x|drip': { no: 2 }, 'y|drip': { no: 3 } } });
   assert.deepEqual(back.value.scoutGaps, { 'y|drip': { no: 3 } });
+});
+
+// ── a figure that looks wrong ──
+const fresh = (id, name, more = {}) => ({ ...Seeds.newCrop({ name, family: '', method: 'TP', material: 'seed' }, id), ...more });
+const asked = (eng, id, pages) => G.doubts(eng, D.crop(eng, id), { pages: new Map(Object.entries(pages || {})) });
+const askedOf = (eng, id, field, pages) => asked(eng, id, pages).find(o => o.field === field) || null;
+const told = o => o && [o.have, o.value, o.words];
+const SPACED = 'Plant Spacing: 18-24".';
+
+test('the figures a new crop starts with are asked about where a source says others, and until then nothing in the plan moves', () => {
+  const eng = farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 16, rowSp: 20, dtm: 75 })], [variety('v', 'x')], [['p', 'x', 'v']]), was = JSON.stringify(eng.plan), dates = JSON.stringify(dated(eng));
+  assert.deepEqual(asked(eng, 'x').map(o => [o.field, ...told(o)]), [['days', 60, 75, 'as on Moonfruit (Round)'], ['inRow', 12, 16, 'as on Moonfruit (Round)'], ['rowSp', 12, 20, 'as on Moonfruit (Round)']]);
+  assert.equal(JSON.stringify(eng.plan), was);
+  assert.equal(JSON.stringify(dated(E.create(eng.plan, Lib))), dates);
+  assert.deepEqual(asked(farm([fresh('x', 'Moonfruit (Tiny)')]), 'x'), [], 'with no source there is nothing to ask');
+  assert.deepEqual(asked(farm([fresh('x', 'Moonfruit (Tiny)'), fresh('y', 'Moonfruit (Wide)')]), 'x'), [], 'nor from another crop at the same start');
+  assert.equal(askedOf(farm([fresh('x', 'Moonfruit (Tiny)'), fresh('y', 'Moonfruit (Wide)'), crop('a', 'Moonfruit (Round)', { inRow: 16 })]), 'x', 'inRow')?.value, 16, 'which doesn’t stand against one that has a figure either');
+});
+
+test('the seller’s page of the variety planted stands before a relative, and one whose span holds the figure ends the matter', () => {
+  const eng = farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 6, rowSp: 9 })], [variety('v', 'x'), variety('w', 'x')], [['p', 'x', 'v']]);
+  assert.deepEqual(told(askedOf(eng, 'x', 'inRow', { v: SPACED })), [12, 21, 'Acme page, 18 to 24 in']);
+  assert.equal(askedOf(eng, 'x', 'rowSp', { v: SPACED }), null, 'a relative set closer than its page allows grows another way');
+  assert.equal(askedOf(eng, 'x', 'inRow', { v: 'Plant spacing: 10-14 in.' }), null);
+  assert.deepEqual(told(askedOf(eng, 'x', 'inRow', { w: SPACED })), [12, 6, 'as on Moonfruit (Round)'], 'the page of a variety nobody planted is not read');
+  assert.equal(askedOf(farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 12 })]), 'x', 'inRow'), null, 'a relative that has the same agrees with it');
+});
+
+test('a page gives inches between plants only where it says them outright', () => {
+  const says = text => G.pageSays(text).apart;
+  for (const [text, span] of [['PLANT SPACING: 12-24". HARDINESS', [12, 24]], ['Plant Spacing : 10-20cm (4-8"")', [4, 8]], ['Spacing in Row: 2–4 in.', [2, 4]], ['When large enough, thin to 6-9" apart.', [6, 9]], ['Space plants 24" apart in rows 3-4 feet apart.', [24, 24]]]) assert.deepEqual(says(text), span, text);
+  for (const text of ['Row spacing: 18-36".', 'Space rows 18" apart.', 'Sow seeds 1/2" apart.', 'Plant spacing: 1-2 feet.', 'Thin to 1 plant every 6".', 'Plant spacing: 10-20 cm.', 'Thin to 4" apart. For large heads, thin to 12" apart.']) assert.equal(says(text), null, text);
+  assert.deepEqual(says('Thin to 6-9" apart. PLANT SPACING: 2-9".'), [2, 9], 'the page’s own label stands over a sentence');
+});
+
+test('growing days are asked about where the crop’s own count, against its varieties before a relative', () => {
+  const kin = crop('a', 'Moonfruit (Round)', { dtm: 75 }), days = (varieties, plantings) => told(askedOf(farm([fresh('x', 'Moonfruit (Tiny)'), kin], varieties, plantings), 'x', 'days'));
+  const own = [variety('v', 'x'), variety('w', 'x', { dtm: 80 }), variety('z', 'x', { dtm: 100 })];
+  assert.deepEqual(days(own, [['p', 'x', 'v']]), [60, 90, 'its varieties take 80 to 100']);
+  assert.deepEqual(days(own.slice(0, 1), [['p', 'x', 'v']]), [60, 75, 'as on Moonfruit (Round)']);
+  assert.equal(days([...own, variety('u', 'x', { dtm: 50 })], [['p', 'x', 'v']]), null, 'among the days of its varieties 60 is no surprise');
+  assert.equal(days(own, [['p', 'x', 'w']]), null, 'with every planting on days of its variety the crop’s count for nothing');
+  assert.equal(told(askedOf(farm([fresh('x', 'Moonfruit (Tiny)'), { ...kin, method: 'DS' }], [], [['p', 'x']]), 'x', 'days')), null, 'days from sowing in the bed are not days after planting out');
+});
+
+test('a spacing typed ten times too large is asked about, and any other typed figure never', () => {
+  const at = inRow => told(askedOf(farm([crop('x', 'Moonfruit (Tiny)', { inRow }), crop('a', 'Moonfruit (Round)', { inRow: 16 })]), 'x', 'inRow'));
+  assert.deepEqual([at(180), at(24), at(8), at(1.5)], [[180, 16, 'as on Moonfruit (Round)'], null, null, [1.5, 16, 'as on Moonfruit (Round)']]);
+  const lib = farm([]), c = lib.crops().find(x => x.inRow >= 6 && !x.micro && !lib.isCoverCrop(x)), wide = after(lib, D.cropOps(lib, c, { inRow: c.inRow * 10 }));
+  assert.deepEqual(told(askedOf(wide, c.id, 'inRow')), [c.inRow * 10, c.inRow, 'from the crop list']);
+  assert.deepEqual(asked(lib, c.id), [], 'the list’s own figures are not');
+});
+
+test('a figure left as it is, or typed as the very one a new crop starts with, is never asked about until it is another', () => {
+  const eng = farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 16, dtm: 75 })], [], [['p', 'x']]);
+  for (const field of ['inRow', 'days']) {
+    const o = askedOf(eng, 'x', field), left = after(eng, G.leaveOps(eng.plan, o));
+    assert.equal(askedOf(left, 'x', field), null, field);
+    assert.deepEqual([left.plan.crops, dated(left)], [eng.plan.crops, dated(eng)], 'and nothing moved');
+    assert.equal(G.toAsk(left.plan), null);
+  }
+  const left = after(eng, G.leaveOps(eng.plan, askedOf(eng, 'x', 'inRow')));
+  const type = (e, n) => after(e, [...D.cropOps(e, e.crop('x'), { inRow: n }), ...G.typedOps(e, 'x', 'inRow', n)]);
+  assert.equal(type(left, 14).plan.settings.scoutGaps, undefined, 'changed, the word to leave it goes');
+  assert.equal(askedOf(type(type(eng, 14), 12), 'x', 'inRow'), null, '12 typed by the grower is the grower’s');
+  assert.deepEqual(told(askedOf(type(left, 160), 'x', 'inRow')), [160, 16, 'as on Moonfruit (Round)'], 'a zero too many is another figure');
+});
+
+test('Scout’s figure taken is written with its source, and no longer asked about', () => {
+  const eng = farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 16, rowSp: 20, dtm: 75 })], [], [['p', 'x']]);
+  for (const [field, key, value] of [['days', 'dtm', 75], ['inRow', 'inRow', 16], ['rowSp', 'rowSp', 20]]) {
+    const yes = after(eng, G.keepOps(eng, askedOf(eng, 'x', field), '2026-12-30'));
+    assert.equal(D.ownRec(yes.plan, 'x')[key], value);
+    assert.equal(askedOf(yes, 'x', field), null);
+    assert.equal(G.taken(yes, yes.crop('x'), field)?.short, 'as on Moonfruit (Round)');
+    if (field === 'days') assert.equal(G.moves(eng, yes).first, 15);
+  }
+});
+
+test('left on one device and taken on the other: the figure in the plan keeps its source', () => {
+  const plan = farm([crop('x', 'Moonfruit')]).plan, withGaps = gaps => ({ ...plan, settings: { ...plan.settings, scoutGaps: gaps } }), took = { took: 16, from: 'as on Moonfruit', short: 'as on Moonfruit', day: '2026-12-30' };
+  assert.deepEqual(Merge.merge(plan, withGaps({ 'x|inRow': { left: 12 } }), withGaps({ 'x|inRow': took })).plan.settings.scoutGaps, { 'x|inRow': took });
+});
+
+test('a bed with no count is offered the lines of the crop’s other beds, and one no is for all of them', () => {
+  const lined = (counts, more = {}) => { const eng = farm([crop('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', more)], [], [['p', 'x'], ['q', 'x', undefined, 'b2'], ['r', 'x', undefined, 'b3']]); eng.plan.plantings.forEach((p, i) => { if (counts[i]) p.tapeLines = counts[i]; }); return E.create(eng.plan, Lib); };
+  const lines = (eng, id, options) => G.bedDrip(eng, D.crop(eng, 'x'), eng.planting(id), options);
+  assert.deepEqual(brief(lines(lined([0, 2, 2], { tapeLines: 3 }), 'p')), [2, 'as in its other beds', true]);
+  assert.equal(lines(lined([0, 2, 3]), 'p'), null, 'beds that differ give no count');
+  assert.deepEqual(brief(lines(lined([], { tapeLines: 3 }), 'p')), [3, 'as on Moonfruit (Round)', true]);
+  assert.equal(lines(lined([0, 4, 4]), 'p', { most: 3 }), null);
+  const eng = lined([0, 0, 2]), no = after(eng, G.refuseOps(eng.plan, [lines(eng, 'p')]));
+  assert.deepEqual([lines(no, 'p'), lines(no, 'q')], [null, null]);
 });

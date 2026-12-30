@@ -1,4 +1,5 @@
-"""Crops: Scout's figure in an empty field counts for nothing until the grower takes it and saves; refused, it stays away.
+"""Crops: Scout's figure in an empty field counts for nothing until the grower takes it and saves; refused, it stays away. A figure that looks
+wrong counts until the grower answers, and is asked about once. On the Map, the drip lines of a bed with no count: kept, or refused for the crop.
 
     python3 -I crop_gaps_check.py <app folder> <pictures folder>
 """
@@ -30,21 +31,21 @@ def serve(directory):
 
 # The farm has no empty figure, so it is given some. Two crops of the farm's own ("one", "two") are made as a crop it raises, without nursery
 # days, season or drip lines, and each takes over one of that crop's plantings; the crop itself is given 3 drip lines. A third ("page") has no relative: only the page of its seller
-# says its days. Answers the id of each, the figures of the crop they were made from, and the page's address.
+# says its days. A fourth ("odd") stands at the spacing and the growing days every new crop starts with. Answers the id of each, the figures of the crop they were made from, and the page's address.
 BLANKS = """() => { const A = LRFApp, e = A.state.engine, D = LRFCropData, G = LRFGaps, url = 'https://seeds.example/gapfruit', facts = c => ({ nursery: Math.round(c.gh * 7), season: e.fieldSeasonFor(c), drip: 3 });
   LRFApp.varietyRecord = async id => (id === 'gap-v' ? { id, catalogSourceText: 'Sow 2-3 weeks before planting out.' } : null);
   for (const c of e.crops()) {
     const P = A.state.plan.plantings.filter(p => p.cropId === c.id && p.bedId && e.isSoilBed(e.bedOf(p.bedId)) && e.calc(p)?.sow);
-    if (P.length < 3 || !D.raised(c)) continue;
+    if (P.length < 4 || !D.raised(c) || [c.inRow, c.rowSp].every(n => n === 12) || e.timingFor(c.id, null, e.envOf(e.bedOf(P[3].bedId))).bed === 60) continue;
     const { gh, startDays, tapeLines, fieldSeason, ...rest } = c, made = (id, name) => ({ ...rest, id, name, gh: 0 }), swap = (p, cropId, varietyId) => ({ kind: 'planting', before: p, after: { ...p, cropId, varietyId } });
     const v = { id: 'gap-v', cropId: 'gap-page', name: 'Gapfruit', supplier: 'Acme', url };
     const ops = [...D.cropOps(e, c, { tapeLines: 3 }), ...[made('gap-one', `Early ${c.name}`), made('gap-two', `Late ${c.name}`), { ...made('gap-page', 'Gapfruit'), family: 'Gap', fieldSeason: 'warm', tapeLines: 2 }].map(after => ({ kind: 'crop', before: null, after })), { kind: 'variety', before: null, after: v },
-      swap(P[0], 'gap-one', null), swap(P[1], 'gap-two', null), swap(P[2], 'gap-page', v.id)];
-    const after = A.engineAfter(ops), offers = G.offers(after, D.crop(after, 'gap-one'));
-    if (offers.length !== 3) continue;
+      { kind: 'crop', before: null, after: { ...made('gap-odd', `Odd ${c.name}`), inRow: 12, rowSp: 12, dtm: 60 } }, swap(P[0], 'gap-one', null), swap(P[1], 'gap-two', null), swap(P[2], 'gap-page', v.id), swap(P[3], 'gap-odd', null)];
+    const after = A.engineAfter(ops), offers = G.offers(after, D.crop(after, 'gap-one')), doubts = G.doubts(after, D.crop(after, 'gap-odd'));
+    if (offers.length !== 3 || doubts.length < 2 || doubts[0].field !== 'days') continue;
     A.commit('empty figures', ops, { unchecked: true });
     A.state.undo.length = 0;
-    return { was: facts(c), offered: Object.fromEntries(offers.map(o => [o.field, o.value])), url };
+    return { was: facts(c), offered: Object.fromEntries(offers.map(o => [o.field, o.value])), doubts: doubts.map(o => [o.field, o.have, o.value]), url };
   } return null; }"""
 KEY = "() => LRFApp.contentKey()"
 STEPS = "() => LRFApp.state.undo.length"
@@ -155,6 +156,64 @@ def both(c, on):
     check(f'{on}: all of them are refused in one press and one step', not c.js(OFFERED) and c.js(STEPS) == 1 and c.js(DATES) == dates, [c.js(OFFERED), c.js(STEPS)])
 
 
+def doubted(c, on):
+    """The figures a new crop started with, where its relative has others."""
+    page, doubts, before, dates = c.page, c.made['doubts'], c.js(KEY), c.js(DATES)
+    asks = "() => { const b = document.querySelector('[data-hook=\"cd-scout\"] b'); return b ? parseInt(b.textContent, 10) : null; }"
+    kept = "() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd')).map(o => o.field)"
+    c.open('gap-odd')
+    c.picture(f'doubted-{on}')
+    marked = c.js("() => [...document.querySelectorAll('#cdSheet .np-cr-sg.odd input, #cdSheet [data-odd] input')].map(el => +el.value)")
+    check(f'{on}: every figure that looks wrong is marked and stands as it was, and the days are asked about first', marked == [d[1] for d in doubts] and c.js(asks) == 60 and c.js(DATES) == dates and c.js(KEY) == before, [marked, doubts, c.js(asks)])
+    c.hook('cd-odd-leave')
+    check(f'{on}: Leave changes no figure and no date, in one step, and the next figure is asked about', c.js(DATES) == dates and c.js(STEPS) == 1 and not c.there('cd-save') and c.js(kept) == [d[0] for d in doubts[1:]] and c.js(asks) == doubts[1][1], [c.js(STEPS), c.js(kept), c.js(asks)])
+    c.js("() => LRFApp.undo()")
+    c.settle()
+    said = [int(n) for n in re.findall(r'\d+', page.inner_text('[data-hook="cd-scout"] small'))]
+    page.wait_for_function("!document.querySelector('#cdWrap[data-rests]')")
+    c.hook('cd-odd-use')
+    check(f'{on}: Use waits for Save', c.there('cd-save') and c.js(DATES) == dates)
+    save_crops(page)
+    moved = [(a, b) for a, b in zip(dates, c.js(DATES)) if a != b]
+    by = [abs(round((b[3] - a[3]) / DAY)) for a, b in moved]
+    check(f'{on}: saved, the picking moves by the days Scout said, for this crop alone', len(moved) == 1 and moved[0][0][1] == 'gap-odd' and by[0] == abs(doubts[0][2] - 60) and by[0] in said and c.js(kept) == [d[0] for d in doubts[1:]], [said, by, len(moved)])
+    c.back()
+    field = doubts[1][0]
+    box = f'#cdSheet [data-key="sheet|gap-odd|{field}"]'
+    if on == 'laptop':
+        page.fill(box, str(doubts[1][1]))
+        page.keyboard.press('Tab')
+        c.settle()
+        check('the figure typed again as it stands is the grower’s word, and is not asked about again', field not in c.js(kept) and c.js(DATES) == dates and not c.there('cd-save'), c.js(kept))
+        c.back()
+
+
+def bed(c, on):
+    """The drip lines of a bed with no count, on its card on the Map."""
+    page = c.page
+    c.js("""phone => { const A = LRFApp, e = A.state.engine, p = A.state.plan.plantings.find(p => p.cropId === 'gap-one'), bare = q => { const { tapeLines, tapeLinesAt, tapeAt, ...rest } = q; return rest; };
+      A.commit('no count', A.state.plan.plantings.filter(q => q.bedId === p.bedId || q.cropId === 'gap-one').map(q => ({ before: q, after: bare(q) })), { unchecked: true }); A.state.undo.length = 0;
+      A.setDate(LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(p.date), 2))); if (phone) LRFSowView.openPage('map'); else A.setView('map'); A.select({ type: 'planting', id: p.id }); }""", c.phone)
+    page.wait_for_selector('[data-hook="map-drip-pen"]')
+    state = "() => { const e = LRFApp.state.engine, p = LRFApp.state.plan.plantings.find(p => p.cropId === 'gap-one'); return [p.tapeLines ?? null, LRFWaterFeed.linesOf(e, p).lines, e.crop('gap-one').tapeLines ?? null]; }"
+    drawn = "n => document.querySelectorAll('.np-bed-above .np-drip-line').length === n[0] && document.querySelectorAll('.np-bed-above .np-drip-line.pen').length === n[1]"
+    page.wait_for_function(drawn, arg=[3, 3])
+    page.wait_for_timeout(400)
+    c.picture(f'bed-{on}')
+    check(f'{on}: a bed with no count shows the relative’s 3 lines pale, and nothing counts them', '3 drip lines' in page.inner_text('[data-hook="map-drip-keep"]') and c.js(state) == [None, None, None], c.js(state))
+    (page.tap if c.phone else page.click)('[data-hook="map-drip-keep"]')
+    page.wait_for_function(drawn, arg=[3, 0])
+    check(f'{on}: pressed, they are this planting’s own lines, in one step', c.js(state) == [3, 3, None] and c.js(STEPS) == 1 and not c.there('map-drip-pen'), c.js(state))
+    c.js("() => LRFApp.undo()")
+    page.wait_for_selector('[data-hook="map-drip-no"]')
+    page.wait_for_function(drawn, arg=[3, 3])
+    (page.tap if c.phone else page.click)('[data-hook="map-drip-no"]')
+    page.wait_for_selector('[data-hook="map-drip"]')
+    page.wait_for_function(drawn, arg=[0, 0])
+    check(f'{on}: refused, the bed has no lines and Crops doesn’t offer them either', c.js(state) == [None, None, None] and c.js("() => LRFGaps.offers(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-one')).every(o => o.field !== 'drip')"), c.js(state))
+    c.js("() => LRFApp.undo()")
+
+
 def laptop(c):
     page, was, before = c.page, c.made['was'], c.js(KEY)
     drip = '#cdSheet [data-key="rec|gap-one|tapeLines"]'
@@ -243,11 +302,15 @@ def main():
                 continue
             both(c, on)
             c.back()
+            doubted(c, on)
+            c.back()
             if phone:
                 c.refuse('drip')
                 check('on a phone a refusal brings up no keyboard', not c.js("() => document.activeElement.matches('input')"))
             else:
                 laptop(c)
+            c.back()
+            bed(c, on)
             check(f'{on}: no script stopped', not c.errors, c.errors[:3])
         browser.close()
 
