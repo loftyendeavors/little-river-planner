@@ -46,6 +46,10 @@ is('every week with none between them is a gap or a rest', crops.filter(c => {
 is('beets run out in the summer', page.crop('beet').gaps, [{ from: '2027-07-19', to: '2027-08-08' }]);
 is('of a gap that has begun only what is left of it is named, and one that is over is not', [open(eng, '2027-07-28').crop('beet').gaps, open(eng, '2027-08-09').crop('beet').gaps], [[{ from: '2027-07-26', to: '2027-08-08' }], []]);
 is('weeks too hot for the crop are a rest and no gap', page.crop('kohlrabi').rests.filter(r => r.hot).map(r => [iso(r.from), iso(r.to)]), [['2027-06-28', '2027-08-15']]);
+{
+  const sort = page.crop('kohlrabi').grown.id, hardy = open(make({ ...core, varieties: core.varieties.map(v => (v.id === sort ? { ...v, summerOK: true } : v)) })), c = hardy.crop('kohlrabi');
+  is('unless the variety grown stands the summer: they are a gap then, and count as weeks to fill', [c.rests.filter(r => r.hot).length, c.gaps[0].from <= '2027-06-28', hardy.propose('kohlrabi', { kind: 'bed', from: '2027-07-05', to: '2027-08-01' }).rate > 0], [0, true, true]);
+}
 
 // ── beds ──
 const gapOf = id => ({ kind: 'bed', ...page.crop(id).gaps[0] }), ask = gapOf('cabbage'), full = page.propose('cabbage', ask), put = kept(eng, page.add('cabbage', ask));
@@ -76,6 +80,14 @@ is('an amount no garden can give says what is missing', (x => x.short > 0 && Mat
 {
   const bed = usual.sowings[0].beds[0], home = make({ ...core, beds: core.beds.map(b => (b.id === bed ? { ...b, use: 'personal' } : b)) }), x = open(home).propose('beet', gapOf('beet'));
   is('a bed for personal use is not taken', [x.open, x.sowings.some(s => s.beds.includes(bed))], [0, false]);
+}
+
+// two beds left, and the second free six days too late for the second of two sowings: a third number of them falls on days that it can take
+{
+  const g = gapOf('kohlrabi'), [a, b] = page.propose('kohlrabi', g).sowings, grows = new Set(page.crop('kohlrabi').list.map(x => x.p.bedId)), two = new Set([a.beds[0], b.beds[0]]), held = eng.plan.plantings.find(p => p.cropId === 'radish' && eng.spaceKind(eng.bedOf(p.bedId)) === 'bed');
+  const date = iso(E.addDays(b.plant, -6 - E.dayDiff(eng.calc(held).last, day(held.date)))), beds = core.beds.map(x => (two.has(x.id) || grows.has(x.id) || eng.spaceKind(eng.bedOf(x.id)) !== 'bed' ? x : { ...x, use: 'personal' }));
+  const tight = open(make({ ...core, beds, plantings: [...core.plantings, { ...held, id: 'test-held', bedId: b.beds[0], date, run: undefined }] })), x = tight.propose('kohlrabi', g);
+  is('where one sowing finds no bed another number of them is tried', [tight.propose('kohlrabi', { ...g, n: 2 }).open, x.open, x.sowings.length, x.n > x.sowings.length], [1, 0, 2, true]);
 }
 
 // ── set by hand ──
@@ -117,6 +129,10 @@ is('earlier is picked before the first', [before.sowings.length, before.sowings[
   is('as many towers at a time as asked for, and twice as many give twice as much', [wide.sowings[0].count, more.sowings[0].count, Math.round(more.units / wide.units)], [2, 4, 2]);
   const way = on.propose(c.id, { kind: 'tower', way: 'later', n: 2, from: iso(E.addDays(c.last, 1)), to: iso(E.addDays(c.last, 28)) });
   is('towers go on a week at a time after the last ones', way.sowings.map(s => s.first > c.last).concat(way.sowings.length === 2 && E.dayDiff(way.sowings[1].plant, way.sowings[0].plant) % 7 === 0), [true, true, true]);
+  const lines = on.places(c.id).filter(q => q.kind === 'tower').map(q => q.id), other = lines.find(q => q !== garden(x.sowings[0].beds[0])), there = on.propose(c.id, { ...few, off: lines.filter(q => q !== other) });
+  is('of the rows of towers one left out is not planted', [there.sowings.length > 0, there.sowings.flatMap(s => s.beds).filter(b => garden(b) !== other)], [true, []]);
+  const taken = x.sowings[0].beds[0], home = open(make({ ...bare.plan, beds: bare.plan.beds.map(b => (b.id === taken ? { ...b, use: 'personal' } : b)) })).propose(c.id, few);
+  is('nor is a tower for personal use, and another takes its place', [home.open, home.sowings.some(s => s.beds.includes(taken)), Math.round(home.units) === Math.round(x.units)], [0, false, true]);
   const s = on.next(c.id).find(q => q.kind === 'tower' && q.count > 1), step = on.move(s.ids, 1);
   is('a day of towers is one sowing, and moves as one', [s.count, new Set(s.list.map(q => q.p.date)).size, step.why || new Set(step.ops.map(o => o.after.date)).size], [s.beds.length, 1, step.why ? step.why : 1]);
 }
@@ -137,6 +153,9 @@ is('a day later moves its sowing and its picking by a day, and nothing else of i
   is('a sowing day of its own goes along', step.ops ? step.ops[0].after.sowOn : step.why, '2027-03-02');
 }
 is('out of its season it does not go', (x => [!!x.why, !!x.ops, !!x.held])(page.move(first.ids, -60)), [true, false, false]);
+// one that is out of its season already goes toward it and never further from it
+is('a sowing out of its season is moved only back toward it', [['kale', '2027-10-18'], ['bean_bush', '2027-04-26']].map(([id, on]) => [-1, 1].map(k => !!page.move(page.next(id).find(s => s.list[0].p.date === on).ids, k).ops)), [[true, false], [false, true]]);
+is('crates planted on one day in one group are counted together', page.next('snapdragon').filter(s => s.kind === 'containers').map(s => [s.count, s.list.length > 1]).slice(0, 1), [[4, true]]);
 const past = page.move(first.ids, -E.dayDiff(first.sow, day(TODAY)) - 1);
 is('it is never set before today', [past.why, !!past.ops], ['It would have to be sown before today.', false]);
 const hit = [...Array(120)].map((_, k) => page.move(first.ids, k + 1)).find(x => x.held);

@@ -5,10 +5,11 @@
  *   read(eng, { year, today, shows })   what a page asks, for the plan of `eng` as it stands on `today`. shows: the farm's parts in use (js/features.js, view)
  *     .weeks              the weeks of the year, as the Forecast has them
  *     .crops()            every crop that is picked this year, by itself: { id, name, unit, group, price, list, kinds, have, total, worth, sown, first, last, gaps, rests }
- *                           have: what there is each week; kinds: its plantings by the kind of space; sown: on how many days it goes in
+ *                           have: what there is each week; kinds: its plantings by the kind of space; grown: its most grown variety, whose summer it is read by; sown: on how many days it goes in
  *                           gaps: three weeks or more with none, still to come; rests: the other weeks with none between its first and its last
  *     .places(id)         the gardens it may go in, by kind of space, those that grow it first
- *     .propose(id, ask)   the sowings that answer `ask`: { sowings, own, units, worth, open, rate, every, each, missed, run } or with { error }
+ *     .propose(id, ask)   the sowings that answer `ask`: { sowings, n, own, units, worth, open, rate, every, each, missed, run } or with { error }
+ *                           n: how many were tried for, those left out or without a place among them
  *     .fits(id, ask, n)   the beds sowing n of a proposal could stand in on its own day, the others in place
  *     .add(id, ask)       what puts a proposal in the plan: { run, sowings } for App.addRun where it is of beds, else { ops } for App.commit
  *     .next(id)           what is planned of it and not begun, a sowing at a time, the first first
@@ -36,6 +37,7 @@
   const FEW = 6, MOST = 9;                // sowings offered at most: for weeks with none, and for an amount a week
   const TRIES = 8;                        // spacings tried for the weeks before its first picking or after its last
   const FASTEST = 0.7;                    // the share of its days to picking, as planned, that a crop could at best do with in a warmer month
+  const HALF = 183;                       // days looked ahead and back for the nearest a season allows
   const AFAR = 8;                         // weeks before its first planting or after its last that towers and crates are tried in
   const SLIPS = [0, -1, 1, -2, 2, -3, 3, -7, 7];   // days a planting of towers or crates may come sooner or later than the day that would suit the weeks best
   const iso = E.d2s, day = E.s2d, add = E.addDays, apart = E.dayDiff;
@@ -75,12 +77,12 @@
       for (let k = used[0]; k <= used[used.length - 1]; k++) {
         const w = weeks[k], last = out[out.length - 1];
         if (c.have[k] > TINY || c.empty.some(g => w.start >= g.from && w.end <= g.to)) continue;
-        if (last && last.k === k - 1 && last.hot === hot(c.id, w)) Object.assign(last, { k, to: w.end, n: last.n + 1 });
-        else out.push({ k, from: w.start, to: w.end, hot: hot(c.id, w), n: 1 });
+        if (last && last.k === k - 1 && last.hot === hot(c, w)) Object.assign(last, { k, to: w.end, n: last.n + 1 });
+        else out.push({ k, from: w.start, to: w.end, hot: hot(c, w), n: 1 });
       }
       return out.map(({ k, ...x }) => x);
     }
-    const hot = (id, w) => eng.blackoutOverlapDays(eng.crop(id), w.start, w.end) >= HOT;
+    const hot = (c, w) => eng.blackoutOverlapDays(eng.crop(c.id), w.start, w.end, c.grown) >= HOT;
     const crops = () => kept('crops', () => {
       const can = new Set(S.candidates(eng, false).map(c => c.id)), rows = new Map(), now = weeks.find(w => w.end >= begin);
       // a crop sold as more than one thing is read by its own line; one that is only sold as another thing, by what it gives most of
@@ -90,9 +92,9 @@
         if (!had || (!row.thing && had.thing) || (!row.thing === !had.thing && row.total > had.total)) rows.set(row.cropId, row);
       }
       return [...rows.values()].map(row => {
-        const crop = eng.crop(row.cropId), list = row.plantings.map(q => ({ p: q.p, r: q.r })), kinds = {}, empty = now ? S.emptyWeeks(eng, model, row) : [];
+        const crop = eng.crop(row.cropId), list = row.plantings.map(q => ({ p: q.p, r: q.r })), kinds = {}, grown = (row.varieties || []).map(v => eng.variety(v.id)).find(v => v && v.active !== false && !v.deleted), empty = now ? S.emptyWeeks(eng, model, row) : [];
         for (const x of list) (kinds[kindOf(x.p)] = kinds[kindOf(x.p)] || []).push(x);
-        const c = { id: crop.id, key: row.key, thing: row.thing || '', name: crop.name, unit: row.unit, group: row.group, price: row.worth / row.total, list, kinds, have: weekly(row), total: row.total, worth: row.worth, first: row.first, last: row.last };
+        const c = { id: crop.id, key: row.key, thing: row.thing || '', name: crop.name, unit: row.unit, group: row.group, price: row.worth / row.total, list, kinds, grown, have: weekly(row), total: row.total, worth: row.worth, first: row.first, last: row.last };
         const open = empty.filter(g => g.to >= now.start && !S.gapHidden(eng.plan, row, g));   // of a gap that has begun, only what is still to come
         return { ...c, sown: new Set(list.map(x => x.p.date)).size, gaps: open.map(g => ({ from: iso(g.from < now.start ? now.start : g.from), to: iso(g.to) })), rests: restsOf({ ...c, empty: open }) };
       });
@@ -118,7 +120,7 @@
 
     // ── what would fill the weeks ──
     const plain = ask => ({ kind: 'bed', n: 0, each: 0, want: 0, way: '', moved: {}, ...ask, off: [...(ask.off || [])].sort(), out: [...(ask.out || [])].sort((a, b) => a - b) });
-    const emptyOf = why => ({ error: why, sowings: [], own: weeks.map(() => 0), units: 0, worth: 0, open: Infinity, rate: 0, short: Infinity, every: 0, each: 0, missed: [], run: null });
+    const emptyOf = why => ({ error: why, sowings: [], own: weeks.map(() => 0), units: 0, worth: 0, open: Infinity, rate: 0, short: Infinity, n: 0, every: 0, each: 0, missed: [], run: null });
     function propose(id, asked) {
       const ask = plain(asked), c = crop(id);
       if (!c) return emptyOf('That crop is not in the plan any more.');
@@ -135,7 +137,7 @@
         for (let n = Math.min(FEW, Math.max(1, Math.ceil(span / long))); n <= (ask.want ? MOST : FEW); n++) {
           const x = at(n);
           if (!best || x.open < best.open || (ask.want && x.open === best.open && x.short < best.short - TINY)) best = x;
-          if (x.error || (!x.open && !(x.short > 0.05)) || x.sowings.length < n) break;   // enough, or no more room to be had
+          if (x.error || (!x.open && !(x.short > 0.05))) break;   // one without a place is no reason to stop: another number of them falls on other days
         }
         return best;
       });
@@ -161,7 +163,7 @@
       const { by } = alone(laid.sowings.flatMap(s => s.list), c), counted = laid.sowings.map(s => ({ ...s, units: sum(s.list, x => by.get(x.p.id) || 0) }));
       // one that frost or the end of the year takes before anything is picked is not offered
       const sowings = counted.filter(s => s.units > TINY && s.last >= s.first).sort((a, b) => a.sow - b.sow || a.n - b.n), got = alone(sowings.flatMap(s => s.list), c);
-      const a = day(ask.from), z = day(ask.to), asked = weeks.map((w, k) => k).filter(k => weeks[k].end >= a && weeks[k].start <= z && !hot(c.id, weeks[k])), has = k => c.have[k] + got.weeks[k];
+      const a = day(ask.from), z = day(ask.to), asked = weeks.map((w, k) => k).filter(k => weeks[k].end >= a && weeks[k].start <= z && !hot(c, weeks[k])), has = k => c.have[k] + got.weeks[k];
       const rate = asked.length ? sum(asked, has) / asked.length : 0;
       return { ...laid, sowings, own: got.weeks, units: got.units, worth: got.worth, open: asked.filter(k => !(has(k) > TINY)).length, rate, short: ask.want ? Math.max(0, ask.want - rate) : 0, each: ask.kind === 'tower' && sowings.length ? sowings[0].count : 0 };
     }
@@ -178,7 +180,7 @@
       if (laid.error) return { error: laid.error };
       const numbers = new Map(laid.sowings.map(s => [s.n, sowing(s, s.n)]));
       byHand(c, ask, numbers);
-      return { sowings: [...numbers.values()], every, missed: laid.unplaced.map(u => u.target), run: laid.run };
+      return { sowings: [...numbers.values()], n, every, missed: laid.unplaced.map(u => u.target), run: laid.run };
     }
     const single = (c, on, { date, bedId, varietyId }) => {
       const x = S.planRun(on, { cropId: c.id, kind: 'bed', by: 'beds', reach: 'spacing', every: 366, datesFor: 'planting', from: date, to: date, gardenIds: [], bedIds: [bedId], today, ...(varietyId ? { varietyId } : {}) }), off = !x.error && x.unplaced[0];
@@ -232,14 +234,17 @@
     }
 
     // ── towers and crates: a planting of the plan, once more ──
-    /** The towers or the crates of the crop that were set out on one day and picked nearest to this one, as js/shortweeks.js plants them once more. */
-    function jobNear(c, kind, near) {
-      const mine = c.kinds[kind].filter(x => !x.p.failed), off = x => Math.abs(apart(x.r.first, near)), next = [...mine].sort((a, b) => off(a) - off(b) || a.p.date.localeCompare(b.p.date))[0];
+    /**
+     * The towers or the crates of the crop that were set out on one day and picked nearest to this one, as js/shortweeks.js plants them once more:
+     * those of the gardens asked for, and only where they have none, the others.
+     */
+    function jobNear(c, kind, near, may) {
+      const all = c.kinds[kind].filter(x => !x.p.failed), here = all.filter(x => may(x.r.b)), mine = here.length ? here : all, off = x => Math.abs(apart(x.r.first, near)), next = [...mine].sort((a, b) => off(a) - off(b) || a.p.date.localeCompare(b.p.date))[0];
       if (!next) return null;
       const on = iso(E.validDate(next.r.planned) ? next.r.planned : next.r.field), its = p => p.cropId === c.id;
       let stands, bed, n;
       if (kind === 'tower') {
-        const towers = Towers.read(eng, on).towers.filter(t => t.parts.some(x => its(x.p)));
+        const all = Towers.read(eng, on).towers.filter(t => t.parts.some(x => its(x.p))), own = all.filter(t => may(t.bed)), towers = own.length ? own : all;
         stands = towers.map(t => ({ total: t.total, list: t.parts.map(x => x.p) }));
         n = towers.length;
         bed = n && towers[0].id;
@@ -253,17 +258,19 @@
       const own = stands.flatMap(t => t.list).filter(its).map(p => eng.calc(p)).filter(r => r && r.harvestDays > 0);
       return { kind: kind === 'tower' ? 'tower' : 'crate', cropId: c.id, day: on, n, bed, stands, first: early(own, r => r.first) };
     }
-    const once = (on, job, date) => Short.plantOn(on, job, iso(date), { today, after: ops => withOps(on, ops) });
+    const once = (on, job, date, may) => Short.plantOn(on, job, iso(date), { today, may, after: ops => withOps(on, ops) });
     /** One planting of it as a sowing of the page: its days are the crop's own, whatever else stands in the same towers or crates. */
     function planting(c, got, n) {
       const mine = got.list.filter(x => x.p.cropId === c.id), others = [...new Set(got.list.map(x => x.p.cropId).filter(id => id !== c.id))];
       return { n, beds: got.beds, sow: early(mine, x => start(x.r)), plant: got.field, first: got.first, last: got.last, frost: null, list: got.list, count: got.n, starts: Short.starts(got), others };
     }
     function again(c, ask, n, every, from = day(ask.from)) {
-      const job0 = c.kinds[ask.kind] && taken(c.id, ask).length ? jobNear(c, ask.kind, ask.way ? (ask.way === 'earlier' ? c.first : c.last) : from) : null;
+      const gardens = new Set(taken(c.id, ask).map(g => g.id)), may = bed => gardens.has(bed.gardenId) && sells(bed);
+      if (!gardens.size) return { error: places(c.id).some(g => g.kind === ask.kind) ? 'Choose a garden.' : 'None is planted yet.' };
+      const job0 = c.kinds[ask.kind] ? jobNear(c, ask.kind, ask.way ? (ask.way === 'earlier' ? c.first : c.last) : from, may) : null;
       if (!job0) return { error: 'None is planted yet.' };
       const job = ask.each && ask.kind === 'tower' ? { ...job0, n: ask.each, stands: Array.from({ length: ask.each }, (_, i) => job0.stands[i % job0.stands.length]) } : job0;
-      const lead = Math.max(...job.stands.flatMap(t => t.list).map(p => apart(day(job.day), start(eng.calc(p))))), plantOn = (on, date) => (apart(date, begin) < lead ? null : once(on, job, date));
+      const lead = Math.max(...job.stands.flatMap(t => t.list).map(p => apart(day(job.day), start(eng.calc(p))))), plantOn = (on, date) => (apart(date, begin) < lead ? null : once(on, job, date, may));
       const sowings = [], missed = [], days = c.kinds[ask.kind].map(x => x.p.date).sort();
       let on = eng;
       const take = (got, number) => {
@@ -295,7 +302,7 @@
           if (hand && !put) sowings[sowings.length - 1].why = `As many ${ask.kind === 'tower' ? 'towers' : 'crates'} are not open then.`;
         }
       }
-      return { sowings, every, missed, run: null };
+      return { sowings, n, every, missed, run: null };
     }
     function put(id, asked) {
       const { sowings, run } = propose(id, asked);
@@ -325,11 +332,26 @@
       }
       return [...sets].map(([key, list]) => {
         const kind = kindOf(list[0].p), beds = [...new Set(list.map(x => x.p.bedId))], sorts = new Set(list.map(x => x.p.varietyId || '')), mates = withMates(list.map(x => x.p));
-        const count = kind === 'tower' ? beds.length : kind === 'containers' ? Math.max(...list.map(x => Math.max(1, Math.round(x.r.len)))) : 0;
+        const count = kind === 'tower' ? beds.length : kind === 'containers' ? Math.max(1, Math.round(Crates.together(eng, list))) : 0;
         return { key, kind, ids: list.map(x => x.p.id), beds, count, list, sow: early(list, x => start(x.r)), plant: early(list, x => x.r.field), first: early(list, x => x.r.first), last: late(list, x => x.r.last),
           units: sum(list, x => by.get(x.p.id) || 0), varietyId: sorts.size === 1 ? [...sorts][0] : '', others: [...new Set(mates.map(p => p.cropId).filter(q => q !== id))] };
       }).sort((a, b) => a.sow - b.sow || a.first - b.first).map((s, k) => ({ ...s, n: k + 1 }));
     });
+    /**
+     * Whether the way a sowing out of its season is moved leads back into it: going on that way, a day the season allows comes sooner than going
+     * back would bring one. p stands on its new day.
+     */
+    function homeward(after, p, days) {
+      const way = Math.sign(days), allows = k => {
+        const q = { ...p, date: iso(add(day(p.date), k)), ...(p.sowOn ? { sowOn: iso(add(day(p.sowOn), k)) } : {}) }, r = after.evaluate(q);
+        return !!r && !S.seasonTrouble(after, q, r);
+      };
+      for (let k = 1; k <= HALF; k++) {
+        if (allows(way * k)) return true;
+        if (allows(-way * k)) return false;
+      }
+      return false;
+    }
     const planned = ids => ids.map(id => eng.planting(id)).filter(Boolean), GONE = 'It is not in the plan any more.', BEGUN = 'Work on it is recorded already.';
     function move(ids, days) {
       const mine = planned(ids);
@@ -342,7 +364,7 @@
         const r = after.calc(p), trouble = r && S.seasonTrouble(after, p, r);
         if (!r) return { why: 'It has no growing space.' };
         if (start(r) < begin) return { why: 'It would have to be sown before today.' };
-        if (trouble && !S.seasonTrouble(eng, before, eng.calc(before))) return { why: trouble };   // one that is out of season already may be on its way back
+        if (trouble && !(S.seasonTrouble(eng, before, eng.calc(before)) && homeward(after, p, days))) return { why: trouble };   // one that is out of season already may be on its way back
         if (!(r.harvestDays > 0)) return { why: 'Nothing would be picked from it.' };
       }
       const held = Rails.refusal(eng, after, list.map(p => p.id));

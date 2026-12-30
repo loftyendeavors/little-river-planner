@@ -49,8 +49,15 @@ NODE = [
  ("what shares its towers is taken out with it", CS, "const list = planned(ids);\n      return !list.length", "const list = withMates(planned(ids));\n      return !list.length"),
  ("weeks past helping are spaced over all the same", CS, "from = soonest(c, ask, long)", "from = day(ask.from)"),
  ("weeks past helping are not named", CS, "missed: [...late, ...laid.missed]", "missed: laid.missed"),
- ("towers are started before today", CS, "(apart(date, begin) < lead ? null : once(on, job, date))", "(apart(date, begin) < lead + 60 ? null : once(on, job, date))"),
+ ("towers that could still be started in time are left out", CS, "(apart(date, begin) < lead ? null : once(on, job, date, may))", "(apart(date, begin) < lead + 60 ? null : once(on, job, date, may))"),
  ("beds go in with no record of the succession", CS, "return run ? { run, sowings", "return run && false ? { run, sowings"),
+ ("a row of towers left out is planted", CS, "may = bed => gardens.has(bed.gardenId) && sells(bed)", "may = bed => sells(bed)"),
+ ("a tower for personal use is planted", CS, "may = bed => gardens.has(bed.gardenId) && sells(bed)", "may = bed => gardens.has(bed.gardenId)"),
+ ("one sowing without a bed ends the search", CS, "(!x.open && !(x.short > 0.05))) break;", "(!x.open && !(x.short > 0.05)) || x.sowings.length < n) break;"),
+ ("one out of season is moved further out of it", CS, " && homeward(after, p, days))", ")"),
+ ("one out of season is moved only the wrong way", CS, "const way = Math.sign(days)", "const way = -Math.sign(days)"),
+ ("crates of one day are counted by the largest set", CS, "Math.round(Crates.together(eng, list))", "Math.round(Math.max(...list.map(x => x.r.len)))"),
+ ("the variety's own summer is not looked at", CS, "w.start, w.end, c.grown)", "w.start, w.end)"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE)}))
