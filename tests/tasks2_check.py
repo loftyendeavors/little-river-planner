@@ -1207,6 +1207,12 @@ def run(pw):
     tctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); tctx.add_init_script(LATE_STAY); tctx.add_init_script(FAKE); touch = tctx.new_page()
     touch.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     touch.goto(url); touch.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
+    if backup and touch.evaluate("LRFApp.isSample()"):   # the built site opens with no plan of its own
+        touch.set_input_files("#importFile", backup)
+        wait_until(touch, "!!document.querySelector('dialog[open] .btn.primary') || (S.plan.plantings.length > 600 && !A.isSample())", timeout=60000)
+        if touch.locator("dialog[open] .btn.primary").count():
+            touch.locator("dialog[open] .btn.primary").click()
+        touch.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
     js(touch, "V.openPage('trays'); return null;")
     late_all = touch.locator('[data-hook="nursery-late-all"] button')
     try: late_all.first.wait_for(timeout=8000)

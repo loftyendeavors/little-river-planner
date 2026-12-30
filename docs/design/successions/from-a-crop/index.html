@@ -1,0 +1,12 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Successions</title>
+<link rel=stylesheet href=../../../../css/fonts.css><link rel=stylesheet href=../../../../css/parts.css><link rel=stylesheet href=../../../../css/page-crates.css><link rel=stylesheet href=page.css>
+<body data-view=list>
+<script>
+/* the same choices by a plain #name, where a link can carry no query */
+const Q=new URLSearchParams(location.search||{crates:'crates=1&crop=sunflower',list:'ways=list',weeks:'ways=weeks',empty:'empty=1'}[location.hash.slice(1)]||''),R='../../../../js/',put=s=>document.write('<script src="'+s+'"><\/script>');
+window.LRFApp={state:{}};
+window.LRF_BUNDLED={pictures:Object.fromEntries(['tower','tower-plants','crate','crate-plants'].map(n=>[`pictures/${n}.webp`,`../../../../pictures/${n}.webp`]))};
+for(const f of ['library','sowing','towers','net','engine','features','rails','forecast','succession','towerjob','cratejob','shortweeks','ui','parts','thumbs','landchart','towerpic','cratepic'])put(R+f+'.js');
+put(Q.has('crates')?'plan-crates.js':'plan.js');if(Q.has('empty'))document.write('<script>PLAN.plantings=[]<\/script>');put('model.js');put(Q.has('ways')?'ways.js':'page.js');
+addEventListener('hashchange',()=>location.reload());
+</script>
