@@ -107,6 +107,7 @@ ITSELF = [
   ('itself: the choice of each device is still shown', 'js/backupui.js', "c.itself ? null : h('div.np-sync-row', h('b', 'When two", "h('div.np-sync-row', h('b', 'When two", 'has nothing to choose'),
   ('itself: the older plan is not replaced where no version of it can be kept', 'js/appsave.js', "may: o.may, older: o.older, image:", "may: o.may, image:", 'takes the account\'s plan over its own older one'),
   ('itself: a change this device can\'t keep is said to be kept', 'js/appsave.js', "(store.failing || st.backend === 'memory')", "false", 'with no room in either store'),
+  ('itself: no room for another device\'s changes is said to be no signal', 'js/appsave.js', "      if (c.unfit && !isSample()) return", "      if (false) return", 'that this one has no room for'),
   ('itself: no signal is not said', 'js/appsave.js', "      if (!unreached || isSample()) return { quiet: true };", "      return { quiet: true };", 'no signal: one calm line'),
   ('itself: a service that has failed for a day still counts as no signal', 'js/appsave.js', ">= DAY) return", ">= 1e15) return", 'a service that has not answered for a day'),
   ('itself: a sign-in that has ended is not said', 'js/appsave.js', "      if (c.status === 'signin') return { text", "      if (false) return { text", 'a sign-in that has ended'),

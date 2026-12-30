@@ -37,8 +37,10 @@
  * storage (it is not when a save was refused or failed). A page that starts from a stored plan whose count is under `n`,
  * or from another plan than the one noted when `stored` is false, has a plan that is behind: it is never sent by itself.
  * The page asks which plan to keep. A note that lacks the two words says nothing: not known is never behind.
- * On a farm that saves itself nobody is asked: a stored plan that is behind, is no later than the note and is untouched since the page
- * opened is one the plan sent was made from (`superseded`), so the cloud's opens over it. Changed since, it is set aside as below.
+ * On a farm that saves itself nobody is asked, and one word more is kept: `made`, the count that stood when the plan sent was taken, or
+ * before the plan opened took its place. `n` is asked for later, once the cloud has answered, and a change made meanwhile can be stored
+ * under it. So only a stored plan that is behind, under `made` or a lower count, and untouched since the page opened is one the plan sent
+ * was made from (`superseded`), and the cloud's opens over it. Any other, or a note without the word, is set aside as below.
  *
  * Three more words are kept for joining. `line`: the plan's line. A send that replaces a whole plan (one loaded over the open
  * one, or "keep this plan" over the cloud's) starts a new line; every other send carries the line on. Two plans are joined only
@@ -150,8 +152,11 @@
     const quiet = () => { try { return typeof host.readOnly === 'function' && !!host.readOnly(); } catch (_) { return false; } };
     const keep = change => { cfg = { ...cfg, ...change }; for (const k of Object.keys(cfg)) if (cfg[k] == null) delete cfg[k]; if (!quiet()) store.set(Object.keys(cfg).length ? JSON.stringify(cfg) : null); };
     const stored = () => { try { const s = typeof host.stored === 'function' ? host.stored() : null; return s && Number.isInteger(s.n) ? { n: s.n, ok: !!s.ok } : null; } catch (_) { return null; } };
-    /** The two words kept with a note of being in step. `ok`: the plan that note is of is in the browser's storage. */
-    const words = (s, ok) => (s ? { n: s.n, stored: !!ok } : { n: null, stored: null });
+    /**
+     * The words kept with a note of being in step. `ok`: the plan that note is of is in the browser's storage. `from`: what was stored as that
+     * plan was taken, or before it was opened; null where what was stored then is not all in the cloud's plan.
+     */
+    const words = (s, ok, from) => ({ ...(s ? { n: s.n, stored: !!ok } : { n: null, stored: null }), ...(itself() ? { made: from ? from.n : null } : {}) });
     // Noted by a page of an earlier version, of the very plan that is open: the same plan, not one changed here.
     try { if (cfg.key != null && host.keyBefore && host.mode() === 'plan' && cfg.key !== host.key() && cfg.key === host.keyBefore()) keep({ key: host.key() }); } catch (_) { /* as noted */ }
     // Worked out once, from the plan the page opened with: is it behind what this browser last noted? It stays so until the grower chooses.
@@ -163,15 +168,16 @@
     const emit = () => { const now = info(); for (const fn of listeners) { try { fn(now); } catch (_) { /* a listener's fault is not the sync's */ } } };
     /**
      * Since when nothing has been answered, on a farm that saves itself: noted in this browser, so that a day of it is a day though the page was
-     * closed. No signal is no failure of the service's: a day in the field is not counted.
+     * closed. No signal is no failure of the service's: a day in the field is not counted, and the count starts again after it.
      */
     const failing = status => {
       if (!itself()) return;
       const online = !root.navigator || root.navigator.onLine !== false;
       if (status === 'error' || (status === 'waiting' && online)) { if (!cfg.failedAt) keep({ failedAt: new Date().toISOString() }); }
-      else if (cfg.failedAt && ['in-step', 'newer', 'joining', 'conflict', 'empty', 'signin'].includes(status)) keep({ failedAt: null });
+      else if (cfg.failedAt && ['waiting', 'in-step', 'newer', 'joining', 'conflict', 'empty', 'signin'].includes(status)) keep({ failedAt: null });
     };
-    const set = (status, error) => { failing(status); st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
+    /** `unfit`: the service answered, and this browser could not store the plan joined with what it sent. So it stays while that is tried again. */
+    const set = (status, error, unfit) => { failing(unfit ? 'joining' : status); if (unfit || !['checking', 'sending', 'receiving', 'joining'].includes(status)) st.unfit = !!unfit; st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
     const configured = () => !!(cfg.url && cfg.token);
     /** Does this farm save itself? As the service last said, so a device that starts with no signal knows. */
     const itself = () => cfg.itself >= 1;
@@ -188,10 +194,10 @@
     const began = { n: (stored() || { n: null }).n, key: itself() && host.mode() === 'plan' ? host.key() : null, sent: (cfg.sent && cfg.sent.savedAt) || '' };
     /**
      * Is the plan open here, untouched since the page opened, one that was stored before the plan last sent from this browser? The cloud's then takes its
-     * place, on a farm that saves itself. A plan stored after that note may hold work that is nowhere else, though it is behind too: a second
-     * window that opened the older plan and went on from it.
+     * place, on a farm that saves itself. A plan stored after the one sent was taken may hold work that is nowhere else, though it is behind too:
+     * a change stored while that one was on its way, or a second window that opened the older plan and went on from it.
      */
-    const superseded = () => itself() && behind && began.key !== null && began.n !== null && Number.isInteger(cfg.n) && began.n <= cfg.n && host.mode() === 'plan' && host.key() === began.key && host.loads() === st.loads;
+    const superseded = () => itself() && behind && began.key !== null && began.n !== null && Number.isInteger(cfg.made) && began.n <= cfg.made && host.mode() === 'plan' && host.key() === began.key && host.loads() === st.loads;
     /**
      * A send whose answer was lost turns out to be the plan the cloud holds. Was it ever stored here? Where the page was closed since and it was not,
      * the plan that opened is the one from before it: behind, and never sent over it. Told apart on a farm that saves itself, where the send says so.
@@ -199,12 +205,12 @@
     function heardLate(sent) {
       if (!itself() || sent.stored === undefined) return;
       const now = stored(), before = began.sent === sent.savedAt;
-      keep(before ? { n: sent.n, stored: sent.stored } : words(now, sent.stored || (now && now.ok)));
+      keep(before ? words(sent, sent.stored, sent) : words(now, sent.stored || (now && now.ok), sent));
       if (before && !sent.stored && began.n !== null && began.n <= sent.n && began.key !== sent.key) behind = true;
     }
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
-        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
+        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
@@ -312,7 +318,7 @@
       keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, opened, sent: null, crewKey: null });
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();   // in storage then, or now (the plan open now is that one or one made from it)
-      keep(words(now, (was && was.ok) || (now && now.ok))); noted = true; behind = false;
+      keep(words(now, (was && was.ok) || (now && now.ok), was)); noted = true; behind = false;
       st.cloud = done.plan; st.first = false; st.snoozed = null; st.loads = loads;
       await keepPlan(done.plan.etag, p.text, p.key);   // what the cloud now holds is this very text. Last: nothing above waits for the database
       await photosUp(null).catch(error => { st.photoNote = error.message; });
@@ -573,6 +579,7 @@
       }
       // The farm photo here is the cloud's own: the stamp says the cloud's has not moved, the fingerprint that this one hasn't either.
       const there = st.files && st.files.map, sameMap = !!there && !!cfg.mapEtag && there.etag === cfg.mapEtag && mapDigest((await host.extras()).map) === (cfg.mapKey || null);
+      const was = stored();
       const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), sameMap, why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}), ...(older ? { older } : {}) });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
@@ -582,7 +589,7 @@
       keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, opened: opened.at || openedAt(), sent: null, crewKey: null, ...(cfg.mapApart && photos.etags.mapEtag ? { mapApart: null } : {}), ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
-      keep(words(now, now && now.ok)); noted = true; behind = false;
+      keep(words(now, now && now.ok, was)); noted = true; behind = false;
       st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.loads = opened.loads; st.joinNote = '';
       if (told) told();
       await keepPlan(etag, text, opened.key);
@@ -789,13 +796,13 @@
       if (got && got.kept) keep({ firstKept: true });
       if (!got || !got.ok) {
         if (got && got.later) return wait();   // the page was no longer idle when the joined plan was ready: at the next pause
-        if (got && got.stop) { st.joinNote = got.why || ''; set('error', got.why || 'The joined plan could not be saved in this browser.'); return true; }   // nothing was noted and nothing is sent
+        if (got && got.stop) { st.joinNote = got.why || ''; set('error', got.why || 'The joined plan could not be saved in this browser.', true); return true; }   // nothing was noted and nothing is sent
         return no((got && got.why) || 'The two plans could not be joined.', !!(got && got.apart));
       }
       // The joined plan is open and saved here. Only now is this browser in step with the plan it was joined with.
       keep({ base: etag, key: got.same ? got.key : 'joined:' + etag, savedAt: got.same ? meta.savedAt || null : cfg.savedAt || null, sent: null, crewKey: null });
       const now = stored();
-      keep(words(now, now && now.ok)); noted = true; behind = false;
+      keep(words(now, now && now.ok, null)); noted = true; behind = false;
       st.cloud = { ...(st.cloud || {}), etag, meta }; st.first = false; st.snoozed = null; st.joinNote = '';
       try { if (typeof host.taken === 'function') host.taken({ from: meta.label || '', savedAt: meta.savedAt || null, taken: got.taken || null, report: got.report || null, same: !!got.same }); } catch (_) { /* saying it is not the join */ }
       await keepPlan(etag, text, got.same ? got.key : '');   // after what differed is told: a page closed while the database is slow has the rows

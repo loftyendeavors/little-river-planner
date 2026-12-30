@@ -1342,6 +1342,28 @@ const refused = async promise => { try { await promise; return null; } catch (er
     const next = await refused(w.store.saveNow(large('the save after'))); await settle();
     check('a page that ends before the count opens the newest plan, and its next save counts on from it', next === null && behind === '1' && word(w) === 'kept and marked' && br.count() === '3' && br.idb.copy().n === 3, [next, behind, word(w), br.count()]);
 
+    // the database's plan was made from an older plan than the one the small store has now
+    ({ br, w } = await small());
+    br.idb.mode = 'quota';
+    for (const text of ['refused', 'refused again', 'and again']) await refused(w.store.saveNow(large(text)));
+    await heldBack(br, w, large('kept, and no mark yet'));
+    w.close(); br.idb.releaseTx(); await settle();
+    br.idb.mode = 'error-open';
+    w = await page(br, 'no database');
+    const went = [word(w), await refused(w.store.saveNow(plan(4, 'went on from the small plan')))]; await settle();
+    w.close(); br.idb.mode = 'ok';
+    const lead = JSON.parse(br.idb.copy().text).word, countThen = br.count();
+    w = await page(br, 'd');
+    const stands = [w.prompts.length, w.plan, isMark(br) ? 'mark' : JSON.parse(br.text()).word, br.count(), JSON.parse(br.idb.copy().text).word];
+    check('a plan the database took before the small store went on from its own asks which to open, and both are kept', went[0] === 'small' && went[1] === null && lead === 'kept, and no mark yet' && br.idb.copy().n > Number(countThen) && JSON.stringify(stands) === JSON.stringify([1, null, 'went on from the small plan', countThen, lead]), [went, lead, countThen, stands]);
+
+    // a device whose first plan is too large: there is no small one to go on from
+    br = browser(); w = await page(br, 'first'); br.room = 400;
+    await heldBack(br, w, large('the first plan'));
+    w.close(); br.idb.releaseTx(); br.idb.mode = 'ok'; await settle();
+    w = await page(br, 'e');
+    check('a first plan too large for the small store opens from the database with nothing asked or said', word(w) === 'the first plan' && isMark(br) && !w.prompts.length && !w.notes.length, [word(w), br.text(), w.prompts.length, w.notes]);
+
     // neither store
     ({ br, w } = await small());
     br.idb.mode = 'quota';

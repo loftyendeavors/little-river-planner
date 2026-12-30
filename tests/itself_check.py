@@ -429,6 +429,19 @@ with sync_playwright() as pw:
         B.reload(); ready(B); look(B); stored(B)
         check('with room again it is kept here as before, and the bar says nothing', B.evaluate(P, X1)['price'] == 52 and not B.evaluate(BAR)['shown'], B.evaluate(BAR))
 
+        where = 'no room for the joined plan'
+        B.route(SYNC + '/**', lambda r: r.abort())
+        edit(B, X1, {'price': 60}); settled(B, 'waiting'); stored(B)
+        edit(A, X3, {'note': 'too much for the phone'}); settled(A, 'in-step')
+        B.evaluate("() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'plan' && a[0] && /too much for the phone/.test(a[0].text || '')) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; }")
+        B.unroute(SYNC + '/**')
+        look(B, 'error'); stored(B); settle(B)
+        line = B.evaluate(BAR)
+        B.screenshot(path=os.path.join(shots, 'not-joined.png'))
+        check('another device\'s changes that this one has no room for: one line with one key, not a word of the signal', line['shown'] and line['state'] == 'error' and line['key'] != '' and 'signal' not in line['text'].lower() and line['fits'] and B.evaluate(P, X1)['price'] == 60, line)
+        B.reload(); ready(B); look(B); look(A)
+        check('with room again both changes are on both devices, and the bar says nothing', [[page.evaluate(P, X1)['price'], page.evaluate(P, X3)['note']] for page in (A, B)] == [[60, 'too much for the phone']] * 2 and not B.evaluate(BAR)['shown'], [B.evaluate(P, X1), B.evaluate(P, X3), B.evaluate(BAR)])
+
         where = 'the lines that need the grower'
         B.route(SYNC + '/**', lambda r: r.abort())
         edit(B, X1, {'price': 53}); settled(B, 'waiting')

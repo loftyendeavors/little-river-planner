@@ -1537,6 +1537,32 @@ for (const joins of [false, true]) {
       const again = reopened(jb), i = await again.sync.start(), farm = await wj.plan();
       check('and so it is where the answer to that send was lost: the older plan is not sent over it', i.status === 'in-step' && farm.includes('phone-1') && ids(again.plan).includes('phone-1'), [i.status, farm, ids(again.plan)]);
     }
+    /** `during` happens on the device while its plan is on its way: after the farm has it, before the device hears so. */
+    const asSent = (wj, during) => { const real = wj.fetch; wj.fetch = async (url, init = {}) => { const res = await real(url, init); if ((init.method || 'GET') === 'PUT' && String(url).endsWith('/plan')) { wj.fetch = real; await during(); } return res; }; };
+    const safe = async (b, wj, id) => (await wj.plan()).includes(id) || b.asides.some(p => ids(p).includes(id));
+    {
+      const { wj, jb } = await own('s21');
+      stored(jb); await jb.sync.start();
+      jb.late = true; await jb.edit('phone-1', false);
+      asSent(wj, async () => { jb.save(); await jb.edit('phone-2', false); jb.save(); await jb.edit('phone-3', false); });
+      await jb.sync.run('poll');
+      const again = reopened(jb), held = ids(again.plan), i = await again.sync.start();
+      check('a change stored while an earlier one was on its way is not lost when the page ends before the farm has it', held.includes('phone-2') && !(held.includes('phone-3')) && i.status === 'in-step' && await safe(again, wj, 'phone-2') && ids(again.plan).includes('phone-1'), [i.status, held, await wj.plan(), again.asides.length]);
+    }
+    {
+      const { wj } = await own('s22'), jb = stored(joining(keeping(browser(wj, 's22-new'))), { plan: null, n: 0 }), open = jb.host.open;
+      jb.host.open = async (...args) => { const got = await open(...args); jb.save(); await jb.edit('phone-2', false); jb.late = true; await jb.edit('phone-3', false); return got; };
+      await jb.sync.connect(URL_ + FARM, PASS, 'New');
+      const again = reopened(jb), held = ids(again.plan), i = await again.sync.start();
+      check('nor is one stored while the photos of a plan that has just opened were being kept', held.includes('phone-2') && !held.includes('phone-3') && i.status === 'in-step' && await safe(again, wj, 'phone-2') && ids(again.plan).includes('s22-0'), [i.status, held, await wj.plan(), again.asides.length]);
+    }
+    {
+      const { wj, jb } = await refusing('s23');
+      await jb.edit('phone-1');
+      const note = JSON.parse(jb.saved); delete note.made; jb.saved = JSON.stringify(note);
+      const again = reopened(jb), older = again.plan, i = await again.sync.start();
+      check('a note that does not say which count the plan sent was made at: the plan here is kept as a version before the farm\'s opens', i.status === 'in-step' && (await wj.plan()).includes('phone-1') && ids(again.plan).includes('phone-1') && again.asides.length === 1 && same(again.asides[0], older), [i.status, ids(again.plan), again.asides.length]);
+    }
     {
       const { wj, jb } = await own('s20'), real = wj.fetch;
       wj.fetch = async () => new Response('{}', { status: 503 });
@@ -1544,6 +1570,26 @@ for (const joins of [false, true]) {
       wj.fetch = real;
       check('since when the service has not answered is still known when the page is opened again, and forgotten once it does', !!first && later === first && (await again.sync.run('retry')).failedAt === null, [first, later, again.sync.info().failedAt]);
     }
+  }
+  { // with no signal the service has not failed, and with no room here it has answered
+    const { wj, jb } = await own('s24'), real = wj.fetch, on = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), signal = ok => Object.defineProperty(globalThis, 'navigator', { value: { onLine: ok }, configurable: true });
+    wj.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    signal(true); const failed = (await jb.sync.run('poll')).failedAt;
+    signal(false); const away = (await jb.sync.run('poll')).failedAt;
+    signal(true); const since = Date.now(), again = (await jb.sync.run('poll')).failedAt;
+    if (on) Object.defineProperty(globalThis, 'navigator', on); else delete globalThis.navigator;
+    wj.fetch = real;
+    check('time with no signal is not counted as the service not answering: the count starts again after it', !!failed && away === null && Date.parse(again) >= since, [failed, away, again]);
+  }
+  {
+    const { wj, ja, jb } = await own('s25');
+    await ja.change('laptop-1'); plus(jb, 'phone-1'); jb.saveFails = true;
+    const i = await jb.sync.run('poll'), real = wj.fetch;
+    wj.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    const away = await jb.sync.run('poll');
+    wj.fetch = real; jb.saveFails = false;
+    const done = await jb.sync.run('retry');
+    check('a joined plan this device has no room for is told apart from a service that does not answer, until it is taken in', i.status === 'error' && i.unfit && i.failedAt === null && away.status === 'waiting' && !away.unfit && done.status === 'in-step' && !done.unfit && has(await wj.plan(), both), [i.status, i.unfit, i.failedAt, away.status, away.unfit, done.status, done.unfit]);
   }
   { // a device that signs in with a plan of its own
     const { wj } = await own('s8'), stranger = joining(keeping(browser(wj, 's8-other', planOf(2, 'own'))));

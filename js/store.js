@@ -32,6 +32,7 @@
  * small store's plan, so no older plan is left to be opened. The count moves last. So a page that ends anywhere between is known:
  *   the database holds nothing newer      the change was not saved, and the plan from before it opens
  *   a newer plan there, and no mark       that plan opens, and the mark is written
+ *                                         (where the small store has gone on from another plan than it was made from, the grower is asked)
  *   the mark, and a count that is behind  the mark says which save it stands for: that plan opens, and the count follows
  * The mark is no plan: a page that knows nothing of it opens nothing and writes over nothing. A plan the mark stands for that the
  * database can't give back whole is held, like any stored plan that would not open. Every save tries the small store first, whose
@@ -370,7 +371,7 @@
       return Promise.race([promise, limit]).finally(() => clearTimeout(timerId));
     }
 
-    /** Read `{ n, text, savedAt }` from `lrf-next-plan`, or null if absent, unreadable or timed out. `lead`: the database took this one in the small store's place. */
+    /** Read `{ n, text, savedAt }` from `lrf-next-plan`, or null if absent, unreadable or timed out. `lead`: the database took this one in the small store's place, and `from` is the count that stood there then. */
     async function readPlanCopy(ms = PLAN_DB_READ_TIMEOUT_MS) {
       if (copyOff || !root.indexedDB || typeof root.indexedDB.open !== 'function') return null;
       try {
@@ -600,6 +601,8 @@
           lead.textContent = `This browser holds two different copies of the plan under save #${info.copy.n}, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.`;
         } else if (info.reason === 'small-newer-time') {
           lead.textContent = 'This browser holds two different copies of the plan whose counts and times disagree, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.';
+        } else if (info.reason === 'small-went-on') {
+          lead.textContent = 'This browser holds two different copies of the plan, and each may hold changes that the other lacks. Both copies are kept as they are until you choose.';
         } else if (info.reason === 'small-missing-older-copy') {
           lead.textContent = `The smaller copy in this browser is missing after save #${info.small.n}, and the backup copy is older (save #${info.copy.n}). Both are kept as they are until you choose.`;
         } else {
@@ -762,7 +765,9 @@
       if (copy.lead || leads()) tried = copyN;
 
       // The database had taken this plan, and the page ended before the small store said so: it is the last save, and nothing was lost.
-      if (copyPlan && copy.lead && (hasSmall ? startCount > 0 && copyN > startCount : copyN >= startCount)) {
+      // Only while the small store has the plan it was made from: one opened and changed since, by a page the database did not answer, holds work that this one lacks.
+      const last = !!copy.lead && (hasSmall ? startCount > 0 && startCount === copy.from && copyN > startCount : startCount === copy.from || startCount === copyN);
+      if (copyPlan && last) {
         markMoved(copyN, copyPlan);
         size = copy.text.length;
         read = true;
@@ -866,7 +871,7 @@
       const copyMs = typeof copy.savedAt === 'string' ? Date.parse(copy.savedAt) : NaN;
       const smallNewerByTime = Number.isFinite(smallMs) && Number.isFinite(copyMs) && smallMs > copyMs;
 
-      if (startCount > 0 && copyN > startCount && !smallNewerByTime) {
+      if (startCount > 0 && copyN > startCount && !smallNewerByTime && !copy.lead) {
         const restored = restoreToDevice(copyN, copy.text);
         const msg = restored.ok
           ? `Recovered a newer plan (save #${copyN}) from this browser’s backup copy (the smaller copy was at save #${startCount}).`
@@ -876,7 +881,7 @@
         return copyPlan;
       }
 
-      const reason = startCount === 0 ? 'uncounted-small' : copyN === startCount ? 'same-count-diff' : 'small-newer-time';
+      const reason = startCount === 0 ? 'uncounted-small' : copyN === startCount ? 'same-count-diff' : copy.lead ? 'small-went-on' : 'small-newer-time';
       const choice = await askWhichCopy({
         reason,
         small: { exists: true, readable: true, n: startCount, text, summary: planSummary(smallPlan, startCount, null) },
@@ -1038,7 +1043,7 @@
       const n = tried = Math.max(count, tried) + 1;
       copyWanted = null;
       copyOff = false;   // a database that once did not answer is asked again: nothing else can keep this plan
-      await answeredPlanDb(writePlanCopy({ n, text, savedAt: new Date().toISOString(), lead: true }));
+      await answeredPlanDb(writePlanCopy({ n, text, savedAt: new Date().toISOString(), lead: true, from: count }));
       if (gone) return false;
       if (countNow() !== count) { stop('changed'); return false; }
       markMoved(n, core);
