@@ -235,7 +235,9 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 The plan in the browser stays the one you work on, with or without a connection. Changes are sent a few seconds after you make them, and the cloud keeps a copy from the end of each of the last 30 days. Setting up the service is in [worker/README.md](../worker/README.md#plan-sync-setting-it-up).
 
-**When two devices have both changed the plan**, each device follows its own setting under **Devices and sync**:
+**When two devices have both changed the plan** on a farm that has an address of its own on the service (`…/f/<name>`), the two are joined by themselves while the page is idle. What both changed waits in **Loose ends** with both values. If the two can't be joined, the farm's plan opens, and yours is kept under **Earlier versions**, named for your device.
+
+On any other farm each device follows its own setting under **Devices and sync**:
 
 - **Ask me.** Every device starts this way. Nothing is replaced until you choose.
 - **Join both.** The two plans are joined while the page is idle, with the plan here kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.

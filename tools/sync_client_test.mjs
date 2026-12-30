@@ -834,19 +834,24 @@ for (const [Impl, which] of [[Sync, 'this build'], [Before, 'the build before']]
 // ── two devices that both changed the plan: joined, record by record (the switch, the order of taking in, the messages) ──
 /** A device that can join: the merge's own code on the plan it holds, a plan kept first, a save that can be refused, a page that can be busy. */
 function joining(b) {
-  Object.assign(b, { befores: [], took: [], busy: false, saveFails: false, joins: 0 });
+  Object.assign(b, { befores: [], took: [], busy: false, saveFails: false, joins: 0, firsts: 0, asides: [], told: [], asideFails: false });
   b.host.idle = () => !b.busy;
-  b.host.join = async (startText, theirsText) => {
+  b.host.join = async (startText, theirsText, o = {}) => {
     b.joins++;
+    if (b.cantNow) return { ok: false, why: 'The records could not be read.' };
     const r = Merge.joinTexts(startText, JSON.stringify(b.plan), theirsText);
-    if (!r.ok) return { ok: false, why: r.why };
+    if (!r.ok || b.refuses) return { ok: false, apart: true, why: r.why || 'The joined plan failed a test.' };
     b.befores.push(b.plan);                                              // the plan that was here is kept first
+    if (o.first) b.firsts++;
     if (b.saveFails) return { ok: false, stop: true, why: 'There is no room to save the joined plan.' };
     if (b.busyLate) return { ok: false, later: true };                    // a window was opened while the plans were being joined
     b.plan = JSON.parse(r.text); if (b.disk) b.disk = { plan: b.plan, n: b.disk.n + 1 };
-    return { ok: true, same: r.same, key: b.host.key(), taken: r.taken, report: r.report };
+    return { ok: true, same: r.same, key: b.host.key(), taken: r.taken, report: r.report, kept: !!o.first };
   };
+  b.host.opened = () => b.openedAt || 'first';
   b.host.taken = t => b.took.push(t);
+  b.host.aside = async () => { if (b.asideFails) return null; b.asides.push(b.plan); if (b.duringAside) b.duringAside(); return `${b.name}, not joined`; };
+  b.host.asided = t => b.told.push(t);
   return b;
 }
 const ids = plan => plan.plantings.map(p => p.id);
@@ -1315,6 +1320,215 @@ for (const joins of [false, true]) {
     !wf.store.has('plan') && !wf.store.has('guard') && fs.some(x => x.id === 's-friend-1'),
     { status: fi.status, offPath: offPath.slice(0, 4), keys: [...wf.store.keys()].filter(k => !k.startsWith('farms/friend-farm/')) });
   check('and it hands the reader that address and the farm\'s own token', !!ls && ls.base === URL_ + '/f/friend-farm' && /^v2\.friend-farm\./.test(ls.key), ls && { base: ls.base });
+}
+
+// ── a farm that saves itself: the service says so, and no device asks which plan to keep ──
+{
+  const FARM = '/f/friend-farm', PASS = 'friend passphrase one';
+  /** Two devices of a farm at an address of its own, neither of which was set to anything. */
+  async function own(tag, a = keeping, b = keeping) {
+    const wj = world();
+    wj.env = { ...wj.env, SYNC_FARMS: JSON.stringify({ 'friend-farm': PASS }) };
+    wj.plan = async () => ids(JSON.parse(await wj.text('farms/friend-farm/plan')));
+    const ja = joining(a(browser(wj, tag + '-laptop', planOf(3, tag)))), jb = joining(b(browser(wj, tag + '-phone')));
+    await ja.sync.connect(URL_ + FARM, PASS, 'Laptop');
+    await jb.sync.connect(URL_ + FARM, PASS, 'Phone');
+    return { wj, ja, jb };
+  }
+  const both = ['laptop-1', 'phone-1'], has = (list, want) => want.every(x => list.includes(x));
+  {
+    const { wj, ja, jb } = await own('s1');
+    check('a farm at an address of its own saves itself on every device that signs in, with nothing turned on', ja.sync.info().itself && jb.sync.info().itself && jb.sync.info().join === true && noteOf(jb).join === undefined, jb.sync.info());
+    // the phone is out of reach while both change the plan, and the page is closed and opened again before the signal is back
+    await ja.change('laptop-1');
+    const real = wj.fetch;
+    wj.down = true;
+    let i = await jb.change('phone-1');
+    const again = joining(browser(wj, 's1-phone', jb.plan));
+    again.saved = jb.saved;
+    again.env.kept = jb.env.kept;
+    again.make();
+    const cold = await again.sync.start();
+    check('with no signal a change waits, and a page opened then still knows that the farm saves itself', i.status === 'waiting' && cold.status === 'waiting' && cold.itself === true, [i.status, cold.status, cold.itself]);
+    wj.down = false;
+    // the signal goes again halfway: the joined plan is open here, and its send does not land
+    wj.fetch = async (url, init = {}) => { if ((init.method || 'GET') === 'PUT' && String(url).endsWith('/plan')) { wj.fetch = real; throw new TypeError('Failed to fetch'); } return real(url, init); };
+    i = await again.sync.run('retry');
+    check('the signal lost again as the joined plan is sent: it waits, with both changes here', i.status === 'waiting' && has(ids(again.plan), both), i.status);
+    i = await again.sync.run('retry');
+    await ja.sync.run('poll');
+    check('back in signal both devices hold both changes, each once, with nobody asked', i.status === 'in-step' && [await wj.plan(), ids(ja.plan), ids(again.plan)].every(x => has(x, both) && x.length === new Set(x).size) && again.sync.info().status === 'in-step' && ja.sync.info().status === 'in-step', [i.status, await wj.plan(), ids(ja.plan)]);
+    check('before its first join a device keeps its plan by name, and not before the next one', again.firsts === 1 && (await ja.change('laptop-2'), await again.change('phone-2'), again.joins === 2 && again.firsts === 1), [again.firsts, again.joins]);
+  }
+  { // a whole plan loaded on the other device
+    const { wj, ja, jb } = await own('s2');
+    await ja.sync.run('poll');
+    ja.plan = planOf(4, 'restored'); ja.loads++; ja.openedAt = 'later'; ja.sync.touch(); await ja.tick();
+    plus(jb, 'phone-1'); jb.sync.touch();
+    const i = await jb.tick();
+    check('two plans that can\'t be joined: the cloud\'s is open and this device\'s was kept whole first, with nobody asked', i.status === 'in-step' && ids(jb.plan).includes('restored-3') && !ids(jb.plan).includes('phone-1') && jb.asides.length === 1 && ids(jb.asides[0]).includes('phone-1') && jb.joins === 0, [i.status, ids(jb.plan), jb.asides.length]);
+    check('and the page is told which version it is, and whose plan is open', jb.told.length === 1 && jb.told[0].name === 's2-phone, not joined' && jb.told[0].from === 'Laptop', jb.told);
+    check('nothing of this device\'s is sent over the cloud\'s', !(await wj.plan()).includes('phone-1'));
+    await ja.change('laptop-1'); await jb.change('phone-2');
+    check('and from there on the two join again', jb.sync.info().status === 'in-step' && has(await wj.plan(), ['laptop-1', 'phone-2']) && jb.asides.length === 1, jb.sync.info().status);
+  }
+  { // no plan kept to join from, and a join that fails one of its tests
+    const { ja, jb } = await own('s3', keeping, b => b);
+    await ja.change('laptop-1');
+    let i = await jb.change('phone-1');
+    check('no copy of the plan the two started from: this device\'s is set aside and the cloud\'s opened', i.status === 'in-step' && ids(jb.plan).includes('laptop-1') && jb.asides.length === 1, [i.status, jb.asides.length]);
+    const { ja: a2, jb: b2 } = await own('s4');
+    await a2.change('laptop-1'); b2.refuses = true;
+    i = await b2.change('phone-1');
+    check('a joined plan that fails a test is not taken: this device\'s is set aside and the cloud\'s opened', i.status === 'in-step' && b2.asides.length === 1 && ids(b2.plan).includes('laptop-1') && !ids(b2.plan).includes('phone-1'), [i.status, b2.asides.length]);
+  }
+  { // what may work at the next try replaces nothing
+    const { wj, ja, jb } = await own('s5');
+    await ja.change('laptop-1'); jb.cantNow = true;
+    let i = await jb.change('phone-1');
+    check('a join that could not be made this time replaces nothing and sets nothing aside', i.status === 'conflict' && jb.asides.length === 0 && ids(jb.plan).includes('phone-1') && !ids(jb.plan).includes('laptop-1'), [i.status, jb.asides.length]);
+    jb.cantNow = false; i = await jb.sync.run('poll');
+    check('and is made at the next look', i.status === 'in-step' && has(await wj.plan(), both), i.status);
+    // a database that did not answer may still hold the plan to join from
+    const { ja: a2, jb: b2 } = await own('s6');
+    await a2.change('laptop-1'); plus(b2, 'phone-1'); b2.keptHangs = true;
+    const turn = setInterval(() => { for (const t of b2.timers.filter(x => x.ms === Sync.timing.kept)) t.fn(); }, 1);
+    i = await b2.sync.run('poll'); clearInterval(turn);
+    check('a database that does not answer is not taken for one that holds no plan to join from', i.status === 'conflict' && b2.asides.length === 0 && ids(b2.plan).includes('phone-1'), [i.status, b2.asides.length]);
+  }
+  { // this device's plan could not be kept, or changed as it was kept
+    const { wj, ja, jb } = await own('s7');
+    ja.plan = planOf(4, 'restored'); ja.loads++; ja.sync.touch(); await ja.tick();
+    jb.asideFails = true;
+    let i = await jb.change('phone-1');
+    check('a plan that can\'t be kept as a version is never replaced: the page asks, and says so', i.status === 'conflict' && ids(jb.plan).includes('phone-1') && jb.told.length === 0 && /could not be kept/.test(i.joinNote), [i.status, i.joinNote]);
+    jb.asideFails = false; jb.duringAside = () => { jb.duringAside = null; plus(jb, 'phone-2'); };
+    i = await jb.sync.run('poll');
+    check('a change made while the plan was being kept is not lost: the version kept last has it', i.status === 'joining' && ids(jb.plan).includes('phone-2') && (i = await jb.tick()).status === 'in-step' && ids(jb.asides[jb.asides.length - 1]).includes('phone-2') && ids(jb.plan).includes('restored-3'), [i.status, jb.asides.length]);
+    ja.plan = planOf(5, 'again'); ja.loads++; ja.sync.touch(); await ja.tick();
+    plus(jb, 'phone-3'); jb.busy = true;
+    i = await jb.sync.run('poll');
+    check('while the page is in use nothing is set aside or opened', i.status === 'joining' && ids(jb.plan).includes('phone-3') && jb.asides.length === 2, [i.status, jb.asides.length]);
+    jb.busy = false; jb.openOk = false;
+    i = await jb.tick();
+    const tries = jb.opened.length;
+    await jb.sync.run('poll');
+    check('a cloud\'s plan that won\'t open leaves this device\'s open, and is not tried again by itself', i.status === 'conflict' && ids(jb.plan).includes('phone-3') && jb.opened.length === tries && !(await wj.plan()).includes('phone-3'), [i.status, jb.opened.length - tries]);
+  }
+  { // a whole plan loaded here with no signal, and the page closed and opened before it is back
+    for (const [tag, open] of [['s9', b => b.sync.start()], ['s10', b => b.sync.connect(URL_ + FARM, PASS, 'Phone')]]) {
+      const { wj, ja, jb } = await own(tag), older = jb.plan;
+      await ja.change('laptop-1'); await jb.sync.run('poll');
+      wj.down = true;
+      jb.plan = older; jb.loads++; jb.openedAt = 'later'; jb.sync.touch(); await jb.tick();
+      const again = joining(browser(wj, tag + '-phone', jb.plan));
+      Object.assign(again, { saved: jb.saved, openedAt: jb.openedAt }); again.env.kept = jb.env.kept; again.make();
+      if (tag === 's9') await open(again);
+      await ja.sync.run('poll'); wj.down = false;
+      await ja.change('laptop-2');
+      const i = tag === 's9' ? await again.sync.run('retry') : await open(again);
+      check(`a whole plan loaded here is still known for one when the page has been ${tag === 's9' ? 'closed and opened' : 'signed in again'}: what it lacks is not taken out of the farm`, i.status === 'in-step' && has(await wj.plan(), ['laptop-1', 'laptop-2']) && has(ids(ja.plan), ['laptop-1', 'laptop-2']) && again.asides.length === 1 && !ids(again.asides[0]).includes('laptop-1') && again.joins === 0, [i.status, await wj.plan(), again.asides.length]);
+      await again.change('phone-1'); await ja.sync.run('poll');
+      check('and from there on that device joins again', (await ja.change('laptop-3'), await again.change('phone-2'), has(await wj.plan(), ['phone-1', 'phone-2', 'laptop-3']) && again.asides.length === 1), await wj.plan());
+    }
+  }
+  { // the farm photo changed on both devices
+    const { wj, ja, jb } = await own('s11'), photo = n => ({ bytes: new Uint8Array([n, n, n]), mime: 'image/jpeg' }), first = b => b.map && b.map.bytes[0], there = () => wj.store.get('farms/friend-farm/file/map').bytes[0];
+    ja.map = photo(1); await ja.sync.run('poll'); await jb.sync.run('poll');
+    const shared = [first(ja), first(jb), there()];
+    for (const edit of [false, true]) {
+      ja.map = photo(edit ? 4 : 2); await ja.change('laptop-' + edit);
+      jb.map = photo(edit ? 5 : 3); if (edit) plus(jb, 'phone-' + edit);
+      const i = await jb.sync.run('poll');
+      await ja.sync.run('poll');
+      check(`a farm photo changed on both devices${edit ? ', with the plan changed on both' : ''}: the plans are joined, neither photo is written over, and it is said`, same(shared, [1, 1, 1]) && i.status === 'in-step' && ids(jb.plan).includes('laptop-' + edit) && there() === first(ja) && first(ja) === (edit ? 4 : 2) && first(jb) === (edit ? 5 : 3) && /two devices/.test(i.photoNote), [i.status, first(ja), first(jb), there(), i.photoNote]);
+      const looks = wj.calls.length; await jb.sync.run('poll');
+      check('and a look later nothing of it has moved', first(jb) === (edit ? 5 : 3) && there() === (edit ? 4 : 2) && !wj.calls.slice(looks).some(c => c.startsWith('PUT') || c.includes('/file/')), wj.calls.slice(looks));
+      jb.map = photo(6 + edit); const j = await jb.sync.run('poll'); await ja.sync.run('poll');
+      check('a photo added again on one of them is the one chosen: it goes to the other', there() === 6 + edit && first(ja) === 6 + edit && !j.photoNote, [there(), first(ja), j.photoNote]);
+    }
+  }
+  { // the farm photo here and in the cloud are one and the same, though neither device's note says so
+    const photo = (n, at) => ({ bytes: new Uint8Array([n, n, n]), mime: 'image/jpeg', ...(at ? { at } : {}) }), first = b => b.map && b.map.bytes[0];
+    const { wj, ja, jb } = await own('s14'), there = () => wj.store.get('farms/friend-farm/file/map').bytes[0], puts = from => wj.calls.slice(from).filter(c => c === 'PUT ' + FARM + '/file/map' || c === 'PUT /file/map').length;
+    ja.map = photo(1); await ja.sync.run('poll'); await jb.sync.run('poll');
+    const before = noteOf(jb);
+    jb.map = photo(2); await jb.sync.run('poll');
+    const lost = joining(browser(wj, 's14-again', jb.plan));
+    Object.assign(lost, { map: photo(2), saved: JSON.stringify({ ...noteOf(jb), mapEtag: before.mapEtag, mapKey: before.mapKey, extrasKey: null }) }); lost.env.kept = jb.env.kept; lost.make(); await lost.sync.start();
+    const i = await lost.sync.run('poll');
+    check('a farm photo sent from here whose answer was lost is not taken for one changed on two devices', there() === 2 && !i.photoNote && !noteOf(lost).mapApart && noteOf(lost).mapKey === noteOf(jb).mapKey, [there(), i.photoNote]);
+    await ja.sync.run('poll'); ja.map = photo(3); await ja.sync.run('poll'); await lost.sync.run('poll');
+    check('and the next photo another device adds still reaches it', first(lost) === 3 && there() === 3, [first(lost), there()]);
+
+    ja.map = photo(4, '2027-05-01T10:00:00Z'); await ja.sync.run('poll');
+    lost.map = photo(5, '2027-05-01T10:00:00Z'); const apart = await lost.sync.run('poll');
+    lost.map = photo(5, '2027-05-01T11:00:00Z'); const chosen = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('the same photo added again on a device is the one chosen, and goes to the other', /two devices/.test(apart.photoNote) && !chosen.photoNote && there() === 5 && first(ja) === 5, [apart.photoNote, chosen.photoNote, there(), first(ja)]);
+
+    ja.map = photo(6); await ja.sync.run('poll'); lost.map = photo(7); const again = await lost.sync.run('poll');
+    ja.map = photo(7); await ja.sync.run('poll'); const n = wj.calls.length, met = await lost.sync.run('poll');
+    check('and one device given the photo the other holds settles it on both, with nothing sent', /two devices/.test(again.photoNote) && !met.photoNote && there() === 7 && puts(n) === 0, [again.photoNote, met.photoNote, there(), puts(n)]);
+
+    ja.map = photo(9); await ja.sync.run('poll'); lost.map = photo(10); await lost.sync.run('poll');
+    lost.map = photo(7, '2027-05-02T10:00:00Z'); const old = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('the photo both had before, put back on one of them, is the one chosen too', !old.photoNote && there() === 7 && first(lost) === 7 && first(ja) === 7, [old.photoNote, there(), first(lost), first(ja)]);
+
+    lost.map = null; ja.map = photo(8); await ja.sync.run('poll'); await lost.sync.run('poll'); await lost.sync.run('poll');
+    check('a device that has lost its farm photo takes the cloud\'s', first(lost) === 8, first(lost));
+  }
+  { // a whole plan loaded and sent, and the page closed right after, before another look
+    const { wj, ja, jb } = await own('s16');
+    await ja.sync.run('poll');
+    ja.plan = planOf(4, 'restored'); ja.loads++; ja.openedAt = 'later'; await ja.sync.run('change');
+    const again = joining(browser(wj, 's16-again', ja.plan));
+    Object.assign(again, { saved: ja.saved, openedAt: ja.openedAt }); again.env.kept = ja.env.kept; again.make();
+    await jb.sync.run('poll'); await jb.change('phone-1');
+    plus(again, 'laptop-1'); await again.sync.start();
+    check('a loaded plan that was sent is the farm\'s own from then on, and a change made after it is joined', has(await wj.plan(), ['restored-3', 'phone-1', 'laptop-1']) && again.asides.length === 0 && again.joins === 1, [await wj.plan(), again.asides.length, again.joins]);
+  }
+  { // the very plan the farm holds, loaded again here
+    const { wj, ja, jb } = await own('s15');
+    jb.loads++; jb.openedAt = 'loaded again'; await jb.sync.run('poll');
+    await ja.change('laptop-1'); await jb.change('phone-1');
+    check('the same plan loaded again changes nothing: the next change here is joined, and nothing is set aside', has(await wj.plan(), ['laptop-1', 'phone-1']) && jb.asides.length === 0 && jb.joins === 1, [await wj.plan(), jb.asides.length, jb.joins]);
+  }
+  { // a newer plan that can't be taken in yet, and a change made here meanwhile
+    const { wj, ja, jb } = await own('s12');
+    ja.plan = planOf(4, 'restored'); ja.loads++; ja.sync.touch(); await ja.tick();
+    jb.busy = true; await jb.sync.run('poll');
+    const was = Date.now; Date.now = () => was() + Sync.timing.offer + 1000;
+    await jb.sync.run('poll'); await jb.sync.run('poll');
+    const offered = jb.sync.info().status;
+    plus(jb, 'phone-1'); jb.sync.touch();
+    const asked = jb.sync.info().status;
+    Date.now = was; jb.busy = false;
+    const i = await jb.tick();
+    check('a change made while a newer plan waits asks nothing: the two are looked at again', offered === 'newer' && asked !== 'conflict' && i.status === 'in-step' && ids(jb.asides[0]).includes('phone-1'), [offered, asked, i.status]);
+  }
+  { // what differed is told before the wait for the browser's database
+    const { ja, jb } = await own('s13');
+    await ja.change('laptop-1'); plus(jb, 'phone-1');
+    let toldFirst = null; const put = jb.env.kept.put; jb.env.kept.put = r => { if (toldFirst === null) toldFirst = jb.took.length; return put(r); };
+    await jb.sync.run('poll');
+    check('what was taken in is told before anything waits for the browser\'s database', toldFirst === 1, toldFirst);
+  }
+  { // a device that signs in with a plan of its own
+    const { wj } = await own('s8'), stranger = joining(keeping(browser(wj, 's8-other', planOf(2, 'own'))));
+    const i = await stranger.sync.connect(URL_ + FARM, PASS, 'Other');
+    check('a device that signs in with another plan of its own is still asked', i.status === 'conflict' && i.first === true && stranger.asides.length === 0 && ids(stranger.plan).includes('own-0'), i.status);
+  }
+  { // the farm at the root, by its one setting
+    const { wj, ja, jb } = await pair('s9', false, false);
+    check('the farm at the root does not save itself until its setting says so', !ja.sync.info().itself && ja.sync.info().join === false);
+    wj.env.OWN_FARM_SAVES_ITSELF = '1';
+    await ja.change('laptop-1'); await jb.change('phone-1'); await ja.sync.run('poll');
+    check('set to "1", its devices join by themselves from their next look', jb.sync.info().itself && [ids(ja.plan), ids(jb.plan)].every(x => has(x, both)), [ids(ja.plan), ids(jb.plan)]);
+    wj.env.OWN_FARM_SAVES_ITSELF = '0';
+    await ja.change('laptop-2');
+    const i = await jb.change('phone-2');
+    check('and set back to "0", they ask again', i.status === 'conflict' && !i.itself && jb.asides.length === 0, i.status);
+  }
 }
 
 // ── invite links (#403): an existing local plan is never sent silently to an empty invited slot ──

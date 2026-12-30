@@ -1219,7 +1219,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1416,6 +1416,8 @@
   function looseEnds(all = true) {
     if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting the grower sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', n, go: 'Fix it', open: showSettle, items: most => settleItems().slice(0, most).map((x, i) => ({ ...x, ...cropIn(x.planting), open: () => showSettle(i) })) }] : [];
+    const apart = App.syncInfo().itself ? ((App.joined() || {}).rows || []).filter(r => !r.used) : [];
+    if (apart.length) rows.push({ key: 'apart', kind: 'needs', name: 'Changed on both devices', sign: 'devices', n: apart.length, go: 'Look', open: root.LRFBackupUI.openDiffered, items: most => apart.slice(0, most).map(r => ({ name: r.what, detail: r.version ? r.where : r.note ? `${r.where}. ${r.note}` : `${r.where}: now ${r.theirs}, yours was ${r.mine}`, open: root.LRFBackupUI.openDiffered })) });
     for (const [key, page, name, sign] of [['climate', root.LRFClimateView, 'On Climate', 'house'], ['water', root.LRFWaterView, 'On Water', 'drop']]) {
       const items = page.needsYou();   // today's, so they stand before what the plan has wrong
       if (items.length) rows.push({ key, kind: 'needs', name, sign, n: items.length, go: 'Open', open: items[0].open, items: most => items.slice(0, most) });
@@ -1506,7 +1508,7 @@
   }
   function initInspector() {
     const badge = $('settleBadge');
-    if (badge) { badge.setAttribute('aria-haspopup', 'true'); badge.setAttribute('aria-expanded', 'false'); badge.addEventListener('click', () => openLoose(badge)); App.on('plan', laterSettle); App.on('view', Ends.close); }
+    if (badge) { badge.setAttribute('aria-haspopup', 'true'); badge.setAttribute('aria-expanded', 'false'); badge.addEventListener('click', () => openLoose(badge)); App.on('plan', laterSettle); App.on('joined', laterSettle); App.on('view', Ends.close); }
     const link = $('asLoose');
     if (link) link.addEventListener('click', () => openLoose(link));
     const host = $('inspectorBody');

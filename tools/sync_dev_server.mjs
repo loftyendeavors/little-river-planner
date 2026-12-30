@@ -2,7 +2,7 @@
 // browser tests, with no Cloudflare account. Nothing is kept once it stops.
 //   node tools/sync_dev_server.mjs [port] [passphrase]
 // With LRF_SYNC_DEV=1 a test may reach behind the service: POST /__dev { add: seconds to move its clock, key: a new
-// passphrase, wipe: true to empty the bucket } answers with the clock's offset and the names of what is stored.
+// passphrase, itself: 1 or 0, whether the farm at the root saves itself, wipe: true to empty the bucket } answers with the clock's offset and the names of what is stored.
 import http from 'node:http';
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
@@ -28,6 +28,7 @@ http.createServer(async (req, res) => {
         if (ask.chefOrigin == null || ask.chefOrigin === '') delete env.CHEF_ORIGIN;
         else env.CHEF_ORIGIN = String(ask.chefOrigin);
       }
+      if ('itself' in ask) env.OWN_FARM_SAVES_ITSELF = String(ask.itself);
       if (ask.wipe) store.clear();
     } catch (_) { /* nothing asked */ }
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ skew, keys: [...store.keys()].sort() })); return;

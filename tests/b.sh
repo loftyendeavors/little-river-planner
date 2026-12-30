@@ -118,6 +118,7 @@ for n in "$@"; do
     photo) python3 -I $T/photo_keep_check.py $APP $S/photo $REPO 2>&1 | tally farm-photo-two-browsers ;;
     windows) python3 -I $T/two_windows_check.py $APP $S/two-windows $REPO 2>&1 | tally two-windows ;;
     join) python3 -I $T/join_check.py $APP $S/join $REPO 2>&1 | tally join ;;
+    itself) python3 -I $T/itself_check.py $APP $S/itself $REPO 2>&1 | tally itself ;;   # a farm that saves itself: two devices, one with no signal, and nobody asked which plan to keep
     crew) python3 -I $T/crew_check.py $APP $REPO $S/crew 2>&1 | tally crew-phones ;;   # #482: two helpers' phones and the grower's laptop over one service: what they see, a job done and taken back, no signal, a pick, and the end of a link
     phone-jobs) python3 -I $T/phonejobs_check.py $APP $REPO 2>&1 | tally phone-jobs ;;   # the page of the next seven days’ jobs says what Today and the harvest sheet say, with nothing private on it, and the service’s own code takes it
     phone-switch) python3 -I $T/phoneswitch_check.py $APP $REPO $S/phoneswitch 2>&1 | tally phone-switch ;;   # the switch for them on the farm’s page: the key shown once, the page sent after a save, trouble said, a new key and off

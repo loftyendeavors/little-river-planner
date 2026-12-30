@@ -1182,6 +1182,7 @@
     'lrfNext.lastExport': 'text quiet',
     'lrfNext.mapImage': 'object quiet',
     'lrfNext.mapImage.mime': 'text',
+    'lrfNext.mapImage.at': 'text',
     'lrfNext.mapImage.sha256': 'text',
     'lrfNext.passedOver': 'text quiet',
     'lrfNext.kitchenAnswers': 'map',   // #1308: what a kitchen was told, by the year, the kitchen and the ask (js/kitchenasks.js). Emptied, never taken away (js/merge.js, unsaid)

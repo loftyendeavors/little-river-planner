@@ -83,21 +83,24 @@
     const list = h('div', { id: 'joinList', dataset: { hook: 'join-list' } }), lead = h('small', { id: 'joinLead' });
     const close = () => { if (!diffDlg) return; diffDlg = null; el.close(); el.remove(); };
     const el = Parts.sheet('Changed on both devices', { id: 'joinDlg', shut: 'joinClose', note: lead, close: () => close() }, list,
-      h('p.np-dialog-foot', 'The plan as it stood here just before is under Earlier versions, on the farm’s page.'));
+      h('p.np-dialog-foot', 'The plan as it stood here just before is under Earlier versions, on the farm’s page.'),
+      App.syncInfo().itself ? h('div.np-sync-keys', h('button.np-key', { type: 'button', id: 'joinDone', onclick: () => App.doneJoined() }, 'Done')) : null);
     diffDlg = { el, list, close };
     document.body.append(el); drawDiffered(); el.showModal();
   }
   function drawDiffered() {
     const d = diffDlg, j = App.joined();
     if (!d) return;
-    if (!j) { d.close(); return; }
-    $('joinLead').textContent = `Taken in from ${j.from} ${when(new Date(j.at).toISOString())}. Where both devices changed the same thing, ${j.from === 'another device' ? 'the other device’s' : j.from + '’s'} stands.`;
+    if (!j || !j.rows.length) { d.close(); return; }
+    const at = x => `${x.from} ${when(new Date(x.at).toISOString())}`, one = j.rows.every(r => r.at === j.at);   // `one`: all from the last taking-in
+    $('joinLead').textContent = one ? `Taken in from ${at(j)}. Where both devices changed the same thing, ${j.from === 'another device' ? 'the other device’s' : j.from + '’s'} stands.` : 'Where both devices changed the same thing, the other device’s stands.';
     d.list.replaceChildren(...j.rows.map(r => h('div.np-sync-row.np-differs', { dataset: { hook: 'join-row', used: r.used ? '1' : '' } },
-      h('span', h('b', r.what), h('small', r.where), h('span', r.note || (r.used ? `Yours is back: ${r.mine}` : `Now ${r.theirs}. Yours was ${r.mine}.`))),
-      r.item ? h('button.np-key', { type: 'button', 'data-look': 'pale', dataset: { hook: 'join-use' }, onclick: () => App.useMine(r.item) }, 'Use mine') : null)));
+      h('span', h('b', r.what), h('small', one ? r.where : `${r.where}, from ${at(r)}`), h('span', r.note || (r.used ? `Yours is back: ${r.mine}` : `Now ${r.theirs}. Yours was ${r.mine}.`))),
+      r.item ? h('button.np-key', { type: 'button', 'data-look': 'pale', dataset: { hook: 'join-use' }, onclick: () => App.useMine(r.item) }, 'Use mine') : null,
+      r.version ? h('button.np-key', { type: 'button', 'data-look': 'pale', dataset: { hook: 'join-version' }, onclick: () => { d.close(); openSnaps(); } }, 'Earlier versions') : null)));
   }
   function strip() {
-    const host = $('syncStrip'), c = App.syncInfo(), j = App.joined(), told = App.state.ready && !!j && j.rows.length > 0 && c.status !== 'conflict' && !c.offer, show = App.state.ready && (c.status === 'conflict' || !!c.offer || told);
+    const host = $('syncStrip'), c = App.syncInfo(), j = App.joined(), told = App.state.ready && !c.itself && !!j && j.rows.length > 0 && c.status !== 'conflict' && !c.offer, show = App.state.ready && (c.status === 'conflict' || !!c.offer || told);
     if (App.windowState()) { host.hidden = true; host.replaceChildren(); return; }   // not in a window that only shows the plan: nothing can be chosen there
     host.hidden = !show;
     if (!show) { host.replaceChildren(); return; }
@@ -263,7 +266,7 @@
       note,
       act.length ? h('div.np-sync-keys', act) : null,
       h('label.np-sync-row', h('b', 'This device is called'), label),
-      h('div.np-sync-row', h('b', 'When two devices change the plan'),
+      c.itself ? null : h('div.np-sync-row', h('b', 'When two devices change the plan'),
         h('div.np-seg', { id: 'syncJoin', role: 'group', 'aria-label': 'When two devices change the plan', dataset: { hook: 'sync-join' } }, way('syncJoinOn', true, 'Join both'), way('syncJoinOff', false, 'Ask me'))),
       j ? h('div.np-sync-row', { id: 'syncTaken' }, h('span', h('b', 'Last taken in'), h('small', `From ${j.from}, ${when(new Date(j.at).toISOString())}`)), j.rows.length ? Parts.key(`See what differed (${UI.num(j.rows.length)})`, openDiffered, { look: 'pale' }) : null) : null,
       c.photoNote ? h('p', { id: 'syncPhotoNote' }, `The photos could not be synced this time (${c.photoNote}). The plan itself is not affected.`) : null,
@@ -349,7 +352,7 @@
   function init() {
     $('firstCloud').addEventListener('click', openSync);
     App.on('sync', () => { offer(); strip(); drawSync(); if (snapDlg && App.syncInfo().status === 'in-step') drawSnaps(); });
-    App.on('plan', () => { offer(); strip(); windowStrip(); if (syncDlg && App.syncInfo().configured) drawSync(); });
+    App.on('plan', () => { offer(); strip(); windowStrip(); if (App.syncInfo().itself) drawDiffered(); if (syncDlg && App.syncInfo().configured) drawSync(); });
     App.on('window', () => { strip(); windowStrip(); });
     App.on('snaps', drawSnaps);
     App.on('joined', () => { strip(); drawDiffered(); if (syncDlg && App.syncInfo().configured) drawSync(); });

@@ -583,7 +583,7 @@
       if (memory) {
         adopt({ ...state.plan, map }, state.engine);
       } else {
-        adopt({ ...state.plan, map, lrfNext: { ...(state.plan.lrfNext || {}), mapImage: { mime, sha256: hash } } }, state.engine);
+        adopt({ ...state.plan, map, lrfNext: { ...(state.plan.lrfNext || {}), mapImage: { mime, sha256: hash, at: new Date().toISOString() } } }, state.engine);   // when: the same photo added again is a choice too (js/sync.js)
       }
       return { kept, memory, full: false, same: !!(ref && ref.sha256 && hash && ref.sha256 === hash), known: !!(ref && ref.sha256), shape };
     }

@@ -158,6 +158,12 @@ function parseFarms(env) {
   }
   return { map, count, invalid };
 }
+/**
+ * How far a farm saves itself, as a number its devices go by (js/sync.js): 0, each device asks which plan to keep; 1, two devices that both changed
+ * the plan are joined with nobody asked. A farm at an address of its own does. The one at the root does once OWN_FARM_SAVES_ITSELF says "1".
+ */
+const savesItself = (url, env) => (url.pathname.startsWith('/f/') || String(env.OWN_FARM_SAVES_ITSELF || '').trim() === '1' ? 1 : 0);
+
 function resolveScope(pathname, env, farms) {
   if (pathname === '/f' || pathname.startsWith('/f/')) {
     const fm = /^\/f\/([a-z0-9][a-z0-9-]{1,31})(\/.*)?$/.exec(pathname);
@@ -2487,7 +2493,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs, crew, day] = await Promise.all(['plan', 'file/map', 'file/thumbs', CREW.people, FARMDAY.key].map(name => bucket.head(name)));
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
-    return json(200, { v: VERSION, chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
+    return json(200, { v: VERSION, itself: savesItself(url, env), chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true } : {}),
       ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
