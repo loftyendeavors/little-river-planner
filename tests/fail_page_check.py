@@ -1,0 +1,119 @@
+"""A planting fails (js/failpage.js), in a real browser on the made-up farm: 90 ft of summer squash lost on June 9, with two kitchens
+counting on it. The day is chosen on the squash's own card, the bed gets a crop, one kitchen is told and the other becomes a job on Today.
+One Undo takes all of it back, and leaving halfway keeps the failure and nothing else.
+usage: python3 -I fail_page_check.py <app-dir> <shots-dir>     env: WIDTH=390
+"""
+import functools, http.server, json, os, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
+WIDTH = int(os.environ.get("WIDTH", "1440")); PHONE = WIDTH < 600
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(target)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
+results, failed, errors = [], [], []
+def check(name, ok, detail=None):
+    results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
+    if not ok: failed.append(name)
+
+# two kitchens have squash ordered for the last week of July
+ORDERS = """() => {
+  const A = LRFApp, p = A.state.plan.plantings.find(p => p.bedId === 'long-rows-5' && A.state.engine.crop(p.cropId).name === 'Summer squash');
+  const order = (buyerId, buyer, amount) => ({ id: 'o-' + buyerId, buyerId, buyer, week: '2027-07-26', product: p.cropId + '|lb', cropId: p.cropId, name: 'Summer squash', unit: 'lb', thing: '', amount });
+  A.commit('Made-up orders', [{ kind: 'own', key: 'buyerDemand', before: A.state.plan.lrfNext?.buyerDemand, after: [order('c-corner-bistro', 'Corner Bistro', 20), order('c-grocer', 'Main Street Grocer', 30)] }]);
+  return p.id;
+}"""
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    page = browser.new_context(viewport={"width": WIDTH, "height": 844}, has_touch=PHONE, permissions=[] if PHONE else ["clipboard-read", "clipboard-write"]).new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.clock.install(time="2027-06-09T15:00:00Z")
+    page.context.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())
+    page.route("**/orders", lambda r: r.fulfill(status=503, content_type="application/json", body="{}"))
+    page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    js, hook = page.evaluate, lambda name: page.locator(f'[data-hook="{name}"]')
+    squash = js(ORDERS)
+    window = hook("fail-page")
+    plan = lambda: js("id => { const A = LRFApp, p = A.state.engine.planting(id); return { failed: p.failed || null, bed: A.state.plan.plantings.filter(q => q.bedId === p.bedId && q.id !== id).map(q => A.state.engine.crop(q.cropId).name), all: A.state.plan.plantings.length, steps: A.state.undo.length }; }", squash)
+    def shot(name):
+        page.screenshot(path=str(shots / f"fail_{WIDTH}_{name}.png"))
+        got = js("(() => { const d = document.querySelector('.np-fp'); return [d.scrollWidth, d.clientWidth, d.getBoundingClientRect().right, innerWidth]; })()")
+        check(f"{name}: nothing runs off the page", got[0] <= got[1] + 1 and got[2] <= got[3] + 1, got)
+    def lose():
+        """The squash marked failed today, on its own card."""
+        if PHONE:   # on the Map, from the menu of its bed's card
+            js("id => { LRFApp.select(null); LRFApp.setView('map'); LRFMapPage.full(id); }", squash)
+            page.locator('button[aria-label^="More"]:visible').last.click()
+            page.get_by_text("Mark as failed…").last.click()
+            hook("card-cal").wait_for()   # the menu opens the days by itself, a frame later
+        else:
+            js("id => { LRFApp.setView('timeline'); LRFApp.select(null); LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); LRFCropCard.show('work'); }", squash)
+            hook("card-fail").click()
+        page.locator('[data-hook="card-cal-day"][data-day="2027-06-09"]').click()
+        window.wait_for()
+    before = plan()
+    lose()
+    shot("bed")
+    first = hook("fail-choice").first
+    check("the same crop again is offered first, with its amount and picking days", all(w in first.inner_text() for w in ("Summer Squash Again", "382 lb", "August 21 to October 4")), first.inner_text())
+    hook("fail-more").click()
+    shot("all")
+    check("the bed can be left open", "Leave It Open" in hook("fail-choice").last.inner_text())
+    page.locator('[data-hook="fail-choice"][data-crop="beet"]').click()
+    check("the key says what would be planted", hook("fail-plant").inner_text() == "Plant Beets", hook("fail-plant").inner_text())
+    hook("fail-choice").first.click()
+    hook("fail-plant").click()
+    shot("kitchens")
+    words = hook("fail-words").input_value()
+    check("the words say until when there is none, and when there is again", "any from July 13." in words and "again from August 21" in words, words)
+    check("both kitchens stand with what they ordered", [t.split("\n")[:2] for t in page.locator("[data-kitchen]").all_inner_texts()] == [["Corner Bistro", "20 lb a week"], ["Main Street Grocer", "30 lb a week"]], page.locator("[data-kitchen]").all_inner_texts())
+    # a browser with no messages of its own: the link is looked at, not followed
+    js("() => addEventListener('click', e => { const a = e.target.closest('a[href^=sms]'); if (a) { window.texted = a.getAttribute('href'); e.preventDefault(); } })")
+    hook("fail-tell").first.click()
+    page.wait_for_function("document.querySelector('[data-hook=fail-tell]').dataset.look === 'quiet'")
+    if PHONE: check("on a phone its messages open with the words", js("decodeURIComponent(texted)") == "sms:?&body=" + words, js("texted"))
+    else: check("on a computer the words are copied", js("navigator.clipboard.readText()") == words)
+    hook("fail-finish").click()
+    page.wait_for_selector('[data-hook="fail-steps"]')
+    shot("done")
+    said = hook("fail-steps").inner_text()
+    check("the end says the days of the new crop and who is still to be told", all(w in said for w in ("June 30", "Plant out", "August 21", "Tell Main Street Grocer")), said)
+    after = plan()
+    check("the new crop is in the bed and the kitchens are on the failure, in one step", after["bed"] == before["bed"] + ["Summer squash"] and [("told" in k) for k in after["failed"]["tell"]] == [True, False] and after["steps"] == before["steps"] + 1, after)
+    hook("fail-done").click()
+    window.wait_for(state="detached")
+
+    # ── the job on Today ──
+    js("LRFSowView.openPage('sow')")
+    row = page.locator('[data-line^="tell|"][data-state="open"]')
+    row.wait_for()
+    page.screenshot(path=str(shots / f"fail_{WIDTH}_today.png"))
+    check("Today has the kitchen that was not told", "Tell Main Street Grocer" in row.inner_text() and row.count() == 1, row.all_inner_texts())
+    row.locator('[data-hook="tasks-house-open"]').click()
+    check("its name opens the words again", hook("fail-words").input_value() == words)
+    shot("later")
+    page.keyboard.press("Escape")
+    window.wait_for(state="detached")
+    row.locator('[data-hook="tasks-house-tick"]').click()
+    row.wait_for(state="detached")
+    check("its ring marks it told", all("told" in k for k in plan()["failed"]["tell"]), plan()["failed"])
+    js("LRFApp.undo()")
+
+    # ── one Undo ──
+    js("LRFApp.undo()")
+    now = plan()
+    check("one Undo takes back the failure, the new crop and the kitchens", now == before, now)
+
+    # ── leaving halfway ──
+    lose()
+    page.keyboard.press("Escape")
+    window.wait_for(state="detached")
+    left = plan()
+    check("leaving halfway keeps the failure and nothing else", left["failed"] and "tell" not in left["failed"] and left["all"] == before["all"] and left["steps"] == before["steps"] + 1, left)
+    check("and its Undo is at hand", page.locator('.toast .toast-action:visible, [data-hook="card-undo"]:visible').count() > 0)
+    browser.close()
+if errors: check("no page error", False, errors[:4])
+print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12]}, default=str))
+sys.stdout.flush(); os._exit(1 if failed else 0)

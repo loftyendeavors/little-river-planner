@@ -108,6 +108,7 @@ for n in "$@"; do
     libfold) python3 -I $T/libfold_check.py $APP $S/libfold 2>&1 | tally library-fold ;;   # the crop library put away (#257): the strip brings it back; shown while a crop is carried; no fold on a phone
     orders) python3 -I $T/orders_check.py $APP $S/orders 2>&1 | tally orders ;;   # #977: a restaurant order from review to delivery, its picks by bed, the harvest sheet and Inventory; WIDTH=390 for a phone
     kitchens) python3 -I $T/kitchens_check.py $APP $S/kitchens 2>&1 | tally kitchens ;;   # #1308: what kitchens ask for, answered a card or a kitchen at a time, and told by one note; WIDTH=390 for a phone
+    when-fails) python3 -I $T/fail_page_check.py $APP $S/when-fails 2>&1 | tally when-fails ;;   # #1721: a planting marked failed, its bed given a crop, a kitchen told and another left for Today, and one Undo; WIDTH=390 for a phone
     crates) python3 -I $T/crate_panel_check.py $APP $S/crates 2>&1 | tally crate-panel ;;   # a group of containers in Edit layout (#282): its panel, count guard, rotate, rows E–W / N–S
     bedpanel-site) python3 -I $T/bedpanel_check.py $SITE $S/bedpanel-site $ZIP 2>&1 | tally bed-panel-built-site ;;
     mixed) python3 -I $T/mixed_check.py $APP $S/mixed 2>&1 | tally mixed-beds ;;

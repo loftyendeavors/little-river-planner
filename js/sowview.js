@@ -2206,7 +2206,15 @@
       return { ...t, rec: kept.rec || null, who: kept.rec ? kept.who : '', tick: kept.tick || null, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
     const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
-    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : []);
+    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : [], here && App.feature('restaurants') && !App.crew ? tellJobs(now) : []);
+  }
+  /** The kitchens still to be told that a crop they were counting on failed, one line each, from the day it was written down. */
+  function tellJobs(now) {
+    return root.LRFTellKitchens.waiting(App.state.plan).filter(k => !k.told || k.told === now).map(k => {
+      const at = new Date(k.p.failed.at), since = +at ? root.LRFEngine.d2s(at) : k.p.failed.on, bed = App.state.engine.bedOf(k.p.bedId);
+      return { id: `tell|${k.p.id}|${k.id}`, text: `Tell ${k.name}`, due: since, late: !k.told && since < now ? diff(now, since) : 0, kind: 'house', icon: 'fork', done: k.told || null, tells: { planting: k.p.id, kitchen: k.id },
+        opens: 'tell', place: `${App.cropLabel(k.p)} failed${bed ? `, ${App.bedLabel(bed).replace(' · ', ' ')}` : ''}` };
+    });
   }
   /**
    * The rows of tomatoes the last walk left to lean and lower, one line a house. It has no day and is never late: the grower sees how high the
@@ -2223,6 +2231,7 @@
   }
   function tickHouse(t, now) {
     if (App.crew) return root.LRFCrewToday.tick(t);
+    if (t.tells) return App.toldKitchen(t.tells.planting, t.tells.kitchen, t.done ? null : now);
     App.saveWaterFeed(root.LRFWalkLog.tick(farmBook(), t.id, t.done ? null : now, new Date().toISOString()), `${t.text}: ${t.done ? 'not done' : 'done'}`);
   }
   function houseList(jobs) {
@@ -2328,7 +2337,8 @@
     if (completion && act !== 'tick' && act !== 'fold') render();
     if (act === 'house') {
       const job = houseJobs(now).find(x => x.id === key);
-      if (job && job.opens) root.LRFWalkView.open(job.gardenId, { page: job.opens });
+      if (job && job.tells && el.matches('.np-do-open')) root.LRFFailPage.tell(job.tells.planting);
+      else if (job && job.opens && !job.tells) root.LRFWalkView.open(job.gardenId, { page: job.opens });
       else if (job) tickHouse(job, now);
       return;
     }
