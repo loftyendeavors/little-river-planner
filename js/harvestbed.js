@@ -1,10 +1,10 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The garden a crop is picked in (#1379): its beds as the Map draws them, the ones to pick from in front, and a bed opened to its rows, where the
- * grower marks which are picked and how far.
+/* The beds a crop is picked in (#1379), each lying from left to right with its plants where they stand: what to pick is in color from the bed's start,
+ * the rest is pale, and where the crop is gone already the ground is bare. A bed that is opened shows its rows larger, and the grower marks which are
+ * picked and how far.
  *
- *   LRFHarvestBed.garden(o)     the garden across a computer's page: every bed side by side, with its day under it
- *   LRFHarvestBed.strips(o)     the beds to pick from under each other: on a phone, and for beds that lie level, towers and crates
- *      o: { line, others: the other lines of the stop, start: the planting to begin with, date, part, press(planting), other(line), moved(), room: [w, h] }
+ *   LRFHarvestBed.list(o)       the beds under each other, by their numbers; towers, crates and pots, which have no rows, are one line for those that say the same
+ *      o: { line, date, amount(n): in words, part, press(planting), moved() }
  *   LRFHarvestBed.part(x, stands, share)   the rows of a planting as the grower has them in hand: { x, rows, feet, done: [feet a row], to: [feet a row, 0
  *                               where it is not picked now] }. stands: LRFHarvestDay.ground's. share: how much of what is left there to begin with
  *   LRFHarvestBed.told(part)    { list: the rows as a harvest keeps them, share: of what was left, words: "3 rows to 8 ft" }
@@ -13,38 +13,12 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, { $, h, clear, num, day: said } = root.LRFUI;
-  const FOOT = 64, PAD = 20;   // under the beds, for their names and days; round them
-  const HALF = { true: 33, false: 28 };   // half the handle along its row, lying and upright (--np-half in css/page-harvest.css): it never hangs over an end
+  const App = root.LRFApp, P = root.LRFParts, H = root.LRFHarvestDay, Plants = root.LRFBedPlants, { h, num, day: said } = root.LRFUI;
+  const HALF = 33;   // half the handle along its row (--np-half in css/page-harvest.css): it never hangs over an end
+  const PALE = 0.24;   // a plant that is not picked now
   const untilOf = x => (x.last ? 'Last day' : `Until ${said(x.until).replace(' ', '\u00a0')}`);
-  const nameOf = x => App.state.engine.variety(x.p.varietyId)?.name || '';
+  const varietyOf = x => App.state.engine.variety(x.p.varietyId), nameOf = x => varietyOf(x)?.name || '';
   const numberOf = bed => String(bed.bed || '').replace(/\s*\(\d{4}\)$/, '');
-
-  // ── the Map's reader and its pen ──
-  let kept = null, pen = null;
-  function ground() {
-    const eng = App.seenEngine();
-    if (!kept || kept.eng !== eng) {
-      const lay = root.LRFMapLay.read(eng, App.shows(eng), root.LRFMapSay.several(eng, App.shows(eng)));
-      kept = { eng, lay, say: root.LRFMapSay.of(eng, lay) };
-    }
-    if (!pen) pen = root.LRFMapDraw.make(root.LRFTowerPic.make(), root.LRFMapCrates);
-    const css = root.getComputedStyle($('mapPage'));
-    pen.wear(Object.fromEntries(pen.COLORS.map(name => [name, css.getPropertyValue(`--np-map-${name}`).trim()])));
-    pen.photos(id => (pictures.get(root.LRFThumbs.pic(id)) || {}).image);
-    return kept;
-  }
-  const pictures = new Map();   // a photo's address: { image }, once it is read
-  async function readPictures(ids) {
-    const fresh = [...new Set(ids.map(id => root.LRFThumbs.pic(id)).filter(uri => uri && !pictures.has(uri)))];
-    for (const uri of fresh) pictures.set(uri, {});
-    // one that can't be read is a bed without a picture
-    await Promise.all(fresh.map(async uri => {
-      pictures.get(uri).image = await root.fetch(uri).then(r => r.blob()).then(b => root.createImageBitmap(b)).catch(() => null);
-    }));
-    return fresh.length > 0;
-  }
-  const picking = () => pen.fill(pen.tones.crop({ pick: true })), growing = () => pen.fill(pen.tones.crop({ grown: 1 }));
 
   // ── a bed's rows in hand ──
   const stepOf = feet => (feet >= 10 ? 1 : 0.5);
@@ -72,15 +46,11 @@
     });
     return out;
   }
-  /**
-   * The rows as keys that fill as far as they are picked. lie: they run from left to right. p null: only what is picked already (stands), nothing to
-   * press. A press picks a row or leaves it; a pull along it, or on the handle, says how far.
-   */
-  function rows(p, stands, lie, moved) {
-    const shown = p || { ...stands, to: stands.done.map(() => 0) }, el = h('div.np-hv-rows', { dataset: { lie: String(!!lie) }, style: { '--np-rows': shown.rows } });
-    const pills = shown.done.map((_, i) => h(p ? 'button.np-hv-row' : 'span.np-hv-row', p ? { type: 'button', role: 'checkbox', dataset: { row: String(i + 1) }, disabled: shown.done[i] >= shown.feet } : {}, h('i'), h('b', P.icon('check'))));
+  /** The rows as keys over the bed's plants. A press picks a row or leaves it; a pull along it, or on the handle, says how far. paint: draws the plants again. */
+  function rows(p, paint, moved) {
+    const el = h('div.np-hv-rows'), pills = p.done.map((_, i) => h('button.np-hv-row', { type: 'button', role: 'checkbox', dataset: { row: String(i + 1) }, disabled: p.done[i] >= p.feet }, h('b', P.icon('check'))));
     let grips = [];
-    const half = HALF[!!lie], at = (e, box) => (lie ? (e.clientX - box.left - half) / (box.width - 2 * half) : (e.clientY - box.top - half) / (box.height - 2 * half)) * shown.feet;
+    const at = (e, box) => (e.clientX - box.left - HALF) / (box.width - 2 * HALF) * p.feet;
     const near = (feet, least) => Math.max(least, Math.min(p.feet, feet >= p.feet - p.step / 2 ? p.feet : Math.round(feet / p.step) * p.step));
     function put(list, feet) {
       const most = Math.max(...list.map(i => p.done[i])), to = near(feet, Math.min(p.feet, Math.floor(most / p.step + 1) * p.step));
@@ -114,15 +84,15 @@
     function grip({ a, z, to }) {
       const list = Array.from({ length: z - a + 1 }, (_, i) => a + i), many = z - a + 1, whole = to >= p.feet;
       const g = h('div.np-hv-grip', { role: 'slider', tabindex: '0', 'aria-label': many > 1 ? `Rows ${a + 1} to ${z + 1}, picked how far` : `Row ${a + 1}, picked how far`, 'aria-valuemin': '0', 'aria-valuemax': String(p.feet), 'aria-valuenow': String(to), 'aria-valuetext': `${num(to, 1)} of ${num(p.feet, 1)} feet`,
-        'aria-orientation': lie ? 'horizontal' : 'vertical', dataset: { hook: 'pick-grip', wide: String(Math.min(3, many)), rows: `${a}-${z}` }, style: { [lie ? 'gridRow' : 'gridColumn']: `${a + 1} / ${z + 2}`, '--np-at': to / p.feet } },
-      h('span', h('b', num(to, 1)), h('small', many > 1 || lie ? (whole ? 'ft, all' : `of ${num(p.feet, 1)} ft`) : 'ft')), h('u', { 'aria-hidden': 'true' }));
+        dataset: { hook: 'pick-grip', rows: `${a}-${z}` }, style: { gridRow: `${a + 1} / ${z + 2}`, '--np-at': to / p.feet } },
+      h('span', h('b', num(to, 1)), h('small', whole ? 'ft, all' : `of ${num(p.feet, 1)} ft`)), many > 1 ? h('u', { 'aria-hidden': 'true' }) : null);
       g.addEventListener('pointerdown', e => {
         e.preventDefault();
         g.focus({ preventScroll: true });
         pull(e, list, p.to[a]);
       });
       g.addEventListener('keydown', e => {
-        const by = { ArrowRight: 1, ArrowDown: lie ? -1 : 1, ArrowUp: lie ? 1 : -1, ArrowLeft: -1 }[e.key];
+        const by = { ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, ArrowLeft: -1 }[e.key];
         if (!by && e.key !== 'Home' && e.key !== 'End') return;
         e.preventDefault();
         put(list, by ? p.to[a] + by * p.step : e.key === 'End' ? p.feet : 0);
@@ -131,14 +101,12 @@
     }
     function draw() {
       pills.forEach((pill, i) => {
-        const on = shown.to[i] > shown.done[i], share = Math.max(shown.done[i], shown.to[i]) / shown.feet;
-        pill.style.setProperty('--np-picked', `${share * 100}%`);
-        pill.toggleAttribute('data-on', share > 0);
-        if (!p) return;
+        const on = p.to[i] > p.done[i], far = Math.max(p.done[i], p.to[i]);
+        pill.toggleAttribute('data-on', on);
         pill.setAttribute('aria-checked', String(on || p.done[i] >= p.feet));
-        pill.setAttribute('aria-label', `Row ${i + 1}${share > 0 ? `, picked to ${num(share * p.feet, 1)} ft` : ''}`);
+        pill.setAttribute('aria-label', `Row ${i + 1}${far > 0 ? `, picked to ${num(far, 1)} ft` : ''}`);
       });
-      if (!p) return;
+      paint();
       const held = grips.find(g => g === document.activeElement), a = held && held.dataset.rows.split('-')[0];
       for (const g of grips) g.remove();
       grips = runs(p).map(grip);
@@ -146,7 +114,7 @@
       if (held) (grips.find(g => g.dataset.rows.split('-')[0] === a) || grips[0] || pills[0]).focus({ preventScroll: true });
     }
     el.append(...pills);
-    if (p) pills.forEach((pill, i) => {
+    pills.forEach((pill, i) => {
       pill.addEventListener('pointerdown', e => pull(e, [i], null, () => turn(i)));
       pill.addEventListener('keydown', e => {
         if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -157,117 +125,90 @@
     draw();
     return el;
   }
-  const photo = (x, cls) => h(`span.np-hv-pic${cls || ''}`, root.LRFThumbs.el({ cropId: x.p.cropId, varietyId: x.p.varietyId || undefined, label: nameOf(x) || '?', size: 48 }));
-  const standsOf = (x, date) => root.LRFHarvestDay.ground(App.harvestRows(x.p.id), x, date);
 
-  // ── across a computer's page ──
-  function garden(o) {
-    const { line, others, start, part: open, room: [W, H] } = o, { lay, say } = ground(), room = lay.bed(line.plantings[0].bed.id).opens, L = root.LRFMapLay.open(room, W, H - FOOT), day = say.dayOf(o.date);
-    const at = new Map(L.boxes), longest = Math.max(...L.boxes.map(b => b[1][3])), n = L.order.length, gaps = L.order.map((id, i) => (i && L.blocks[id] !== L.blocks[L.order[i - 1]] ? 28 : 0)), spread = gaps.reduce((a, b) => a + b, 0);
-    const pill = open ? Math.max(20, Math.min(40, (W * 0.5 - 40) / open.rows - 8)) : 0, wide = open ? Math.max(124, open.rows * (pill + 8) - 8 + 40) : 0, free = W - 2 * PAD - spread - (open ? wide + 12 : 0);
-    const pitch = Math.min(118, free / Math.max(1, open ? n - 1 : n)), thick = Math.min(74, Math.max(Math.round(pitch * 0.68), Math.min(30, pitch - 6))), high = H - PAD - FOOT;
-    const long = pitch * (open ? n - 1 : n) + spread + (open ? wide + 12 : 0) - (pitch - thick), boxes = new Map();
-    let x = (W - long) / 2;
-    L.order.forEach((id, i) => {
-      x += gaps[i];
-      const w = open && open.x.bed.id === id ? wide : thick, len = w === thick ? high * Math.max(0.6, at.get(id)[3] / longest) : high;
-      boxes.set(id, [x, PAD + high - len, w, len]);
-      x += w === thick ? pitch : wide + 12;
-    });
-    const mine = byBed(line), theirs = new Map(others.flatMap(l => l.plantings.map(p => [p.bed.id, l]))), all = [...mine.keys(), ...theirs.keys()];
-    const front = { lit: new Set(start && !open && mine.size > 1 ? [start.bed.id] : []), show: new Set(all), words: new Map(), coming: new Map() }, spec = say.opened(room, day, 'name', front).spec.beds;
-    const dpr = Math.min(3, root.devicePixelRatio || 1), canvas = h('canvas', { width: Math.round(W * dpr), height: Math.round(H * dpr), style: { width: `${W}px`, height: `${H}px` }, 'aria-hidden': 'true' });
-    function paint() {
-      const g = canvas.getContext('2d');
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, canvas.width, canvas.height);
+  // ── a bed's ground and its plants ──
+  const beds = new root.ResizeObserver(all => all.forEach(({ target }) => target.paint?.()));
+  /**
+   * A bed from its start at the left. stands: { rows, feet, done }; to: how far each row is picked now, read again at every painting; exact: the color ends
+   * where the handle stands, and not between two plants. A plant stands for as many feet of its row as give it room, so a row sown thick is one of plants
+   * that touch.
+   */
+  function soil(x, stands, to, exact, over) {
+    const kind = Plants.kindOf(App.state.engine.crop(x.p.cropId), varietyOf(x)), canvas = h('canvas', { 'aria-hidden': 'true' }), el = h('div.np-hv-soil', { style: { '--np-rows': stands.rows } }, canvas, over);
+    const seed = [...x.p.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
+    canvas.paint = () => {
+      const W = canvas.clientWidth, high = canvas.clientHeight, dpr = Math.min(3, root.devicePixelRatio || 1), css = root.getComputedStyle(el), g = canvas.getContext('2d');
+      if (!W || !high) return;
+      const grown = Plants.plant(kind, canvas.paint);
+      Object.assign(canvas, { width: Math.round(W * dpr), height: Math.round(high * dpr) });
       g.scale(dpr, dpr);
-      for (const b of spec) {
-        if (open && open.x.bed.id === b.id) continue;
-        const q = boxes.get(b.id);
-        // what is picked is marked on the rows themselves, so there the head of the bed stays free of its photo
-        pen.kit.bed(g, q, { ...b, level: false, follow: null, dim: !b.lit && !b.show });
-        if (!open) for (const x of mine.get(b.id) || []) marks(g, q, b, x);
-      }
-    }
-    /** How far each row is picked, on the rows as they lie in the bed, from its far end. */
-    function marks(g, [left, top, w, high], b, x) {
-      const stands = standsOf(x, o.date), own = b.parts[say.partOf(lay.bed(b.id), day, x.p.id)?.at];
-      if (!stands || !stands.done.some(Boolean) || !own || own.rows.length !== stands.rows) return;
-      const { feet, done } = stands, [f0, f1] = b.parts.length > 1 ? [own.f0, own.f1] : [0, 1], q = [left, top + high * (1 - f1), w, high * (f1 - f0)];
-      const tape = pen.tape(q, { level: false, number: f1 > 0.99 && b.number, photo: own.photos.length > 0, across: own.across || 42, at: own.rows }, dpr);
-      const thick = Math.max(4, Math.min(w * 0.19, ...tape.slice(1).map(([at], i) => Math.abs(at - tape[i][0]) * 0.62)));
-      g.fillStyle = pen.C.go;
-      tape.forEach(([at, y, thin, len], i) => {
-        if (!done[i]) return;
-        pen.kit.box(g, [at + thin / 2 - thick / 2, y, thick, Math.max(thick, len * done[i] / feet)], thick / 2);
-        g.fill();
+      const row = high / stands.rows, foot = W / stands.feet, apart = Math.max(1, x.r.inRow || 12) / 12 * foot, n = Math.max(1, Math.round(W / (Math.max(1, Math.ceil(row * 0.75 / apart)) * apart))), pitch = W / n, size = Math.min(row * 1.02, pitch * 1.12);
+      const ends = feet => (feet <= 0 ? 0 : exact || feet >= stands.feet ? feet * foot : Math.max(1, Math.round(feet * foot / pitch)) * pitch);
+      g.fillStyle = css.getPropertyValue('--np-field');
+      g.fillRect(0, 0, W, high);
+      stands.done.forEach((done, i) => {
+        const from = ends(done), end = Math.max(from, ends(to[i])), y = i * row;
+        if (end > from) {
+          g.fillStyle = css.getPropertyValue('--np-hv-pick');
+          g.fillRect(from, y, end - from, row + 0.5);
+          if (end < W) g.clearRect(end - 1.5, y, 3, row + 0.5);
+        }
+        for (let k = 0; k < n; k++) {
+          const at = (k + 0.5) * pitch, look = k * 7 + i * 3 + seed;
+          if (at < from && x.cut) continue;   // cut, so nothing stands there; a crop picked again and again stays
+          g.save();
+          g.globalAlpha = at > from && at < end ? 1 : PALE;
+          g.translate(at, y + row / 2);
+          if (at > from && at < end) Object.assign(g, { shadowColor: 'rgba(8, 40, 24, 0.42)', shadowBlur: size * 0.09 * dpr, shadowOffsetX: size * 0.035 * dpr, shadowOffsetY: size * 0.055 * dpr });
+          grown?.(g, look, size);
+          g.restore();
+        }
       });
-    }
-    paint();
-    const names = spec.filter(b => all.includes(b.id)).flatMap(b => b.parts.flatMap(p => p.photos));
-    readPictures(names).then(fresh => fresh && canvas.isConnected && paint());
-    const keys = L.order.filter(id => all.includes(id) && !(open && open.x.bed.id === id)).map(id => {
-      const [left, top, w, len] = boxes.get(id), [p] = mine.get(id) || [], l = p ? line : theirs.get(id), side = Math.max(0, (pitch - w) / 2);
-      return h('button.np-hv-bed', { type: 'button', dataset: { bed: id }, 'aria-label': `Bed ${numberOf(App.state.engine.bedOf(id))}, ${p ? nameOf(p) || line.name : l.name}${l.done ? ', picked' : ''}`, style: { left: `${left - side}px`, top: `${top}px`, width: `${w + 2 * side}px`, height: `${len}px` }, onclick: () => (p ? o.press(p) : o.other(l)) },
-        l.done ? h('b', P.icon('check')) : null);
-    });
-    return h('div.np-hv-ground', { style: { height: `${H}px` } }, canvas, keys, open ? opened(o, boxes.get(open.x.bed.id), pill) : null, feet(L, line, boxes, W, H));
-  }
-  /** Its plantings by their beds, the one that ends first at the head of each. */
-  function byBed(line) {
-    const out = new Map();
-    for (const x of line.plantings) out.set(x.bed.id, [...(out.get(x.bed.id) || []), x].sort((a, b) => a.until - b.until));
-    return out;
-  }
-  /** Under its beds: which and until when. Neighbors that say the same say it once. */
-  function feet(L, line, boxes, W, H) {
-    const mine = byBed(line), runs = [];
-    for (const id of L.order.filter(id => mine.has(id))) {
-      const list = mine.get(id), [x] = list, i = L.order.indexOf(id), last = runs[runs.length - 1], names = [...new Set(list.map(nameOf))].filter(Boolean).join(', '), says = names + untilOf(x);
-      if (last && last.i === i - 1 && last.says === says) Object.assign(last, { i, z: x });
-      else runs.push({ i, says, names, a: x, z: x });
-    }
-    for (const r of runs) r.at = (boxes.get(r.a.bed.id)[0] + boxes.get(r.z.bed.id)[0] + boxes.get(r.z.bed.id)[2]) / 2;
-    const wide = runs.map((r, i) => {
-      const near = [runs[i - 1], runs[i + 1]].filter(Boolean).map(s => Math.abs(s.at - r.at)), own = boxes.get(r.z.bed.id)[0] + boxes.get(r.z.bed.id)[2] - boxes.get(r.a.bed.id)[0], w = Math.max(own, Math.min(148, 2 * r.at - 8, 2 * (W - r.at) - 8, ...near.map(n => n - 4)));
-      return { r, w };
-    }), narrow = Math.min(...wide.map(x => x.w)), tight = narrow < 88;
-    return wide.map(({ r, w }) => h('p.np-hv-foot', { dataset: { tight: String(tight) }, style: { left: `${r.at - w / 2}px`, width: `${w}px`, top: `${H - FOOT + 8}px` } }, h('b', r.a.last ? { dataset: { hot: '' } } : null, untilOf(r.a)), narrow < 64 ? null : h('small', r.names)));   // where the days take two lines there is no room for names: a bed that is pressed says its own
-  }
-  function opened(o, [left, top, w, len], pill) {
-    const p = o.part, there = byBed(o.line).get(p.x.bed.id);
-    // two plantings of the crop in one bed are opened one at a time, by their photos
-    const pics = there.length < 2 ? photo(p.x) : h('div.np-hv-both', there.map(x => h('button', { type: 'button', 'aria-pressed': String(x === p.x), 'aria-label': [nameOf(x), untilOf(x)].join(', '), onclick: () => o.press(x) }, photo(x))));
-    return h('div.np-hv-open', { style: { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${len}px`, background: picking(), '--np-pill': `${pill}px` } }, h('b', numberOf(p.x.bed)), rows(p, null, false, o.moved), pics);
+    };
+    beds.observe(canvas);
+    return { el, paint: canvas.paint };
   }
 
-  // ── under each other ──
-  /** Towers, crates and pots that say the same are one line: "1 to 4". */
+  // ── the beds under each other ──
+  const photo = x => h('span.np-hv-pic', root.LRFThumbs.el({ cropId: x.p.cropId, varietyId: x.p.varietyId || undefined, label: nameOf(x) || '?', size: 40 }));
+  const until = x => h('small.np-hv-until', x.last ? { dataset: { hot: '' } } : null, untilOf(x));
+  /** Those without rows that say the same are one line: "Towers 1 to 4". */
   function gathered(line) {
-    const out = [];
-    for (const x of line.plantings) {
+    const number = new Intl.Collator('en', { numeric: true }).compare, out = [];
+    for (const x of line.plantings.slice().sort((a, b) => number(numberOf(a.bed), numberOf(b.bed)) || a.until - b.until)) {
       const soil = App.state.engine.isSoilBed(x.bed), same = !soil && out.find(g => !g.soil && g.says === nameOf(x) + untilOf(x));
       if (same) same.list.push(x);
       else out.push({ soil, says: nameOf(x) + untilOf(x), list: [x] });
     }
     return out;
   }
-  function strips(o) {
-    ground();
-    return h('div.np-hv-strips', gathered(o.line).map(({ list }) => {
-      const [x] = list, open = o.part && o.part.x === x, stands = standsOf(x, o.date), begun = !open && !!stands && stands.done.some(Boolean), says = root.LRFHarvestDay.numbers(list.map(x => x.bed));
-      const head = [h('i', says), photo(x), h('b', nameOf(x) || o.line.name), h('small', x.last ? { dataset: { hot: '' } } : null, untilOf(x))];
-      if (!open && !begun) return h('button.np-hv-strip', { type: 'button', dataset: { bed: x.bed.id }, style: { background: o.start === x && o.line.plantings.length > 1 ? picking() : growing() }, onclick: () => o.press(x) }, head);
-      const shell = { dataset: { bed: x.bed.id, open: '' }, style: { background: picking() } };
-      return open ? h('div.np-hv-strip', shell, h('div', head), rows(o.part, null, true, o.moved)) : h('button.np-hv-strip', { type: 'button', ...shell, onclick: () => o.press(x) }, h('div', head), rows(null, stands, true));
-    }));
+  /** What to do in the beds, said over them. */
+  function title(line, all) {
+    const now = all.filter(b => b.p), whole = now.every(b => told(b.p).share > 0.999);
+    if (line.done) return line.now.length ? 'Picked today' : 'Picked this week';
+    if (!now.length) return all.some(b => b.n > 0) ? 'Pick from these' : 'Nothing to pick here now';   // towers, crates and pots have no rows to color
+    const cut = line.plantings.every(x => x.cut), heads = line.unit === 'head';
+    if (whole) return `${!cut ? 'Pick over' : heads ? 'Cut' : 'Pick'} ${now.length > 1 ? 'every bed' : 'the whole bed'}`;
+    return heads && cut ? 'Cut the heads in color' : 'Pick the part in color';
   }
-  /** Do the beds of this line stand side by side in one part of a garden, as the Map draws them? Those that lie level, towers and crates are listed under each other. */
-  function sides(line) {
-    const { lay } = ground(), at = line.plantings.length ? lay.bed(line.plantings[0].bed.id) : null;
-    return !!at && !at.level && at.opens.kind === 'beds' && line.plantings.every(x => App.state.engine.isSoilBed(x.bed) && lay.bed(x.bed.id)?.opens === at.opens);
+  function list(o) {
+    const cuts = H.cuts(o.line), all = gathered(o.line).map(({ list }) => {
+      const [x] = list, stands = H.ground(App.harvestRows(x.p.id), x, o.date), open = o.part && o.part.x === x, n = list.reduce((n, x) => n + (cuts.get(x.p.id) || 0), 0);
+      return { x, list, stands, open, n, p: open ? o.part : stands && n > 0 ? part(x, stands, H.partOf(x, n)) : null };
+    });
+    return h('div.np-hv-fields', all.length < 3 ? { dataset: { few: '' } } : null, h('h4', title(o.line, all)), all.map(b => (b.stands ? field(o, b) : plain(o, b))));
+  }
+  function plain(o, { x, list, n }) {
+    return h('button.np-hv-strip', { type: 'button', dataset: { bed: x.bed.id }, onclick: () => o.press(x) }, h('i', H.numbers(list.map(x => x.bed))), photo(x), h('b', nameOf(x) || o.line.name), h('span', n > 0 ? h('strong', o.amount(n)) : null, until(x)));
+  }
+  function field(o, { x, stands, open, n, p }) {
+    const far = p ? p.ends : 0, how = !p ? '' : far >= stands.feet ? `All ${num(stands.feet, 1)} ft` : `${stands.done.some(Boolean) ? 'Up to' : 'First'} ${num(far, 1)} ft`, much = n > 0 ? `${how}, ${o.amount(n)}` : o.line.done ? '' : 'None from here now';
+    const head = [h('b', `Bed ${numberOf(x.bed)}`, h('small', nameOf(x))), until(x), open ? null : h('em', much), open || !(n > 0) || (!x.cut && far >= stands.feet) ? null : h('strong', `${Math.max(1, Math.round(100 * H.partOf(x, n, x.whole)))}%`)];
+    if (!open) return h('button.np-hv-field', { type: 'button', dataset: { bed: x.bed.id }, 'aria-label': [`Bed ${numberOf(x.bed)}`, nameOf(x), much, untilOf(x)].filter(Boolean).join(', '), onclick: () => o.press(x) }, head, soil(x, stands, p ? p.to : stands.done, false).el);
+    const over = h('div'), ground = soil(x, stands, p.to, true, over), keys = rows(p, () => ground.paint(), o.moved);
+    over.replaceWith(keys);
+    return h('div.np-hv-field', { dataset: { bed: x.bed.id, open: '' } }, head, ground.el);
   }
 
-  root.LRFHarvestBed = { garden, strips, sides, part, told, numberOf, untilOf, nameOf };
+  root.LRFHarvestBed = { list, part, told, numberOf, untilOf };
 })(window);
