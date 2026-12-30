@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The page of the next seven days' jobs, which the widget on the grower's own iPhone reads (docs/design/iphone-widget/round-2). Nothing is sent from here.
+/* The page of the next seven days' jobs, which the widget on the grower's own iPhone reads (docs/design/iphone-widget/round-2). js/sync.js sends it, where the grower has turned it on.
  *
  *   LRFFarmDay.make({ made, days }) -> { v, made, days: [{ day, out?, jobs: [{ name, n, unit, place, state, since?, crop?, by?, inside? }] }] }
  *       made    when it was written, an ISO time
@@ -8,6 +8,9 @@
  *               inside: whether it is under a roof, where that is known
  *       out     the hour the first delivery still to go is due that day, 'HH:MM'. Never whose, or how many there are
  *   LRFFarmDay.read()     -> that page of the plan open here (in the planner only)
+ *   LRFFarmDay.ready()    the kitchens' orders are read again, which are in the order book and not in the plan. Refused where they can't be: no page goes then
+ *   LRFFarmDay.key()      what a page says that does not come from the plan, as a few letters: the orders as last read, the day and the hour
+ *   LRFFarmDay.page()     read(), as the text that is sent
  *   LRFFarmDay.VERSION    one more whenever a page leaves out something the one before it held: the service keeps no older planner's over it
  *
  * What a page holds is named in make() and nowhere else, so whatever else a job carries stays on the farm. Never on it: a price, an order or whose it
@@ -98,5 +101,29 @@
     return make({ made: new Date().toISOString(), days });
   }
 
-  return { VERSION, DAYS, make, read };
+  // ── for js/sync.js ──
+  const orders = () => (root.LRFOrders && root.LRFOrders.enabled(root.LRFApp) ? root.LRFOrders : null);
+  async function ready() {
+    if (!orders()) return;
+    try {
+      await orders().readBook(root.LRFApp, root.LRFForecast);
+    } catch (_) {
+      throw Error('The restaurants’ orders could not be read, so your iPhone still shows the jobs as they were.');
+    }
+  }
+  let last = { view: null, said: '' };   // the book is a new object each time it is read, and is put into letters once
+  /** With the hour in it a page goes again each hour the planner is open, so its time says how long ago somebody could have changed the plan. */
+  function key() {
+    const view = orders() ? orders().lastBook(root.LRFApp) : null;
+    if (last.view !== view) {
+      const text = JSON.stringify(view && view.orders.map(o => [o.day, o.state, o.time, o.dispatchedAt, o.lines]));
+      let x = 2166136261;
+      for (let i = 0; i < text.length; i += 1) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
+      last = { view, said: (x >>> 0).toString(36) };
+    }
+    return [VERSION, root.LRFApp.today(), Math.floor(Date.now() / 3600000), last.said].join(' ');
+  }
+  const page = () => JSON.stringify(read());
+
+  return { VERSION, DAYS, make, read, ready, key, page };
 });

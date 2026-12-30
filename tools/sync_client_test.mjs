@@ -1151,6 +1151,56 @@ for (const joins of [false, true]) {
   await letOut(); const before = copiesOf(); await jb.sync.run('poll');
   check('with nobody let in no copy is sent, and none is left in the cloud', copiesOf() === before && !wj.store.get('crew/copy-jobs') && !noteOf(jb).crewSent, copiesOf() - before);
 }
+{ // the page of jobs for the grower's own iPhone
+  const { wj, ja, jb } = await pair('dayp', false, false), real = wj.fetch;
+  const page = b => JSON.stringify({ v: 1, made: new Date().toISOString(), days: Array.from({ length: 7 }, (_, d) => ({ day: `2027-07-${27 + d > 31 ? '0' + (d - 4) : 27 + d}`.replace('07-0', '08-0'), jobs: d ? [] : [{ name: ids(b.plan).at(-1), n: '', unit: '', place: b.told, state: 'todo' }] })) });
+  const puts = () => wj.calls.filter(c => c.startsWith('PUT /farmday/record')).length, first = async () => JSON.parse(await wj.text('farmday/record')).days[0].jobs[0];
+  for (const b of [ja, jb]) {
+    b.told = b.book = 'Bed 1'; b.reads = 0;   // book: what the order book says; told: as this device last read it
+    b.host.farmday = { ready: async () => { b.reads += 1; await b.while?.(); if (b.book === null) throw new Error('The orders could not be read.'); b.told = b.book; }, key: () => b.told, page: () => page(b) };
+  }
+  plus(ja, 'before-it-is-on'); let i = await ja.sync.run('change');
+  check('until it is turned on no page of jobs is made or sent, and nothing is read for one', i.day === false && puts() === 0 && ja.reads === 0, [i.day, puts(), ja.reads]);
+  ja.busy = true;
+  const got = await ja.sync.farmday.turnOn(); i = ja.sync.info();
+  check('turned on, the page goes at once, also from a page in use, and the address and the key are told', i.day === true && puts() === 1 && (await first()).name === 'before-it-is-on' && got.url === `${URL_}/farmday/mcp` && /^d1\./.test(got.key), [i, puts()]);
+  check('the key is kept nowhere in this browser', !JSON.stringify(noteOf(ja)).includes(got.key.slice(3)));
+  ja.busy = false; await ja.sync.run('poll');
+  check('it does not go again while nothing has changed', puts() === 1 && ja.reads === 1, [puts(), ja.reads]);
+  plus(ja, 'sown-today'); await ja.sync.run('change');
+  check('it goes with each plan that is saved', puts() === 2 && (await first()).name === 'sown-today', puts());
+  ja.told = ja.book = 'Bed 2'; await ja.sync.run('poll');
+  check('and when what is not in the plan has changed', puts() === 3 && (await first()).place === 'Bed 2', puts());
+  await jb.sync.run('poll'); await jb.tick();
+  check('another device that opens that plan reads the orders before its first page', jb.reads === 1 && same(ids(jb.plan), ids(ja.plan)), jb.reads);
+  let was = puts(); ja.book = null; plus(ja, 'the-book-is-down'); i = await ja.sync.run('change');
+  check('while the orders can\'t be read no page goes, the plan itself does, and it is said', puts() === was && i.status === 'in-step' && i.dayNote === 'The orders could not be read.' && ids(JSON.parse(await wj.text('plan'))).includes('the-book-is-down'), [puts() - was, i.status, i.dayNote]);
+  ja.book = 'Bed 2'; i = await ja.sync.run('poll');
+  check('and it goes with the next look that can read them', puts() === was + 1 && i.dayNote === '' && (await first()).name === 'the-book-is-down', i.dayNote);
+  // another device's page, of this very plan, came between while this one was on its way
+  let refusals = 1;
+  wj.fetch = async (url, init) => (String(url).endsWith('/farmday/record') && refusals-- > 0 ? new Response(JSON.stringify({ error: 'changed', plan: { etag: noteOf(ja).base } }), { status: 412, headers: { 'content-type': 'application/json' } }) : real(url, init));
+  plus(ja, 'came-between'); i = await ja.sync.run('change');
+  check('a page that another one came between goes again at once, where the plan is still the one stored', (await first()).name === 'came-between' && i.status === 'in-step' && i.dayNote === '', [await first(), i.dayNote]);
+  wj.fetch = async (url, init) => (String(url).endsWith('/farmday/record') ? new Response('{"error":"The page of jobs could not be kept."}', { status: 500, headers: { 'content-type': 'application/json' } }) : real(url, init));
+  plus(ja, 'refused'); i = await ja.sync.run('change');
+  check('a page that is refused stops no saving, and is said', i.status === 'in-step' && i.dayNote === 'The page of jobs could not be kept.' && ids(JSON.parse(await wj.text('plan'))).includes('refused'), [i.status, i.dayNote]);
+  wj.fetch = real; i = await ja.sync.run('poll');
+  check('and it goes at the next look', i.dayNote === '' && (await first()).name === 'refused', i.dayNote);
+  let meanwhile = false;
+  ja.while = async () => { ja.while = null; plus(ja, 'not-sent'); meanwhile = true; };
+  was = puts(); ja.told = ja.book = 'Bed 3'; await ja.sync.run('poll');
+  check('no page goes that holds a change the cloud has not', meanwhile && puts() === was && (await first()).name === 'refused', puts() - was);
+  await ja.sync.run('change'); was = puts();
+  ja.busy = true; ja.told = ja.book = 'Bed 4'; await ja.sync.run('poll');
+  check('nor one that nobody asked for while the page is in use', puts() === was, puts() - was);
+  ja.busy = false; const next = await ja.sync.farmday.turnOn();
+  check('a new key takes the place of the one before, and a page goes with it', next.key !== got.key && puts() === was + 1, puts() - was);
+  await ja.sync.farmday.turnOff(); was = puts(); plus(ja, 'after-it'); i = await ja.sync.run('change');
+  check('turned off, the page is gone, none is sent, and nothing of it is left noted', i.day === false && puts() === was && !wj.store.get('farmday/record') && !noteOf(ja).daySent, [i.day, puts() - was]);
+  await jb.sync.run('poll'); await jb.tick(); plus(jb, 'over-there'); i = await jb.sync.run('change');
+  check('nor by the other device', i.status === 'in-step' && i.day === false && puts() === was, [i.status, puts() - was]);
+}
 { // the grower lets people in, gives a new link and takes them off, from the farm's page
   const { wj, ja, jb } = await pair('crewp', false, false), noted = b => JSON.stringify(noteOf(b));
   for (const b of [ja, jb]) {

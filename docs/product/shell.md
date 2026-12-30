@@ -42,7 +42,9 @@ Kept as drawn December 29, 2026, and polished the same day (`docs/design/iphone-
 - **It also says when, and whether under a roof,** where the planner knows: the hour a pick has to be ready, whether a job is inside, the crop a variety belongs to, and for each day the hour its first delivery starts, which stands in for when the van leaves. It never says whose delivery, or how many there are. A greenhouse season job, or a change of watering from a walk, goes only as "Greenhouse job", because its words say how a house or a clock is set. A job the grower typed keeps its own words, and its note stays out.
 - **The large size is the day in order:** each job stands where the rain, the light and the van leave room for it.
 - **Only the grower can read it,** through their own Claude account, with a key that opens this record and nothing else. It can't write.
-- **It is off until the grower turns it on,** on Your farm. Turned off, the record is deleted and the key ends.
+- **It is off until the grower turns it on,** on Your farm, "Jobs on your iPhone". Turned off, the record is deleted and the key ends.
+- **The record goes after each save,** and once an hour while the planner is open, always of the plan the cloud holds. Trouble with sending holds up no saving, and is said on Your farm.
+- **The key is shown once** and kept nowhere in the planner. A new key ends the old one. Changing the passphrase does not end it, and its window says so.
 
 ## Accounts and a guided start
 

@@ -76,6 +76,8 @@
  *         copies()  the plan open here as the crew may see it (js/crew.js): { m, key, texts() -> { jobs, walk } }. `m`: how much a copy leaves out, as a
  *                   number; `key`: what of it does not come from the plan, as last read.
  *         ready()   reads that again; refused where it can't be read, and then nothing is sent.
+ *   farmday: { ready(), key(), page() }   the page of jobs for the grower's own iPhone (js/farmday.js), sent as the crew's copy is and only once it is
+ *                   turned on: key() says what of it does not come from the plan, page() is its text.
  */
 (function (root) {
   'use strict';
@@ -152,7 +154,7 @@
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
-        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
+        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: !!st.day, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
     /** What the browser's database answers, or a refusal if it has not answered in time: some browsers have left a page waiting for good. */
     const answered = promise => { let t; return Promise.race([promise, new Promise((_, reject) => { t = later(() => { st.keptOff = true; reject(new Error('The browser’s database did not answer.')); }, timing.kept); })]).finally(() => cancel(t)); };
@@ -199,6 +201,7 @@
       // Keep this optional address in memory for this connection only.
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
+      st.day = remote?.farmday === true;
       st.crew = Number.isInteger(remote?.crew?.seq) ? { people: remote.crew.people || 0, seq: remote.crew.seq } : null;
       st.river = remote?.river === true && from === cfg.url ? from : '';
     };
@@ -586,25 +589,59 @@
         if (!error || error.kind !== 'changed') noted((error && error.message) || 'The plan could not be sent to the crew’s phones.');
       }
     }
-    let sending = false, asked = null;   // asked: a look has ended while a copy was on its way
-    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. */
-    async function crewOut(now) {
-      if (sending) {
-        asked = { now: now || !!(asked && asked.now) };
+    /** The page of jobs for the grower's own iPhone, of the very plan the cloud holds. It goes, and is said not to have gone, as the crew's copy does. */
+    async function sendDay(now) {
+      if (!host.farmday || !st.day) {
+        st.dayNote = '';
+        if (cfg.daySent) keep({ daySent: null });
         return;
       }
-      sending = true;
+      const may = () => st.day && inStep() && (now || !busy()), as = () => `${cfg.base} ${host.farmday.key()}`;
+      let note = st.dayNote || '';
       try {
-        await sendCrew(now);
-        while (asked) {
-          const next = asked;
-          asked = null;
-          await sendCrew(next.now);
+        if (!may() || cfg.daySent === as()) return;
+        await host.farmday.ready();
+        for (let tries = 0; tries < 2 && may() && cfg.daySent !== as(); tries += 1) {
+          const base = cfg.base, sent = as();
+          try {
+            await call('PUT', '/farmday/record', { body: host.farmday.page(), headers: { 'x-lrf-base': base } });
+            keep({ daySent: sent });
+          } catch (error) {
+            // another device's page came between. Where the plan there is still this one, that page may be of the plan before it: this one goes again
+            const there = error && error.kind === 'changed' && error.detail && error.detail.plan;
+            if (!there || there.etag !== base) throw error;
+          }
         }
-      } finally {
-        sending = false;
+        note = '';
+      } catch (error) {
+        if (!error || error.kind !== 'changed') note = (error && error.message) || 'The jobs could not be sent for your iPhone.';
       }
+      if (note === (st.dayNote || '')) return;
+      st.dayNote = note;
+      emit();
     }
+    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. */
+    function beside(send) {
+      let sending = false, asked = null;   // asked: a look has ended while a copy was on its way
+      return async now => {
+        if (sending) {
+          asked = { now: now || !!(asked && asked.now) };
+          return;
+        }
+        sending = true;
+        try {
+          await send(now);
+          while (asked) {
+            const next = asked;
+            asked = null;
+            await send(next.now);
+          }
+        } finally {
+          sending = false;
+        }
+      };
+    }
+    const crewOut = beside(sendCrew), dayOut = beside(sendDay);
     /**
      * Open a newer plan with nobody asking for it. True when it is open, or waits for the page to be idle; false when it could
      * not be opened: the page then offers it. `asked`: the grower has just signed in here, in a window that is still open.
@@ -740,7 +777,7 @@
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
           await crewIn();
-      }).then(() => crewOut(reason === 'people')).then(info);
+      }).then(() => crewOut(reason === 'people')).then(() => dayOut(reason === 'people')).then(info);
     }
     const what = cloud => { const m = (cloud && cloud.meta) || {}; return `saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? `, ${m.plantings} plantings` : ''}`; };
     const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(iso)}`; };
@@ -768,7 +805,7 @@
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
-    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0 }); emit(); }
+    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: false, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {
@@ -830,6 +867,22 @@
       }
     };
 
+    // the page of jobs for the grower's own iPhone: its key is told once, and opens that page and nothing else
+    const farmday = {
+      look: () => call('GET', '/farmday'),
+      /** Turned on, or given a new key, which ends the one before. @returns { url, key }, once the first page is there or can't be sent now. */
+      async turnOn() {
+        const { key } = await call('POST', '/farmday');
+        keep({ daySent: null });
+        await lookNow();
+        return { url: `${cfg.url}/farmday/mcp`, key };
+      },
+      async turnOff() {
+        await call('DELETE', '/farmday');
+        await lookNow();
+      }
+    };
+
     let listening = false;
     function start() {
       st.loads = host.loads();
@@ -844,7 +897,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew };
+    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

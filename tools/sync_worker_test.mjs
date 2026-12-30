@@ -1377,6 +1377,9 @@ for (const wildcard of [true, false, 'throws']) {
   more.days[0] = { day: more.days[0].day, out: '13:00', jobs: more.days[0].jobs };
   r = await sendDay({ ...more, days: more.days.map(d => ({ ...d, stops: ['Dune House'] })) }, plan);
   check('a job\'s crop, its hour and its roof are kept, and of the deliveries only the hour of the first', r.status === 200 && JSON.stringify((await claude(key, CALL)).result.structuredContent) === JSON.stringify(more) && !/Dune/.test(stored()), r);
+  const some = days => claude(key, { ...CALL, params: { ...CALL.params, arguments: { days } } });
+  check('asked for two days it gives today and tomorrow, and nothing else that is asked for is made out of it', JSON.stringify((await some(2)).result.structuredContent) === JSON.stringify({ ...more, days: more.days.slice(0, 2) }) && (await Promise.all([0, 8, 1.5, '2', null].map(some))).every(x => x.status === 200 && x.result.isError === true));
+  check('a planner that asks how the plan stands hears that it is on', (await boss('state')).farmday === true);
   const bad = [page([{ ...pick, state: 'maybe' }]), page([{ ...pick, by: 'when the chef calls' }]), page([{ ...pick, inside: 'House A' }]), page([{ ...pick, crop: 'x'.repeat(61) }]), { ...page([]), days: page([]).days.map(d => ({ ...d, out: '1 pm' })) }, page([{ ...pick, name: '' }]), page([{ ...pick, n: 18 }]), page([{ ...pick, place: 'x'.repeat(401) }]), page([{ ...pick, name: 'two\nlines' }]), page([{ ...basil, since: undefined }]), page([{ ...basil, since: '2027-07-27' }]), page([], { made: 'today' }), page([], { v: 0 }), page('all'),
     { ...page([]), days: page([]).days.slice(1) }, { ...page([]), days: page([]).days.map(d => ({ ...d, day: '2027-07-27' })) }, { ...page([]), days: page([]).days.map((d, i) => (i ? d : { ...d, day: '2027-02-30' })) }, [], 'no page'];
   const taken = [];
@@ -1414,7 +1417,7 @@ for (const wildcard of [true, false, 'throws']) {
   const noted = await claude(key, { jsonrpc: '2.0', method: 'notifications/initialized' });
   check('its notice is taken and its ping answered', noted.status === 202 && noted.text === '' && JSON.stringify((await claude(key, old('ping', null, 'p-1'))).result) === '{}');
   const { tools } = (await claude(key, old('tools/list'), { headers: { 'mcp-protocol-version': '2025-06-18' } })).result;
-  check('there is one tool, it takes nothing, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).length === 0, tools);
+  check('there is one tool, it takes a number of days and nothing else, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).join() === 'days' && tools[0].inputSchema.additionalProperties === false, tools);
   r = await alone(key, 'server/discover');
   check('a client that says its version each time finds out what is spoken here', r.status === 200 && r.result.supportedVersions[0] === '2026-07-28' && r.result.resultType === 'complete' && r.result.ttlMs > 0 && r.result.cacheScope === 'private', r);
   r = await alone(key, 'tools/call', { name: 'farm_day', arguments: {} });
@@ -1438,7 +1441,7 @@ for (const wildcard of [true, false, 'throws']) {
   const third = (await boss('farmday', 'POST')).key;
   await sendDay(page([pick]), next);
   const off = await boss('farmday', 'DELETE');
-  check('turned off, the page is gone and its key refused at once, and the plan and the sign-in are as they were', off.status === 200 && ![...s.store.keys()].some(k => k.startsWith('farmday/')) && (await claude(third, CALL)).status === 401 && (await boss('farmday')).on === false && (await boss('plan')).text === 'THE PLAN, A PRESS LATER');
+  check('turned off, the page is gone and its key refused at once, and the plan and the sign-in are as they were', off.status === 200 && ![...s.store.keys()].some(k => k.startsWith('farmday/')) && !('farmday' in await boss('state')) && (await claude(third, CALL)).status === 401 && (await boss('farmday')).on === false && (await boss('plan')).text === 'THE PLAN, A PRESS LATER');
   await s.bucket.put('farmday/record', JSON.stringify(page([pick])));
   check('a page left from before is not opened by a new key', (await claude((await boss('farmday', 'POST')).key, CALL)).result.isError === true);
 

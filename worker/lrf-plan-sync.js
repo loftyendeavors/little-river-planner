@@ -2308,8 +2308,8 @@ const FARMDAY_SAYS = 'The farm’s jobs for today and the next six days, as the 
 const FARMDAY_TEXT = { type: 'string' };
 const FARMDAY_TOOL = {
   name: FARMDAY.tool, title: 'The farm’s day',
-  description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It takes nothing and changes nothing.',
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It changes nothing.',
+  inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: FARMDAY.days, description: 'How many days, from the first on. All seven where it is left out.' } }, additionalProperties: false },
   outputSchema: { type: 'object', required: ['v', 'made', 'days'], properties: { v: { type: 'integer' }, made: FARMDAY_TEXT, days: { type: 'array', items: { type: 'object', required: ['day', 'jobs'], properties: { day: FARMDAY_TEXT, out: FARMDAY_TEXT,
     jobs: { type: 'array', items: { type: 'object', required: ['name', 'n', 'unit', 'place', 'state'], properties: { name: FARMDAY_TEXT, n: FARMDAY_TEXT, unit: FARMDAY_TEXT, place: FARMDAY_TEXT, state: { type: 'string', enum: FARMDAY.states }, since: FARMDAY_TEXT, crop: FARMDAY_TEXT, by: FARMDAY_TEXT, inside: { type: 'boolean' } } } } } } } } },
   annotations: { title: 'The farm’s day', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -2345,10 +2345,13 @@ async function farmdayConnector(request, bucket, origin) {
   if (method === 'tools/list') return done({ tools: [FARMDAY_TOOL], ...fresh });
   if (method !== 'tools/call') return no(alone ? 404 : 200, -32601, 'That is not something this connector does.');
   if (params.name !== FARMDAY.tool) return no(alone ? 400 : 200, -32602, 'This connector has one tool, ' + FARMDAY.tool + '.');
+  const many = isPlain(params.arguments) ? params.arguments.days : undefined;
+  if (many !== undefined && !(Number.isInteger(many) && many >= 1 && many <= FARMDAY.days)) return done({ content: [{ type: 'text', text: `Ask for 1 to ${FARMDAY.days} days.` }], isError: true });
   const record = await bucket.get(FARMDAY.record);
   if (!record) return done({ content: [{ type: 'text', text: 'The planner has not sent its jobs yet. It sends them the next time it saves the plan.' }], isError: true });
-  const text = await record.text();
-  return done({ content: [{ type: 'text', text }], structuredContent: JSON.parse(text), isError: false });
+  const page = JSON.parse(await record.text());
+  if (many !== undefined) page.days = page.days.slice(0, many);
+  return done({ content: [{ type: 'text', text: JSON.stringify(page) }], structuredContent: page, isError: false });
 }
 
 /** One record as a phone sent it, held to its list of kinds and sizes. What it means is judged by the planner that takes it in. @returns the record, or null */
@@ -2471,11 +2474,11 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   if (path === '/crew' || path.startsWith('/crew/')) return crewOwner(request, bucket, origin, path, url, now);
   if (path === '/farmday' || path.startsWith('/farmday/')) return farmdayOwner(request, bucket, origin, path, now);
   if (path === '/state' && method === 'GET') {
-    const [plan, map, thumbs, crew] = await Promise.all([bucket.head('plan'), bucket.head('file/map'), bucket.head('file/thumbs'), bucket.head(CREW.people)]);
+    const [plan, map, thumbs, crew, day] = await Promise.all(['plan', 'file/map', 'file/thumbs', CREW.people, FARMDAY.key].map(name => bucket.head(name)));
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
     return json(200, { v: VERSION, chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true } : {}),
-      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
