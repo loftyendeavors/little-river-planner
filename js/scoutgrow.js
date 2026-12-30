@@ -120,10 +120,11 @@ window.LRFScoutGrow = (() => {
     const w = LRFScoutReads.steered(eng, g, day), W = LRFScoutWords, { list } = W, small = s => s.charAt(0).toLowerCase() + s.slice(1), stop = s => (/[.!?]$/.test(s) ? s : s + '.');
     const missed = w.hoursNotRead ? [['No readings · ' + w.hoursNotRead.join(' · '), `Mind that nothing was read in the house for ${w.hoursNotReadInAll} of the last seven days’ hours.`]] : [];
     if (w.gap) return [stop(w.gap), ...missed];
-    const lines = [w.walkedOn ? ['Walk · ' + w.walkedOn, ''] : ['No walk this week', w.move || w.decision === 'wait' ? '' : `I have no walk for ${g.name} this week. Walk it and I can tell you.`]];
+    const lines = [w.walkedOn ? ['Walk · ' + w.walkedOn, ''] : ['No walk this week', w.move || !/^no walk/.test(w.decision) ? '' : `I have no walk for ${g.name} this week. Walk it and I can tell you.`]];
     if (w.decision === 'empty house') lines.length = 0;
     for (const note of w.mind || []) lines.push(stop(note));   // what bears on the move is said before it
     if (w.plants) lines.push(stop(w.plants));
+    if (w.move && w.midday) lines.push(`From the midday check: ${w.midday}.`);
     if (w.move) {
       lines.push([`This week’s move · ${w.move}: ${w.how}`, `The move this week is ${small(w.move)}: ${small(w.how)}`], ['Why · ' + w.why, w.why]);
       if (w.onDays) lines.push(['On · ' + w.onDays.join(' · '), '']);

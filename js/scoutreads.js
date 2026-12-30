@@ -367,18 +367,20 @@ window.LRFScoutReads = (() => {
   function steered(eng, g, day, ask) {
     const HW = LRFHouseWeek, H = LRFHouses, now = Date.now(), opts = LRFFarmWeek.weekOpts(eng, day), read = window.LRFClimateView?.walkDays?.();
     const x = Object.values(read?.houses || {}).find(h => bare(h.name) === bare(g.name)), settings = x && LRFClimateView.steerOf?.(x.id);
-    const held = date => LRFClimateView.holds(x.id, date), gaps = x ? H.unread(read.days[x.id], now, held) : [], lost = x ? H.dates(now).filter(date => !held(date)) : [];
+    const { gaps, unasked: lost } = x ? H.unread(read.days[x.id], now, date => LRFClimateView.askedAt(x.id, date)) : { gaps: [], unasked: [] };
     const it = ask ? HW.whatIf(eng, g.id, day, opts, ask) : { eng, farm: LRFFarmWeek.farmWeek(eng, day, opts) };
     if (!it) return { place: g.name, gap: 'Those are not growing in that house now.' };
+    if (it.other) return { place: g.name, gap: 'That look can’t be tried: something else on this week’s walk, or your past stem checks, reads those plants another way.' };
     const silent = !read ? 'The greenhouse readings can’t be read right now' : !x || !H.isOld(x, now) ? '' : x.now ? 'This house has not been read since ' + hourOf(Date.parse(x.now.at)) : 'This house is not read';
     const told = HW.told(it.eng, it.farm, g.id, day, { steer: settings, silent, asked: it.asked });
-    if (lost.length) told.mind = [...(told.mind || []), 'The readings of ' + (lost.length > 2 ? lost.length + ' of the last seven days' : lost.map(date => named(E.s2d(date))).join(' and ')) + ' could not be fetched, so their hours are not known'];
+    if (lost.length) told.mind = [...(told.mind || []), 'The readings of ' + (lost.length > 2 ? lost.length + ' of the last seven days' : lost.map(date => named(E.s2d(date))).join(' and ')) + ' could not all be fetched, so some hours are not known'];
     return tidy({
       place: g.name,
       day: named(E.s2d(day)),
       whatIf: ask ? 'If the ' + ask.crops.map(c => LRFCore.MOVE_CROP_LABELS[c].plural).join(' and ') + ' looked ' + HW.LOOKS[ask.look] + '. Nothing was changed.' + (it.asked ? ' There is no walk this week.' : '') : '',
       ...told,
-      hoursNotRead: gaps.slice(-MOST_GAPS).map(s => hourOf(s.from) + ' to ' + hourOf(s.to)),
+      hoursNotRead: [...(gaps.length > MOST_GAPS ? [gaps.length - MOST_GAPS + ' earlier stretches'] : []), ...gaps.slice(-MOST_GAPS).map(s => hourOf(s.from) + ' to ' + hourOf(s.to))],
+      hoursLookedAt: gaps.length ? 'the last 7 days' : '',
       hoursNotReadInAll: gaps.reduce((n, s) => n + Math.round((s.to - s.from) / 3600000), 0) || null,
     });
   }

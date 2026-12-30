@@ -1935,6 +1935,8 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
   response = SAYS('The house already hits 86 degrees, so warmer days are out. The move is drier beds.');
   got = await (await with_([STEER], { steering:true })).json();
   check('an answer from a house\'s week is passed on', got.answer === response.answer, got);
+  const most = { ...STEER, how:'x'.repeat(380), midday:'Water today', restsOn:Array(14).fill('the forecast'), missing:Array(11).fill('the forecast'), hoursNotRead:['3 earlier stretches', ...Array(5).fill(STEER.hoursNotRead[0])], hoursLookedAt:'the last 7 days' };
+  check('the fullest week a house can have is taken, three at once', (await with_([most, { ...most, asked:'House B' }, { ...most, asked:'Glass' }], { steering:true })).ok);
   response = SAYS('Go to 72 degrees instead.');
   got = await (await with_([STEER], { steering:true })).json();
   check('and a figure the farm model did not give is not', !/72/.test(got.answer), got);

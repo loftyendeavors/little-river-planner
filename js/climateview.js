@@ -834,12 +834,8 @@
   }
   /** The grower's own lever on a house, as its controller has it: { lean, speed }, or null where it is not read. */
   const steerOf = id => (live.settings[id] || live.now?.[id])?.set?.steer || null;
-  /** Whether a house's hours of a day are here: a past day's asked for since it ended, and today's at all. */
-  function holds(id, date) {
-    const at = (live.hoursAt[id] || {})[date], over = new Date(date + 'T00:00:00');
-    over.setDate(over.getDate() + 1);
-    return !!at && (date === H.dateKey(Date.now()) || at >= over.getTime());
-  }
+  /** When a house's hours of a day were last fetched, in ms, 0 for never. */
+  const askedAt = (id, date) => (live.hoursAt[id] || {})[date] || 0;
   /** Where a house's main heat starts, and its first vent, louver or fan: { heatF, openF }, null where the controller has not said or its reading is old. */
   function stands(h) {
     const HC = root.LRFHouseControls, { set } = live.settings[h.id] || live.now[h.id] || {}, sp = h.now && !H.isOld(h, Date.now()) ? h.now.setF : null;
@@ -992,5 +988,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, steerOf, holds, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), equipment, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, steerOf, askedAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), equipment, lend, reading };
 })(window);

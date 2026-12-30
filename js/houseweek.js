@@ -5,7 +5,7 @@
  * say({ week, over, notKnown, steer, silent }) gives { title, says: [sentences], air: { night, day, from: { night, day } } or null }.
  *   week, notKnown: a house's from farmWeek. over: the air of today once a move of a few days has run, or null. steer: the grower's own lever on the controller, { lean, speed }. others: crops here that have no climate figures, by name. silent: why the house can't be read, or ''.
  * told(eng, farm, gardenId, day, more) gives the same week as a record for Scout, who explains it and decides nothing: every word of it is the model's or a plain name for one of its inputs.
- * whatIf(eng, gardenId, day, opts, { crops, look }) is { eng, farm, asked } with those crops read that way on this week's walk: the model is asked again, and the plan is not touched. asked: there is no walk this week, so the look stands alone.
+ * whatIf(eng, gardenId, day, opts, { crops, look }) is { eng, farm, asked } with those crops read that way on this week's walk: the model is asked again, and the plan is not touched. asked: there is no walk this week, so the look stands alone. other: the model still reads those crops another way.
  * weekOf(eng, farm, gardenId, day) is { week, over, others, notKnown } out of farmWeek's answer; now(gardenId) the same for the plan on the page, today.
  */
 (function (root) {
@@ -69,18 +69,19 @@
   const full = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
 
   /** more: { steer, silent } as say() takes them; asked: a look nobody saw stands in for a walk that was not made, so no walk is named.
-   *  decision is one of: move, wait, nothing to change, not this week, no walk this week, no walk for two weeks, set by hand, empty house. */
+   *  decision is one of: move, wait, midday call (what the plants' midday look asks of the water now, which midday holds), nothing to change, not this week, no walk this week, no walk for two weeks, set by hand, empty house. */
   function told(eng, farm, gardenId, day, { steer, silent = '', asked = false } = {}) {
     const got = weekOf(eng, farm, gardenId, day), { week, over, others, notKnown } = got;
     if (!week) return { gap: notKnown.includes('steered-crop') ? 'None of the crops there has climate figures yet, so no move is worked out' : 'The plan does not say what this house needs' };
     const d = F.digest(week), { move } = week, first = move.kind === 'move' ? move.first : null, from = move.declined || move;
-    const midday = week.rows.water.some(z => z.call?.why === 'turgor'), unwalked = notKnown.includes('walk') && !midday;
-    const decision = week.mode === 'guard' ? 'empty house' : week.mode === 'hand' ? 'set by hand' : d.status === 'cant-tell' ? 'no walk for two weeks' : first ? 'move' : move.declined ? 'not this week' : unwalked ? 'no walk this week' : move.kind === 'none' && !midday ? 'nothing to change' : 'wait';
+    const midday = week.rows.water.find(z => z.call?.why === 'turgor')?.call.action, unwalked = notKnown.includes('walk') && !midday;
+    const decision = week.mode === 'guard' ? 'empty house' : midday && !first ? 'midday call' : week.mode === 'hand' ? 'set by hand' : d.status === 'cant-tell' ? 'no walk for two weeks' : first ? 'move' : move.declined ? 'not this week' : unwalked ? 'no walk this week' : move.kind === 'none' ? 'nothing to change' : 'wait';
     if (decision === 'empty house') return { decision, plants: d.say.plant, action: d.say.action };
     const read = !notKnown.includes('walk'), mix = on => JSON.stringify(F.units(eng, gardenId, on, farm.links).climate.occupants.map(o => o.plantingId).sort());
     const days = first && Array.isArray(first.lands.days) && first.lands.days.length < 7 ? first.lands.days : [];   // seven is the whole week
     return full({
       decision,
+      midday,
       walkedOn: read && !asked ? named(week.date) : '',
       plants: unwalked ? '' : d.say.plant,
       move: first?.label,
@@ -114,7 +115,8 @@
     book = { ...book, walks };
     for (const plantingId of ids) book = K.plant(book, gardenId, on, { plantingId, varietyId: those.find(o => o.plantingId === plantingId).varietyId, headScale: look, at: `${on}T16:00:00.000Z` });
     const asked = E.create({ ...eng.plan, lrfNext: { ...eng.plan.lrfNext, waterFeed: book } }, node ? require('./library.js') : root.LRFLibrary);
-    return { eng: asked, farm: FW.farmWeek(asked, day, opts), asked: !walked };
+    const tried = FW.farmWeek(asked, day, opts), looks = tried.weeks[gardenId]?.move.looks || {};
+    return { eng: asked, farm: tried, asked: !walked, other: crops.some(c => looks[c] !== undefined && Math.sign(looks[c]) !== look) };
   }
 
   let kept = null;

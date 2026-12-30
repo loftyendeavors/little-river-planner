@@ -999,6 +999,18 @@ t('#1016 a house told to wait, one not walked and one not walked for two weeks e
   assert.ok([unwalked, never].every(x => x.missing.includes(HW.LACKS.walk) && !x.restsOn), 'a week with no walk says so, and rests on nothing');
   assert.strictEqual(toldOf(walk(bookOf(ZONES.shared), HA, JUN28, { tomato: EVEN, cherry: EVEN })).decision, 'nothing to change');
 });
+t('#1016 limp plants on dry soil are a call to water now, never a wait, walked or not, and stand beside a move', () => {
+  const eng = engOf(bookOf(ZONES.shared)), bedId = steered(eng, HA, JUN28).find(o => F.moveCropOf(eng, o) === 'tomato').bedId;
+  const limp = book => K.turgor(book, HA, JUN28, { crop: 'tomato', answer: 'limp', meter: { zoneId: 'a-all', bedId, band: 'Too dry' }, at: at(JUN28) });
+  const once = toldOf(limp(walk(bookOf(ZONES.shared), HA, JUN28, LUSH_FULL))), never = toldOf(limp(bookOf(ZONES.shared))), moved = toldOf(limp(twice()));
+  for (const x of [once, never]) assert.deepStrictEqual([x.decision, x.midday, x.action, x.changesWith], ['midday call', 'Water today', 'Water today', undefined]);
+  assert.deepStrictEqual([moved.decision, moved.midday], ['move', 'Water today']);
+});
+t('#1016 a look the rest of the walk speaks against is not answered as if it had been tried', () => {
+  const eng = engOf(K.problem(walk(bookOf(ZONES.shared), HA, JUN28, { tomato: LUSH, cherry: EVEN }), HA, JUN28, { code: 'bullish', at: at(JUN28) }));
+  const ask = look => HW.whatIf(eng, HA, JUN28, optsOf(), { crops: ['tomato'], look }).other;
+  assert.deepStrictEqual([ask(0), ask(1)], [true, false]);
+});
 t('#1016 what the model lacked is named, and every input it can rest on or lack has a name', () => {
   assert.ok(HW.LACKS['house-air'] && toldOf(twice()).missing.includes(HW.LACKS['house-air']));
   assert.ok(!toldOf(twice(), HA, { houseAir: { [HA]: { highF: 86 } } }).missing.includes(HW.LACKS['house-air']));
