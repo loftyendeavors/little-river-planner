@@ -397,9 +397,9 @@ try:
         if not PHONE:
             page.get_by_role('button', name=re.compile('Rest of the farm')).first.click()
         today = page.locator('[data-hook="farm-line"][data-card="zones"]' if PHONE else '[data-hook="today-zones"]')
-        blind = today.inner_text()
+        blind = today.text_content()
         page.evaluate('LRFFarmWeek.weekOpts = window.read; LRFToday.refresh()')
-        check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.inner_text() != blind and 'by Sunday' in today.inner_text(), [blind, today.inner_text()])
+        check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.text_content() != blind and 'by Sunday' in today.text_content(), [blind, today.text_content()])
         page.close()
         page = farm(MONDAY, look=True)
         check('in a window that only looks, the week cannot be approved', hook(page, 'ww-approve-week').is_disabled())
