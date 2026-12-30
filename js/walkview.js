@@ -324,7 +324,6 @@
       part: 'Sprayed',
       until: time => 'Keep Out Until ' + time,
       unread: 'Keep Out Until Its Label Is Read',
-      anyway: house => `Walk ${house} anyway`,
       back: 'Back to the walk'
     },
     end: {
@@ -1001,9 +1000,9 @@
       cardsPage({ name: stop.name, part: ASK.out.part, back: leave },
         h('div.np-walk-kept', { dataset: { hook: 'walk-kept' } },
           root.LRFPestsPage.keepOut({ now: Date.now(), today: App.today(), out: held }, { keys: false }),
-          other ? tagged(P.key('Walk ' + other.name, () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other' })
+          other ? tagged(P.key(UI.own(other.name, 'Walk '), () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other' })
             : tagged(P.key(ASK.out.back, leave, { look: 'go', big: true }), { hook: 'walk-other' }),
-          tagged(P.key(ASK.out.anyway(stop.name), goIn, { look: 'white', big: true }), { hook: 'walk-anyway' })));
+          tagged(P.key(UI.own(stop.name, 'Walk ', ' anyway'), goIn, { look: 'white', big: true }), { hook: 'walk-anyway' })));
     }
 
     function makeContext(stop, nav) {
@@ -1103,7 +1102,7 @@
         if (!nextBtn) return;
         if (whole && !off && !own && pagesOf(stop).at(-1)?.id === cur.id) label = 'Finish ' + stop.name;
         nextBtn.disabled = Boolean(off);
-        nextBtn.textContent = label;
+        nextBtn.replaceChildren(UI.named(label, [stop.name, nextHouse(stop)?.name]));
       }
 
       function onNext(fn) {
@@ -1426,7 +1425,7 @@
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
           h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)),
-            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
+            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : UI.own(stop.name, 'Walk '), () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
       });

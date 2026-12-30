@@ -376,7 +376,7 @@
   }
   function small() {
     const x = m.at;
-    if (ui.screen === 'crop' && x) return [P.phoneHead(x.stop.name || 'In no garden', { note: `Stop ${x.stop.n}, ${lower(x.name)}`, back: () => back('list') }), band(), h('div.np-hv-beds', bedsOf(x)), keys()];
+    if (ui.screen === 'crop' && x) return [P.phoneHead(x.stop.name ? root.LRFUI.own(x.stop.name) : 'In no garden', { note: `Stop ${x.stop.n}, ${lower(x.name)}`, back: () => back('list') }), band(), h('div.np-hv-beds', bedsOf(x)), keys()];
     if (ui.screen === 'picked' && m.picked.length) return [P.phoneHead('Picked', { note: longDay(m.day), back: () => back('list') }), h('div.np-hv-list', m.picked.map(row))];
     ui.screen = 'list';
     const sides = P.phoneSides('pick'), short = m.picked.filter(x => x.short);

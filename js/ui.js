@@ -70,16 +70,21 @@
    * The words of a heading, a key or a field's name, where the style sheet puts a capital on every word (css/app.css): a unit after a figure or at the
    * end keeps its own letters, "Water 12 min", "Length (ft)". Words that hold no unit come back as they are.
    */
-  const UNIT = /(\d )(lb|oz|kg|ft|min|gal|ppm|mm|cm|am|pm)\b|(, |\()((?:sq |cu )?ft|lb|oz|in|gal|ppm|psi|mS\/cm|mL|g)(?=\)?$)|( )(lb\/acre)$/;
+  const UNIT = /(\d )(lb|oz|kg|ft|min|gal|ppm|mm|cm|am|pm)\b|(, |\()((?:sq |cu )?ft|lb|oz|in|gal|ppm|psi|mS\/cm|mL|g)(?=\)?$)|( )(lb\/acre)$|^()(lb|oz)(?= a week)/;
   function units(words) {
-    const parts = typeof words === 'string' ? words.split(UNIT) : [];   // the words, then what stands before a unit and the unit, three ways to find one
-    return parts.length > 1 ? h('span', parts.map((x, i) => (x && i % 7 && i % 7 % 2 === 0 ? h('span', { 'data-own': true }, x) : x))) : words;
+    const parts = typeof words === 'string' ? words.split(UNIT) : [];   // the words, then what stands before a unit and the unit, four ways to find one
+    return parts.length > 1 ? h('span', parts.map((x, i) => (x && i % 9 && i % 9 % 2 === 0 ? h('span', { 'data-own': true }, x) : x))) : words;
   }
   /** A name the grower typed, in a heading or a key that has a capital on every word: it keeps its own letters. before, after: the words round it. */
   const own = (name, before, after) => {
     const el = h('span', { 'data-own': true }, name);
     return before || after ? h('span', before, el, after) : el;
   };
+  /** Words that may hold one of these names, wherever it stands in them. */
+  function named(words, names) {
+    const name = names.find(n => n && words.includes(n)), at = name ? words.indexOf(name) : -1;
+    return name ? own(name, words.slice(0, at), words.slice(at + name.length)) : words;
+  }
   const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
   /**
    * A date field whose date is taken when the grower has finished with it. A browser says `change` after every key that leaves
@@ -406,5 +411,5 @@
     return [...words, one || last].join(' ');
   }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, units, own, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

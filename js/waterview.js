@@ -110,6 +110,7 @@
     return save(next, label, undo);
   }
   function close() { root.LRFMeterView?.close?.(); if (activeDialog) { activeDialog.close(); activeDialog.remove(); activeDialog = null; } }
+  /** title: its words, or [words, a name the grower typed]. */
   function sheet(title, fields, action, submit, layout = '', dismiss=close, back=null) {
     close();
     const error = h('p.wf-error', { role: 'alert', hidden: true });
@@ -117,10 +118,10 @@
       e.preventDefault();
       try { const done = !submit || submit() !== false; if (done && activeDialog?.contains(form)) close(); }
       catch (ex) { error.textContent = ex.message; error.hidden = false; }
-    } }, h('h2', title), fields, error, h('div.dialog-actions', back, submit ? button('Cancel', dismiss, 'wf-cancel') : null,
+    } }, h('h2', Array.isArray(title) ? UI.own(title[1], title[0]) : title), fields, error, h('div.dialog-actions', back, submit ? button('Cancel', dismiss, 'wf-cancel') : null,
       h('button.btn.primary', { type: 'submit', dataset: { hook: 'wf-submit' } }, action)));
     form.addEventListener('input',()=>{error.hidden=true;});
-    activeDialog = h('dialog.dialog.wf-sheet' + (layout ? '.' + layout : ''), { 'aria-label': title, oncancel: e => { e.preventDefault(); dismiss(); } }, form);
+    activeDialog = h('dialog.dialog.wf-sheet' + (layout ? '.' + layout : ''), { 'aria-label': [title].flat().join(''), oncancel: e => { e.preventDefault(); dismiss(); } }, form);
     document.body.append(activeDialog); activeDialog.showModal();
   }
   function field(label, value, type, options) {
@@ -613,7 +614,7 @@
       catch { result.textContent=''; }
     }
     for(const f of [width,length]) f.control.addEventListener('input',refresh); refresh();
-    sheet('Floor · '+g.name,[note('The whole floor under cover, or the whole plot outdoors: beds and paths together. Leave both empty to use the bed tops.'),line(width.el,length.el),result],'Save floor',()=>{
+    sheet(['Floor · ',g.name],[note('The whole floor under cover, or the whole plot outdoors: beds and paths together. Leave both empty to use the bed tops.'),line(width.el,length.el),result],'Save floor',()=>{
       const [w,l]=read(), before=JSON.stringify(g.measuredSize || null);
       if(JSON.stringify(gardens().find(v=>v.id===id)?.measuredSize || null)!==before) throw Error('The floor changed. Reopen it to see its current size.');
       if(JSON.stringify(w==null?null:{v:1,widthFt:w,lengthFt:l})!==before) {
@@ -627,7 +628,7 @@
   function gardenSoil(id) {
     const g=gardens().find(v=>v.id===id), size=g && g.measuredSize; if(!g) return;
     const tests=LT.forGarden(book(),id).length;
-    sheet('Soil test and floor · '+g.name,[
+    sheet(['Soil test and floor · ',g.name],[
       line(h('b','Tests'),tests?countOf(tests,'test'):'None yet',button(tests?'Open its tests':'Add a test',()=>openTests(id,tests?{}:{add:'lab'}),'wf-tests')),
       line(h('b','Floor'),size?.widthFt && size?.lengthFt?num(size.widthFt)+' × '+num(size.lengthFt)+' ft':'Not set · rates use the bed tops',
         button(size?'Edit floor size':'Set floor size',()=>floorForm(id,gardenSoil),'wf-floor'))],'Done',null,'wf-garden-sheet');
@@ -749,7 +750,7 @@
       tile(g),h('span',h('strong',g.name),detail?h('small',detail):null));
   }
   function gardenTools(g) {
-    sheet('Set up '+g.name,[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
+    sheet(['Set up ',g.name],[button('Dosatrons',()=>openDosatrons('setup'),'wf-dosatron-setup'),
       button('Set up a zone',()=>openGarden(g.id,{show:'zone'}),'wf-zone'),
       button('Set season targets',()=>openGarden(g.id,{show:'goals'}),'wf-targets'),
       h('button.btn.small', { type: 'button', dataset: { hook: 'wf-lab' }, onclick: () => openTests(g.id, { add: 'lab' }) }, 'Add a test')],'Done',null,'wf-work-sheet');
@@ -984,7 +985,7 @@
     const minutes = field('Minutes to run', last?.planned || last?.elapsed || 10, 'number'), result = h('p.wf-result', { role: 'status' }), status = h('p.wf-error', { role: 'alert', hidden: true });
     const refresh = () => { try { const body = H.command('run', row.controller, row.station, minutes.get()); result.textContent = 'Waters until ' + timeLabel(new Date(Date.now() + body.seconds * 1000)) + ', then stops by itself.'; } catch (ex) { result.textContent = ex.message; } };
     minutes.control.addEventListener('input', refresh); refresh();
-    sheet('Start watering · ' + (row.zone ? row.zone.name : hwName(row)), [note(row.controller.name + ' · ' + hwName(row) + (row.zone ? ' · ' + gardenName(row.zone.gardenId) : '')),
+    sheet(['Start watering · ', row.zone ? row.zone.name : hwName(row)], [note(row.controller.name + ' · ' + hwName(row) + (row.zone ? ' · ' + gardenName(row.zone.gardenId) : '')),
       note('This opens the valve now. The watering is offered for your records when it ends.'), minutes.el, result, status], 'Start watering',
       () => hwSend(H.command('run', row.controller, row.station, minutes.get()), 'Watering started · ' + (row.zone ? row.zone.name : hwName(row)), status), 'wf-work-sheet');
   }

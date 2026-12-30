@@ -1012,11 +1012,11 @@
     // Standing together is not always sharing: where their ground crosses, the bed is booked twice (it waits under To settle).
     // That is said as what it is, and equal shares are offered as one more way to settle it, not as a tidy-up.
     const twice = eng.conflicts(p, eng.calc(p)).some(o => !o.rest);
-    if (twice) return h('div.field', { id: 'fMatesField', dataset: { twice: '1' } }, h('span', `Booked into the same ground in ${App.bedLabel(eng.bedOf(p.bedId))}`),
+    if (twice) return h('div.field', { id: 'fMatesField', dataset: { twice: '1' } }, h('span', UI.own(App.bedLabel(eng.bedOf(p.bedId)), 'Booked into the same ground in ')),
       h('ul.mix-mates', { id: 'fMates' }, mates.map(x => h('li', { dataset: { mate: x.p.id } }, x.p.id === p.id ? h('b', `${App.cropLabel(x.p)} (this one)`) : h('button.link', { type: 'button', dataset: { hook: 'panel-mate' }, onclick: () => App.select({ type: 'planting', id: x.p.id }) }, App.cropLabel(x.p)), h('span', size(x))))),
       h('small', 'They are in the ground on the same days. Share the bed between them, or settle it by date under To settle.'),
       h('button.btn.small', { type: 'button', id: 'fEqual', dataset: { hook: 'panel-equal' }, title: 'Each takes an equal share of the bed, so it is no longer booked twice. Plant counts follow the feet; no date changes.', onclick: () => App.equalShares(p.id) }, 'Share the bed between them'));
-    return h('div.field', { id: 'fMatesField' }, h('span', `Shares ${App.bedLabel(eng.bedOf(p.bedId))} with`),
+    return h('div.field', { id: 'fMatesField' }, h('span', UI.own(App.bedLabel(eng.bedOf(p.bedId)), 'Shares ', ' with')),
       h('ul.mix-mates', { id: 'fMates' }, mates.map(x => h('li', { dataset: { mate: x.p.id } }, x.p.id === p.id ? h('b', `${App.cropLabel(x.p)} (this one)`) : h('button.link', { type: 'button', dataset: { hook: 'panel-mate' }, onclick: () => App.select({ type: 'planting', id: x.p.id }) }, App.cropLabel(x.p)), h('span', size(x))))),
       h('small', 'Change the feet of either one to move the line between them.'),
       h('button.btn.small', { type: 'button', id: 'fEqual', dataset: { hook: 'panel-equal' }, title: 'Each takes an equal share of the bed. Plant counts follow the feet; no date changes.', onclick: () => App.equalShares(p.id) }, 'Make them equal'));

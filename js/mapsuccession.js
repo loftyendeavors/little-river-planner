@@ -283,7 +283,7 @@
       const free = Draft.spaces(e, d.crop).concat(D.then.flatMap(id => S.spaces(e, d.crop, [id]))).filter(b => e.spaceKind(b) === 'bed' && b.id !== s.bed.id && !e.holders(b, s.plant, s.through === Infinity ? E.addDays(s.plant, 365) : s.through, null).length && !sowings.some(q => q !== s && q.bed.id === b.id)), other = free[0];
       const { before, after } = roomFor(d, s), line = root.LRFSuLines.line;
       return h('div.np-su-one', line('Sow', root.LRFSuLines.dayStep('Sowing day', sown ? r.sow : r.field, 1, to => byHand(s.n, { date: iso(E.addDays(to, shift)) }), 'suMapSow'), sown ? `in the bed ${day(r.field)}` : null),
-        line('Bed', Parts.segment('Bed', [['', phone() ? String(s.bed.bed) : say().where(s.bed.id)], other ? ['free', phone() && other.gardenId === s.bed.gardenId ? String(other.bed) : say().where(other.id)] : null, ['other', 'Other']].filter(Boolean), st.other ? 'other' : '', v => {
+        line('Bed', Parts.segment('Bed', [['', phone() ? String(s.bed.bed) : UI.own(say().where(s.bed.id))], other ? ['free', phone() && other.gardenId === s.bed.gardenId ? String(other.bed) : UI.own(say().where(other.id))] : null, ['other', 'Other']].filter(Boolean), st.other ? 'other' : '', v => {
           if (v === 'free') byHand(s.n, { bedId: other.id });
           else {
             st.other = v === 'other';

@@ -80,7 +80,7 @@
   function head(v, words, back) {
     const step = key('', back, { hook: 'gw-back', icon: 'left', look: 'white', label: 'Back' }), out = key('', leave, { hook: 'gw-close', icon: 'close', look: 'white', label: 'Close' });
     if (v.phone) {
-      const top = P.phoneHead(v.name, { note: words, keys: out });
+      const top = P.phoneHead(root.LRFUI.own(v.name), { note: words, keys: out });
       top.prepend(step);
       return top;
     }

@@ -784,7 +784,7 @@
     const unit = ok ? result.totals.unit : unitFor(eng, crop, D.thing, D.varietyId);
     const title = D.by === 'refill' ? `${crop.name}: ${backToBack(+D.beds || 0, D.kind)}` : amount ? `${crop.name}: ${num(+D.want || 0, 1)} ${word(+D.want || 0, crop, unit)} a week` : `${crop.name}: one ${D.kind === 'bed' ? 'bed' : blockName()} every ${plural(+D.every || 0, 'day')}`;
     add(host, h('section.card.su-setup', { dataset: { hook: 'succ-setup' }, 'aria-labelledby': 'suTitle' },
-      h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, title),
+      h('h3', { id: 'suTitle', dataset: { hook: 'succ-title' } }, UI.units(title)),
       h('div.su-cards', whatCard(eng, crop, result), whenCard(eng, crop, result), whereCard(eng, crop, result))));
     const out = h('section.card.su-out', { dataset: { hook: 'succ-plant-out' }, 'aria-label': 'What it would plant' });
     add(host, out);
