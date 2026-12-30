@@ -1343,6 +1343,114 @@ for (const wildcard of [true, false, 'throws']) {
   await ownerLink.withdraw();
 }
 
+// ── the next seven days' jobs, for the widget on the grower's own iPhone ──
+{
+  clock = Date.UTC(2027, 6, 27, 15, 2, 0);
+  const s = make(), owner = (await login(s)).token, told = async r => { const text = await r.text(); let v = {}; try { v = JSON.parse(text); } catch (_) { /* no answer in words */ } return { status: r.status, head: r.headers, text, ...v }; };
+  const boss = async (path, method = 'GET', body, headers) => told(await ask(s, path, { method, token: owner, body, headers }));
+  const dayAt = i => new Date(Date.UTC(2027, 6, 27 + i)).toISOString().slice(0, 10);
+  const page = (jobs, more = {}) => ({ v: 1, made: new Date(clock).toISOString(), days: Array.from({ length: 7 }, (_, i) => ({ day: dayAt(i), jobs: i ? [] : jobs })), ...more });
+  const pick = { name: 'Pick salad mix', n: '18', unit: 'lb', place: 'South garden 3 and 4', state: 'todo' }, basil = { name: 'Sow basil', n: '6', unit: 'trays', place: 'Nursery', state: 'late', since: '2027-07-25' };
+  const sendDay = (value, etag) => boss('farmday/record', 'PUT', typeof value === 'string' ? value : JSON.stringify(value), { 'x-lrf-base': etag });
+  // as Claude's servers ask: no website is named
+  const claude = async (key, body, { origin = '', method = 'POST', headers = {}, path = 'farmday/mcp' } = {}) => told(await ask(s, path, { method, origin, token: key, body: method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body), headers }));
+  const old = (name, params, id = 1) => ({ jsonrpc: '2.0', id, method: name, ...(params ? { params } : {}) });
+  const CALL = old('tools/call', { name: 'farm_day', arguments: {} }), META = v => ({ 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {} });
+  const alone = (key, name, params = {}, { v = '2026-07-28', headers = {} } = {}) => claude(key, old(name, { ...params, _meta: META(v) }), { headers: { 'mcp-protocol-version': v, 'mcp-method': name, ...(params.name ? { 'mcp-name': params.name } : {}), ...headers } });
+  const plan = (await (await putPlan(s, owner, 'THE WHOLE PLAN, PRICES AND ALL', 'none', { m: 5 })).json()).plan.etag;
+
+  check('the page of jobs is off until it is turned on, and none is kept', (await boss('farmday')).on === false && (await sendDay(page([pick]), plan)).status === 409 && !s.store.has('farmday/record') && (await claude('d1.' + 'A'.repeat(43), CALL)).status === 401);
+  const { key } = await boss('farmday', 'POST');
+  const stored = () => [...s.store.values()].map(x => new TextDecoder().decode(x.bytes) + JSON.stringify(x.customMetadata)).join('\n');
+  check('turned on, its key is told once and not kept', /^d1\.[A-Za-z0-9_-]{43}$/.test(key) && !stored().includes(key.slice(3)) && (await boss('farmday')).on === true && !(await boss('farmday')).text.includes(key.slice(3)));
+  let r = await claude(key, CALL);
+  check('before a page has come it says so, and is no fault of the connector', r.status === 200 && r.result.isError === true && /not sent/.test(r.result.content[0].text), r);
+
+  // what is kept of a page
+  const PRIVATE = { price: 9.75, kitchens: ['Chef Marguerite'], note: 'The gate code is 4417', who: 'Maya' };
+  r = await sendDay({ ...page([{ ...pick, ...PRIVATE }, basil]), farm: '12 Private Road', days: page([{ ...pick, ...PRIVATE }, basil]).days.map(d => ({ ...d, note: 'gate' })) }, plan);
+  const kept = JSON.parse(new TextDecoder().decode(s.store.get('farmday/record').bytes));
+  check('a page is written again field by field: nothing a device adds to it is kept', r.status === 200 && JSON.stringify(kept) === JSON.stringify(page([pick, basil])) && !/9\.75|Marguerite|gate|4417|Maya|Private/.test(stored()), kept);
+  r = await claude(key, CALL);
+  check('its key gives the page, as text and as figures', r.status === 200 && JSON.stringify(r.result.structuredContent) === JSON.stringify(kept) && r.result.content[0].text === JSON.stringify(kept) && r.result.isError === false && !r.head.get('access-control-allow-origin') && !r.head.get('x-lrf-token'), r);
+  const more = page([{ ...pick, crop: 'Salad mix', by: '13:00', inside: false }, basil]);
+  more.days[0] = { day: more.days[0].day, out: '13:00', jobs: more.days[0].jobs };
+  r = await sendDay({ ...more, days: more.days.map(d => ({ ...d, stops: ['Dune House'] })) }, plan);
+  check('a job\'s crop, its hour and its roof are kept, and of the deliveries only the hour of the first', r.status === 200 && JSON.stringify((await claude(key, CALL)).result.structuredContent) === JSON.stringify(more) && !/Dune/.test(stored()), r);
+  const bad = [page([{ ...pick, state: 'maybe' }]), page([{ ...pick, by: 'when the chef calls' }]), page([{ ...pick, inside: 'House A' }]), page([{ ...pick, crop: 'x'.repeat(61) }]), { ...page([]), days: page([]).days.map(d => ({ ...d, out: '1 pm' })) }, page([{ ...pick, name: '' }]), page([{ ...pick, n: 18 }]), page([{ ...pick, place: 'x'.repeat(401) }]), page([{ ...pick, name: 'two\nlines' }]), page([{ ...basil, since: undefined }]), page([{ ...basil, since: '2027-07-27' }]), page([], { made: 'today' }), page([], { v: 0 }), page('all'),
+    { ...page([]), days: page([]).days.slice(1) }, { ...page([]), days: page([]).days.map(d => ({ ...d, day: '2027-07-27' })) }, { ...page([]), days: page([]).days.map((d, i) => (i ? d : { ...d, day: '2027-02-30' })) }, [], 'no page'];
+  const taken = [];
+  for (const [i, x] of bad.entries()) if ((await sendDay(x, plan)).status !== 400) taken.push(i);
+  check('what is not a page of seven days is refused, and the last good one stays', !taken.length && (await claude(key, CALL)).result.structuredContent.days[0].jobs.length === 2, taken);
+  check('a page larger than its room is refused', (await sendDay(page(Array(900).fill({ ...pick, place: 'x'.repeat(100) })), plan)).status === 413);
+  await sendDay(page([], { made: '2031-01-01T00:00:00Z' }), plan);
+  check('a device whose clock runs ahead does not make a page look new for years', (await claude(key, CALL)).result.structuredContent.made === new Date(clock).toISOString());
+  await sendDay(page([pick], { v: 2 }), plan);
+  check('an older planner, which may leave less out, does not write over a newer one\'s page', (await sendDay(page([basil]), plan)).status === 409 && (await claude(key, CALL)).result.structuredContent.days[0].jobs[0].name === 'Pick salad mix');
+  const next = (await (await putPlan(s, owner, 'THE PLAN, A PRESS LATER', plan, { m: 5 })).json()).plan.etag;
+  check('a page of a plan that is no longer the one stored here is refused', (await sendDay(page([basil], { v: 2 }), plan)).status === 412 && (await sendDay(page([basil], { v: 2 }), 'none')).status === 412 && (await boss('farmday/record', 'PUT', JSON.stringify(page([]))) ).status === 400 && (await sendDay(page([pick, basil], { v: 2 }), next)).status === 200);
+
+  // who may do what
+  const strangers = [undefined, owner, 'd1.' + 'A'.repeat(43), key.slice(0, -2) + (key.endsWith('AA') ? 'BB' : 'AA'), key + 'A', key.slice(3), 'c1.aaaaaaaa.' + key.slice(3), KEY];
+  const let_in = [];
+  for (const [i, k] of strangers.entries()) { r = await claude(k, CALL); if (r.status !== 401 || /salad|days/.test(r.text)) let_in.push(i); }
+  check('no other key opens it, the owner\'s sign-in and the passphrase included', !let_in.length, let_in);
+  check('its key is never read from the address', (await claude(undefined, CALL, { path: `farmday/mcp?token=${key}&key=${key}&apiKey=${key}` })).status === 401);
+  r = await claude(undefined, CALL);
+  check('a refusal sends nobody to a sign-in that is not there', r.status === 401 && !/resource_metadata/.test(r.head.get('www-authenticate') || ''));
+  const shut = [['plan', 'GET'], ['plan', 'PUT'], ['state', 'GET'], ['snaps', 'GET'], ['snap/s-abc123', 'GET'], ['snap/s-abc123', 'DELETE'], ['day/2027-07-26', 'GET'], ['file/map', 'GET'], ['file/map', 'PUT'], ['orders', 'POST'], ['chef/requests', 'GET'], ['chef/links', 'GET'], ['chef/links/x', 'PUT'], ['hw/status', 'GET'],
+    ['hw/command', 'POST'], ['hw/schedule', 'POST'], ['houses/status', 'GET'], ['houses/approve', 'POST'], ['houses/propose', 'POST'], ['messages', 'GET'], ['messages/test', 'POST'], ['river', 'POST'], ['say', 'POST'], ['hear', 'POST'], ['voice', 'POST'], ['fetch?url=https://www.johnnyseeds.com/', 'GET'], ['place', 'POST'], ['crew', 'GET'], ['crew', 'POST'],
+    ['crew/log', 'GET'], ['crew/my', 'GET'], ['crew/my/copy', 'GET'], ['crew/my/records', 'POST'], ['farmday', 'GET'], ['farmday', 'POST'], ['farmday', 'DELETE'], ['farmday/record', 'PUT'], ['farmday/record', 'GET']];
+  const before = JSON.stringify([...s.store].map(([k, v]) => [k, v.etag])), opened = [];
+  for (const [path, method] of shut) for (const origin of [SITE, '']) { const x = await ask(s, path, { method, origin, token: key, body: method === 'GET' || method === 'DELETE' ? undefined : '{}', headers: { 'x-lrf-base': next } }); if (x.status !== (origin ? 401 : 403)) opened.push([path, method, origin, x.status]); }
+  check(`its key opens nothing else the service answers: ${shut.length} addresses tried, as the planner and as Claude ask`, !opened.length && JSON.stringify([...s.store].map(([k, v]) => [k, v.etag])) === before, opened);
+  check('nor when it is sent the way the seed library sends its token', (await ask(s, 'fetch?url=https://www.johnnyseeds.com/', { headers: { 'x-lrf-key': key } })).status === 401);
+  check('the page is turned on, sent and turned off with the owner\'s sign-in only', (await Promise.all([['farmday', 'GET'], ['farmday', 'POST'], ['farmday', 'DELETE'], ['farmday/record', 'PUT']].map(([p, method]) => ask(s, p, { method, body: method === 'PUT' ? '{}' : undefined })))).every(x => x.status === 401));
+  check('another website is not answered, whatever key it holds, and Claude\'s own is', (await claude(key, CALL, { origin: 'https://someone-else.example' })).status === 403 && (await claude(key, CALL, { origin: SITE })).status === 403 && (await claude(key, CALL, { origin: 'https://claude.ai' })).status === 200);
+
+  // the two ways a connector is spoken to
+  r = await claude(key, old('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } }));
+  check('a client that says hello first is answered in its own version, or in the last of those', r.status === 200 && r.result.protocolVersion === '2025-06-18' && r.result.capabilities.tools && r.result.serverInfo.name && (await claude(key, old('initialize', { protocolVersion: '1999-01-01' }))).result.protocolVersion === '2025-11-25', r);
+  const noted = await claude(key, { jsonrpc: '2.0', method: 'notifications/initialized' });
+  check('its notice is taken and its ping answered', noted.status === 202 && noted.text === '' && JSON.stringify((await claude(key, old('ping', null, 'p-1'))).result) === '{}');
+  const { tools } = (await claude(key, old('tools/list'), { headers: { 'mcp-protocol-version': '2025-06-18' } })).result;
+  check('there is one tool, it takes nothing, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).length === 0, tools);
+  r = await alone(key, 'server/discover');
+  check('a client that says its version each time finds out what is spoken here', r.status === 200 && r.result.supportedVersions[0] === '2026-07-28' && r.result.resultType === 'complete' && r.result.ttlMs > 0 && r.result.cacheScope === 'private', r);
+  r = await alone(key, 'tools/call', { name: 'farm_day', arguments: {} });
+  check('and gets the same page', r.status === 200 && r.result.resultType === 'complete' && r.result.structuredContent.days[0].jobs.length === 2 && (await alone(key, 'tools/list')).result.tools[0].annotations.readOnlyHint === true, r);
+  const codes = await Promise.all([alone(key, 'tools/call', { name: 'farm_day' }, { v: '2030-01-01' }), alone(key, 'tools/call', { name: 'farm_day' }, { headers: { 'mcp-name': 'other' } }), alone(key, 'tools/list', {}, { headers: { 'mcp-method': 'ping' } }), alone(key, 'ping'), alone(key, 'resources/list'), claude(key, old('server/discover')),
+    claude(key, old('resources/list')), claude(key, old('tools/call', { name: 'set_plan', arguments: {} })), claude(key, CALL, { headers: { 'mcp-protocol-version': '1999-01-01' } }), claude(key, 'not json'), claude(key, [CALL]), claude(key, { ...CALL, id: null })]);
+  check('what it does not do, and what does not add up, is refused by the protocol\'s own numbers', codes.map(x => `${x.status} ${x.error.code}`).join() === '400 -32022,400 -32020,400 -32020,404 -32601,404 -32601,400 -32602,200 -32601,200 -32602,400 -32022,400 -32700,400 -32600,400 -32600' && codes[0].error.data.supported.includes('2025-11-25'), codes.map(x => [x.status, x.error]));
+  check('it is asked by POST only', (await claude(key, CALL, { method: 'GET' })).status === 405 && (await claude(key, CALL, { method: 'DELETE' })).status === 405 && (await claude(key, CALL, { method: 'PUT' })).status === 405 && s.store.has('farmday/record'));
+
+  // a new key, and off
+  const second = (await boss('farmday', 'POST')).key;
+  check('a new key ends the old one at once, and the page stays', (await claude(key, CALL)).status === 401 && (await claude(second, CALL)).result.structuredContent.days[0].jobs.length === 2);
+  { // turned off while a page is on its way
+    const { put } = s.bucket;
+    s.bucket.put = async (name, ...rest) => { if (name === 'farmday/record') { s.bucket.put = put; await boss('farmday', 'DELETE'); } return put.call(s.bucket, name, ...rest); };
+    s.store.delete('farmday/record');
+    const late = await sendDay(page([pick], { v: 2 }), next);
+    s.bucket.put = put;
+    check('a page on its way while it is turned off is not left lying there', late.status === 409 && !s.store.has('farmday/record') && !s.store.has('farmday/key'), late);
+  }
+  const third = (await boss('farmday', 'POST')).key;
+  await sendDay(page([pick]), next);
+  const off = await boss('farmday', 'DELETE');
+  check('turned off, the page is gone and its key refused at once, and the plan and the sign-in are as they were', off.status === 200 && ![...s.store.keys()].some(k => k.startsWith('farmday/')) && (await claude(third, CALL)).status === 401 && (await boss('farmday')).on === false && (await boss('plan')).text === 'THE PLAN, A PRESS LATER');
+  await s.bucket.put('farmday/record', JSON.stringify(page([pick])));
+  check('a page left from before is not opened by a new key', (await claude((await boss('farmday', 'POST')).key, CALL)).result.isError === true);
+
+  // a friend's farm has its own, and an unknown name is not told apart
+  s.env.SYNC_FARMS = JSON.stringify({ 'north-hill': 'their own words' });
+  const friend = (await (await ask(s, 'f/north-hill/login', { method: 'POST', body: '{"key":"their own words"}' })).json()).token, theirs = (await (await ask(s, 'f/north-hill/farmday', { method: 'POST', token: friend })).json()).key;
+  check('a friend\'s farm has a page and a key of its own', (await claude(theirs, CALL, { path: 'f/north-hill/farmday/mcp' })).status === 200 && (await claude(theirs, CALL)).status === 401 && (await claude((await boss('farmday', 'POST')).key, CALL, { path: 'f/north-hill/farmday/mcp' })).status === 401);
+  const [wrong, unknown] = await Promise.all(['f/north-hill/farmday/mcp', 'f/nobody-here/farmday/mcp'].map(path => claude('d1.' + 'A'.repeat(43), CALL, { path })));
+  check('a farm that is not set up is answered as a wrong key is', wrong.status === 401 && unknown.status === 401 && wrong.text === unknown.text);
+  check('nothing of it is answered until a bucket is bound', (await ask(s, 'farmday/mcp', { method: 'POST', origin: '', token: theirs, body: '{}', e: { SYNC_KEY: KEY } })).status === 401);
+}
+
 // ── the crew's own phones (#482) ──
 {
   clock = Date.UTC(2027, 3, 12, 11, 0, 0);

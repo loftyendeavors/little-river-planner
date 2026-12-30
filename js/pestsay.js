@@ -21,24 +21,29 @@
     run();
     pressed = Date.now();
   };
-  function job(id, name, note, [n, unit], done, open, label) {
+  function job({ id, name, pic, words, amount: [n, unit], done, open }) {
     return h('div.np-do', { dataset: { line: id, kind: 'pest', state: 'open', due: App.today(), hook: 'tasks-pest' } },
-      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': 'false', 'aria-label': label || name, dataset: { hook: 'tasks-pest-tick' }, onclick: once(done) }, h('i', P.icon('tick'))),
-      h('button.np-do-open', { type: 'button', dataset: { hook: 'tasks-pest-open' }, onclick: open }, note.pic, h('span.np-do-name', h('b', name), h('small', note.words)), h('span.np-do-n', n ? h('b', num(n)) : null, n && unit ? ` ${unit}` : ''), P.onPhone() ? null : h('span.np-do-how')));
+      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': 'false', 'aria-label': name, dataset: { hook: 'tasks-pest-tick' }, onclick: once(done) }, h('i', P.icon('tick'))),
+      h('button.np-do-open', { type: 'button', dataset: { hook: 'tasks-pest-open' }, onclick: open }, pic, h('span.np-do-name', h('b', name), h('small', words)), h('span.np-do-n', n ? h('b', num(n)) : null, n && unit ? ` ${unit}` : ''), P.onPhone() ? null : h('span.np-do-how')));
   }
-  /** What is to be hung, ordered and looked at again today, a job each. */
-  function jobs() {
+  /** What is to be hung, ordered and looked at again today. `place`: where, with the hours to keep out of it; `since`: the day it was due, where that has gone by; `gardens`: the ids of those it is done in. */
+  function due() {
     if (!on()) return [];
-    const m = Page.read(), due = Page.dueNow(m), held = places => Page.heldWords(m, places), page = () => root.LRFSowView.openPage('pests'), late = iso => (iso < App.today() ? `, due ${Page.dayWord(iso)}` : '');
+    const m = Page.read(), now = Page.dueNow(m), page = () => root.LRFSowView.openPage('pests');
+    const at = (words, day, places) => {
+      const held = Page.heldWords(m, places), since = day < App.today() ? day : '';
+      return { words: `${words}${since ? `, due ${Page.dayWord(day)}` : ''}${held}`, place: words + held, since, gardens: places.map(p => p.gardenId) };
+    };
     return [
-      due.hang.map(x => job(`pest:${x.id}:${x.gardenId}`, `${x.form === 'sachets' ? 'Hang' : 'Release'} ${Page.beneficial(x)}`, { pic: Page.pic('release'), words: `${Page.placeWords(x)}${late(x.due)}${held([x])}` }, [x.count, x.form], () => Page.hung(x), page)),
-      due.order.map(rows => {
-        const names = [...new Set(rows.map(Page.beneficial))], alike = rows.every(x => x.form === rows[0].form) && rows.every(x => x.count);
-        return job(`pest:order:${rows[0].due}`, names.length > 1 ? 'Order beneficials' : `Order ${names[0]}`, { pic: Page.pic('release'), words: `For ${Page.shortDay(rows[0].due)}, ${Page.list([...new Set(rows.map(Page.placeWords))])}` }, alike ? [rows.reduce((sum, x) => sum + x.count, 0), rows[0].form] : [], () => Page.orderedAll(rows), page);
+      now.hang.map(x => ({ id: `pest:${x.id}:${x.gardenId}`, name: `${x.form === 'sachets' ? 'Hang' : 'Release'} ${Page.beneficial(x)}`, pic: Page.pic('release'), ...at(Page.placeWords(x), x.due, [x]), amount: [x.count, x.form], done: () => Page.hung(x), open: page })),
+      now.order.map(rows => {
+        const names = [...new Set(rows.map(Page.beneficial))], alike = rows.every(x => x.form === rows[0].form) && rows.every(x => x.count), words = `For ${Page.shortDay(rows[0].due)}, ${Page.list([...new Set(rows.map(Page.placeWords))])}`;
+        return { id: `pest:order:${rows[0].due}`, name: names.length > 1 ? 'Order beneficials' : `Order ${names[0]}`, pic: Page.pic('release'), words, place: words, since: '', amount: alike ? [rows.reduce((sum, x) => sum + x.count, 0), rows[0].form] : [], done: () => Page.orderedAll(rows), open: page };
       }),
-      due.look.map(row => job(`pest:look:${row.id}`, `Look again: ${Page.low(Page.problemName(row.code))}`, { pic: Page.picFor(row), words: `${Page.whereWords(row)}${late(row.again)}${held(row.places)}` }, [], () => root.LRFPestForm.look(row), () => root.LRFPestForm.look(row)))
+      now.look.map(row => ({ id: `pest:look:${row.id}`, name: `Look again: ${Page.low(Page.problemName(row.code))}`, pic: Page.picFor(row), ...at(Page.whereWords(row), row.again, row.places), amount: [], done: () => root.LRFPestForm.look(row), open: () => root.LRFPestForm.look(row) }))
     ].flat();
   }
+  const jobs = () => due().map(job);
 
   // ── picking ──
   const isoOf = ms => root.LRFEngine.d2s(new Date(ms)), cap = words => words[0].toUpperCase() + words.slice(1);
@@ -82,6 +87,15 @@
     return { all, brief, words: say(x => wordsOf(x, Page.dayWord, Page.until)), paper: say(onPaper), shut: new Set(held.map(x => x.bed.id)) };
   }
 
+  /** Until when to keep out of any of those beds, dated, for work that is read away from this page: '' where none is shut on that day. */
+  function keepOut(beds, iso) {
+    if (!kept()) return '';
+    const shut = Log.keepOut(book(), Date.now()).filter(o => o.row.places.some(p => beds.some(b => b && b.gardenId === p.gardenId && (!p.bedIds.length || p.bedIds.includes(b.id)))));
+    if (shut.some(o => o.until === null)) return 'keep out until its spray’s label is read';
+    const until = Math.max(0, ...shut.map(o => o.until));
+    return until && isoOf(until) >= iso ? `keep out until ${Page.hour(until)} on ${Page.shortDay(isoOf(until))}` : '';
+  }
+
   // ── a bed's card ──
   const dated = iso => (Page.dayWord(iso) === Page.shortDay(iso) ? Page.shortDay(iso) : `${Page.dayWord(iso)}, ${Page.shortDay(iso)}`);
   /** A strip for each spray that still holds the bed: what and when, what for, and until when to keep out or not to pick. */
@@ -99,5 +113,5 @@
     const el = !document.hidden && document.querySelector('.np-pest-in');
     if (el) el.replaceWith(outCards());
   }, 60000);
-  root.LRFPestSay = { outCards, jobs, picking, onBed };
+  root.LRFPestSay = { outCards, due, jobs, keepOut, picking, onBed };
 })(window);
