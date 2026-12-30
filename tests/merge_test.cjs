@@ -2017,6 +2017,22 @@ tryCase('houses: a change undone on one device (the record emptied) goes on the 
     return [ok(r) && same(own(r.plan).harvestEntries, [pick]) && same(own(r.plan).sales, [sale]) && !book(r.plan).voids.one && same(book(r.plan).probePlacements.one, open) && ok(aside) && same(own(aside.plan).harvestEntries, [pick]) && same(own(aside.plan).sales, [sale]),
       [r.why, own(r.plan || {}).harvestEntries, own(r.plan || {}).sales, book(r.plan || {}).voids, book(r.plan || {}).probePlacements, aside.why]];
   });
+  tryCase('what the grower cleared in a record both hold stays cleared, wherever the record is, with what else the same edit changed', () => {
+    const BOOK = 'lrfNext.waterFeed.', WALK = BOOK + 'walks.w.', WEEKLY = BOOK + 'weeks.w.', was = { id: 'r', kind: 'spray', at: '2027-06-08T10:00:00Z', used: { n: 3, unit: 'oz' }, mixed: { n: 2, unit: 'gal' }, rows: [{ row: 1 }], note: 'as mixed' };
+    const { used, rows, ...rest } = was, is = { ...rest, at: '2027-06-08T13:00:00Z', note: 'none used' };
+    // every place that holds one record, as the plan's path to it; and records of several parts, one part of which was taken off
+    const places = ['harvestEntries', 'sales', 'saleItems', 'buyerDemand'].map(key => ['lrfNext', key, 0]).concat(['labReports', 'labTests', 'fertilityChecks'].map(key => ['lrfNext', 'waterFeed', key, 0]), [['lrfNext', 'houses', 'a', 'log', 'r']],
+      ['reports', 'receipts', 'requests', 'soil', 'soilDays', 'probePlacements', 'labs', 'labSamples', 'waters', 'tasks'].map(key => ['lrfNext', 'waterFeed', key, 'r']),
+      ['log', 'products'].map(key => ['lrfNext', 'waterFeed', 'pests', key, 'r']), ['read', 'call', 'intent', 'approval'].map(key => (WEEKLY + key).split('.')), [(WEEKLY + 'houses.a').split('.')], ['advised', 'ran', 'after', 'links.r'].map(key => (WEEKLY + 'days.d.' + key).split('.')),
+      ['proposal', 'answer'].map(key => (WEEKLY + 'changes.r.' + key).split('.')), ['auto', 'body', 'tick'].map(key => (BOOK + 'tasks.r.' + key).split('.')),
+      ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'lowered', 'pages', 'picks', 'jobs', 'steps'].map(key => (WALK + key + '.r').split('.')));
+    const lay = (node, [key, ...way], value) => { const next = way.length || value !== undefined ? (way.length ? lay(node?.[key], way, value) : value) : undefined; if (typeof key === 'number') return [next]; const { [key]: gone, ...left } = node || {}; return next === undefined ? left : { ...left, [key]: next }; };
+    const get = (node, way) => way.reduce((n, key) => n?.[key], node), back = (way, a, b) => { const now = lay(changed(laid), way, b), r = M.backTo(lay(laid, way, a), now, O); return ok(r) && same(get(r.plan, way), b); };
+    const wrong = places.filter(way => !back(way, was, is)).map(way => way.join('.')), marks = { full: { at: '2027-06-01T10:00:00Z', reading: 40 } };
+    const parts = [[WEEKLY + 'approval', was], [WEEKLY + 'read', was], [WEEKLY + 'changes.r.answer', was], [WEEKLY + 'days.d.ran', was], [WEEKLY + 'days.d.links.r', was], [BOOK + 'tasks.r.tick', was], [BOOK + 'probePlacements.r.endAt', '2027-06-05T10:00:00Z'], [BOOK + 'probePlacements.r.marks', marks]];
+    const kept = parts.filter(([place, part]) => { const way = place.split('.'), up = way.slice(0, -1), base = lay(lay(laid, [...up, 'name'], 'kept'), [...(place.startsWith(WEEKLY) ? WEEKLY.split('.').slice(0, -1) : up), 'read2'], was); const now = lay(changed(base), [...up, 'name'], 'kept'), r = M.backTo(lay(base, way, part), now, O); return !(ok(r) && get(r.plan, way) === undefined); }).map(([place]) => place);
+    return [places.length > 40 && !wrong.length && !kept.length, { wrong, kept }];
+  });
   tryCase('Undo gives the plan from before, whatever the version held that it doesn\'t, and Redo the plan gone back to', () => {
     const out = [[laid, changed(all(laid, 'new'))], [all(laid, 'old'), changed(all(laid, 'new'))], [all(changed(laid), 'old'), FARM], [FARM, all(changed(laid), 'new')]].map(([then, now]) => {
       const r = M.backTo(then, now, O), undone = undoOf(r, r.plan), redone = ok(undone) && M.merge(r.before, r.plan, undone.plan, O), empty = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => !isObj(v) || Object.keys(v).length));

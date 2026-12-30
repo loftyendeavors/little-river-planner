@@ -2858,18 +2858,25 @@
   }
   /** The two parts as one again. */
   const whole = (back, stays) => (isObj(back) && isObj(stays) ? Object.fromEntries([...new Set([...Object.keys(back), ...Object.keys(stays)])].map(key => [key, whole(back[key], stays[key])])) : stays === undefined ? back : stays);
+  const ruleAt = pat => RULES[pat] || starredRule({ rules: RULES }, pat);
+  /** Does a place hold records, each by its own id or key, rather than being one? */
+  const holdsRecords = pat => pat === 'lrfNext' || pat === 'lrfNext.waterFeed' || STAYS.has(pat) || ruleAt(pat) === joinMissing;
+  /** Is a place one named part of a record, as a week's approval is, and not one of many under keys the data chose? */
+  const namedPart = pat => { const place = parts(pat), hit = STARRED_RULES.find(([written]) => fitsStars(written, place)); return !!hit && hit[0][hit[0].length - 1] !== '*'; };
   /**
    * What a version's records and the plan's now are taken to have begun from: what both hold, as the version has it. So one changed or put right
-   * since stands as it is now, and one that only one of them holds is that one's own, and stays. Left out where the version's says it is the
-   * later, as in one kept aside from another device: then the rules above tell the two apart.
+   * since stands as it is now, and one that only one of them holds is that one's own, and stays. That is said of records alone: a part of a record
+   * both hold that is there in the version and not now was cleared since, so it is begun from too, and stays cleared. A record is left out where
+   * the version's says it is the later, as in one kept aside from another device: then the rules above tell the two apart.
    */
   function shared(then, now, pat) {
-    if (idsOf(then) && idsOf(now)) { const N = new Map(now.map(x => [x.id, x])); return then.filter(x => N.has(x.id)).map(x => shared(x, N.get(x.id), pat + '[]')).filter(x => x !== undefined); }
+    if (idsOf(then) && idsOf(now) && holdsRecords(pat)) { const N = new Map(now.map(x => [x.id, x])); return then.filter(x => N.has(x.id)).map(x => shared(x, N.get(x.id), pat + '[]')).filter(x => x !== undefined); }
     if (!isObj(then) || !isObj(now)) return then;
-    const at = x => [x.updatedAt, wholeAt(pat) ? '' : x.at].filter(v => typeof v === 'string').sort().pop() || '';
-    if (at(then) > at(now) || (pat === 'lrfNext.sales[]' && laterRead(then, now) > 0)) return undefined;
-    return Object.fromEntries(Object.entries(then).filter(([key, value]) => now[key] !== undefined || value === null || typeof value !== 'object')
-      .map(([key, value]) => [key, shared(value, now[key], `${pat}.${esc(key)}`)]).filter(([, value]) => value !== undefined));
+    const holds = holdsRecords(pat), at = x => [x.updatedAt, wholeAt(pat) ? '' : x.at].filter(v => typeof v === 'string').sort().pop() || '';
+    if (!holds && (at(then) > at(now) || (pat === 'lrfNext.sales[]' && laterRead(then, now) > 0))) return undefined;
+    if (!holds && ![joinKept, joinDayParts].includes(ruleAt(pat))) return then;   // one record, or one part of it that is read as one
+    const own = (key, value) => holds && now[key] === undefined && value !== null && typeof value === 'object' && (holdsRecords(`${pat}.${esc(key)}`) || !namedPart(`${pat}.${esc(key)}`));
+    return Object.fromEntries(Object.entries(then).filter(([key, value]) => !own(key, value)).map(([key, value]) => [key, shared(value, now[key], `${pat}.${esc(key)}`)]).filter(([, value]) => value !== undefined));
   }
   /** Every key and text in a record, for whether it names another. */
   function namesIn(node, out = new Set()) {
