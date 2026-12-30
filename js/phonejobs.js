@@ -46,8 +46,8 @@
 
   /** What Claude has to be given, each with a key that copies it. It stands here until the window is closed. */
   function keySheet({ url, key }) {
-    const line = (words, value, hook) => {
-      const input = h('input.np-input', { type: 'text', readOnly: true, value, dataset: { hook }, onfocus: () => input.select() });
+    const line = (words, value, dataset) => {
+      const input = h('input.np-input', { type: 'text', readOnly: true, value, dataset, onfocus: () => input.select() });
       const copy = P.key('Copy', async () => {
         try {
           await root.navigator.clipboard.writeText(value);
@@ -55,7 +55,7 @@
         } catch (_) {
           input.focus();   // the browser refused: it stands picked, to be copied by hand
         }
-      }, { hook: `${hook}-copy`, label: `Copy the ${words.toLowerCase()}` });
+      }, { label: `Copy the ${words.toLowerCase()}` });
       return h('label.np-crew-field', h('b', words), h('div.np-phone-copy', input, copy));
     };
     show('Give Claude the key', 'It is shown only this once', [
@@ -64,7 +64,7 @@
         h('li', 'Paste the address, and press Continue.'),
         h('li', 'Under Sign-in method choose API key, and paste the key. Send it as “Authorization: Bearer”.'),
         h('li', 'Press Add. Then ask Claude for your jobs widget.')),
-      line('Address', url, 'phone-jobs-url'), line('Key', key, 'phone-jobs-key'),
+      line('Address', url, { hook: 'phone-jobs-url' }), line('Key', key, { hook: 'phone-jobs-key' }),
       h('p', 'Give the key to nobody else: whoever has it can read this page of jobs. It opens nothing else and can change nothing.')]);
   }
 

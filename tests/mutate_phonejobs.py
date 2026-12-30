@@ -70,7 +70,7 @@ SWITCH = [
  ("a farm with no plan in the cloud is offered it", J, "if (!now.supported || !now.configured || now.status === 'signin') return null;", ""),
  ("trouble with sending is not said on the farm's page", J, "now.day && now.dayNote ?", "false ?"),
  ("trouble with sending is not said in its window", J, "note ? h('p.np-crew-bad', note) : null", "null"),
- ("the key stays on the page after its window", J, "const line = (words, value, hook) => {", "document.body.dataset.key = key;\n    const line = (words, value, hook) => {"),
+ ("the key stays on the page after its window", J, "const line = (words, value, dataset) => {", "document.body.dataset.key = key;\n    const line = (words, value, dataset) => {"),
  ("the address told is the service's and not the connector's", "js/sync.js", "`${cfg.url}/farmday/mcp`", "cfg.url"),
  ("the page is never sent, since the planner does not hand it over", "js/appsave.js", "farmday: root.LRFFarmDay", "farmday: null"),
  ("what is sent is not the plan as it is saved", F, "const page = () => JSON.stringify(read());", "let old = null;\n  const page = () => (old = old || JSON.stringify(read()));"),
