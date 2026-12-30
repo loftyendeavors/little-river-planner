@@ -1289,7 +1289,7 @@ window.LRFRiverActions = (() => {
   function staysPut(p, r, eng = A.state.engine) {
     const stop = (heading, hint, page = 'map') => ({ heading, hint, page });
     if (p.liveTray || eng.isPool(r.b)) return stop('Live trays follow weekly demand', ...(A.feature('nursery') ? ['Change it under Live trays, in the Nursery.', 'trays'] : ['']));
-    if (p.run && A.runs().some(run => run.id === p.run.id)) return stop('It is one of a succession', 'Move it under Successions, where the rest can follow.', 'succession');
+    if (p.run && A.runs().some(run => run.id === p.run.id)) return stop('It is one of a succession', 'Move it under Successions.', 'sowings');
     // What is recorded is history: the last thing that was done is the one that stands in the way.
     const picked = A.harvestEntries().filter(x => x.plantingId === p.id).map(x => x.date).sort()[0];
     if (picked) return stop(`It was picked ${shortDay(E.s2d(picked))}`, 'Its dates stay while a harvest is recorded on it.');

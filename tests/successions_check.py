@@ -74,7 +74,7 @@ with sync_playwright() as pw:
 
     # ── the tab ──
     tabs = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].map(b => b.dataset.viewBtn);") or []
-    check("Successions stands after the Timeline, under Plan", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1, tabs)
+    check("Successions stands after the Timeline, under Plan", "sowings" in tabs and tabs.index("sowings") == tabs.index("timeline") + 1, tabs)
     go(page, 'succession'); wait(1800)
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
@@ -686,7 +686,7 @@ with sync_playwright() as pw:
     typed_to = js("return { to: ($('suTo') || {}).value || '', D_to: D.to };") or {}
     # After keyboard Tab inside Successions and moving focus outside #suWrap, a redraw must not steal focus back
     page.keyboard.press("Tab"); wait(100)
-    outside = js("""const btn = document.querySelector('[data-view-btn="succession"]');
+    outside = js("""const btn = document.querySelector('.np-word [data-word-btn]');
       if (btn) btn.focus();
       SU.render();
       return { kept: document.activeElement === btn };""") or {}

@@ -29,6 +29,10 @@ def as_typed(browser):
 
 def go(page, view):
     """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first. On a phone, the page beside this one."""
+    if view == 'succession':   # days apart, back to back, bench trays: opened from Successions, which plans from a crop
+        press_page(page, 'sowings')
+        page.click('[data-hook="cs-other"]')
+        return
     press_page(page, view)
     if view == 'harvest':
         settled(page)

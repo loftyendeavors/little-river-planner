@@ -350,7 +350,7 @@ try:
               {'opts': th_opts, 'th': th_seen[:4], 'audit': audit_seen[:4], 'frost': frost_does, 'season': season_seen[:4]})
 
         seen = []
-        for name in ['harvest', 'seeds', 'succession']:
+        for name in ['harvest', 'seeds', 'sowings', 'succession']:
             view(name)
             seen += words(name)
         for crop in farm['crops']:
@@ -433,7 +433,7 @@ try:
         check('With Nursery left out its page cannot be opened and the bar and Find have no door to it', door and not doors() and page.evaluate('LRFApp.state.view') != 'trays', [door, doors(), page.evaluate('LRFApp.state.view')])
         check('With Nursery left out Today still lists every sowing of a tray day, and the revenue is the very one', sown[0] > 0 and after == sown, [sown, after])
         said, seen = re.compile(r'\b(nursery|bench(es)?)\b', re.I), []
-        for name in ['map', 'sow', 'timeline', 'succession', 'fields', 'water', 'climate', 'harvest', 'pick', 'seeds', 'assume']:
+        for name in ['map', 'sow', 'timeline', 'sowings', 'succession', 'fields', 'water', 'climate', 'harvest', 'pick', 'seeds', 'assume']:
             view(name)
             seen += words(name)
         started = page.evaluate("(() => { const e = LRFApp.state.engine; return e.plan.plantings.find(x => e.calc(x)?.sow && e.spaceKind(e.bedOf(x.bedId)) === 'bed'); })()")
@@ -513,7 +513,7 @@ try:
         left_in = money(goes)[1]
         said = re.compile(r'\b(greenhouses|climate|tunnels?|houses|each house|' + '|'.join(re.escape(n) for n in covered) + r')\b', re.I)   # the nursery's own heated benches are not Greenhouses
         seen = []
-        for name in ['map', 'sow', 'timeline', 'succession', 'trays', 'fields', 'water', 'equipment', 'pests', 'harvest', 'pick', 'seeds', 'assume']:
+        for name in ['map', 'sow', 'timeline', 'sowings', 'succession', 'trays', 'fields', 'water', 'equipment', 'pests', 'harvest', 'pick', 'seeds', 'assume']:
             view(name)
             seen += words(name)
         page.evaluate("LRFCropView.open('farm')")

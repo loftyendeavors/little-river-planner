@@ -36,7 +36,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Today** | The week's jobs, nursery and field |
 | **Map** | Where each crop goes |
 | **Timeline** | When each crop goes in and comes out |
-| **Successions** | Repeat plantings of one crop |
+| **Successions** | Which crops run out, and what to sow so that they don't |
 | **Nursery** | This week's trays, the benches, live trays and supplies |
 | **Climate** | The greenhouses, their readings and controls |
 | **Water** | Every zone's week for one approval, tanks and feed, clocks and soil readings |
@@ -123,7 +123,12 @@ Before a new date is applied, the window says which harvests and yields would ch
   - **Open ground:** a white pill marks a stretch when a whole bed is empty. Press it to see what fits, with what fills weeks you run short first. The crop you choose is drawn in the bed, and nothing is planted until you say so. The key at the top keeps only the beds with room.
   - **One garden at a time:** press a garden's name. On a phone the Timeline is under **More**.
   - The **Months** key changes the scale and goes to a day. It also shows the season strip, which plays the season week by week.
-- **Successions** plans one crop again and again, a whole bed at a time. Choose the crop, then **Days apart**, **Weekly amount** or **Back to back**, then the dates and the garden. It shows what each week would give before anything is added. If a date has no free bed, it says so. On the **Map**, press an open bed to do the same there: the harvest stands as hills under the beds, the new plantings in dark green, with each week's figure and the beds it comes from below.
+- **Successions** starts from your crops. The ones with weeks of nothing to pick come first, each with the day to sow.
+  - Press a crop: it says which weeks are empty, shows its harvest as hills, and lists the fewest sowings that fill them, in beds, towers or crates. The dark hill is what they would add. Open a sowing to change its day, bed or variety, or to leave it out. **Weeks To Fill** also takes an amount a week. Nothing is planned until **Add**, and **Undo** takes it back.
+  - A crop with no break shows its next sowings, to move or take out. **Start Earlier** and **Go On Later** make its season longer.
+  - On a phone it is under **More**.
+  - **Other Ways To Plan**, on a computer, holds the rest: whole beds a number of days apart, an amount a week, back to back, bench trays, and a crop not yet in the plan.
+- From an open bed: on the **Map**, press the bed to plan what goes in it week by week: the harvest stands as hills under the beds, the new plantings in dark green, with each week's figure and the beds it comes from below.
 
 ## Nursery and daily jobs
 
