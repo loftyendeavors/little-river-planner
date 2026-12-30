@@ -16,6 +16,7 @@
  *                                     the next turn of the wheel goes closer
  *   view.place(id)                    a bed's box on the screen, on the whole pixels it is drawn on
  *   view.near()                       is the camera closer than the whole farm?
+ *   view.film                         { draw() }: the year lies over the pictures (js/mapyear.js), which wait meanwhile; drawn anew wherever the camera goes
  *   view.setFront(day => front)       some beds come forward, the others step back (js/mapsay.js, inFront); null: none
  *   view.placesOf(garden)             where each of a garden's beds lies on the screen, its card under 'card'
  *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
@@ -232,6 +233,7 @@
       this.labels = h('div.np-map-names', { 'aria-hidden': 'true' });
       host.append(this.world, this.labels);
       this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })]]);
+      this.film = null;
       this.size();
       this.hands();
     }
@@ -633,6 +635,7 @@
         else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
         n.seen = seen;
       }
+      if (this.film) this.film.draw();
     }
 
     // ── hands: wheel, mouse, one finger, two. The ground stays under the hand; let go, it glides out ──
@@ -799,6 +802,11 @@
       if (!this.lay || !this.lay.gardens.length) return;
       this.front = this.frontOf ? this.frontOf(this.day) : null;
       if (this.asleep) return;
+      if (this.film) {
+        this.before = null;
+        this.name(this.goal.s);
+        return;
+      }
       const home = this.home(), to = this.goal, near = Math.abs(to.s / home.s - 1) > 0.003, w = this.w / 2 / to.s, tall = this.h / 2 / to.s, sweep = this.sweep;
       const today = { day: this.day, ask: this.ask, front: !!this.front, marks: this.before && this.before.day === this.day ? this.before.marks : this.say.marks(this.day) }, change = this.changed(this.before, today);
       this.before = today;
@@ -913,7 +921,7 @@
       const far = s < 2, scale = far ? this.home().s : s, area = g => g.sheet[2] * g.sheet[3], done = new Set(), gone = new Set();
       let any = false;
       for (const n of [...this.names.values()].sort((a, b) => area(b.g) - area(a.g))) {
-        const q = n.g.sheet, up = this.nameUp(n.g, scale), line = q[1] - (up - 8) / scale, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(g => Math.abs(g.sheet[1] - q[1]) < 9), [bold, thin] = [16, 15], size = t => Draw.width(t, bold, 600);
+        const q = n.g.sheet, up = this.nameUp(n.g, scale), line = q[1] - (up - 8) / scale, high = g => g.sheet[1] * scale - this.nameUp(g, scale), beside = g => Math.abs(g.sheet[1] - q[1]) < 9 || Math.abs(high(g) - high(n.g)) < 17, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(beside), [bold, thin] = [16, 15], size = t => Draw.width(t, bold, 600);
         // a name centered over its house may begin before the house does
         const begins = g => g.sheet[0] * scale + (done.has(g) && this.names.get(g.id)?.w ? Math.min(0, this.names.get(g.id).aside || 0) : 0);
         const upTo = list => (list.length ? Math.min(...list.map(begins)) - q[0] * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)));
@@ -923,11 +931,11 @@
         let room = [...named, ...across], edge = upTo(room), text = whole(edge), aside = 0;
         // a name wider than its house stands over its middle, or as near to that as the free ground on both sides lets it
         if (n.g.house) {
-          const W = q[2] * scale, beside = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] <= q[0] && (covers(g) || Math.abs(g.sheet[1] - q[1]) < 9));
+          const W = q[2] * scale, before = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] <= q[0] && (covers(g) || beside(g)));
           const by = g => this.names.get(g.id), starts = g => g.sheet[0] * scale;
           // where the garden to the left and its name end; one not yet named keeps room for its shortest name
           const ends = g => Math.max(starts(g) + (covers(g) ? g.sheet[2] * scale : 0), done.has(g) && by(g) ? starts(g) + (by(g).aside || 0) + by(g).w : Math.min(starts(n.g) - 8, starts(g) + size(this.lay.says(g).at(-1))));
-          const from = Math.max(far ? this.home().x * scale - this.w / 2 + 2 : -Infinity, ...beside.map(ends));
+          const from = Math.max(far ? this.home().x * scale - this.w / 2 + 2 : -Infinity, ...before.map(ends));
           const left = from + 8 - q[0] * scale, place = t => (size(t) <= W ? 0 : Math.min(0, Math.max(left, Math.min((W - size(t)) / 2, edge - size(t)))));
           const fits = says.find(t => place(t) + size(t) <= edge && (size(t) <= W || (place(t) >= left && place(t) + size(t) >= W)));
           if (fits) [text, aside] = [fits, Math.floor(place(fits))];
@@ -942,11 +950,13 @@
         // what stops it short: the nearest garden to its right. One already named is the larger of the two
         const wall = room.reduce((a, g) => (a && a.sheet[0] <= g.sheet[0] ? a : g), null);
         // under a larger garden only counts from far off: gardens that touch would otherwise hold the name back at every zoom
-        const way = gone.has(n.g) || (far && under) || (!text && done.has(wall));
+        let way = gone.has(n.g) || (far && under) || (!text && done.has(wall));
         done.add(n.g);
         text = text || n.g.name;
         while (text.length > 2 && aside + size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', hot = !!count && !this.front && root.LRFMapCare.is(this.ask) && root.LRFMapCare.hot(n.g, this.ask), key = `${text}|${count}|${bold}|${way}|${aside}|${up}|${hot}`;
+        if (far && /^.{1,6}…$/.test(text)) way = true;
+        const next = named.length ? Math.min(edge, upTo(named)) : edge;   // the count never takes a neighbor's room, as a name may
+        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= next) || '', hot = !!count && !this.front && root.LRFMapCare.is(this.ask) && root.LRFMapCare.hot(n.g, this.ask), key = `${text}|${count}|${bold}|${way}|${aside}|${up}|${hot}`;
         if (n.key === key) continue;
         any = true;
         Object.assign(n, { key, text, aside, up, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
@@ -978,9 +988,9 @@
       }
       this.tell.mark(this.exact);
     }
-    /** The season runs by itself, ten days a second; each garden's new picture comes in softly as its beds change. */
-    play(from, to) {
-      const t0 = clock(), GATHER = 0.8, PACE = 10;
+    /** The season runs by itself, ten days a second unless it is told another pace; each garden's new picture comes in softly as its beds change. */
+    play(from, to, PACE = 10) {
+      const t0 = clock(), GATHER = 0.8;
       this.playing = true;
       const frame = () => {
         if (!this.playing) return;

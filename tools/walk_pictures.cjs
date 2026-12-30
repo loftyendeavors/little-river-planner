@@ -4,6 +4,8 @@ module.exports = [
   'pictures/tower.webp', 'pictures/tower-plants.webp',
   // an empty crate from above, and the young plants that stand in it
   'pictures/crate.webp', 'pictures/crate-plants.webp',
+  // the plants that stand in the harvest sheet's beds
+  ...['basil', 'bean', 'beet', 'broccoli', 'bush', 'cabbage', 'carrot', 'cauliflower', 'chard', 'cherry', 'cucumber', 'eggplant', 'fernleaf', 'flower', 'kale', 'lacinato', 'lettuce', 'oakleaf', 'onion', 'parsley', 'pepper', 'pumpkin', 'radish', 'redleaf', 'romaine', 'spinach', 'squash', 'strawberry', 'sunflower', 'tomato', 'turnip'].map(name => 'pictures/bed-' + name + '.webp'),
   'pictures/meter-wh52.webp',
   // The two ways Scout sees the seed on a table.
   'pictures/seed-eye-phone.webp', 'pictures/seed-eye-glasses.webp',

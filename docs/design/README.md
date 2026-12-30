@@ -13,7 +13,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
 | Scout's tour of the app, live | `scout-tour/round-3/`; rounds 1 and 2 on branch `design/scout-tour-round-1` | **Kept**, round 3, five stops on the new pages (Dec 29, 2026) | #1296 |
 | Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
-| The next job on an iPhone's Home and Lock Screen | `iphone-widget/round-2/` | Round 1 kept (Dec 29, 2026, 2:58 pm), the form "The next job"; round 2 is the polish asked for with it | A word on the polish, and whether it may read seven days of jobs |
+| The next job on an iPhone's Home and Lock Screen | `iphone-widget/round-2/` | Round 1 kept (Dec 29, 2026, 2:58 pm), the form "The next job"; round 2, its polish, kept at 3:10 pm, and it may read seven days of jobs | The build: #1744, then #1745 |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | What the crew sees on their own phones, and what comes back to the owner | `crew/round-1/` | **Kept** (Dec 28, 2026) | #482 |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
@@ -35,7 +35,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
-| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-4/` | The sun, the hill and the soil tank **kept** (December 29, 2026, book pages 227, 228 and 230); Harvest round 4 drawn, page 232 | Build the three kept (#1715 to #1717); his word on Harvest |
+| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-7/` | All four **kept** (December 29, 2026, book pages 227, 228, 230 and 258) | Built: #1715 to #1717 and #1754 |
 
 ## Doing the work
 | Part | Newest drawing | State | Next |

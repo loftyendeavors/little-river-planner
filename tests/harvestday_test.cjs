@@ -111,5 +111,13 @@ check('beds are said by their numbers', said(12, 13, 14, 15) === '12 to 15' && s
 const rows = H.ground({ rows: 3, feet: 20 }, { once: false, picks: [{ date: day, part: [{ row: 2, from: 0, to: 8 }] }, { date: '2027-07-26', part: [{ row: 1, from: 0, to: 20 }] }] }, day);
 check('of a crop picked again and again, only the day’s own rows are done', JSON.stringify(rows.done) === '[0,8,0]', rows.done);
 
+// how much of a bed is cut: a head is gone once it is picked, so its bed is cleared from the start; a tomato's is picked over
+const heads = lots.flatMap(x => x.plantings).find(x => x.all > x.ripe + 1), vines = all.find(x => x.cropId === 'tomato').plantings[0];
+check('a bed of heads holds what later weeks give as well, and one that is picked over only this week’s', !!heads && heads.whole > heads.ripe && Math.abs(H.partOf(heads, heads.whole / 4) - 0.25) < 0.01 && Math.abs(vines.whole - vines.ripe) < 1e-6, heads && [heads.whole, heads.ripe, vines.whole, vines.ripe]);
+const cuts = H.cuts(lots[0]);
+check('what is to be cut in each bed comes to what the line needs', sum([...cuts.values()], n => n) === lots[0].need && [...cuts.keys()].every(id => lots[0].plantings.some(x => x.p.id === id)), [...cuts]);
+const quarter = Math.round(heads.whole / 4), stands = { rows: 2, feet: 40 }, again = read({ entries: [pick(heads, quarter, { date: '2027-07-20' })] }).lines.flatMap(x => x.plantings).find(x => x.p.id === heads.p.id);
+check('heads recorded without their rows are taken from the bed’s start, so the next cutting begins after them', again.all < heads.all && H.ground(stands, again, day).done.every(d => Math.abs(d - 40 * quarter / heads.whole) <= 0.5), H.ground(stands, again, day));
+
 console.log(JSON.stringify({ passed, of, failed }));
 process.exitCode = failed.length ? 1 : 0;

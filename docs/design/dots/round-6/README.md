@@ -1,6 +1,6 @@
 # Harvest: what to cut, round 6
 
-Drawn December 29, 2026, on the planner's made-up July week. **It waits for an answer in the review book.**
+Drawn December 29, 2026, on the planner's made-up July week. Its first way, the heads in their rows, was **kept** the same day at 3:56 pm with better plants asked for (#1754).
 
 Round 5 drew the bed itself with a photo of the crop along its rows. It was turned down the same day: "Use dots or shapes or nicely done icons not this". Rounds 1 to 4 were dots, bars filled as far as they are to be picked, a bed seen from above, and pillars like Water's; the last was turned down because water's shape has nothing to do with a harvest.
 

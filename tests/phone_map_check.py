@@ -32,6 +32,15 @@ PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = [], w = ms
       const f = A.face(); if (open ? !['crops', 'succession'].includes(A.mode()) : !f || f.bed !== id) bad.push([g.name, id, f && f.kind, A.mode()]); if (open) A.esc(); else LRFApp.select(null); }
     A.whole(); await w(60); }
   return bad.slice(0, 5); }"""
+# The Year on a phone: a tile a garden there too; one pressed lists its beds, a key lists only its own, and the next question gives the tiles back
+YEAR = """async day => { const P = LRFMapPage, Y = LRFMapYear, bad = [], w = ms => new Promise(r => setTimeout(r, ms)), rows = () => [...document.querySelectorAll('.np-year-list li')], lay = P.lay(); P.setAsk('year'); P.view().setDay(day); await w(300);
+  const tiles = [...document.querySelectorAll('.np-fm-tile')], g = lay.gardens.find(g => g.kind === 'beds' && g.beds.length > 1), n = Y.on(day);
+  if (tiles.map(t => t.dataset.garden).sort().join() !== lay.gardens.map(g => g.id).sort().join() || !document.querySelector('.np-year-tiles')) bad.push('not one tile a garden');
+  for (const el of [...tiles, ...document.querySelectorAll('.np-year button, .np-year-hill')]) { const r = el.getBoundingClientRect(); if (r.width && (r.left < 0 || r.right > innerWidth || r.height < 40)) bad.push(['past the side, or too small to press', el.textContent]); }
+  if (document.documentElement.scrollWidth > innerWidth) bad.push('the page goes past the side');
+  document.querySelector(`.np-fm-tile[data-garden="${g.id}"]`).click(); await w(50); if (rows().length !== g.beds.length || (Y.lit().front || []).length !== g.beds.length) bad.push(['a garden pressed does not list its beds', rows().length, g.beds.length]);
+  document.querySelector('.np-year-keys [data-look="pick"]').click(); await w(50); if ((Y.lit().front || []).length !== n.pick || !n.pick) bad.push(['a key does not light its beds alone', n.pick]);
+  P.setAsk('name'); await w(300); if (document.querySelector('.np-year-tiles') || !document.querySelector('.np-fm-tile .np-fm-beds')) bad.push('the tiles do not come back'); return bad; }"""
 # gardens whose names begin alike: with less room each still says what tells it from the others
 SAYS = """() => { const names = ['Glass GH Garden (East) - Shade', 'Glass GH Front', 'Glass GH Garden South', 'Production House A', 'Production House B', 'Front Field South', 'Hoop (Lower) Left', 'Hoop (Lower) Right'], lay = LRFMapLay.whole(names.map((name, i) => ({ id: 'g' + i, name, beds: [], sheet: [i * 9, 0, 5, 5] })));
   return lay.gardens.map(g => lay.says(g)[lay.says(g).length - 1]); }"""
@@ -56,6 +65,8 @@ with sync_playwright() as p:
         said = page.evaluate(SAYS); check(at + "gardens whose names begin alike are told apart by a short name", said == ["East", "Glass Front", "South", "House A", "House B", "Front South", "Left", "Right"], said)
         small = page.evaluate("['text', 'number', 'date', 'search'].map(type => { const i = document.createElement('input'); i.type = type; document.body.append(i); const s = parseFloat(getComputedStyle(i).fontSize); i.remove(); return s; }).filter(s => s < 16)"); check(at + "a box has letters an iPhone doesn't enlarge the page for", not small, small)
         bad = page.evaluate(PRESSED, 200); check(at + "every garden opens from its tile, and every bed, tower and crate in it answers a press", not bad, bad)
+
+        bad = page.evaluate(YEAR, 200); check(at + "The Year stands on the same tiles, a garden pressed lists its beds, a key lights only its own, and the tiles come back", not bad, bad)
 
         def bed_of(id):
             page.wait_for_function("id => { const now = LRFMapPage.acts().garden.now; return now && now.garden.beds.some(b => b.id === id); }", arg=id)

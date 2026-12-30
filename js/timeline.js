@@ -90,7 +90,9 @@
   const idx = d => E.dayDiff(d, yearStart());
   const xOf = d => idx(d) * ppd;
   const clampDay = d => d < yearStart() ? yearStart() : d > yearEnd() ? yearEnd() : d;
-  const laneRoom = () => Math.max(120, $('tlScroll').clientWidth - labelW);
+  // held through one drawing of the scale (showScale): to measure it after a bar has moved makes the browser lay the whole chart out again
+  let roomHeld = 0;
+  const laneRoom = () => roomHeld || Math.max(120, $('tlScroll').clientWidth - labelW);
   const opensAt = () => idx(new Date(App.planYear(), OPENS_AT, 1));
   /** Whether what starts on this day of the year can be slid under the names while the year from April 1 fits the page. A day over, as a name stands a little way in. */
   const beganEarly = a => a <= opensAt() + 1;
@@ -1218,8 +1220,8 @@
 
   // ── scale and filter ──
   function showScale() {
-    applyScaleStyle();
-    refit();
+    roomHeld = laneRoom();
+    try { applyScaleStyle(); refit(); } finally { roomHeld = 0; }
   }
   /** Change the scale, keeping the day under `anchorX` (a screen x; the middle of the lanes if none) where it is. */
   function setScale(next, anchorX, remember = true) {
