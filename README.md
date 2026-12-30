@@ -14,11 +14,13 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 ## What it does
 
+It works on a computer and on a phone, which has a layout of its own.
+
 ### Plan the season
 
-- **Map.** The whole farm on one page, garden by garden. Pick a crop, and every bed that can take it says when you would pick. Press one and plant it, carry a crop to another bed, split a bed between crops, and see any day of the season. A crop can't be put on ground that is already taken.
+- **Map.** The whole farm on one page, garden by garden. Pick a crop, and every bed that can take it says when you would pick. Press one and plant it, carry a crop to another bed, or split a bed between crops. It can also show water and health bed by bed, or play the whole year from January to December.
 - **Timeline.** Every planting from nursery to turnover, with the open weeks between them.
-- **Successions.** Which crops run out before the season ends, and the fewest sowings that fill those weeks, in beds, towers or crates. Also repeat plantings a set number of days apart, back to back, or to an amount wanted each week.
+- **Successions.** Starts from the crops that will have weeks with nothing to pick, shows each one's harvest as hills, and works out the fewest sowings that fill the gaps, in beds, towers or crates. On a computer it also plans repeats a set number of days apart.
 - **Crop figures.** The days, spacing, yield and price behind every number, crop by crop. A change says what it does to the plan and to projected revenue, and can be undone.
 
 | Map | Timeline |
@@ -27,10 +29,13 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 ### Do the work
 
-- **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded.
+- **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded. On a phone, **Outdoors** shows one job at a time in large letters, to read in bright sun.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
-- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them. Today, the harvest sheet and a bed’s card say it too.
-- **Seed.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture, and reads a variety's details from a supplier's page.
+- **Harvest sheet.** What to pick, garden by garden in the order you walk them, and from which beds. An amount typed wrong is put right where it stands.
+- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
+- **Crew.** A helper gets a link and uses their own phone for the jobs, the Map, what to pick and the farm walk, without seeing prices, orders or customers' names.
+- **When a planting fails** in a field bed, the planner shows what can still finish there and drafts the words for each kitchen that was counting on it.
+- **Seed library.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture or by voice, and reads a variety's details from a supplier's page.
 - **Scout,** the assistant. Ask by voice or typing: "What's in House A bed 2?" or "I picked 8 lb of tomatoes." Every change is shown for a yes before it is saved.
 
 ![The Nursery's week: each tray to fill, its variety, its seed and where it goes](docs/images/nursery.webp)
@@ -45,9 +50,9 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 ### Run the houses and the water
 
 - **Climate.** Live readings, tonight's outlook and the controls of each greenhouse, through its HeadGrower controller.
-- **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. A garden's own page shows the water it got since planting and how much of the week's need was met. A zone is set up by pressing the beds its valve waters. A soil meter is placed by pressing its spot on a bed, and says when that bed is watered next. The fertilizer shelf draws its bags, and says how many to buy by which day. A garden's lab tests show what is low, good or high by the lab's own range, and how much to feed. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters and leaks.
+- **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. A zone is set up by pressing the beds its valve waters, and a soil meter by pressing its spot on a bed. The fertilizer shelf says how many bags to buy by which day, and a garden's lab tests show what is low and how much to feed. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters and leaks.
 - **The farm walk.** One question a page, on a phone, in the greenhouse: how the plants look, how thick the stems are, leaks, and what is wrong and where, touched on a drawing of the beds. It asks again about each problem until it is gone, and ends on the week's jobs. Scout can ask the questions aloud and take the answers by voice.
-- **One weekly move for each house.** The walk and the readings feed one set of rules, which suggests a single change for the week and says why.
+- **One weekly move for each house.** The walk and the readings feed one set of rules, which suggests a single change for the week and says why. The suggestion is not sent to the greenhouse, and an approved watering week is not yet sent to the irrigation clocks.
 
 <p>
   <img src="docs/images/walk-houses.webp" width="280" alt="The farm walk's opening page: each house with one key to start">
@@ -60,12 +65,13 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 
 | Works today | Being built | Planned |
 |---|---|---|
-| Map, on a laptop and on a phone, over the farm's own land | A new look, page by page, on laptop and phone | A guided first setup |
-| Timeline, Successions, crop figures, what can still finish in a bed after a crop fails | Sign-in with an email address and a code | Insects by degree days, and what was sprayed and released |
-| Nursery, jobs, seed stock and orders | | |
-| Forecast, restaurant links, orders | | |
-| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | |
+| Map, on a laptop and on a phone, over the farm's own land | The new look, on the pages still to come | A guided first setup |
+| Timeline, Successions, crop figures | Sign-in with an email address and a code | Insects by degree days, and suggested spray and release dates |
+| Nursery, jobs, harvest sheet, seed stock and orders, pest records | | Approved watering sent to the irrigation clocks |
+| Forecast, restaurant links, kitchens, orders | | The house's weekly move sent to the greenhouse |
+| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | How many beds of each crop to grow next year |
 | Climate readings and controls, water records, the farm walk by thumb or by voice, one weekly approval for every irrigation zone, disease risk for each house | | |
+| **A Season with Scout,** a walk through the farm's year, and parts of the farm switched off when they aren't needed | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
 
