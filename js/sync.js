@@ -410,13 +410,14 @@
       // The farm photo changed on two devices, on a farm that saves itself: each keeps its own, and nothing is written over, until one is
       // chosen by adding a photo here again, be it the same one. Versions hold no photos, so the one lost could not be had back.
       // The cloud's is looked at once: it may be the very photo that is here, sent from here and its answer lost, or added on both.
-      let apart = null, alike = false;
-      if (itself() && localMapKey && mapChangedHere && mapChangedRemote && remoteMap) {
+      let apart = null, alike = false, chosen = false;
+      if (itself() && localMapKey && (mapChangedHere || cfg.mapApart) && mapChangedRemote && remoteMap) {
         const had = cfg.mapApart || {}, added = ex.map.at || '';
         if (had.etag !== remoteMap) {
           const { etags } = await fetchPhotos({ map: remote.map });
           apart = { etag: etags.mapEtag, theirs: etags.mapKey, key: localMapKey, added };
         } else if (had.key === localMapKey && !(added > (had.added || ''))) apart = had;
+        else chosen = true;
         alike = (apart || had).theirs === localMapKey;
         if (alike) { change.mapEtag = (apart || had).etag; change.mapKey = localMapKey; apart = null; }
       }
@@ -424,7 +425,7 @@
 
       if (apart || alike) {
         /* neither is sent or taken in */
-      } else if (ex && ex.map && ex.map.bytes && (mapChangedHere || mapGone || (!cfg.mapEtag && !remoteMap))) {
+      } else if (ex && ex.map && ex.map.bytes && (mapChangedHere || chosen || mapGone || (!cfg.mapEtag && !remoteMap))) {
         change.mapEtag = (await call('PUT', '/file/map', { body: ex.map.bytes, headers: { 'x-lrf-type': ex.map.mime || 'image/jpeg' } })).etag;
         change.mapKey = localMapKey;
       } else if (!mapChangedHere && mapChangedRemote && remote && remote.map) {
@@ -547,7 +548,7 @@
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
       // Left with no farm photo though the cloud has one: its stamp is forgotten, and the next look brings it.
       const bare = there && !(await host.extras()).map ? { mapEtag: null, mapKey: null } : {};
-      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, opened: opened.at || openedAt(), sent: null, crewKey: null, ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
+      keep({ base: etag, key: opened.key, savedAt: meta.savedAt || null, line: typeof meta.line === 'string' ? meta.line : null, opened: opened.at || openedAt(), sent: null, crewKey: null, ...(cfg.mapApart && photos.etags.mapEtag ? { mapApart: null } : {}), ...photos.etags, ...bare, extrasKey });   // a photo kept here that the cloud has not: sent at the next look
       if (cfg.holdFirst) keep({ holdFirst: null });
       const now = stored();
       keep(words(now, now && now.ok)); noted = true; behind = false;

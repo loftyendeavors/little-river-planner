@@ -1470,6 +1470,10 @@ for (const joins of [false, true]) {
     ja.map = photo(7); await ja.sync.run('poll'); const n = wj.calls.length, met = await lost.sync.run('poll');
     check('and one device given the photo the other holds settles it on both, with nothing sent', /two devices/.test(again.photoNote) && !met.photoNote && there() === 7 && puts(n) === 0, [again.photoNote, met.photoNote, there(), puts(n)]);
 
+    ja.map = photo(9); await ja.sync.run('poll'); lost.map = photo(10); await lost.sync.run('poll');
+    lost.map = photo(7, '2027-05-02T10:00:00Z'); const old = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('the photo both had before, put back on one of them, is the one chosen too', !old.photoNote && there() === 7 && first(lost) === 7 && first(ja) === 7, [old.photoNote, there(), first(lost), first(ja)]);
+
     lost.map = null; ja.map = photo(8); await ja.sync.run('poll'); await lost.sync.run('poll'); await lost.sync.run('poll');
     check('a device that has lost its farm photo takes the cloud\'s', first(lost) === 8, first(lost));
   }
