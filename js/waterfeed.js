@@ -76,6 +76,11 @@
   // never stored on the report: a device that added the run before the typed watering reached it would otherwise have stored a
   // job of its own, and the one watering would count twice once the two books met.
   const NEAR = 5 * 60000, fromController = r => r.kind === 'run' && String(r.id).startsWith('hw:');
+  /** The reports that say what fed a watering. What a clock's run carried is worked out from the tanks as they stood, so what somebody wrote down stands over it. */
+  function feedReports(reports) {
+    const all = reports.filter(r => r.feed), said = all.filter(r => !fromController(r));
+    return said.length ? said : all;
+  }
   // A time as it sorts: one that is missing comes after every one that is there (letters sort after digits).
   const timeKey = time => String(time || 'none');
   // A row that is no record is passed over, and a report that does not say when it was written down comes after those that do.
@@ -125,10 +130,10 @@
       const flowConflict = kind === 'run' && chosen.status!=='Skipped' && unmetered && new Set(pending.map(r=>flowKey(r.flow))).size>1;
       const shareConflict = kind === 'run' && chosen.status!=='Skipped' && !unmetered && new Set(pending.filter(r=>r.flow).map(r=>flowKey(r.flow))).size>1;
       const scopeConflict = kind === 'run' && new Set(pending.map(scopeKey)).size>1;
-      const feedReports=pending.filter(r=>r.feed);
+      const fedBy=feedReports(pending);
       const reportedMeter=pending.find(r=>r.meter!=null)?.meter;
-      const feedConflict=kind==='run' && (new Set(feedReports.map(r=>feedKey(r.feed))).size>1 ||
-        (reportedMeter!=null && feedReports.some(r=>r.feed.mode==='part' && r.feed.treated>reportedMeter)));
+      const feedConflict=kind==='run' && (new Set(fedBy.map(r=>feedKey(r.feed))).size>1 ||
+        (reportedMeter!=null && fedBy.some(r=>r.feed.mode==='part' && r.feed.treated>reportedMeter)));
       const planned = kind === 'run' && !differing('planned') ? pending.find(r => r.planned != null)?.planned ?? null : null;
       const unsettled = pending.filter(r => r !== chosen && (
         kind === 'refill' && (!r.reminder || !chosen.reminder || r.at.slice(0,16) !== chosen.at.slice(0,16) || JSON.stringify(r.items) !== JSON.stringify(chosen.items) || r.remainder !== chosen.remainder || r.gallons !== chosen.gallons) ||
@@ -386,10 +391,10 @@
   }
   function feedDelivery(group) {
     // The injector's evidence belongs to the watering, whichever report's figures were accepted for its water: a controller's
-    // report chosen in a review carries no feed of its own and must not take the grower's away.
-    let feed=group.chosen.feed;
+    // report chosen in a review must not take the grower's away.
+    const others=feedReports(group.reports);
+    let feed=others.includes(group.chosen)?group.chosen.feed:null;
     if(!feed) {
-      const others=group.reports.filter(r=>r.feed);
       if(new Set(others.map(r=>feedKey(r.feed))).size>1) return {feed:others[0].feed,held:true};
       feed=others[0]?.feed;
     }
@@ -1815,7 +1820,7 @@
     return { target, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
+  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedReports, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, MOST_LINES, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,

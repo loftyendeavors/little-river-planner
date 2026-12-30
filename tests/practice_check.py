@@ -374,6 +374,11 @@ def july(p, width):
     check(name("every zone has its minutes to approve, every tank its level, and every clock is on"), tanks >= 8 and unmarked == 0, [tanks, unmarked])
     if shots:
         page.screenshot(path=str(shots / f"july-clocks-{width}.png"))
+    hook("ck-pending-runs").first.click()
+    hook("ck-add-runs").click()
+    added = ev("""() => { const W = LRFWaterFeed; return W.groups(LRFApp.state.plan.lrfNext.waterFeed, 'run').filter(g => /^hw:/.test(g.chosen.id) && !g.chosen.id.endsWith(':practice'))
+      .map(g => [g.chosen.label, W.water(g).gallons, W.feedDelivery(g)?.totals?.n ?? null]); }""")
+    check(name("runs added from the clocks keep their gallons and the nitrogen that went with them"), len(added) > 0 and all(gallons > 0 and n > 0 for _, gallons, n in added), added)
     OPEN = "LRFService.ask('/hw/status').then(s => s.controllers.map(c => c.zones.filter(z => z.running).length + (c.suspendedUntil ? 's' : '')).join())"
     reads = [ev(OPEN)]
     for body in ("{ action: 'stopall', controller: c[0].id }", "{ action: 'run', controller: c[0].id, zone: c[0].zones[0].id, seconds: 600 }",

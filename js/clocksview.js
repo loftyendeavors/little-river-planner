@@ -883,7 +883,7 @@
       const b = book();
       const fresh = H.pending(b, planZones(), found.ready.map(x => x.run)).ready;
       if (fresh.length) {
-        const addedRes = H.add(b, fresh, null);
+        const addedRes = H.add(b, fresh, root.LRFGardenWater.clockRun(App.state.engine, b));
         const msg = countWord(addedRes.added.length, 'controller run') + ' added';
         if (App.saveWaterFeed(addedRes.book, msg, addedRes.undo)) {
           UI.toast(msg, { label: 'Undo', run: App.undo });
