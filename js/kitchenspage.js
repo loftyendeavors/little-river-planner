@@ -53,7 +53,7 @@
         } catch (_) {
           return false;   // a page that can't be laid out offers nothing
         }
-        return root.LRFAskLog.offers(sheet, key, monday, plan.crops);
+        return root.LRFAskLog.offers(sheet, key, monday, eng.crops());
       } };
     });
   }

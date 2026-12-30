@@ -129,8 +129,8 @@
    * inbox: what the chef links hold ({ batches, conversations }). pages: which kitchens have a page, and how it is set (js/cheflinks.js). crops: the farm's seed library as the chef's page lists it
    * (js/cheflinks.js, catalog). model: the commercial forecast. today: 'YYYY-MM-DD'; a week that is over is not asked for any more.
    *
-   * Gives every kitchen as { id, name, note, stale, sent, open, held, asks }, `stale` where its plan is of an older page and is not read, `sent`
-   * when it sent the one that is, `open` where its page can be asked from. `held`: what the service keeps back and has still, 'page' (the plan
+   * Gives every kitchen as { id, name, note, stale, sent, listed, open, held, asks }, `stale` where its plan is of an older page and is not read, `sent`
+   * when it sent the one that is, `listed` when it sent its list, `open` where its page can be asked from. `held`: what the service keeps back and has still, 'page' (the plan
    * it sent, while its page is for Season Planning) or 'all' (its list too, while its page is paused). An ask:
    * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
    * `asked` 0 is any amount. `each`: what a list asks for a week, whichever weeks there is some.
@@ -153,7 +153,7 @@
         return { ...a, key, sign, each: a.amount || 0, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
           answer: had && had.asked === sign ? had : null, was: had && had.asked !== sign ? had : null };
       });
-      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, 
+      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, listed: list ? list.at : '',
         sent: entry ? entry.batch.at : '', open, held: !page || open || entry ? '' : page.paused ? 'all' : 'page', asks };
     });
 
