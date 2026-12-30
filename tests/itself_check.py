@@ -9,6 +9,9 @@ usage: python3 -I itself_check.py <app-dir> <shots-dir> <repo-dir>
   - a whole plan loaded with no signal is still known for one after the page is closed and opened: what it lacks is not taken out of the farm;
   - going back to a version is one step: the other device follows and keeps what it did meanwhile, and Undo and Redo leave that as it is;
   - a farm photo changed on both stays as each has it until one is added again, be it the same;
+  - a plan the browser's small store has no room for is there after a reload and reaches the other device; with no room in the database either, a
+    change still reaches the account, and what opens after a reload is the account's plan;
+  - no signal, a service that has failed for a day, a sign-in that has ended and a full browser each say one line, and all else says nothing;
   - two plans that can't be joined: the farm's is open, this device's is an earlier version, and Loose ends says so;
   - the farm at the root address is asked as before until its setting says otherwise (tools/sync_client_test.mjs; here, that its choice is still shown).
 """
@@ -391,6 +394,59 @@ with sync_playwright() as pw:
           const l = await S.list(), body = id => new Promise(done => { const r = indexedDB.open('lrf-next-snaps'); r.onsuccess = () => { const q = r.result.transaction('text').objectStore('text').get(id); q.onsuccess = () => { r.result.close(); done(typeof q.result); }; }; });
           const mine = l.filter(s => /^day:z/.test(s.why)); return [l.filter(s => /^day:y/.test(s.why)).length, mine.length <= S.KEEP_AUTO && mine.length > 0, mine.some(s => s.season), await body(mine[0].id), (l.find(s => /^day:y/.test(s.why)) || {}).season]; }""")
         check('the season\'s versions stay when the browser signs out of the farm, and those kept there are neither marked nor packed', out == [30, True, False, 'string', True], out)
+
+        # ── 6. a plan the browser's small store has no room for ──
+        where = 'a large plan'
+        BAR = "(() => { const s = document.getElementById('saveState'), k = s.querySelector('.np-said-key'), r = s.getBoundingClientRect(); return { shown: !s.hidden && r.height > 0, state: s.dataset.state, text: s.textContent, key: k ? k.textContent : '', fits: r.left >= 0 && r.right <= innerWidth && s.scrollWidth <= s.clientWidth + 1 }; })()"
+        stored = lambda page: page.wait_for_function("!LRFApp.pending()")
+        look(A); look(B)
+        calm = [A.evaluate(BAR)['shown'], B.evaluate(BAR)['shown']]
+        B.route(SYNC + '/**', lambda r: r.abort())
+        B.evaluate("() => { LRFApp.state.plan.settings.padding = 'x'.repeat(6000000); }")
+        edit(B, X1, {'price': 51}); settled(B, 'waiting'); stored(B); settle(B)
+        line = B.evaluate(BAR)
+        B.screenshot(path=os.path.join(shots, 'no-signal.png'))
+        check('no signal: one calm line that says the change is kept on this device, with nothing to press', line['shown'] and line['state'] == 'waiting' and line['key'] == '' and 'No signal' in line['text'] and 'kept on this device' in line['text'] and line['fits'] and calm == [False, False], [calm, line])
+        B.reload(); ready(B)
+        again = [B.evaluate(P, X1)['price'], B.evaluate("(LRFApp.state.plan.settings.padding || '').length"), B.evaluate("localStorage.getItem('lrf-next:plan').length < 500")]
+        B.unroute(SYNC + '/**')
+        look(B); look(A)
+        check('a plan of over 6 million characters changed with no signal is there after a reload, and back in signal the laptop has it', again == [51, 6000000, True] and A.evaluate(P, X1)['price'] == 51 and A.evaluate("(LRFApp.state.plan.settings.padding || '').length") == 6000000 and not B.evaluate(BAR)['shown'], [again, A.evaluate(P, X1), B.evaluate(BAR)])
+
+        where = 'no room in either store'
+        NO_ROOM = "() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (['plan', 'snaps', 'text'].includes(this.name)) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; }"
+        B.evaluate(NO_ROOM)
+        edit(B, X1, {'price': 52}); settled(B, 'in-step'); settle(B)
+        line = B.evaluate(BAR); look(A)
+        B.screenshot(path=os.path.join(shots, 'not-stored.png'))
+        check('with no room in either store the change still reaches the account, and the bar has one line with one key', A.evaluate(P, X1)['price'] == 52 and line['shown'] and line['state'] == 'error' and line['key'] != '' and 'kept on this device' not in line['text'] and line['fits'], [A.evaluate(P, X1), line])
+        B.route(SYNC + '/**', lambda r: r.abort())
+        B.reload(); ready(B); B.evaluate(NO_ROOM)
+        older = B.evaluate(P, X1)['price']
+        B.unroute(SYNC + '/**')
+        look(B, None)
+        check('opened again, this device takes the account\'s plan over its own older one, with no room to keep that one, and nobody is asked', older == 51 and B.evaluate(P, X1)['price'] == 52 and not B.evaluate(ASKED) and not B.evaluate("!!document.querySelector('dialog[open]')") and B.evaluate(ENDS) == rows, [older, B.evaluate(P, X1), B.evaluate(ENDS)])
+        B.reload(); ready(B); look(B); stored(B)
+        check('with room again it is kept here as before, and the bar says nothing', B.evaluate(P, X1)['price'] == 52 and not B.evaluate(BAR)['shown'], B.evaluate(BAR))
+
+        where = 'the lines that need the grower'
+        B.route(SYNC + '/**', lambda r: r.abort())
+        edit(B, X1, {'price': 53}); settled(B, 'waiting')
+        B.evaluate("() => { const n = JSON.parse(localStorage.getItem('lrf-next:sync')); n.failedAt = new Date(Date.now() - 25 * 3600000).toISOString(); localStorage.setItem('lrf-next:sync', JSON.stringify(n)); }")
+        B.reload(); ready(B); settled(B, 'waiting'); settle(B)
+        line = B.evaluate(BAR)
+        B.unroute(SYNC + '/**')
+        B.click('#saveState'); settled(B, 'in-step'); look(A); settle(B)
+        check('a service that has not answered for a day: one line with one key, which sends what waits', line['shown'] and line['state'] == 'error' and line['key'] != '' and line['fits'] and A.evaluate(P, X1)['price'] == 53 and not B.evaluate(BAR)['shown'], [line, A.evaluate(P, X1), B.evaluate(BAR)])
+        B.route(SYNC + '/**', lambda r: r.fulfill(status=401, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}, content_type='application/json', body='{"error":"Sign in"}'))
+        B.evaluate("() => LRFApp.sync().run('poll')"); settled(B, 'signin'); settle(B)
+        line = B.evaluate(BAR)
+        B.screenshot(path=os.path.join(shots, 'signed-out.png'))
+        if line['shown']:
+            B.click('#saveState'); wait_until(B, "!!document.querySelector('#syncDlg[open]')")
+        asks = B.evaluate("!!document.querySelector('#syncDlg[open] #syncKey')")
+        B.unroute(SYNC + '/**')
+        check('a sign-in that has ended: one line with one key, which opens the sign-in', line['shown'] and line['state'] == 'error' and line['key'] != '' and line['fits'] and asks, [line, asks])
         check('no error on either page', A.errors == [] and B.errors == [], [A.errors[:3], B.errors[:3]])
     except Exception as e:
         check('the check ran to its end', False, [repr(e)[:300], where])

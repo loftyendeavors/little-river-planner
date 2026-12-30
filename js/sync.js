@@ -37,6 +37,8 @@
  * storage (it is not when a save was refused or failed). A page that starts from a stored plan whose count is under `n`,
  * or from another plan than the one noted when `stored` is false, has a plan that is behind: it is never sent by itself.
  * The page asks which plan to keep. A note that lacks the two words says nothing: not known is never behind.
+ * On a farm that saves itself nobody is asked: a stored plan that is behind, is no later than the note and is untouched since the page
+ * opened is one the plan sent was made from (`superseded`), so the cloud's opens over it. Changed since, it is set aside as below.
  *
  * Three more words are kept for joining. `line`: the plan's line. A send that replaces a whole plan (one loaded over the open
  * one, or "keep this plan" over the cloud's) starts a new line; every other send carries the line on. Two plans are joined only
@@ -66,6 +68,7 @@
  *   open(text, { image, thumbs, sentThumbs, sameMap, why, from, may })  -> { key, loads, unsentPhotos } once the plan is open here (sentThumbs: the small photos both held when last in step; sameMap: the farm photo beside the cloud's plan is the very one that is here, so it is not sent along)          photos({ image, thumbs })
  *                   `may`: given when nobody asked for it. Asked in the same turn the plan is swapped: false, and nothing is
  *                   replaced. Nothing is asked of the grower either: what would need an answer is not opened.
+ *                   `older`: the plan here is one the plan coming in was made from. It is opened though no version of the older one can be kept.
  *   loads()         how many whole plans have been loaded over the open one       device()   say(message)
  *   opened()        when the plan open here was opened as a whole one, as noted in the plan itself: the same after the page is opened again
  *   stored()        -> { n, ok }: the count beside the stored plan, and whether the plan open here is in the browser's storage;
@@ -158,7 +161,17 @@
       try { return host.mode() === 'plan' && ((Number.isInteger(cfg.n) && s.n < cfg.n) || (cfg.stored === false && host.key() !== cfg.key)); } catch (_) { return false; }
     })();
     const emit = () => { const now = info(); for (const fn of listeners) { try { fn(now); } catch (_) { /* a listener's fault is not the sync's */ } } };
-    const set = (status, error) => { st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
+    /**
+     * Since when nothing has been answered, on a farm that saves itself: noted in this browser, so that a day of it is a day though the page was
+     * closed. No signal is no failure of the service's: a day in the field is not counted.
+     */
+    const failing = status => {
+      if (!itself()) return;
+      const online = !root.navigator || root.navigator.onLine !== false;
+      if (status === 'error' || (status === 'waiting' && online)) { if (!cfg.failedAt) keep({ failedAt: new Date().toISOString() }); }
+      else if (cfg.failedAt && ['in-step', 'newer', 'joining', 'conflict', 'empty', 'signin'].includes(status)) keep({ failedAt: null });
+    };
+    const set = (status, error) => { failing(status); st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
     const configured = () => !!(cfg.url && cfg.token);
     /** Does this farm save itself? As the service last said, so a device that starts with no signal knows. */
     const itself = () => cfg.itself >= 1;
@@ -171,9 +184,27 @@
     const loadedSince = () => host.loads() !== st.loads || (itself() && cfg.opened !== undefined && cfg.opened !== openedAt());
     /** Does this device join another's changes by itself, by the farm's way or by its own setting? */
     const joins = () => itself() || !!cfg.join;
+    // What the page opened with: the plan's fingerprint, the count it was stored under, and a send that had no answer yet.
+    const began = { n: (stored() || { n: null }).n, key: itself() && host.mode() === 'plan' ? host.key() : null, sent: (cfg.sent && cfg.sent.savedAt) || '' };
+    /**
+     * Is the plan open here, untouched since the page opened, one that was stored before the plan last sent from this browser? The cloud's then takes its
+     * place, on a farm that saves itself. A plan stored after that note may hold work that is nowhere else, though it is behind too: a second
+     * window that opened the older plan and went on from it.
+     */
+    const superseded = () => itself() && behind && began.key !== null && began.n !== null && Number.isInteger(cfg.n) && began.n <= cfg.n && host.mode() === 'plan' && host.key() === began.key && host.loads() === st.loads;
+    /**
+     * A send whose answer was lost turns out to be the plan the cloud holds. Was it ever stored here? Where the page was closed since and it was not,
+     * the plan that opened is the one from before it: behind, and never sent over it. Told apart on a farm that saves itself, where the send says so.
+     */
+    function heardLate(sent) {
+      if (!itself() || sent.stored === undefined) return;
+      const now = stored(), before = began.sent === sent.savedAt;
+      keep(before ? { n: sent.n, stored: sent.stored } : words(now, sent.stored || (now && now.ok)));
+      if (before && !sent.stored && began.n !== null && began.n <= sent.n && began.key !== sent.key) behind = true;
+    }
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
-        savedAt: cfg.savedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
+        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
@@ -276,7 +307,7 @@
       joined = joined || String(cfg.key || '').startsWith('joined:');   // taken in, and not yet sent: said again at every try
       const meta = { savedAt: p.savedAt, device: host.device(), label: cfg.label || '', plantings: p.plantings, waiting: p.waiting, year: p.year, enc: packed.enc, bytes: p.text.length,
         ...(line ? { line } : {}), ...(joins() || cloudKnows() ? { m: KNOWS } : {}), ...(joined && !whole ? { merged: true } : {}) };
-      keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line, opened } });   // before the request: should its answer be lost, the next look knows this send again
+      keep({ sent: { savedAt: p.savedAt, key: p.key, bytes: p.text.length, line, opened, ...(itself() && was ? { n: was.n, stored: was.ok } : {}) } });   // before the request: should its answer be lost, the next look knows this send again
       const done = await call('PUT', '/plan', { body: packed.bytes, headers: { 'x-lrf-base': base || 'none', 'x-lrf-meta': metaHeader(meta), ...(whole ? { 'x-lrf-replace': '1' } : {}) } });
       keep({ base: done.plan.etag, key: p.key, savedAt: p.savedAt, line, opened, sent: null, crewKey: null });
       if (cfg.holdFirst) keep({ holdFirst: null });
@@ -517,8 +548,8 @@
       keep({ ...got.etags, extrasKey });
       return true;
     }
-    /** Open the cloud's plan here. The plan open here is kept as a snapshot first (the app sees to that). `may`: see `open`, above. `told`: called once it is open and noted. */
-    async function pull(why, may, told) {
+    /** Open the cloud's plan here. The plan open here is kept as a snapshot first (the app sees to that). `may`: see `open`, above. `told`: called once it is open and noted. `older`: see `open`, above. */
+    async function pull(why, may, told, older) {
       set('receiving');
       const res = await call('GET', '/plan', { raw: true }), meta = readMeta(res), etag = res.headers.get('x-lrf-etag');
       const text = await unpack(new Uint8Array(await res.arrayBuffer()), meta.enc);
@@ -542,7 +573,7 @@
       }
       // The farm photo here is the cloud's own: the stamp says the cloud's has not moved, the fingerprint that this one hasn't either.
       const there = st.files && st.files.map, sameMap = !!there && !!cfg.mapEtag && there.etag === cfg.mapEtag && mapDigest((await host.extras()).map) === (cfg.mapKey || null);
-      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), sameMap, why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}) });
+      const opened = await host.open(text, { image: photos.image, thumbs: openThumbs, sentThumbs: Object.keys(cfg.thumbBase || {}), sameMap, why: why || 'Before opening the plan from the cloud', from: 'the cloud', ...(may ? { may } : {}), ...(older ? { older } : {}) });
       if (!opened) return false;
       // The cloud has the plan that opened, even if an edit was made in this browser while its photos were being stored.
       const extrasKey = opened.unsentPhotos ? null : await syncedExtrasKey({ ...cfg, ...photos.etags });
@@ -725,8 +756,9 @@
       if (!asked && busy()) return overdue() ? false : wait();
       if (!(await photosSafe())) return false;   // the newer plan is offered, and this is tried again at the next look
       let stopped = false;
-      const photos = cfg.extrasKey, may = () => { stopped = host.mode() !== 'plan' || (host.key() !== cfg.key && !crewOnly()) || host.extrasKey() !== photos || (!asked && busy()); return !stopped; };
-      if (await pull('', may)) { host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); return true; }
+      const older = superseded(), old = () => older && superseded();
+      const photos = cfg.extrasKey, may = () => { stopped = host.mode() !== 'plan' || (host.key() !== cfg.key && !crewOnly() && !old()) || host.extrasKey() !== photos || (!asked && busy()); return !stopped; };
+      if (await pull('', may, null, older)) { if (!older) host.say(`A newer plan was opened from the cloud: ${what(st.cloud)}. The plan that was here is under Earlier versions, on the farm’s page.`); return true; }
       if (stopped) return wait();   // changed or in use meanwhile: the next look says what is there
       st.refused = etag;
       return false;
@@ -854,20 +886,20 @@
             // device, at that instant, of that length), its answer was lost: this browser is in step with it, and the plan to
             // compare with is fetched below. If the cloud holds anything else, that send is forgotten.
             const m = (st.cloud && st.cloud.meta) || {}, sent = cfg.sent;
-            if (st.cloud && st.cloud.etag !== cfg.base && m.device === host.device() && m.savedAt === sent.savedAt && m.bytes === sent.bytes) { keep({ base: st.cloud.etag, key: sent.key, savedAt: sent.savedAt, line: sent.line || null, ...(sent.opened === undefined ? {} : { opened: sent.opened }), sent: null }); }
+            if (st.cloud && st.cloud.etag !== cfg.base && m.device === host.device() && m.savedAt === sent.savedAt && m.bytes === sent.bytes) { keep({ base: st.cloud.etag, key: sent.key, savedAt: sent.savedAt, line: sent.line || null, ...(sent.opened === undefined ? {} : { opened: sent.opened }), sent: null }); heardLate(sent); }
             else keep({ sent: null });
           }
           const moved = !!st.cloud && st.cloud.etag !== cfg.base;
           const dirty = mode === 'plan' && host.key() !== cfg.key && !(moved && crewOnly());
           if (!dirty) behind = false;   // the plan here is the very one that was noted
-          const act = decide({ base: cfg.base || null, cloud: st.cloud && st.cloud.etag, dirty, sample: mode === 'sample', behind, invite: !!cfg.holdFirst });
+          const act = superseded() && st.cloud ? 'newer' : decide({ base: cfg.base || null, cloud: st.cloud && st.cloud.etag, dirty, sample: mode === 'sample', behind, invite: !!cfg.holdFirst });
           if (act === 'nothing') set('empty');
           else if (act === 'push-first') await push('none');
           else if (act === 'push') await push(cfg.base);
           else if (act === 'pull') { if (await pull('Before opening the plan from the cloud')) host.say(`Your plan was opened from the cloud: ${what(st.cloud)}.`); else set('newer'); }
           else if (act === 'in-step' && mode === 'plan' && joins() && (cfg.v || 0) >= 3 && cloudKnows() < KNOWS) await push(cfg.base);   // a device that joins says the planner's number at once: from then on a page that knows nothing of lines is refused, and this device can tell a whole plan from a change
           else if (act === 'in-step') { st.first = false; noteOpened(mode); await photosUp(st.files).catch(error => { st.photoNote = error.message; }); await ensureKept().catch(error => { st.keptNote = (error && error.message) || ''; }); set('in-step'); }
-          else if ((act === 'newer' || act === 'conflict') && mode === 'plan' && joins() && await takeIn()) { /* joined and taken in, or waiting for the page to be idle */ }
+          else if ((act === 'newer' || act === 'conflict') && mode === 'plan' && joins() && !superseded() && await takeIn()) { /* joined and taken in, or waiting for the page to be idle */ }
           else if (act === 'conflict' && mode === 'plan' && itself() && st.apart && await standAside()) { /* the cloud's plan is open, or waits for the page to be idle */ }
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
@@ -996,7 +1028,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

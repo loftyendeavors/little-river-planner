@@ -7,6 +7,8 @@
 //      Asked to, the holder saves what is waiting, lets go, and writes nothing after. A holder that does not answer within
 //      1.5 s has the lock taken from it.
 //   3. a save that is waiting is written when the page is hidden.
+//   4. on a farm that saves itself, a plan the small store has no room for goes to the database, and a mark takes its place. Wherever the
+//      page ends on the way, the newest plan that was stored opens, and an older one never does.
 // Each "window" is the store's own script run in a context of its own, with stand-ins for what a browser gives it: the storage
 // and the lock are shared by the windows of one made-up browser, the timers are turned by hand.
 // usage: node store_test.cjs <app-dir>
@@ -214,7 +216,7 @@ function browser({ locks = true, events = true, idb = true } = {}) {
   return b;
 }
 /** A window of that browser, with the store made and connected in it. `deaf`: it hears nothing the other windows say. */
-async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false, idbMode = null, ask = null, say = null, skipLoad = false } = {}) {
+async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, hangLock = false, defer = false, idbMode = null, ask = null, say = null, skipLoad = false, itself = false } = {}) {
   const w = { name, now: 0, timers: [], listeners: {}, docListeners: {}, said: [], asked: 0, closed: false, known: false, deliverLock: null, prompts: [], notes: [] };
   const fire = (list, event) => { for (const fn of list || []) fn(event); };
   const RealDate = Date;
@@ -225,13 +227,15 @@ async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, han
   const storage = {
     getItem: key => (b.data.has(key) ? b.data.get(key) : null),
     setItem: (key, value) => {
+      if (w.closed) return;   // a page that has ended writes nothing more
       value = String(value);
       if (value.length > b.room) throw Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
       const old = storage.getItem(key);
       b.data.set(key, value); b.writes.push({ by: name, key });
+      if (b.endsAfter === key) w.close();
       if (b.events && old !== value) for (const other of b.windows) if (other !== w && !other.closed) fire(other.listeners.storage, { key, oldValue: old, newValue: value, storageArea: other.box.localStorage });
     },
-    removeItem: key => { b.data.delete(key); }
+    removeItem: key => { if (!w.closed) b.data.delete(key); }
   };
   const lockManager = {
     request(lockName, options, callback) {
@@ -277,7 +281,7 @@ async function open(b, name, { deaf = false, meanwhile = null, throttle = 0, han
   w.wrote = () => b.writes.filter(x => x.by === name && (x.key === PLAN || x.key === COUNT)).map(x => x.key);
   b.windows.push(w);
   w.infos = [];
-  const storeOpts = {};
+  const storeOpts = { itself: () => itself };
   if (ask) {
     storeOpts.ask = info => {
       w.prompts.push(info);
@@ -1262,6 +1266,123 @@ const refused = async promise => { try { await promise; return null; } catch (er
       && wHangTx.store.count === 2
       && !wHangTx.said.some(s => s.startsWith('error')),
       { txImmediateOk, openConns: brHangTx.idb.openConns(), txStarts: brHangTx.idb.txStarts.length - txStartsBefore, count: wHangTx.store.count });
+  }
+
+  // ── a farm that saves itself: the database takes what the small store has no room for ──
+  {
+    const itself = { itself: true, ask: () => 'hold', say: () => {} };
+    /** The page opened, and what it opens with: null where the store holds what it found. */
+    const page = async (br, name) => {
+      const w = await open(br, name, { ...itself, skipLoad: true });
+      w.why = await refused(w.store.load().then(got => { w.plan = got; }));
+      return w;
+    };
+    const isMark = br => /^\{"lrfMoved":"indexeddb"/.test(br.text() || '');
+    const word = w => (w.plan ? w.plan.word : null);
+    /** A browser whose small store has room for a small plan and no more, with one saved in it. */
+    const small = async (opts = {}) => {
+      const br = browser(opts), w = await page(br, 'one');
+      await w.store.saveNow(plan(3, 'small'));
+      await settle();
+      br.room = 400;
+      return { br, w };
+    };
+    const large = text => plan(200, text);
+    const heldBack = async (br, w, value) => {   // the database is asked to keep it, and has not yet
+      br.idb.mode = 'hold-tx';
+      w.store.save(value);
+      await w.pass(700);
+    };
+
+    let { br, w } = await small();
+    const err = await refused(w.store.saveNow(large('large')));
+    check('a plan too large for the small store is saved in the database, and a mark stands where the older plan was', err === null && isMark(br) && br.count() === '2' && JSON.parse(br.idb.copy().text).word === 'large' && w.store.failing === '' && w.said[w.said.length - 1] === 'saved', [err, br.text(), br.count()]);
+    w.close();
+    w = await page(br, 'reloaded');
+    check('it opens after a reload, with nothing asked or said', word(w) === 'large' && w.store.count === 2 && !w.prompts.length && !w.notes.length && w.store.recovered === '' && JSON.parse(w.store.raw()).word === 'large', [word(w), w.prompts.length, w.notes]);
+    const second = await page(br, 'second');
+    check('it opens in a second window, which only shows it', word(second) === 'large' && second.store.readOnly === 'window', [word(second), second.store.readOnly]);
+
+    await heldBack(br, w, large('changed as the plan is handed over'));
+    let over = false;
+    second.store.takeOver().then(() => { over = true; });
+    await settle(); await second.pass(1500);
+    const waited = !over;
+    br.idb.releaseTx(); br.idb.mode = 'ok'; await settle(); await second.pass(0);
+    second.close();
+    const after = await page(br, 'after');
+    check('a hand-over waits for a write that is under way, and the window that takes the plan has it', waited && over && word(after) === 'changed as the plan is handed over' && after.store.readOnly === '' && w.store.readOnly === 'moved', [waited, over, word(after), after.store.readOnly]);
+
+    br.room = Infinity;
+    await after.store.saveNow(plan(4, 'fits again')); await settle();
+    after.close();
+    const back = await page(br, 'back');
+    check('a plan that fits again goes back to the small store', !isMark(br) && word(back) === 'fits again' && back.store.count === Number(br.count()) && !back.prompts.length && !back.notes.length, [br.count(), word(back)]);
+
+    // the page ends on the way
+    ({ br, w } = await small());
+    await heldBack(br, w, large('never kept'));
+    w.close(); br.idb.heldTxs = []; br.idb.mode = 'ok';
+    w = await page(br, 'a');
+    check('a page that ends before the database has the plan opens the one from before it', word(w) === 'small' && br.count() === '1' && !w.prompts.length, [word(w), br.count()]);
+
+    ({ br, w } = await small());
+    await heldBack(br, w, large('kept, and no mark yet'));
+    w.close(); br.idb.releaseTx(); br.idb.mode = 'ok'; await settle();
+    const unmarked = !isMark(br);
+    w = await page(br, 'b');
+    check('a page that ends before the mark opens the newest plan, and the mark is written then', unmarked && word(w) === 'kept, and no mark yet' && isMark(br) && br.count() === '2' && !w.prompts.length && !w.notes.length, [unmarked, word(w), br.text(), w.prompts.length, w.notes]);
+
+    ({ br, w } = await small());
+    br.endsAfter = PLAN;
+    w.store.save(large('kept and marked')); await w.pass(700);
+    br.endsAfter = null;
+    const behind = br.count();
+    w = await page(br, 'c');
+    const next = await refused(w.store.saveNow(large('the save after'))); await settle();
+    check('a page that ends before the count opens the newest plan, and its next save counts on from it', next === null && behind === '1' && word(w) === 'kept and marked' && br.count() === '3' && br.idb.copy().n === 3, [next, behind, word(w), br.count()]);
+
+    // neither store
+    ({ br, w } = await small());
+    br.idb.mode = 'quota';
+    const none = await refused(w.store.saveNow(large('no room anywhere')));
+    const left = [JSON.parse(br.text()).word, br.count(), w.store.failing === w.store.full, w.store.pending];
+    br.idb.mode = 'ok'; w.store.retry(); await settle();
+    check('with no room in either the save is refused and the older plan stays as it was; with room again it is saved', none !== null && JSON.stringify(left) === JSON.stringify(['small', '1', true, true]) && w.store.failing === '' && JSON.parse(br.idb.copy().text).word === 'no room anywhere', [none, left, w.store.failing]);
+
+    // a database that answers late
+    ({ br, w } = await small());
+    await w.store.saveNow(large('large'));
+    br.idb.versionChange(); br.idb.mode = 'hold-open';
+    w.store.save(large('from a window that sleeps')); await w.pass(700);
+    br.idb.mode = 'ok';
+    const other = await open(br, 'other', { ...itself, skipLoad: true });
+    const taking = other.store.takeOver(); await other.pass(1500); await other.pass(9000); await taking;
+    other.close();
+    const on = await page(br, 'on');
+    await on.store.saveNow(plan(4, 'from the window that took the plan')); await settle();
+    br.idb.releaseOpen(); await settle(); await w.pass(8000);
+    check('a window that lost the plan as its write was under way writes over nothing', JSON.parse(br.idb.copy().text).word === 'from the window that took the plan' && br.count() === String(on.store.count) && on.store.readOnly === '' && w.store.readOnly !== '', [JSON.parse(br.idb.copy().text).word, br.count(), on.store.count, on.store.readOnly]);
+
+    // what the mark stands for is not there
+    const bad = [];
+    for (const [name, record] of [['older', { n: 1, text: JSON.stringify(plan(1, 'older')) }], ['gone', null], ['not whole', { n: 2, text: '{"plantings":[' }]]) {
+      ({ br, w } = await small());
+      await w.store.saveNow(large('large')); w.close();
+      const text = br.text();
+      seedCopy(br, record);
+      w = await page(br, 'held');
+      const { why } = w;
+      w.store.hold(); w.store.save(plan(1, 'over it')); await w.pass(700);
+      if (why === null || br.text() !== text || JSON.stringify(br.idb.copy()) !== JSON.stringify(record) || w.store.raw() !== (record && record.text)) bad.push([name, why, br.text()]);
+    }
+    check('a mark whose plan the database has not got whole, or has an older one for, opens nothing and nothing is written over', !bad.length, bad);
+
+    // a farm that doesn't save itself
+    ({ br, w } = await small());
+    w.close(); w = await open(br, 'today');
+    const today = await refused(w.store.saveNow(large('large')));
+    check('a farm that does not save itself is refused as before, with its older plan where it was', today !== null && JSON.parse(br.text()).word === 'small' && JSON.parse(br.idb.copy().text).word === 'small', [today, br.text().slice(0, 60)]);
   }
 
   ended = true;

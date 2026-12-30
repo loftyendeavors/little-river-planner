@@ -185,6 +185,27 @@ with sync_playwright() as pw:
     check("no error on either page", not A.errors and not B.errors, [A.errors, B.errors])
     ctx.close()
 
+    # ── a farm that saves itself, with a plan the small store has no room for: the second window, and the plan handed over as the database still writes ──
+    ctx = browser.new_context(viewport={'width': 1480, 'height': 900})
+    ctx.add_init_script("if (!localStorage.getItem('lrf-next:sync')) localStorage.setItem('lrf-next:sync', JSON.stringify({ itself: 1 }));")
+    A = window(ctx)
+    A.evaluate("() => { LRFApp.state.plan.settings.padding = 'x'.repeat(6000000); }")
+    a = A.evaluate(CHANGE, [0, 'word-the-database-keeps']); A.wait_for_function("!LRFApp.pending()")
+    B = window(ctx)
+    first = [B.evaluate(SHOWN, a['id']), B.evaluate(STRIP)['state'], B.evaluate("document.getElementById('saveState').hidden"), len(plan_store.read_text(A)) < 500]
+    last = A.evaluate(CHANGE, [5, 'word-as-the-plan-is-handed-over'])
+    with B.expect_navigation(timeout=30000):
+        B.click('#windowUse')
+    B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(600)
+    then = [B.evaluate(SHOWN, last['id']), B.evaluate(STRIP)['state'], A.evaluate(STRIP)['state']]
+    mine = B.evaluate(CHANGE, [6, 'word-from-the-new-window']); B.wait_for_function("!LRFApp.pending()")
+    B.reload(); B.wait_for_function(READY, timeout=40000); B.wait_for_timeout(400)
+    again = [B.evaluate(SHOWN, x['id']) for x in (a, last, mine)]
+    check("a plan too large for the browser's small store opens in a second window, is handed over with the last change in it, and is there after a reload",
+          first == ['word-the-database-keeps', 'window', True, True] and then == ['word-as-the-plan-is-handed-over', '', 'moved'] and again == ['word-the-database-keeps', 'word-as-the-plan-is-handed-over', 'word-from-the-new-window'], [first, then, again])
+    check("no error on either page of it", not A.errors and not B.errors, [A.errors, B.errors])
+    ctx.close()
+
     # ── 2. two windows, with cloud sync on ──
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900})
     A = window(ctx)

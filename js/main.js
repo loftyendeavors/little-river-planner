@@ -152,11 +152,11 @@
   const saved = $('saveState');
   const WELL = /^(Opening plan|Opening from the cloud|Saving|Saving to folder|Sending to the cloud|Taking in changes)…$|^Saved(?!.*cloud waiting$)/;
   function drawSaved() {
-    const said = saved.textContent;
-    saved.hidden = !['error', 'unsaved'].includes(saved.dataset.state) && WELL.test(said);
-    saved.dataset.short = /cloud waiting$/.test(said) ? 'Cloud waiting' : said.split(' · ')[0];   // what is left of it where the bar has no room
+    const said = saved.querySelector('.np-said-key') ? saved.firstChild.textContent : saved.textContent;
+    saved.hidden = saved.dataset.quiet !== undefined || (!['error', 'unsaved'].includes(saved.dataset.state) && WELL.test(said));
+    saved.dataset.short = saved.dataset.brief || (/cloud waiting$/.test(said) ? 'Cloud waiting' : said.split(' · ')[0]);   // what is left of it where the bar has no room
   }
-  new MutationObserver(drawSaved).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-state'] });
+  new MutationObserver(drawSaved).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-state', 'data-quiet'] });
 
   // While Edit layout has steps of its own, Undo and Redo are its own: they take back what was done there, not the plan's last step.
   const Edit = root.LRFMapEdit;

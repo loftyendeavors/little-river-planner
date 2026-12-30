@@ -60,10 +60,10 @@ NODE = [
    "const sameFile = (there, wrote) => !!(there && wrote && !there.broken && (wrote.savedAt ? there.savedAt === wrote.savedAt : true));",
    'an unstamped file replaced in the same second triggers a conflict'),
   ('the count beside the stored plan is not checked before a write', 'js/store.js',
-   "      if (countNow() !== count) { stop('changed'); return false; }\n", "", 'a moved count refuses the write'),
+   "      if (countNow() !== count) { stop('changed'); return false; }\n      const before", "      const before", 'a moved count refuses the write'),
   ('the plan is written before the count', 'js/store.js',
-   "        root.localStorage.setItem(COUNT_KEY, String(count + 1));\n        count += 1;\n        root.localStorage.setItem(DEVICE_KEY, text);\n",
-   "        root.localStorage.setItem(DEVICE_KEY, text);\n        root.localStorage.setItem(COUNT_KEY, String(count + 1));\n        count += 1;\n", 'the count is written before the plan'),
+   "        root.localStorage.setItem(COUNT_KEY, String(next));\n        count = next;\n        root.localStorage.setItem(DEVICE_KEY, text);\n",
+   "        root.localStorage.setItem(DEVICE_KEY, text);\n        root.localStorage.setItem(COUNT_KEY, String(next));\n        count = next;\n", 'the count is written before the plan'),
   ('a write refused for room leaves the count moved', 'js/store.js',
    "        if (count !== from) uncount(before, from);\n", "", 'a write refused for room leaves the count as it was'),
   ('a count put back over what another window has written since', 'js/store.js',
@@ -75,8 +75,8 @@ NODE = [
   ('every refused write is called a full browser', 'js/store.js',
    "        if (!isFull(error)) throw error;\n", "", 'a write refused for another reason keeps its own words'),
   ('the size of the stored plan is not said: the page never warns as it nears the room', 'js/store.js',
-   "      size = text.length;\n      mirrorDevice(count, text);\n",
-   "      mirrorDevice(count, text);\n", 'a save says how many characters the stored plan takes'),
+   "      size = text.length;\n      moved = false;\n",
+   "      moved = false;\n", 'a save says how many characters the stored plan takes'),
   ('a stored plan whose count is under the one noted is taken for a plan changed here', 'js/sync.js',
    "(Number.isInteger(cfg.n) && s.n < cfg.n) || ", "", 'a plan behind by its count, then a new start'),
   ('a plan that was sent and never stored: the older one found at the next start is taken for a plan changed here', 'js/sync.js',
@@ -150,8 +150,8 @@ NODE = [
    "      if (copyOff || !copyWanted) return;\n",
    'rapid saves coalesce so lrf-next-plan ends on the latest count and text'),
   ('a stale copy write overwrites a newer count in lrf-next-plan', 'js/store.js',
-   "      if (copyOff || countNow() !== record.n) return;\n",
-   "      if (copyOff) return;\n",
+   "      if (!record.lead && (copyOff || countNow() !== record.n)) return;\n",
+   "      if (!record.lead && copyOff) return;\n",
    'a stale copy write never overwrites a newer count in lrf-next-plan'),
   ('a save refused by the small store still writes the second copy', 'js/store.js',
    "        if (count !== from) uncount(before, from);\n        if (!isFull(error)) throw error;\n",
@@ -181,6 +181,42 @@ NODE = [
    "            was.then(conn => {\n              try { conn.close(); } catch (_) { /* already closed */ }\n            }, () => {});\n",
    "            was.then(() => {}, () => {});\n",
    'with a transaction never answering'),
+  # a farm that saves itself: the database takes what the small store has no room for
+  ('a farm that saves itself is refused by a full small store like any other', 'js/store.js',
+   "              if (!error.full || !leads()) throw error;\n", "              throw error;\n", 'a plan too large for the small store is saved in the database'),
+  ("the database leads on a farm that doesn't save itself", 'js/store.js',
+   "const leads = () => { try { return moved || !!(options.itself && options.itself()); }", "const leads = () => { try { return true; }", 'a write the browser refuses is said'),
+  ('the mark is written before the database has the plan', 'js/store.js',
+   "      await answeredPlanDb(writePlanCopy({ n, text, savedAt: new Date().toISOString(), lead: true }));\n",
+   "      markMoved(n, core);\n      await answeredPlanDb(writePlanCopy({ n, text, savedAt: new Date().toISOString(), lead: true }));\n", 'a page that ends before the database has the plan'),
+  ('the older plan is left in the small store', 'js/store.js',
+   "      try { root.localStorage.setItem(DEVICE_KEY, markFor(n, plan)); }\n", "      try { /* no mark */ }\n", 'a mark stands where the older plan was'),
+  ('the count is written before the mark', 'js/store.js',
+   "      try { root.localStorage.setItem(DEVICE_KEY, markFor(n, plan)); }\n", "      try { root.localStorage.setItem(COUNT_KEY, String(n)); root.localStorage.setItem(DEVICE_KEY, markFor(n, plan)); }\n", 'a page that ends before the count'),
+  ('a plan the database took is opened as one recovered, with a message', 'js/store.js',
+   "      if (copyPlan && copy.lead && (", "      if (false && (", 'a page that ends before the mark'),
+  ('the save after a count that was left behind does not count on from the mark', 'js/store.js',
+   "      else if (!readOnly && n > startCount) markMoved(n, plan);\n", "      tried = 0;\n", 'a page that ends before the count'),
+  ('an older plan is opened for the mark', 'js/store.js',
+   "      const plan = copy && n >= mark.n ? parseValidPlan(copy.text) : null;\n", "      const plan = copy ? parseValidPlan(copy.text) : null;\n", 'a mark whose plan the database has not got whole'),
+  ('a mark with no plan behind it opens as an empty browser', 'js/store.js',
+   "      if (!plan) {\n        throw new Error(!heldRaw", "      if (!copy) return null;\n      if (!plan) {\n        throw new Error(!heldRaw", 'a mark whose plan the database has not got whole'),
+  ('the plan is handed over while a write to the database is under way', 'js/store.js',
+   "      if (!saving) { end(); return; }\n", "      end();\n      if (!saving) return;\n", 'a hand-over waits for a write that is under way'),
+  ('the window that asks takes the lock from one that is still writing', 'js/store.js',
+   "        else if (event.data === 'saving' && more) more();\n", "", 'a hand-over waits for a write that is under way'),
+  ('a window that lost the plan finishes its write over the one that took it', 'js/store.js',
+   "      if (record.lead && (record.n !== tried || countNow() >= record.n)) throw new Error('Another save has come after this one.');\n", "", 'a window that lost the plan'),
+  ('a plan that fits again stays in the database', 'js/store.js',
+   "            try { kept = writeDevice(text); } catch (error) {", "            try { if (moved) throw Object.assign(new Error(FULL), { full: true }); kept = writeDevice(text); } catch (error) {", 'a plan that fits again goes back'),
+  ('a stored plan that is behind is not known for the one from before a change that was sent', 'js/sync.js',
+   "    const superseded = () => itself() && ", "    const superseded = () => false && ", "a change the device can't keep reaches the farm"),
+  ("the farm's plan opens over a change made since the page was opened", 'js/sync.js',
+   " && host.key() === began.key && host.loads() === st.loads;", ";", 'changed again before the farm is reached'),
+  ("a send whose answer was lost is not asked whether it was stored here", 'js/sync.js',
+   "sent: null }); heardLate(sent); }", "sent: null }); }", 'where the answer to that send was lost'),
+  ('since when the service has not answered is not noted', 'js/sync.js',
+   "{ failing(status); st.status", "{ st.status", 'since when the service has not answered'),
 ]
 PAGE = [
   ("the lock's answer is ignored: a second window takes changes like the first", 'js/store.js',
@@ -211,6 +247,10 @@ PAGE = [
    "        } catch (_) {\n          // A failure in the second copy changes nothing: not the save line, not the count, no message.\n",
    "        } catch (error) {\n          failed = true; why = String((error && error.message) || error); status('error', why);\n",
    'with lrf-next-plan missing, refusing, blocked or never answering'),
+  ('a farm that saves itself hears in the bar what the strip already says', 'js/main.js',
+   "saved.dataset.quiet !== undefined || ", "", "a plan too large for the browser's small store opens in a second window"),
+  ('a window that only shows the plan does not look for it in the database', 'js/store.js',
+   "      if (mark) return loadMoved(startCount, text, mark);\n", "      if (mark && !readOnly) return loadMoved(startCount, text, mark);\n", "a plan too large for the browser's small store opens in a second window"),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 
@@ -225,8 +265,7 @@ def failed_lines(out):
 def copy():
     work = os.path.join(scratch, 'fault'); shutil.rmtree(work, ignore_errors=True)
     if mode == 'node':
-        os.makedirs(os.path.join(work, 'js'))
-        for name in ('store.js', 'folder.js', 'sync.js', 'merge.js', 'planshape.js'): shutil.copy(os.path.join(app, 'js', name), os.path.join(work, 'js', name))
+        shutil.copytree(os.path.join(app, 'js'), os.path.join(work, 'js'))
         shutil.copytree(os.path.join(repo, 'worker'), os.path.join(work, 'worker')); shutil.copytree(os.path.join(repo, 'tools'), os.path.join(work, 'tools'), ignore=shutil.ignore_patterns('reader', '*.py'))
     else:
         shutil.copytree(app, work)

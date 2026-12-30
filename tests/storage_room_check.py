@@ -411,6 +411,58 @@ with sync_playwright() as pw:
               {"opened": opened, "reloaded": opened_reloaded})
         blobs_ctx.close()
 
+        # a farm that saves itself: a plan past the small store's room goes to the database, with the browser's own limit on both
+        own_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000}, accept_downloads=True)
+        own_ctx.add_init_script("if (!localStorage.getItem('lrf-next:sync')) localStorage.setItem('lrf-next:sync', JSON.stringify({ itself: 1 }));")
+        own = own_ctx.new_page()
+        own.set_default_timeout(20000)
+        own.goto(url)
+        own.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        own.evaluate(WATCH)
+        kept = "!LRFApp.state.saving && document.getElementById('saveState').dataset.state !== 'pending' && document.getElementById('saveState').dataset.state !== 'saving'"
+        bar = "(() => { const s = document.getElementById('saveState'); return { shown: !s.hidden && s.getBoundingClientRect().height > 0, state: s.dataset.state, key: (s.querySelector('.np-said-key') || {}).textContent || '' }; })()"
+        own.evaluate("() => { LRFApp.state.plan.settings.padding = 'x'.repeat(6000000); }")
+        own.evaluate(EDIT, 11)
+        own.wait_for_timeout(1500)
+        own.wait_for_function(kept)
+        quiet = [own.evaluate(bar)["shown"], [x for x in own.evaluate("window.said") if "room" in x or "full" in x]]
+        own.reload()
+        own.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        again = own.evaluate("[(LRFApp.state.plan.settings.padding || '').length, LRFApp.weeklyOverplanting(), (localStorage.getItem('lrf-next:plan') || '').length < 500, !document.querySelector('dialog[open]')]")
+        check("a farm that saves itself: a plan of 6 million characters is there after a reload, and nothing is said of the browser's room",
+              quiet == [False, []] and again == [6000000, 11, True, True], [quiet, again])
+
+        own.goto(url + "?practice=2027-05-03")
+        own.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        copied = own.evaluate("[(LRFApp.state.plan.settings.padding || '').length, LRFApp.weeklyOverplanting()]")
+        check("a practice copy of a plan that size opens with that plan", copied == [6000000, 11], copied)
+        own.goto(url)
+        own.wait_for_function("window.LRFApp && LRFApp.state.ready")
+
+        # neither store has room: one line with one key, which tries again and then puts a file in Downloads
+        own.evaluate("""() => {
+          const put = IDBObjectStore.prototype.put;
+          window.roomAgain = () => { IDBObjectStore.prototype.put = put; };
+          IDBObjectStore.prototype.put = function (...a) { if (this.name === 'plan') throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); };
+        }""")
+        own.evaluate(EDIT, 12)
+        own.wait_for_function(f"{bar}.state === 'error'")
+        orange = own.evaluate(bar)
+        files = []
+        own.on("download", lambda d: files.append(d))
+        own.click("#saveState")
+        for _ in range(100):
+            if files:
+                break
+            own.wait_for_timeout(100)
+        held = json.loads(open(files[0].path(), "rb").read()) if files else {}
+        still = own.evaluate(bar)
+        own.evaluate("() => { window.roomAgain(); LRFApp.retrySave(); }")
+        own.wait_for_function(f"!{bar}.shown")
+        check("with no room in either there is one line with one key: it puts a file in Downloads while it can't save, and saves once it can",
+              orange["shown"] and bool(orange["key"]) and still["shown"] and held.get("settings", {}).get("weeklyOverplanting", {}).get("pct") == 12, [orange, still, len(files)])
+        own_ctx.close()
+
         # memory backend: farm and variety photos still show for the session, with an unsaved warning and unsaved header
         mem_ctx = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
         mem_ctx.add_init_script("Storage.prototype.setItem = function() { throw new DOMException('blocked', 'SecurityError'); };")

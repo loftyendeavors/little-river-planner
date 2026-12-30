@@ -1513,6 +1513,38 @@ for (const joins of [false, true]) {
     await jb.sync.run('poll');
     check('what was taken in is told before anything waits for the browser\'s database', toldFirst === 1, toldFirst);
   }
+  { // a change this device can't keep: it reaches the farm, and the page is closed. What the device opens with then is the plan from before it
+    const reopened = b => { const next = joining(keeping(browser(b.world, b.name))); next.saved = b.saved; next.env.kept = b.env.kept; stored(next, b.disk); return next; };
+    const refusing = async tag => { const { wj, ja, jb } = await own(tag); stored(jb); await jb.sync.start(); jb.full = true; return { wj, ja, jb }; };
+    {
+      const { wj, jb } = await refusing('s17');
+      await jb.edit('phone-1');
+      const sent = await wj.plan(), again = reopened(jb), older = ids(again.plan), i = await again.sync.start();
+      check('a change the device can\'t keep reaches the farm, and opened again the device opens the farm\'s plan with nothing asked, said or set aside', sent.includes('phone-1') && !older.includes('phone-1') && i.status === 'in-step' && ids(again.plan).includes('phone-1') && (await wj.plan()).includes('phone-1') && !again.said.length && !again.asides.length && again.opened[0].older === true, [i.status, ids(again.plan), again.said, again.asides.length]);
+    }
+    {
+      const { wj, jb } = await refusing('s18');
+      await jb.edit('phone-1');
+      const again = reopened(jb);
+      wj.down = true; await again.sync.start(); await again.edit('phone-2'); wj.down = false;
+      const i = await again.sync.run('retry'), farm = await wj.plan();
+      check('changed again before the farm is reached, neither change is lost', i.status === 'in-step' && farm.includes('phone-1') && (farm.includes('phone-2') || (again.asides.length === 1 && ids(again.asides[0]).includes('phone-2'))), [i.status, farm, again.asides.length]);
+    }
+    {
+      const { wj, jb } = await refusing('s19'), real = wj.fetch;
+      wj.fetch = async (url, init = {}) => { const res = await real(url, init); if ((init.method || 'GET') === 'PUT' && String(url).endsWith('/plan')) throw new TypeError('Failed to fetch'); return res; };
+      await jb.edit('phone-1'); wj.fetch = real;
+      const again = reopened(jb), i = await again.sync.start(), farm = await wj.plan();
+      check('and so it is where the answer to that send was lost: the older plan is not sent over it', i.status === 'in-step' && farm.includes('phone-1') && ids(again.plan).includes('phone-1'), [i.status, farm, ids(again.plan)]);
+    }
+    {
+      const { wj, jb } = await own('s20'), real = wj.fetch;
+      wj.fetch = async () => new Response('{}', { status: 503 });
+      const first = (await jb.change('phone-1')).failedAt, again = reopened(stored(jb)), later = (await again.sync.start()).failedAt;
+      wj.fetch = real;
+      check('since when the service has not answered is still known when the page is opened again, and forgotten once it does', !!first && later === first && (await again.sync.run('retry')).failedAt === null, [first, later, again.sync.info().failedAt]);
+    }
+  }
   { // a device that signs in with a plan of its own
     const { wj } = await own('s8'), stranger = joining(keeping(browser(wj, 's8-other', planOf(2, 'own'))));
     const i = await stranger.sync.connect(URL_ + FARM, PASS, 'Other');

@@ -5,7 +5,8 @@
  * below has to be in place before any other script can keep a reference to the real thing. Some 25 files write to the browser's storage
  * and a dozen call the network; none of them has to know. In a copy:
  *   storage   what the browser holds is read once, into memory. Every read and write from then on is of that, and the real storage and
- *             databases refuse. One door is left: reading the plan's photos (photo()), in a transaction that can only read.
+ *             databases refuse. One door is left: reading the plan's photos (photo()), and the plan itself where the browser's
+ *             small store had no room for it (plan(), js/store.js), in a transaction that can only read.
  *   network   the page's own files, and three addresses on the farm's service: Scout's voice (/say) and hearing (/hear, /listen).
  *             No sync is made (js/appsave.js), and only voice() knows the service's address and key, so nothing reaches equipment.
  *             A Content Security Policy tells the browser the same.
@@ -188,20 +189,20 @@
     return true;
   }
 
-  /** The plan's photos, the only thing read from the real databases. A database that isn't there is not made. */
-  function photo(name) {
+  /** One record of the real databases: the plan's photos and the plan are the only things read there. A database that isn't there is not made. */
+  function record(database, store, name) {
     if (!databases || !openDatabase) return Promise.resolve(null);
     return new Promise(resolve => {
-      const ask = openDatabase.call(databases, 'lrf-next');
+      const ask = openDatabase.call(databases, database);
       ask.onupgradeneeded = () => ask.transaction.abort();
       ask.onerror = () => resolve(null);
       ask.onsuccess = () => {
         const db = ask.result, end = got => {
           db.close();
-          resolve(typeof got === 'string' ? got : null);
+          resolve(got ?? null);
         };
         try {
-          const got = db.transaction('blobs', 'readonly').objectStore('blobs').get(name);
+          const got = db.transaction(store, 'readonly').objectStore(store).get(name);
           got.onsuccess = () => end(got.result);
           got.onerror = () => end(null);
         } catch {
@@ -210,6 +211,9 @@
       };
     });
   }
+
+  const photo = name => record('lrf-next', 'blobs', name).then(got => (typeof got === 'string' ? got : null));
+  const plan = () => record('lrf-next-plan', 'plan', 'current');
 
   /** What was due before the day, recorded on the day it was planned for: a job can open the next one, so more than once round. */
   function catchUp() {
@@ -290,5 +294,5 @@
   }
   doc.body.classList.add('practice');
   doc.title = 'Practice · ' + doc.title;
-  root.LRFPutAway = Object.freeze({ on: true, filled, day, open, leave, canOpen, practiceDay, julyDay, ready, photo, voice: () => service });
+  root.LRFPutAway = Object.freeze({ on: true, filled, day, open, leave, canOpen, practiceDay, julyDay, ready, photo, plan, voice: () => service });
 })(window);

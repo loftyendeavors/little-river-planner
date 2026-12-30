@@ -241,8 +241,9 @@
       // A plan that opens by itself (extra.may) may come many times a day: what it replaces is kept with the plans from before a
       // taking-in, so the start-of-day ones are not pushed out. Where it can't be kept, the plan is left to be asked for.
       if (replacing) state.lastAuto = await snapshot(extra.why || `Before loading ${file.name}`, { auto: true, skipSame: true, join: !!extra.may });
-      if (extra.may && replacing && !state.lastAuto) return false;
-      if (replacing && !state.lastAuto && !wasUnreadable) {
+      // One the plan coming in was made from (extra.older) needs no keeping: a device with no room for a version still opens the newer plan.
+      if (extra.may && replacing && !state.lastAuto && !extra.older) return false;
+      if (replacing && !state.lastAuto && !wasUnreadable && !extra.older) {
         const go = await UI.confirm({ title: 'Keep a copy first?', body: `The plan open here could not be kept under Earlier versions, so it has not been replaced. Download a copy of it first, and ${file.name} is then loaded in its place.`, confirmLabel: 'Download, then load' });
         if (!go) { toast('Nothing was loaded. The plan here is as it was.'); return false; }
         if (!(await exportBackup())) { toast('The plan here was not downloaded, so nothing was loaded. It is as it was.'); return false; }
@@ -336,6 +337,7 @@
       if (!partial) try { await shared.store.clearBlob('attic-new'); } catch (_) { /* nothing was kept */ }
       // The plan itself is saved first; the bulky extras follow and may fail without harming it.
       try { await shared.store.saveNow(state.plan); } catch (error) {
+        if (savesItself()) return opened;   // the bar's line says it, with its key
         if (shared.store.failing === shared.store.full) {
           toast(`The plan is open. ${shared.store.full}`, { label: 'Download a copy', run: () => exportBackup() });
         } else toast('The plan is open but could not be saved here yet. Use the save indicator to retry.');
@@ -1130,7 +1132,7 @@
     // On a farm that saves itself, what two devices said differently waits in Loose ends for as long as it takes. It is kept in this browser and not in
     // the plan: the values set aside are this device's.
     const APART = 'lrf-next:apart', APART_MOST = 200;
-    const savesItself = () => !!syncInfo().itself;
+    const savesItself = () => (sync ? !!sync.info().itself : syncNote().itself >= 1);
     /** A row as the plan stands now: open, or put back; null once the thing has been changed since, when neither value is the question any more. */
     function rowNow(r) {
       if (!r.path) return r;
@@ -1274,7 +1276,7 @@
         opened: () => openedAt(state.plan), key: () => contentKey(), keyBefore: () => contentKey(state.plan, true),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
-        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
+        open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, older: o.older, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),
         loads: () => shared.planLoads, device: () => (Folder ? Folder.device() : 'd-session'), say: message => toast(message),
         crew: {
           upTo: () => root.LRFCrewTake.upTo(state.plan),
@@ -1296,7 +1298,7 @@
     // when a save is refused for room, with the way out. Not a standing notice (DESIGN.md rule 1).
     let roomSaid = false, fullSaid = false;
     function roomNote(info) {
-      if (!shared.store) return;
+      if (!shared.store || savesItself()) return;   // there the larger store takes over, and the bar's line says when neither has room
       if (info.state === 'error' && info.detail === shared.store.full) {
         if (fullSaid) return;
         fullSaid = true;
@@ -1321,6 +1323,30 @@
     function refreshStatus() {
       showStatus(storeStatus());
     }
+    /**
+     * On a farm that saves itself the bar says three things: nothing, a calm line while the cloud can't be reached, and an orange one with one key
+     * when something needs the grower. Null where the words are today's own: a stored plan that would not open, and a cloud that holds another plan.
+     * "isn’t saved" is said only of what this device could not store, and "kept on this device" only of what it has.
+     */
+    const DAY = 24 * 3600 * 1000;
+    let unreached = false;   // the cloud's last answer was none; a new try leaves it so until it is answered
+    function ownLine(info) {
+      const c = syncInfo(), st = storeStatus(), store = shared.store;
+      if (c.status === 'waiting' || c.status === 'error') unreached = true;
+      else if (!['checking', 'sending', 'receiving'].includes(c.status)) unreached = false;
+      if (info.state === 'held' || st.state === 'held') return null;
+      if (elsewhere()) return { quiet: true };   // the strip across the page says it, with its key
+      if (store && !isSample() && info.state !== 'loading' && (store.failing || st.backend === 'memory')) {
+        const sent = !!sync && sync.inStep();
+        return { text: sent ? 'Your last change isn’t saved on this device' : 'Your last change isn’t saved', short: 'Not saved', key: 'Save it', title: sent ? 'It is in your account. This device has no room for it, or could not write it.' : 'This device has no room for it, or could not write it.' };
+      }
+      if (c.status === 'conflict') return null;
+      if (c.status === 'signin') return { text: 'You’re signed out here', short: 'Signed out', key: 'Sign in', ask: 'cloud', title: 'What you change stays on this device until you sign in.' };
+      if (!unreached || isSample()) return { quiet: true };
+      const kept = st.state === 'saved' ? ' · kept on this device' : '';
+      if (Date.now() - Date.parse(c.failedAt || '') >= DAY) return { text: `Not reaching your account${kept}`, short: 'Not sent', key: 'Try again', title: c.error || 'It has not answered for a day.' };
+      return { text: `No signal${kept}`, title: 'What you change is sent when there is a connection.' };
+    }
     function showStatus(info) {
       const el = document.getElementById('saveState');
       if (!el) return;
@@ -1335,6 +1361,13 @@
         if (real.state !== 'saved' && real.state !== 'sample') info = real;
       }
       statusNow = info;
+      const own = savesItself() ? ownLine(info) : null;
+      el.toggleAttribute('data-quiet', !!own && !!own.quiet);   // said on the farm's page only
+      if (own && own.short) el.dataset.brief = own.short; else delete el.dataset.brief;
+      if (own && !own.quiet) {
+        sayStatus(el, own.text, own.key ? 'error' : 'waiting', own.title, own.ask || '', !!own.key, own.key);
+        return;
+      }
       if (backupApplying && info.state === 'saved') info = { ...info, state: 'saving' };
       // A window that only shows the plan says so here whatever was last reported: nothing is saved from it.
       if (elsewhere()) { sayStatus(el, 'Not saving in this window', 'error', elsewhere(), '', false); return; }
@@ -1372,19 +1405,24 @@
      * where and when to the menu, which says the whole line first; saving, a sample, and every failure or question it says in
      * full, in its colour, as before. The words are the same either way: the rest of the line is kept, only not shown at rest.
      */
-    function sayStatus(el, text, state2, title, ask, act) {
+    function sayStatus(el, text, state2, title, ask, act, key) {
       if (ask) el.dataset.ask = ask; else delete el.dataset.ask;
       // only the plain line at rest, "Saved on this device", is said "Saved" (its rest is kept, said in the menu); every other line (the
       // cloud waiting, a folder's or the cloud's time, saving, a failure, a question) is said in the header in its own words, as before
       const rest = state2 === 'saved' && text === 'Saved on this device' ? text.slice(5) : '';
       el.replaceChildren(rest ? 'Saved' : text);
       if (rest) el.append(h('span.save-more', rest));
+      if (key) el.append(' ', h('span.np-said-key', key));
       el.dataset.state = state2; el.title = title;
       const said = document.getElementById('saveSaid');
       if (said) said.replaceChildren(...[h('b.save-said-line', { dataset: { state: state2 } }, text), title ? h('small', title) : null,
-        ask || act ? h('button.btn.small', { type: 'button', dataset: { saveAct: '1', hook: 'save-act' } }, ask === 'cloud' ? 'Cloud sync…' : /reconnect/i.test(text) ? 'Reconnect the folder' : 'Retry') : null].filter(Boolean));
+        ask || act ? h('button.btn.small', { type: 'button', dataset: { saveAct: '1', hook: 'save-act' } }, key || (ask === 'cloud' ? 'Cloud sync…' : /reconnect/i.test(text) ? 'Reconnect the folder' : 'Retry')) : null].filter(Boolean));
     }
 
+    /** The note js/sync.js keeps in this browser, for what is asked before it has started. */
+    function syncNote() {
+      try { return JSON.parse(root.localStorage.getItem('lrf-next:sync') || '{}') || {}; } catch (_) { return {}; }
+    }
     /**
      * Is this device set up for Cloud sync with a cloud that holds a plan, or that has not yet said? Before sync has started, the
      * note it keeps in this browser answers (a service's address and its key are there); once it has, only a cloud it has found
@@ -1392,7 +1430,21 @@
      */
     function cloudMayHoldPlan() {
       if (sync) { const c = sync.info(); return !!c.configured && c.status !== 'empty'; }
-      try { const note = JSON.parse(root.localStorage.getItem('lrf-next:sync') || '{}') || {}; return !!(note.url && note.token); } catch (_) { return false; }
+      const note = syncNote();
+      return !!(note.url && note.token);
+    }
+
+    /** The orange line's key, on a farm that saves itself: tried again, and where this device can't keep the plan a file of it goes to Downloads. */
+    async function saveIt() {
+      if (shared.store.failing || shared.store.backend === 'memory') {
+        try { await shared.store.saveNow(state.plan); } catch (_) { /* told by failing */ }
+        if (!shared.store.failing && shared.store.backend !== 'memory') return;
+        if (await exportBackup()) toast('This device can’t keep your last change. The whole plan is in a file in Downloads.');
+        return;
+      }
+      if (!sync) return;
+      const now = await sync.run('save');
+      if (now && (now.status === 'waiting' || now.status === 'error')) toast(now.error || 'Your account did not answer. It is tried again by itself.');
     }
 
     function retrySave() {
@@ -1404,6 +1456,7 @@
         toast('The plan stored in this browser could not be opened. The choices are at the top of the page.');
         return null;
       }
+      if (savesItself()) return saveIt();
       const f = folderInfo();
       if (f.needsPermission) return reconnectFolder();
       if (f.error && f.connected) return saveToFolder();
@@ -1466,6 +1519,7 @@
       refreshStatus,
       takePhotos,
       showStatus,
+      savesItself,
       cloudMayHoldPlan,
       retrySave,
       snapsKept: () => !!Snaps,
