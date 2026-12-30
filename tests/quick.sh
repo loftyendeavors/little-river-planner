@@ -32,6 +32,7 @@ node $T/published_test.cjs $REPO | named "published files"   # the live site hol
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
 node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
 node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
+node $T/evening_update_test.mjs | named "the evening’s update"   # which build goes up, and when (.github/workflows/pages.yml)
 node $T/reading_gate_test.mjs $REPO | named "reading gate"   # #796: All checks waits for an exact-head reading on T3 and rules files
 node $T/pick_test.mjs $REPO $SCRATCH | named "the checks a change brings"   # what is not known runs everything, and nothing is left out in silence (tests/pick.mjs)
 node $T/api_review_test.mjs $REPO | named "api reviewer and builder"   # #798: effort, Opus SSE streaming, and anthropic-version 2026-10-21
