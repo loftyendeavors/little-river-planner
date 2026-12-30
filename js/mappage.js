@@ -215,7 +215,7 @@
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
     const open = say.open(day), from = open ? '' : say.openFrom(day);
     own.openCount.textContent = from ? `from ${from}` : open;
-    own.weekName.textContent = t.true && day === t.day ? 'This week' : `Week of ${say.said(say.dateOf[day])}`;
+    own.weekName.textContent = t.true && day === t.day ? 'This week' : `${Parts.onPhone() ? 'From' : 'Week of'} ${say.said(say.dateOf[day])}`;
     own.weekCount.textContent = say.week(day);
     own.curve.setAttribute('aria-valuenow', day);
     own.curve.setAttribute('aria-valuetext', own.date.textContent);

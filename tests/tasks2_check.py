@@ -1202,6 +1202,25 @@ def run(pw):
             check("#679 finished job: undoing partly-skipped finished job restores clean plan", snap(pp2)["plan"] == base2["plan"])
         pctx2.close()
     pctx.close()
+
+    # a finger on a phone: a tap high on the key is where a line growing under the days would move the key away before the press lands
+    tctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); tctx.add_init_script(LATE_STAY); tctx.add_init_script(FAKE); touch = tctx.new_page()
+    touch.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    touch.goto(url); touch.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
+    js(touch, "V.openPage('trays'); return null;")
+    late_all = touch.locator('[data-hook="nursery-late-all"] button')
+    try: late_all.first.wait_for(timeout=8000)
+    except Exception: pass
+    found = late_all.count() > 0
+    check("the Nursery on a phone has late jobs to mark, for the check", found)
+    if found:
+        late_all.first.tap()
+        each = touch.locator('[data-hook="tasks-mark-all-each"]'); each.wait_for(); settle(touch)
+        steps = js(touch, "return S.undo.length;")
+        each.tap(position={"x": 40, "y": 7})   # taken once the sheet has finished rising
+        wait_until(touch, "$('tkPop').hidden")
+        check("one tap on a phone marks each on its own day", js(touch, "return [S.undo.length, $('tkPop').hidden];") == [steps + 1, True], js(touch, "return [S.undo.length, $('tkPop').hidden];"))
+    tctx.close()
     browser.close()
 
 with sync_playwright() as pw:

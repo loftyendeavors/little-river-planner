@@ -144,10 +144,11 @@
     return s.medium === 'rockwool' ? 'rockwool' : `${num((s.tray || {}).cells || x.r.c.tray)}-cell`;
   }
   const rate = r => (r.physicalLength && r.seeds ? `${num(r.seeds / Math.max(1, r.rows * r.physicalLength), 1)} a ft` : '');
-  /** What is planted out: the pot it was moved up to where it has one, else how many plants. */
+  /** What is planted out: the pot it was moved up to where it has one, else how many plants, and how many of them went in once that is recorded. */
   function goes(x) {
     if (root.LRFWeek.steps(K.eng(), x.p).some(j => j.kind === 'potup')) return `${num(x.r.c.potSize || 4.5, 2)} in pots`;
-    return x.r.plants ? K.plural(Math.round(x.r.plants), 'plant') : '';
+    if (!x.r.plants) return '';
+    return K.eng().setOut(x.p) == null ? K.plural(Math.round(x.r.plants), 'plant') : `${K.plantsSaid(x.p, x.r)} plants`;
   }
   /** Orange, while a change is tried, on each figure it would move. */
   const mark = (node, moved) => {
