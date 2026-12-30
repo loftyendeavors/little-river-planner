@@ -133,6 +133,10 @@ is('earlier is picked before the first', [before.sowings.length, before.sowings[
   is('of the rows of towers one left out is not planted', [there.sowings.length > 0, there.sowings.flatMap(s => s.beds).filter(b => garden(b) !== other)], [true, []]);
   const taken = x.sowings[0].beds[0], home = open(make({ ...bare.plan, beds: bare.plan.beds.map(b => (b.id === taken ? { ...b, use: 'personal' } : b)) })).propose(c.id, few);
   is('nor is a tower for personal use, and another takes its place', [home.open, home.sowings.some(s => s.beds.includes(taken)), Math.round(home.units) === Math.round(x.units)], [0, false, true]);
+  // the first tower of every day is marked for the farm's own table, the bed it stands in is not
+  const firsts = new Set([...new Set(bare.plan.plantings.map(p => p.date))].map(d => Towers.read(bare, d).towers.find(t => t.parts.some(q => q.p.cropId === c.id))?.parts.find(q => q.p.cropId === c.id).p.id));
+  const own = open(make(withPlantings(bare.plan, list => list.map(p => (firsts.has(p.id) ? { ...p, use: 'personal' } : p))))).propose(c.id, { ...few, each: 1 });
+  is('a planting for personal use is not planted again to be sold', [own.sowings.length > 0, own.sowings.every(q => q.units > 0 && q.list.every(z => z.p.use !== 'personal'))], [true, true]);
   const s = on.next(c.id).find(q => q.kind === 'tower' && q.count > 1), step = on.move(s.ids, 1);
   is('a day of towers is one sowing, and moves as one', [s.count, new Set(s.list.map(q => q.p.date)).size, step.why || new Set(step.ops.map(o => o.after.date)).size], [s.beds.length, 1, step.why ? step.why : 1]);
 }
@@ -140,6 +144,10 @@ is('earlier is picked before the first', [before.sowings.length, before.sowings[
   const c = page.crop('scallion'), g = { kind: 'containers', ...c.gaps[0] }, x = page.propose('scallion', g), set = kept(eng, page.add('scallion', g));
   is('a gap in crates is filled, and the Forecast counts it', [x.open, round(haveOf(set, 'scallion')), Shape.why(set.plan)], [0, plus(c.have, x.own), '']);
   is('the crates are planted outdoors in their own group', [...new Set(x.sowings.flatMap(s => s.beds.map(b => eng.spaceKind(eng.bedOf(b)))))], ['containers']);
+  // the planting picked nearest to the gap stands in round pots instead
+  const near = [...c.kinds.containers].sort((a, b) => Math.abs(E.dayDiff(a.r.first, day(g.from))) - Math.abs(E.dayDiff(b.r.first, day(g.from))))[0].p, group = core.beds.find(b => b.id === near.bedId), boxes = core.containers;
+  const pots = make({ ...core, beds: [...core.beds, { ...group, id: 'round-pots', bed: `${group.bed} round`, ct: 'round-pot' }], containers: [...boxes, { ...boxes[0], id: 'round-pot', name: 'Round pot', shape: 'round', diam: 12 }], plantings: core.plantings.map(p => (p.id === near.id ? { ...p, bedId: 'round-pots' } : p)) }), y = open(pots).propose('scallion', g);
+  is('beside round pots the crates are what is planted again', [y.error || '', y.sowings.length > 0, y.sowings.some(s => s.beds.includes('round-pots'))], ['', true, false]);
 }
 
 // ── what is planned already ──

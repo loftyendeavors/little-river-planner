@@ -236,12 +236,14 @@
     // ── towers and crates: a planting of the plan, once more ──
     /**
      * The towers or the crates of the crop that were set out on one day and picked nearest to this one, as js/shortweeks.js plants them once more:
-     * those of the gardens asked for, and only where they have none, the others.
+     * those of the gardens asked for, and only where they have none, the others. One grown for the farm's own table is no pattern for what is
+     * sold, and round pots are planted by the pot, not by the crate.
      */
     function jobNear(c, kind, near, may) {
-      const all = c.kinds[kind].filter(x => !x.p.failed), here = all.filter(x => may(x.r.b)), mine = here.length ? here : all, off = x => Math.abs(apart(x.r.first, near)), next = [...mine].sort((a, b) => off(a) - off(b) || a.p.date.localeCompare(b.p.date))[0];
+      const dayOf = x => iso(E.validDate(x.r.planned) ? x.r.planned : x.r.field), setOf = x => Crates.sets(eng, Crates.byDay(eng, x.p.bedId).get(dayOf(x))).find(q => q.flowers.some(f => f.id === x.p.id));
+      const all = c.kinds[kind].filter(x => !x.p.failed && (kind === 'tower' || setOf(x))), here = all.filter(x => may(x.r.b)), mine = here.length ? here : all, off = x => Math.abs(apart(x.r.first, near)), next = [...mine].sort((a, b) => off(a) - off(b) || a.p.date.localeCompare(b.p.date))[0];
       if (!next) return null;
-      const on = iso(E.validDate(next.r.planned) ? next.r.planned : next.r.field), its = p => p.cropId === c.id;
+      const on = dayOf(next), its = p => p.cropId === c.id && !F.useOf(eng, p).personal;
       let stands, bed, n;
       if (kind === 'tower') {
         const all = Towers.read(eng, on).towers.filter(t => t.parts.some(x => its(x.p))), own = all.filter(t => may(t.bed)), towers = own.length ? own : all;
@@ -249,10 +251,10 @@
         n = towers.length;
         bed = n && towers[0].id;
       } else {
-        const set = Crates.sets(eng, Crates.byDay(eng, next.p.bedId).get(on)).find(x => x.flowers.some(f => f.id === next.p.id));
-        stands = set ? [{ total: 0, list: set.flowers.map(f => f.p) }] : [];
-        n = set ? set.n : 0;
-        bed = set && set.bed.id;
+        const set = setOf(next);
+        stands = [{ total: 0, list: set.flowers.map(f => f.p) }];
+        n = set.n;
+        bed = set.bed.id;
       }
       if (!n) return null;
       const own = stands.flatMap(t => t.list).filter(its).map(p => eng.calc(p)).filter(r => r && r.harvestDays > 0);

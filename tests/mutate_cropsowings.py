@@ -50,6 +50,8 @@ NODE = [
  ("weeks past helping are spaced over all the same", CS, "from = soonest(c, ask, long)", "from = day(ask.from)"),
  ("weeks past helping are not named", CS, "missed: [...late, ...laid.missed]", "missed: laid.missed"),
  ("towers that could still be started in time are left out", CS, "(apart(date, begin) < lead ? null : once(on, job, date, may))", "(apart(date, begin) < lead + 60 ? null : once(on, job, date, may))"),
+ ("a planting for personal use is planted again to be sold", CS, "its = p => p.cropId === c.id && !F.useOf(eng, p).personal;", "its = p => p.cropId === c.id;"),
+ ("one planting in round pots ends the search for crates", CS, "(kind === 'tower' || setOf(x))", "(kind === 'tower' || c.kinds[kind].every(setOf))"),
  ("beds go in with no record of the succession", CS, "return run ? { run, sowings", "return run && false ? { run, sowings"),
  ("a row of towers left out is planted", CS, "may = bed => gardens.has(bed.gardenId) && sells(bed)", "may = bed => sells(bed)"),
  ("a tower for personal use is planted", CS, "may = bed => gardens.has(bed.gardenId) && sells(bed)", "may = bed => gardens.has(bed.gardenId)"),
