@@ -875,13 +875,17 @@
         tun = how === 'tunnel',
         bays = how !== 'glass' || lift ? 1 : Math.max(1, Math.round(w / G.S / BAY)),
         B = W / bays;
-      const rise = lift ? 14 : shade ? Math.min(6 * k, B * 0.07) : Math.min(14 * k, Math.max(5 * k, B * 0.15)),
-        top = shade ? y - 1 * k : y + (lift ? 12 : 8 * k),
+      // the roof stays clear of the beds: its edges run past their corners, and its peak at the front stops short of their ends
+      const ends = G.beds.length ? [Math.min(...G.beds.map(b => b.q[1])), Math.max(...G.beds.map(b => b.q[1] + b.q[3]))] : [Infinity, -Infinity],
+        clear = 3 * k,
+        pitch = lift ? 14 : shade ? Math.min(6 * k, B * 0.07) : Math.min(14 * k, Math.max(5 * k, B * 0.15)),
+        top = shade ? y - 1 * k : Math.min(y + (lift ? 12 : 8 * k), ends[0] - clear),
         reach = (shade ? 18 : 24) * k,
         // where another garden lies close below, the front wall is lower, so that the name there stands clear of it
         low = G.below ? Math.min(reach, Math.max(5 * k, G.below[0] * G.S - (G.below[1] ? 32 : 25))) : reach,
         foot = lift ? y + h : y + h + low,
         eave = foot - (lift ? 10 : ((shade ? 17 : 18) * k * low) / reach),
+        rise = shade ? pitch : Math.min(pitch, Math.max(3 * k, eave - ends[1] - clear)),
         c = lift ? 26 : Math.min(7 * k, B * 0.09);
       /** One line over the roof at the height yy, from side to side; its peaks are rounded. */
       const over = (g, yy, back) => {

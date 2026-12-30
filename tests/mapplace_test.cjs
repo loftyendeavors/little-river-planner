@@ -5,7 +5,8 @@
  *   2. what is saved wins, part by part, and a wrong part is left out
  *   3. one garden not placed goes beside its true neighbor, and nothing saved moves
  *   4. towers on one card and crates on one, their record on the first garden of each; what is not shown takes no room
- *   5. beds with no place on the ground, beds turned by hand, a farm with one garden, a farm with none
+ *   5. houses of one size on the ground are drawn one size, and what that would cover makes room
+ *   6. beds with no place on the ground, beds turned by hand, a farm with one garden, a farm with none
  * Every subject is found on the plan given. The bounds of the record are plan_guard_test.cjs, two devices merge_test.cjs, and the
  * page's own steps shape_check.py.
  * usage: node mapplace_test.cjs <app-dir> <plan.json>
@@ -140,7 +141,28 @@ tryCase('a garden whose beds hold several crops is drawn wider apart where the p
   return [it.apart === 26 && it.spare === 12 && upright.apart === 18.6, it];
 });
 
-// ── 5. odd farms ──
+// ── 5. houses of one size ──
+const covered = FARM.gardens.filter(g => /greenhouse|tunnel/.test(g.type)).map(g => ({ g, card: gardens.find(c => c.id === g.id), n: FARM.beds.filter(b => b.gardenId === g.id && b.active !== false).length })).filter(x => x.card?.up);
+const [many, few] = covered.flatMap(a => covered.filter(b => b.n < a.n).map(b => [a, b])).sort((p, q) => q[0].n - p[0].n)[0], floors = { [many.g.id]: [26, 48], [few.g.id]: [26, 48] };
+const two = cards => [many, few].map(x => cards.find(c => c.id === x.g.id)), size = c => [c.wide, c.high];
+tryCase('houses of one size are drawn one size with other numbers of beds, the free floor on both sides, and none over another garden', () => {
+  const cards = of(FARM, { floors }), [a, b] = two(cards), plain = two(fresh), other = two(of(FARM, { floors: { ...floors, [few.g.id]: [16, 42] } }));
+  return [text(size(a)) === text(size(b)) && plain[0].wide > plain[1].wide && a.free === 0 && b.free > 0 && b.lead === b.free / 2 && !pairs(cards).some(([p, q]) => touching(p, q, 17)) && text(other.map(size)) === text(plain.map(size)), [a, b, plain]];
+});
+tryCase('also where one holds several crops to a bed, is turned, or has a length saved with its place', () => {
+  const several = two(of(FARM, { floors, several: [many.g.id] })), turned = two(of(saving(FARM, { [few.g.id]: { turned: true } }), { floors })), long = two(of(saving(FARM, { [few.g.id]: { long: 150 } }), { floors }));
+  return [text(size(several[0])) === text(size(several[1])) && several[1].apart === 26 && text(size(turned[0])) === text(size(turned[1]).reverse()) && text(size(long[0])) === text(size(long[1])), [several, turned, long]];
+});
+tryCase('a garden beside a house that is drawn wider is as far from it as it was set down, and so is the next one; the rest stay, and the plan is not touched', () => {
+  const near = gardens.filter(c => ![many.g.id, few.g.id].includes(c.id)).slice(0, 2), wide = two(fresh)[1].wide, put = { ...all, [many.g.id]: { x: 4000, y: 4000 }, [few.g.id]: { x: 4500, y: 4000 } };
+  let x = 4500 + wide + 14;
+  for (const c of near) { put[c.id] = { x, y: 4000 }; x += c.wide + 14; }
+  const plan = saving(FARM, put), was = text(plan), before = of(plan), now = of(plan, { floors }), at = (cards, id) => cards.find(c => c.id === id), grown = two(now)[1].wide - wide;
+  const moved = now.filter(c => Math.abs(c.x - at(before, c.id).x - (near.some(n => n.id === c.id) ? grown : 0)) > 1e-6 || c.y !== at(before, c.id).y);
+  return [grown > 14 && !moved.length && text(plan) === was, { grown, moved }];
+});
+
+// ── 6. odd farms ──
 tryCase('a farm whose beds have no place on the ground yet: every garden has a card of its own', () => {
   const plan = IO.sample(global.LRFLibrary || Lib), cards = of(plan);
   return [cards.flatMap(c => c.ids).length === plan.gardens.length && !pairs(cards).some(([a, b]) => touching(a, b, 17)), cards];
