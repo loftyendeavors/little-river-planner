@@ -50,6 +50,8 @@ node $T/cratejob_test.cjs $APP $PLAN | named "crate job, backup"   # #1322: whic
 node $T/cratejob_test.cjs $APP $SHIP | named "crate job, compact"
 node $T/shortweeks_test.cjs $APP $PLAN | named "short weeks, backup"   # #1305: a day's towers or a set of crates planted once more for the weeks that run short
 node $T/shortweeks_test.cjs $APP $SHIP | named "short weeks, compact"
+node $T/cropsowings_test.cjs $APP $PLAN | named "sowings of a crop, backup"   # #1305: the weeks a crop runs out, what fills them in beds, towers and crates, and a sowing moved or taken out
+node $T/cropsowings_test.cjs $APP $SHIP | named "sowings of a crop, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"

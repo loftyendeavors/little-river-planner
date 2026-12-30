@@ -54,12 +54,12 @@
     const next = spring && p.bedId === bedId ? { ...made.p, out: p.out } : made.p;
     return S.seasonTrouble(eng, next, eng.evaluate(next)) ? null : next;
   }
-  /** Each tower whole as it stands, in the next open one that is as large, from the job's first tower on. */
-  function inTowers(eng, job, off) {
+  /** Each tower whole as it stands, in the next open one that is as large, from the job's first tower on. may(bed): whether a tower may be taken. */
+  function inTowers(eng, job, off, may) {
     const all = Towers.towersOf(eng), at = Math.max(0, all.findIndex(t => t.id === job.bed)), open = [...all.slice(at), ...all.slice(0, at)], out = [], beds = [];
     for (const { total, list } of job.stands) {
       let made = null;
-      for (const t of open.filter(x => x.total === total)) {
+      for (const t of open.filter(x => x.total === total && may(x.bed))) {
         const copies = list.map(p => copy(eng, p, t.id, off));
         if (copies.some(p => !p)) continue;   // it can still take one that grows for fewer days
         made = copies.map((p, k) => (list[k].ports ? { ...p, ports: list[k].ports } : p));   // those that share a tower keep the ports they had
@@ -73,9 +73,9 @@
     return { list: out, beds };
   }
   /** In the job's own group of crates, or another whose crates are of that size and as many as the job takes: Rails.propose would fill a smaller group and say it is all there. Flowers that share crates share the new ones, and those only with each other. */
-  function inCrates(eng, job, off) {
+  function inCrates(eng, job, off, may) {
     const own = eng.bedOf(job.bed), size = b => String(eng.ctDims(eng.ctOf(b))), [{ list }] = job.stands;
-    for (const bed of [own, ...Crates.groupsOf(eng).filter(b => b.id !== own.id && size(b) === size(own) && eng.capOf(b) >= job.n)]) {
+    for (const bed of [own, ...Crates.groupsOf(eng).filter(b => b.id !== own.id && size(b) === size(own) && eng.capOf(b) >= job.n)].filter(may)) {
       const copies = list.map(p => copy(eng, { ...p, ft: eng.calc(p).len }, bed.id, off));
       if (copies.some(p => !p)) continue;
       const mix = `mix-${copies[0].id}`;
@@ -83,9 +83,9 @@
     }
     return null;
   }
-  /** The job on another day, or null where it has no room, is out of season, gives nothing or should have been sown before today. after(ops): the engine with those changes in the plan of `eng`. */
-  function plantOn(eng, job, day, { today, after }) {
-    const made = (job.kind === 'tower' ? inTowers : inCrates)(eng, job, E.dayDiff(E.s2d(day), E.s2d(job.day)));
+  /** The job on another day, or null where it has no room, is out of season, gives nothing or should have been sown before today. after(ops): the engine with those changes in the plan of `eng`. may(bed): the towers and groups of crates it may go in, all of them unless said. */
+  function plantOn(eng, job, day, { today, after, may = () => true }) {
+    const made = (job.kind === 'tower' ? inTowers : inCrates)(eng, job, E.dayDiff(E.s2d(day), E.s2d(job.day)), may);
     if (!made) return null;
     const ops = made.list.map(p => ({ before: null, after: p }));
     const next = after(ops), list = made.list.map(p => ({ p, r: next.calc(p) })), begin = E.s2d(today);
