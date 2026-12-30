@@ -48,12 +48,18 @@
     for (const x of got.lines) x.waits = x.done ? null : waitsOf(x, day);
     return { ...got, of, asked: !!asked };
   }
-  function read() {
-    const today = App.today(), told = deliveries(), { view, days } = told, open = d => d.sent !== d.orders.length;
-    const next = days.find(d => d.day >= today && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')), day = ui.day || (next ? next.day : today), got = sheetOf(day, told);
-    const mode = got.asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
+  const open = d => d.sent !== d.orders.length;
+  /** The day the sheet is for: the one that was chosen, else the next deliveries, else today. */
+  const dayOf = days => ui.day || (days.find(d => d.day >= App.today() && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')) || { day: App.today() }).day;
+  /** A day's sheet as it is listed, each line with its stop. can: a picking of today counts for it. */
+  function listOf(day, told) {
+    const got = sheetOf(day, told), mode = got.asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
     for (const s of stops) for (const x of s.lines) x.stop = s;
-    m = { ...got, days, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
+    return { ...got, mode, lines, stops, can: got.today >= got.week[0] && got.today <= got.week[1] };
+  }
+  function read() {
+    const today = App.today(), told = deliveries(), { view, days } = told, got = listOf(dayOf(days), told), { day, lines } = got;
+    m = { ...got, days, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done),
       late: days.filter(d => d.day < today && d.day !== day && open(d)), waiting: days.filter(d => d.day >= today).reduce((n, d) => n + d.pending, 0), view };
     m.next = m.left.find(ready) || m.left[0];
     m.at = lines.find(x => x.key === ui.at) || m.next || lines[0] || null;
@@ -83,6 +89,29 @@
   const kitchens = x => x.kitchens.map(k => `${k.name} ${num(k.amount, 3)}`).join(', ');
   /** What a line says of itself: to be asked, begun, short or done. */
   const shortOf = x => (x.short > 0 ? `${amount(x, x.short)} short` : '');
+
+  // ── one crop at a time (js/outdoors.js) ──
+  /** Why nothing of a line can be recorded now, in the sheet's own words, or ''. */
+  const heldBy = x => (x.done ? '' : x.waits && x.waits.all ? `Sprayed. ${x.waits.words}.` : x.garden === null ? `${where(x)}.` : refusedIn(bedsFor(x, x.need || 1)));
+  /** The sheet as it stands, or today's where a picking of today doesn't count for that one. Null where Harvest is left out. Each line with `held`, and with `kind`, what its beds are called. */
+  function toPick() {
+    if (!P.pagesOf('pick').some(([view]) => view === 'pick')) return null;
+    const told = deliveries(), mine = listOf(dayOf(told.days), told), got = mine.can ? mine : listOf(App.today(), told);
+    for (const x of got.lines) Object.assign(x, { held: heldBy(x), kind: kindOf(x.plantings.map(p => p.bed)) });
+    return { ...got, unread: Orders.enabled(App) && !told.view };
+  }
+  /** Take what one press wrote, and nothing else, out of the log. */
+  function unwrite(ids) {
+    if (!App.takeBackHarvest(...ids)) return false;
+    if (ui.last && ui.last.ids.join() === ids.join()) ui.last = null;
+    toCloud();
+    return true;
+  }
+  /** Those harvests as one press wrote them: none of them was corrected since. */
+  const stands = ids => {
+    const mine = App.harvestEntries().filter(e => ids.includes(e.id));
+    return mine.length > 0 && !mine.some(e => e.updatedAt);
+  };
 
   // ── the orders ──
   async function readOrders() {
@@ -152,12 +181,23 @@
     if (!Number.isFinite(n) || n <= 0 || (F.counted(x.unit) && !Number.isInteger(n)) || (ui.part && !Bed.told(ui.part).list.length)) return null;
     return n;
   }
-  const refusal = x => (ui.part ? [ui.part.x] : H.fill(x, chosen(x) || x.need || 1).map(e => x.plantings.find(p => p.p.id === e.plantingId))).map(p => App.pickRefusal(p.p.id, m.today)).find(Boolean) || '';
+  const refusedIn = plantings => plantings.map(p => App.pickRefusal(p.p.id, App.today())).find(Boolean) || '';
+  const bedsFor = (x, n) => H.fill(x, n).map(e => x.plantings.find(p => p.p.id === e.plantingId));
+  const refusal = x => refusedIn(ui.part ? [ui.part.x] : bedsFor(x, chosen(x) || x.need || 1));
   /** A sheet left open over midnight is read again: it shows the day before, and would record on it. */
   function dayTurned() {
     if (!here() || !m || App.today() === m.today) return false;
     draw();
     return true;
+  }
+  /** One press writes an amount of a line, from the beds it comes from: what it recorded, as ui.last holds it, or null where it was refused, with the reason told. */
+  function write(x, n, each = H.fill(x, n)) {
+    const ids = H.idsOf(App.uid(), each.length);
+    if (!App.recordHarvests(each.map((e, i) => ({ id: ids[i], date: App.today(), thing: x.thing, unit: x.unit, culls: 0, ...e })))) return null;
+    const beds = each.map(e => x.plantings.find(p => p.p.id === e.plantingId).bed);
+    pressed = Date.now();
+    ui.last = { key: x.key, ids, words: `${amount(x, n)} of ${lower(x.name)}`, where: `${x.stop.name} ${H.numbers(beds)}` };
+    return ui.last;
   }
   function record() {
     if (twice()) return;
@@ -171,19 +211,10 @@
       toast(ui.part && !Bed.told(ui.part).list.length ? 'Mark a row first.' : ui.typed.trim() ? `Type a ${F.counted(x.unit) ? 'whole number' : 'number'} above 0.` : 'How much? Type what you picked.');
       return;
     }
-    const each = ui.part ? [{ plantingId: ui.part.x.p.id, marketable: n, part: Bed.told(ui.part).list }] : H.fill(x, n);
-    const ids = H.idsOf(App.uid(), each.length);
-    if (!App.recordHarvests(each.map((e, i) => ({ id: ids[i], date: m.today, thing: x.thing, unit: x.unit, culls: 0, ...e })))) return;
-    const beds = each.map(e => x.plantings.find(p => p.p.id === e.plantingId).bed);
-    pressed = Date.now();
-    ui.last = { key: x.key, ids, words: `${amount(x, n)} of ${lower(x.name)}`, where: `${x.stop.name} ${H.numbers(beds)}` };
-    after(x, amount(x, n));
+    if (write(x, n, ui.part ? [{ plantingId: ui.part.x.p.id, marketable: n, part: Bed.told(ui.part).list }] : undefined)) after(x, amount(x, n));
   }
   /** What the last press recorded, while it still stands in the log as it was recorded: { key, ids, words, where }. Once corrected, its amount here would be the wrong one, and Undo here would take the whole harvest back. */
-  const lastPick = () => {
-    const mine = ui.last ? App.harvestEntries().filter(e => ui.last.ids.includes(e.id)) : [];
-    return mine.length && !mine.some(e => e.updatedAt) ? ui.last : null;
-  };
+  const lastPick = () => (ui.last && stands(ui.last.ids) ? ui.last : null);
   function undoLast() {
     const last = lastPick();
     ui.last = null;
@@ -225,8 +256,10 @@
       }
     } else if (phone() && said) toast(`Harvest recorded: ${ui.last.words}, ${ui.last.where}`, { label: 'Undo', run: App.undo });   // the rest of the crop stays in hand, so the list's foot can't say it
     draw();
-    root.LRFApp.sync?.()?.run?.('change');   // the kitchens see what is in stock as soon as the plan is in the cloud
+    toCloud();
   }
+  /** The kitchens see what is in stock as soon as the plan is in the cloud. */
+  const toCloud = () => App.sync?.()?.run?.('change');
 
   // ── the list ──
   const pin = (n, state) => h('i.np-hv-pin', { dataset: state ? { state } : {} }, String(n));
@@ -254,9 +287,10 @@
   const toOrders = () => root.LRFSowView.openPage('orders');
 
   // ── the crop in hand ──
+  const kindOf = beds => (!beds.length ? '' : App.state.engine.isTower(beds[0]) ? 'Tower' : App.state.engine.isSoilBed(beds[0]) ? 'Bed' : '');
   function band() {
     const x = m.at, part = ui.part, told = part && Bed.told(part), { n, sure } = given(x), start = startOf(x), whole = !x.done && x.have > 0, now = chosen(x), rest = part && x.ask ? Math.max(0, Math.round((x.need - (now || 0)) * 1000) / 1000) : 0;
-    const eng = App.state.engine, beds = [...new Set(x.plantings.map(p => p.bed))], many = beds.length > 1 && start, one = !beds.length ? '' : eng.isTower(beds[0]) ? 'Tower' : eng.isSoilBed(beds[0]) ? 'Bed' : '', kind = one && many ? `${one}s` : one;
+    const beds = [...new Set(x.plantings.map(p => p.bed))], many = beds.length > 1 && start, one = kindOf(beds), kind = one && many ? `${one}s` : one;
     const input = h('input', { id: 'pickAmount', type: 'text', inputmode: F.counted(x.unit) ? 'numeric' : 'decimal', autocomplete: 'off', placeholder: sure ? '' : num(n, 3).replace(/,/g, ''), value: ui.typed || (sure || x.done ? String(n) : ''), disabled: x.done || !m.can || x.garden === null,
       'aria-label': `${x.name} picked, ${unitOf(x, 2)}`, dataset: { hook: 'pick-amount' }, onfocus: () => {
         if (!drawing) input.select();
@@ -387,7 +421,7 @@
       if (el.dataset.side === 'pick' && m.left.some(ready)) el.textContent = `Pick ${m.left.filter(ready).length}`;
       if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
     }
-    return [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.some(ready) ? `${num(m.left.filter(ready).length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides,
+    return [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.some(ready) ? `${num(m.left.filter(ready).length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides, m.can ? root.LRFOutdoors.wayIn('pick') : null,
       !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked && !App.crew ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
       tally(short)];
   }
@@ -511,5 +545,10 @@
     if (App.crew) return 'pick';
     return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
   }
-  root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null) };
+  root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null),
+    toPick, write: (x, n) => {
+      const got = write(x, n);
+      if (got) toCloud();
+      return got;
+    }, unwrite, stands };
 })(window);

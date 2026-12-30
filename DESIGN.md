@@ -194,6 +194,9 @@ is one real tower, as grown as its plants are, with how many there are under it.
 them stand tallest. A crop's crates are its photo, its name, its next day and a small square each: its photo while they are picked, green while they grow, an outline while they are
 to be planted; what is done is left out. Where a figure is asked, or beds come forward, a tower from the whole farm is a round bed again, since each then has an answer of its own.
 
+**Outdoors** (`js/outdoors.js`, `css/page-outdoors.css`) is a phone's page for full sun and wet or gloved hands, and has rules of its own, because sunlight takes tints and thin lines first. White is to read, one solid green is to press, deep bay is the frame, and nothing is said by a tint. No letter is under 20 px and no key under 56, but for the count on the key that opens it. The one figure of a page is 96 px, 64 on a narrow phone. Second keys have an outline. The green key is the ground the page stands on, with two low rises for its edge; it says "Saved" where it was pressed, and for that moment hears no other press.
+It lies over Today or Harvest as a layer and not as a window, so that changes from other devices still come in while it is open.
+
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
