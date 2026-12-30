@@ -192,7 +192,33 @@
     press(key);
   }
   /** "No, lush": the answer before this one, given again, or else the last crop's word. False where the words are none to either. */
-  const putRight = (text, sure) => findAgain(text) || lastAgain(text, sure) || cropAgain(text);
+  const putRight = (text, sure) => keptAgain(text, sure) || findAgain(text) || lastAgain(text, sure) || cropAgain(text);
+  /** What the grower's words are to another page of this house than the one that is open. */
+  const hearAs = (page, text) => T.hear({ ...on.q, ...house(at), page, between: '', before: false }, text);
+  const kindIn = text => [hearAs('lkind', text)].find(r => r?.do === 'answer')?.v;
+  const placeIn = (text, page) => [hearAs(page, text)].find(r => r?.do === 'place');
+  /** What was said and waits for its page is not on record yet: put right, it is changed where it waits. on.kept is the one said last on this page. */
+  function keptAgain(text, sure) {
+    if (!at.ctx || !on.finds.length) return false;
+    const r = hearAs('new', text), kept = on.finds.includes(on.kept) ? on.kept : null;
+    let it = kept, where = {};
+    if (r?.do === 'find' && r.codes.length === 1 && !(r.more || (r.adds && !sure))) {
+      const [code] = r.codes, same = on.finds.findLast(x => x.code === code);
+      if (!same && (!kept || (Object.keys(r.where).length && !sure))) return false;
+      it = same || Object.assign(kept, waiting(at, code, kept.where, kept.home), { instead: null, rest: false });
+      where = r.where;
+    } else {
+      const place = !r && kept && placeIn(text, kept.code === 'leak' ? 'lwhere' : 'where');
+      if (!place) return false;
+      if (place.adds) on.finds.push(it = { ...kept, where: { ...kept.where, spots: undefined }, instead: null });
+      where = place.where;
+    }
+    Object.assign(it.where, where);
+    if (it.code === 'leak') it.where.kind = kindIn(text) || it.where.kind;
+    on.kept = it;
+    again(SAID.later);
+    return true;
+  }
   /** Where a problem, or a leak, is down today: [{ bedId, spot, much, kind, key, rec }], whether it was said or pressed. */
   const placesDown = (ctx, code) => (code === 'leak'
     ? Object.entries(ctx.walk?.leaks || {}).filter(([, row]) => row?.result === 'found').map(([key, row]) => ({ ...row, key }))
@@ -213,16 +239,22 @@
   function findAgain(text) {
     if (!at.ctx) return false;
     const r = T.hear({ ...on.q, ...house(at), page: 'new', before: false }, text);
-    if (r?.do !== 'find' || r.adds || r.codes.length > 1 || !(r.where.beds || r.where.spots)) return false;
-    const [code] = r.codes, last = lastAsked(), midway = !at.main && (on.find || on.leak);
+    if (r?.do !== 'find' || r.adds || r.codes.length > 1) return false;
+    const [code] = r.codes, kind = code === 'leak' ? kindIn(text) : undefined, placed = r.where.beds || r.where.spots;
+    if (!placed && !kind) return false;
+    const last = lastAsked(), midway = !at.main && (on.find || on.leak);
     if (!at.main && !midway) return false;
     if (midway ? (on.find?.code || 'leak') === code : (last?.find?.code || (last?.leak && 'leak')) === code) return false;   // the one just put down is taken back and given again
     if (code === 'leak' && on.q.page === 'leaks') return false;
     if (!placesDown(at.ctx, code).length) return false;
-    const { wrong, rest } = placeToChange(at.ctx, code), kind = code === 'leak' ? T.hear({ ...on.q, page: 'lkind', before: false }, text)?.v || wrong?.kind : undefined;
-    const change = { ...r, where: { ...wrong, ...r.where, kind }, instead: wrong, rest };
+    const { wrong, rest } = placeToChange(at.ctx, code);
+    if (!placed && !wrong) {                       // "the leak is a fitting", with two of them down
+      again(SAID.miss);
+      return true;
+    }
+    const change = { ...r, where: { ...wrong, ...r.where, kind: kind || wrong?.kind }, instead: wrong, rest };
     if (midway) {
-      on.finds.push({ ...waiting(at, code, change.where, homeOf(at)), instead: wrong, rest });
+      on.finds.push(on.kept = { ...waiting(at, code, change.where, homeOf(at)), instead: wrong, rest });
       again(SAID.later);
       return true;
     }
@@ -237,6 +269,7 @@
     }
     on.skim.delete('new');
     on.finds.push(...r.codes.map(code => ({ ...waiting(at, code, { ...r.where }, 'new'), instead: r.instead, rest: r.rest })));
+    on.kept = on.finds.at(-1);
     on.q = factsOf(at);
     again(SAID.later);
   }
@@ -269,11 +302,8 @@
     // another problem beside the one that is down already is put down after it, and never in its place
     const other = T.hear({ ...q, page: 'new' }, text);
     if (other?.do === 'which' || (other?.do === 'find' && isBeside(other, last, sure))) return false;
-    const down = last.find || last.leak, also = down && !other && !sure && T.hear({ ...q, page: last.leak ? 'lwhere' : 'where' }, text);
-    if (also?.do === 'place' && also.adds && (also.where.beds || also.where.spots)) {   // "also in bed 4": the same once more, and not the same moved
-      putDown({ do: 'find', codes: [last.find?.code || 'leak'], where: { beds: down.where.beds, much: down.where.much, ...also.where }, adds: true });
-      return true;
-    }
+    if (oneMore(text)) return true;
+    const down = last.find || last.leak;
     if (last.leak && q.page === 'new') {     // a leak put down with the problems
       const place = T.hear({ ...q, page: 'lwhere' }, text), kind = T.hear({ ...q, page: 'lkind' }, text);
       const where = r?.do === 'find' ? r.where : place?.do === 'place' ? place.where : {};
@@ -291,12 +321,20 @@
     rewindTo(last, { id: last.id, q: last.q, r });
     return true;
   }
+  /** "Also in bed 4": the last one put down once more, in another place, and not the same moved. */
+  function oneMore(text) {
+    const last = at.main && at.ctx && lastAsked(), down = last?.find || last?.leak;
+    const also = down && !hearAs('new', text) && placeIn(text, last.leak ? 'lwhere' : 'where');
+    if (!also?.adds || !(also.where.beds || also.where.spots)) return false;
+    putDown({ do: 'find', codes: [last.find?.code || 'leak'], where: { beds: down.where.beds, much: down.where.much, ...also.where }, adds: true });
+    return true;
+  }
   /** A problem named after one was put down stands beside it. In its place come the same one with its place put right, a bare name ("no, aphids"), and what the grower "meant". */
   function isBeside(r, { leak, find: down, down: before }, sure) {
-    if (!leak && !down) return !sure && countDown(at.ctx) > before && (Boolean(r.adds) || Object.keys(r.where).length > 0);   // put down by pressing
+    if (!leak && !down) return (r.more || !sure) && countDown(at.ctx) > before && (Boolean(r.adds) || Object.keys(r.where).length > 0);   // put down by pressing
     const same = r.codes.every(x => x === (leak ? 'leak' : down.code));
     if (leak && !same) return true;
-    return !sure && (Boolean(r.adds) || (!same && Object.keys(r.where).length > 0));
+    return Boolean(r.more) || !sure && (Boolean(r.adds) || (!same && Object.keys(r.where).length > 0));
   }
   /** Only what that page itself takes: a problem said there is kept for later, and is no answer to put in place of the one it had. */
   const fits = (r, page) => r && ['answer', 'find', 'place'].includes(r.do) && !(r.do === 'find' && T.EARLY.includes(page));
@@ -345,7 +383,11 @@
   }
   function take(r, text, whole) {
     const { q } = on;
-    if (!r) return miss();
+    if (!r) {                                        // "also in bed 4", of what was said last
+      if ((q.page === 'new' && oneMore(text)) || (on.kept && placeIn(text, 'where')?.adds && keptAgain(text))) return;
+      return miss();
+    }
+    if (r.do === 'find' && r.codes[0] === 'leak' && !r.fix && !r.adds && !r.where.beds && !r.where.spots && kindIn(text) && putRight(text)) return;   // "the leak is a fitting", of the one that is down
     const word = {
       stop: () => finish(),
       wait: () => wait(SAID.time),
@@ -438,6 +480,7 @@
     const other = !r.fix && Object.keys(r.where).length > 0 && !r.codes.includes(on.find?.code);
     if (on.find && (adds || other)) {                         // seen beside the one that is being put down: that one first
       on.finds.push(...named);
+      on.kept = named.at(-1);
       on.q = factsOf(p);
       return again(SAID.later);
     }
@@ -615,7 +658,8 @@
       answer(p, r) {
         press(find(`[data-kind="${r.v}"]`));
         tell(T.word('lkind', r.v));
-        Object.assign(on.cur.leak ||= { where: {} }, { kind: r.v });
+        const { bedId, spot } = p.ctx.session.leakDraft;             // where it was pressed, too
+        on.cur.leak = { where: { beds: [bedId], spots: [spot] }, kind: r.v, instead: on.leak?.instead, rest: on.leak?.rest };
         if (on.leak?.stands) tell(SAID.stands);
         on.lastPut.leak = { ...on.cur.leak.where, kind: r.v };
         on.leak = null;
@@ -966,7 +1010,7 @@
   };
   async function start() {
     root.LRFScoutDay.prepare();
-    const mine = on = { ctl: null, told: [], note: '', turns: [], cur: null, prev: null, then: null, skim: new Set(), finds: [], lastPut: {}, find: null, leak: null, rows: null, way: null, looks: {}, signs: {}, q: null, misses: 0, quiet: 0, first: true };
+    const mine = on = { ctl: null, told: [], note: '', turns: [], cur: null, prev: null, then: null, skim: new Set(), finds: [], kept: null, lastPut: {}, find: null, leak: null, rows: null, way: null, looks: {}, signs: {}, q: null, misses: 0, quiet: 0, first: true };
     lit();
     follow(at);
     const ears = await Bar().hearing().catch(() => 'no');
@@ -1035,7 +1079,7 @@
       return true;
     },
     page(p) {
-      if (on && (p.id !== at?.id || p.house !== at.house)) on.touched = '';
+      if (on && (p.id !== at?.id || p.house !== at.house)) Object.assign(on, { touched: '', kept: null });
       at = p;
       if (!on) return;
       follow(p);

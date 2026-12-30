@@ -217,7 +217,9 @@
   /** A problem beside the one that was named before it, not a better name for it. */
   const ADDS = /^ and | (?:see|seeing|saw|seen|found|got|have|also|too|as well|another|other|but|plus|extra|additional|one more|some more|theres|there are) | (?:more|second) # /;
   /** A place said with no problem named, beside the one before: "also in bed 4". "I saw it in bed 4" and "the other end" put that one right. */
-  const ADDS_PLACE = /^ and | (?:also|too|as well|another|plus|extra|one more|some more|more (?:in|on|at) beds?) /;
+  const ADDS_PLACE = /^ and | (?:also|too|as well|another|plus|extra|one more|some more|more (?:in|on|at) (?:beds?|#)) /;
+  /** Adding words, looked for in what is left once the beds are read: "bed too" is a bed, and "bed 2 too" one more. */
+  const adding = (words, t, q) => words.test(bedsIn(t, q.beds || [])?.rest ?? t);
   const NAMES = [...Object.values(SIGN_AS), ...Object.values(PROBLEM_AS)].flat();
   /** "No thrips", "no longer limp": what follows a "no" without a pause is denied by it, and is not a word put right. */
   const NO_THING = new RegExp(` no (?:(?:more|new|real|big|signs? of|other) )*(?:longer|better|worse|more|less|good|different|idea|problems?|issues?|signs?|${NAMES.join('|')}) `);
@@ -329,10 +331,10 @@
       else return null;                                // named, and not on this house's list: asked again, never left out
     }
     if (!codes.length && !either.length) return null;
-    const where = place(said.rest, q, t), adds = ADDS.test(t) || ADDS.test(said.rest);
+    const where = place(said.rest, q, t), more = adding(ADDS_PLACE, t, q), adds = more || adding(ADDS, t, q) || adding(ADDS, said.rest, q);
     if (!where) return null;
-    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where, adds } : null;
-    return { do: 'find', codes: [...new Set(codes)], where, adds };
+    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where, adds, more } : null;
+    return { do: 'find', codes: [...new Set(codes)], where, adds, more };
   }
 
   // ── one page at a time ──
@@ -401,7 +403,7 @@
   const findOnly = (t, q, bare, p) => problem(t, q, p);
   const placeOf = (t, q, bare, p) => {
     const got = denied(p) ? null : place(t, q);
-    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got, adds: ADDS_PLACE.test(t) } : null;
+    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got, adds: adding(ADDS_PLACE, t, q) } : null;
   };
   const yesNo = bare => (YES.test(bare) || SAVE.test(bare) ? only('yes') : NO.test(bare) ? only('no') : null);
 
