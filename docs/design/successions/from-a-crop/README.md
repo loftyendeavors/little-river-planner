@@ -1,6 +1,6 @@
 # Successions, from a crop (December 29, 2026)
 
-**Waiting for an answer** in the review book, page 265. Nothing is built. The issue is #1305.
+**Kept: the drawing to build** (review book, page 265, December 29, 2026, 11:21 pm: "One more polish", with form 1 picked). The polish was done on December 30 and is what this folder now holds. Nothing is built. The issue is #1305.
 
 The Map plans what follows in an open bed (#1740). The older Successions page (`js/successions.js`) still starts from a crop, and it is the only page that plans towers and crates. This is that page in the look the Map now has.
 
@@ -10,11 +10,23 @@ The Map plans what follows in an open bed (#1740). The older Successions page (`
 
 | Form | What it is | Still |
 |---|---|---|
-| **1, finished and advised** | The crops that run out at the left, one crop's hills at the right | `a-beans`, `a-towers`, `a-crates`, `a-added`, `a-phone` |
+| **1, kept and polished** | The crops that run out at the left, one crop's hills at the right | `a-beans`, `a-sowing-open`, `a-amount`, `a-towers`, `a-crates`, `a-added`, `a-phone` |
 | 2, rough | Every crop's hills on one screen, each with its own key | `b-every-crop` |
 | 3, rough | A photo card for each sowing, month by month | `c-every-sowing` |
 
-Form 1 is advised because the page for next year's beds (`hours-and-money/round-3/`) is kept in the same form, and because one large hill has room for its weekly amounts and its beds. Form 2 has no room for either. Form 3 says when to sow but not whether it is enough.
+Form 1 was advised because the page for next year's beds (`hours-and-money/round-3/`) is kept in the same form, and because one large hill has room for its weekly amounts and its beds. Form 2 has no room for either. Form 3 says when to sow but not whether it is enough.
+
+## What the polish changed
+
+| Rough before | Now |
+|---|---|
+| Small hills with empty room under them on a computer | They grow into the room there is, and are taller on a phone |
+| An opened sowing used the browser's own bare menu | Its day, bed and variety in the page's own fields, listing only beds free that day |
+| Lines cut or wrapped on a phone | Each sowing is a place, an amount, its picking dates and its sowing day |
+| A crop with no break showed nothing to change | Next Sowings: each opens to be moved or taken out, with one Undo |
+| No amount each week | Weeks To Fill holds Amount A Week; it adds sowings until the weeks reach it on average, nine at most |
+
+A sowing that frost would take before anything is picked is no longer offered.
 
 ## References
 
@@ -43,9 +55,19 @@ Form 1 is advised because the page for next year's beds (`hours-and-money/round-
 | Table of beds | What To Sow |
 | Dates no bed takes | Said in the sentence at the top |
 | Add plantings, Undo | Add Sowings, then Undo and the next crop that runs out |
-| Changing a succession already kept, comparing a shorter planting, bench trays | **Not drawn** |
-| An amount each week, overplanting, the variety | **Not drawn** |
+| Changing a succession already kept | Next Sowings, one sowing at a time. Moving the rest along with it is **not drawn** |
+| An amount each week, the variety | Weeks To Fill, and the opened sowing |
+| Comparing a shorter planting, bench trays, overplanting | **Not drawn** |
 | A crop that isn't in the plan yet | A key at the end of the list; its page is **not drawn** |
+
+**Whatever is not drawn stays on the older page,** which can't be taken away until each of those has a place.
+
+## For the build
+
+- `model.js` holds what the page works out, on the planner's own functions. `fits` asks `conflicts` in `js/engine.js` which beds are free: a trial of every bed through `planRun` takes over a second.
+- `next` puts the towers set out on one day in one sowing, whichever row they stand in. Moving a sowing moves them all, and does not yet check that its new day is free: the build must.
+- `emptyWeeks` leaves out weeks too hot for the crop and breaks under three weeks, so "with no break" is said only after looking at those too (`rests`).
+- Go On Later follows the engine to the last day a house can hold a crop, January 9 for a pepper in Production House B. Whether that house is worth heating then is not asked.
 
 ## Choices made while drawing
 
@@ -59,6 +81,7 @@ Form 1 is advised because the page for next year's beds (`hours-and-money/round-
 
 - Beds, dates, amounts and prices come from the farm's plan of December 21, 2026 (`plan.js`), and the page runs the planner's own code on it.
 - The farm's plan has no crates. That part runs on the made-up farm (`plan-crates.js`).
+- The plan writes the carrots' unit as "bu", at $5. By its price that is a bunch and not a bushel; the page shows it as written.
 - The turnips' yield is unchecked and has no price.
 - Not tried on a real phone, nor in Safari.
 - The stills show a letter where the page shows the crop's photo. The photos are not kept in this repository.
