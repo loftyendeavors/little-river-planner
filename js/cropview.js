@@ -230,12 +230,12 @@
       const had = wait.items.get(id), item = had ? { ...had, value } : { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
       if (!had) item.was = readsNow(item);
       // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more.
-      // Typed over a figure of Scout's that waits (`run`) it stands alone where it writes something there: Scout's days are written on the
-      // whole crop, the grower's for one place. Where it writes nothing (the plan's own figure, or none) the answer to Scout has to wait with it
+      // Growing days typed over Scout's that wait (`run`) stand alone where they write something there: Scout's are written on the whole crop, the
+      // grower's for one place. No other figure does: what was typed after Scout's may be kept with it, as a yield is with its spacing
       const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
       const put = id === 'confirm' && had ? null : await putIn(draft, item);
       if (id === 'confirm' && had) use(alone.log, alone.draft);   // a list of crops, given whole each time
-      else if (put) use(...(alone && !alone.refused.length && (item.run && alone.log.some(x => x.id === id) || same(planOf(alone.draft), planOf(draft))) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
+      else if (put) use(...(alone && !alone.refused.length && (item.run && id.endsWith('|growing') && alone.log.some(x => x.id === id) || same(planOf(alone.draft), planOf(draft))) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
       else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;

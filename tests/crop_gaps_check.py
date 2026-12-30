@@ -200,6 +200,32 @@ def doubted(c, on):
         check('the plan’s own figure typed back over Scout’s before Save is the grower’s word too, and is not asked about again', waited and field not in c.js(kept) and c.js(DATES) == dates, [waited, c.js(kept)])
         c.back()
 
+        # ── a yield typed while Scout's spacing waits, and the spacing typed again: the yield is for the spacing it was typed at ──
+        foot = c.js("() => LRFCropData.crop(LRFApp.state.engine, 'gap-odd').hc.basis === 'ft'")
+        side, scouts = next((d[0], d[2]) for d in doubts if d[0] == ('rowSp' if foot else 'inRow'))
+        other = scouts + (12 if foot else 3)
+        gives = "([side, env]) => [LRFApp.state.plan.assumptions?.crops?.['gap-odd']?.[env] ?? null, LRFApp.state.engine.crop('gap-odd')[side]]"
+        env = c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd'))[0].env")
+        came = []
+        for used in (True, False):
+            c.js("side => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd')).filter(o => o.field !== side).forEach(o => LRFApp.commit('left', LRFGaps.leaveOps(LRFApp.state.plan, o).filter(Boolean), { unchecked: true }))", side)
+            c.settle()
+            spaced = f'#cdSheet [data-key="sheet|gap-odd|{side}"]'
+            if used:
+                c.hook('cd-odd-use')
+            else:
+                page.fill(spaced, str(scouts))
+                page.keyboard.press('Tab')
+                c.settle()
+            for key, typed in ((f'#cdSheet [data-key="strip|gap-odd|{env}|yield"]', '2'), (spaced, str(other))):
+                page.fill(key, typed)
+                page.keyboard.press('Tab')
+                c.settle()
+            save_crops(page)
+            came.append(c.js(gives, [side, env]))
+            c.back()
+        check('a yield typed at Scout’s spacing before Save is saved for that spacing, as where the grower typed it', came[0] == came[1] and came[0][0] and came[0][1] == other, came)
+
         # ── a zero too many, answered before it is saved ──
         wide = '#cdSheet [data-key="sheet|gap-odd|inRow"]'
         page.fill(wide, '960')
