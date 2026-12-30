@@ -201,7 +201,7 @@
   function hasWaterFeed(book) {
     if (!book || typeof book !== 'object' || Array.isArray(book)) return false;
     for (const [key, value] of Object.entries(book)) {
-      if (key === 'forecasts') continue;   // the planner's own record of what it forecast (js/forecastlog.js): no water and no feed
+      if (key === 'forecasts' || key === 'asks') continue;   // the planner's own records of what it forecast and what kitchens asked for (js/forecastlog.js, js/asklog.js): no water and no feed
       if (key === 'walks') {
         if (value && typeof value === 'object' && !Array.isArray(value)
             && Object.values(value).some(w => hasNamedEntries(w, ['gardenId', 'date']))) {

@@ -126,30 +126,35 @@
   }
 
   /**
-   * inbox: what the chef links hold ({ batches, conversations }). crops: the farm's seed library as the chef's page lists it
+   * inbox: what the chef links hold ({ batches, conversations }). pages: which kitchens have a page, and how it is set (js/cheflinks.js). crops: the farm's seed library as the chef's page lists it
    * (js/cheflinks.js, catalog). model: the commercial forecast. today: 'YYYY-MM-DD'; a week that is over is not asked for any more.
    *
-   * Gives every kitchen as { id, name, note, stale, asks }, `stale` where its plan is of an older page and is not read. An ask:
+   * Gives every kitchen as { id, name, note, stale, sent, listed, open, held, asks }, `stale` where its plan is of an older page and is not read, `sent`
+   * when it sent the one that is, `listed` when it sent its list, `open` where its page can be asked from. `held`: what the service keeps back and has still, 'page' (the plan
+   * it sent, while its page is for Season Planning) or 'all' (its list too, while its page is paused). An ask:
    * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
-   * `asked` 0 is any amount. `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
+   * `asked` 0 is any amount. `each`: what a list asks for a week, whichever weeks there is some.
+   * `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
    * `more`: they want more than they gave a figure for. `apart`: the farm counts the crop another way (bunches for pounds), so its amounts can't be held against the ask.
    */
-  function read({ inbox, crops, plan, eng, model, today }) {
+  function read({ inbox, pages = [], crops, plan, eng, model, today }) {
     const year = String(model.year), saved = answersOf(plan), periods = F.periods(model, 'week').map(w => ({ key: w.key, end: E.d2s(E.addDays(E.s2d(w.key), 6)) }));
     const rows = model.rows.filter(r => ['micro', 'produce', 'flower'].includes(r.group)), ofYear = x => String(x.year) === year;
     const kitchens = kitchensOf(plan).map(buyer => {
       const mine = x => x.restaurant.id === buyer.id && ofYear(x);
       const entry = (inbox.batches || []).filter(mine).sort((a, b) => b.batch.at.localeCompare(a.batch.at))[0];
+      const page = pages.find(p => p.account === buyer.id && ofYear(p)), open = !!page && !page.paused && (page.setup?.mode || 'live') === 'live';
       const { notes = [] } = (inbox.conversations || []).find(mine) || {}, list = listOf(notes);
       const sent = entry && entry.current ? fromPlan(entry.batch, rows) : [];
       // A crop on both is asked for as the live page has it: those amounts are for weeks the farm offered.
       const listed = list ? fromList(list, rows, crops).filter(a => !a.crop || !sent.some(b => b.crop === a.crop)) : [];
       const asks = [...sent, ...listed].map(a => {
         const key = [year, buyer.id, a.id].join('/'), sign = signOf(a), had = Object.hasOwn(saved, key) ? saved[key] : null;
-        return { ...a, key, sign, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
+        return { ...a, key, sign, each: a.amount || 0, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
           answer: had && had.asked === sign ? had : null, was: had && had.asked !== sign ? had : null };
       });
-      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, asks };
+      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, listed: list ? list.at : '',
+        sent: entry ? entry.batch.at : '', open, held: !page || open || entry ? '' : page.paused ? 'all' : 'page', asks };
     });
 
     /**
