@@ -934,10 +934,11 @@
     }
 
     // snapshots kept in the cloud beside the plan
-    const snaps = async () => (await call('GET', '/snaps')).snaps || [];
+    const snaps = async () => { const got = await call('GET', '/snaps'); return [...(got.snaps || []), ...(got.hours || [])]; };
     async function putSnap(id, meta, text) { const packed = await pack(text); await call('PUT', '/snap/' + id, { body: packed.bytes, headers: { 'x-lrf-meta': metaHeader({ ...meta, enc: packed.enc, device: host.device(), label: cfg.label || '' }) } }); return true; }
-    async function getSnap(kind, id) { const res = await call('GET', `/${kind === 'day' ? 'day' : 'snap'}/${id}`, { raw: true }); return unpack(new Uint8Array(await res.arrayBuffer()), readMeta(res).enc); }
-    const dropSnap = (kind, id) => call('DELETE', `/${kind === 'day' ? 'day' : 'snap'}/${id}`);
+    const placeOf = kind => (['day', 'hour'].includes(kind) ? kind : 'snap');
+    async function getSnap(kind, id) { const res = await call('GET', `/${placeOf(kind)}/${id}`, { raw: true }); return unpack(new Uint8Array(await res.arrayBuffer()), readMeta(res).enc); }
+    const dropSnap = (kind, id) => call('DELETE', `/${placeOf(kind)}/${id}`);
 
     // who on the crew is let in on a phone of their own: the service keeps the list, and each key is told once
     async function lookNow() {

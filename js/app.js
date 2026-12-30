@@ -339,6 +339,18 @@
     if (elsewhere()) { refuse(elsewhere()); return false; }
     const step = state.undo.pop();
     if (!step) return false;
+    if (step.back) {
+      const plan = carriedOn(step.back.after, step.back.before);
+      if (!plan) { state.undo.push(step); return refuse(`“${step.label}” cannot be undone by itself: another device has changed the same records since. The plan from before is under Earlier versions.`); }
+      state.last = null;
+      state.redo.push(step);
+      UI.syncToast();
+      adopt(plan);
+      Thumbs.index(state.plan);
+      clearGoneSelection();
+      if (!quiet) toast(`Undid: ${step.label}`);
+      return true;
+    }
     const harvests = placeMod.harvestEntries();
     if (harvests.length && step.ops.some(op => !op.kind && op.after && (!op.before || op.before.date !== op.after.date || op.before.bedId !== op.after.bedId) && harvests.some(x => x.plantingId === op.after.id))) {
       state.undo.push(step);
@@ -362,18 +374,42 @@
     const kept = root.LRFForecast.keptPicks(state.plan, plan);
     return kept ? { ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: kept } } : plan;
   }
+  /**
+   * The plan put back as it was at a version (js/appsave.js, goBack), as one step. What changed is found by the merge's own rules, for the
+   * whole plan, so an Undo leaves what another device has done since as it is.
+   */
+  function goBackTo(label, after) {
+    const step = { label, ops: [], back: { before: state.plan, after } };
+    state.undo.push(step);
+    if (state.undo.length > 200) state.undo.shift();
+    state.redo.length = 0;
+    state.last = { kind: 'saved', label, at: Date.now(), step };
+    UI.syncToast();
+    adopt(after);
+    Thumbs.index(state.plan);
+    clearGoneSelection();
+    return step;
+  }
+  /** The plan now, with what changed from one plan to another put on it; null when that can't be done. */
+  function carriedOn(from, to) {
+    const asKept = plan => JSON.parse(JSON.stringify(plan));   // as a file holds it: an edit can leave a field that is there and says nothing, which the merge takes for a fault
+    const r = root.LRFMerge.merge(asKept(from), asKept(to), asKept(state.plan), { order: SL.DONE_ORDER });
+    return r.ok ? r.plan : null;
+  }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }
     const step = state.redo.pop();
     if (!step) return;
     state.last = null;
+    const again = step.back ? carriedOn(step.back.before, step.back.after) : null;
+    if (step.back && !again) { state.redo.push(step); return refuse(`“${step.label}” cannot be redone: the plan has changed since. The version is under Earlier versions.`); }
     if (placeMod.movesHarvestedPlanting(step.ops)) {
       state.redo.push(step);
       return refuse('A harvest is recorded on this planting. Its date and bed cannot be redone.');
     }
     state.undo.push(step);
     UI.syncToast();
-    adopt(withOps(state.plan, step.ops, 'do'));
+    adopt(again || withOps(state.plan, step.ops, 'do'));
     clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }
@@ -644,6 +680,8 @@
     withForecasts,
     mayNote,
     commit,
+    undo,
+    goBackTo,
     refuse,
     emptyExtras: work.emptyExtras,
     takeCrew: work.takeCrew,

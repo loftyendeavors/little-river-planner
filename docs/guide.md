@@ -233,7 +233,7 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 ### Cloud sync
 
-The plan in the browser stays the one you work on, with or without a connection. Changes are sent a few seconds after you make them, and the cloud keeps a copy from the end of each of the last 30 days. Setting up the service is in [worker/README.md](../worker/README.md#plan-sync-setting-it-up).
+The plan in the browser stays the one you work on, with or without a connection. Changes are sent a few seconds after you make them, and the cloud keeps a copy from the end of each of the last 30 days. For a farm that has an address of its own on the service it keeps each day of the season, and each hour of the last two days. Setting up the service is in [worker/README.md](../worker/README.md#plan-sync-setting-it-up).
 
 **When two devices have both changed the plan** on a farm that has an address of its own on the service (`…/f/<name>`), the two are joined by themselves while the page is idle. What both changed waits in **Loose ends** with both values. If the two can't be joined, the farm's plan opens, and yours is kept under **Earlier versions**, named for your device.
 
@@ -249,6 +249,8 @@ The passphrase is typed once on each device and not kept. The browser holds a si
 ### Earlier versions
 
 **Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan first, so it can be undone.
+
+On a farm that has an address of its own on the service, the start of each day stays all season, and so does the first of each hour for two days. Going back is one step there: each record goes back to how it stood, your other devices follow, **Undo** takes it back, and what another device recorded meanwhile stays.
 
 These versions stay in this browser. They are not in a downloaded copy or the plan folder, and clearing the browser's site data removes them. One you name while sync is on is also kept in the cloud; one taken before that is not.
 

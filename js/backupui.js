@@ -327,7 +327,7 @@
     const got = await App.snapshots();
     if (!snapDlg || turn !== d.turn) return;
     d.take.disabled = App.isSample() || !!App.state.unreadable || !got.available; d.name.disabled = d.take.disabled;
-    $('snapRules').textContent = `The planner keeps one by itself on each day you change the plan, and before the whole plan is replaced: the newest 20.${c.configured ? ' It also keeps the plan from before another device’s changes came in: the newest 5, and the first of each hour for a day.' : ''} One you name stays until you delete it.`;
+    $('snapRules').textContent = c.itself ? 'The planner keeps one by itself for each day of the season you change the plan, for each hour of the last two days, and before you go back to one. One you name stays until you delete it.' : `The planner keeps one by itself on each day you change the plan, and before the whole plan is replaced: the newest 20.${c.configured ? ' It also keeps the plan from before another device’s changes came in: the newest 5, and the first of each hour for a day.' : ''} One you name stays until you delete it.`;
     d.note.textContent = !got.available ? 'This browser gives the page no room to keep versions in (a private window does that). Download a copy instead.' : App.isSample() ? 'This is the sample plan. Earlier versions are of your own plan.' : got.cloudNote;
     d.note.hidden = !d.note.textContent;
     if (!got.rows.length) { d.list.replaceChildren(h('p', { id: 'snapEmpty' }, 'None yet.')); return; }
@@ -344,7 +344,8 @@
           if (ok) await App.deleteSnapshot(r);
         })));
     const group = (title, rows) => (rows.length ? h('section', h('h3', title), rows.map(line)) : null);
-    d.list.replaceChildren(...[group('Kept by you', got.rows.filter(r => !r.auto)), group('Kept by the planner', got.rows.filter(r => r.auto))].filter(Boolean));
+    const own = r => r.auto || /^(back|aside|first-join):/.test(r.why || '');   // named by the planner, and kept like the grower's
+    d.list.replaceChildren(...[group('Kept by you', got.rows.filter(r => !own(r))), group('Kept by the planner', got.rows.filter(own))].filter(Boolean));
   }
 
   // ───────────────────────── wiring ─────────────────────────

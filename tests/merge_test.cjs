@@ -2017,7 +2017,7 @@ function runAll(plan, edits, dev) { const made = []; for (const e of edits) { tr
 const sorted = v => (Array.isArray(v) ? (v.length && v.every(x => x && typeof x === 'object' && !Array.isArray(x) && x.id != null) ? v.map(sorted).sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1)) : v.map(sorted)) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map(k => [k, sorted(v[k])])) : v);
 const alike = (a, b) => M.same(sorted(a), sorted(b));
 {
-  const rand = rng(20261116), bad = { untouched: [], refused: [], opens: [], both: [], out: [], order: [], settles: [], seed: [], days: [], back: [], seen: [], round: [] };
+  const rand = rng(20261116), bad = { untouched: [], refused: [], opens: [], both: [], out: [], order: [], settles: [], seed: [], days: [], back: [], seen: [], round: [], gone: [], goneApart: [] };
   const JOIN = { order: SL.DONE_ORDER };
   let apart = 0, together = 0, reported = 0, opened = 0;
   const PAIRS = Math.max(20, Math.floor(+process.env.LRF_PAIRS) || 500);
@@ -2060,6 +2060,16 @@ const alike = (a, b) => M.same(sorted(a), sorted(b));
     }
     // once both devices hold the joined plan, another look joins nothing
     if (M.merge(b.plan, b.plan, r.plan).plan !== r.plan || M.merge(r.plan, r.plan, r.plan).plan !== r.plan) bad.settles.push(i);
+    // the farm gone back to how it stood before one run, on one device, while the other made its own run on top of it: joined from either side
+    const then = runAll(a.plan, editsB, device('theirs' + i, 14));
+    for (const [side, mine, theirs] of then.made.length ? [['here', START, then.plan], ['there', then.plan, START]] : []) {
+      const j = M.merge(a.plan, mine, theirs, JOIN);
+      if (!j.ok) { bad.gone.push([i, side, j.why]); continue; }
+      if (j.plan.seedInventory.lots.some(l => !(l.quantity >= 0)) || j.plan.plantings.some(p => new Set(((p.workflow || {}).seedUse || []).map(u => u.batchId)).size > 1)) bad.gone.push([i, side, 'seed']);
+      if (then.made.flatMap(e => e.keys).some(k => a.made.some(e => e.keys.includes(k)))) continue;
+      const alone = runAll(START, editsB, device('theirs' + i, 14));   // the same run on the plan as it stood: comparable where the very same changes could be made there
+      if (M.same(alone.made, then.made) && !alike(j.plan, alone.plan)) bad.goneApart.push([i, side]);
+    }
     const touchedA = new Set(a.made.flatMap(e => e.keys)), common = b.made.flatMap(e => e.keys).some(k => touchedA.has(k));
     if (common) { together++; continue; }
     apart++;
@@ -2080,6 +2090,8 @@ const alike = (a, b) => M.same(sorted(a), sorted(b));
   check('two runs that touch nothing in common: the joined plan is the plan one device would hold after both, with nothing to report', bad.both.length === 0, bad.both.slice(0, 5));
   check('and it is the same plan whichever of the two reached the cloud first', bad.order.length === 0, bad.order.slice(0, 5));
   check('taking one run out of the joined plan leaves the other run, whole', bad.out.length === 0, bad.out.slice(0, 3));
+  check('a farm gone back to how it stood on one device joins what the other device did meanwhile, from either side, with no lot below zero', bad.gone.length === 0, [bad.gone.length, bad.gone.slice(0, 6)]);
+  check('and where the two touch nothing in common it is the plan as it stood, with what the other device did', bad.goneApart.length === 0, [bad.goneApart.length, bad.goneApart.slice(0, 6)]);
   check('no lot is below zero and no planting draws seed for two sowings', bad.seed.length === 0, bad.seed.slice(0, 5));
   check('every day of work the cloud\'s side recorded is in the joined plan', bad.days.length === 0, bad.days.slice(0, 5));
   check('once both devices hold the joined plan, another look joins nothing', bad.settles.length === 0, bad.settles.slice(0, 5));

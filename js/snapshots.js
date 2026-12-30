@@ -9,12 +9,15 @@
  *              before. These are kept apart from the 20, so that a day of two devices does not push the start-of-day snapshots
  *              out: the newest 5, and the first of each hour of the last day.
  *
+ * On a farm that saves itself (`season`) the start of each day stays all season, and so do the start of each hour and the plans from before
+ * a taking-in, the first of each hour for two days.
+ *
  * They live in the browser's database, not in the plan and not in the browser's text storage: a snapshot is about a megabyte.
  * No page of the app is touched here; the app hands over the text and asks for it back.
  */
 (function (root) {
   'use strict';
-  const DB = 'lrf-next-snaps', KEEP_AUTO = 20, KEEP_JOIN = 5, JOIN_HOURS = 24;
+  const DB = 'lrf-next-snaps', KEEP_AUTO = 20, KEEP_JOIN = 5, JOIN_HOURS = 24, SEASON_DAYS = 400, SEASON_HOURS = 48;
   let opened = null;
   function open() {
     if (opened) return opened;
@@ -41,8 +44,8 @@
     });
   }
   const available = () => open().then(() => true, () => false);
-  // A plan kept before a taking-in is kept packed, where the browser can pack: there may be a few dozen of them in a day, each
-  // the size of the plan. Every other snapshot is kept as text, as it always was.
+  // A plan kept before a taking-in, and on a farm that saves itself every one the planner takes, is kept packed, where the browser can
+  // pack: there may be a few dozen of them in a day and some hundreds in a season, each the size of the plan. Every other one is text.
   const viaStream = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   async function packed(text) {
     if (typeof CompressionStream !== 'function') return text;
@@ -59,15 +62,16 @@
     const all = await tx('readonly', meta => meta.getAll());
     return (all || []).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
-  /** Keep a snapshot. @param info { name, auto?, why?, plantings, waiting, year, key?, device?, at?, id?, cloud?, space? } */
+  /** Keep a snapshot. @param info { name, auto?, why?, plantings, waiting, year, key?, device?, at?, id?, cloud?, space?, season? }. `season`: thinned by the longer rule, not noted. */
   async function add(info, text) {
     if (typeof text !== 'string' || !text.length) throw new Error('There is no plan to keep.');
     const space = typeof info.space === 'string' && info.space ? info.space : '';
     const record = { id: info.id || newId(), name: String(info.name || '').trim().slice(0, 80) || 'Snapshot', at: info.at || new Date().toISOString(), auto: !!info.auto, why: info.why || '', ...(info.join ? { join: true } : {}),
       plantings: +info.plantings || 0, waiting: +info.waiting || 0, year: info.year || null, bytes: text.length, key: info.key || '', ...(info.weeks ? { weeks: info.weeks } : {}), device: info.device || '', cloud: !!info.cloud, ...(space ? { space } : {}) };
-    const kept = record.join ? await packed(text) : text;
-    await tx('readwrite', (meta, body) => { meta.put(record); body.put(kept, record.id); });
-    if (record.auto) await prune();
+    const kept = record.join || (info.season && record.auto) ? await packed(text) : text, put = () => tx('readwrite', (meta, body) => { meta.put(record); body.put(kept, record.id); });
+    // no room: the season's days make way, down to the shorter rule, before anything is refused
+    try { await put(); } catch (error) { if (!info.season || !(await prune())) throw error; await put(); }
+    if (record.auto) await prune(info.season);
     return record;
   }
   const text = id => tx('readonly', (meta, body) => body.get(id)).then(unpacked);
@@ -88,19 +92,22 @@
     return record.space === space;
   }
   /** Of the plans kept before changes were taken in (newest first), the ones to keep: the newest 5, and the first of each hour of the last day. */
-  function joinsKept(joins, now = Date.now()) {
-    const keep = new Set(joins.slice(0, KEEP_JOIN).map(s => s.id)), since = new Date(now - JOIN_HOURS * 3600000).toISOString(), hours = new Set();
+  function joinsKept(joins, now = Date.now(), span = JOIN_HOURS) {
+    const keep = new Set(joins.slice(0, KEEP_JOIN).map(s => s.id)), since = new Date(now - span * 3600000).toISOString(), hours = new Set();
     for (const s of joins.slice().reverse()) { const hour = String(s.at).slice(0, 13); if (s.at >= since && !hours.has(hour)) { hours.add(hour); keep.add(s.id); } }   // oldest first: the first of each hour
     return keep;
   }
-  /** The automatic ones beyond the newest 20 go, and the plans kept before a taking-in beyond their own few. Named ones are never removed here. */
-  /** Of every snapshot (newest first), the ones that go. */
-  function outgrown(all, now) {
-    const joins = all.filter(s => s.auto && s.join), keep = joinsKept(joins, now);
-    return [...all.filter(s => s.auto && !s.join).slice(KEEP_AUTO), ...joins.filter(s => !keep.has(s.id))];
+  /**
+   * Of every snapshot (newest first), the ones that go: the automatic ones beyond the newest 20, and the plans kept before a taking-in
+   * beyond their own few. With `season`, the start of a day goes only after the season. Named ones never go.
+   */
+  function outgrown(all, now = Date.now(), season = false) {
+    const joins = all.filter(s => s.auto && s.join), keep = joinsKept(joins, now, season ? SEASON_HOURS : JOIN_HOURS);
+    const since = new Date(now - SEASON_DAYS * 86400000).toISOString(), stays = s => season && /^day:/.test(s.why || '') && s.at >= since;
+    return [...all.filter(s => s.auto && !s.join && !stays(s)).slice(KEEP_AUTO), ...joins.filter(s => !keep.has(s.id))];
   }
-  async function prune() {
-    const old = outgrown(await list());
+  async function prune(season) {
+    const old = outgrown(await list(), Date.now(), season);
     if (old.length) await tx('readwrite', (meta, body) => { for (const s of old) { meta.delete(s.id); body.delete(s.id); } });
     return old.length;
   }
