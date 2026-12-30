@@ -238,6 +238,14 @@ The plan in the browser stays the one you work on, with or without a connection.
 
 **When two devices have both changed the plan** on a farm that has an address of its own on the service (`…/f/<name>`), the two are joined by themselves while the page is idle. What both changed waits in **Loose ends** with both values. If the two can't be joined, the farm's plan opens, and yours is kept under **Earlier versions**, named for your device.
 
+On such a farm the bar at the top (on a phone, the line over the foot) says nothing while your work is saved:
+
+- **No signal · kept on this device:** nothing to do. What you change is sent when there is a connection.
+- **Your last change isn’t saved:** this device has no room for it. **Save it** tries again, and if it still can't, it puts a file of the whole plan in Downloads.
+- **You’re signed out here:** press **Sign in** and type the passphrase. What you change stays on this device until then.
+- **Not reaching your account:** a day has passed with no answer. **Try again** sends what waits.
+- **Another device’s changes aren’t saved here:** this device has no room for them. They are safe in your account, and what you change stays on this device until there is room. **Try again** takes them in once there is.
+
 On any other farm each device follows its own setting under **Devices and sync**:
 
 - **Ask me.** Every device starts this way. Nothing is replaced until you choose.

@@ -85,6 +85,18 @@ faults = [
      "      } else if (!localSaved) {\n        const whyFolder =",
      "      } else if (false) {\n        const whyFolder =",
      "saveNow when both folder write and browser storage fail warns Not saved with Backup"),
+    ("page", "itself: the store is not told which farm this is", "app.js",
+     "{ itself: save.savesItself }", "{}",
+     "a farm that saves itself: a plan of 6 million characters"),
+    ("page", "itself: the browser's room is spoken of all the same", "appsave.js",
+     "      if (!shared.store || savesItself()) return;", "      if (!shared.store) return;",
+     "a farm that saves itself: a plan of 6 million characters"),
+    ("page", "itself: a practice copy does not find the plan in the database", "putaway.js",
+     "  const plan = () => record('lrf-next-plan', 'plan', 'current');", "  const plan = () => Promise.resolve(null);",
+     "a practice copy of a plan that size"),
+    ("page", "itself: the key that can't save gives no file", "appsave.js",
+     "        if (await exportBackup()) toast('This device", "        if (false) toast('This device",
+     "with no room in either there is one line with one key"),
 ]
 mode = sys.argv[4]
 if mode == "list":

@@ -769,7 +769,7 @@
         emit('window');
         save.onStoreElsewhere();
       }
-    });
+    }, { itself: save.savesItself });
     const getJSON = path => fetch(path).then(r => r.ok ? r.json() : null).catch(() => null);
     const inlined = root.LRF_BUNDLED || null;   // the single-file build carries its data in the page
     // The built site carries no plan of its own (no data folder): it is the page installed as an app, the one with a manifest, and

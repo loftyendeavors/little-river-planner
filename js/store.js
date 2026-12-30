@@ -26,6 +26,17 @@
  * The browser's small store (localStorage) stays the one the planner answers for; on start-up the larger copy is used only
  * to recover what the small one lost or fell behind on (such as a browser killed right after "Saved", #646), saying so to
  * the grower. Counts are compared so an older copy is never opened over a newer one; when unsure, both are kept and asked.
+ *
+ * On a farm that saves itself (options.itself) the copy also stands in for the small store when that has no room for the plan.
+ * The plan is written to the database first, under the next count; only once it is there does a short mark take the place of the
+ * small store's plan, so no older plan is left to be opened. The count moves last. So a page that ends anywhere between is known:
+ *   the database holds nothing newer      the change was not saved, and the plan from before it opens
+ *   a newer plan there, and no mark       that plan opens, and the mark is written
+ *                                         (where the small store has gone on from another plan than it was made from, the grower is asked)
+ *   the mark, and a count that is behind  the mark says which save it stands for: that plan opens, and the count follows
+ * The mark is no plan: a page that knows nothing of it opens nothing and writes over nothing. A plan the mark stands for that the
+ * database can't give back whole is held, like any stored plan that would not open. Every save tries the small store first, whose
+ * write is done before the page can close, so a plan that fits again goes back there by itself.
  */
 (function (root) {
   'use strict';
@@ -34,14 +45,25 @@
   const PLAN_DB = 'lrf-next-plan';
   const PLAN_STORE = 'plan';
   const PLAN_KEY = 'current';
+  const LEAD_KEY = 'lead';   // beside the plan: the count of the last one the database took in the small store's place
   const PLAN_DB_TIMEOUT_MS = 8000;
   const PLAN_DB_READ_TIMEOUT_MS = 2000;
+  const HAND_OVER_MS = 9000;   // how long a window waits for the one that holds the plan to finish a write: a second longer than the write itself may take
   // Browser storage holds about 5 MiB a site (MDN, "Storage quotas and eviction criteria"); some browsers count it in two-byte
   // characters, so a plan of about 2.5 million characters can fill it. Past ROOM characters the page warns once; when a write is
   // refused for room, the save fails with FULL, which names the cause and the way out.
   const ROOM = 2000000;
   const FULL = 'This browser has no room left for the plan, so it is not saved here. Download a backup now (Take a copy, on the farm’s page), then keep the plan in a folder or in the cloud.';
   const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
+  /** What the small store holds while the database has the plan: which save it stands for, and the plan's year for js/putaway.js, which reads that before any database. */
+  const markFor = (n, plan) => JSON.stringify({ lrfMoved: 'indexeddb', n, settings: { year: (plan && plan.settings && plan.settings.year) || null } });
+  function markOf(text) {
+    if (typeof text !== 'string' || !text.startsWith('{"lrfMoved"')) return null;
+    try {
+      const mark = JSON.parse(text);
+      return mark.lrfMoved === 'indexeddb' && Number.isInteger(mark.n) ? mark : null;
+    } catch (_) { return null; }
+  }
   const SESSION = Math.random().toString(36).slice(2, 10);
   const BUCKETED = ['plantings', 'varieties'], WHOLE = ['gardens', 'beds', 'crops'];
   /** One large record cut into pieces of JSON text: seed stock and its change log grow with every count. */
@@ -100,6 +122,12 @@
     let timer = null, readOnly = '', count = 0, read = false, letGo = null, channel = null, given = null, size = 0;
     let heldRaw = null;
     let recovered = '';
+    let moved = false;   // the small store holds the mark, and the database the plan
+    let tried = 0;   // the highest count given to the database: a write that seemed to fail may still arrive there, and the next save is counted past it
+    let gone = false;   // the plan is another window's now: a write that is still under way here changes nothing more
+    let flushing = null, more = null;
+    /** May the database take a plan the small store has no room for? Once it has one it goes on, signed in or not: there is no other way to save it. */
+    const leads = () => { try { return moved || !!(options.itself && options.itself()); } catch (_) { return moved; } };
     const status = (state, detail) => onStatus && onStatus({ backend, state, detail: detail || '', size });
     /** From here on this window writes nothing. The first reason stands. */
     function stop(why) {
@@ -154,46 +182,59 @@
           } catch (_) { go(); return; }
           Promise.resolve(asked).then(
             () => { if (readOnly === 'moved' && channel) channel.postMessage('given'); },   // let go on request: the lock is free now, and the asking window is told
-            () => { if (letGo) { letGo = null; stop('moved'); } go(); });                    // taken from this window, or not allowed on this page (then there is no gate)
+            () => { if (letGo || readOnly === 'moved') gone = true; if (letGo) { letGo = null; stop('moved'); } go(); });                    // taken from this window, or not allowed on this page (then there is no gate)
         };
         ask();
         listen();
       });
     }
-    /** Windows of one browser talk here: 'take' asks the window that holds the plan to hand it over, 'given' says it has. */
+    /** Windows of one browser talk here: 'take' asks the window that holds the plan to hand it over, 'saving' says it is still writing, 'given' says it has let go. */
     function listen() {
       if (channel || typeof root.BroadcastChannel !== 'function') return;
       try { channel = new root.BroadcastChannel(LOCK); } catch (_) { channel = null; return; }
       channel.onmessage = event => {
         if (event.data === 'take' && letGo) handOver();
         else if (event.data === 'given' && given) given();
+        else if (event.data === 'saving' && more) more();
       };
     }
-    /** The window that holds the plan gives it up: what is waiting is written first (the write is synchronous), and nothing after. */
+    /**
+     * The window that holds the plan gives it up: what is waiting is written first, and nothing after. A write to the small store
+     * is done at once. One to the database is waited for, and no change is taken here meanwhile.
+     */
     function handOver() {
       clearTimeout(timer);
       if (dirty && !saving) flush();
       const done = letGo; letGo = null;
+      const end = () => { gone = true; done(); };
       stop('moved');
-      done();
+      if (!saving) { end(); return; }
+      if (channel) channel.postMessage('saving');
+      let limit = null;
+      Promise.race([flushing, new Promise(resolve => { limit = setTimeout(resolve, PLAN_DB_TIMEOUT_MS); })]).then(() => { clearTimeout(limit); end(); });
     }
     /**
      * Called in a window that only shows the plan: have the plan handed to this one. Resolves when the lock is free: given
-     * up by its holder, or taken from it when it has not answered within 1.5 s (a page the browser has put to sleep). The
-     * page then reloads, and takes the lock as it starts.
+     * up by its holder, or taken from it when it has not answered within 1.5 s (a page the browser has put to sleep), or has
+     * not finished the write it said it was at. The page then reloads, and takes the lock as it starts.
      */
     function takeOver() {
       const locks = root.navigator && root.navigator.locks;
       if (!locks || typeof locks.request !== 'function') return Promise.resolve(true);
       return new Promise(resolve => {
-        const end = () => { if (!given) return; given = null; resolve(true); };
-        given = end;
-        listen();
-        if (channel) channel.postMessage('take');
-        setTimeout(() => {
+        const end = () => { if (!given) return; given = more = null; resolve(true); };
+        const steal = () => {
           if (!given) return;
           try { Promise.resolve(locks.request(LOCK, { mode: 'exclusive', steal: true }, () => { end(); return new Promise(() => {}); })).catch(end); } catch (_) { end(); }
-        }, 1500);
+        };
+        given = end;
+        listen();
+        let wait = setTimeout(steal, 1500);
+        more = () => {
+          clearTimeout(wait);
+          wait = setTimeout(steal, HAND_OVER_MS);
+        };
+        if (channel) channel.postMessage('take');
       });
     }
 
@@ -330,8 +371,8 @@
       return Promise.race([promise, limit]).finally(() => clearTimeout(timerId));
     }
 
-    /** Read `{ n, text, savedAt }` from `lrf-next-plan`, or null if absent, unreadable or timed out. */
-    async function readPlanCopy() {
+    /** Read `{ n, text, savedAt }` from `lrf-next-plan`, or null if absent, unreadable or timed out. `lead`: the database took this one in the small store's place, and `from` is the count that stood there then. */
+    async function readPlanCopy(ms = PLAN_DB_READ_TIMEOUT_MS) {
       if (copyOff || !root.indexedDB || typeof root.indexedDB.open !== 'function') return null;
       try {
         const record = await answeredPlanDb((async () => {
@@ -365,7 +406,7 @@
               reject(error);
             }
           });
-        })(), PLAN_DB_READ_TIMEOUT_MS);
+        })(), ms);
         return record && typeof record === 'object' ? record : null;
       } catch (_) {
         return null;
@@ -417,7 +458,24 @@
       return best;
     }
 
-    /** Copy a recovered plan back into localStorage, keeping COUNT_KEY ahead of DEVICE_KEY and rolling back on refusal. */
+    /** The small store's plan gives way to the mark, once the database holds save `n`. Where even the mark finds no room there is no plan there at all, and start-up finds the database's. */
+    function markMoved(n, plan) {
+      try { root.localStorage.setItem(DEVICE_KEY, markFor(n, plan)); }
+      catch (_) { try { root.localStorage.removeItem(DEVICE_KEY); } catch (_) { /* an older plan under an older count: start-up opens the database's */ } }
+      try { root.localStorage.setItem(COUNT_KEY, String(n)); } catch (_) { /* the mark says which save it stands for */ }
+      count = countNow();
+      takeDatabase();
+    }
+    let early = false;
+    /** From here on the plan is in the database. A page that goes does not wait for it, so what is waiting is written at the first word of going, not only as the page is hidden. */
+    function takeDatabase() {
+      moved = true;
+      if (early || !root.addEventListener) return;
+      early = true;
+      root.addEventListener('beforeunload', () => { if (moved) hidden(); });
+    }
+
+    /** Copy a recovered plan back into localStorage, keeping COUNT_KEY ahead of DEVICE_KEY and rolling back on refusal. Refused for room where the database may lead, the copy stays the plan. */
     function restoreToDevice(n, text) {
       const beforeCount = root.localStorage.getItem(COUNT_KEY);
       const beforeText = root.localStorage.getItem(DEVICE_KEY);
@@ -435,6 +493,12 @@
           else root.localStorage.setItem(DEVICE_KEY, beforeText);
         } catch (_) { /* best effort rollback */ }
         count = countNow();
+        if (isFull(error) && leads()) {
+          tried = n;
+          markMoved(n, JSON.parse(text));
+          size = text.length;
+          return { ok: true, full: false };
+        }
         return { ok: false, full: isFull(error) };
       }
     }
@@ -537,6 +601,8 @@
           lead.textContent = `This browser holds two different copies of the plan under save #${info.copy.n}, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.`;
         } else if (info.reason === 'small-newer-time') {
           lead.textContent = 'This browser holds two different copies of the plan whose counts and times disagree, so the planner cannot tell which is newer. Both copies are kept as they are until you choose.';
+        } else if (info.reason === 'small-went-on') {
+          lead.textContent = 'This browser holds two different copies of the plan, and each may hold changes that the other lacks. Both copies are kept as they are until you choose.';
         } else if (info.reason === 'small-missing-older-copy') {
           lead.textContent = `The smaller copy in this browser is missing after save #${info.small.n}, and the backup copy is older (save #${info.copy.n}). Both are kept as they are until you choose.`;
         } else {
@@ -621,6 +687,29 @@
       });
     }
 
+    /** The plan the mark stands for, from the database: without a word when it is that save or a newer one, and otherwise held. */
+    async function loadMoved(startCount, text, mark) {
+      const copyOnly = root.LRFPutAway && root.LRFPutAway.on;   // a practice copy has no database of its own, and all the room it wants
+      if (!copyOnly) takeDatabase();
+      const copy = copyOnly ? await root.LRFPutAway.plan() : await readPlanCopy(PLAN_DB_TIMEOUT_MS);
+      if (!readOnly && (countNow() !== startCount || root.localStorage.getItem(DEVICE_KEY) !== text)) {
+        stop('changed');
+        return loadDevice();
+      }
+      read = true;
+      const n = copy && Number.isInteger(copy.n) ? copy.n : 0;
+      const plan = copy && n >= mark.n ? parseValidPlan(copy.text) : null;
+      tried = Math.max(n, mark.n);
+      heldRaw = (copy && copy.text) || null;   // also where it opens: the page's own check may still hold it, and then it can be downloaded
+      if (!plan) {
+        throw new Error(!heldRaw ? 'the browser’s database did not give the plan back: reload the page to ask again' : n < mark.n ? 'the browser’s database holds an older plan than the last one saved' : 'the plan in the browser’s database is not whole');
+      }
+      size = copy.text.length;
+      if (copyOnly) root.localStorage.setItem(DEVICE_KEY, copy.text);
+      else if (!readOnly && n > startCount) markMoved(n, plan);
+      return plan;
+    }
+
     /**
      * Load the plan from localStorage, consulting lrf-next-plan only to recover what localStorage lost or fell behind on (#646).
      */
@@ -630,6 +719,9 @@
       count = startCount;
       heldRaw = null;
       recovered = '';
+      moved = false;
+      const mark = markOf(text);
+      if (mark) return loadMoved(startCount, text, mark);
       if (readOnly) {
         read = true;
         return text ? JSON.parse(text) : null;
@@ -670,6 +762,17 @@
       }
 
       const copyPlan = copyN > 0 ? parseValidPlan(copy.text) : null;
+      if (copy.lead || leads()) tried = copyN;
+
+      // The database had taken this plan, and the page ended before the small store said so: it is the last save, and nothing was lost.
+      // Only while the small store has the plan it was made from: one opened and changed since, by a page the database did not answer, holds work that this one lacks.
+      const last = !!copy.lead && (hasSmall ? startCount > 0 && startCount === copy.from && copyN > startCount : startCount === copy.from || startCount === copyN);
+      if (copyPlan && last) {
+        markMoved(copyN, copyPlan);
+        size = copy.text.length;
+        read = true;
+        return copyPlan;
+      }
 
       if (!copyPlan) {
         if (hasSmall) {
@@ -768,7 +871,7 @@
       const copyMs = typeof copy.savedAt === 'string' ? Date.parse(copy.savedAt) : NaN;
       const smallNewerByTime = Number.isFinite(smallMs) && Number.isFinite(copyMs) && smallMs > copyMs;
 
-      if (startCount > 0 && copyN > startCount && !smallNewerByTime) {
+      if (startCount > 0 && copyN > startCount && !smallNewerByTime && !copy.lead) {
         const restored = restoreToDevice(copyN, copy.text);
         const msg = restored.ok
           ? `Recovered a newer plan (save #${copyN}) from this browser’s backup copy (the smaller copy was at save #${startCount}).`
@@ -778,7 +881,7 @@
         return copyPlan;
       }
 
-      const reason = startCount === 0 ? 'uncounted-small' : copyN === startCount ? 'same-count-diff' : 'small-newer-time';
+      const reason = startCount === 0 ? 'uncounted-small' : copyN === startCount ? 'same-count-diff' : copy.lead ? 'small-went-on' : 'small-newer-time';
       const choice = await askWhichCopy({
         reason,
         small: { exists: true, readable: true, n: startCount, text, summary: planSummary(smallPlan, startCount, null) },
@@ -821,16 +924,22 @@
       throw new Error('Two different copies of the plan are in this browser, and both were kept as they are. Reload to choose which one to open.');
     }
 
-    /** Write `{ n, text, savedAt }` to `lrf-next-plan` in one transaction while `n` is still the stored count. */
+    /**
+     * Write `{ n, text, savedAt }` to `lrf-next-plan` in one transaction: a copy while `n` is still the stored count, a plan that
+     * takes the small store's place (`lead`) while `n` is the last count given out and not yet the stored one. Where the
+     * database may lead, a plan already there under a higher count is never written over: a window that slept, or a write that was given
+     * up on, can still come after it.
+     */
     async function writePlanCopy(record) {
       const opening = openPlanDb();
       const conn = await opening;
-      if (copyOff || countNow() !== record.n) return;
+      if (record.lead && (record.n !== tried || countNow() >= record.n)) throw new Error('Another save has come after this one.');
+      if (!record.lead && (copyOff || countNow() !== record.n)) return;
       return new Promise((resolve, reject) => {
         let tx;
         let reqError = null;
         try {
-          tx = conn.transaction(PLAN_STORE, 'readwrite');
+          tx = record.lead ? conn.transaction(PLAN_STORE, 'readwrite', { durability: 'strict' }) : conn.transaction(PLAN_STORE, 'readwrite');   // strict: on the disk before the small store's plan goes
         } catch (error) {
           if (planDb === opening) planDb = null;
           reject(error);
@@ -839,8 +948,25 @@
         tx.oncomplete = () => resolve(true);
         tx.onerror = tx.onabort = () => reject(tx.error || reqError || new Error('The plan copy could not be written.'));
         try {
-          const req = tx.objectStore(PLAN_STORE).put(record, PLAN_KEY);
-          req.onerror = () => { reqError = req.error; };
+          const box = tx.objectStore(PLAN_STORE);
+          const put = () => {
+            try {
+              const req = box.put(record, PLAN_KEY);
+              req.onerror = () => { reqError = req.error; };
+              if (record.lead) box.put(record.n, LEAD_KEY);
+            } catch (error) {
+              reqError = error;
+              tx.abort();
+            }
+          };
+          if (record.lead || leads()) {
+            const ahead = box.get(LEAD_KEY);
+            ahead.onsuccess = () => {
+              if (!(ahead.result >= record.n + (record.lead ? 0 : 1))) { put(); return; }
+              tried = Math.max(tried, ahead.result);
+              if (record.lead) tx.abort();
+            };
+          } else put();
         } catch (error) {
           try { tx.abort(); } catch (_) { /* already over */ }
           reject(error);
@@ -891,14 +1017,14 @@
      * order could let a window write over a newer plan unseen. A plan that is refused puts the count back (uncount): nothing
      * new is stored, so nothing is counted (#592).
      */
-    function writeDevice(core) {
-      const text = JSON.stringify(core);
+    function writeDevice(text) {
+      if (gone) return false;
       if (countNow() !== count) { stop('changed'); return false; }
       const before = root.localStorage.getItem(COUNT_KEY);
-      const from = count;
+      const from = count, next = Math.max(count, tried) + 1;
       try {
-        root.localStorage.setItem(COUNT_KEY, String(count + 1));
-        count += 1;
+        root.localStorage.setItem(COUNT_KEY, String(next));
+        count = next;
         root.localStorage.setItem(DEVICE_KEY, text);
       } catch (error) {
         if (count !== from) uncount(before, from);
@@ -908,18 +1034,46 @@
         throw full;
       }
       size = text.length;
+      moved = false;
       mirrorDevice(count, text);
       return true;
     }
-    async function flush() {
-      if (held || readOnly || saving || !dirty) return;
+    /** The database takes a plan the small store has no room for: false where another window has written or taken over meanwhile, and refused where it can't be kept there either. */
+    async function leadDevice(core, text) {
+      const n = tried = Math.max(count, tried) + 1;
+      copyWanted = null;
+      copyOff = false;   // a database that once did not answer is asked again: nothing else can keep this plan
+      await answeredPlanDb(writePlanCopy({ n, text, savedAt: new Date().toISOString(), lead: true, from: count }));
+      if (gone) return false;
+      if (countNow() !== count) { stop('changed'); return false; }
+      markMoved(n, core);
+      size = text.length;
+      return true;
+    }
+    /** What is waiting is written. The promise ends once nothing more is, also for who asks while a write is under way. */
+    function flush() {
+      if (held || readOnly || saving || !dirty) return flushing || Promise.resolve();
+      const run = write();
+      flushing = run;
+      run.then(() => { if (flushing === run) flushing = null; });
+      return run;
+    }
+    async function write() {
       saving = true;
       while (dirty) {
         const core = dirty; dirty = null;
         status('saving');
         try {
           if (backend === 'cloud') await writeCloud(core);
-          else if (backend === 'device' && !writeDevice(core)) { dirty = dirty || core; saving = false; return; }
+          else if (backend === 'device') {
+            const text = JSON.stringify(core);
+            let kept;
+            try { kept = writeDevice(text); } catch (error) {
+              if (!error.full || !leads()) throw error;
+              try { kept = await leadDevice(core, text); } catch (_) { throw error; }   // no room in either: the cause is the small store's
+            }
+            if (!kept) { dirty = dirty || core; saving = false; return; }
+          }
           failed = false;
         } catch (error) {
           failed = true; dirty = dirty || core; saving = false;
@@ -939,7 +1093,7 @@
       if (backend === 'memory') { status('unsaved'); return; }
       status('pending');
       clearTimeout(timer);
-      timer = setTimeout(flush, 700);
+      timer = setTimeout(flush, moved ? 100 : 700);   // a page that closes does not wait for the database: that write begins as soon as a burst is over
     }
     const retry = () => { if (failed && dirty && !held) flush(); };
     // A stored plan that would not open is never written over by accident: while saving is held, nothing reaches the store.
@@ -950,7 +1104,7 @@
       try {
         if (backend !== 'device') return null;
         const small = root.localStorage.getItem(DEVICE_KEY);
-        return small !== null ? small : heldRaw;
+        return small !== null && !markOf(small) ? small : heldRaw;
       } catch (_) {
         return heldRaw;
       }
@@ -965,9 +1119,9 @@
       if (readOnly) throw new Error(ELSEWHERE[readOnly]);
       if (failed) throw new Error('The plan could not be saved.');
     }
+    // A save that is waiting is written as the page is hidden or put away: on a phone its timer may never fire again.
+    const hidden = () => { if (backend !== 'memory' && dirty && !saving) { clearTimeout(timer); flush(); } };
     if (root.addEventListener) {
-      // A save that is waiting is written as the page is hidden or put away: on a phone its timer may never fire again.
-      const hidden = () => { if (backend !== 'memory' && dirty && !saving) { clearTimeout(timer); flush(); } };
       root.addEventListener('pagehide', hidden);
       if (root.document && root.document.addEventListener) root.document.addEventListener('visibilitychange', () => { if (root.document.visibilityState === 'hidden') hidden(); });
       // Another window has written the plan or its count: this one stops at once, before another change is made in it. Only a

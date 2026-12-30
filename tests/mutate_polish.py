@@ -65,7 +65,7 @@ faults = {
          ".np-farm-key { display: flex; align-items: baseline; gap: var(--np-space-4); max-width: 100%; height: var(--np-key-bar); padding: var(--np-space-8) var(--np-space-16);", ".np-farm-key { display: flex; align-items: baseline; gap: var(--np-space-4); max-width: 100%; height: 24px; padding: 0 var(--np-space-8);",
          "4. the farm's name, which opens its page"),
         ("saving that goes well is said in the bar", "main.js",
-         "saved.hidden = !['error', 'unsaved'].includes(saved.dataset.state) && WELL.test(said);", "saved.hidden = false;",
+         "saved.hidden = saved.dataset.quiet !== undefined || (!['error', 'unsaved'].includes(saved.dataset.state) && WELL.test(said));", "saved.hidden = false;",
          "4. at rest on this device the bar says nothing"),
         ("the cloud waiting is taken for all being well", "main.js",
          "^Saved(?!.*cloud waiting$)/", "^Saved/",
