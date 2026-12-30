@@ -23,6 +23,7 @@ node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two c
 node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/kitchenasks_test.cjs $APP $PLAN | named "kitchens’ asks"   # #1308: what a kitchen asks for, week by week, and the answers saved for it (js/kitchenasks.js)
+node $T/yearstops_test.cjs $APP $PLAN | named "the walk through the year"   # #1770: the days it stops at, and a week held to the Forecast (js/yearstops.js)
 node $T/harvestday_test.cjs $APP $PLAN | named "harvest day, backup"   # #1379: what there is to pick, garden after garden (js/harvestday.js)
 node $T/harvestday_test.cjs $APP $SHIP | named "harvest day, compact"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
