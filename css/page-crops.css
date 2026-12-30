@@ -129,6 +129,16 @@
 @keyframes np-cr-comes { from { opacity: 0; translate: -4px 0; } }
 @media (prefers-reduced-motion: reduce) { .np-cr-pen { animation: none; } }
 .np-crops .np-cr-sg .np-cr-pen > .np-cr-f { width: 0; max-width: none; height: 100%; padding: 0 0 0 var(--np-space-8); line-height: 24px; text-align: left; }
+/* A figure in force that looks wrong: it keeps its ink and takes an orange edge, with Scout's mark ringed in the same */
+.np-cr-box.odd { position: relative; min-width: 88px; }
+.np-cr-box.odd, .np-cr-box.odd:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-hot); background: var(--np-white); }
+.odd > .np-cr-crest { box-shadow: 0 0 0 1.5px var(--np-hot); }
+.np-cr-box.odd > .np-cr-crest { position: absolute; left: -16px; }
+.np-crops .np-cr-from.odd, .np-crops .np-cr-sn2.odd { color: var(--np-hot-ink); }
+.np-crops .np-cr-sn2.odd > .np-cr-crest { box-shadow: none; }
+.np-crops .np-cr-before .np-cr-sg.odd { min-width: 112px; background: var(--np-white) !important; box-shadow: inset 0 0 0 1.5px var(--np-hot); }
+.np-cr-sg.odd b { font-weight: 400; color: var(--np-hot-ink); }
+.np-cr-scout a { color: var(--np-g4); text-underline-offset: 3px; }
 /* Scout's one line at the foot of the crop */
 .np-crops[data-rests] :is(.np-cr-scout, .np-cr-wait, .np-cr-said) { pointer-events: none; }
 .np-cr-scout { flex: none; display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-top: 1px solid var(--np-line); }
@@ -444,7 +454,8 @@ p.np-cr-add { margin-top: var(--np-space-8); }
 .np-crops[data-phone] .np-cr-pen { --np-cr-tall: var(--np-key); min-width: 160px; }
 .np-crops[data-phone] .np-cr-l .np-cr-pen > .np-cr-crest { left: -16px; }
 .np-crops[data-phone] .np-cr-sg .np-cr-pen { min-width: 0; }
-.np-crops[data-phone] .np-cr-sg.pen > small { display: none; }
+.np-crops[data-phone] .np-cr-sg.pen > small, .np-crops[data-phone] .np-cr-sg.odd small > span { display: none; }
+.np-crops[data-phone] .np-cr-before .np-cr-sg.odd { min-width: 72px; }
 .np-crops[data-phone] .np-cr-l .np-cr-pen > .np-cr-f { height: 100%; margin-right: var(--np-space-12); }
 .np-crops[data-phone] .np-cr-no { width: 60px; padding-right: var(--np-space-8); }
 .np-crops[data-phone] .np-cr-sg .np-cr-no { width: 48px; padding-right: var(--np-space-4); }

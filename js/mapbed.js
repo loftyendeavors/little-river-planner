@@ -5,12 +5,15 @@
  *
  *   LRFMapBed.face(x, C, kit)    the card's parts for one planting x (LRFCardKit.read). kit: what the crop card (js/cropcard.js) does for both
  *
+ * Where the bed has no count of drip lines, the one Scout would put there stands pale in its place, and its lines lie pale in the picture
+ * (js/gaps.js, bedDrip). Pressed, it is this planting's count; its × is a no for the crop, and so for all its beds. Until then no water is worked out by it.
+ *
  * Every figure and every change is the crop card's, which js/card.js draws; where rows and drip lines lie is js/bedlines.js, and the plants and
  * the lines are drawn by js/mapdrip.js. A tower, a crate and open ground have cards of their own.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, K = root.LRFCardKit, BL = root.LRFBedLines, Parts = root.LRFParts, Light = root.LRFWinterLight, { h, clear, num } = UI;
+  const App = root.LRFApp, UI = root.LRFUI, K = root.LRFCardKit, BL = root.LRFBedLines, G = root.LRFGaps, Parts = root.LRFParts, Light = root.LRFWinterLight, { h, clear, num } = UI;
   const TAG = 32;   // how high a name on the picture is
 
   const inches = v => `${num(v, 1)} in.`;
@@ -47,9 +50,18 @@
     const T = y === x && date ? BL.tapeOf(K.eng(), x.p, { date }) : root.LRFCardBed.linesOf(x.r.b, x, y);
     return { ...T, R: T.R || BL.rowsAcross(K.eng(), x.r.b, y.p, y.r), n: T.n || 0, at: places || T.at || [] };
   }
+  /**
+   * With no count known, Scout's: { lines as usual, offer }. Not while a pull or a sentence tries the planting another way, nor where nothing can be kept:
+   * a window only reading, or a planting that is out of the bed on the Map's day (no card).
+   */
+  function withOffer(T, x, y, card) {
+    if (T.n || T.at.length || y !== x || !card || K.readOnly() || !T.R.n) return T;
+    const e = K.eng(), offer = G.bedDrip(e, root.LRFCropData.crop(e, x.p.cropId, App.shows(e)), x.p, { most: root.LRFWaterFeed.MOST_LINES });
+    return offer ? { ...T, offer, at: BL.laid(BL.usual(offer.value, T.R), T.R) } : T;
+  }
   function picture(x, all, T, kit) {
     const { R } = T, W = wide(), H = tall(), k = H / R.W, parts = all.map(o => partOf(o, x, R));
-    const box = h('div.np-bed-pic', root.LRFMapDrip.plot({ R, at: T.at, parts }, W, H));
+    const box = h('div.np-bed-pic', root.LRFMapDrip.plot({ R, at: T.at, parts, pale: !!T.offer }, W, H));
     if (all.length < 2) return box;
     const cuts = new Set(parts.map(p => p.from).filter(v => v > 0.01));
     for (const v of cuts) box.append(h('i', { style: { left: `${v * 100}%` } }));
@@ -66,14 +78,29 @@
   }
 
   // ── its words ──
+  /** Scout's count where the bed has none: pressed it is kept, and × leaves the crop's beds without one. */
+  function offered(x, offer) {
+    const crop = K.shortName(x.r.c), many = K.plural(offer.value, 'drip line');
+    const keep = () => {
+      const done = App.setLines(x.p.id, offer.value);
+      if (done) UI.toast(done.label, { label: 'Undo', run: App.undo });
+    };
+    const refuse = () => {
+      const label = `${crop}: drip lines left empty`;
+      if (App.commit(label, G.refuseOps(App.state.plan, [offer]), { unchecked: true })) UI.toast(label, { label: 'Undo', run: App.undo });
+    };
+    return h('div.np-bed-pen', { dataset: { hook: 'map-drip-pen' } }, h('span.np-cr-crest', { 'aria-hidden': 'true' }, document.querySelector('#pmark svg').cloneNode(true)),
+      h('button', { type: 'button', 'aria-label': `Keep ${many}, from Scout: ${offer.words}`, title: offer.words, dataset: { hook: 'map-drip-keep' }, onclick: keep }, h('b', many), h('small', offer.short)),
+      h('button.np-cr-no', { type: 'button', 'aria-label': `Leave the drip lines of ${crop} empty`, title: 'Leave it empty', dataset: { hook: 'map-drip-no' }, onclick: refuse }, h('i', Parts.icon('close'))));
+  }
   /** How it lies in the bed: three figures, each with what it says under it. Its drip lines are set on the bed as it stands on the Map's day, so not for a planting that is out of it (no card). */
   function lies(x, y, T, card, kit) {
     const e = K.eng(), R = y.r, live = y !== x, f = e.footprint(y.p, R), shared = f && f.rows, most = root.LRFWaterFeed.MOST_LINES, sure = T.n > 0 && T.n <= most;
     const rows = shared && f.rows.count < f.rows.total ? `${num(f.rows.count)} of ${K.plural(f.rows.total, 'row')}` : K.plural(R.rows, 'row');
     const apart = (shared ? f.rows.total : R.rows) > 1 ? `${inches(R.rowSp)} apart` : 'down the middle';
     const where = sure ? root.LRFMapDrip.where(T).replace(/^\w/, c => c.toLowerCase()) : T.n ? `${most} is the most` : 'drip lines';
-    const drip = K.cell(where, T.n ? K.plural(T.n, 'drip line') : K.readOnly() || !card ? 'Not set' : 'Say how many', { press: card ? () => root.LRFMapPage.acts().adjust() : null, warn: T.n > most, key: 'drip', title: 'Where the drip lines lie' });
-    drip.dataset.hook = 'map-drip';
+    const drip = T.offer ? offered(x, T.offer) : K.cell(where, T.n ? K.plural(T.n, 'drip line') : K.readOnly() || !card ? 'Not set' : 'Say how many', { press: card ? () => root.LRFMapPage.acts().adjust() : null, warn: T.n > most, key: 'drip', title: 'Where the drip lines lie' });
+    if (!T.offer) drip.dataset.hook = 'map-drip';
     return [kit.mark(K.cell(apart, rows, shared ? { press: () => kit.toggle('rows'), key: 'rows' } : { type: { value: R.rows, set: v => kit.typedLie(x, 'rowsPerBed', v, R.rows, 'Change rows') }, key: 'rows' }), live && (R.rows !== x.r.rows || R.rowSp !== x.r.rowSp)),
       kit.mark(K.cell('between plants', inches(R.inRow), { type: { value: R.inRow, set: v => kit.typedLie(x, 'inRow', v, R.inRow, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow), drip];
   }
@@ -103,7 +130,7 @@
     let drawn = null;
     /** y: what is shown, the planting itself or what a pull or a sentence would make of it; places: its drip lines where a sentence has moved them. */
     const paint = (y, places) => {
-      const T = linesOf(x, y, card && card.date, places);
+      const T = withOffer(linesOf(x, y, card && card.date, places), x, y, card);
       if (y !== drawn || places) clear(pic).append(picture(y, [y, ...all.slice(1)], T, kit));
       drawn = places ? null : y;
       const ripe = light && Light.of(y);

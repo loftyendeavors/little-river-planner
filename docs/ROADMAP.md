@@ -13,7 +13,7 @@ The one page of what the planner is building next and in what order. The owner's
 - **Walk:** whole, in the new look (#1442), and a helper can walk the houses on their own phone (#482). It has not been tried on a phone inside House A.
 - **Engine:** one move a house a week, from every reading the farm has (#1011, #1012).
 - **Climate:** the page, its controls (switched off), the 2026 archive, and each house's week from the engine (#1014).
-- **Scout:** finds a page, records a harvest, answers from the farm's own records (#1006, #1612), moves a planting by words (#1159), follows "why?" and "and bed 5?" (#1160) and shows a new grower around (#1296). On Crops it offers the nursery days, season or drip lines a crop is missing (#1293); the other fields of that drawing are not built. It does not yet explain a house's week (#1016).
+- **Scout:** finds a page, records a harvest, answers from the farm's own records (#1006, #1612), moves a planting by words (#1159), follows "why?" and "and bed 5?" (#1160) and shows a new grower around (#1296). On Crops it offers the nursery days, season or drip lines a crop is missing, and asks about spacing and days that look wrong; on a bed's card it offers the drip lines (#1293). The seed count, Edit layout, voice and the off switch of that drawing are not built. It does not yet explain a house's week (#1016).
 - **The crew:** a helper's own phone has Today, the Map, what to pick and the walk (#482), and says what a spray holds (#1551).
 
 ## 1. Left over from the list for the first sowing

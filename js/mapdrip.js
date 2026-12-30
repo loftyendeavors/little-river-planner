@@ -87,13 +87,13 @@
    * The bed from above, W wide and H high. Every line lies on whole pixels of the screen and all are equally thick, so none is blurred or looks stronger. They are
    * drawn, not boxes of the page: a browser rounds a box's edges by itself, and two lines of one thickness then differ by a pixel.
    * parts: { at: the inches of its rows, from, to: 0 to 1 along the bed, inRow, rowSp, pale }, one for each planting; one alone has its inches written.
-   * chosen: the line in hand in Adjust.
+   * chosen: the line in hand in Adjust. pale: the lines are Scout's and nobody has taken them.
    */
-  function plot({ R, at, parts, chosen }, W, H) {
+  function plot({ R, at, parts, chosen, pale }, W, H) {
     const D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, k = H / R.W, band = Math.min(10.7, (R.gap || R.W) * 0.86) * k, thick = Math.max(1, Math.round(Math.max(1.5, Math.min(chosen == null ? 2.5 : 4, k * 0.72)) * D)) / D;
     const line = (v, i) => {
       const size = thick + (i === chosen ? Math.max(1, Math.round(D)) / D : 0);
-      return s('rect', { class: 'np-drip-line', width: '100%', y: f(v * k - size / 2), height: size });
+      return s('rect', { class: pale ? 'np-drip-line pen' : 'np-drip-line', width: '100%', y: f(v * k - size / 2), height: size });
     };
     const sets = parts.map(p => stand(p, R, k, W)), { room, marks } = parts.length === 1 ? measures(parts[0], sets[0], at, k, W, H) : { room: 0, marks: [] };
     if (parts.length === 1 && parts[0].to >= 1) {   // it runs on past the picture: whole plants, fainter toward the end, which is before the inches between the rows
