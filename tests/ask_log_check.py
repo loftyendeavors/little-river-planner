@@ -157,11 +157,14 @@ with sync_playwright() as pw:
 
         # its page turned to Season Planning: the service holds its plan back, and has it still
         page.evaluate("(async setup => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ ...setup, kinds: ['veg', 'micro'], hidden: [] }); })({ mode: 'planned' })")
-        read(page, "log()['2027-07-19'].unread?.marsh === 'page'")
+        read(page, "log()['2027-07-19'].unread?.marsh?.what === 'page'")
         held = page.evaluate(f"['2027-07-19', '2027-07-26'].map(week => Object.entries(({LOG})[week].rows).map(([key, r]) => [key, r.asked]))")
         check("while its page is for Season Planning, what the kitchen asked for stands, this week and the next", held == [[[f"{other['id']}|{other['unit']}", 4]]] * 2, held)
         page.evaluate("(async () => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ mode: 'live', kinds: ['veg', 'micro'], hidden: [] }); })()")
         read(page, "!log()['2027-07-19'].unread")
+        send([line(other, ["2027-07-26"], 4)])
+        read(page, "!Object.keys(log()['2027-07-19'].rows).length")
+        check("back on its live page it sends a plan without this week, which the page still offers: this week's ask is taken back, the next stands", page.evaluate(f"Object.keys(({LOG})['2027-07-26'].rows)") == [f"{other['id']}|{other['unit']}"], page.evaluate(LOG))
 
         # a window that only shows the plan, and a practice copy: handed the kitchens' plans all the same
         before = page.evaluate(f"JSON.stringify({LOG})")

@@ -735,7 +735,9 @@
     'lrfNext.waterFeed.asks.*.day': 'text',
     'lrfNext.waterFeed.asks.*.rows': 'map',
     'lrfNext.waterFeed.asks.*.unread': 'map',
-    'lrfNext.waterFeed.asks.*.unread.*': 'text',
+    'lrfNext.waterFeed.asks.*.unread.*': 'object',
+    'lrfNext.waterFeed.asks.*.unread.*.what': 'text',
+    'lrfNext.waterFeed.asks.*.unread.*.since': 'text',
     'lrfNext.waterFeed.asks.*.rows.*': 'object',
     'lrfNext.waterFeed.asks.*.rows.*.name': 'text',
     'lrfNext.waterFeed.asks.*.rows.*.unit': 'text',
@@ -747,6 +749,7 @@
     'lrfNext.waterFeed.asks.*.rows.*.who.*.ask': 'number',
     'lrfNext.waterFeed.asks.*.rows.*.who.*.order': 'number',
     'lrfNext.waterFeed.asks.*.rows.*.who.*.list': 'bool',
+    'lrfNext.waterFeed.asks.*.rows.*.who.*.past': 'text',
     'lrfNext.waterFeed.asks.*.rows.*.who.*.more': 'bool',
     // #1551: what was looked at, sprayed and released (js/pestlog.js), each entry and each product's label taken whole by its time
     'lrfNext.waterFeed.pests': 'object rule',

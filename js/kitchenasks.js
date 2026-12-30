@@ -129,9 +129,9 @@
    * inbox: what the chef links hold ({ batches, conversations }). pages: which kitchens have a page, and how it is set (js/cheflinks.js). crops: the farm's seed library as the chef's page lists it
    * (js/cheflinks.js, catalog). model: the commercial forecast. today: 'YYYY-MM-DD'; a week that is over is not asked for any more.
    *
-   * Gives every kitchen as { id, name, note, stale, live, held, asks }, `stale` where its plan is of an older page and is not read, `live` where
-   * the plan it sent from its live page is. `held`: what the service keeps back of its asks, 'page' (the plan it sent, while its page is for
-   * Season Planning) or 'all' (while its page is paused); it has not taken them back. An ask:
+   * Gives every kitchen as { id, name, note, stale, sent, open, held, asks }, `stale` where its plan is of an older page and is not read, `sent`
+   * when it sent the one that is, `open` where its page can be asked from. `held`: what the service keeps back and has still, 'page' (the plan
+   * it sent, while its page is for Season Planning) or 'all' (its list too, while its page is paused). An ask:
    * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
    * `asked` 0 is any amount. `each`: what a list asks for a week, whichever weeks there is some.
    * `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
@@ -143,7 +143,7 @@
     const kitchens = kitchensOf(plan).map(buyer => {
       const mine = x => x.restaurant.id === buyer.id && ofYear(x);
       const entry = (inbox.batches || []).filter(mine).sort((a, b) => b.batch.at.localeCompare(a.batch.at))[0];
-      const page = pages.find(p => p.account === buyer.id && ofYear(p));
+      const page = pages.find(p => p.account === buyer.id && ofYear(p)), open = !!page && !page.paused && (page.setup?.mode || 'live') === 'live';
       const { notes = [] } = (inbox.conversations || []).find(mine) || {}, list = listOf(notes);
       const sent = entry && entry.current ? fromPlan(entry.batch, rows) : [];
       // A crop on both is asked for as the live page has it: those amounts are for weeks the farm offered.
@@ -153,7 +153,8 @@
         return { ...a, key, sign, each: a.amount || 0, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
           answer: had && had.asked === sign ? had : null, was: had && had.asked !== sign ? had : null };
       });
-      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, live: !!(entry && entry.current), held: !page || entry ? '' : page.paused ? 'all' : page.setup && page.setup.mode !== 'live' ? 'page' : '', asks };
+      return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, 
+        sent: entry ? entry.batch.at : '', open, held: !page || open || entry ? '' : page.paused ? 'all' : 'page', asks };
     });
 
     /**

@@ -41,6 +41,22 @@
     kept = { eng, inbox: book.inbox, today, list };
     return list;
   }
+  /** The kitchens as their asks are kept week by week (js/asklog.js), each with what its page offers. The page is laid out only where that is asked. */
+  function toKeep() {
+    const { plan, engine: eng } = App.state, model = modelNow();
+    return kitchens().map(k => {
+      let sheet;
+      return { ...k, offers: (key, monday) => {
+        const page = book.pages.find(p => p.account === k.id && p.year === String(model.year));
+        try {
+          sheet ??= Links.buildSheet(plan, eng, k.id, model, page?.setup);
+        } catch (_) {
+          return false;   // a page that can't be laid out offers nothing
+        }
+        return root.LRFAskLog.offers(sheet, key, monday, plan.crops);
+      } };
+    });
+  }
   const waiting = k => k.asks.filter(a => !a.answer);
   const find = key => kitchens().flatMap(k => k.asks).find(a => a.key === key);
   const buyerOf = id => (App.state.plan.customers || []).find(c => c.id === id);
@@ -135,7 +151,7 @@
       if (turn !== book.turn) book.tried = 0;
       else if (mark !== signature) Object.assign(book, { inbox, pages, signature: mark });
       Object.assign(book, { at: Date.now(), trouble: '' });
-      if (turn === book.turn) App.keepAsks(() => (turn === book.turn && book.inbox && shown() ? kitchens() : null), book.at);
+      if (turn === book.turn) App.keepAsks(() => (turn === book.turn && book.inbox && shown() ? toKeep() : null), book.at);
     } catch (err) {
       book.trouble = err?.code === 'setup' ? err.message : 'What kitchens ask for could not be read.';
     }
