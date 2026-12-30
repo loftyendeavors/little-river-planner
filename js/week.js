@@ -202,7 +202,8 @@
   const part = (p, name) => objectOr(objectOr(p && p.tasks, {})[name], {});
   const isDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
   /** The day a job was skipped on, or null. */
-  const skipOf = (p, kind) => { const x = part(p, 'skip')[kind]; return isDay(x) ? x : null; };
+  /** The day a job was skipped. A sowing begun on one device and skipped on another is begun. */
+  const skipOf = (p, kind) => { const x = part(p, 'skip')[kind]; return isDay(x) && !(kind === 'sow' && E.partsSown(p).length) ? x : null; };
   /** Where a job was put off from and to: { from, to, own? }, or null. */
   const delayOf = (p, kind) => { const x = objectOr(part(p, 'delay')[kind], null); return x && isDay(x.from) && isDay(x.to) ? x : null; };
   const noteOf = (p, kind) => { const x = part(p, 'note')[kind]; return typeof x === 'string' ? x : ''; };
@@ -276,7 +277,7 @@
       if (put && own === put.to) st.delayedFrom = put.from;
       // a late hardening moves potting up's own day too where the sowing was never recorded: what was put off stays put off (#782)
       else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && !done(p, 'sow') && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
-      st.skipped = !st.done && !st.passed && !(st.kind === 'sow' && E.partsSown(p).length) ? skipOf(p, st.kind) : null;   // begun on one device and skipped on another: it is begun
+      st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
       const kept = st.done && (st.kind !== 'sow' || r.rack) ? plannedWhenDone(engine, p, st.kind) : null;

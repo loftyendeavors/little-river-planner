@@ -476,7 +476,7 @@
       marks.map((x, i) => h('p', { 'data-look': i === 0 && says.flag ? (says.full ? 'amb' : 'hot') : /short|no seed/i.test(x) ? 'hot' : null }, cap(x))), load ? load.where.map(x => h('p.np-mut', x)) : null,
       says.note && m.more !== t.key ? h('p', `“${says.note}”`) : null,
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null,
-      short ? h('div.np-two', l.variety && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
+      short ? h('div.np-two', l.variety && !l.begun && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
         act('Look at the seed', { act: 'short-stock', variety: l.variety ? l.variety.id : '', query: l.name, hook: 'tasks-seed-short-stock' })) : null,
       root.LRFCrewNews.told(t), go, PutOff.keys(t, m, beds.length > 0), beds.length ? null : place.pick, h('div.np-card-more', moreEl(t, m, go, beds.length ? { season: PutOff.bed(t), pick: place.pick } : {})));
   }

@@ -182,12 +182,17 @@ tryCase('a part sent, its answer lost, then taken back here: it stays taken back
   return [ok(got) && got.every(r => of(r.plan).part === 0 && held(r.plan) === held(FARM) && !r.report.items.length), got.map(r => r.why || r.report.items)];
 });
 tryCase('taken back here while the other device sowed the rest, or more of it: the cloud’s stands, and it is said', () => {
-  const mine = back(begun, NEXT, [ID], 'mine'), rest = sow(begun, NEXT, [{ id: ID }], 'theirs'), more = sow(begun, NEXT, [{ id: ID, part: true, quantity: 2 }], 'theirs');
-  const got = [rest, more].map(t => M.merge(begun, mine, t));
-  return [ok(got) && same(mineOf(got[0].plan), mineOf(rest)) && of(got[1].plan).part === PART + 2 && held(got[0].plan) === held(rest) && got.every(r => r.report.items.some(x => x.kind === 'recorded-twice' && x.id === ID)), got.map(r => r.why || r.report.items)];
+  const rest = sow(begun, NEXT, [{ id: ID }], 'theirs'), more = sow(begun, NEXT, [{ id: ID, part: true, quantity: 2 }], 'theirs');
+  const got = [rest, more].map(t => M.merge(begun, back(begun, NEXT, [ID], 'mine'), t));
+  return [ok(got) && got.every((r, i) => same(mineOf(r.plan), mineOf(i % 2 ? more : rest)) && held(r.plan) === held(i % 2 ? more : rest)) && got.every(r => r.report.items.some(x => x.kind === 'recorded-twice' && x.id === ID)), got.map(r => r.why || r.report.items)];
+});
+tryCase('the same with the page’s own Undo, which leaves no line behind', () => {
+  const bare = { ...FARM, seedInventory: { ...FARM.seedInventory, lots: [], adjustments: [] } }, part = sow(bare, DAY, [{ id: ID, part: true, quantity: PART }]);
+  const got = [{ id: ID }, { id: ID, part: true, quantity: 2 }].map(i => sow(part, NEXT, [i], 'theirs')).map(t => [M.merge(part, bare, t), t]);
+  return [got.every(([r, t]) => r.ok && same(mineOf(r.plan), mineOf(t)) && r.report.items.some(x => x.kind === 'recorded-twice' && x.id === ID)), got.map(([r]) => r.why || r.report.items)];
 });
 tryCase('begun on one device and skipped on the other: it is still a job, with the rest to sow', () => {
   const skipped = { ...FARM, plantings: FARM.plantings.map(p => (p.id === ID ? W.skip(p, 'sow', DAY) : p)) }, got = join(begun, skipped);
-  return [ok(got) && got.every(r => { const st = W.step(eng(r.plan), mineOf(r.plan), 'sow'); return st && !st.skipped && of(r.plan).estimate === REST; }), got.map(r => r.why || r.report.items)];
+  return [ok(got) && got.every(r => { const st = W.step(eng(r.plan), mineOf(r.plan), 'sow'); return st && !st.skipped && !W.skipOf(mineOf(r.plan), 'sow') && of(r.plan).estimate === REST; }), got.map(r => r.why || r.report.items)];
 });
 finished = true;
