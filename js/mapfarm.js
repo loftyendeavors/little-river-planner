@@ -335,18 +335,18 @@
 
     // ── a garden ──
     garden(g) {
-      const { say, view } = this, { day } = view, tool = this.tell.tool(), S = this.now, press = id => e => this.tell.press(id, e);
+      const { say, view } = this, { day } = view, on = E.dayDiff(say.dateOf[day], new Date()) ? ` on ${UI.day(say.dateOf[day])}` : '', tool = this.tell.tool(), S = this.now, press = id => e => this.tell.press(id, e);
       const to = [this.next(-1), this.next(1)], turns = h('div.np-fm-turn', to.map((x, i) => (x ? Parts.key(UI.own(this.short(x)), () => this.tell.next(i ? 1 : -1), { icon: i ? 'right' : 'left', look: 'white', label: x.name }) : h('span'))));
       let plot = null, body;
       if (g.kind === 'crates') {
-        this.tell.headline(say.headline(g, day));
+        this.tell.headline(say.headline(g, day) + on);
         body = say.opened(g, day, view.ask).spec.rows.map(c => {
           const [a, b] = c.lines, [, word, d] = /^(Picking|Pick|From),? (.*)$/.exec(a) || [0, a, ''];
           return row({ beds: [c.id], pic: photo([c.photo].filter(Boolean)), name: c.crop, detail: c.sub, word: word === 'From' ? 'Plant' : word, day: d || b, state: c.hot ? 'pick' : 'grow' }, press(c.id));
         });
       } else {
         const list = inOrder(g).map(b => read(say, b, view)), bare = g.kind === 'towers' ? 0 : list.filter(x => say.isOpen(x.b.id, day)).length, n = g.beds.length, what = g.kind === 'towers' ? 'tower' : 'bed';
-        this.tell.headline([`${n} ${what}${n === 1 ? '' : 's'}`, bare ? `${bare} empty` : ''].filter(Boolean).join(', '));
+        this.tell.headline([`${n} ${what}${n === 1 ? '' : 's'}`, bare ? `${bare} empty` : ''].filter(Boolean).join(', ') + on);
         plot = this.plot(g, list, press);
         body = tool && tool.offers ? this.choices(list, tool, press) : g.kind === 'towers' ? this.towers(list, press) : runs(list).map(run => this.bed(run, press));
       }

@@ -320,7 +320,8 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .np-sides button[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 /* and the page's own tabs, words with a line */
 .np-tabs { display: flex; gap: var(--np-space-24); height: var(--np-key); margin: -4px 0; }   /* 48 high to press, 40 in the page */
-.np-tabs button { position: relative; padding: 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
+.phone .np-tabs { gap: var(--np-space-16); }
+.np-tabs button { position: relative; padding: 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
 .np-tabs button::after { content: ""; position: absolute; inset: 0 -12px; }
 .np-tabs button[aria-current] { color: var(--np-ink); font-weight: 600; }
 .np-tabs button[aria-current]::before { content: ""; position: absolute; inset: auto 0 4px; height: 3px; background: var(--np-g4); }

@@ -2668,9 +2668,11 @@
     // a sideways swipe on the week moves a week
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.np-week') ? e.touches[0].clientX : null; }, { passive: true });
     host.addEventListener('touchend', e => { if (swipe == null) return; const dx = e.changedTouches[0].clientX - swipe; swipe = null; if (Math.abs(dx) > 48) viewWeek(plus(ui.week, dx < 0 ? 7 : -7)); }, { passive: true });
+    // A finger points at nothing before it presses: there the line under the days would change under the finger, move the window and lose the press.
+    const pointed = e => (root.matchMedia('(hover: none)').matches ? null : e.target.closest('[data-pick]'));
     document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true, onclick: onPop,
-      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
-      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
+      onmouseover: e => { const c = pointed(e); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = pointed(e); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
+      onmouseout: e => { if (pointed(e) && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
   }
   /** The jobs Scout is asking about (js/scoutguide.js): they stand large at the top of today (js/todayasked.js), and the page is brought there. With none, every job is one size again. */
   function point(keys) {

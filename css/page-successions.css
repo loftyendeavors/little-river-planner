@@ -132,11 +132,11 @@
 .np-su-sowing > :is(button, p) { display: flex; align-items: center; gap: var(--np-space-16); width: 100%; min-height: 56px; margin: 0; padding: var(--np-space-8) 0; border: 0; background: none; color: var(--np-ink); text-align: left; }
 .np-su-sowing > button:disabled { opacity: 1; }
 .np-su-sowing > :is(button, p) > span { min-width: 0; }
-.np-su-sowing > :is(button, p) > span + span { margin-left: auto; text-align: right; white-space: nowrap; }
+.np-su-sowing > :is(button, p) > span + span { flex: none; margin-left: auto; text-align: right; white-space: nowrap; }
 .np-su-sowing :is(button, p) > span > :is(b, small) { display: block; }
 .np-su-sowing b { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-su-sowing em { color: var(--np-hot-ink); }
-.np-su-sowing > button > .np-icon { width: 16px; height: 16px; color: var(--np-mut); stroke-width: 2.4; }
+.np-su-sowing > button > .np-icon { flex: none; width: 16px; height: 16px; color: var(--np-mut); stroke-width: 2.4; }
 .np-su-sowing[data-late=""] > button > span + span b { color: var(--np-hot-ink); }
 .np-su-sowing[data-done=""] b { font-weight: 400; color: var(--np-mut); }
 .np-su-sowing[data-left=""] > button > span { opacity: 0.6; }
