@@ -179,6 +179,8 @@
         if (statusNow) showStatus(statusNow);
       }
     }
+    /** When a plan was opened here as a whole one: noted in the plan, so it is stored with it, and a join leaves it as it was. */
+    const openedAt = plan => (plan.lrfNext || {}).importedAt || (plan.lrfNext || {}).startedAt || '';
     const importBackup = async (file, extra) => !!(await loadBackup(file, extra));
     async function applyBackup(file, extra) {
       await keptPhotosRead();   // the photos kept here are carried over to the plan coming in, so they are read first
@@ -288,7 +290,7 @@
       if (picks) core.lrfNext.harvestEntries = picks;
       const keepPlace = extra.entry === 'cloud' && replacing && !wasUnreadable && sameFarmAndYear(was, core);
       if (extra.may && !extra.may()) return false;   // nothing below waits: the plan replaced is the one just asked about
-      const opened = { key: contentKey(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
+      const opened = { key: contentKey(core), at: openedAt(core), loads: ++shared.planLoads, unsentPhotos: Object.keys(unsentThumbs).length };
       // What the Forecast said here in weeks that have been stays, whatever plan of this farm is opened. A plan that is not the cloud's is the grower's own change: this week's is kept before it.
       if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {
         const here = extra.entry === 'cloud' ? state.plan : withForecasts(state.plan), has = core.lrfNext.waterFeed, book = Log.carry((here.lrfNext || {}).waterFeed, has);
@@ -1081,6 +1083,7 @@
     /** What was last taken in, with the rows not settled yet; null when nothing was. */
     function joined() {
       const j = state.joined;
+      if (j && j.url && j.url !== syncInfo().url) return null;   // of the farm this browser was signed in to before
       return j && savesItself() ? { ...j, rows: j.rows.map(rowNow).filter(Boolean) } : j || null;
     }
     function keepApart() {
@@ -1095,14 +1098,14 @@
       try {
         const kept = JSON.parse(root.localStorage.getItem(APART) || 'null');
         if (!kept || kept.url !== syncInfo().url || !kept.rows.length) return;
-        state.joined = { from: kept.rows[0].from, at: kept.rows[0].at, line: '', rows: kept.rows, twice: 0 };
+        state.joined = { url: kept.url, from: kept.rows[0].from, at: kept.rows[0].at, line: '', rows: kept.rows, twice: 0 };
         emit('joined');
       } catch (_) { /* none that can be read */ }
     }
     /** The rows of one taking-in, over those still open from before it: the newest first, and one row a thing. */
     function addApart(fresh, note) {
-      const rows = fresh.map(r => ({ ...r, from: note.from, at: note.at })), had = savesItself() && state.joined ? joined().rows.filter(r => !r.used && !rows.some(x => x.key === r.key)) : [];
-      state.joined = { ...note, rows: [...rows, ...had].slice(0, APART_MOST) };
+      const rows = fresh.map(r => ({ ...r, from: note.from, at: note.at })), had = savesItself() && joined() ? joined().rows.filter(r => !r.used && !rows.some(x => x.key === r.key)) : [];
+      state.joined = { ...note, url: savesItself() ? syncInfo().url : '', rows: [...rows, ...had].slice(0, APART_MOST) };
       keepApart();
       emit('joined');
     }
@@ -1210,7 +1213,7 @@
         idle, join: async (start, theirs, o) => { lastJoin = await joinPlans(start, theirs, o); return lastJoin; }, taken: info => sayTaken({ ...info, twice: lastJoin && lastJoin.twice }), aside: setAside, asided: sayAside,
         mode: () => (state.unreadable || elsewhere() ? 'held' : isSample() ? 'sample' : 'plan'),   // a window that only shows the plan sends and opens nothing by itself
         stored: () => (shared.store.backend === 'device' ? { n: shared.store.count, ok: !shared.store.pending } : null), readOnly: () => !!elsewhere(),
-        key: () => contentKey(), keyBefore: () => contentKey(state.plan, true),
+        opened: () => openedAt(state.plan), key: () => contentKey(), keyBefore: () => contentKey(state.plan, true),
         payload: async () => { const plan = state.plan, key = contentKey(plan), made = await planText(plan); return { ...made, key, plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: planYear() }; },
         extrasKey, extras: () => photoFiles(), photos: takePhotos,
         open: (text, o = {}) => loadBackup(new File([text], o.from || 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: o.why, may: o.may, image: o.image, thumbs: o.thumbs, sentThumbs: o.sentThumbs, sameMap: o.sameMap, entry: 'cloud' }),

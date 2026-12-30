@@ -6,6 +6,7 @@ usage: python3 -I itself_check.py <app-dir> <shots-dir> <repo-dir>
   - with no signal the phone waits; back in signal both devices hold what each did, once, with the seed drawn once;
   - the plan a device had before its first join is kept by name;
   - what both changed waits in Loose ends with both values, over a reload, until it is settled, changed again or taken off the list;
+  - a version opened with no signal is known for a whole plan after the page is closed and opened: what it lacks is not taken out of the farm;
   - two plans that can't be joined: the farm's is open, this device's is an earlier version, and Loose ends says so;
   - the farm at the root address is asked as before until its setting says otherwise (tools/sync_client_test.mjs; here, that its choice is still shown).
 """
@@ -212,6 +213,21 @@ with sync_playwright() as pw:
         gone = B.evaluate(ENDS)
         B.reload(); ready(B); settled(B, 'in-step')
         check('Done takes it off the list for good, and leaves the version, here and in the cloud', gone == [] and B.evaluate(ENDS) == [] and [s['cloud'] for s in snaps(B) if 'not joined' in s['name']] == [True], [gone, snaps(B)[:3]])
+        # ── 3. a version gone back to with no signal, and the page closed before it is back ──
+        where = 'a version, and the page opened again'
+        B.evaluate("LRFApp.snapshot('Before the laptop went on')"); settle(B)
+        edit(A, X2, {'note': 'work since'}); A.evaluate("LRFApp.commit('Another planting', [{ before: null, after: { ...LRFApp.state.plan.plantings[0], id: 'made-since', done: undefined, workflow: undefined } }], { unchecked: true })"); settled(A, 'in-step'); look(B)
+        there = "LRFApp.state.plan.plantings.some(p => p.id === 'made-since')"
+        had = B.evaluate(there)
+        B.route(SYNC + '/**', lambda r: r.abort())
+        B.evaluate("LRFApp.snapshots().then(s => LRFApp.restoreSnapshot(s.rows.find(r => r.name === 'Before the laptop went on'), { asked: true }))")
+        settled(B, 'waiting')
+        gone = not B.evaluate(there)
+        B.reload(); ready(B); settled(B, 'waiting')
+        edit(A, X1, {'price': 21}); settled(A, 'in-step')
+        B.unroute(SYNC + '/**')
+        look(B); look(A)
+        check('nothing of the farm is taken out by a version opened with no signal, though the page was closed since: the farm\'s plan stands, and the version\'s is kept', had and gone and A.evaluate(there) and B.evaluate(there) and B.evaluate(P, X2)['note'] == 'work since' and len([s for s in snaps(B) if 'not joined' in s['name'] and s['here']]) == 2 and len(B.evaluate(ENDS)) == 1, [had, gone, A.evaluate(there), B.evaluate(there), snaps(B)[:4], B.evaluate(ENDS)])
         check('no error on either page', A.errors == [] and B.errors == [], [A.errors[:3], B.errors[:3]])
     except Exception as e:
         check('the check ran to its end', False, [repr(e)[:300], where])

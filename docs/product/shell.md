@@ -59,6 +59,7 @@ Kept as drawn December 29, 2026: the day in order, with real photos (`docs/desig
 - **On a farm that saves itself, no device asks which plan to keep** (#1298, step 1). Two devices that both changed the plan are joined at the first pause, record by record, with nothing to turn on; the plan a device had before its first join is kept as a version by itself.
   - **What both changed** stands as it reached the cloud first, and waits in Loose ends on the other device with both values and **Use mine**, until it is settled, changed again or taken off the list.
   - **Two plans that can't be joined** (a whole plan was loaded on one, the plan the two started from is not kept here, or the joined plan fails a test): the account's stands, this device's is kept whole as a version named for the device, and Loose ends says so. Where it can't be kept, nothing is replaced and the planner asks.
+  - **A farm photo changed on both** stays as each has it, and Devices and sync says so. One added again is the one chosen, and goes to the others.
   - **Still asked:** a device that signs in while it holds another plan of its own.
   - **Which farms:** the sync service says so farm by farm. Every farm at an address of its own does. The owner's waits for the timing below; it is turned on by the one setting `OWN_FARM_SAVES_ITSELF` in `worker/lrf-plan-sync.wrangler.jsonc`, and turned back the same way.
 - Timing: designed now; switched over after January 18, with the owner's own plan on today's saving until then.

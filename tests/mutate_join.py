@@ -44,6 +44,11 @@ NODE = [
   ('itself: a plan is set aside while the page is in use', 'js/sync.js', "typeof host.aside !== 'function') return false;\n      if (busy()) return wait();\n", "typeof host.aside !== 'function') return false;\n", 'while the page is in use nothing is set aside'),
   ('itself: a plan that would not open is set aside for again at every look', 'js/sync.js', "if (st.refused === etag || typeof host.aside", "if (typeof host.aside", 'won\'t open leaves this device\'s open'),
   ('itself: the plan here is replaced though it could not be kept', 'js/sync.js', "      if (!name) { st.joinNote", "      if (false) { st.joinNote", 'can\'t be kept as a version is never replaced'),
+  ('itself: a loaded plan is taken for an edited one once the page has been opened again', 'js/sync.js', "cfg.opened !== undefined && cfg.opened !== openedAt()", "false", 'has been closed and opened'),
+  ('itself: when the plan was opened is not noted as it is sent', 'js/sync.js', "savedAt: p.savedAt, line, opened, sent: null", "savedAt: p.savedAt, line, sent: null", 'and from there on the two join again'),
+  ('itself: a farm photo changed on both devices is written over', 'js/sync.js', "const two = itself() && ", "const two = false && ", 'a farm photo changed on both devices'),
+  ('itself: a photo added again is not the one chosen', 'js/sync.js', "mapApart = two && !(apart.etag === remoteMap && apart.key !== localMapKey);", "mapApart = two;", 'a photo added again on one of them'),
+  ('itself: a change made while a newer plan waits asks which to keep', 'js/sync.js', "if (st.status === 'newer' && !itself()) {", "if (st.status === 'newer') {", 'while a newer plan waits asks nothing'),
   ('a device left on "Ask me" joins all the same', 'js/sync.js', "mode === 'plan' && joins() && await takeIn()", "mode === 'plan' && await takeIn()", 'on a device left on "Ask me"'),
   ('the switch is not acted on when it is turned on', 'js/sync.js', "return on && configured() ? run('join') : Promise.resolve(info());", "return Promise.resolve(info());", 'the plan that waited for the choice is joined at once'),
   ('the switch is not kept in the browser', 'js/sync.js', "keep({ join: on ? true : null }); st.joinNote = ''; emit();", "cfg.join = !!on; st.joinNote = ''; emit();", 'turned off again, it asks again'),
@@ -78,6 +83,7 @@ ITSELF = [
   ('itself: a value changed again since is still asked about', 'js/appsave.js', "      return r.item && same(now, plain(r.item.mine)) ? { ...r, item: null, used: true } : null;", "      return r.item && same(now, plain(r.item.mine)) ? { ...r, item: null, used: true } : r;", 'changed again since'),
   ('itself: Done is forgotten when the page is opened again', 'js/appsave.js', "try { root.localStorage.removeItem(APART); } catch (_) { /* nothing was kept */ }", "", 'Done takes it off the list for good'),
   ('itself: a plan set aside is not said', 'js/appsave.js', "aside: setAside, asided: sayAside,", "aside: setAside, asided: () => {},", 'and Loose ends says so'),
+  ('itself: the page does not say when its plan was opened as a whole one', 'js/appsave.js', "opened: () => openedAt(state.plan), ", "", 'with no signal the phone waits'),
   ('itself: the choice of each device is still shown', 'js/backupui.js', "c.itself ? null : h('div.np-sync-row', h('b', 'When two", "h('div.np-sync-row', h('b', 'When two", 'has nothing to choose'),
 ]
 PAGE = [
