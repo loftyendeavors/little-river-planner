@@ -1,0 +1,26 @@
+/* The two rough forms: plain, and only for choosing between kinds of page */
+body{margin:0;background:var(--np-sage);color:var(--np-ink);font:400 var(--np-type-15)/20px var(--np-face);font-variant-numeric:tabular-nums}
+main{box-sizing:border-box;max-width:430px;min-height:100dvh;margin:auto;padding:var(--np-space-16);display:flex;flex-direction:column}
+h1{margin:0 0 var(--np-space-4);font:600 var(--np-type-30)/34px var(--np-face);letter-spacing:-.03em;text-wrap:balance}
+main.np>p{margin:0 0 var(--np-space-16)}
+.house{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:12px;border-radius:var(--np-corner-12);background:linear-gradient(160deg,#b9d3c9,#9fb5ae)}
+.bed{display:flex;flex-direction:column;gap:2px;height:240px;padding:0;border:0;border-radius:var(--np-corner-8);overflow:hidden;background:#fff6;font:inherit;color:var(--np-ink);cursor:pointer}
+.bed[data-rows]{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto}.bed[data-rows] span{writing-mode:vertical-rl}.bed[data-rows][aria-pressed=true]::after{grid-column:1/-1}
+.bed:active{filter:brightness(.96)}
+.bed span{flex:1;display:grid;place-content:center;padding:0 4px;background:linear-gradient(#cfe5d2,#a9d0b3);font:400 var(--np-type-13)/16px var(--np-face)}
+.bed[aria-pressed=true] span{background:#e6e4da;color:var(--np-mut-land)}
+.bed[aria-pressed=true]::after{content:"Failed";padding:8px 0;background:var(--np-late,#c2410c);color:#fff;font:600 var(--np-type-13)/16px var(--np-face)}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:6px 12px 0;text-align:center;font:600 var(--np-type-13)/16px var(--np-face)}
+h2{margin:var(--np-space-16) 0 var(--np-space-8);font:600 var(--np-type-20)/24px var(--np-face)}
+.pick{display:grid;gap:0;padding:0 var(--np-space-16);border-radius:var(--np-corner-12);background:var(--np-white)}
+.pick label{display:grid;grid-template-columns:1fr auto;align-items:center;min-height:52px;cursor:pointer}
+.pick label+label{border-top:1px solid #0d2a201a}
+.pick input{position:absolute;opacity:0}
+.pick b{font:600 var(--np-type-16)/20px var(--np-face)}
+.pick label:has(:checked),.pick label:has(:checked)+label{border-top-color:#0000}
+.pick label:has(:checked){margin:0 -16px;padding:0 16px;background:var(--np-g1)}
+.pick label:has(:checked):first-child{border-radius:12px 12px 0 0}.pick label:has(:checked):last-child{border-radius:0 0 12px 12px}
+.pick label:has(:focus-visible){outline:3px solid var(--np-g3)}
+.card{margin-bottom:var(--np-space-16);padding:var(--np-space-16) var(--np-space-12) var(--np-space-12);border-radius:var(--np-corner-12);background:var(--np-white)}
+main>.np-key{margin-top:auto}
+.gap{height:var(--np-space-16)}
