@@ -820,6 +820,7 @@ window.LRFRiverActions = (() => {
       'harvest',
       {
         key: r.key,
+        id: data.id,
         warning: [
           r.first > date && 'This planting’s first pick is planned for ' + dateLabel(r.first) + '. Check it is the right one.',
           duplicate && 'An identical pick is already recorded. Save only if this is a separate harvest.',
@@ -1361,6 +1362,75 @@ window.LRFRiverActions = (() => {
       }
     );
   }
+  // ── a harvest that was recorded wrong ──
+  const NUMBER = `\\d+(?:\\.\\d+)?|${Object.keys(numberWords).join('|')}`, UNIT = Object.keys(units).filter(u => !/^(?:seeds?|g|grams?)$/.test(u)).join('|');
+  const RIGHT = `(?<n>${NUMBER})(?: ?(?<unit>${UNIT}))?(?<c> (?:of )?culls?)?`, WRONG = `(?:and )?not (?<n2>${NUMBER})(?: ?(?<unit2>${UNIT}))?(?: (?:of )?culls?)?`;
+  // How a grower puts an amount right: what it is about, the amount it should be, and perhaps the one that stands.
+  const PUT_RIGHT = [
+    `(?<what>.+?) (?:was|were|should be|should have been|should say|weighed)(?: actually| really| only)? ${RIGHT}(?: ${WRONG})?`,
+    `(?:change|correct|fix|set|edit|update) (?<what>.+?) to ${RIGHT}(?: ${WRONG})?`,
+    `make (?<what>.+?) ${RIGHT}(?: ${WRONG})?`,
+    `(?:(?:i|we) )?(?:picked|harvested) ${RIGHT}(?: of)? (?<what>.+?) ${WRONG}`,
+  ].map(form => new RegExp(`^${form}$`));
+  const LAST_ONE = /^(?:it|this|that|(?:that|the last|my last) one)$/;
+  const PICKED_DAY = / (?:(?:from|on|for) )?(today|this morning|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: (?:morning|afternoon|evening))?(?= )/g;
+  /**
+   * What was said about a harvest on record that is wrong, or null where that isn't what was said. `qty` is what it should be, `was` what it
+   * says now, where that was said, and `culls` that both are its culls. `date`: the day it was picked, where that was said. `what`: the other
+   * words, which name it; '' is the one saved last.
+   */
+  function amending(raw) {
+    const said = String(raw ?? '');
+    if (odd(said) || said.includes('?') || !['', 'harvest'].includes(verb(said))) return null;
+    let t = ' ' + said.toLowerCase().replace(/[’']s\b/g, '').replace(/[’'"“”]/g, '').replace(/[^a-z0-9.]+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    const days = [...t.matchAll(PICKED_DAY)].map(m => m[1]);
+    if (days.length > 1) return null;
+    t = t.replace(PICKED_DAY, '').trim().replace(/^(?:hey )?scout /, '').replace(/^(?:(?:can|could|would|will) you )?(?:please )?/, '').replace(/^(?:(?:no|sorry|oops|actually|wait) )+/, '').replace(/ please$/, '');
+    const m = PUT_RIGHT.map(form => form.exec(t)?.groups).find(Boolean);
+    if (!m) return null;
+    const count = n => (n == null ? null : (numberWords[n] ?? Number(n))), culls = !!m.c || / culls?$/.test(m.what);
+    const what = m.what.replace(/ culls?$/, '').trim();
+    return { kind: 'amend', raw: said, what: LAST_ONE.test(what) ? '' : what, qty: count(m.n), unit: units[m.unit] || '', was: count(m.n2), wasUnit: units[m.unit2] || '', culls, date: days.length ? (days[0] === 'this morning' ? A.today() : dateOf(days[0], true)) : '' };
+  }
+  const NOT_NAMES = new Set('the my that this last of from in at for harvest harvests pick picking picked amount'.split(' '));
+  /** The harvests on record that these words name: every word has to belong to it, so that none is skipped. "The harvest" alone names each. */
+  function recordedAs(what) {
+    const eng = A.seenEngine(), sh = A.shows(eng);
+    const words = singular(what).split(' ').filter(w => w && !NOT_NAMES.has(w));
+    return A.harvestEntries().filter(x => {
+      const p = eng.planting(x.plantingId);
+      if (p && !sh.planting(p)) return false;
+      const names = new Set(singular([x.name, eng.crop(x.cropId || p?.cropId)?.name, eng.variety(p?.varietyId)?.name, x.space, 'bed'].filter(Boolean).join(' ')).split(' '));
+      return words.every(w => names.has(w));
+    });
+  }
+  /** Is this about a harvest on record? A sentence of the same shape about anything else is left to the rest of Scout. */
+  const isAmend = (d, last) => !!d && (d.what ? recordedAs(d.what).length > 0 || /\b(?:harvest|pick|picking)\b/.test(d.what) : A.harvestEntries().some(x => x.id === last));
+  /** The amount of one harvest put right, in its place, shown before and after. */
+  function amend(d) {
+    if (!farm().pages.some(p => p.id === 'harvest')) return held('Harvest recording is unavailable.');
+    const key = d.culls ? 'culls' : 'marketable', all = d.entry || !d.what ? A.harvestEntries().filter(x => x.id === (d.entry || d.last)) : recordedAs(d.what);
+    const onDay = d.date ? all.filter(x => x.date === d.date) : all, fits = d.entry || d.was == null ? onDay : onDay.filter(x => (x[key] || 0) === d.was);
+    const newest = fits.map(x => x.date).sort().at(-1), list = fits.filter(x => x.date === newest);
+    const amountOf = (x, n) => `${UI.num(n, 3)} ${LRFForecast.unitWord(n, x.unit) || (n === 1 ? 'piece' : 'pieces')}`;
+    const place = x => String(x.space || '').replace(' · ', ' ');
+    if (!list.length) return held(!all.length ? 'No harvest of that is recorded.' : !onDay.length ? `None of that is recorded for ${dateLabel(d.date)}.` : `None of them says ${d.was}. The last one is ${all.map(x => x).sort((a, b) => a.date.localeCompare(b.date)).map(x => `${amountOf(x, x[key] || 0)}, ${dateLabel(x.date)}`).at(-1)}.`);
+    if (list.length > 1) return ask('Which harvest?', list.slice(-10).map(x => ({ field: 'entry', value: x.id, label: amountOf(x, x.marketable || 0) + (x.culls ? `, ${amountOf(x, x.culls)} culls` : ''), detail: `${x.name}, ${place(x)}` })), '', 'entry');
+    const [x] = list, sameUnit = unit => !unit || unit === x.unit || (unit === 'each' && x.unit === 'head');
+    if (!sameUnit(d.unit) || !sameUnit(d.wasUnit)) return held(`That one is recorded in ${LRFForecast.unitWord(2, x.unit) || x.unit}.`);
+    if (LRFForecast.counted(x.unit) && !Number.isSafeInteger(d.qty)) return held('Use a whole number for that one.');
+    if ((x[key] || 0) === d.qty) return held(`It says ${amountOf(x, d.qty)} already.`);
+    const input = { marketable: x.marketable || 0, culls: x.culls || 0, [key]: d.qty };
+    if (!(input.marketable + input.culls > 0)) return held('Nothing was picked? Then take it back under Record a harvest.');
+    return action(
+      `${x.name}, ${place(x)}`,
+      [[d.culls ? 'Culls' : 'Picked', `${amountOf(x, x[key] || 0)} → ${amountOf(x, d.qty)}`]],
+      () => ({ refused: A.correctHarvest(x, input) }),
+      () => A.harvestEntries().some(e => e.id === x.id && (e[key] || 0) === d.qty),
+      'harvest',
+      { key: JSON.stringify([x.id, input]), amend: { id: x.id, name: x.name, where: place(x), day: x.date, from: amountOf(x, x[key] || 0), to: amountOf(x, d.qty), culls: d.culls } }
+    );
+  }
   function plan(d, selected) {
     if (d.reject) return held(d.reject);
     if (d.kind !== 'date' && A.isSample()) return held('Start or open your own plan to record changes.');
@@ -1378,6 +1448,7 @@ window.LRFRiverActions = (() => {
     try {
       if (d.kind === 'planting') return planting(d, selected);
       if (d.kind === 'move') return move(d);
+      if (d.kind === 'amend') return amend(d);
       if (d.kind === 'count') return count(d);
       if (d.kind === 'harvest') return harvest(d, selected);
       if (d.kind === 'job') return job(d, selected);
@@ -1399,6 +1470,11 @@ window.LRFRiverActions = (() => {
     const t = norm(reply).replace(/^(?:actually|i meant|make it|change it to|no) /, '');
     const input = reply.trim().replace(/^(?:actually|i meant|make it|change it to|no)[,:]?\s+/i, '');
     const a = amount(input);
+    if (d.kind === 'amend' && !info.choices?.length) {
+      // a bare amount is read as "make it" that amount
+      const said = amending(reply) || amending(`make it ${input}`);
+      return said && !said.what && !said.date && !said.culls && said.was == null ? { ...d, qty: said.qty, unit: said.unit || d.unit } : null;
+    }
     if (
       ['count', 'harvest'].includes(d.kind) &&
       !a.invalid &&
@@ -1446,5 +1522,5 @@ window.LRFRiverActions = (() => {
     if (['crop', 'variety', 'lot'].includes(info.slot) && input.length <= 100) return { ...d, [info.slot]: input };
     return null;
   }
-  return { parse, plan, revise, verb, norm, told, dateOf, moving, staysPut };
+  return { parse, plan, revise, verb, norm, told, dateOf, moving, amending, isAmend, staysPut };
 })();

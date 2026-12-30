@@ -238,6 +238,10 @@
       const tList = emptied(pat, s, t);
       if (recordLists(s, mList, tList) && Array.isArray(mList) && Array.isArray(tList)) return joinRecords(ctx, pat, path, s || [], mList, tList);
     }
+    return joinWhole(ctx, path, s, m, t);
+  }
+  /** A thing changed on both sides, of which one side's stands whole. */
+  function joinWhole(ctx, path, s, m, t) {
     // a thing taken whole that the two sides changed to the same thing, each stamping it at its own moment: the later, and nothing is said
     if (isObj(m) && isObj(t)) {
       const bare = o => { const out = { ...o }; for (const k of STAMPS) delete out[k]; return out; }, stamp = o => { for (const k of STAMPS) if (typeof o[k] === 'string') return o[k]; return ''; };
@@ -270,6 +274,22 @@
     const before = { ...was }, after = { ...now };
     for (const k of SAID) if (was[k] === undefined || now[k] === undefined) { delete before[k]; delete after[k]; }
     return same(before, after);
+  }
+  /**
+   * A harvest put right on one device (js/recording.js `correct` stamps it) while the other did no more than say something about it: the
+   * correction stands, whichever side saved first, and takes what was said along. Without this the cloud's copy would stand whole, and the mistyped amount could come back.
+   */
+  function joinPick(ctx, pat, path, s, m, t) {
+    const put = x => isObj(x) && (isObj(s) ? x.updatedAt !== s.updatedAt : typeof x.updatedAt === 'string');   // or a correction undone
+    if (put(m) === put(t)) return joinWhole(ctx, path, s, m, t);
+    const [right, other] = put(m) ? [m, t] : [t, m];
+    // a harvest neither began from (a helper's, taken in on both) is as it was sent on the side that did not put it right
+    if (isObj(s) && !untouched(pat, s, other)) return joinWhole(ctx, path, s, m, t);
+    const out = { ...right }, was = isObj(s) ? s : {};
+    for (const k of SAID) if (same(right[k], was[k]) && !same(other[k], was[k])) {
+      if (other[k] === undefined) delete out[k]; else out[k] = other[k];
+    }
+    return out;
   }
   function joinRecords(ctx, pat, path, s, m, t) {
     const S = new Map(s.map(x => [x.id, x])), M = new Map(m.map(x => [x.id, x])), T = new Map(t.map(x => [x.id, x])), out = [];
@@ -795,6 +815,9 @@
    * the grower to say, so both stay and the report says so (`conflict`). One to one: of two alike this device recorded, the
    * second stays.
    *
+   * A picking the start held is one of these where a side changed it and the other took it back: put right on one device, and on the
+   * other taken back and recorded again as it should be, it is one picking still. One of the two at least is recorded since the start.
+   *
    * A record can say which rows it was picked from (`part`). Two that say the same ground are one picking as above; two whose
    * ground doesn't meet are two pickings, whatever their amounts, and nothing is asked; two whose ground meets without being the
    * same are for the grower to say. Where only one of them says, the ground can't tell them apart, and the record that stands
@@ -812,32 +835,36 @@
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
     const clean = (own, s, m, t, path) => {
       if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
-      // only where each side holds a list of records, each id once: any other list was joined as one value, and holds nothing of this device's to pair
-      if (!recordLists(...[s, m, t, own].map(o => (isObj(o) ? o.harvestEntries : undefined)))) return own;
       const S = ids(listOf(s, 'harvestEntries')), M = ids(listOf(m, 'harvestEntries')), T = ids(listOf(t, 'harvestEntries'));
-      const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !S.has(x.id) && !other.has(x.id));
+      // Only what is in the joined list is paired. Of what the start held, a record one side changed is there, and one it left alone is gone with
+      // the other's taking back. A list that was joined as one value (a line without an id) is one side's alone, so the other has nothing in it.
+      const O = ids(listOf(own, 'harvestEntries'));
+      const fresh = (side, other) => listOf(side, 'harvestEntries').filter(x => !other.has(x.id) && O.has(x.id));
+      const pairs = (x, y) => samePick(x, y) && !(S.has(x.id) && S.has(y.id));
       const newM = fresh(m, T), left = fresh(t, M);
       if (!newM.length || !left.length) return own;
       const gone = new Set(), taken = new Map();
       let open = newM;
       // the two that say the same of the ground first, so that a record that says nothing of it doesn't take the place of one that does
-      for (const pair of [(x, y) => samePick(x, y) && sameGround(x, y), samePick]) open = open.filter(x => {
+      for (const pair of [(x, y) => pairs(x, y) && sameGround(x, y), pairs]) open = open.filter(x => {
         const i = left.findIndex(y => pair(x, y));
         if (i < 0) return true;
         const [y] = left.splice(i, 1);
         gone.add(x.id);
+        // that it was taken back on one device and stays, as changed, is no longer all there is to say of it
+        ctx.report.items = ctx.report.items.filter(k => !(k.kind === 'kept' && [x.id, y.id].includes(k.id) && same(k.path.slice(0, -1), path)));
         const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
         if (Object.keys(adds).length) taken.set(y.id, adds);
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
         return false;
       });
       // what is left on each side for one planting, day, product and unit, with other amounts or other ground that meets: said once, and all of it stays
-      const told = new Set();
+      const told = new Set(), mayBe = (z, y) => !groundApart(z, y) && !(S.has(z.id) && S.has(y.id));
       for (const x of open) {
-        const k = pickKey(x), here = open.filter(z => pickKey(z) === k), there = left.filter(y => pickKey(y) === k && here.some(z => !groundApart(z, y)));
+        const k = pickKey(x), here = open.filter(z => pickKey(z) === k), there = left.filter(y => pickKey(y) === k && here.some(z => mayBe(z, y)));
         if (!there.length || told.has(k)) continue;
         told.add(k);
-        const mineToo = here.filter(z => there.some(y => !groundApart(z, y)));
+        const mineToo = here.filter(z => there.some(y => mayBe(z, y)));
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + there[0].id), id: there[0].id, plantingId: x.plantingId, date: x.date, unit: x.unit, kept: [...there, ...mineToo].map(z => z.id), dropped: [], conflict: true,
           mine: mineToo.map(amountsOf), theirs: there.map(amountsOf) });
       }
@@ -875,12 +902,18 @@
     if (lrfNext === plan.lrfNext && keep === plan.lrfNextKeep?.keep) return plan;
     return { ...plan, ...(lrfNext !== plan.lrfNext ? { lrfNext } : {}), ...(keep !== plan.lrfNextKeep?.keep ? { lrfNextKeep: { ...plan.lrfNextKeep, keep } } : {}) };
   }
-  /** A new picking on one device anchors the planting when another device edited its place or dates offline. */
+  /**
+   * A picking that only one device still holds anchors the planting when another device edited its place or dates offline: a new one, or
+   * one put right here that the other took back, which stays (joinRecords). The other could move the planting only once it was gone there.
+   */
   function settleHarvests(ctx, start, mine, theirs, plan) {
     const entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
-    const baseIds = new Set(entries(start).map(x => x.id)), savedIds = new Set(entries(plan).map(x => x.id));
-    const newPicks = p => new Set(entries(p).filter(x => !baseIds.has(x.id) && savedIds.has(x.id)).map(x => x.plantingId));
-    const m = newPicks(mine), t = newPicks(theirs);
+    const idsIn = p => new Set(entries(p).map(x => x.id)), baseIds = idsIn(start), savedIds = idsIn(plan);
+    const anchors = (p, other) => {
+      const there = idsIn(other);
+      return new Set(entries(p).filter(x => savedIds.has(x.id) && !(baseIds.has(x.id) && there.has(x.id))).map(x => x.plantingId));
+    };
+    const m = anchors(mine, theirs), t = anchors(theirs, mine);
     if (!m.size && !t.size) return plan;
     const plantings = listOf(plan,'plantings').slice();
     for (const id of new Set([...m,...t])) {
@@ -1715,13 +1748,13 @@
     // (one of the cloud's answers for one of this device's, in each of the two places a file keeps the list)
     const pickOf = new Map(), answers = new Map();
     for (const x of items) if (x.kind === 'picked-twice' && !x.conflict && Array.isArray(x.path)) for (const id of x.dropped || []) { const at = x.path.slice(0, -1).join('.'), kept = (x.kept || [])[0]; pickOf.set(at + '|' + id, kept); answers.set(at + '|' + kept, (answers.get(at + '|' + kept) || 0) + 1); }
-    // and only a picking this device recorded since the start, answered for by one the cloud recorded since the start: never one of a side's own for another of its own
+    // and only a picking the cloud doesn't hold, answered for by one this device doesn't: never one of a side's own for another of its own, and never one the start held for another it held
     const listAt = (plan, path) => { let node = plan; for (const key of path) node = isObj(node) ? node[key] : undefined; return new Set((Array.isArray(node) ? node : []).filter(isObj).map(x => x.id)); };
     const pickedOnce = (path, rec, after) => {
       const at = path.join('.'), kept = pickOf.get(at + '|' + rec.id);
       if (!pickOf.has(at + '|' + rec.id) || answers.get(at + '|' + kept) !== 1) return false;
       const S = listAt(start, path), M = listAt(mine, path), T = listAt(theirs, path);
-      return M.has(rec.id) && !S.has(rec.id) && !T.has(rec.id) && T.has(kept) && !S.has(kept) && !M.has(kept) && !!after && after.some(y => y.id === kept && samePick(y, rec));
+      return M.has(rec.id) && !T.has(rec.id) && T.has(kept) && !M.has(kept) && !(S.has(rec.id) && S.has(kept)) && !!after && after.some(y => y.id === kept && samePick(y, rec));
     };
     const labOf = new Map();
     const labAns = new Map();
@@ -2539,6 +2572,7 @@
     'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
+    'lrfNext.harvestEntries[]': joinPick,
     'settings.scoutGaps': joinAnswers,
     'settings.scoutGaps.*': joinGap,
     'lrfNext.kitchenAnswers.*': joinAnswer,
@@ -2774,9 +2808,15 @@
    * One record, or one of a plan's collections, joined by the same rules: { value, items }. `place` is where it stands in a plan
    * ("plantings[]", "assumptions", "lrfNext.groups"). The planner's undo uses it to take one step's changes out of a record
    * another device has changed since: the record after the step is the start, the record before it one side, the record now the other.
+   * A harvest that is gone since stays gone: undoing its correction would else put it on record again, at the amount that was wrong.
    */
   function joinOne(place, start, mine, theirs) {
     const report = { items: [], dropped: [] };
+    if (PICKS.test(place) && [start, mine, theirs].every(Array.isArray)) {
+      const after = new Map(start.map(x => [x.id, x])), now = new Set(theirs.map(x => x.id)), gone = mine.filter(x => after.has(x.id) && !now.has(x.id));
+      for (const x of gone) if (!same(x, after.get(x.id))) said({ report }, { kind: 'kept', path: [place, '#' + x.id], id: x.id, removedBy: 'theirs' });
+      mine = mine.filter(x => !gone.includes(x));
+    }
     const ctx = { report, rules: RULES, order: [], sowings: new Map(), timeZone: 'America/New_York' };
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }

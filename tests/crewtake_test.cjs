@@ -182,6 +182,11 @@ check('taking back does not touch a job the owner has since recorded again', () 
   const own = pressed(mid, cleared.planting, 'sow', TODAY, at(TODAY, 5)), mine = { ...mid, plantings: mid.plantings.map(p => (p.id === LEAF.id ? own.planting : p)), seedInventory: own.inventory }, got = take(mine, [rec('undo', { of: r.id })]).plan;
   return [same(planting(got, LEAF.id), own.planting) && drawn(got) === drawn(mine), planting(got, LEAF.id).done];
 });
+check('a pick the grower has since put right stays when its helper takes it back', () => {
+  const r = pick(), plan = take(FARM, [r]).plan, [x] = plan.lrfNext.harvestEntries, right = { ...x, marketable: 9, updatedAt: at(TODAY, 9) };
+  const got = take({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: [right] } }, [rec('undo', { of: r.id })]).plan.lrfNext.harvestEntries;
+  return [same(got, [right]), got];
+});
 check('taking back does not touch a job the grower has since put right, by counting the plants that went in', () => {
   const p = FARM.plantings.find(x => !x.done && W.canCount(eng, x) && W.step(eng, x, 'field') && !W.step(eng, x, 'field').seed && eng.yieldOf(x, eng.calc(x)).basis === 'plant');
   const out = rec('done', { job: `plant|${p.id}`, data: { name: 'Plant it out', items: [{ id: p.id, kind: 'field' }] } }), plan = take(FARM, [out]).plan, e = make(plan);
@@ -263,6 +268,11 @@ check('what one device has not come to yet is no removal: it is kept', () => {
 check('a pick both began from, corrected on one device and taken out on the other, stays as any other record would', () => {
   const start = take(BASE, EACH).plan, n = start.lrfNext, lagging = { ...start, lrfNext: { ...n, harvestEntries: n.harvestEntries.map(x => ({ ...x, marketable: 9 })) } }, both = bothWays(start, lagging, { ...start, lrfNext: { ...n, harvestEntries: [] } });
   return [both.every(r => r.ok && r.plan.lrfNext.harvestEntries.length === 1 && r.report.items.some(x => x.kind === 'kept')), both.map(r => [r.ok, r.why, r.report.items, r.plan && r.plan.lrfNext.harvestEntries])];
+});
+check('a pick put right on the device that had not heard its helper take it back stays, as the grower put it', () => {
+  const lagging = take(BASE, EACH).plan, n = lagging.lrfNext, right = { ...n.harvestEntries[0], marketable: 9, updatedAt: at(TODAY, 9) }, ahead = take(lagging, [rec('undo', { of: EACH[0].id })]).plan;
+  const both = bothWays(BASE, { ...lagging, lrfNext: { ...n, harvestEntries: [right] } }, ahead);
+  return [!ahead.lrfNext.harvestEntries.length && both.every(r => r.ok && same(r.plan.lrfNext.harvestEntries, [right])), both.map(r => [r.ok, r.why, r.plan && r.plan.lrfNext.harvestEntries])];
 });
 check('an added job the grower has done on the device that lags stays done, though its helper took it back', () => {
   const add = EACH[1], id = `crew-${add.id}`, first = take(BASE, EACH).plan, lagging = { ...first, lrfNext: { ...first.lrfNext, waterFeed: K.tick(first.lrfNext.waterFeed, id, TODAY, at(TODAY, 7)) } }, ahead = take(first, [rec('undo', { of: add.id })]).plan, both = bothWays(BASE, lagging, ahead);

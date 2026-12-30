@@ -48,6 +48,7 @@
     ['Disease risk', 'Disease risk'],
     ['Feed links', 'Feed links'],
     ['Record a harvest', 'I picked '],
+    ['Correct a harvest', 'The basil was 5 lb, not 3'],
     ['Count seed stock', 'Count '],
     ['Complete a task', 'I sowed '],
     ['Move a task', 'Delay sow '],
@@ -92,6 +93,7 @@
   let stopVoice = null;
   let anchor = null;
   let lastStep = null;
+  let lastPick = null;   // the harvest saved here last: what "it" is when an amount is put right
   let growing = false;
   let subj = null;
   let intent = null;
@@ -108,7 +110,7 @@
   let turnSeq = 0;
   let placing = false;
 
-  const VOICE_CONFIRMABLE = new Set(['harvest', 'count', 'done']);
+  const VOICE_CONFIRMABLE = new Set(['harvest', 'count', 'done', 'amend']);
   const SPOKEN_SMALL = {
     one: 1,
     two: 2,
@@ -1052,6 +1054,7 @@
       const text = Say.moves({ what: Say.kind(v?.name, to.c.name), from: iso(from.field), to: iso(to.field), was: iso(from.first), first: iso(to.first), warn: info.warning }, A.today());
       return { text, listenAfter: false, confirmable: false };
     }
+    if (info.amend) return { text: Say.amended(info.amend, A.today()), listenAfter: true, confirmable: true };
     const rows = info.rows || [], [first = [], second = [], third = []] = rows;
     const today = A.today(), warn = info.does ? root.LRFScoutGuide.warned(info).say : info.warning;
     const dayIn = label => (E.validDate(new Date(label)) ? E.d2s(new Date(label)) : '');
@@ -1102,6 +1105,16 @@
       h('div.sc-two', seasonBar(info.move.from), seasonBar(info.move.to)),
       h('div.sc-chg', lines),
       ...(info.warning ? info.warning.split('\n').map(line => h('p.sc-d', line)) : []),
+    ];
+  }
+
+  /** One harvest, its amount before and after. */
+  function amendNodes({ id, name, where, day: on, from, to, culls }) {
+    const x = A.harvestEntries().find(e => e.id === id), eng = A.seenEngine(), of = eng.crop(x?.cropId);
+    return [
+      h('div.sc-pick', root.LRFThumbs.el({ varietyId: eng.planting(x?.plantingId)?.varietyId || undefined, cropId: of?.id, color: of && eng.cropColor(of), label: name, size: 112 }),
+        h('div', h('h2.sc-h', name), h('p.sc-d', [where, culls ? 'culls' : '', on === A.today() ? '' : fullDate(E.s2d(on))].filter(Boolean).join(', ')),
+          h('div.sc-amount', h('s', from), h('span', { role: 'img', 'aria-label': 'to' }, '→'), h('b', to)))),
     ];
   }
 
@@ -1161,7 +1174,12 @@
         });
         return;
       }
+      if (['harvest', 'amend'].includes(draft.kind)) lastPick = next.amend?.id || next.id;
       const acts = [makeBtn('Undo', () => undo(step), { small: true })];
+      if (info.amend) {
+        const unsaved = A.lastChange()?.stored === false;
+        return updateTurn([...amendNodes(info.amend), h('div.sc-acts.sc-lead', h('b', '✓ Saved'), acts), unsaved && h('p.sc-d', 'Saving failed. Check the farm’s page before leaving.')], { kind: 'info', spoken: !!opts.spoken, speech: commitSpeech(draft, unsaved) });
+      }
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
       const storedFailed = A.lastChange()?.stored === false;
@@ -1207,7 +1225,7 @@
       ? { ...state, draft, info, voiceAsked: false, confirmable: rs.confirmable, consumed: false }
       : null;
     const current = pending;
-    const nodes = info.move ? moveNodes(info) : infoNodes(info.heading, info.hint);
+    const nodes = info.move ? moveNodes(info) : info.amend ? amendNodes(info.amend) : infoNodes(info.heading, info.hint);
     if (info.move) {
       if (opts.again) nodes.splice(1, 0, h('p.sc-d', 'Something changed since you asked. This is how it stands now.'));
       nodes.push(
@@ -1217,6 +1235,8 @@
           h('p.sc-d', 'Nothing changes until you press.')
         )
       );
+    } else if (info.amend) {
+      nodes.push(h('div.sc-acts.sc-lead', makeBtn(`Save ${info.amend.to}`, () => commit(current), { primary: true }), makeBtn('Leave it', leaveReview, { quiet: true })));
     } else {
       for (const [name, value] of info.rows || []) {
         nodes.push(h('div.sc-kv', h('span', name), h('b', value)));
@@ -1232,13 +1252,13 @@
         })
       );
     }
-    if (info.apply && !info.move) {
+    if (info.apply && !info.move && !info.amend) {
       btns.push(makeBtn('Confirm · ' + info.heading, () => commit(current), { primary: true }));
     }
     if (current) {
-      if (!info.move) btns.push(makeBtn('Cancel', leaveReview, { quiet: true }));
+      if (!info.move && !info.amend) btns.push(makeBtn('Cancel', leaveReview, { quiet: true }));
     } else {
-      const page = draft.kind === 'move' ? info.page !== A.state.view && info.page : draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : draft.kind === 'harvest' ? 'harvest' : 'sow';
+      const page = draft.kind === 'move' ? info.page !== A.state.view && info.page : draft.kind === 'count' ? 'seeds' : draft.kind === 'planting' ? 'map' : ['harvest', 'amend'].includes(draft.kind) ? 'harvest' : 'sow';
       const fallback = routeBtn(F.riverRoutes().find(r => r.id === 'view:' + page));
       if (fallback) btns.push(fallback);
     }
@@ -1956,12 +1976,13 @@
     if (previous && !fresh(previous)) return stale(text, { spoken });
 
     if (previous && spoken) {
+      const key = previous.info.amend ? 'Save' : 'Confirm';
       if (previous.info.apply) {
         if (SPOKEN_YES.test(qClean)) {
           if (previous.voiceAsked && previous.confirmable && VOICE_CONFIRMABLE.has(previous.draft.kind)) {
             return commit(previous, { spoken: true });
           }
-          noteOnPending('Press Confirm and I’ll save it.', true);
+          noteOnPending(`Press ${key} and I’ll save it.`, true);
           return;
         }
         if (SPOKEN_NO.test(qClean)) {
@@ -1976,7 +1997,7 @@
         const freshDraft = parseDraftFor(text, true);
         if (!freshDraft && previous.voiceAsked) {
           noteOnPending(
-            'I didn’t catch a yes or a no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
+            `I didn’t catch a yes or a no, so nothing was saved. Press ${key} to save it, or tell me what to change.`,
             true
           );
           return;
@@ -2003,6 +2024,9 @@
     const move = previous?.info.slot === 'text' ? null : moveDraft(text, spoken, !!previous);   // what a note should say is taken as it is
     if (move?.none) return sayInfo(text, 'Which planting?', move.none, [], { spoken });
     if (move) return review(move, state, text, { spoken });
+
+    const amends = !previous && actions.amending(spoken ? spokenNumbers(text).replace(/[.!]+$/, '').trim() : text);
+    if (amends && actions.isAmend(amends, lastPick)) return review({ ...amends, last: lastPick }, state, text, { spoken });
 
     // Local "what's next?" runs ahead of LRFScoutDay, which otherwise matches "whats next".
     if (!previous && /^(?:whats|what is) next$|^(?:next|upcoming) jobs?$/.test(qClean)) {

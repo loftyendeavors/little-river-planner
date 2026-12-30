@@ -9,6 +9,7 @@
  *   LRFRecording.rows(eng, planting)            { rows, feet } a harvest can be recorded from, or null where it stands in no rows
  *   LRFRecording.pickRefusal(eng, planting, date, say)       why it can't have been picked that day, in words; '' when it can
  *   LRFRecording.pick(eng, input, { today, say })            -> { record } or { no: why }
+ *   LRFRecording.correct(was, amounts, now)     the record `was` with its amounts put right -> { record } or { no: why }
  *
  * items: [{ id, kind, date?, quantity?, plants? }], plants: how many were set out, where that isn't what the spacing plans. say: { crop(planting), bed(bed), day(date) }, how the page names them.
  */
@@ -126,6 +127,12 @@
     return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
       : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
   }
+  const NO_AMOUNT = 'Enter a positive harvest quantity. Use whole numbers for items sold by count.';
+  /** Can these be the amounts of a harvest: { marketable, culls }, whole for what is sold by count, and not both 0? */
+  function amountsFit({ marketable, culls }, unit) {
+    const values = [marketable, culls];
+    return values.every(v => Number.isFinite(v) && v >= 0 && (!F.counted(unit) || Number.isSafeInteger(v))) && values.some(v => v > 0);
+  }
   /**
    * The record a picking makes, or why it can't be one. `input.part`, where given: the rows picked and how far, [{ row, from, to }]
    * (js/planshape.js pickPart). It says where; the amounts alone are counted.
@@ -135,9 +142,7 @@
     const product = products(eng, p).find(x => x.thing === input.thing && x.unit === input.unit);
     const when = E.s2d(input.date);
     if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > today) return { no: 'Choose a planting, its selling unit and a harvest date on or before today.' };
-    const values = [input.marketable, input.culls];
-    const wrong = v => !Number.isFinite(v) || v < 0 || (F.counted(product.unit) && !Number.isSafeInteger(v));
-    if (!input.id || values.some(wrong) || !values.some(v => v > 0)) return { no: 'Enter a positive harvest quantity. Use whole numbers for items sold by count.' };
+    if (!input.id || !amountsFit(input, product.unit)) return { no: NO_AMOUNT };
     const why = pickRefusal(eng, p, input.date, say);
     if (why) return { no: why };
     const said = input.part != null;
@@ -148,5 +153,14 @@
       space: say.bed(eng.bedOf(p.bedId)), marketable: input.marketable, culls: input.culls, use: F.useOf(eng, p).use, ...(part ? { part } : {}) } };
   }
 
-  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick };
+  /**
+   * A harvest on record with its amounts, { marketable, culls }, put right. All else stays as it was made, and none of it is judged again, so
+   * that an amount can be corrected after its planting was removed or came to be sold by another unit. `updatedAt` marks it as the grower's
+   * own from here on.
+   */
+  function correct(was, { marketable, culls }, now) {
+    return amountsFit({ marketable, culls }, was.unit) ? { record: { ...was, marketable, culls, updatedAt: now } } : { no: NO_AMOUNT };
+  }
+
+  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });

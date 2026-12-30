@@ -995,6 +995,17 @@
       if (other.length) parts.push(`changes to ${other.join(', ')}`);
       return parts.join(', ');
     }
+    /** One harvest that a join could not keep as each device left it, as the Cloud sync window says it; null where it is no single harvest. */
+    function harvestSaid(x) {
+      const on = r => (E.validDate(E.s2d(r.date)) ? UI.day(E.s2d(r.date)) : r.date), place = r => [r.name, String(r.space || '').replace(' · ', ' ')].filter(Boolean).join(', ');
+      if (x.kind === 'kept') {
+        const r = ((state.plan.lrfNext || {}).harvestEntries || []).find(y => y.id === x.id);
+        return r ? { what: place(r), where: `harvest, ${on(r)}`, note: x.removedBy === 'mine' ? 'Taken back here and corrected on the other device: it stays, as corrected.' : 'Taken back on the other device and corrected here: it stays, as corrected.' } : null;
+      }
+      if (x.kind !== 'same-box' || ![x.mine, x.theirs].every(r => r && r.unit)) return null;
+      const said = r => `${UI.num(r.marketable, 3)} marketable, ${UI.num(r.culls, 3)} culls`;
+      return { what: place(x.theirs), where: `harvest, ${on(x.theirs)}, in ${x.theirs.unit}`, theirs: said(x.theirs), mine: said(x.mine), item: null };
+    }
     /** What the last join could not keep as each device left it, for the Cloud sync window: one row a thing, with "Use mine" where this device's value can be put back by one change. */
     function differed(report) {
       const rows = [], keep = new Set(), items = ((report && report.items) || []).filter(x => !(Array.isArray(x.path) && x.path[0] === 'lrfNext'));   // a file says the planner's own record twice: once is enough
@@ -1005,7 +1016,9 @@
         const what = top === 'plantings' ? plantingName(id) : WORDS[top] || 'the plan';
         const key = JSON.stringify([x.kind, path, x.what]);
         if (keep.has(key)) continue; keep.add(key);
-        if (x.kind === 'same-box') rows.push({ what, where: path.slice(top === 'plantings' ? 2 : 1).filter(s => !String(s).startsWith('#')).join(' · ') || 'the whole record', theirs: short(x.theirs), mine: short(x.mine), item: usable(x) ? x : null });
+        const pick = top === 'own.harvestEntries' && harvestSaid(x);
+        if (pick) rows.push(pick);
+        else if (x.kind === 'same-box') rows.push({ what, where: path.slice(top === 'plantings' ? 2 : 1).filter(s => !String(s).startsWith('#')).join(' · ') || 'the whole record', theirs: short(x.theirs), mine: short(x.mine), item: usable(x) ? x : null });
         else if (x.kind === 'move-not-applied') {
           if (x.what === 'tray-demand') rows.push({ what, where: 'its tray demand', note: x.whose === 'mine' ? 'This batch was sown on the other device, so the demand changes made here were not applied to it.' : 'This batch was sown here, so the demand changes made on the other device were not applied to it.' });
           else rows.push({ what, where: x.what === 'day' ? 'its day' : 'its place', note: x.whose === 'mine' ? 'Work was recorded on it on the other device, so the move made here was not applied.' : 'Work was recorded on it here, so the move made on the other device was not applied.' });

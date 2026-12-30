@@ -57,7 +57,7 @@
       ...all('crates trays trayStart'),
       groups: { '*': true },
       supplies: all('carrierSize legacyCarrierSize pockets reuseTrays'),
-      harvestEntries: [{ ...all('id plantingId cropId date name unit thing space use marketable culls left who rec at'), part: [all('row from to')] }],
+      harvestEntries: [{ ...all('id plantingId cropId date name unit thing space use marketable culls left who rec at updatedAt'), part: [all('row from to')] }],
       crew: { owner: true, upTo: true, open: { '*': { ...all('kind what job name who at day why more task'), items: [all('id kind due')] } } }
     },
     map: { ...all('ftPerPx imgH imgW towerGap towerShape'), imageFile: all('mime name sha256') },

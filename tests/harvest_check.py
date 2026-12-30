@@ -1,7 +1,7 @@
 """The harvest sheet (js/harvestpage.js) in a real browser on the made-up farm, which has no restaurants, on a pretended July 27, at WIDTH wide:
 the crops to pick stand in the order the gardens are walked; part of a bed is picked by its rows, with a row left out and the handle pulled, on a
 computer and a phone; the rest is left, taken back and undone; the walking order is set; another day's harvest and its culls are recorded in the
-one window; a sheet for a later day records nothing; the sheet prints; an order the beds can't fill, and a sheet left open over midnight, record
+one window; a harvest recorded wrong is put right in its place; a sheet for a later day records nothing; the sheet prints; an order the beds can't fill, and a sheet left open over midnight, record
 nothing by themselves.
 usage: python3 -I harvest_check.py <app-dir> <shots-dir>     env: WIDTH=1440
 """
@@ -102,6 +102,8 @@ def run(page):
     hook("pick-undo").click(); undone = len(entries()); hook("pick-amount").fill("40"); hook("pick-save").click(); later(); later(); added = entries()[count:]
     check("its Undo takes back what one press wrote in every bed, and has the crop in hand again", undone == count and line()["key"] != key and len(added) >= 1, [undone, count, line()])
     check("an amount written once is shared over the beds it comes from", sum(h["marketable"] for h in added) == 40 and 1 <= len(added) <= beds, [added, beds])
+    js("id => { const was = LRFApp.harvestEntries().find(h => h.id === id); LRFApp.correctHarvest(was, { marketable: was.marketable + 1, culls: 0 }); }", added[0]["id"]); after = hook("pick-undo").count(); js("LRFApp.undo()")
+    check("once it is corrected the sheet no longer says the old amount, nor offers the Undo that would take all of it back", [after, hook("pick-undo").count()] == [0, 1], [after, hook("pick-undo").count()])
     if PHONE: hook("pick-tally").click()
     pick_line(key); hook("pick-back").click(); check("Take back removes all that one press wrote", len(entries()) == count, entries()[count:]); js("LRFApp.undo()")
     js("LRFApp.undo()"); check("one Undo takes all of it back", len(entries()) == count)
@@ -131,6 +133,48 @@ def run(page):
     form.get_by_label("Find planting").fill("tomato"); form.get_by_label("Marketable quantity").fill("6"); form.get_by_label("Cull quantity").fill("2"); shot("form"); hook("pick-save").last.click()
     new = entries()[-1]
     check("another day's harvest is recorded with its culls", [new["date"], new["marketable"], new["culls"]] == ["2027-07-26", 6, 2], new)
+
+    # a harvest recorded wrong, put right where it stands: two pickings of one basil on one day, the first typed as 3 lb where it was 5
+    BASIL, JUNE = "p0140", "2027-06-25"; js("LRFHarvestPage.setDay('')")
+    for id, good, bad in (("first", 3, 1), ("second", 8, 2)): js("a => LRFApp.recordHarvest(a)", {"id": id, "plantingId": BASIL, "date": JUNE, "thing": "", "unit": "lb", "marketable": good, "culls": bad})
+    of_day = lambda: [[h["id"], h["marketable"], h["culls"]] for h in entries() if h["date"] == JUNE]
+    week = lambda: js("""day => { const F = LRFForecast, on = LRFApp.harvestEntries().filter(h => h.cropId === 'basil' && h.unit === 'lb' && F.monday(LRFEngine.s2d(h.date)) - F.monday(LRFEngine.s2d(day)) === 0); return on.reduce((n, h) => n + h.marketable, 0); }""", JUNE)
+    window, fixing = page.locator("dialog[open]"), hook("pick-correcting")
+    good, bad, keep = fixing.get_by_label("Correct amount"), fixing.get_by_label("Correct culls"), hook("pick-correct")
+    def edit():
+        if not window.count(): js("day => LRFHarvestForm.open({ date: day })", JUNE)
+        hook("pick-edit").first.click(); page.wait_for_selector('[data-hook="pick-correcting"]')
+    before = entries(); steps = js("LRFApp.state.undo.length"); edit()
+    check("a harvest of the day opens in the same window, alone, at its amount, with nothing to save yet", [good.input_value(), bad.input_value()] == ["3", "1"] and good.evaluate("x => x === document.activeElement") and not keep.is_enabled() and window.count() == 1 and not hook("pick-save").last.is_visible(), [good.input_value(), bad.input_value()])
+    shut = []
+    for wrong in ("-5", "", "0"):
+        good.fill(wrong); bad.fill("0"); shut.append(keep.is_enabled()); good.press("Enter")
+    check("an amount that is none is not saved, by the key or by Enter", not any(shut) and entries() == before, shut)
+    good.fill("5"); good.press("Escape")
+    check("Escape closes the harvest and not the window, with the harvest as it was", entries() == before and window.count() == 1 and fixing.count() == 0)
+    edit(); good.fill("5"); window.get_by_role("button", name="Close").click()
+    check("and so does Close, back to the day", entries() == before and js("LRFApp.state.undo.length") == steps and window.count() == 1 and fixing.count() == 0, entries()[-2:])
+    if PHONE: page.set_viewport_size({"width": WIDTH, "height": 844 - 336})
+    edit(); good.fill("5"); shot("correct")
+    room = fixing.evaluate("d => { const r = d.querySelector('input').getBoundingClientRect(), k = d.querySelector('[data-hook=pick-correct]').getBoundingClientRect(), w = d.closest('dialog'); return { top: r.top, keys: k.bottom, tall: innerHeight, wide: w.scrollWidth - w.clientWidth }; }")
+    check("it keeps to the page" + (", its amount and its Save clear of a keyboard of 336 points" if PHONE else ""), room["top"] >= 0 and room["wide"] <= 0 and room["keys"] <= room["tall"], room)
+    keep.click()
+    if PHONE: page.set_viewport_size({"width": WIDTH, "height": 844})
+    check("the amount put right is the same harvest with the same id, in one step; the other is untouched, and the day comes to 13 lb and 3 of culls", of_day() == [["first", 5, 1], ["second", 8, 2]] and week() == 13 and js("LRFApp.state.undo.length") == steps + 1, [of_day(), week()])
+    said = " ".join(window.locator(".np-hv-day-entries").inner_text().split()); check("the day's list says the new amounts, and what it was", all(x in said for x in ("5 lb", "8 lb", "3 lb")), said)
+    hook("pick-undo").click(); check("one Undo beside it gives it back as it was", entries() == before and week() == 11 and hook("pick-undo").count() == 0, of_day())
+    edit(); hook("pick-back").click(); gone = of_day(); js("LRFApp.undo()"); check("Take back stands beside it for one that was never picked", gone == [["second", 8, 2]] and entries() == before, gone)
+    window.get_by_role("button", name="Close").click()
+    # changed on another device while the row stood open
+    edit(); js("() => { const l = LRFApp.state.plan.lrfNext, at = l.harvestEntries.findIndex(h => h.id === 'first'); l.harvestEntries = l.harvestEntries.map((h, i) => (i === at ? { ...h, marketable: 4 } : h)); }"); good.fill("6"); keep.click()
+    check("nothing is written over what another device made of it in the meantime, and that is said", of_day()[0] == ["first", 4, 1] and fixing.count() == 1 and "another device" in fixing.inner_text(), [of_day(), fixing.inner_text()])
+    window.get_by_role("button", name="Close").click(); window.get_by_role("button", name="Close").click()
+    # as saved
+    js("LRFApp.takeBackHarvest('first')"); js("a => LRFApp.recordHarvest(a)", {"id": "again", "plantingId": BASIL, "date": JUNE, "thing": "", "unit": "lb", "marketable": 3, "culls": 1})
+    js("LRFHarvestForm.open({ date: '%s' })" % JUNE); hook("pick-edit").last.click(); good.fill("5"); good.press("Enter"); window.get_by_role("button", name="Close").click(); held = of_day()
+    page.wait_for_function("!LRFApp.pending()"); later(); page.wait_for_function("!LRFApp.pending()"); page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+    check("what was put right is there after the page is loaded again", of_day() == held == [["second", 8, 2], ["again", 5, 1]] and week() == 13, [held, of_day()])
+    fresh()
 
     # a later day: what will be ready, and nothing to record yet
     js("LRFHarvestPage.setDay('2027-08-17')")
