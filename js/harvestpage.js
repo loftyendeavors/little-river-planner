@@ -179,8 +179,11 @@
     ui.last = { key: x.key, ids, words: `${amount(x, n)} of ${lower(x.name)}`, where: `${x.stop.name} ${H.numbers(beds)}` };
     after(x, amount(x, n));
   }
-  /** What the last press recorded, while it still stands in the log: { key, ids, words, where }. */
-  const lastPick = () => (ui.last && App.harvestEntries().some(e => ui.last.ids.includes(e.id)) ? ui.last : null);
+  /** What the last press recorded, while it still stands in the log as it was recorded: { key, ids, words, where }. Once corrected, its amount here would be the wrong one, and Undo here would take the whole harvest back. */
+  const lastPick = () => {
+    const mine = ui.last ? App.harvestEntries().filter(e => ui.last.ids.includes(e.id)) : [];
+    return mine.length && !mine.some(e => e.updatedAt) ? ui.last : null;
+  };
   function undoLast() {
     const last = lastPick();
     ui.last = null;
@@ -302,7 +305,7 @@
     if (!m.can || x.garden === null) out.push(x.garden === null && m.can && !App.crew ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need, week: m.week[0] }), { look: 'white', big, hook: 'pick-form' }) : null);
     else if (x.done) {
       if (x.left && !App.crew) out.push(P.key('Pick more', goOn, { look: 'white', big, hook: 'pick-more' }));
-      if (x.now.length && (!App.crew || H.together(x).every(e => App.crew.mine(e.rec)))) out.push(P.key('Take back', once(takeBack), { look: 'white', big, hook: 'pick-back' }));
+      if (x.now.length && (!App.crew || H.together(x).every(e => App.crew.mine(e.rec) && !e.updatedAt))) out.push(P.key('Take back', once(takeBack), { look: 'white', big, hook: 'pick-back' }));
     } else {
       out.push(ui.part ? P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', once(() => {
         letGo();

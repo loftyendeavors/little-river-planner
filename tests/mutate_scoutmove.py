@@ -1,6 +1,6 @@
 """Deliberate faults for a planting moved in words to Scout (#1159): what the words settle, the days that are shown, what stays put (node),
-and on the page the press, the plan that changed meanwhile, the one Undo and the bed that was named.
-usage: python3 -I mutate_scoutmove.py <app> <scratch> <tests-dir> <plan.json> [node | page | list] [words…]
+and on the page the press, the plan that changed meanwhile, the one Undo and the bed that was named. amend: a harvest put right in words (#770).
+usage: python3 -I mutate_scoutmove.py <app> <scratch> <tests-dir> <plan.json> [node | page | amend | list] [words…]
 """
 import json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -49,10 +49,23 @@ PAGE = [
     ("with the name taken off, the card stays at Moved", RB, "      moved: opts.moved || null,\n    };", "    };"),
     ("an Undo that took nothing back says it did", RB, "(moved.back() ? 'Put back.' : 'Another device has changed it since, so it stays.')", "'Put back.'"),
 ]
+AMEND = [
+    ("the amount that stands picks no harvest", RA, "onDay.filter(x => (x[key] || 0) === d.was)", "onDay"),
+    ("the day that was said is passed over", RA, "d.date ? all.filter(x => x.date === d.date) : all", "all"),
+    ("a harvest of an older day is taken with the newest", RA, "fits.filter(x => x.date === newest)", "fits"),
+    ("a word that fits no harvest is skipped", RA, "words.every(w => names.has(w))", "words.some(w => names.has(w))"),
+    ("bunches are taken for pounds", RA, "if (!sameUnit(d.unit) || !sameUnit(d.wasUnit)) return", "if (false) return"),
+    ("half a head is saved", RA, "if (LRFForecast.counted(x.unit) && !Number.isSafeInteger(d.qty)) return held('Use a whole number for that one.');", ""),
+    ("where several fit, the first is taken", RA, "if (list.length > 1) return ask('Which harvest?'", "if (false) return ask('Which harvest?'"),
+    ("the culls are written over the amount picked", RA, "const key = d.culls ? 'culls' : 'marketable', all", "const key = 'marketable', all"),
+    ("the other amount is lost", RA, "marketable: x.marketable || 0, culls: x.culls || 0, [key]: d.qty }", "marketable: 0, culls: 0, [key]: d.qty }"),
+    ("a question is taken for a correction", RA, "if (odd(said) || said.includes('?') ||", "if (odd(said) ||"),
+    ("a new amount said before the yes is passed over", RA, "{ ...d, qty: said.qty, unit: said.unit || d.unit } : null", "{ ...d } : null"),
+]
 if mode == "list":
-    print(json.dumps({"node": len(NODE), "page": len(PAGE)}))
+    print(json.dumps({"node": len(NODE), "page": len(PAGE), "amend": len(AMEND)}))
     sys.exit(0)
-faults = NODE if mode == "node" else PAGE
+faults = {"node": NODE, "amend": AMEND}.get(mode, PAGE)
 if words:
     faults = [f for f in faults if any(w in f[0].lower() for w in words)]
 faults = faults[int(os.environ.get("FROM", "0")):int(os.environ.get("TO", "999"))]
@@ -65,7 +78,7 @@ def run(i, fault):
     copy = scratch / f"mutant-scoutmove-{mode}-{i}"
     if copy.exists():
         shutil.rmtree(copy)
-    if mode == "node":
+    if mode != "page":
         shutil.copytree(app / "js", copy / "js")
     else:
         shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
@@ -76,7 +89,7 @@ def run(i, fault):
             if s.count(was) != 1 or was == new:
                 return "broken", f"the text to change is there {s.count(was)} times"
             f.write_text(s.replace(was, new), encoding="utf-8")
-        cmd = ["node", str(tests / "scoutmove_test.cjs"), str(copy), str(plan)] if mode == "node" else [sys.executable, "-I", str(tests / "river_check.py"), str(copy), "moves"]
+        cmd = ["node", str(tests / ("scoutamend_test.cjs" if mode == "amend" else "scoutmove_test.cjs")), str(copy), str(plan)] if mode != "page" else [sys.executable, "-I", str(tests / "river_check.py"), str(copy), "moves"]
         try:
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=300).stdout
             d = json.loads(out[out.rfind('{"passed"'):])
@@ -93,7 +106,7 @@ if how != "ran":
     print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True)
 elif already:
     print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(already)[:700], flush=True)
-with ThreadPoolExecutor(4 if mode == "node" else 1) as pool:
+with ThreadPoolExecutor(4 if mode != "page" else 1) as pool:
     for fault, (did, lines) in zip(faults, pool.map(lambda x: run(*x), enumerate(faults))):
         if did == "broken":
             broken.append(fault[0])

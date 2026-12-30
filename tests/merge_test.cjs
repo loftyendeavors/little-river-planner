@@ -1230,10 +1230,9 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const s = with_(FARM, [pick('first')]), a = M.merge(s, with_(s, [pick('first'), pick('here-1')]), setP(s, X2, { note: 't' })), b = M.merge(s, with_(s, [pick('first'), pick('here-1')]), with_(s, [pick('first'), pick('there-9', { date: '2027-07-09' })]));
     return [ok(a) && got(a).length === 2 && !a.report.items.length && ok(b) && got(b).length === 3 && !b.report.items.length, [a.why, got(a), a.report, got(b), b.report]];
   });
-  tryCase('a picking recorded on one device only stands, unsaid; and one the start held, changed here and recorded afresh there, is not paired with it', () => {
+  tryCase('a picking recorded on one device only stands, unsaid', () => {
     const r = M.merge(S0, setP(S0, X2, { note: 'm' }), with_(S0, [pick('there-1')]));
-    const s = with_(FARM, [pick('first')]), c = M.merge(s, with_(s, [pick('first', { marketable: 12 })]), with_(s, [pick('there-1', { marketable: 12 })]));
-    return [ok(r) && got(r).length === 1 && !r.report.items.length && ok(c) && got(c).length === 2 && total(c) === 24 && !twice(c).length, [r.why, got(r), r.report, c.why, got(c), c.report]];
+    return [ok(r) && got(r).length === 1 && !r.report.items.length, [r.why, got(r), r.report]];
   });
   tryCase('a list of pickings that is not a list of records on one side (a line with no id) was joined as one value: nothing of it is paired, and nothing more is said', () => {
     const noId = pick('x'); delete noId.id;
@@ -1277,6 +1276,48 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const s = with_(FARM, [rows('first', R13)]), r = M.merge(s, with_(s, [rows('first', R12)]), setP(s, X2, { note: 't' })), c = M.merge(s, with_(s, [rows('first', R12)]), with_(s, [rows('first', R4)]));
     return [ok(r) && same(got(r)[0].part, R12) && !r.report.items.length && ok(c) && [R12, R4].some(x => same(got(c)[0].part, x)) && c.report.items.length === 1, [r.why, got(r), c.why, got(c), c.report]];
   });
+  // #770: a picking put right on one device (js/recording.js `correct`), and what the other did with it meanwhile
+  const right = (id, change = {}) => pick(id, { marketable: 12, updatedAt: '2027-07-06T20:00:00.000Z', ...change });
+  /** One case joined from each side, in a plan and in a file: a(make) on one device, b(make) on the other, from start(make). */
+  const eachWay = (start, a, b, good) => every(holders.flatMap(([name, make]) => { const s = start(make), A = a(make, s), B = b(make, s);
+    return [[name + ', put right here', A, B], [name + ', put right there', B, A]].map(([say, m, t]) => { const r = M.merge(s, m, t); return [say, [ok(r) && !!good(r, say), [r.why, got(r), r.report]]]; }); }));
+  const first = (more = {}) => make => make(FARM, [pick('first', more)]);
+  tryCase('a picking put right on one device while the other left it short, gave its word or its rows: the correction stands with what was said, whichever saved first', () => {
+    const said = { left: true, use: 'personal', part: R13 };
+    return eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('first', said)]), r => same(got(r), [right('first', said)]) && !r.report.items.length);
+  });
+  tryCase('a correction undone on one device while the other left the picking short: it is undone, and left short', () =>
+    eachWay(make => make(FARM, [right('first')]), make => make(FARM, [pick('first')]), make => make(FARM, [right('first', { left: true })]), r => same(got(r), [pick('first', { left: true })]) && !r.report.items.length));
+  tryCase('a helper\'s picking taken in on both devices and put right on one, left short on the other: the correction stands and it is left, whichever saved first', () => {
+    const sent = { who: 'Maya', rec: 'maya-1', seq: 4, at: '2027-07-06T12:00:00.000Z' };
+    return eachWay(make => make(FARM, []), make => make(FARM, [right('from-maya', sent)]), make => make(FARM, [pick('from-maya', { ...sent, left: true })]), r => same(got(r), [right('from-maya', { ...sent, left: true })]) && !r.report.items.length);
+  });
+  tryCase('a picking put right on both devices: alike it is one correction and nothing is said; to other amounts the cloud\'s stands and both are said', () => {
+    const s = with_(FARM, [pick('first')]), later = '2027-07-06T21:00:00.000Z', M1 = with_(s, [right('first')]);
+    const a = M.merge(s, M1, with_(s, [right('first', { updatedAt: later })])), b = M.merge(s, M1, with_(s, [right('first', { marketable: 9, updatedAt: later })])), box = items(b, 'same-box');
+    return [ok(a) && same(got(a), [right('first', { updatedAt: later })]) && !a.report.items.length && ok(b) && total(b) === 9 && b.report.items.length === 1 && box[0].mine.marketable === 12 && box[0].theirs.marketable === 9, [a.why, a.report, b.why, b.report]];
+  });
+  tryCase('a picking put right on one device and taken back on the other stays, as corrected, and is said', () =>
+    eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, []), (r, say) => same(got(r), [right('first')]) && r.report.items.length === 1 && items(r, 'kept')[0].removedBy === (/ here$/.test(say) ? 'theirs' : 'mine')));
+  tryCase('a picking put right on one device keeps its planting where it was picked, when the other took the picking back and then moved the planting or took it out', () => every([
+    ['moved', plan => setP(plan, X1, { date: '2027-08-08' }), 'move-not-applied'],
+    ['taken out', plan => ({ ...plan, plantings: plan.plantings.filter(p => p.id !== X1) }), 'kept'],
+  ].map(([how, change, said]) => [how, eachWay(first(), make => make(FARM, [right('first')]), make => change(make(FARM, [])), r => same(got(r), [right('first')]) && planting(r.plan, X1)?.date === planting(FARM, X1).date && items(r, said).some(x => x.id === X1))])));
+  tryCase('a correction undone after another device took the harvest back: the harvest stays taken back, the others stay as they are, and one still there is undone', () => {
+    const undone = (after, before, now) => M.joinOne('lrfNext.harvestEntries', after, before, now), other = pick('second', { marketable: 8 }), step = [[right('first'), other], [pick('first'), other]];
+    const gone = undone(...step, [other]), there = undone(...step, [other, right('first', { left: true })]);
+    return [same(gone.value, [other]) && gone.items.length === 1 && same(there.value, [other, pick('first', { left: true })]) && !there.items.length, [gone, there]];
+  });
+  tryCase('a picking put right on one device, and on the other taken back and recorded again as it should be, is one picking: counted once, said once', () =>
+    eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('again', { marketable: 12 })]), r => got(r).length === 1 && total(r) === 12 && r.report.items.length === 1 && twice(r).length === 1 && twice(r)[0].conflict === false));
+  tryCase('and recorded again with another amount: both stay, and the grower is asked', () =>
+    eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('again', { marketable: 9 })]), r => got(r).length === 2 && total(r) === 21 && twice(r).length === 1 && twice(r)[0].conflict === true));
+  tryCase('a picking taken back on one device and recorded again, as it was or as it should be, while the other changed something else: one picking, and nothing is said', () => every([10, 9].map(marketable =>
+    [marketable, eachWay(first(), (make, s) => setP(s, X2, { note: 't' }), make => make(FARM, [pick('again', { marketable })]), r => same(got(r), [pick('again', { marketable })]) && !r.report.items.length)])));
+  tryCase('a picking put right on one device beside a second of the same amount recorded on the other, which still holds the first: two pickings', () =>
+    eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('first'), pick('second', { marketable: 12 })]), r => got(r).length === 2 && total(r) === 24 && !r.report.items.length));
+  tryCase('two pickings the start held, each put right to the same amount on one device and taken back on the other, are never one', () =>
+    eachWay(make => make(FARM, [pick('one'), pick('two', { marketable: 4 })]), make => make(FARM, [right('one')]), make => make(FARM, [right('two')]), r => got(r).length === 2 && !twice(r).length && items(r, 'kept').length === 2));
   // #739: taking back the last row takes the key out of the plan (js/app.js, an 'own' op whose after is null)
   tryCase('a harvest or buyer demand added offline is kept alone when the other device takes back the last row, in both join orders, in a plan and in a file', () => {
     const order = (id, week, amount) => ({ id, buyerId: 'name/harbor market', buyer: 'Harbor Market', week, product: 'lettuce_head|head', cropId: 'lettuce_head', name: 'Head lettuce', unit: 'head', amount });
@@ -1329,8 +1370,9 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const own = M.verify(S0, with_(S0, [pick('x1'), pick('x2')]), S0, with_(S0, [pick('x2')]), said('x2', 'x1'));
     const clouds = M.verify(S0, with_(S0, [pick('x')]), with_(S0, [pick('y')]), with_(S0, [pick('x')]), said('x', 'y'));
     const z = with_(FARM, [pick('z')]), old = M.verify(z, with_(z, [pick('z'), pick('x')]), z, z, said('z', 'x'));
+    const two_ = with_(FARM, [pick('y'), pick('z')]), held = M.verify(two_, with_(two_, [right('y')]), with_(two_, [right('z')]), with_(two_, [right('z')]), said('z', 'y'));
     const cloudsOwn = M.verify(S0, S0, with_(S0, [pick('y1'), pick('y2')]), with_(S0, [pick('y1')]), said('y1', 'y2'));
-    const all = [M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two, own, clouds, cloudsOwn, old];
+    const all = [M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two, own, clouds, cloudsOwn, old, held];
     return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && all.every(why => /not in the joined plan/.test(why)), [r.why, ...all]];
   });
   // #771: a pick keeps what it was grown for. A device on a page from before picks carried that word leaves them bare
