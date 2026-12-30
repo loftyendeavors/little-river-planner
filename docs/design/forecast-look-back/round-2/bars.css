@@ -1,0 +1,37 @@
+/* The bars. Everything else on the page is round 1's look.css. */
+.bars,.sums,.reach{--top:var(--np-hill-3);--low:var(--np-foot-3);--pale:var(--np-hill-1);--pale-low:var(--np-foot-1);--edge:var(--np-g3);
+ --lines:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='150' viewBox='0 0 40 150' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M0 22Q0 11 11 11H29Q40 11 40 22' opacity='.3'/%3E%3Cpath d='M0 36Q0 25 12 25H28Q40 25 40 36' opacity='.2'/%3E%3Cpath d='M0 54Q0 43 13 43H27Q40 43 40 54' opacity='.13'/%3E%3Cpath d='M0 77Q0 66 14 66H26Q40 66 40 77' opacity='.08'/%3E%3C/g%3E%3C/svg%3E")}
+[data-tone=flower]{--top:var(--np-hill-flower);--low:var(--np-foot-flower);--pale:#d3dfec;--pale-low:#b7c9dd;--edge:var(--np-foot-flower)}
+.lead{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}.top{flex:1;min-height:112px}
+/* seven distances, one bar each */
+.reach p{font-size:13px;line-height:16px;margin-bottom:8px}.reach p span{color:var(--np-mut);margin-left:4px}.reach>div{display:grid;grid-template-columns:repeat(7,64px);margin:0 -4px}
+.reach button{padding:0 4px;display:grid;gap:4px;justify-items:center}.reach .well{position:relative;display:block;width:100%;height:68px;border-radius:12px;background:var(--np-field);overflow:hidden;transition:box-shadow var(--speed-press)}
+.reach .well i{position:absolute;inset:auto 0 0;background:linear-gradient(var(--np-hill-1),var(--np-foot-1))}.reach [data-good=true] .well i{background:var(--lines) top/100% 150px no-repeat,linear-gradient(var(--np-hill-3),var(--np-foot-3))}
+.reach .well u{position:absolute;left:0;right:0;height:2px;background:#fff}.reach em{position:absolute;left:0;right:0;bottom:8px;font:600 15px/20px var(--np-face)}.reach [data-good=true] em{color:#fff}
+.reach button>b{font:400 15px/20px var(--np-face);color:var(--np-mut);min-width:32px;border-radius:10px}.reach [aria-pressed=true] .well{box-shadow:0 0 0 2px var(--np-sheet),0 0 0 4px var(--np-ink)}.reach [aria-pressed=true]>b{font-weight:600;color:var(--np-ink)}
+.reach button:focus-visible{outline-offset:6px;border-radius:12px}
+/* what the season came to, which is also the key */
+.sums{list-style:none;margin:16px 0 0;padding:0;display:flex;gap:28px}.sums li{display:flex;align-items:baseline;gap:8px}.sums b{font:600 20px/24px var(--np-face);letter-spacing:-.02em}.sums span{color:var(--np-mut)}
+.sums i{width:14px;height:18px;border-radius:5px 5px 2px 2px;align-self:center}.k-said{background:#fff;box-shadow:inset 0 0 0 1.5px var(--edge)}.k-came{background:linear-gradient(var(--pale),var(--pale-low))}.k-sold{background:linear-gradient(var(--top),var(--low))}
+/* a bar a week, the months a little apart */
+.bars{display:grid;grid-template-columns:44px 1fr;margin-top:12px;--tall:316px}.scale,.field{position:relative}.scale{height:var(--tall)}.scale span{position:absolute;right:10px;transform:translateY(50%);color:var(--np-mut);font-size:13px;line-height:16px;white-space:nowrap}
+.field::before{content:'';position:absolute;inset:0 0 auto;height:var(--tall);border-radius:12px;background:linear-gradient(#f3f8f5,#dcebe2)}
+.steps{position:absolute;inset:0 0 auto;height:var(--tall)}.steps hr{position:absolute;left:0;right:0;margin:0;border:0;height:1px;background:#c9d9cf}
+.months{position:relative;display:flex;gap:16px;padding:0 12px}.month{display:flex;position:relative;padding-bottom:24px;min-width:0}.month>b{position:absolute;left:0;bottom:0;font-size:15px;line-height:20px;padding-left:4px}
+.week{flex:1;min-width:0;position:relative;text-align:center}.plot{position:relative;height:var(--tall)}.week small{display:block;font-size:13px;line-height:20px;color:var(--np-mut)}
+.plot>span{position:absolute;left:max(3px,50% - 28px);right:max(3px,50% - 28px);bottom:0;border-radius:10px 10px 0 0}
+.said{background:rgb(255 255 255/.8);box-shadow:inset 0 0 0 1.5px var(--edge);transition:height var(--speed-move) var(--ease)}
+.came{background:linear-gradient(var(--pale),var(--pale-low));box-shadow:0 -1px 6px rgb(15 58 40/.16)}
+.sold{background:var(--lines) top/100% 150px no-repeat,linear-gradient(var(--top),var(--low));box-shadow:inset 0 1.3px 0 rgb(255 255 255/.7)}
+.line{border-top:2px solid #fff;transition:height var(--speed-move) var(--ease),opacity var(--speed-move)}
+.plot em{position:absolute;left:-4px;right:-4px;font:600 13px/16px var(--np-face);color:#fff}.plot em[data-over]{color:var(--np-ink)}
+.week[data-at]::before{content:'';position:absolute;inset:0 -2px 20px;top:0;bottom:0;border-radius:8px;background:#c4dccd}.week[data-at] small{color:var(--np-ink);font-weight:600;position:relative}
+.pin{position:absolute;top:8px;transform:translateX(-50%);height:28px;padding:0 12px;border-radius:14px;background:#0f3a28;color:#fff;font:600 15px/28px var(--np-face);white-space:nowrap;box-shadow:0 1px 6px rgb(15 58 40/.3);pointer-events:none}.pin span{font-weight:400}
+.field:has(.slide:focus-visible){outline:3px solid color-mix(in srgb,var(--np-g4) 53%,transparent);outline-offset:2px;border-radius:12px}
+@media(max-width:1500px){.lead{display:block}.reach{margin-top:16px}.reach>div{grid-template-columns:repeat(7,1fr)}.top{min-height:96px}.bars{--tall:240px}.reach .well{height:56px}}
+@media(max-width:760px){
+ .reach .well{border-radius:10px}.sums{gap:0;justify-content:space-between;margin-top:20px}.sums li{display:grid;grid-template-columns:auto 1fr;gap:0 6px}.sums li>span{grid-column:1/-1;font-size:13px;line-height:16px}#before{display:none}
+ .bars{--tall:212px;grid-template-columns:32px 1fr}.scale span{right:6px}.months{gap:5px;padding:0 5px}.plot>span{left:1px;right:1px;border-radius:5px 5px 0 0}.plot em,.week small{display:none}.month{padding-bottom:24px}.month>b{font-weight:400;font-size:13px;padding:0}
+ .sold{background:linear-gradient(var(--top),var(--low))}.pin{font-size:13px}
+}
+[data-tone=flower] .plot em{color:var(--np-ink)}
