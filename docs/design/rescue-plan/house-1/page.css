@@ -1,0 +1,15 @@
+/* What a house adds to css/page-fail.css */
+body{margin:0;min-height:100dvh;background:var(--np-sage) url(behind.webp) top center/cover no-repeat;font-variant-numeric:tabular-nums}
+body.phone{background:var(--np-sage)}
+.np-fp::backdrop{background:#0d2a2066}
+.np-fp-opt .hs-note{color:var(--np-g4)}
+.np-fp-opt:has(:checked) .hs-note{color:#dbead9}
+.np-fp-opt:has(:checked)>.np-fp-seed{color:#f4d9a0}
+.hs-by{grid-column:1/-1;display:flex;align-items:center;gap:var(--np-space-8);margin-top:var(--np-space-12)}
+.hs-by>span{flex:1;font:400 var(--np-type-15)/20px var(--np-face)}
+.hs-by output{min-width:72px;text-align:center;font:600 var(--np-type-16)/20px var(--np-face)}
+.hs-by .np-key{width:48px;height:48px;padding:0;justify-content:center;background:#ffffff24;color:#fff}
+.hs-by .np-key:disabled{opacity:.4}
+.hs-why{margin-top:var(--np-space-12);color:var(--np-mut-land);font:400 var(--np-type-13)/16px var(--np-face)}
+/* the heading takes the focus so a page is read from its top; it is not a control */
+.np-fp h2:focus-visible{outline:none}
