@@ -308,6 +308,24 @@ def doubted(c, on):
         check('days for a place the crop has left wait no more, and nothing stands in the way of the next Save', moved and not c.there('cd-save') and not c.errors, [moved, c.there('cd-save'), c.errors])
         c.back()
 
+        # ── the same with nursery days, which a tower has none of: another figure still waits, and can be saved ──
+        soil = c.js("() => LRFCropData.crop(LRFApp.state.engine, 'gap-one').places[0].env")
+        c.open('gap-one')
+        c.take('nursery')
+        page.fill(f'#cdSheet [data-key="strip|gap-one|{soil}|nursery"]', '33')
+        page.keyboard.press('Tab')
+        c.settle()
+        c.take('drip')
+        towered = c.js("""() => { const A = LRFApp, e = A.state.engine, P = A.state.plan.plantings.filter(p => p.cropId === 'gap-one'), b = A.state.plan.beds.find(b => e.envOf(e.bedOf(b.id)) === 'tower');
+          return !!b && A.commit('to a tower', P.map(p => ({ kind: 'planting', before: p, after: { ...p, bedId: b.id } })), { unchecked: true }) && LRFCropData.crop(A.state.engine, 'gap-one').places.every(x => x.env === 'tower'); }""")
+        c.settle()
+        page.wait_for_timeout(300)
+        steps = c.js(STEPS)
+        if c.there('cd-save'):
+            c.hook('cd-save')
+        check('nursery days for a crop moved to a tower wait no more, and what else waits is saved', towered and c.js(FIGURES, 'gap-one')[2] == c.made['was']['drip'] and c.js(STEPS) == steps + 1 and not c.there('cd-save') and not c.errors, [towered, c.js(FIGURES, 'gap-one'), c.js(STEPS) - steps, c.there('cd-save'), c.errors])
+        c.back()
+
 
 def bed(c, on):
     """The drip lines of a bed with no count, on its card on the Map."""

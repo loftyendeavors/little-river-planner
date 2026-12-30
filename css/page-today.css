@@ -368,6 +368,31 @@
   .np-do-open { grid-template-columns: 40px minmax(0, 1fr) 84px 128px 20px; }
   .np-sums .np-stack { display: none; }
 }
+@media (max-width: 1199px) {   /* the columns are too narrow for the photos and the words */
+  .np-soon .np-stack { display: none; }
+  .np-soon > div button { grid-template-columns: 112px minmax(0, 1fr) 20px; }
+}
+@media (max-width: 1023px) {   /* a tablet held upright: what stood beside a name stands under it */
+  .np-today:not([data-phone]) .np-do { max-height: none; }
+  .np-today:not([data-phone]) .np-do-open { grid-template-columns: 40px minmax(0, 1fr) auto 20px; row-gap: var(--np-space-4); }
+  .np-today:not([data-phone]) .np-do-how { grid-area: 2 / 2 / auto / -1; }
+  .np-today:not([data-phone]) .np-do-how:empty { display: none; }
+  .np-today:not([data-phone]) .np-do-open > .np-icon { grid-area: 1 / 4; }
+  .np-today:not([data-phone]) .np-soon > div button { grid-template-columns: minmax(0, 1fr) 20px; align-content: center; row-gap: var(--np-space-4); max-height: none; padding: var(--np-space-8) 0; }
+  .np-today:not([data-phone]) .np-soon > div button > .np-icon { grid-area: 1 / 2 / span 2 / auto; }
+}
+@media (max-width: 1023px) {   /* the rest of the farm: two cards side by side, a wide one alone, and the page scrolls */
+  .np-today:not([data-phone]) .np-rest { overflow: auto; }
+  .np-today:not([data-phone]) .np-rest > div { flex: none; flex-wrap: wrap; }
+  .np-today:not([data-phone]) .np-rest > div > * { flex: 1 1 40%; min-height: 320px; }
+  .np-today:not([data-phone]) .np-rest > div > [data-wide] { flex-basis: 100%; }
+}
+@media (max-width: 899px) {
+  .np-today:not([data-phone]) .np-sums button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+  .np-today:not([data-phone]) .np-sums button > span:not(.np-stack) { flex: none; max-width: 100%; }
+  .np-today:not([data-phone]) .np-sums b { font: 600 var(--np-type-20)/24px var(--np-face); }
+  .np-today:not([data-phone]) .np-rest-card > header > h3 + span { display: none; }   /* the title says it too */
+}
 .phone .view-sow:has(.np-veil) { container-type: normal; }
 .phone[data-view="sow"]:has(.np-veil) > .np-foot { z-index: -1; }   /* on Today the card lies over the whole screen, not over the page that scrolls; on the Map it stays drawn behind, and the bar answers */
 /* ── on a phone ── the jobs are the page: what sets one apart stands under its name, and the ring is at the thumb */

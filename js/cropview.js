@@ -704,11 +704,13 @@
   }
   const SEASON = { none: 'Not set', cool: 'Cool', warm: 'Warm' };
   const spaceGap = (key, where) => ({ key: m => `sheet|${m.id}|${key}`, says: n => fig(n), full: n => `${fig(n)} in ${where}`, set: (m, n) => setSpacing(m, { [key]: n }, `${fig(n)} in ${where}`) });
+  /** Where a crop's nursery days are shown. None once every planting of it is in a tower: what waited for them then writes nothing. */
+  const raisedAt = m => m.places.find(p => p.env !== 'tower');
   const GAP = {
     inRow: spaceGap('inRow', 'between plants'),
     rowSp: spaceGap('rowSp', 'between rows'),
     days: { key: (m, env) => `strip|${m.id}|${env}|growing`, says: n => String(n), full: n => plural(n, 'growing day') },
-    nursery: { key: m => `strip|${m.id}|${m.places.find(p => p.env !== 'tower').env}|nursery`, says: n => String(n), full: n => App.nurseryWord(plural(n, 'nursery day')), set: (m, n) => setNursery(m, m.places.find(p => p.env !== 'tower'), n) },
+    nursery: { key: m => `strip|${m.id}|${raisedAt(m).env}|nursery`, says: n => String(n), full: n => App.nurseryWord(plural(n, 'nursery day')), set: (m, n) => raisedAt(m) && setNursery(m, raisedAt(m), n) },
     season: { key: m => `season|${m.id}`, says: v => SEASON[v], full: v => `${v} season`, set: (m, v) => setSeason(m, v) },
     drip: { key: m => `rec|${m.id}|tapeLines`, says: n => String(n), full: n => plural(n, 'drip line'), set: (m, n) => setDrip(m, n) }
   };
