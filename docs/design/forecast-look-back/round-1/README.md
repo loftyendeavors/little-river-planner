@@ -1,6 +1,6 @@
 # How good was the forecast?, round 1 (Dec 29, 2026)
 
-Waits for an answer. **The goal, in a grower's words:** "How many weeks ahead can I promise a kitchen this crop and be right?" The planner has kept what the Forecast said each week since December 29, 2026 (#1701); this is the page that reads it.
+**Sent back** on December 29, 2026, 11:20 pm: "Shouldn't this be with a bar graph? It can be stylized and attractive". See `round-2`. **The goal, in a grower's words:** "How many weeks ahead can I promise a kitchen this crop and be right?" The planner has kept what the Forecast said each week since December 29, 2026 (#1701); this is the page that reads it.
 
 **One example.** Seven weeks before, the Forecast promised 1,582 lb of cucumbers over the season and 1,316 lb were picked: 13 of 25 weeks were good. Two weeks before, 24 of 25 were. So: promise cucumbers two weeks ahead.
 
