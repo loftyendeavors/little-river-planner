@@ -9,6 +9,6 @@ Claude's own choices:
 - Beds keep the Map's one thickness and lengths stay a hint of the true ones, as for every garden.
 - The rows stand in the middle of the house, because the plan does not say where its walls are (`BEFORE` in `js/mapplace.js`).
 - What a house now drawn wider would cover is drawn moved on by as much. Its saved place in the plan stays.
-- A house whose size nobody else shares, such as the Cuke Tunnel, stays as wide as its beds make it.
+- Houses of different sizes are as wide to each other as on the ground, so the Cuke Tunnel is wider than its two beds need, and its rows share out its floor (kept with the drawing in [a plainer house](2026-12-30-a-plainer-house-on-the-map.md)). None is narrower than its beds need, nor more than twice as wide.
 
 Changes [the map](../product/map.md), "The map carries information, not only crops".

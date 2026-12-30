@@ -730,8 +730,8 @@
         draw();
         g.restore();
       };
-      // under a lit roof the floor is too pale for a white word: it lies in shade there, and the beds lie over the shade
-      if (G.house && !FLAT) for (const w of words) at(w, () => {
+      // under a shade house's cloth the floor is too uneven for a white word: it lies in shade there, and the beds lie over the shade
+      if (G.house === 'shade' && !FLAT) for (const w of words) at(w, () => {
         g.shadowColor = g.fillStyle = 'rgba(24,78,58,.86)';
         g.shadowBlur = w.size * 0.5 * pixels(g);
         box(g, [-w.size * 0.3, -w.size * 0.62, width(w.t, w.size) + w.size * 0.6, w.size * 1.24], w.size * 0.5);
@@ -878,7 +878,7 @@
       // the roof stays clear of the beds: its edges run past their corners, and its peak at the front stops short of their ends
       const ends = G.beds.length ? [Math.min(...G.beds.map(b => b.q[1])), Math.max(...G.beds.map(b => b.q[1] + b.q[3]))] : [Infinity, -Infinity],
         clear = 3 * k,
-        pitch = lift ? 14 : shade ? Math.min(6 * k, B * 0.07) : Math.min(14 * k, Math.max(5 * k, B * 0.15)),
+        pitch = shade ? (lift ? 14 : Math.min(6 * k, B * 0.07)) : Math.min(9 * k, Math.max(5 * k, B * 0.15)),
         top = shade ? y - 1 * k : Math.min(y + (lift ? 12 : 8 * k), ends[0] - clear),
         reach = (shade ? 18 : 24) * k,
         // where another garden lies close below, the front wall is lower, so that the name there stands clear of it
@@ -886,7 +886,7 @@
         foot = lift ? y + h : y + h + low,
         eave = foot - (lift ? 10 : ((shade ? 17 : 18) * k * low) / reach),
         rise = shade ? pitch : Math.min(pitch, Math.max(3 * k, eave - ends[1] - clear)),
-        c = lift ? 26 : Math.min(7 * k, B * 0.09);
+        c = B * 0.07;
       /** One line over the roof at the height yy, from side to side; its peaks are rounded. */
       const over = (g, yy, back) => {
         const at = [...Array(bays).keys()];
@@ -897,20 +897,20 @@
             s = Math.sign(b - a),
             m = (a + b) / 2;
           if (shade) g.bezierCurveTo(a + (b - a) * 0.25, yy + rise, b - (b - a) * 0.25, yy + rise, b, yy);
-          else if (tun) g.bezierCurveTo(a + (b - a) * 0.13, yy - rise * 1.33, b - (b - a) * 0.13, yy - rise * 1.33, b, yy);
+          else if (tun) g.bezierCurveTo(a + (b - a) * 0.2, yy - rise * 1.33, b - (b - a) * 0.2, yy - rise * 1.33, b, yy);
           else {
             g.lineTo(m - s * c, yy - rise * (1 - (2 * c) / B));
-            g.quadraticCurveTo(m, yy - rise, m + s * c, yy - rise * (1 - (2 * c) / B));
+            g.quadraticCurveTo(m, yy - rise * 1.02, m + s * c, yy - rise * (1 - (2 * c) / B));
             g.lineTo(b, yy);
           }
         }
       };
-      return { lift, k, L, R, W, B, bays, rise, top, eave, foot, over, shade, tun, peak: rise * (shade ? 0 : tun ? 1 : 1 - c / B) };
+      return { lift, k, L, R, W, B, bays, rise, top, eave, foot, over, shade, tun };
     }
     function roofed(g, G, how) {
-      const { lift, k, L, R, W, B, bays, rise, top, eave, foot, over, shade, tun, peak } = shell(G, how),
+      const { lift, k, L, R, W, B, bays, rise, top, eave, foot, over, shade, tun } = shell(G, how),
         D = pixels(g),
-        r = 2.5 * k,
+        r = (shade ? 2.5 : 3.5) * k,
         all = new Path2D(),
         roof = new Path2D(),
         wall = new Path2D(),
@@ -941,21 +941,6 @@
       feet(wall);
       brow.moveTo(L, eave);
       over(brow, eave);
-      if (!shade && !lift) {
-        // the light from inside lies on the ground before it
-        const m = (L + R) / 2,
-          w = Math.min(W * 0.62, W / 2 + 28),
-          l = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-        l.addColorStop(0, 'rgba(255,240,184,.62)');
-        l.addColorStop(0.55, 'rgba(255,244,204,.2)');
-        l.addColorStop(1, 'rgba(255,246,214,0)');
-        g.save();
-        g.translate(m, foot);
-        g.scale(w, 17 * k);
-        g.fillStyle = l;
-        g.fillRect(-1, -1, 2, 2);
-        g.restore();
-      }
       // where it stands: a long soft shadow away from the light, a close one, and light coming off the glass
       const cast = (c, blur, dx, dy) => {
         g.save();
@@ -967,94 +952,21 @@
         g.fill(all);
         g.restore();
       };
-      if (!shade) cast('rgba(222,255,238,.42)', 16 * k, -3 * k, 0);
-      cast('rgba(3,30,19,.36)', 13 * k, 3 * k, 7 * k);
-      cast('rgba(3,30,19,.32)', 5 * k, 2 * k, 3 * k);
-      // the floor in the gardens' own green, seen through the roof
-      const f = g.createLinearGradient(L, 0, R, 0);
-      if (shade)
-        for (const [a, c] of [
-          [0, '#2e6a54'],
-          [0.45, '#447f67'],
-          [1, '#235744']
-        ])
-          f.addColorStop(a, c);
-      else if (tun)
-        for (const [a, c] of [
-          [0, '#27614c'],
-          [0.1, '#37775e'],
-          [0.3, '#67a78b'],
-          [0.4, '#72b096'],
-          [0.55, '#4f8f75'],
-          [0.82, '#2b654f'],
-          [1, '#174736']
-        ])
-          f.addColorStop(a, c);
-      else
-        for (let n = 0; n < bays; n++)
-          for (const [a, c] of lift
-            ? [
-                [0, '#2f7058'],
-                [0.499, '#437f66'],
-                [0.501, '#2a634d'],
-                [1, '#1d4f3d']
-              ]
-            : [
-                [0, '#387a61'],
-                [0.3, '#5b9a7f'],
-                [0.499, '#7bb59c'],
-                [0.501, '#2f6d55'],
-                [0.75, '#26604a'],
-                [1, '#1b4d3b']
-              ])
-            f.addColorStop(Math.min(1, (n + a) / bays), c);
-      g.fillStyle = f;
+      if (!shade) cast('rgba(222,255,238,.42)', 16 * k, 0, 0);
+      cast('rgba(3,30,19,.30)', 14 * k, 2 * k, 7 * k);
+      cast('rgba(3,30,19,.22)', 4 * k, 1 * k, 2 * k);
+      // one floor from wall to wall, in the gardens' own green: the light comes from the left and falls off, with no fold a bed could seem to lie over
+      g.fillStyle = shade
+        ? lin(L, 0, R, 0, [0, '#2e6a54'], [0.45, '#447f67'], [1, '#235744'])
+        : tun
+          ? lin(L, 0, R, 0, [0, '#2c6b53'], [0.34, '#4a8c71'], [0.62, '#397760'], [1, '#205642'])
+          : lin(L, 0, R, 0, [0, '#3f8067'], [0.5, '#377560'], [1, '#225a45']);
       g.fill(roof);
       g.save();
       g.clip(roof);
-      g.fillStyle = lin(0, top - rise, 0, eave, [0, 'rgba(230,255,243,.42)'], [0.22, 'rgba(230,255,243,.08)'], [0.7, 'rgba(4,34,24,0)'], [1, 'rgba(4,34,24,.26)']);
-      g.fillRect(L, top - rise * 1.4, W, len + rise * 1.4);
-      if (!shade) {
-        // the sky in the glass
-        g.globalAlpha = lift ? 0.36 : 1;
-        g.fillStyle = lin(
-          L,
-          top,
-          L + W,
-          top + W * 0.8,
-          [0, 'rgba(255,255,255,0)'],
-          [0.14, 'rgba(255,255,255,0)'],
-          [0.22, 'rgba(255,255,255,.2)'],
-          [0.3, 'rgba(255,255,255,.13)'],
-          [0.42, 'rgba(255,255,255,0)'],
-          [0.6, 'rgba(255,255,255,0)'],
-          [0.68, 'rgba(255,255,255,.09)'],
-          [0.78, 'rgba(255,255,255,0)'],
-          [1, 'rgba(255,255,255,0)']
-        );
-        g.fillRect(L, top - rise, W, len + rise);
-        g.globalAlpha = 1;
-      }
-      // its bows or bars: bright at the sides where the glass bends to the light, nearly gone over the middle
-      const bar = (c, hi, lo) => lin(L, 0, R, 0, [0, `rgba(${c},${hi})`], [lift ? 0.028 : 0.16, `rgba(${c},${lo})`], [lift ? 0.972 : 0.84, `rgba(${c},${lo})`], [1, `rgba(${c},${hi})`]);
-      const n = Math.max(3, Math.round(len / (lift ? 58 : 33 * k)));
-      if (!shade)
-        for (let i = 1; i < n; i++) {
-          const y = top + (len * i) / n;
-          g.beginPath();
-          g.moveTo(L, y + 1.3 * k);
-          over(g, y + 1.3 * k);
-          g.strokeStyle = bar('3,36,24', 0.2, lift ? 0 : 0.08);
-          g.lineWidth = 1.4 * k;
-          g.stroke();
-          g.beginPath();
-          g.moveTo(L, y);
-          over(g, y);
-          g.strokeStyle = bar('240,255,248', 0.72, lift ? 0 : 0.2);
-          g.lineWidth = 0.9 * k;
-          g.stroke();
-        }
-      else {
+      g.fillStyle = lin(0, top - rise, 0, eave, [0, 'rgba(235,255,245,.30)'], [0.16, 'rgba(235,255,245,0)'], [0.8, 'rgba(4,34,24,0)'], [1, 'rgba(4,34,24,.22)']);
+      g.fillRect(L, top - rise * 2, W, len + rise * 2);
+      if (shade) {
         g.lineWidth = 0.6;
         g.strokeStyle = 'rgba(228,250,238,.12)';
         g.beginPath();
@@ -1072,23 +984,22 @@
           g.fillStyle = lin(0, y - 7 * k, 0, y + 7 * k, [0, 'rgba(255,255,255,0)'], [0.45, 'rgba(255,255,255,.13)'], [0.55, 'rgba(4,34,24,.16)'], [1, 'rgba(4,34,24,0)']);
           g.fillRect(L, y - 7 * k, W, 14 * k);
         }
-      }
-      if (how === 'glass')
-        for (let b = 0; b < bays; b++) {
-          // the ridge
-          const x = L + B * (b + 0.5);
-          g.fillStyle = lin(x, 0, x + 7 * k, 0, [0, 'rgba(3,36,24,.36)'], [1, 'rgba(3,36,24,0)']);
-          g.fillRect(x, top - rise, 7 * k, len + rise);
-          g.strokeStyle = 'rgba(247,255,251,.88)';
-          g.lineWidth = 1.9 * k;
+      } else {
+        // its bows or bars follow the roof, quiet over the beds and brighter only where the glass meets the side walls
+        const n = Math.max(4, Math.round(len / (30 * k)));
+        g.strokeStyle = lin(L, 0, R, 0, [0, 'rgba(240,255,248,.42)'], [0.14, 'rgba(240,255,248,.13)'], [0.86, 'rgba(240,255,248,.10)'], [1, 'rgba(240,255,248,.36)']);
+        g.lineWidth = 0.9 * k;
+        for (let i = 1; i < n; i++) {
+          const y = top + (len * i) / n;
           g.beginPath();
-          g.moveTo(x, top - rise);
-          g.lineTo(x, eave - peak);
+          g.moveTo(L, y);
+          over(g, y);
           g.stroke();
         }
+      }
       g.restore();
       // the front wall, lit from inside
-      g.fillStyle = shade ? lin(0, eave, 0, foot, [0, '#0d3728'], [1, '#2f6b54']) : lin(0, eave - peak, 0, foot, [0, '#fffbe6'], [0.5, '#eaf5e4'], [1, '#b4d9c2']);
+      g.fillStyle = shade ? lin(0, eave, 0, foot, [0, '#0d3728'], [1, '#2f6b54']) : lin(0, eave - rise, 0, foot, [0, '#fffaea'], [0.55, '#eef4dd'], [1, '#c3dcbf']);
       g.fill(wall);
       g.save();
       g.clip(wall);
@@ -1102,81 +1013,45 @@
           g.lineTo(x, foot);
         }
         g.stroke();
-      } else
+      } else {
+        // the roof throws a little shade on it
+        g.fillStyle = lin(0, eave - rise, 0, eave + 5 * k, [0, 'rgba(20,74,50,.30)'], [1, 'rgba(20,74,50,0)']);
+        g.fillRect(L, eave - rise, W, rise + 5 * k);
         for (let b = 0; b < bays; b++) {
-          // a narrow house keeps what fits: one pane each side of the door, and with a single bed the door alone
-          const x0 = L + B * b,
-            m = x0 + B / 2,
-            one = !lift && B < 54 * k,
-            two = !lift && B < 80 * k,
-            dw = lift ? 34 : one ? B * 0.4 : Math.min(B * 0.2, 16 * k),
-            dh = lift ? foot - eave + 6 : 18.5 * k,
-            panes = lift ? 12 : one ? 1 : two ? 2 : B > 110 * k ? 4 : 3,
-            gap = (B - dw) / 2 / panes,
-            sill = 3.2 * k;
-          if (!lift)
-            for (const [high, wave, long, c1, c2, turn] of [
-              [13.5, 2, 21, '#d9ecc9', '#a9d2a7', 0.6],
-              [9, 1.7, 15, '#93c897', '#4f986b', 2.6]
-            ]) {
-              // the crop inside: two soft banks of green
-              g.fillStyle = lin(0, foot - (high + 3) * k, 0, foot, [0, c1], [1, c2]);
-              g.beginPath();
-              g.moveTo(x0, foot);
-              for (let X = x0; X <= x0 + B + 1; X += 1.5) g.lineTo(X, foot - (high + wave * Math.sin(((X - m) / (long * k)) * 6.283 + turn) + 2.4 * Math.max(0, 1 - Math.abs(X - m) / (B * 0.5))) * k);
-              g.lineTo(x0 + B, foot);
-              g.fill();
-            }
-          g.strokeStyle = lift ? 'rgba(34,98,72,.3)' : 'rgba(255,255,255,.9)';
-          g.lineWidth = (lift ? 0.8 : 1) * k;
+          // even panes on both sides of one door: a narrow house has fewer of them
+          const m = L + B * (b + 0.5),
+            dw = Math.min(B * 0.2, 17 * k),
+            dh = Math.min(foot - eave + rise * 0.2, 17 * k),
+            side = (B - dw) / 2,
+            panes = Math.max(1, Math.round(side / (17 * k))),
+            door = new Path2D();
+          g.strokeStyle = 'rgba(62,122,94,.34)';
+          g.lineWidth = 0.9 * k;
           g.beginPath();
-          for (let i = 2; i <= panes; i++)
+          for (let i = 1; i < panes; i++)
             for (const s of [-1, 1]) {
-              const x = m + s * (dw / 2 + gap * (i - 1));
+              const x = m + s * (dw / 2 + (side * i) / panes);
               g.moveTo(x, eave - rise);
               g.lineTo(x, foot);
             }
-          if (!one) {
-            g.moveTo(x0, eave + 1.2 * k);
-            g.lineTo(m - dw / 2, eave + 1.2 * k);
-            g.moveTo(m + dw / 2, eave + 1.2 * k);
-            g.lineTo(x0 + B, eave + 1.2 * k);
-          }
           g.stroke();
-          if (!lift) {
-            g.fillStyle = lin(0, foot - sill, 0, foot, [0, '#fbfefb'], [1, '#bcd8c8']);
-            g.fillRect(x0, foot - sill, B, sill);
-            g.fillStyle = 'rgba(20,74,50,.22)';
-            g.fillRect(x0, foot - sill - 0.7 * k, B, 0.7 * k);
-          }
-          const top0 = tun ? dw * 0.45 : 1.8 * k,
-            door = new Path2D();
-          door.roundRect(m - dw / 2, foot - dh, dw, dh + 4, [top0, top0, 0, 0]);
-          g.fillStyle = lin(m - dw / 2, foot - dh, m + dw / 2, foot, [0, '#4d9a78'], [0.45, '#2a7354'], [1, '#164d36']);
+          door.roundRect(m - dw / 2, foot - dh, dw, dh + 4, [2.2 * k, 2.2 * k, 0, 0]);
+          g.fillStyle = lin(0, foot - dh, 0, foot, [0, '#357a5c'], [1, '#1c5840']);
           g.fill(door);
-          g.strokeStyle = '#fffef6';
-          g.lineWidth = 1.2 * k;
-          g.stroke(door);
+          g.strokeStyle = 'rgba(255,255,255,.55)';
           g.lineWidth = 0.8 * k;
           g.beginPath();
-          g.moveTo(m, foot - dh);
+          g.moveTo(m, foot - dh + 2 * k);
           g.lineTo(m, foot);
           g.stroke();
         }
-      g.shadowColor = 'rgba(3,40,26,.55)';
-      g.shadowBlur = 5 * k * D;
-      g.shadowOffsetY = 2.5 * k * D;
-      g.strokeStyle = '#fff';
-      g.lineWidth = 2 * k;
-      g.stroke(brow); // the roof throws a little shade on it
+      }
       g.restore();
       // the frame
       g.lineJoin = 'round';
-      g.strokeStyle = lin(L, top, R, foot, [0, '#ffffff'], [0.55, '#f1fbf6'], [1, '#c5e2d4']);
+      g.strokeStyle = '#f7fdf9';
       g.lineWidth = 1.7 * k;
       g.stroke(all);
-      g.strokeStyle = '#fff';
-      g.lineWidth = 2.3 * k;
       g.stroke(brow);
       return { all, roof };
     }

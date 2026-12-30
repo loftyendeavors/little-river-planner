@@ -5,7 +5,7 @@
  *   2. what is saved wins, part by part, and a wrong part is left out
  *   3. one garden not placed goes beside its true neighbor, and nothing saved moves
  *   4. towers on one card and crates on one, their record on the first garden of each; what is not shown takes no room
- *   5. houses of one size on the ground are drawn one size, and what that would cover makes room
+ *   5. houses are drawn on one scale, those of one size alike, and what that would cover makes room
  *   6. beds with no place on the ground, beds turned by hand, a farm with one garden, a farm with none
  * Every subject is found on the plan given. The bounds of the record are plan_guard_test.cjs, two devices merge_test.cjs, and the
  * page's own steps shape_check.py.
@@ -146,8 +146,13 @@ const covered = FARM.gardens.filter(g => /greenhouse|tunnel/.test(g.type)).map(g
 const [many, few] = covered.flatMap(a => covered.filter(b => b.n < a.n).map(b => [a, b])).sort((p, q) => q[0].n - p[0].n)[0], floors = { [many.g.id]: [26, 48], [few.g.id]: [26, 48] };
 const two = cards => [many, few].map(x => cards.find(c => c.id === x.g.id)), size = c => [c.wide, c.high];
 tryCase('houses of one size are drawn one size with other numbers of beds, the free floor on both sides, and none over another garden', () => {
-  const cards = of(FARM, { floors }), [a, b] = two(cards), plain = two(fresh), other = two(of(FARM, { floors: { ...floors, [few.g.id]: [16, 42] } }));
-  return [text(size(a)) === text(size(b)) && plain[0].wide > plain[1].wide && a.free === 0 && b.free > 0 && b.lead === b.free / 2 && !pairs(cards).some(([p, q]) => touching(p, q, 17)) && text(other.map(size)) === text(plain.map(size)), [a, b, plain]];
+  const cards = of(FARM, { floors }), [a, b] = two(cards), plain = two(fresh);
+  return [text(size(a)) === text(size(b)) && plain[0].wide > plain[1].wide && a.free === 0 && b.free > 0 && b.lead === b.free / 2 && !pairs(cards).some(([p, q]) => touching(p, q, 17)), [a, b, plain]];
+});
+tryCase('houses of two sizes are as wide to each other as on the ground, their rows sharing the floor; but none narrower than its beds need, nor over twice that', () => {
+  const own = two(fresh), at = w => two(of(FARM, { floors: { ...floors, [few.g.id]: [w, 48] } })), near = (p, q) => Math.abs(p - q) < 0.01;
+  const tried = [5, 12, 16, 24].map(w => [w, at(w)]), kept = tried.every(([, cards]) => cards.every((c, i) => c.wide > own[i].wide - 0.01 && c.wide < 2 * own[i].wide + 0.01 && near(c.free, 2 * c.lead)));
+  return [kept && tried.slice(1).every(([w, [a, b]]) => near(a.wide / 26, b.wide / w)) && near(tried[0][1][0].wide, 2 * own[0].wide) && tried[3][1][1].wide > own[1].wide + 1, tried];
 });
 tryCase('also where one holds several crops to a bed, is turned, or has a length saved with its place', () => {
   const several = two(of(FARM, { floors, several: [many.g.id] })), turned = two(of(saving(FARM, { [few.g.id]: { turned: true } }), { floors })), long = two(of(saving(FARM, { [few.g.id]: { long: 150 } }), { floors }));
