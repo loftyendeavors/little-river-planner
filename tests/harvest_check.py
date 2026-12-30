@@ -50,6 +50,10 @@ def run(page):
     # part of a bed: the heads of lettuce, in beds that have rows
     key = next(k for k in first if k.startswith("lettuce_head|head@g-north-field"))
     pick_line(key); was = line()
+    told = page.locator("#pickWrap [data-bed]").evaluate_all("all => all.map(b => b.getAttribute('aria-label'))"); share = page.locator("#pickWrap [data-bed] > strong").all_inner_texts()
+    check("each bed of heads says how far to cut it, how many heads that is and what share of the bed", len(told) == was["beds"] and all("ft, " in t and "head" in t for t in told) and len(share) == len(told), [told, share])
+    colored = js("(() => { const c = document.querySelector('#pickWrap [data-bed] canvas'), g = c.getContext('2d'), at = x => [...g.getImageData(Math.round(c.width * x), 1, 1, 1).data].slice(0, 3); return [at(0.02), at(0.98), c.width > 200]; })()")
+    check("and its plants are drawn, in color from its start and not to its end where only a part is cut", colored[2] and (colored[0] != colored[1] or share[0] == "100%"), [colored, share])
     check("a forecast is not recorded as it stands: it is gray until an amount is written", hook("pick-amount").input_value() == "" and hook("pick-amount").get_attribute("placeholder") != "")
     hook("pick-part").click(); rows, grip = page.locator("#pickWrap [data-row]"), hook("pick-grip")
     n = rows.count(); feet = float(grip.first.get_attribute("aria-valuemax"))
@@ -58,10 +62,11 @@ def run(page):
     check("a row pressed is left out", page.locator('#pickWrap [data-row][aria-checked="true"]').count() == n - 1 and grip.count() == 1)
     box, track = grip.bounding_box(), rows.first.bounding_box(); x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y); page.mouse.down()
-    if PHONE: x = track["x"] + track["width"] * 0.4
-    else: y = track["y"] + track["height"] * 0.4
+    x = track["x"] + track["width"] * 0.4
     page.mouse.move(x, y, steps=6); page.mouse.up(); at = float(grip.first.get_attribute("aria-valuenow")); box = grip.bounding_box()
     check("the handle pulled says how far the rows are picked, and stays under the finger", abs(at - feet * 0.4) <= feet * 0.06 and abs(box["x"] + box["width"] / 2 - x) < 8 and abs(box["y"] + box["height"] / 2 - y) < 8, [at, feet, box, x, y])
+    less, whole = js("[Number(document.querySelector('[data-hook=pick-amount]').placeholder), LRFHarvestPage.line().plantings.find(x => x.bed.id === document.querySelector('.np-hv-field[data-open]').dataset.bed).all]")
+    check("and the amount follows the rows as they are marked", abs(less - whole * (n - 1) / n * at / feet) <= 1, [less, whole, n, at, feet])
     grip.first.press("End"); grip.first.press("ArrowLeft"); to = float(grip.first.get_attribute("aria-valuenow"))
     check("the arrow keys move the handle, a step at a time", feet - 1.01 <= to < feet, [to, feet])
     shot("rows"); hook("pick-amount").fill("17"); hook("pick-save").click()
@@ -89,10 +94,22 @@ def run(page):
 
     # an amount written over more than one bed
     fresh(); pick_line(key); count = len(entries()); beds = line()["beds"]; hook("pick-amount").fill("40"); hook("pick-save").click(); added = entries()[count:]
+    if PHONE: check("on a phone the key that was pressed says what is recorded, in place of both keys", "40 heads picked" in page.locator(".np-hv-keys").inner_text() and hook("pick-save").count() == 0, page.locator("#pickWrap").inner_text()[-200:]); shot("said"); later(); later()
+    check("the sheet says what was recorded where it was picked, and covers nothing with a message", hook("pick-undo").count() == 1 and not page.locator("#toast.show").count(), page.locator("#pickWrap").inner_text()[-200:]); shot("saved")
+    hook("pick-undo").click(); undone = len(entries()); hook("pick-amount").fill("40"); hook("pick-save").click(); later(); later(); added = entries()[count:]
+    check("its Undo takes back what one press wrote in every bed, and has the crop in hand again", undone == count and line()["key"] != key and len(added) >= 1, [undone, count, line()])
     check("an amount written once is shared over the beds it comes from", sum(h["marketable"] for h in added) == 40 and 1 <= len(added) <= beds, [added, beds])
     if PHONE: hook("pick-tally").click()
     pick_line(key); hook("pick-back").click(); check("Take back removes all that one press wrote", len(entries()) == count, entries()[count:]); js("LRFApp.undo()")
     js("LRFApp.undo()"); check("one Undo takes all of it back", len(entries()) == count)
+
+    # towers have no rows to color, and are picked all the same
+    NO_ROWS = "(() => { const x = LRFHarvestPage.line(); return !x.done && x.need > 0 && x.plantings.length > 0 && x.plantings.every(p => !LRFApp.state.engine.isSoilBed(p.bed)); })()"
+    for tower in first:
+        fresh(); pick_line(tower)
+        if js(NO_ROWS): break
+    said = page.locator("#pickWrap h4").first.inner_text()
+    check("a crop that is ready in towers is not said to have nothing to pick", js(NO_ROWS) and "Nothing" not in said, [tower, said]); shot("tower")
 
     # the order the gardens are walked in
     fresh()

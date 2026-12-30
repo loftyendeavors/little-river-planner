@@ -35,7 +35,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
-| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-4/` | The sun, the hill and the soil tank **kept** (December 29, 2026, book pages 227, 228 and 230); Harvest round 4 drawn, page 232 | Build the three kept (#1715 to #1717); his word on Harvest |
+| Harvest's share of each bed, the water that is running, the sun over the bay, the houses' last day | `dots/round-1/` to `dots/round-7/` | All four **kept** (December 29, 2026, book pages 227, 228, 230 and 258) | Built: #1715 to #1717 and #1754 |
 
 ## Doing the work
 | Part | Newest drawing | State | Next |

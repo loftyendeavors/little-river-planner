@@ -712,5 +712,5 @@
   }
   // a window made wider or narrower takes or gives a column
   for (const at of ['(min-width: 1400px)', '(min-width: 2400px)']) root.matchMedia?.(at).addEventListener('change', () => root.LRFSowView.render());
-  root.LRFToday = { draw, refresh, asks, nameOf };
+  root.LRFToday = { draw, refresh, asks, nameOf, amountOf, placeOf };
 })(window);
