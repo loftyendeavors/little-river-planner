@@ -875,8 +875,9 @@
         tun = how === 'tunnel',
         bays = how !== 'glass' || lift ? 1 : Math.max(1, Math.round(w / G.S / BAY)),
         B = W / bays;
-      // the roof stays clear of the beds: its edges run past their corners, and its peak at the front stops short of their ends
-      const ends = G.beds.length ? [Math.min(...G.beds.map(b => b.q[1])), Math.max(...G.beds.map(b => b.q[1] + b.q[3]))] : [Infinity, -Infinity],
+      // the roof stays clear of the beds: its edges run past their corners, and its peak at the front stops short of their ends. An opened house, and one of the year, come without beds
+      const beds = G.beds || [],
+        ends = beds.length ? [Math.min(...beds.map(b => b.q[1])), Math.max(...beds.map(b => b.q[1] + b.q[3]))] : [Infinity, -Infinity],
         clear = 3 * k,
         pitch = shade ? (lift ? 14 : Math.min(6 * k, B * 0.07)) : Math.min(9 * k, Math.max(5 * k, B * 0.15)),
         top = shade ? y - 1 * k : Math.min(y + (lift ? 12 : 8 * k), ends[0] - clear),
