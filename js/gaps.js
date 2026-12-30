@@ -75,7 +75,8 @@
   }
   // Inches from plant to plant: after the page's own label, or in a sentence that thins to them or spaces plants at them. A page's distance
   // between rows is for a field with paths, not for rows in a bed, so it is never read.
-  const INCHES = String.raw`(?:\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*cm\s*\(\s*)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(?:"|”|″|''|in\b|inch(?:es)?\b)`;
+  const UNIT = String.raw`(?:"|”|″|''|in\b\.?|inch(?:es)?\b)`;
+  const INCHES = String.raw`(?:\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*cm\s*\(\s*)?(\d+(?:\.\d+)?)(?:\s*${UNIT}?\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*${UNIT}`;
   const LABELED = new RegExp(String.raw`\b(?:plant spacing|spacing in(?: the)? row|in[- ]row spacing)\s*:?\s*${INCHES}`, 'gi');
   const TOLD = new RegExp(String.raw`\b(?:thin(?:ned)?(?: seedlings| plants)? to|space (?:plants|seedlings|transplants)(?: at)?|(?:plants|seedlings|transplants)(?: should be)? spaced(?: at)?)\s*${INCHES}(?=\s*(?:apart|between plants|in the row))`, 'gi');
   /** [least, most] inches between plants, or null where the page doesn't say or says two things. */
@@ -232,9 +233,15 @@
   function offers(eng, m, options) {
     return FIELDS.filter(field => !stopped(eng.plan, field)).map(field => figure(eng, m, field, options)).filter(o => o && answer(eng.plan, o.crop, o.field).no !== o.value);
   }
-  /** The figures to ask about for a crop. One the grower left as it was is asked about again only once it is another figure. */
+  /**
+   * The figures to ask about for a crop. One the grower left as it was is asked about again only once it is another figure. Where Scout's was taken
+   * once and another stands now, the grower or another device has set it since, so a starting figure there was typed; ten times too large is asked about all the same.
+   */
   function doubts(eng, m, options) {
-    return DOUBTS.map(field => doubt(eng, m, field, options)).filter(o => o && answer(eng.plan, o.crop, o.field).left !== o.have);
+    return DOUBTS.map(field => doubt(eng, m, field, options)).filter(o => {
+      const { left, took } = o ? answer(eng.plan, o.crop, o.field) : {};
+      return o && left !== o.have && (took == null || far(o.have, o.value));
+    });
   }
   /**
    * The drip lines Scout would put in one planting's bed, where no count is known: the count of the crop's other plantings, where all agree,
@@ -270,6 +277,7 @@
   const leaveOps = (plan, o) => settled(plan, { [`${o.crop}|${o.field}`]: { left: o.have } });
   /** The note a figure typed by hand leaves. Typed as the very one a new crop starts with, it is the grower's word all the same and is not asked about. */
   function typedOps(eng, crop, field, n) {
+    if (n != null && answer(eng.plan, crop, field).left === n) return [];   // answered while the figure waited to be saved
     if (DOUBTS.includes(field) && made(eng, { id: crop }) && n === (field === 'days' ? FRESH.dtm : FRESH[field])) return leaveOps(eng.plan, { crop, field, have: n });
     return ownOps(eng.plan, crop, field);
   }

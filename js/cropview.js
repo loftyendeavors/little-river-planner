@@ -229,11 +229,12 @@
       if (!wait.draft || wait.draft.base !== Plan.state.plan) await redraft();
       const had = wait.items.get(id), item = had ? { ...had, value } : { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
       if (!had) item.was = readsNow(item);
-      // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more
+      // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more.
+      // Typed over a figure of Scout's that waits (`run`) it stands alone: Scout's is written on the whole crop, the grower's days for one place
       const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
       const put = id === 'confirm' && had ? null : await putIn(draft, item);
       if (id === 'confirm' && had) use(alone.log, alone.draft);   // a list of crops, given whole each time
-      else if (put) use(...(alone && !alone.refused.length && same(planOf(alone.draft), planOf(draft)) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
+      else if (put) use(...(alone && !alone.refused.length && (item.run || same(planOf(alone.draft), planOf(draft))) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
       else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;
@@ -703,12 +704,13 @@
     return moves.get(key);
   }
   const SEASON = { none: 'Not set', cool: 'Cool', warm: 'Warm' };
+  // A place can go while a figure for it waits, with its last planting moved on another device: then there is nothing to write
   const growsAt = (m, env) => m.places.find(p => (env ? p.env === env : p.env !== 'tower'));
   const spaceGap = (key, where) => ({ key: m => `sheet|${m.id}|${key}`, says: n => fig(n), full: n => `${fig(n)} in ${where}`, set: (m, n) => setSpacing(m, { [key]: n }, `${fig(n)} in ${where}`) });
   const GAP = {
     inRow: spaceGap('inRow', 'between plants'),
     rowSp: spaceGap('rowSp', 'between rows'),
-    days: { key: (m, env) => `strip|${m.id}|${growsAt(m, env).env}|growing`, says: n => String(n), full: n => plural(n, 'growing day'), set: (m, n, env) => setGrowing(m, growsAt(m, env), n) },
+    days: { key: (m, env) => `strip|${m.id}|${env || growsAt(m).env}|growing`, says: n => String(n), full: n => plural(n, 'growing day'), set: (m, n, env) => { const p = growsAt(m, env); return p ? setGrowing(m, p, n) : null; } },
     nursery: { key: m => `strip|${m.id}|${m.places.find(p => p.env !== 'tower').env}|nursery`, says: n => String(n), full: n => App.nurseryWord(plural(n, 'nursery day')), set: (m, n) => setNursery(m, m.places.find(p => p.env !== 'tower'), n) },
     season: { key: m => `season|${m.id}`, says: v => SEASON[v], full: v => `${v} season`, set: (m, v) => setSeason(m, v) },
     drip: { key: m => `rec|${m.id}|tapeLines`, says: n => String(n), full: n => plural(n, 'drip line'), set: (m, n) => setDrip(m, n) }

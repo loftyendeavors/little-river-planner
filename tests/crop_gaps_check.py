@@ -187,6 +187,34 @@ def doubted(c, on):
         check('the figure typed again as it stands is the grower’s word, and is not asked about again', field not in c.js(kept) and c.js(DATES) == dates and not c.there('cd-save'), c.js(kept))
         c.back()
 
+        # ── a zero too many, answered before it is saved ──
+        wide = '#cdSheet [data-key="sheet|gap-odd|inRow"]'
+        page.fill(wide, '960')
+        page.keyboard.press('Tab')
+        c.settle()
+        c.js("() => LRFApp.commit('days', LRFGaps.leaveOps(LRFApp.state.plan, { crop: 'gap-odd', field: 'days', have: 60 }).filter(Boolean), { unchecked: true })")
+        c.settle()
+        head = "() => document.querySelector('[data-hook=\"cd-scout\"] b')?.textContent || ''"
+        first = c.js(head)
+        c.hook('cd-odd-leave')
+        then = c.js(head)
+        save_crops(page)
+        check('a zero too many is asked about while it waits, and left as it is it is not asked about again, before Save or after', first.startswith('960') and not then.startswith('960') and not c.js(head).startswith('960') and c.js("() => LRFApp.state.engine.crop('gap-odd').inRow") == 960, [first, then, c.js(head)])
+        c.back()
+
+        # ── the place its days are for goes while they wait ──
+        env = c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd'))[0].env")
+        c.hook('cd-odd-use')
+        page.fill(f'#cdSheet [data-key="strip|gap-odd|{env}|growing"]', '75')
+        page.keyboard.press('Tab')
+        c.settle()
+        moved = c.js("""env => { const A = LRFApp, e = A.state.engine, p = A.state.plan.plantings.find(p => p.cropId === 'gap-odd'), b = A.state.plan.beds.find(b => e.isSoilBed(e.bedOf(b.id)) && e.envOf(e.bedOf(b.id)) !== env);
+          return !!b && A.commit('elsewhere', [{ kind: 'planting', before: p, after: { ...p, bedId: b.id } }], { unchecked: true }) && !LRFCropData.crop(A.state.engine, 'gap-odd').places.some(x => x.env === env); }""", env)
+        c.settle()
+        page.wait_for_timeout(300)
+        check('days for a place the crop has left wait no more, and nothing stands in the way of the next Save', moved and not c.there('cd-save') and not c.errors, [moved, c.there('cd-save'), c.errors])
+        c.back()
+
 
 def bed(c, on):
     """The drip lines of a bed with no count, on its card on the Map."""

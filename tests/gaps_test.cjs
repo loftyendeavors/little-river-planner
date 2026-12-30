@@ -210,7 +210,7 @@ test('the seller’s page of the variety planted stands before a relative, and o
 
 test('a page gives inches between plants only where it says them outright', () => {
   const says = text => G.pageSays(text).apart;
-  for (const [text, span] of [['PLANT SPACING: 12-24". HARDINESS', [12, 24]], ['Plant Spacing : 10-20cm (4-8"")', [4, 8]], ['Spacing in Row: 2–4 in.', [2, 4]], ['When large enough, thin to 6-9" apart.', [6, 9]], ['Space plants 24" apart in rows 3-4 feet apart.', [24, 24]]]) assert.deepEqual(says(text), span, text);
+  for (const [text, span] of [['PLANT SPACING: 12-24". HARDINESS', [12, 24]], ['Plant Spacing : 10-20cm (4-8"")', [4, 8]], ['Spacing in Row: 2–4 in.', [2, 4]], ['When large enough, thin to 6-9" apart.', [6, 9]], ['Space plants 24" apart in rows 3-4 feet apart.', [24, 24]], ['Plant Spacing: 18" - 24"', [18, 24]], ['Plant spacing: 10 in. to 14 in.', [10, 14]]]) assert.deepEqual(says(text), span, text);
   for (const text of ['Row spacing: 18-36".', 'Space rows 18" apart.', 'Sow seeds 1/2" apart.', 'Plant spacing: 1-2 feet.', 'Thin to 1 plant every 6".', 'Plant spacing: 10-20 cm.', 'Thin to 4" apart. For large heads, thin to 12" apart.']) assert.equal(says(text), null, text);
   assert.deepEqual(says('Thin to 6-9" apart. PLANT SPACING: 2-9".'), [2, 9], 'the page’s own label stands over a sentence');
 });
@@ -246,6 +246,8 @@ test('a figure left as it is, or typed as the very one a new crop starts with, i
   assert.equal(type(left, 14).plan.settings.scoutGaps, undefined, 'changed, the word to leave it goes');
   assert.equal(askedOf(type(type(eng, 14), 12), 'x', 'inRow'), null, '12 typed by the grower is the grower’s');
   assert.deepEqual(told(askedOf(type(left, 160), 'x', 'inRow')), [160, 16, 'as on Moonfruit (Round)'], 'a zero too many is another figure');
+  const wide = type(eng, 160), early = after(eng, G.leaveOps(eng.plan, askedOf(wide, 'x', 'inRow')));   // left while the 160 waits for Save, which types it again over the plan with the answer in it
+  assert.equal(askedOf(type(early, 160), 'x', 'inRow'), null);
 });
 
 test('Scout’s figure taken is written with its source, and no longer asked about', () => {
@@ -262,6 +264,16 @@ test('Scout’s figure taken is written with its source, and no longer asked abo
 test('left on one device and taken on the other: the figure in the plan keeps its source', () => {
   const plan = farm([crop('x', 'Moonfruit')]).plan, withGaps = gaps => ({ ...plan, settings: { ...plan.settings, scoutGaps: gaps } }), took = { took: 16, from: 'as on Moonfruit', short: 'as on Moonfruit', day: '2026-12-30' };
   assert.deepEqual(Merge.merge(plan, withGaps({ 'x|inRow': { left: 12 } }), withGaps({ 'x|inRow': took })).plan.settings.scoutGaps, { 'x|inRow': took });
+});
+
+test('taken on one device and typed as 12 on the other: whichever figure the join keeps, it is not asked about', () => {
+  const eng = farm([fresh('x', 'Moonfruit (Tiny)', { inRow: 160 }), crop('a', 'Moonfruit (Round)', { inRow: 16 })]);
+  const took = after(eng, G.keepOps(eng, askedOf(eng, 'x', 'inRow'), '2026-12-30')), typed = after(eng, [...D.cropOps(eng, eng.crop('x'), { inRow: 12 }), ...G.typedOps(eng, 'x', 'inRow', 12)]);
+  for (const [mine, theirs, n] of [[took, typed, 12], [typed, took, 16]]) {
+    const joined = E.create(Merge.merge(eng.plan, mine.plan, theirs.plan).plan, Lib);
+    assert.equal(joined.crop('x').inRow, n);
+    assert.equal(askedOf(joined, 'x', 'inRow'), null);
+  }
 });
 
 test('a bed with no count is offered the lines of the crop’s other beds, and one no is for all of them', () => {
